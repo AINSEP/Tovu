@@ -45,7 +45,14 @@ export const demoImageAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: DEMO_IMAGE_TOOL_ID,
     description:
-      "Development only. Returns a generated 64x64 PNG color swatch as a typed image content block, so the chat pane's typed-media rendering (an image inline in a tool result) can be exercised for real. Call it with no arguments. Writes nothing.",
+      "Return a deterministic 64x64 solid-color PNG swatch as a typed image block to test inline image rendering in chat.\n" +
+      "Use when: verifying or demonstrating that tool results with typed image blocks render as inline images in the chat pane.\n" +
+      "Don't use when: generating a real image from a prompt (use media_generate_asset instead), uploading or importing media (use media_upload_asset or media_import_from_url instead), or capturing a screenshot (use admin.capture_screenshot or web_screenshot_page instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: { content } containing a text confirmation block and a typed image block ({ type: 'image', mimeType: 'image/png', data }) with base64-encoded PNG bytes.\n" +
+      "Side effects: None; pure in-memory PNG generation. Writes no files or media records.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use or input fails additionalProperties: false schema validation.\n" +
+      'Keywords: demo image, test PNG, sample image block. Example requests: "Show the test image swatch in chat"; "Verify inline image rendering with the demo image tool".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: { type: "object", additionalProperties: false, properties: {} },

@@ -265,7 +265,14 @@ function cardDescription(
 ): string {
   const prose = [...memberIds.map((id) => sourceRegistration({ byId: byId, toolId: id }).descriptor.description), idDescription,
     "content_read is a namespace, not a tool; call this exact tool id without a resource argument."].filter(Boolean).join(" ");
-  const plain = `${id}: ${prose}`;
+  const plain = `${id}: Read records or settings for the resource named by this tool.\n` +
+    "Use when: fetching the named resource, reading its collection, or looking up a record where supported.\n" +
+    "Don't use when: changing site data or reading a different resource. Use the matching resource tool.\n" +
+    `Arguments: Use this card's input schema and the following resource-specific guidance. ${prose}\n` +
+    "Returns: The resource-specific read result, which may be a collection, a single record, or a settings view.\n" +
+    "Side effects: None; reads site data.\n" +
+    "Fails when: the input is invalid, access is denied, or the delegated read fails.\n" +
+    `Keywords: read resource, list records, fetch by id. Example requests: "Show me the records for this resource"; "Fetch this record by id."`;
   const tail = memberIds
     .map((id) => indexedDescriptionFor({ toolId: id, description: "" }))
     .filter((part) => part.length > 0)

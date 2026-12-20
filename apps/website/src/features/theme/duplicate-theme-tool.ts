@@ -35,12 +35,14 @@ export type DuplicateThemeToolDeps = SetActiveThemeToolDeps & { themesDir: strin
 const DUPLICATE_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_duplicate",
   description:
-    "Creates a NEW theme from an existing one (including a bundled stock theme). Default mode 'full' copies every file; " +
-    "mode 'structure-only' keeps authored-v2 static structure and functional scripts, strips appearance CSS, and leaves an unstyled inactive draft. " +
-    "The copy gets its own theme.json identity (new id and display name, version reset to 1.0.0, `lineage.from` records the source). " +
-    "The source is never modified. Use this to start a new theme or a redesign: duplicate, then edit the COPY with " +
-    "theme_write_file/theme_edit_file, and only switch the live site to it once the owner approves (theme_set_active, or activate: true in full mode). " +
-    "Refused if the source id is unknown, newId is malformed or already taken, or the source contains a symbolic link or exceeds the theme size limits.",
+    "Create a new theme by copying an existing discovered or bundled theme into a fresh folder with its own identity.\n" +
+    "Use when: starting a new theme or redesign from an existing theme (full copy, or mode 'structure-only' from an authored v2 static theme like Tovu Starter to strip appearance CSS into an unstyled draft).\n" +
+    "Don't use when: copying a single file inside one theme (use theme_copy_file instead), switching the live site to an already-existing theme (use theme_set_active instead), or duplicating a post, page, form, or media asset (use content_duplicate instead).\n" +
+    "Arguments: sourceThemeId — required discovered theme id from content_read.theme/theme_list (sourceId alias accepted); newName — required 1–120 char display name; newId — optional 1–64 char lowercase alphanumeric/hyphen folder id (omitted derives from newName and suffixes -1, -2, …; an explicit taken id is refused); mode — optional 'full' (default) or 'structure-only' (requires authored v2 static source and activate: false); activate — optional boolean (default false; requires theme.set).\n" +
+    "Returns: { themeId, name, tier, sourceThemeId, files, bytes, status, errors, activated, stylingStatus?, warning?, previousThemeId? }; use themeId with theme_write_file/theme_edit_file or theme_set_active.\n" +
+    "Side effects: Copies files into a new theme folder with rewritten theme.json (version 1.0.0 and lineage), snapshots its stored original, refreshes theme previews, and rescans themes; if activate is true, also switches the active theme. Never modifies the source theme.\n" +
+    "Fails when: caller lacks theme.edit (or theme.set when activate is true), or throws DuplicateThemeError with code SOURCE_NOT_FOUND, INVALID_NAME, INVALID_ID, ID_TAKEN, SOURCE_NOT_COPYABLE, SYMLINK, TOO_LARGE, or BAD_MANIFEST (or ToolInputError if activation fails).\n" +
+    'Keywords: duplicate theme, copy theme, create new theme. Example requests: "Duplicate the studio theme so I can redesign it"; "Create a new theme starting from Tovu Starter".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputExample: { sourceThemeId: "studio", newName: "Studio Preview" },

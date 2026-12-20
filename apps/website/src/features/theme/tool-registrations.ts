@@ -147,13 +147,40 @@ export interface HeldBackToolDeps {
 const HELD_BACK_RESTORE_ID = "theme_restore_held_back";
 const THEME_ID = { type: "string", minLength: 1, maxLength: 160 } as const;
 export const heldBackCatalog: readonly AgentToolDefinition[] = [
-  { name: "theme_list_held_back", description: "List quarantined themes and the held-back theme the imported site had selected.",
+  { name: "theme_list_held_back",
+    description:
+      "List quarantined (held-back) themes from site imports and report which held-back theme the imported site had selected.\n" +
+      "Use when: checking whether an imported site had themes quarantined for safety review or finding a held-back themeId to inspect.\n" +
+      "Don't use when: listing installed active/inactive themes (use content_read.theme or theme_list instead), validating a specific held-back theme (use theme_check_held_back instead), or restoring one (use theme_restore_held_back instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: Held-back themes list and any selected held-back theme id from the quarantine store; pass a themeId to theme_check_held_back.\n" +
+      "Side effects: None; read-only inspection of quarantined themes.\n" +
+      "Fails when: caller lacks held-back theme read permission, or throws ToolInputError if unexpected arguments are passed.\n" +
+      'Keywords: quarantined themes, held-back themes, imported theme review. Example requests: "Show any themes held back during import"; "List quarantined themes on this site".',
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "theme_check_held_back", description: "Check one quarantined theme and return its digest and restore plan if the check passes.",
+  { name: "theme_check_held_back",
+    description:
+      "Validate one quarantined (held-back) theme and return its SHA-256 digest plus a restore approval plan if validation passes.\n" +
+      "Use when: inspecting whether a held-back theme is safe to restore and obtaining the digest required by theme_restore_held_back.\n" +
+      "Don't use when: listing all held-back themes (use theme_list_held_back instead) or restoring the theme into installed themes (use theme_restore_held_back instead).\n" +
+      "Arguments: themeId — required 1–160 char id of a quarantined theme from theme_list_held_back.\n" +
+      "Returns: Check outcome including themeId, passes, digest, and approval ({ planId, planHash } when passes is true, otherwise null); pass themeId and digest to theme_restore_held_back.\n" +
+      "Side effects: Read-only check on the quarantined theme; creates a restore approval plan when validation passes without moving files or activating any theme.\n" +
+      "Fails when: caller lacks held-back theme read permission, or throws ToolInputError if themeId is missing or unexpected arguments are supplied.\n" +
+      'Keywords: check quarantined theme, verify held-back theme, theme restore plan. Example requests: "Check if the held-back theme studio-old passes validation"; "Verify the quarantined theme before restoring it".',
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputExample: { themeId: "studio-old" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID } } },
-  { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme after the human approves the exact digest returned by theme_check_held_back.",
+  { name: HELD_BACK_RESTORE_ID,
+    description:
+      "Restore one validated quarantined (held-back) theme into the installed themes folder after the delegating human approves its exact SHA-256 digest.\n" +
+      "Use when: promoting a held-back theme that passed theme_check_held_back into the site's installed themes.\n" +
+      "Don't use when: checking a held-back theme first (use theme_check_held_back instead), restoring a trashed theme (use trash_restore_item instead), or activating a theme on the live site (use theme_set_active instead).\n" +
+      "Arguments: themeId — required 1–160 char id from theme_list_held_back; digest — required 64-char lowercase hex SHA-256 digest returned by theme_check_held_back.\n" +
+      "Returns: { restored: true, ... } after confirmation and restore execution, or a declined result if the human cancels.\n" +
+      "Side effects: Shows a confirmation card (errorCode THEME_RESTORE_HELD_BACK) requiring the delegating human to approve; on confirmation moves the checked theme to installed themes and refreshes previews. Does not switch the active theme.\n" +
+      "Fails when: caller lacks held-back restore or read permission, unexpected arguments or invalid themeId/digest are passed, or throws ToolInputError if the theme no longer passes or its digest changed since theme_check_held_back.\n" +
+      'Keywords: restore held-back theme, approve quarantined theme, install imported theme. Example requests: "Restore the quarantined studio-old theme"; "Approve and move the checked held-back theme to installed themes".',
     sideEffects: "mutates-durable-state", authorization: { permission: HELD_BACK_RESTORE_PERMISSION },
     actorClassRule: "confirmer-must-equal-own-delegatedBy",
     inputExample: { themeId: "studio-old", digest: "38cab28a0b92b963bed8838290e07716fe2f016021c706c7541db6ba2480e80d" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "digest"],

@@ -66,12 +66,28 @@ const NO_INPUT = { type: "object", additionalProperties: false, properties: {} }
 export const siteUpdateCatalog: AgentToolDefinition[] = [
   {
     name: SITE_UPDATE_CHECK_TOOL_ID,
-    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything.",
+    description:
+      "Check whether a newer version of this site's software is available from the release feed.\n" +
+      "Use when: the operator asks whether a Tovu software update is available or wants to see the current running version and release notes before updating.\n" +
+      "Don't use when: actually installing an update (use site_update_apply instead) or restarting the assistant daemon (use system_restart_assistant_daemon instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: { checked, available, runningVersion?, latest?, notes?, availability, lastAttempt?, message }; pass latest as toVersion to site_update_apply when available is true.\n" +
+      "Side effects: None; read-only release-feed check. Never downloads, backs up, or installs anything.\n" +
+      "Fails when: authorization denies callers lacking system.read, throws ToolInputError if any arguments are supplied, or returns { checked: false, available: false, message } when updates are unavailable or the feed check fails.\n" +
+      'Keywords: check for updates, software version, latest release. Example requests: "Is there a newer version of Tovu available?"; "Check if my site software is up to date".',
     sideEffects: "none", authorization: { permission: "system.read" }, inputSchema: NO_INPUT,
   },
   {
     name: SITE_UPDATE_APPLY_TOOL_ID,
-    description: "Update this site to the newer version on offer. The owner always sees a card with the from and to versions and what changed, and nothing happens unless they click Update. The site is backed up first and put back if the new version does not work. Never call this on your own: only when the owner asks to update. Optional toVersion must equal the version site_update_check reported.",
+    description:
+      "Apply an available software update to this site after the installation owner confirms a card showing the version change and release notes.\n" +
+      "Use when: the installation owner explicitly asks to update this site after site_update_check reported a newer version.\n" +
+      "Don't use when: only checking if an update exists (use site_update_check instead) or when the owner has not asked to update.\n" +
+      "Arguments: toVersion — optional non-empty string; when provided, it must match the exact latest version reported by site_update_check.\n" +
+      "Returns: { applied, outcome?, runningVersion?, message, ... } reporting handoff status, or applied: false when already current, declined, non-owner, or the running version drifted.\n" +
+      "Side effects: Displays a confirmation card; on owner approval, backs up the site, checks migration readiness, and hands the update off to the managed supervisor (which rolls back if the new version fails).\n" +
+      "Fails when: authorization denies callers lacking system.write, throws ToolInputError on unexpected keys, failed update-feed check, or mismatched toVersion, or returns outcome 'refused' if the confirmer is not the installation owner or the site version changed since the card was drawn.\n" +
+      'Keywords: install site update, upgrade Tovu, apply software release. Example requests: "Update my site to the newest version"; "Install the available Tovu software update".',
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
     inputSchema: { type: "object", additionalProperties: false, properties: { toVersion: { type: "string", minLength: 1 } } },
   },

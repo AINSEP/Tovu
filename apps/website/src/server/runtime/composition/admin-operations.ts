@@ -77,11 +77,27 @@ export function buildAccessTools(deps: Access, _options = {}): ToolRegistration[
   return buildDomainRegistrations({ domain: "external-mcp-grants", catalogModule, metadata: operationsMetadata,
     derivedRisk: accessRisk, catalog: indexCatalogById({ catalog: [
       { name: "external_mcp_list_grants", sideEffects: "none", authorization,
-        description: "List this site's OAuth server IDs and statuses and per-tool Always allow grants with revisions for external_mcp_revoke.",
+        description:
+          "List this site's OAuth-authenticated external MCP server statuses and per-tool 'Always allow' approval grants along with their optimistic-concurrency revisions.\n" +
+          "Use when: reviewing connected OAuth MCP servers or standing 'Always allow' tool grants, or obtaining the exact revision needed before calling external_mcp_revoke.\n" +
+          "Don't use when: disconnecting OAuth or revoking an approval (use external_mcp_revoke instead) or listing all configured external MCP servers including non-OAuth ones (use external_mcp_list instead).\n" +
+          "Arguments: Takes no arguments; pass an empty object {}.\n" +
+          "Returns: { servers: [{ serverId, oauthStatus, revision }], approvals: [{ serverId, toolName, grantedAt, grantedByPrincipalId, revision }] }; copy revision into external_mcp_revoke.\n" +
+          "Side effects: None; read-only query of the workspace's external MCP server and tool-approval repositories.\n" +
+          "Fails when: authorization denies callers lacking admin.integrations.manage, or throws ToolInputError if reading the site's MCP grants fails.\n" +
+          'Keywords: MCP grants, always allow approvals, OAuth connections. Example requests: "Show all Always allow permissions for external MCP tools"; "List my connected OAuth MCP servers".',
         inputSchema: { type: "object", additionalProperties: false, properties: {} } },
       { name: "external_mcp_revoke", sideEffects: "mutates-durable-state", authorization,
         inputExample: { action: "revoke", serverId: "docs", toolName: "list", revision: "revision-from-grants" },
-        description: "Disconnect OAuth without removing a server (action disconnect, omit toolName), or revoke one Always allow approval (action revoke, supply toolName). Copy the corresponding revision from external_mcp_list_grants.",
+        description:
+          "Disconnect an external MCP server's OAuth authorization without deleting the server config, or revoke one per-tool 'Always allow' grant.\n" +
+          "Use when: the administrator asks to disconnect OAuth for an external MCP server or remove a remembered 'Always allow' approval, after reading its current revision from external_mcp_list_grants.\n" +
+          "Don't use when: only inspecting existing grants (use external_mcp_list_grants instead) or prompting the administrator to renew an expired sign-in (use external_mcp_reauth_prompt instead).\n" +
+          "Arguments: action — 'disconnect' (OAuth disconnect; omit toolName) or 'revoke' (remove Always allow; requires exact toolName); serverId — server id from external_mcp_list_grants; revision — matching SHA-256 revision from external_mcp_list_grants; toolName — required only for action 'revoke'.\n" +
+          "Returns: { disconnected: true, restartRequired: true } for action 'disconnect', or { removed: true } for action 'revoke'.\n" +
+          "Side effects: Disconnects OAuth credentials for the server or deletes the stored tool-approval row; never deletes the external MCP server configuration row itself.\n" +
+          "Fails when: authorization denies callers lacking admin.integrations.manage, or throws ToolInputError if serverId/revision is missing or stale, action/toolName combination is invalid, OAuth is unavailable on this site, or the grant was already removed.\n" +
+          'Keywords: revoke MCP permission, disconnect OAuth, remove always allow. Example requests: "Revoke the Always allow approval for the docs list tool"; "Disconnect OAuth on my external MCP integration".',
         inputSchema: { type: "object", additionalProperties: false, required: ["action", "serverId", "revision"],
           properties: { action: { type: "string", enum: ["disconnect", "revoke"] }, serverId: text, revision: text, toolName: text } } },
     ] }), handlers: {
@@ -131,7 +147,15 @@ export function buildDiagnostics(deps: Diagnostics, _options = {}): ToolRegistra
     derivedRisk: restartRisk, catalog: indexCatalogById({ catalog: [{
       name: "system_restart_assistant_daemon", sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
       inputExample: { revision: "revision-from-status", pid: 123 },
-      description: "Restart the locally supervised assistant. Interrupts active runs. Copy revision and pid (if running) from system_read_server_logs with includeStatus true. Recheck status after reconnecting.",
+      description:
+        "Restart the locally supervised assistant daemon process after verifying its current status revision and optional PID.\n" +
+        "Use when: the administrator asks to restart a stuck or misbehaving supervised assistant daemon after reading its revision and pid via system_read_server_logs with includeStatus: true.\n" +
+        "Don't use when: only checking daemon health or logs (use system_read_server_logs with includeStatus: true instead) or restarting a full site server in Tovu Desktop (use site_power instead).\n" +
+        "Arguments: revision — required non-empty status revision string from system_read_server_logs (includeStatus: true); pid — optional integer process id of the running daemon from that status.\n" +
+        "Returns: The verified daemon restart result from restartVerifiedDaemon; recheck status after reconnecting.\n" +
+        "Side effects: Restarts the supervised assistant daemon process and interrupts any active assistant runs; writes no site content.\n" +
+        "Fails when: authorization denies callers lacking system.write, or throws ToolInputError if revision/pid types are invalid or restartVerifiedDaemon returns an error (such as stale revision, PID mismatch, or unsupervised daemon).\n" +
+        'Keywords: restart daemon, reboot assistant, recover agent process. Example requests: "Restart the assistant daemon process"; "Reboot the local AI daemon because it is stuck".',
       inputSchema: { type: "object", additionalProperties: false, required: ["revision"], properties: { revision: text, pid: { type: "integer" } } },
     }] }), handlers: {
       system_restart_assistant_daemon: async ctx => {

@@ -121,18 +121,14 @@ export const askChoiceAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: ASK_CHOICE_TOOL_ID,
     description:
-      "Asks the administrator a real question through an interactive form in the chat pane, and " +
-      "blocks until they answer — a single choice (radio buttons), a multi-select (checkboxes), or " +
-      "both. Call this for missing information or a choice needed to complete the request. " +
-      "Ask only when two reasonable readings of the request would leave different lasting results; otherwise act on the likely one. " +
-      "Answer direct questions in words first, including what a key or token is and why it is needed. Do not turn a request for an explanation into a choice card. " +
-      "Do not use it to reconfirm ordinary writes, overwrites, publishing, commits or reversible trash. " +
-      "Only permanent deletes, sends to real people, and changes to the assistant's own privacy, " +
-      "instructions or permission level need confirmation; their tools provide the confirmation card. " +
-      "Do not add a second confirmation question before those cards. " +
-      "Do not describe the options in prose and wait for a reply instead: the " +
-      "administrator has no reliable way to notice a question was asked that way. Supply {question, title?, options: [{label, value?, id?, description?}], multiple?: boolean}; title can replace question. Use value or id, never both; the value defaults to label. Option descriptions are included in the visible option label. The card adds a 'Something else' choice with a text box; its answer arrives as freeText. Pass allowCustom: false only when no answer outside your options makes sense. Nested title/singleSelect/multiSelect remains a legacy alias. Supply the question " +
-      "and every option yourself — nothing here is pre-filled.",
+      "Ask the administrator a single-choice or multi-select question using an interactive chat form and wait for their answer.\n" +
+      "Use when: missing information or a genuine choice between two reasonable interpretations with different lasting outcomes requires the administrator to pick before you proceed.\n" +
+      "Don't use when: answering a direct explanation question in prose, reconfirming ordinary reversible writes, or adding an extra confirmation before tools that show their own confirmation card; for fixed transport smoke tests use assistant_demo_choices instead, and for non-interactive visual displays use assistant_render_ui instead.\n" +
+      "Arguments: Supply question (or title as fallback) and options: [{ label, value?, id?, description? }] with optional multiple (boolean, defaults to single-select), label, description, submitLabel, and allowCustom (boolean, defaults to true on supported live forms to add a 'Something else' text box). Use value or id per option, never both; value defaults to label. Legacy title with singleSelect/multiSelect is also accepted, and actions can define named submit buttons. Never pass choice or selections yourself.\n" +
+      "Returns: { submitted, choice?, selections?, freeText?, action?, reason?, note } with the administrator's real pick, typed freeText when they chose 'Something else', or submitted: false with reason ('cancelled', 'expired', or 'abandoned').\n" +
+      "Side effects: Renders an interactive MCP-UI form in the chat pane and waits for the answer on live surfaces. The fallback returns a form whose submission arrives in a separate call. Writes no site data.\n" +
+      "Fails when: throws ToolInputError for blank question, non-boolean multiple, non-string option description, conflicting option id and value, mixing flat options with singleSelect/multiSelect, invalid schema shape, or a forged, expired, or replayed fallback answer ticket.\n" +
+      'Keywords: ask user, choice card, multiple choice. Example requests: "Ask me which option I prefer before continuing"; "Let me pick from a list of choices in chat".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: askChoiceInputSchema,

@@ -24,9 +24,27 @@ export type PreviewSwitcherToolDeps = SetActiveThemeToolDeps & Pick<SettingsTool
 };
 
 export const previewSwitcherAgentToolCatalog: AgentToolDefinition[] = [
-  { name: "theme_get_preview_switcher", description: "Read the live/static site's theme preview banner configuration and installed theme choices.",
+  { name: "theme_get_preview_switcher",
+    description:
+      "Read the site's theme preview banner configuration, its current revisionSeq, and installed theme choices.\n" +
+      "Use when: checking whether the visitor theme preview switcher banner is enabled or obtaining revisionSeq before calling theme_update_preview_switcher.\n" +
+      "Don't use when: changing the preview banner settings (use theme_update_preview_switcher instead) or listing all themes and validation errors (use content_read.theme or theme_list instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: Current preview switcher settings (enabled, position, themes), revisionSeq, and installed theme choices; pass revisionSeq as expectedRevisionSeq to theme_update_preview_switcher.\n" +
+      "Side effects: None; read-only settings read (syncs the theme roster from disk first if themesDir is configured).\n" +
+      "Fails when: caller lacks theme.read permission or unexpected arguments are supplied.\n" +
+      'Keywords: preview switcher, theme banner config, theme switcher status. Example requests: "Check if the theme preview switcher banner is turned on"; "Show the themes currently listed in the preview switcher".',
     sideEffects: "none", authorization: { permission: "theme.read" }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "theme_update_preview_switcher", description: "Configure the built-in theme preview banner for live and static sites. Uses installed theme ids as preview keys. Does not change the active theme. Enabled configurations must include it and contain 2..8 themes. Pass expectedRevisionSeq from theme_get_preview_switcher; if someone changed it since, nothing is saved and you must re-read.",
+  { name: "theme_update_preview_switcher",
+    description:
+      "Configure the built-in theme preview banner for live and static sites using optimistic concurrency.\n" +
+      "Use when: enabling, disabling, or changing which installed themes appear in the visitor theme preview switcher bar.\n" +
+      "Don't use when: reading current preview switcher settings (use theme_get_preview_switcher instead) or changing the live site's active theme (use theme_set_active instead).\n" +
+      "Arguments: enabled — boolean; position — must be 'top'; themes — array of up to 8 { themeId, label } entries (label 1–80 chars; when enabled is true, must contain 2..8 installed themes and include the active theme); expectedRevisionSeq — required integer revisionSeq from theme_get_preview_switcher.\n" +
+      "Returns: Saved preview switcher { value, revisionSeq }.\n" +
+      "Side effects: Saves the workspace preview switcher setting. Does not change the active theme or edit any theme files.\n" +
+      "Fails when: caller lacks theme.set permission, throws ToolInputError on invalid shape or ValueValidationFailedError (for example fewer than 2 themes or missing active theme when enabled), or throws a revision conflict error if expectedRevisionSeq is stale (nothing is saved; re-read with theme_get_preview_switcher).\n" +
+      'Keywords: update preview switcher, theme switcher bar, toggle theme banner. Example requests: "Enable the theme preview switcher at the top with Studio and Starter"; "Turn off the visitor theme preview banner".',
     sideEffects: "mutates-durable-state", authorization: { permission: "theme.set" },
     inputSchema: { type: "object", additionalProperties: false, required: ["enabled", "themes", "position", "expectedRevisionSeq"], properties: {
       expectedRevisionSeq: { type: "integer", minimum: 0, description: "The revisionSeq from theme_get_preview_switcher. Required." },

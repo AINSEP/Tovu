@@ -92,7 +92,14 @@ const TRASH_ITEM_HOST_DELEGATES: ReadonlyMap<TrashEntityType, TrashItemDelegate>
 
 const TRASH_ITEM_PRESENTATION = {
     description:
-      "Immediately moves one item to Trash with {entityType, entityId}. This move is reversible with trash_restore_item. The entityType enum lists supported kinds. Runs the kind's existing permission and version checks through its own delete tool, moveToTrash, or (for a user) the Users screen's own delete. Returns {entityType, entityId, via, outcome}, where via names the delegate, 'moveToTrash' or 'trashUser' and outcome reports the removal. A trashed user is disabled and signed out; only the owner or an admin may trash one, never themselves or the owner. Refuses unsupported kinds, missing items, denied permissions, and version conflicts. For permanent deletion use trash_purge_item or trash_empty if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. The 30-day retention backstop still removes expired items.",
+      "Move a single site item to Trash reversibly using its entityType and entityId.\n" +
+      "Use when: deleting a post, page, comment, media asset, redirect, widget, theme, user, or other trashable item so it can still be restored from Trash.\n" +
+      "Don't use when: permanently deleting items (use trash_purge_item or trash_empty instead, or link /admin/trash), restoring a deleted item (use trash_restore_item instead), listing Trash (use trash_list_items instead), or deleting secrets, credentials, or MCP connections (which have no Trash).\n" +
+      "Arguments: entityType — supported kind from the enum ('page' maps to 'post' via content_post_delete); entityId — that item's id from its list/read tool.\n" +
+      "Returns: { entityType, entityId, via, outcome }, where via names the delegate tool, 'moveToTrash', or 'trashUser' and outcome reports the removal.\n" +
+      "Side effects: Moves the item to Trash (reversible with trash_restore_item until the 30-day retention backstop removes expired items); trashing a user also disables and signs out that user. Does not permanently purge data.\n" +
+      "Fails when: refuses unsupported kinds, missing items, denied per-kind permissions (such as content.write, comments.delete, media.delete, admin.redirects.manage, widgets.delete, theme.edit), version conflicts, active themes, or attempts to trash yourself or the site owner (only owner/admin may trash users).\n" +
+      'Keywords: delete item, move to trash, soft delete. Example requests: "Move this blog post to the trash"; "Delete this unused widget from the site".',
   entityTypeDescription: "Which kind of thing to trash. page uses the existing post adapter and content_post_delete; the stored Trash entityType is post.",
   entityIdDescription: "That thing's own id.",
   // The floor only, like `trash_restore_item`: the real gate is the delegate's own permission,

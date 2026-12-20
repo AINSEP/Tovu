@@ -100,23 +100,15 @@ const INPUT_SCHEMA = {
 export const externalMcpReauthAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID,
-    description: [
-      "Shows the administrator an in-chat notice — naming the server — that one external MCP " +
-        "connection's authorization has expired and needs to be renewed. Blocks until they acknowledge " +
-        "it or it goes unanswered.",
-      "Call this the moment a federated tool call (an id starting with 'mcp__') fails with an error " +
-        "saying a server 'is disconnected: its authorization expired or was revoked' — instead of only " +
-        "relaying that in prose, which an administrator reading a paragraph has no reliable way to " +
-        "notice. Do not call this for any other kind of failure, and do not keep retrying the original " +
-        "failing tool call while waiting.",
-      "This tool cannot complete the sign-in itself — an OAuth sign-in cannot safely run inside this " +
-        "chat's sandboxed dialog — so the notice points the administrator at Settings → External MCP, " +
-        "the one place that already can. After they say they have reconnected it, retry the ORIGINAL " +
-        "failed call exactly once and report its real outcome truthfully.",
-      "Returns { promptShown, acknowledged, serverId, label, currentStatus, note } once answered, or " +
-        "{ promptShown: false, ... } if this execution context cannot show a dialog or a notice for " +
-        "this server is already showing.",
-    ].join(" "),
+    description:
+      "Show the administrator an in-chat reconnect notice for an external MCP server whose OAuth sign-in expired, and wait for acknowledgement.\n" +
+      "Use when: a federated 'mcp__<id>__<tool>' call fails because the connection's OAuth authorization expired or was revoked, so the administrator sees a clear card directing them to Settings → External MCP.\n" +
+      "Don't use when: an external MCP failure is not an OAuth expiry, you want to start a new OAuth flow (use external_mcp_oauth_connect instead), or you want to test/configure a server (use external_mcp_test_connection or external_mcp_save instead).\n" +
+      "Arguments: id — external MCP connection id (1–64 chars), which is the segment between 'mcp__' and the next '__' in a federated tool id.\n" +
+      "Returns: { promptShown, acknowledged?, alreadyShowing?, reason?, serverId, label, currentStatus?, note }; check currentStatus === 'connected' before retrying the original failed tool once.\n" +
+      "Side effects: Displays an MCP-UI notice card and blocks until clicked, expired, or aborted; writes no database rows and starts no OAuth handshake.\n" +
+      "Fails when: authorization denies callers lacking admin.integrations.manage, throws ToolInputError if id is missing, throws ExternalMcpReauthRequiredError if the server row or OAuth client identity is missing, or throws Error if the server does not use OAuth.\n" +
+      'Keywords: reconnect integration, expired sign-in, MCP reauth. Example requests: "Prompt me to reconnect my expired MCP integration"; "Show a notice that my external tool needs re-authorization".',
     sideEffects: "none",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
     inputExample: { id: "calendar-connection" },

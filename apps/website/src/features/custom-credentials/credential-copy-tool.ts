@@ -14,9 +14,15 @@ const NEW_KEY = ':new-key';
 /** Trusted host ports: the owner inventory is rendered only inside the principal-bound card. */
 export type CredentialCopyToolDeps = CredentialCopyRequired;
 export const catalog: AgentToolDefinition[] = [{ name: CREDENTIAL_COPY_TOOL_ID,
-  description: 'Use a saved key or OAuth connection on this site. Opens the owner-only picker of Shared Keys and keys saved on other sites of this install, with one approval card. ' +
-    'Choose Enter a new key to open the normal secure key card. Accepts no selections, site identity or secrets from the model. ' +
-    'Returns only the approved credentialId, or {granted:false, reason} where reason is dismissed (owner closed the card), interrupted (the run ended first) or nothing-to-pick (no saved keys exist).',
+  description:
+    'Open an owner-only approval picker to attach a Shared Key or a key saved on another site of this installation to the current site.\n' +
+    'Use when: the installation owner wants to reuse an already-saved API key or OAuth connection from Shared Keys or another local site on this site.\n' +
+    "Don't use when: entering a brand-new key directly without checking shared keys (use credential_save instead) or listing credentials already on this site (use content_read.custom_credential instead).\n" +
+    'Arguments: Takes no arguments; pass an empty object {} (no selections, site identity, or secrets may be supplied by the model).\n' +
+    'Returns: The approved { credentialId } on selection, or { granted: false, reason } where reason is "dismissed", "interrupted", or "nothing-to-pick"; choosing "Enter a new key" opens the standard credential save card.\n' +
+    'Side effects: Shows an owner-only picker card; on approval, shares the chosen key (adding a site key to Shared Keys first) and attaches it to this site.\n' +
+    'Fails when: authorization denies non-owner callers or callers lacking system.write, or throws ToolInputError if any input fields are passed, the session is not allowed, Shared Keys cannot open, the chosen key is no longer offered, or no interactive confirmation channel exists.\n' +
+    'Keywords: reuse saved key, shared keys, copy credential. Example requests: "Use an API key I already saved on another site"; "Pick a key from Shared Keys for this website".',
   sideEffects: 'mutates-durable-state', authorization: { permission: 'system.write' },
   inputSchema: { type: 'object', additionalProperties: false, properties: {} } }];
 export const credentialCopyDerivedRisk: DerivedRiskByToolId = new Map([[CREDENTIAL_COPY_TOOL_ID, 'mutates-durable-state']]);

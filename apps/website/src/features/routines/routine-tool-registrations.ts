@@ -50,17 +50,49 @@ const SCHEDULE_SCHEMA = {
 const DETAIL = { sideEffects: "mutates-durable-state" as const, authorization: { permission: PERMISSION } };
 
 const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
-  { name: ROUTINE_LIST_TOOL_ID, description: `Lists the owner's routines with their current revision. ${ROUTINE_BLURB}`,
+  { name: ROUTINE_LIST_TOOL_ID, description:
+      `List the site owner's scheduled routines, their current revision numbers, and routine runtime availability. ${ROUTINE_BLURB}\n` +
+      "Use when: viewing existing automated routines or obtaining a routine's id and revision before pausing, resuming, or deleting it.\n" +
+      "Don't use when: creating a new scheduled routine (use routine_create instead) or changing an existing routine's enabled state (use routine_set_enabled instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: { routines, availability } with each routine's id, name, schedule, enabled flag, and revision (pass id and revision to routine_set_enabled or routine_delete), or { error } on refusal.\n" +
+      "Side effects: None; read-only listing of the site's routine store.\n" +
+      "Fails when: throws ToolInputError if no signed-in principal exists, or returns { error } when the caller is not the site owner, routine availability is not 'ready', or listing fails.\n" +
+      'Keywords: list routines, scheduled jobs, recurring tasks. Example requests: "Show all my scheduled AI routines"; "What recurring tasks are set up on this site?".',
     sideEffects: "none" as const, authorization: { permission: PERMISSION }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
+  { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description:
+      `Create a new recurring AI routine after showing the site owner a confirmation card. ${ROUTINE_BLURB}\n` +
+      "Use when: the site owner asks to schedule a recurring prompt or automated AI task on an hourly, daily, weekdays, or weekly cadence.\n" +
+      "Don't use when: listing existing routines (use routine_list instead), pausing or resuming an existing routine (use routine_set_enabled instead), or deleting one (use routine_delete instead).\n" +
+      "Arguments: name (non-empty string), prompt (non-empty string), schedule ({ kind: 'hourly'|'daily'|'weekdays'|'weekly', minute?: 0-59 for hourly, time?: 'HH:MM' and IANA timezone for daily/weekdays/weekly, weekday?: for weekly }), optional agentId and model.\n" +
+      "Returns: { created: true, routine } on owner confirmation, { created: false, cancelled?, note? } if declined/no channel/owner changed, or { created: false, error } on validation or guard refusal.\n" +
+      "Side effects: Displays a human-confirm card and, if confirmed, creates a durable scheduled routine; creates nothing if declined or validation fails.\n" +
+      "Fails when: throws ToolInputError if no signed-in principal exists, or returns { created: false, error } if the caller is not the owner, routines are unavailable, name/prompt is blank, schedule validation fails, or creation fails.\n" +
+      'Keywords: create routine, schedule AI task, recurring job. Example requests: "Schedule a daily 9am routine to summarize draft posts"; "Create a weekly routine to check my site traffic".',
     inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },
     inputSchema: { type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
       properties: { name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
-  { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
+  { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description:
+      "Pause or resume an existing scheduled routine after showing the site owner a confirmation card.\n" +
+      "Use when: the site owner asks to pause, disable, resume, or re-enable an existing routine whose id and current revision you read from routine_list.\n" +
+      "Don't use when: creating a new routine (use routine_create instead), permanently removing a routine (use routine_delete instead), or resuming work paused by the admin assistant switch (use resume_agent_work instead).\n" +
+      "Arguments: id — routine id from routine_list; enabled — boolean (false to pause, true to resume); revision — integer current revision from routine_list.\n" +
+      "Returns: { changed: true, routine } on confirmation, { changed: false, cancelled?, note? } if declined or no confirmation channel exists, or { changed: false, error } on refusal.\n" +
+      "Side effects: Displays a human-confirm card and, if confirmed, updates the routine's enabled state; changes nothing if declined or stale.\n" +
+      "Fails when: throws ToolInputError if no signed-in principal exists, or returns { changed: false, error } if the caller is not the owner, routines are unavailable, arguments are missing, the routine is not found, or revision is stale (ROUTINE_CHANGED).\n" +
+      'Keywords: pause routine, resume routine, toggle schedule. Example requests: "Pause my weekly traffic report routine"; "Turn the daily draft roundup routine back on".',
     inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "enabled", "revision"],
       properties: { id: { type: "string" }, enabled: { type: "boolean" }, revision: { type: "integer" } } } },
-  { name: ROUTINE_DELETE_TOOL_ID, ...DETAIL, description: "Deletes a routine after the owner confirms a card. Pass the `revision` from routine_list. An already running run is not stopped.",
+  { name: ROUTINE_DELETE_TOOL_ID, ...DETAIL, description:
+      "Permanently delete a scheduled routine after showing the site owner a danger confirmation card.\n" +
+      "Use when: the site owner explicitly asks to remove a scheduled routine whose id and current revision you read from routine_list.\n" +
+      "Don't use when: only pausing a routine temporarily (use routine_set_enabled instead) or listing routines to get ids and revisions (use routine_list instead).\n" +
+      "Arguments: id — routine id from routine_list; revision — integer current revision from routine_list.\n" +
+      "Returns: { deleted: true } on confirmation, { deleted: false, cancelled?, note? } if declined or no confirmation channel exists, or { deleted: false, error } on refusal.\n" +
+      "Side effects: Displays a danger confirmation card and, if confirmed, permanently deletes the routine; does not stop a run that is already in progress.\n" +
+      "Fails when: throws ToolInputError if no signed-in principal exists, or returns { deleted: false, error } if the caller is not the owner, routines are unavailable, id/revision is missing, the routine is not found, or revision is stale (ROUTINE_CHANGED).\n" +
+      'Keywords: delete routine, remove scheduled job, cancel recurring task. Example requests: "Delete my weekly traffic report routine"; "Remove the daily draft roundup task permanently".',
     inputExample: { id: "weekly-traffic-report", revision: 4 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "revision"], properties: { id: { type: "string" }, revision: { type: "integer" } } } },
 ] });

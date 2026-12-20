@@ -394,11 +394,14 @@ export const PUBLISH_CRITERIA_LIMITS: PublishCriteriaLimits = {
 export const PUBLISH_CONTENT_CAPABILITY = {
   id: "admin.publish_content",
   description:
-    "Opens this site's Publish dialog with the things you name already chosen and tells you what it " +
-    "would publish or overwrite. Use `types` for kinds of things (pages, posts, media, menus, redirects), " +
-    "`items` for specific ones by title, and `overwrite: true` only when the person asked to replace " +
-    "what's on the live site. It publishes nothing itself: the person confirms in the dialog. So it is " +
-    "also how to see what is waiting to be published; call it with no arguments for everything.",
+    "Open this site's Publish dialog pre-filled with chosen content types or named items so the operator can review and confirm publishing to the live site.\n" +
+    "Use when: the user wants to publish changes to the live site or see which local pages, posts, media, menus, or redirects are waiting to be published.\n" +
+    "Don't use when: checking whether publishing is connected or configuring a publish destination (use publish_content_status or publish_content_setup instead), or changing a single post's draft/published status locally (use content_post_update instead).\n" +
+    "Arguments: All optional — omit all to open the dialog for everything waiting to publish. types — array of content type names (e.g. 'pages', 'posts', 'media', 'menus', 'redirects'); items — array of specific item titles (max 50 entries, 200 chars each); overwrite — boolean, set true only when the user explicitly asked to replace conflicting live content.\n" +
+    "Returns: Dialog summary reporting what would be created, updated, overwritten, skipped, or blocked once opened in the admin tab.\n" +
+    "Side effects: Opens the admin Publish dialog with the requested selection; never executes or confirms publishing itself — the operator's click in the dialog is the write gate.\n" +
+    "Fails when: refuses or returns an error if no admin browser tab is attached, criteria inputs exceed limits (max 50 items, 200 chars per entry), or the live site changes during planning (PublishPlanDriftError).\n" +
+    'Keywords: publish live, push site changes, review publish list. Example requests: "Open the publish dialog for my updated pages"; "Show me what changes are waiting to be published".',
   inputSchema: {
     type: "object",
     additionalProperties: false,

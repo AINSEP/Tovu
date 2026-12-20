@@ -45,10 +45,14 @@ const ASSISTANT_ACTOR_PLUGIN_ID = "assistant";
 const TRASH_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_trash",
   description:
-    "Deletes a whole theme by moving its folder to the Trash, where it can be restored with trash_restore_item " +
-    "(entityType 'theme'). Refused for the site's active theme: switch to another theme first with theme_set_active. " +
-    "Use theme_trash_file to remove one file inside a theme instead. Permanent removal happens only from the Trash " +
-    "(use trash_purge_item / trash_empty if available to you; otherwise link /admin/trash) or automatically after the retention period.",
+    "Move an entire inactive theme folder to Trash so it can be restored later with trash_restore_item.\n" +
+    "Use when: deleting an unused or draft theme that is not currently active on the site.\n" +
+    "Don't use when: deleting a single file inside a theme (use theme_trash_file instead), permanently purging a trashed theme (use trash_purge_item or trash_empty instead), or removing the currently active theme (switch first with theme_set_active).\n" +
+    "Arguments: themeId — required non-empty theme id from theme_list; must not be the site's active theme.\n" +
+    "Returns: { themeId, name, trashed: true } once both the folder move and Trash row succeed; restore later via trash_restore_item with entityType 'theme'.\n" +
+    "Side effects: Renames the theme folder into the Trash directory and records a Trash entry. Does not permanently delete bytes (permanent removal happens only via trash_purge_item, trash_empty, /admin/trash, or the retention period).\n" +
+    "Fails when: caller lacks theme.edit permission, or throws ToolInputError if themeId is missing/unknown, themeId is the active theme, or Trash removal is blocked (for example ALREADY_IN_TRASH).\n" +
+    'Keywords: delete theme, trash theme, remove unused theme. Example requests: "Delete the old studio theme"; "Move the unused theme to Trash".',
   sideEffects: "deletes-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputExample: { themeId: "studio-old" },

@@ -220,7 +220,15 @@ export interface MediaUsageToolDeps extends MediaWhereUsedRouteDeps {
 
 const usageTool: AgentToolDefinition = {
   name: "media_where_used",
-  description: "Find posts, pages and widgets using a media asset by ID, including references to its current and retired slugs.",
+  description:
+    "Find every post, page, and widget referencing a media asset by ID, including both its current slug and any retired slugs.\n" +
+    "Use when: checking where an image, video, or file is used across the site before replacing, editing, or trashing it.\n" +
+    "Don't use when: listing media assets or finding a mediaId first (use content_read.media_asset instead) or trashing an unused asset (use media_trash_asset or trash_item instead).\n" +
+    "Arguments: mediaId — required non-empty media asset ID from content_read.media_asset.\n" +
+    "Returns: { mediaId, whereUsed } listing every referencing post, page, and widget.\n" +
+    "Side effects: None; read-only reference scan.\n" +
+    "Fails when: caller lacks media.read permission, or throws ToolInputError if unexpected keys are passed, mediaId is missing, or no media asset matches mediaId.\n" +
+    'Keywords: where image used, media references, find asset usage. Example requests: "Which pages and posts use this hero image?"; "Check if this media asset is used anywhere before I delete it".',
   sideEffects: "none",
   authorization: { permission: "media.read" },
   inputExample: { mediaId: "asset-homepage-hero" }, inputSchema: { type: "object", additionalProperties: false, required: ["mediaId"], properties: { mediaId: { type: "string", minLength: 1 } } },

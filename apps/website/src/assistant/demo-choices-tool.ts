@@ -60,7 +60,14 @@ export const demoChoicesAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: DEMO_CHOICES_TOOL_ID,
     description:
-      "Development only. Renders a sample MCP-UI form with a radio group and a multi-select checklist, so the grouped-choice controls can be exercised in a real chat pane. Call it with no arguments to show the form; the form itself calls back with the human's selections. Writes nothing.",
+      "Render a fixed development sample MCP-UI form with a radio group and multi-select checklist to test chat form round-trips.\n" +
+      "Use when: verifying or demonstrating that MCP-UI radio and checklist controls render and submit back through the chat pane.\n" +
+      "Don't use when: asking the administrator a real decision or custom question (use assistant_ask_choice instead) or drawing custom UI components (use assistant_render_ui instead).\n" +
+      "Arguments: Call with an empty object {} to show the sample form; plan and extras are populated only by the rendered form callback, never by the model.\n" +
+      "Returns: { submitted: true, plan, extras, extrasCount, note } after submit, { submitted: false, reason, note } on cancel/expiry/abort, or an MCP-UI resource payload when no live surface emitter is present.\n" +
+      "Side effects: Renders a temporary sample form card in the chat pane and waits for submission; writes no site data.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use or the input violates additionalProperties: false schema validation.\n" +
+      'Keywords: demo form, test choice UI, sample checklist. Example requests: "Show me the sample choice form demo"; "Test the chat radio buttons and checkboxes".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: {

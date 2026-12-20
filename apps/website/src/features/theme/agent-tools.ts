@@ -304,14 +304,30 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
   return [
     {
       name: "theme_list_page_publications",
-      description: "Lists standalone page publication states in one static theme. Call to see whether about or pricing is public before toggling it. Returns {pages:[{themeId,page,published}]} sorted by page id; excludes index, 404 and declared template shells. Reads fresh theme files, defaults undeclared publication to false, and refuses missing themes or non-static tiers. Requires theme.set; use theme_set_page_published to change visibility.",
+      description:
+        "List standalone page publication states in one static-tier theme to see which pages are publicly served.\n" +
+        "Use when: checking whether standalone static-theme pages such as about or pricing are published before calling theme_set_page_published.\n" +
+        "Don't use when: changing a page's published state (use theme_set_page_published instead), listing CMS pages (use content_read.page instead), or listing all files in a theme (use theme_list_files instead).\n" +
+        "Arguments: themeId — required static theme id from content_read.theme/theme_list.\n" +
+        "Returns: { pages: [{ themeId, page, published }] } sorted by page id (excludes index, 404, and declared template shells; undeclared publication defaults to false).\n" +
+        "Side effects: None; reads fresh theme files from disk without modifying any state.\n" +
+        "Fails when: caller lacks theme.set permission, or throws ToolInputError or ThemePathError if themeId is missing/unknown or the theme's tier is not 'static'.\n" +
+        'Keywords: theme page visibility, static theme pages, published theme pages. Example requests: "Show which static pages are published in the studio theme"; "Check if the about page in my theme is public".',
       sideEffects: "none", authorization: { permission: THEME_READ_PERMISSION },
       inputExample: { themeId: "studio" },
       inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID_PROPERTY } },
     },
     {
       name: "preview_reload",
-      description: "Reloads every open admin theme/site preview with fresh page, CSS and JS. Optionally navigates previews to a site-relative public path such as /create-a-theme. Does not change published content.",
+      description:
+        "Reload every open admin theme/site preview pane with fresh HTML, CSS, and JS, optionally navigating to a site-relative path.\n" +
+        "Use when: refreshing open admin preview windows after theme or content edits, or jumping the preview to a specific page such as /about.\n" +
+        "Don't use when: rescanning newly created theme folders from disk (use theme_rescan instead) or capturing a screenshot of a page (use web_screenshot_page instead).\n" +
+        "Arguments: path — optional site-relative public URL starting with '/' (must not target a reserved preview path).\n" +
+        "Returns: { reloaded: true, ... } with the preview refresh trigger details.\n" +
+        "Side effects: Signals open admin preview windows to reload or navigate; writes a refresh trigger under themesDir. Does not change published content, theme files, or the active theme.\n" +
+        "Fails when: caller lacks theme.set permission, or throws ToolInputError if path is malformed or targets a reserved preview path.\n" +
+        'Keywords: reload preview, refresh theme preview, preview page. Example requests: "Reload the theme preview window"; "Open the pricing page in the admin preview".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_READ_PERMISSION },
       inputSchema: { type: "object", additionalProperties: false, properties: { path: { type: "string", description: "Optional site-relative public URL starting with /." } } },
@@ -319,7 +335,14 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
     {
       name: "theme_rescan",
       description:
-        "Rescans theme folders and refreshes the site's theme registry. Call after a NEW theme folder was created or removed after boot, or when a theme is not showing. Returns { added, removed, invalid: [{ themeId, errors }] }. Invalid themes remain discoverable with their errors. Requires theme.set. Does not change the active selection.",
+        "Rescan the site's theme folders on disk and refresh the live in-memory theme registry.\n" +
+        "Use when: a new theme folder was added or removed on disk after server boot, or an expected theme is missing from content_read.theme/theme_list.\n" +
+        "Don't use when: listing already-discovered themes (use content_read.theme or theme_list instead) or reloading open preview windows (use preview_reload instead).\n" +
+        "Arguments: Takes no arguments; pass an empty object {}.\n" +
+        "Returns: { added, removed, invalid: [{ themeId, errors }] }; invalid themes remain discoverable with their validation errors.\n" +
+        "Side effects: Replaces the live discovered-theme registry in memory from themesDir. Does not change the active theme selection or write theme files.\n" +
+        "Fails when: caller lacks theme.set permission or malformed input throws ToolInputError.\n" +
+        'Keywords: rescan themes, refresh theme list, discover new theme. Example requests: "Rescan the themes folder to pick up my new theme"; "Refresh the list of installed themes from disk".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_READ_PERMISSION },
       inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
@@ -327,7 +350,14 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
     {
       name: "theme_list",
       description:
-        "Lists every discovered theme with its id, name, tier, validation status, validation errors and active flag, plus activeThemeId (the configured selection, which can differ from the renderer's fallback). Read-only. Start here: a theme's id is the handle every other tool in this domain takes, and the errors array is how you find out what is currently wrong with a theme.",
+        "List every discovered theme with its id, name, tier, validation status, validation errors, active flag, and the configured activeThemeId.\n" +
+        "Use when: discovering valid themeIds for other theme tools, checking which theme is active, or inspecting theme validation errors.\n" +
+        "Don't use when: listing files inside a specific theme (use theme_list_files instead) or listing quarantined import themes (use theme_list_held_back instead).\n" +
+        "Arguments: tier — optional filter ('declarative', 'templated', 'handlebars', 'static', or 'code'); status — optional filter ('valid' or 'invalid'). Omit both to list all themes.\n" +
+        "Returns: { themes: [{ ...themeView, active }], activeThemeId }; pass a theme's id into theme_list_files, theme_read_file, theme_write_file, or theme_set_active.\n" +
+        "Side effects: None; read-only inspection (syncs the theme roster from disk before reading).\n" +
+        "Fails when: caller lacks theme.set permission or invalid filter arguments throw ToolInputError.\n" +
+        'Keywords: list themes, installed themes, active theme status. Example requests: "Show all installed themes and which one is active"; "List any invalid themes with validation errors".',
       sideEffects: "none",
       authorization: { permission: THEME_READ_PERMISSION },
       inputSchema: LIST_SCHEMA,
@@ -335,7 +365,14 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
     {
       name: "theme_list_files",
       description:
-        "Lists every file inside one theme's folder, as paths relative to that folder (e.g. 'theme.json', 'templates/home.liquid'). Read-only. Use this to discover what a theme actually ships before reading or editing it, rather than guessing filenames. To search text inside theme files, use theme_read_file with find. Trashed files (soft-deleted via theme_trash_file) are hidden unless includeTrash: true.",
+        "List every file path inside one theme's folder, relative to that theme directory, with optional inclusion of soft-deleted .trash/ files.\n" +
+        "Use when: discovering what templates, styles, configs, or assets exist inside a theme before reading or editing, or finding .trash/ paths to restore.\n" +
+        "Don't use when: reading or searching inside file contents (use theme_read_file with find instead) or listing files outside a theme folder (use fs_list_files instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; includeTrash — optional boolean (default false; set true to include .trash/... files soft-deleted by theme_trash_file).\n" +
+        "Returns: { themeId, files: string[] }; pass relative paths to theme_read_file, theme_edit_file, theme_write_file, or theme_restore_trashed_file.\n" +
+        "Side effects: None; read-only directory listing inside the theme folder.\n" +
+        "Fails when: caller lacks theme.set permission, or throws ToolInputError or ThemePathError if themeId is missing or unknown.\n" +
+        'Keywords: list theme files, theme directory contents, inspect theme templates. Example requests: "List all files in the studio theme"; "Show trashed files inside my theme folder".',
       sideEffects: "none",
       authorization: { permission: THEME_READ_PERMISSION },
       inputExample: { themeId: "studio" },
@@ -349,13 +386,14 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
     {
       name: "theme_read_file",
       description:
-        "Reads one file's raw text content from inside a theme's folder. Read-only. The path must stay inside that theme's own folder. " +
-        "To search or grep text inside theme files, use theme_read_file with find; no separate Grep tool is needed. Use theme_list_files to discover paths, then batch find over those files. " +
-        "Full reads and line windows return at most 4000 UTF-8 bytes, even for a single minified line. When truncated is true, pass nextOffset as offset to continue; keep startLine/lineCount unchanged for a window. offset and nextOffset are byte positions within the selected text, like library_read. " +
-        "For a large file, pass find (to locate a string) or startLine/lineCount (to read a window). " +
-        "Selected reads also return totalLines, totalBytes and returned (startLine/endLine for a window; matches/truncated for find). " +
-        "Find returns at most 2000 characters per window and 4000 per item (80000 content characters across a 20-item batch). When returned.truncated is true, follow returned.hint to narrow the find pattern or reduce context. " +
-        "The 1 MB read limit still applies to the whole file, even for a selected read.",
+        "Read raw UTF-8 text from one file inside a theme folder, with optional paging, line windows, or plain-substring search.\n" +
+        "Use when: inspecting theme templates, CSS, JSON configs, or retained .trash/revisions files, or grepping text inside theme files using find.\n" +
+        "Don't use when: listing available theme file paths (use theme_list_files instead), modifying a theme file (use theme_edit_file or theme_write_file instead), or reading files outside a theme folder (use fs_read_file instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required theme-relative path; offset — optional UTF-8 byte offset from nextOffset to continue a paged read (cannot combine with find); startLine — optional 1-based start line; lineCount — optional 1–2000 lines (defaults to 2000 for windows, EOF for find); find — optional case-sensitive substring up to 200 chars; context — optional 0–20 lines around matches (default 3, clamped to 20).\n" +
+        "Returns: { themeId, path, content, truncated?, nextOffset? } (capped at 4000 UTF-8 bytes per full/window page; find caps at 50 matches, 2000 chars/window, 4000 chars/item), plus totalLines, totalBytes, and returned metadata for window/find reads.\n" +
+        "Side effects: None; read-only file read.\n" +
+        "Fails when: caller lacks theme.set permission, or throws ToolInputError or ThemePathError if themeId is unknown, path escapes the theme or is missing, the whole file exceeds 1 MB (MAX_THEME_FILE_BYTES), offset is combined with find or not a UTF-8 boundary, or line/context bounds are invalid.\n" +
+        'Keywords: read theme file, grep theme code, inspect theme stylesheet. Example requests: "Read styles.css in the studio theme"; "Search for header links inside my theme templates".',
       sideEffects: "none",
       authorization: { permission: THEME_READ_PERMISSION },
       inputExample: { themeId: "studio", path: "styles.css" },
@@ -364,7 +402,14 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
     {
       name: "theme_write_file",
       description:
-        "Writes (creates or overwrites) one file inside a theme's folder, then immediately re-validates the whole theme and returns its resulting status and errors. This is a full-file overwrite, not a patch. Replacing different bytes runs directly and returns previousRevision, readable with theme_read_file, so the old bytes remain recoverable. New and identical writes also run directly. To rebuild without touching the original, copy it first with theme_duplicate. For changing one line or a short section of an EXISTING file, use theme_edit_file instead, which is cheaper and cannot accidentally drop the rest of the file. The path must stay inside that theme's own folder — absolute paths and '../' escapes are refused. ALWAYS read the returned status: 'invalid' means what you wrote did not pass validation (bad JSON, a disallowed Liquid/Handlebars construct, a syntax error, a missing required template) and the errors array says exactly what to fix. The re-validated theme also becomes what the live site serves, so an invalid write degrades that theme's pages to the built-in fallback body until it is corrected. Replacing an EXISTING file over the 1 MB read limit is refused unless you pass overwriteOversized: true: theme_read_file cannot read a file that size, so set it only when you mean to discard its whole current contents. If you created a NEW theme folder, call theme_rescan so the site picks it up." + THEME_FILE_REPLACEMENT_GUIDANCE + THEME_SCRIPT_CONSENT_GUIDANCE,
+        "Create or fully overwrite one UTF-8 text file inside a theme folder, then immediately re-validate and reload the theme in place.\n" +
+        "Use when: creating a new theme file or intentionally replacing a file's entire contents (max 1 MB)." + THEME_SCRIPT_CONSENT_GUIDANCE + "\n" +
+        "Don't use when: making a small targeted change to an existing file (use theme_edit_file instead), writing binary fonts or images (use theme_import_file_from_url or theme_import_local_file instead), or starting a new theme folder (use theme_duplicate instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required theme-relative path; content — required full UTF-8 contents up to 1 MB; overwriteOversized — optional boolean (set true only to overwrite an existing file larger than 1 MB).\n" +
+        "Returns: { themeId, path, bytesWritten, status, errors, theme, previousRevision?, warning? }; always inspect status ('valid' or 'invalid') and errors because an invalid write causes the live site to serve the fallback body until fixed.\n" +
+        "Side effects: Writes the file to disk, reloads the theme into the live registry, and on replacement retains previous bytes in .trash/revisions (returned as previousRevision)." + THEME_FILE_REPLACEMENT_GUIDANCE + " Does not create a new theme folder (call theme_rescan if a new folder was added externally).\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError, or ThemeFileReadOnlyError if themeId is unknown, path escapes the theme or targets generated/trash/compiled-boundary files, raw external embeds are refused, content exceeds 1 MB, or an existing >1 MB file is overwritten without overwriteOversized: true.\n" +
+        'Keywords: write theme file, overwrite template, create theme css. Example requests: "Create assets/custom.css in the studio theme"; "Replace templates/home.liquid with this updated markup".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "assets/custom.css", content: "body { color: #212529; }" },
@@ -373,7 +418,14 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
     {
       name: "theme_edit_file",
       description:
-        "Makes a targeted change to one EXISTING file inside a theme's folder by replacing one exact occurrence of oldString with newString — a patch, not an overwrite, so you never have to re-send content you are not changing. Read the file with theme_read_file first so oldString matches byte-for-byte; a find window with enough context is sufficient. Refused (no write happens) if oldString does not appear in the file, or appears more than once and replaceAll was left false — pass more surrounding context in oldString to make it unique, or pass replaceAll: true to change every occurrence deliberately. To DELETE text, pass newString: '' (empty string). An edit that would leave the whole file empty is refused unless intent: 'delete' is passed. Immediately re-validates the whole theme afterward and returns its resulting status and errors, exactly like theme_write_file — ALWAYS read the returned status the same way." + THEME_FILE_REPLACEMENT_GUIDANCE + THEME_SCRIPT_CONSENT_GUIDANCE,
+        "Patch one existing UTF-8 text file inside a theme folder by replacing an exact byte-for-byte substring, then re-validate and reload the theme in place.\n" +
+        "Use when: making a targeted edit or partial deletion inside an existing theme template, stylesheet, or JSON file after reading it with theme_read_file." + THEME_SCRIPT_CONSENT_GUIDANCE + "\n" +
+        "Don't use when: creating a brand-new file or replacing the entire file (use theme_write_file instead), resetting a file to its installed original (use theme_reset_file instead), or editing binary assets (use theme_import_file_from_url or theme_import_local_file instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required existing theme-relative path; oldString — required exact existing substring (old_string alias accepted; must match once unless replaceAll is true); newString — required replacement text (new_string alias accepted; pass '' to delete text); replaceAll — optional boolean (default false); intent — optional 'delete' required only when the edit leaves the whole file empty or whitespace-only.\n" +
+        "Returns: { themeId, path, occurrencesReplaced, bytesWritten, status, errors, theme, warning? }; always inspect status and errors.\n" +
+        "Side effects: Rewrites the file on disk (retaining previous bytes in .trash/revisions) and reloads the live theme." + THEME_FILE_REPLACEMENT_GUIDANCE + " Does not touch other files.\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError, or ThemeFileReadOnlyError if themeId is unknown, path is missing/escaping/read-only/generated/trash, oldString matches zero times or multiple times with replaceAll false, the file would become empty without intent 'delete', raw external embeds or compiled-boundary checks fail, or result exceeds 1 MB.\n" +
+        'Keywords: edit theme file, patch theme css, update theme template. Example requests: "Change the body text color in styles.css"; "Update the hero heading inside templates/home.liquid".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "styles.css", oldString: "color: #000", newString: "color: #242424" },
@@ -382,7 +434,14 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
     {
       name: "theme_reset_file",
       description:
-        "Resets one file inside a theme's folder back to its pristine original — the exact bytes captured when this theme was installed or downloaded — discarding whatever is there now, whether it was changed by theme_write_file, theme_edit_file, or a human editing it directly. This returns to the installed original; to recover a recent replacement instead, read its retained revision in .trash/revisions. Refused if this theme has no stored original at all (a hand-authored theme with nothing to reset to), or if this particular file has no original of its own — for example a file created after the theme was installed, or landed here via theme_copy_file. If the live file already matches its original byte-for-byte, nothing is written: the call succeeds with wasModified: false and bytesWritten: 0. Otherwise the original's exact bytes are copied back, binary files and files over the 1 MB read limit included, and wasModified is true. The result's content is the restored file as text, or null for a file over that limit. The comparison is exact bytes, so a line-ending-only difference (CRLF vs LF) counts as modified and is reset." + THEME_FILE_REPLACEMENT_GUIDANCE,
+        "Reset one theme file byte-for-byte back to its pristine installed original from the theme's originals catalog and reload the theme.\n" +
+        "Use when: discarding edits to a theme file and restoring the exact bytes captured when the theme was installed or duplicated.\n" +
+        "Don't use when: recovering a recent pre-overwrite revision rather than the installed original (read .trash/revisions with theme_read_file and write back with theme_write_file instead) or restoring a soft-deleted file (use theme_restore_trashed_file instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required theme-relative path present in the theme's stored original.\n" +
+        "Returns: { themeId, path, wasModified, bytesWritten, content, status, errors, theme } (wasModified is false and bytesWritten is 0 if bytes already match; content is null for files over 1 MB).\n" +
+        "Side effects: Copies the original bytes over the live file when bytes differ (retaining prior bytes in .trash/revisions) and reloads the theme in place." + THEME_FILE_REPLACEMENT_GUIDANCE + " Does not reset other files or a compiled theme's generated tree.\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError, ThemeFileReadOnlyError, ThemeFileNoOriginalError (no stored original for this theme or file), or ThemeOriginalLayoutMismatchError (ORIGINAL_LAYOUT_MISMATCH).\n" +
+        'Keywords: reset theme file, revert template to original, restore default stylesheet. Example requests: "Reset styles.css back to the original theme version"; "Revert my edits to templates/home.liquid".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "styles.css" },
@@ -396,7 +455,14 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
     {
       name: "theme_rename_file",
       description:
-        "Renames one file inside a theme's folder, keeping it in the same folder and the same extension. Refused (409-equivalent) for a theme's own required files (its index page, theme.json, tokens.json — renaming those breaks the theme the same way deleting them would), for a script (.js/.mjs/.cjs) or any other not-a-page/partial/style/config/asset file, and for anything inside a built theme's generated tree — the same rule this domain's HTTP Explore screen enforces for the identical reason: nothing tracks what still references a file by its old name.",
+        "Rename one file inside a theme folder while keeping it in the same directory and preserving its file extension, then reload the theme.\n" +
+        "Use when: changing the filename of a page, partial, stylesheet, config, or asset inside a theme without changing its folder or extension.\n" +
+        "Don't use when: duplicating a file to keep the original (use theme_copy_file instead), soft-deleting a file (use theme_trash_file instead), or restoring a file from .trash/ under a new path (use theme_restore_trashed_file with restoreTo instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required existing theme-relative file path (not inside .trash/); name — required bare filename (no '/' or '\\', same extension as path).\n" +
+        "Returns: { themeId, path, renamedFrom, status, errors, theme }.\n" +
+        "Side effects: Renames the file on disk (no-op if name is unchanged) and reloads the live theme. Does not update references to the old filename in other templates or CSS.\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError (file missing, inside .trash/, invalid name, destination exists, or extension changed), ThemeFileIdentityLockedError (required files such as index, theme.json, tokens.json, or script/other-group files), or ThemeFileReadOnlyError (built theme's generated tree).\n" +
+        'Keywords: rename theme file, change asset filename, rename template. Example requests: "Rename assets/hero-old.jpg to hero.jpg in the studio theme"; "Change the filename of this partial inside my theme".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "assets/hero-old.jpg", name: "hero.jpg" },
@@ -405,7 +471,14 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
     {
       name: "theme_copy_file",
       description:
-        "Duplicates one file inside a theme's folder, byte-for-byte, landing the copy in the SAME folder under the next available name (e.g. copying 'templates/home.liquid' produces 'templates/home-1.liquid', then '-2', … if earlier suffixes are already taken). The destination name is always computed for you, not chosen — pass only the source path. Use this to branch off a variant before experimenting (copy a template, then edit the copy with theme_write_file/theme_edit_file, leaving the original untouched as a fallback) or simply to duplicate any file, including a script or another read-only-to-edit file: copying changes nothing about the original and nothing that already references it by name. Refused if the source path does not exist in this theme, or falls inside a built theme's generated tree (that tree is restored as one release, never edited or copied file-by-file).",
+        "Duplicate one file inside a theme folder byte-for-byte into the same directory under the next available numbered suffix (-1, -2, …), then reload the theme.\n" +
+        "Use when: making a backup or experimental variant of a theme template, stylesheet, asset, or script before editing.\n" +
+        "Don't use when: copying an entire theme into a new theme folder (use theme_duplicate instead) or renaming a file in place (use theme_rename_file instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required existing theme-relative source path (destination filename is always auto-computed).\n" +
+        "Returns: { themeId, path, copiedFrom, status, errors, theme } with the generated copy path.\n" +
+        "Side effects: Creates a new file copy in the same directory and reloads the live theme. Never modifies the source file.\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError (source missing or unsafe), or ThemeFileReadOnlyError (path inside .trash/ or a built theme's generated tree).\n" +
+        'Keywords: copy theme file, duplicate template, clone theme asset. Example requests: "Make a copy of templates/home.liquid before I edit it"; "Duplicate styles.css inside the studio theme".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "templates/home.liquid" },
@@ -414,7 +487,14 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
     {
       name: "theme_trash_file",
       description:
-        "Soft-deletes one file inside a theme's folder: moves it into that theme's own trash (a '.trash/...' path), out of the way of pages/partials/file listings, WITHOUT deleting its bytes. Fully reversible with theme_restore_trashed_file, which is why this exists instead of a hard delete — there is no agent-callable hard delete in this domain at all; permanent removal is a human-only action in the Explore screen. Refused for the same reasons a rename would be refused: a theme's own required files (its index page, theme.json, tokens.json), a script (.js/.mjs/.cjs) or any other not-a-page/partial/style/config/asset file, and anything inside a built theme's generated tree.",
+        "Soft-delete one file inside a theme folder by moving it into that theme's .trash/ directory without erasing its bytes, then reload the theme.\n" +
+        "Use when: removing an unused page, partial, stylesheet, or asset from a theme reversibly so it disappears from listings and rendering.\n" +
+        "Don't use when: deleting an entire theme folder (use theme_trash instead), restoring a soft-deleted theme file (use theme_restore_trashed_file instead), or removing a Media Library asset (use media_trash_asset or trash_item instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required existing theme-relative path to soft-delete.\n" +
+        "Returns: { trashed: true, cancelled: false, themeId, path, trashedPath, note, status, errors, theme }; keep trashedPath to restore with theme_restore_trashed_file.\n" +
+        "Side effects: Moves the file into .trash/<timestamp>/<path> inside the theme folder and reloads the live theme. Does not permanently delete bytes (permanent removal is human-only in Explore).\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError (missing or unsafe path), ThemeFileIdentityLockedError (required files such as index, theme.json, tokens.json, or script/other-group files), or ThemeFileReadOnlyError (built theme's generated tree).\n" +
+        'Keywords: delete theme file, trash theme asset, remove template file. Example requests: "Move assets/hero-old.jpg to the theme trash"; "Soft-delete the unused landing page file in my theme".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", path: "assets/hero-old.jpg" },
@@ -423,7 +503,14 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
     {
       name: "theme_restore_trashed_file",
       description:
-        "Restores one file previously soft-deleted with theme_trash_file, moving it out of '.trash/...' and back to a normal path — by default the exact path it was trashed from, or pass restoreTo for a different one. Refused if trashedPath does not look like something theme_trash_file produced, if the destination is already occupied by another file, or if the destination falls inside a built theme's generated tree.",
+        "Restore one file previously soft-deleted with theme_trash_file out of the theme's .trash/ folder back to its original path or a chosen restoreTo path, then reload the theme.\n" +
+        "Use when: recovering a soft-deleted theme file using the trashedPath returned by theme_trash_file or listed by theme_list_files with includeTrash: true.\n" +
+        "Don't use when: restoring a whole trashed theme folder (use trash_restore_item with entityType 'theme' instead) or resetting an existing file to its installed original (use theme_reset_file instead).\n" +
+        "Arguments: themeId — required theme id from content_read.theme/theme_list; trashedPath — required exact .trash/<number>/<original path> path; restoreTo — optional theme-relative path if restoring to a different location than the original.\n" +
+        "Returns: { themeId, path, restoredFrom, status, errors, theme }.\n" +
+        "Side effects: Moves the file out of .trash/ to its destination, prunes empty .trash ancestor directories, and reloads the live theme. Does not overwrite an existing file at the destination.\n" +
+        "Fails when: caller lacks theme.edit permission, or throws ToolInputError, ThemePathError (malformed or missing trashedPath, or destination already exists), ThemeFileReadOnlyError (destination in .trash/ or generated tree), or ThemeFileIdentityLockedError (when restoreTo renames an identity-locked file).\n" +
+        'Keywords: restore theme file, recover trashed template, undelete theme asset. Example requests: "Restore the deleted hero image from the studio theme trash"; "Put back the trashed template file into my theme".',
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
       inputExample: { themeId: "studio", trashedPath: ".trash/assets/hero-old.jpg" },
