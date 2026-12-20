@@ -2,7 +2,7 @@ import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMet
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
-import { projectToolMetadata } from '@jini-ai/core';
+import { projectToolMetadata, type AgentToolDefinition } from '@jini-ai/core';
 import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metadata-approval-policy';
 
 import { createAgentPluginsToolMetadata } from '@jini-ai/core/tool-metadata/agent-plugins';
@@ -11,6 +11,9 @@ import { toolMetadata as assistant } from '@jini-ai/chat/core/assistant-tool-met
 import { toolMetadata as change_sets } from '@jini-ai/core/tool-metadata/change-sets';
 import { toolMetadata as comments } from '@jini-ai/core/tool-metadata/comments';
 import { COMMENT_MODERATION_TOOL, commentsAgentToolCatalog } from '@jini-ai/cms/comments';
+import { contentTypesAgentToolCatalog } from '@jini-ai/cms/content-types';
+import { entriesAgentToolCatalog } from '@jini-ai/cms/entries';
+import { taxonomyAgentToolCatalog } from '@jini-ai/cms/taxonomy';
 import { toolMetadata as content_duplication } from '@jini-ai/core/tool-metadata/content-duplication';
 import { toolMetadata as content_read } from './content-read.js';
 import { toolMetadata as content_types } from '@jini-ai/core/tool-metadata/content-types';
@@ -104,7 +107,10 @@ export const postUpdateSearch = {
   ],
 } as const;
 
-const commentModeration = commentsAgentToolCatalog.find(tool => tool.name === COMMENT_MODERATION_TOOL);
+function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly AgentToolDefinition[] }, _optional = {}) {
+  const definition = catalog.find(tool => tool.name === id);
+  return { ...definition?.metadata, approval: { class: 'edit', confirmation: 'direct' } as const };
+}
 
 /**
  * One projection pass over domain-owned registration contracts, never handler-derived risk.
@@ -119,13 +125,16 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'change-sets', tools: change_sets },
   { domain: 'comments', tools: {
     ...comments,
-    [COMMENT_MODERATION_TOOL]: { ...commentModeration?.metadata, approval: { class: 'edit', confirmation: 'direct' } },
+    [COMMENT_MODERATION_TOOL]: reversibleCmsAction({ id: COMMENT_MODERATION_TOOL, catalog: commentsAgentToolCatalog }),
   } },
   { domain: 'commerce', tools: commerce },
   { domain: 'consent', tools: consent },
   { domain: 'content-duplication', tools: content_duplication },
   { domain: 'content-read', tools: content_read },
-  { domain: 'content-types', tools: content_types },
+  { domain: 'content-types', tools: {
+    ...content_types,
+    collection_type_set_availability: reversibleCmsAction({ id: 'collection_type_set_availability', catalog: contentTypesAgentToolCatalog }),
+  } },
   { domain: 'custom-credentials', tools: custom_credentials },
   { domain: 'database', tools: database },
   { domain: 'database-transfer', tools: database_transfer },
@@ -134,7 +143,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'domain-dns', tools: domain_dns },
   { domain: 'email-templates', tools: { ...email_templates, ...emailTemplateRenameMetadata } },
   { domain: 'external-mcp', tools: external_mcp },
-  { domain: 'entries', tools: entries },
+  { domain: 'entries', tools: {
+    ...entries,
+    collection_entry_set_visibility: reversibleCmsAction({ id: 'collection_entry_set_visibility', catalog: entriesAgentToolCatalog }),
+  } },
   { domain: 'forms', tools: forms },
   { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
   { domain: 'fs-files', tools: fs_files },
@@ -175,7 +187,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'skills', tools: skills },
   { domain: 'source-control', tools: source_control },
   { domain: 'system-storage', tools: storage },
-  { domain: 'taxonomy', tools: taxonomy },
+  { domain: 'taxonomy', tools: {
+    ...taxonomy,
+    taxonomy_set_term_assignments: reversibleCmsAction({ id: 'taxonomy_set_term_assignments', catalog: taxonomyAgentToolCatalog }),
+  } },
   { domain: 'theme', tools: theme },
   { domain: 'trash', tools: trash },
   { domain: 'web', tools: web },

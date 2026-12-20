@@ -155,6 +155,7 @@
     "seo_set_entry_overrides": "seo meta title description override page tags hide google noindex robots search engines index indexing exclude",
     "seo_get_settings": "seo settings current site wide defaults meta social",
     "seo_set_settings": "seo settings change update site wide defaults meta social robots",
+    "taxonomy_set_term_assignments": "add remove assign unassign tags categories labels terms categorize content post page collection",
     "taxonomy_assign_terms": "tag tags label labels categorize category categories assign article post topic",
     "taxonomy_create_term": "tag category term topic create new label",
     "taxonomy_create_taxonomy": "taxonomy category system tags group create new",
@@ -216,6 +217,7 @@
     "content_post_delete": "post blog article delete remove trash",
     "content_post_get": "post page article lookup find fetch read single one by id details specific copy duplicate clone",
     "content_duplicate": "copy duplicate clone replicate reuse make a copy of this page make a copy of this post copy this form duplicate a form copy a page copy a post copy this image copy a media asset duplicate an image reuse this picture same image different alt text same content new name new title starting point template based on existing existing page existing post existing form existing media",
+    "collection_entry_set_visibility": "publish unpublish collection entry item product listing public live hide offline visibility release",
     "collections_entry_publish": "publish live go public release draft entry post article product products listing",
     "collections_entry_unpublish": "unpublish hide draft retract take down entry post",
     "collections_entry_create": "entry create new record item content add",
@@ -224,6 +226,7 @@
     "collections_plan_cleanup": "content type content types cleanup clean up purge wipe delete permanently preview plan check what would happen before dry run eligible eligibility tombstoned old unused",
     "collections_execute_cleanup": "content type content types cleanup clean up purge wipe delete permanently erase get rid of remove run execute confirm confirmed tombstoned old unused rows records data",
     "collections_content_type_define": "content type custom fields schema model post type kind of content structure define build register new new content type collection kind model schema team staff products bio fields custom",
+    "collection_type_set_availability": "collection type retire deprecate pause block new entries reactivate reopen resume allow enable",
     "collections_content_type_deprecate": "content type retire stop using disable old outdated no longer need freeze",
     "collections_content_type_list": "content types schema models available what content kinds exist fields structure collections collection list what have",
     "collections_content_type_reactivate": "content type bring back restore undeprecate enable again turn back on",
@@ -812,6 +815,11 @@
       "The fields on our content type are wrong, how do I fix them?",
       "I want to overwrite the field list for a content type."
     ],
+    "collection_type_set_availability": [
+      "Stop people from adding new entries to the old collection type.",
+      "Reopen this retired type so we can add new records.",
+      "Change whether this collection type can accept new entries."
+    ],
     "collections_content_type_deprecate": [
       "How do I stop people from creating new entries of a certain type?",
       "We don't want any more 'Legacy Post' entries made, can you retire that type?",
@@ -853,6 +861,11 @@
       "Can you fix the field values on this record?",
       "How do I edit an entry's data — will it fail if my version is out of date?",
       "I want to update just the fields I changed, not the whole entry."
+    ],
+    "collection_entry_set_visibility": [
+      "Publish this collection item on the site.",
+      "Take this collection record offline without deleting it.",
+      "Change whether this product listing is visible to visitors."
     ],
     "collections_entry_publish": [
       "How do I make this draft entry go live?",
@@ -1671,6 +1684,11 @@
       "I want to rename an existing term in place.",
       "How do I change the display name of a category?"
     ],
+    "taxonomy_set_term_assignments": [
+      "Add the News category to this post.",
+      "Remove the sale tag from this page.",
+      "Change which labels are attached to this collection record."
+    ],
     "taxonomy_assign_terms": [
       "Can you tag this post with a couple categories?",
       "How do I assign tags to a piece of content?",
@@ -2481,6 +2499,10 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "collection_type_set_availability": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "collections_content_type_deprecate": {
       "class": "edit",
       "confirmation": "direct"
@@ -2507,6 +2529,10 @@
     },
     "collections_entry_list": {
       "class": "read",
+      "confirmation": "direct"
+    },
+    "collection_entry_set_visibility": {
+      "class": "edit",
       "confirmation": "direct"
     },
     "collections_entry_publish": {
@@ -3338,6 +3364,10 @@
     },
     "system_read_server_logs": {
       "class": "read",
+      "confirmation": "direct"
+    },
+    "taxonomy_set_term_assignments": {
+      "class": "edit",
       "confirmation": "direct"
     },
     "taxonomy_assign_terms": {
