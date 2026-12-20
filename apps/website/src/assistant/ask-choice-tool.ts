@@ -5,7 +5,7 @@ import { MID_RUN_USER_MESSAGE_EVENT_NAME, questionAnswerLabel, questionAnswerTex
 import { accessApprovalDetails, buildConfirmationSurface, buildFormSurface, type SurfaceField } from "@jini-ai/ui/mcp-ui/surfaces";
 import type { UIResourceUri } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 // The core catalog contract avoids a dependency on another feature’s declarations.
-import { ToolInputError, createApprovalHandler, buildDomainRegistrations, decorateWithSchema, type AccessApprovalDescription, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, isNonArrayRecord, createApprovalHandler, buildDomainRegistrations, decorateWithSchema, type AccessApprovalDescription, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { ASK_CHOICE_ANSWER_TICKET_PARAM, addCustomAnswerFields, customAnswerExchanges, mergeCustomAnswer, type CustomAnswerCall, ASK_CHOICE_INPUT_SCHEMA, askChoice, createAskChoiceTool, createAskChoiceAnswerTicketStore, type AskChoiceForm, type AskChoiceQuestion, type AskChoiceExchangeStore, type AskChoiceMessages, type AskChoicePresentation } from "@jini-ai/mcp/tools/ask-choice";
 
 import { askChoiceToolResult } from "./ask-choice-ui-resource.js";
@@ -88,12 +88,14 @@ const ASK_CHOICE_FORGED_ANSWER_MESSAGE =
 
 // Typed MCP validates the published descriptor before the domain normalizer can run. Extend the
 // shared schema at this adapter boundary; the gate still owns aliases and refuses mixed shapes.
+const sharedChoiceOption = ASK_CHOICE_INPUT_SCHEMA.properties.options.items;
+const sharedChoiceFields = { value: sharedChoiceOption.properties };
+if (!isNonArrayRecord(sharedChoiceFields) || !Object.hasOwn(sharedChoiceFields.value, "value")) {
+  throw new Error("The shared ask-choice schema must define an option value.");
+}
 const askChoiceOptionSchema = {
-  ...ASK_CHOICE_INPUT_SCHEMA.properties.options.items,
-  properties: {
-    ...ASK_CHOICE_INPUT_SCHEMA.properties.options.items.properties,
-    id: ASK_CHOICE_INPUT_SCHEMA.properties.options.items.properties.value,
-  },
+  ...sharedChoiceOption,
+  properties: { ...sharedChoiceFields.value, id: sharedChoiceFields.value.value },
 };
 const askChoiceOptionsSchema = { ...ASK_CHOICE_INPUT_SCHEMA.properties.options, items: askChoiceOptionSchema };
 const askChoiceFlatTitleSchema = { required: ["title", "options"] };
