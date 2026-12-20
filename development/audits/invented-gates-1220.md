@@ -5,7 +5,7 @@ Baseline `c1d88104d63ea1aaeb6d2dc5ac59fa3133eb4dab`. Locations refer to this bas
 | File:line | What it gates | Verdict |
 | --- | --- | --- |
 | apps/website/src/features/agent-plugins/lifecycle.ts:156, apps/website/src/features/agent-plugins/set-enabled.ts:15, apps/website/src/server/runtime/composition/agent-plugin-service-ports.ts:80 | Maturity blocks manual enable, provider-face sync and connect defaults | REMOVE |
-| apps/website/src/server/runtime/boot/bootstrap.ts:61 | Maturity forcibly disables enabled installations at boot | REMOVE |
+| apps/website/src/server/runtime/boot/bootstrap.ts:61 | Maturity forcibly disables enabled installations at boot | REMOVE — restore installed plugins last disabled by the former maturity lock. |
 | apps/website/src/server/runtime/composition/site-portability.ts:19 | Maturity forces restored plugin activation off | REMOVE |
 | apps/website/src/features/agent-plugins/tool-registrations.ts:64 | Search description tells agents to refuse to enable, connect or use Soon plugins | REMOVE |
 | apps/website/src/features/agent-plugins/bundled-catalog.ts:24 | First-boot activation is limited to a named subset of bundled plugins | REMOVE |

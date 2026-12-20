@@ -2,6 +2,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import path from "node:path";
 
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
+import { restoreMaturityLockedPlugins } from "#src/features/agent-plugins/activation-effects";
 import { explicitRootAgentPluginActivations, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
 import type { BundledIdUpgradeOutcome } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
 import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
@@ -51,6 +52,16 @@ async function syncProviderFacesAtBoot(deps: NewsletterRouteDeps): Promise<void>
     });
   } catch (error) {
     consoleLogger.warn({ message: `[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: ${error instanceof Error ? error.message : String(error)}` });
+  }
+}
+
+async function restoreMaturityLockedPluginsAtBoot(deps: NewsletterRouteDeps): Promise<void> {
+  try {
+    const workspaceRoot = deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root;
+    const installed = await listInstalledPlugins({ workspaceRoot });
+    if (installed.length > 0) await restoreMaturityLockedPlugins({ workspaceRoot, installedIds: installed.map(plugin => plugin.pluginId) });
+  } catch (error) {
+    bootLog.warn(`[bundled-agent-plugins] could not restore plugin activations left off by maturity: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -312,12 +323,10 @@ function agentPluginRecoveryBootModule(deps: NewsletterRouteDeps): BootModule {
 function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: BuildBootModulesOptions): BootModule {
   return {
     // Installs the Agent Plugins that ship with Tovu into this workspace's own package store and
-    // records each INACTIVE until an operator enables it (see
-    // `Jini packages/agent-plugins/src/lifecycle/seed-bundled.ts` for why it re-runs every boot rather than once).
+    // preserves explicit operator decisions and repairs historic maturity locks.
     //
     // OPTIONAL, not critical, and deliberately so: a bundled plugin that fails to seed costs the
-    // operator one dormant, disabled capability. Refusing to boot a whole CMS over that would be a
-    // wildly disproportionate failure mode for a feature that is switched off by default anyway.
+    // operator that plugin until it can seed successfully.
     // Per-plugin failures are captured in the returned report and logged here rather than thrown,
     // so one bad package cannot hide the others.
     name: "bundled-agent-plugins",
@@ -331,6 +340,7 @@ function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: Build
       });
       logBundledSeedFailures(result);
       logBundledPluginRetirements({ retirements: result.retirements });
+      await restoreMaturityLockedPluginsAtBoot(deps);
       await warnAboutMissingBundledPlugins(deps, { result });
       await syncProviderFacesAtBoot(deps);
       await importAgentPluginTokensAtBoot({ deps, options });

@@ -1,3 +1,4 @@
+import { restoreMaturityLockedPlugins } from "../../activation-effects.js";
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -321,4 +322,23 @@ test("without supersession every installed contributor receives its own tool des
   const result = await lifecycle.loadPluginContributions({ workspaceId: WORKSPACE, definition: seamDefinition() }, { requireActive: false });
   assert.deepEqual(result.items.map(item => item.loaded).sort(), ["old-pkg:moved", "old-pkg:old-pkg-own", "shared-pkg:moved", "shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
   assert.deepEqual(result.refusals, []);
+});
+
+test("restoring former maturity locks preserves deliberate owner disables and missing plugins", async t => {
+  const { layout, lifecycle } = await boundLifecycle(t);
+  const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE }).root;
+  for (const [pluginId, updatedBy] of [
+    ["formerly-locked", "system:soon-lock"],
+    ["owner-disabled", "owner"],
+    ["missing-package", "system:soon-lock"],
+  ] as const) {
+    await lifecycle.setAgentPluginActivation({ workspaceRoot, pluginId, actor: updatedBy, enabled: false });
+  }
+  await restoreMaturityLockedPlugins({ workspaceRoot, installedIds: ["formerly-locked", "owner-disabled"] });
+  const { plugins } = await lifecycle.readAgentPluginActivations({ workspaceRoot });
+  assert.deepEqual(Object.fromEntries(Object.entries(plugins).map(([id, record]) => [id, [record.enabled, record.updatedBy]])), {
+    "formerly-locked": [true, "system:restore-maturity-lock"],
+    "owner-disabled": [false, "owner"],
+    "missing-package": [false, "system:soon-lock"],
+  });
 });
