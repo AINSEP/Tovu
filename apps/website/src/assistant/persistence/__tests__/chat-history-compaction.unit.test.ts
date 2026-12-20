@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gatedByHistorySetting, type Maintenance } from "../chat-expiry-sweep";
-import { admitChatHistoryCompaction } from "../chat-history-compaction";
+import { gatedByHistorySetting, type Maintenance } from "../chat-expiry-sweep.js";
+import { admitChatHistoryCompaction } from "../chat-history-compaction.js";
 
 const result = { scanned: 4, rewritten: 3, skipped: 1, charsBefore: 90, charsAfter: 30 };
 const kernel = () => ({}) as never;
