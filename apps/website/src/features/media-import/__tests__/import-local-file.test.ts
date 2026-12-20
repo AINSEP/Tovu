@@ -35,6 +35,8 @@ const RECOVERY = 'Ask the owner to pick that folder with the chat composer folde
 interface Result {
   media: { id: string; slug: string; title: string; alt: string; caption: string; credit: string; sha256: string; status: string; version: number; publicUrl: string | null; sourceUrl: string };
 }
+/** The host deps Jini's media bindings receive, plus the call-scoped filesystem level Tovu adds. */
+type MediaImportTestDeps = MediaImportToolDeps & { filesystemAccess?: () => "local-full" | "restricted" };
 async function setup(t: test.TestContext, options: { allow?: boolean; maxBytes?: number; unsetCustom?: boolean } = {}) {
   const { buildMediaImportRegistrations, contributeMediaImportTools } = await import("../tool-registrations.js");
   const { mediaImportDerivedRisk } = await import("@jini-ai/cms/media/site-import/tool-registrations");
@@ -46,7 +48,7 @@ async function setup(t: test.TestContext, options: { allow?: boolean; maxBytes?:
   const authorizeCalls: unknown[] = [];
   let resolutions = 0;
   let ids = 0;
-  const deps: MediaImportToolDeps = testSiteLayoutContext({ ...siteLayouts.deps,
+  const deps: MediaImportTestDeps = testSiteLayoutContext({ ...siteLayouts.deps,
     createHash,
     siteBinding: { ...siteLayouts.deps.siteBinding, dir: rootPath },
     workspaceId: "ws-local", clock: createFakeClock({ startIso: "2026-10-01T00:00:00.000Z" }), idGen: { newId: () => `local-${++ids}` },
@@ -112,6 +114,22 @@ test('s5: local import reads the owner-picked external folder through the normal
     assert.equal(media.status, 'active');
   }
   await assert.rejects(f.run({ root: 'custom', path: '../not-picked.png' }), /folder button.*root.*custom/);
+});
+
+test('local-full imports an absolute path outside every root; restricted refuses it and the deny list still holds', async t => {
+  const f = await setup(t);
+  const outside = path.join(f.parent, 'outside-clip.png');
+  fs.writeFileSync(outside, PNG);
+  f.deps.filesystemAccess = () => 'local-full';
+  const { media } = await f.run({ root: 'site', path: outside });
+  assert.equal(media.sha256, createHash('sha256').update(PNG).digest('hex'));
+
+  f.deps.filesystemAccess = () => 'restricted';
+  await assert.rejects(f.run({ root: 'site', path: outside }), /must be relative to the root|outside the allowed root/);
+
+  fs.writeFileSync(path.join(f.parent, '.env'), 'SECRET=1');
+  f.deps.filesystemAccess = () => 'local-full';
+  await assert.rejects(f.run({ root: 'site', path: path.join(f.parent, '.env') }), /denied filename pattern/);
 });
 
 test("local import batches eleven images, preserves per-item errors and keeps the shared cap", async (t) => {

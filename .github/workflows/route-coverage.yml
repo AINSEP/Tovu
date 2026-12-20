@@ -9,6 +9,7 @@ on:
       - "package.json"
       - "package-lock.json"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, general-work]
     paths:
       - "apps/website/src/server/**"
@@ -19,11 +20,12 @@ on:
 permissions: { contents: read }
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   route-coverage:
+    if: github.event.pull_request.draft != true
     # Deliberately a SEPARATE job, not a step tacked onto build-and-test above, so it runs in
     # parallel and this repo's wall-clock CI time is max(build-and-test, route-coverage) rather
     # than their sum. `npm run test:cov` (full src/** + packages/*, 4991 tests) was measured at
