@@ -17,8 +17,8 @@
   "dependencies": {
     "@ag-ui/core": "1.0.4",
     "@jini-ai/agentic": "^0.7.20",
-    "@jini-ai/chat": "^0.7.25",
-    "@jini-ai/core": "^0.7.24",
+    "@jini-ai/chat": "^0.7.27",
+    "@jini-ai/core": "^0.7.27",
     "@jini-ai/protocol": "^0.7.20",
     "@jini-ai/ui": "^0.7.23",
     "@jini-ai/ui-kit": "^0.7.12",
@@ -48,6 +48,6 @@
   },
   "overrides": {
     "@jini-ai/ui": "^0.7.23",
-    "@jini-ai/core": "^0.7.24"
+    "@jini-ai/core": "^0.7.27"
   }
 }

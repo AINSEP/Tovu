@@ -23,6 +23,7 @@ import { registerRunActiveContextRoute } from "#src/assistant/run-active-context
 import type { RunActiveContextStore } from "@jini-ai/daemon/http";
 import { checkReadOnlyTool, defaultDaemonMessages } from "@jini-ai/daemon/read-only-tools";
 import { daemonRouteHost, mountJiniRoutes, nodeIntervalScheduler, NO_OPERATION_TRACKING } from "../../../platform/express/jini-routes.js";
+import type { ObjectStore } from "@jini-ai/core/object-store";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import { registerAgentPluginEvents } from "./agent-plugin-preflight-events.js";
@@ -49,6 +50,8 @@ type ScopeAppPorts = {
   reporter: ErrorReporter;
   /** The scope's site-labelled logger: the delegated route warns here when a describer throws. */
   logger: Pick<Logger, "warn">;
+  /** Where the lifecycle put offloaded tool-result images; `runRoutes` serves them back. */
+  toolResultMediaStore: ObjectStore;
 };
 type MountPorts = ScopeAppPorts & { app: express.Express; routeHost: ReturnType<typeof daemonRouteHost>; routeErrors: RouteErrorPorts; resolvePrincipal(input: { request: DelegatedToolExecuteRequest }): Principal; resolveDiscoveryCaller(req: express.Request): ReturnType<ScopeAppPorts['runCredentials']['resolveCaller']> };
 
@@ -197,7 +200,7 @@ registerToolAccessLoweringRoute({ app, reporter, lower: async change => {
 } });
 }
 
-function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter }: MountPorts, _optional = {}) {
+function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter, toolResultMediaStore }: MountPorts, _optional = {}) {
 // Per-run authorization, mounted between the bearer gate and the run routes it protects. The gate
 // above proves the caller is Tovu's proxy; these two prove *which admin* the proxy is speaking for,
 // which is the question neither the gate nor the proxy's own session check can answer. Both must
@@ -212,6 +215,7 @@ registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatR
 mountJiniRoutes({ app, routes: runRoutes({ deps: { lifecycle, onStarted,
   deliverUserMessage: (input) => agentExecutor.sendUserMessage(input),
   deliverUserMessageWithAttachments: (input) => deliverRunUserMessage(input, {}),
+  toolResultMedia: { store: toolResultMediaStore },
 }, host: routeHost }) }, { reporter });
 // `rescanAgents` wired explicitly (not left to fall back to `listAgents`, `@jini-ai/http-kit`'s own
 // default): `listAssistantAgents` is now cached (see `agents.ts`'s module doc — this file's own

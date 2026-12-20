@@ -16,6 +16,8 @@ import { TOOL_EXEC_TOKEN_ENV_VAR, AGENT_DAEMON_TOKEN_ENV_VAR } from "#src/assist
 import express from "express";
 import { type Principal } from "@jini-ai/core";
 import { traceRunLifecycle } from "./run-lifecycle-tracing.js";
+import { createToolResultMediaStore } from "./tool-result-media-store.js";
+import type { ObjectStore } from "@jini-ai/core/object-store";
 
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
 import { resolveBashProhibitionEnabled } from "./assistant-system-overlay.js";
@@ -181,7 +183,9 @@ const reporter = (optional.createErrorReporter ?? createScopeReporter)({ siteId,
 // is matched to its run only when all three see the same instance. Journal byte budgets stay off because
 // the finalizer re-reads a run's output without a cursor.
 const delegatedResultCorrelation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) }, {});
-const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation });
+// One store for the lifecycle that offloads images and the route that serves them back.
+const toolResultMediaStore = createToolResultMediaStore({ chatAttachmentsDir: ATTACHMENT_UPLOAD_DIRECTORY });
+const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore });
 disposeAiTracing = tracing.dispose;
 const lifecycle = tracing.lifecycle;
 await lifecycle.rehydrate({}).catch((error: unknown) => {
@@ -256,7 +260,7 @@ const captureEarlySession = createEarlySessionCapture({ sessions: routeDeps.agen
 const onStarted = createRunStartHandler({ state, env, routeDeps, reporter, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed, resolveAttachmentRunFields, files: daemonRuntime }, { browserLease: optional.browserLease });
 
 const deliverRunUserMessage = createRunUserMessageDelivery({ principalByRunId, ATTACHMENT_UPLOAD_DIRECTORY, agentExecutor });
-const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger, delegatedResultCorrelation });
+const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger, delegatedResultCorrelation, toolResultMediaStore });
 
   attachmentStore = await openScopeAttachments({ ATTACHMENT_UPLOAD_DIRECTORY });
   mountScopeAttachments({ app, attachmentStore, routeHost, authEnv, idlePark });
@@ -312,13 +316,13 @@ const conversationStartLock = createConversationStartLock({}, {});
     revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers };
 }
 
-function createScopeTracing({ routeDeps, delegatedResultCorrelation }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation }, _optional = {}) {
+function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore }, _optional = {}) {
 // The in-memory log bounds itself (a run's payloads are compacted 15 min after its `end`; at most
 // 1000 runs are held), and the durable transcript is `ai_chat_messages.events_json`. Dropping a run's
 // events when the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
 const eventLog = createInMemoryEventLog({});
 // Assistant runs → AI trace when a trace provider or analytics AI capability is configured.
-const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, delegatedResultCorrelation }), sink: routeDeps.aiTraceSink });
+const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink });
   return tracing;
 }
 

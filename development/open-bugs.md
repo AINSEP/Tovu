@@ -1,7 +1,56 @@
 # Open bugs
 
+### 2026-12-17 - A fake API key is reported "verified working" (found by: tovu-63 stress test, SubQ Savant; cloud run 50142776098). Not fixed
+
+- Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`.
+- `custom_credential_verify` GETs the base URL, follows redirects, and calls any 2xx "valid". `https://api.mailchimp.com/` with a made-up key redirects to the public page `https://mailchimp.com/developer/` (200), so the person is told the key was accepted.
+
+### 2026-12-17 - SECURITY: a chat agent with a shell can act as the owner on a local site (found by: jenzi/Sanaa stress test, J21; confirmed in Tovu source by tovu-63). Not fixed
+
+- Outside hosted production the agent permission mode is `bypass`, so OpenCode gets `--dangerously-skip-permissions` and has a shell (seen in use in cloud run 50135290330).
+- Local access defaults to `open`, and the local-owner sign-in checks are request headers that curl can forge (`local-owner-signin.ts`). Such a request would skip every approval card. Not reproduced live in Tovu.
+- Settings that close it today: `TOVU_AGENT_PERMISSION_MODE=restricted`, or desktop local access `locked`.
+
+### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
+
+- Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
+- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08).
+- An MCP connection turned on mid-run cannot be used until a new run (flow 02).
+- No tool creates or pauses a recurring routine; the agent offered one-off scheduling (flow 10).
+- No way to screenshot a draft page (flow 09).
+- A run sat unfinished for 600 s after two approval cards (flow 04).
+- Agents call `read_tool_result` often (30 times in 10 flows): tool results are truncated too readily.
+
+### 2026-12-17 - "Save my API key" needs 3-5 tries: credential_save refuses the `reason` its own schema offers (found by: tovu-63 stress test, Savant + DeepSeek)
+
+- Layer: Jini `@jini-ai/agent-plugins` `connect/credential-save-tool.js`.
+- The input schema lists `reason` and `prefill` for every kind, but `kind: "api"` creation throws on them: "credential_save accepts only non-secret metadata for the selected kind; enter secrets in the human form." The message names no field and reads as if a secret was sent.
+- Both models added `reason`, retried the identical call, and only got the card after dropping it (cloud runs 50141695468, 50141727283).
+- Also: Savant opened the card with an empty Base URL for Mailchimp, so the person must type a URL.
+
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
+
+## 2026-12-17 — Visitor analytics records nothing: no page sends the beacon (found by tovu-63 checking tovu.dev for the owner)
+
+- Symptom: Admin → Marketing → Analytics can't count tovu.dev visitors. The server half works: `POST https://tovu.dev/_analytics/e` answers 204, and the hits table, Analytics screen and AI tools exist.
+- Cause: no client sends the beacon. The tovu.dev HTML and its scripts (theme main.js, site-chat loader) have no `/_analytics/e` or `sendBeacon` call, and no such client exists in Jini (`packages/*/src`) or in Tovu `apps/website/src`. The route's own doc says pages call it "via `navigator.sendBeacon`", but that sender was never built.
+- Open: ship a tiny first-party pageview client (Jini `@jini-ai/analytics` owns it; Tovu's renderer injects it on public pages, never /admin or previews), then confirm hits appear on tovu.dev. Needs the owner's call on whether cookie consent gates it.
+- Root: ADR-035 shipped the ingest half and left the client "later", and no end-to-end check asserts that a real page view produces a stored hit.
+
+## 2026-12-16 — AINSEP shows "no connected browsers" in every agent (found by tovu-61 from the Motion LA chat)
+
+- Symptom: `list_connected_browsers` returns `[]` for Tovu chat (Codex) and Claude Code, though the extension is installed and enabled in Chrome Default.
+- Cause: Chrome loads the unpacked extension from `AINSEP in Browsers/dist/chrome`, last built 12-08 (bridge version 14). The companion runs from live source (bridge version 18 since 12-12). On a version mismatch `receiveNativeMessage` in `src/companion/companion.mjs` silently closes the native port, so no socket appears and nothing tells the user.
+- Done: rebuilt `dist/chrome` (bridge 18, same key/ID). Chrome still needs the extension reloaded once.
+- Open (AINSEP): show "extension and companion versions differ — reload the extension" instead of closing silently; rebuild dist whenever the bridge version changes.
+- Root: the dev install points Chrome at a build output nobody rebuilds after protocol changes, and the mismatch path has no user-facing message.
+
+## 2026-12-16 — FIXED · Fly deploy blocked: new "Compact chat history" toggle had no AI control (found by tovu-61, runs 49748612345 / 49748612577 at 3fe0e918c5)
+
+- The strict route/control parity gate failed with `missing UI control: ChatHistoryCompactionPanel.tsx#input:f3dec058411d`. The deploy runs that gate, so main did not deploy.
+- Fix: map the toggle to `tool:settings_set_value` in `development/parity/route-tool-parity.json`. The existing `route-tool-parity-ui.unit.test.ts` was the failing test.
+- Root: the subagent brief listed the single test files to run but not the parity gate that every new admin control must pass. New UI briefs should name `route-tool-parity-ui.unit.test.ts`.
 
 ## 2026-12-16 — Main "Test a branch" red; 6 root tests newly failing since 12-14 (found by tovu-61, run 49723589688 at 95f5e14dd3)
 
@@ -1710,3 +1759,40 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 ## 2026-12-15 — motion-la split-off chat c9618f41: Codex refused to start on desktop 0.1.40 (found by tovu-61 for the owner)
 - [Tovu, HIGH, FIXED in desktop 0.1.41 by 0c978b1d37] **Every Codex run on 0.1.40 with Full CLI on fails before start with FILESYSTEM_POLICY_UNSUPPORTED.** 0.1.40 asked Jini 0.7.23 for `local-full` for every agent. Jini only proves credential protection for the Claude CLI, so it refused Codex. The split itself worked: the new chat holds the earlier excerpts. 0.1.41 asks for local-full only for Claude, and other agents run unprotected (owner's choice). Root: Tovu chose the access mode without asking Jini which agents support it. The lasting fix is to use Jini's localFullSupport capability instead of `def.id === 'claude'` (Jini item 12).
 - [Tovu/Jini, MED] **The failure copy is wrong for a run that never started.** The bubble says "The assistant could not continue this answer. Saved work is above." and the bubble above it is empty. Nothing ran and nothing was saved, and the useful reason ("Could not protect credentials…") is only in the first status line. Status: OPEN (a run that fails before spawn should show that reason and a next step, e.g. "update Tovu" or "pick Claude").
+
+- **FIXED 2026-12-16 (tovu-61, ad99cfb3cf~1):** local owner chat with Full CLI access could not load a video by absolute path. The installed app (0.1.44) predates the local-full read fix (24870b9f5e), and even with that fix an unset custom root still blocked root:"custom" absolute reads. Fix: an unset custom root falls back to the site base for local-full absolute reads. Ships in desktop 0.1.45.
+
+## 2026-12-17 (tovu-63, Savant sweep root causes, flows 01-20, both models)
+
+- [OPEN, HIGH] **Chat cannot enable a local-command (stdio) MCP server.** `external_mcp_save` with allowed tools is refused ("no verified tool listing"), and probe/test refuse the transport ("not available for local-command servers yet, type tool names directly instead"), advice the save path rejects. Flows 02, 04. Root: the save rule and the probe's limit were written apart; nothing checks that every refusal has a working next step. Settings-screen path not verified.
+- [OPEN, MED] **`web_screenshot_page {entryId}` always fails in Tovu:** no `resolvePreviewPath` is supplied. Agents then drive the admin preview by clicking and the run passes 600 s (hang cause not traced). Flow 09. Root: an optional host hook can be left unwired while the tool still advertises `entryId`.
+- [OPEN, MED] **External MCP caps allowed tools at 64 per server** (`MAX_ALLOWED_TOOLS`, `@jini-ai/mcp` `federation/hosted/access.js`). Owner 2026-12-17: should not be there, raise it; tool search returns only the top matches, so the count shouldn't matter (check no path lists every allowed tool to the model). Jini fix. Flow 16.
+- [OPEN, MED, root unverified] **No direct way to turn one agent's personal MCP on or off from chat.** Agents searched setting definitions and clicked admin screens; nothing changed. Flow 12.
+- [OPEN, MED, root unverified] **`load_agent_plugin` returned "unavailable" and the agent still reported a note saved; the test found none on disk.** DeepSeek only. Flow 19.
+- [OPEN, MED, test gap] **No test requires every assistant tool to be findable by plain-English search.** `tool-search-keywords.*.test.ts` covers only listed cases, so a new tool can ship undiscoverable (Open Marketing hit this with 140 boilerplate descriptions). Found 2026-12-17.
+- [OPEN, MED] **Tool search cuts descriptions at 300 bytes** (`MAX_SIGNATURE_BYTES`, `@jini-ai/core` tool-call-text.js): 335 of 352 tools are truncated in search results; median description is 872 chars. Batch wrapper text repeats on 231–271 tools. Full audit: stress-test-2026-12-17/tovu.md. Found 2026-12-17.
+- [OPEN, LOW, unverified] `tool-search-operator-requests.json` still marks some image requests (crop, resize, convert to webp) as having no tool, though `image_transform` exists.
+
+## Failure details get dropped (audit 2026-12-17, not fixed)
+
+- Daemon calls throw away the response body, sometimes the status: `assistant-daemon-client.ts:62` (guesses a cause), `assistant-tool-exec.ts:72`, `assistant-tool-access-lowering.ts:35-36` (cause lost), `run-daemon-http-client.ts:87`, `agent-daemon-core-client.ts:80`, `agent-daemon-site-tools.ts:105,177`.
+- Status-only errors in admin/desktop: `assistant-transport-ag-ui.ts:110,120`, `sign-in-browser-handoff.ts:28`.
+- `site-dir-store.ts:264-276` drops the child's exit signal.
+- Response body parse swallowed: `desktop-site-tool-gateway.ts:113`, `modules/assistant.ts:195`.
+- Run failures are kept only as log text, with no structured record to query. Jini is defining a shared failure record; adopt it, don't build our own.
+- Not yet reviewed: 53 comment-only catch blocks.
+
+## 2026-12-18 — Model catalog still took ~10 s on desktop 0.1.46-dev after the per-agent fix (found by owner, logged by tovu-63)
+- Seen: owner screenshot 2:49 PM PT, desktop 0.1.46-dev, site "do it for me difm", Claude / Opus 5.5. Composer waited ~10 s for the model catalog on a fresh chat before send worked.
+- Expected: 0411b52add (per-agent readiness) plus Jini 0.7.26/0.7.27 should make Claude ready as soon as its own probe ends (about 0.2 s).
+- Not yet known: whether the dev window ran the new code, or the wait is a different path (first load with no cached snapshot, daemon restart, or the Claude catalog probe itself being slow). No trace was taken.
+- Next check when testing resumes: time Claude's own probe and read `pendingAgentIds` in the snapshot during the wait. Add a test that a fast agent is sendable while a slow CLI is still probing, on a cold start with no cache.
+- Status: OPEN, root unconfirmed.
+
+## 2026-12-18 — Chat link to the site's own preview opens inside the desktop app, with the trailing period in the URL (found by owner screenshots 5:21 PM PT, logged by tovu-63)
+- Seen: desktop 0.1.46-dev, site "do it for me difm". The assistant wrote "…preview at http://127.0.0.1:63376/preview-home." The link opened in the app's Site tab at `/preview-home.` and showed "Cannot GET /preview-home.".
+- Two faults: (1) the chat link was built with the sentence's closing period inside the URL; (2) the click navigated the app window instead of the default browser. Owner wants chat links to open in Chrome or the default browser.
+- Likely cause of (2), unverified: the webview guest policy (apps/desktop/src/main/index.ts:911-915) treats the site's own 127.0.0.1 origin as a supervised guest URL and lets it navigate in-app; only other hosts go to `shell.openExternal`. See also the 12-07 rule that the desktop never opens third-party pages in its own window.
+- Check also: does `/preview-home` exist as a route at all, or did the assistant invent the preview URL (not verified).
+- Next: failing test that a trailing `.`, `,` or `)` is not part of an auto-linked URL, and that a chat link click calls `shell.openExternal`.
+- Status: OPEN, not fixed (owner: log, don't fix now).

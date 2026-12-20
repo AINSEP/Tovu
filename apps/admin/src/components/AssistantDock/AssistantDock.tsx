@@ -1,8 +1,9 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
-import { ChatPane, ChatSettingsDialog, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
+import { ChatPane, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
+import { ChatSettingsDialogWithCompaction } from "./ChatSettingsDialogWithCompaction";
 import { nativeFolderPickerDeps } from "../../features/fs-files/api/fs-files-api";
 import { useChatDisplayPreferences } from "./chat-display-preferences.adapter";
 import { useChatAgentPluginsPreference } from "./chat-agent-plugin-preferences.adapter";
@@ -50,7 +51,7 @@ const DockShell = bindAssistantDockShell({
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
   }, pane: {
-    kit: { JiniChatProvider, ChatSettingsDialog, ConversationTitle, chat: { useT },
+    kit: { JiniChatProvider, ChatSettingsDialog: ChatSettingsDialogWithCompaction, ConversationTitle, chat: { useT },
       PushToTalkMicButton: ({ onTranscript }) => <PushToTalkMicButton onTranscript={onTranscript} voicePort={getVoiceInputPort({ targetWindow: undefined })} />,
       ChatCleanupPanel: (props) => <ChatCleanupPanel {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
       ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} /> },

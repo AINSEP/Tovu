@@ -583,6 +583,9 @@ function mountRunRoutes(required: AssistantMountContext, _optional = {}): void {
   app.get("/api/runs/:runId/checkpoint", (req, res, next) => readDurableCheckpoint({ req, res, deps: routeDeps }, {}).catch(next));
   app.get("/api/runs/:runId", (req, res, next) => proxyPassthrough(req, res, daemon).catch(next));
   app.get("/api/runs/:runId/events", (req, res, next) => proxyPassthrough(req, res, daemon).catch(next));
+  // An offloaded tool-result screenshot (`{type:"image", url}` in the event stream). Same admin
+  // session as the rest; the <img> sends its cookie, so no header is needed.
+  app.get("/api/runs/:runId/media/:mediaId", (req, res, next) => proxyPassthrough(req, res, daemon).catch(next));
   app.post("/api/runs/:runId/cancel", (req, res, next) => cancelDurableRun({ req, res, deps: routeDeps, daemon }, { approvals }).catch(next));
   // A message the operator sent mid-run, for the live agent (`@jini-ai/daemon`'s run-messages
   // route). Passed through untouched: the daemon's 202 / 409 `details.delivery` tells the chat

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { pathContains } from "@jini-ai/core/primitives";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 import { jsonText, type KyselyKernel } from "@jini-ai/db/kernel";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
@@ -235,8 +236,9 @@ function attachmentSqlPort({ kernel }: { kernel: KyselyKernel<SecretsVaultDataba
 }
 
 function assertProjectStoreOutsideSites({ sitesHome, dbPath }: { sitesHome: string; dbPath: string }): void {
-  const relative = path.relative(canonicalRoot({ root: path.resolve(sitesHome) }), canonicalRoot({ root: path.dirname(dbPath) }));
-  if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
+  const root = canonicalRoot({ root: path.resolve(sitesHome) });
+  const target = canonicalRoot({ root: path.dirname(dbPath) });
+  if (pathContains({ root, target }, { caseSensitive: process.platform !== "win32", separator: path.sep })) {
     throw new Error("Shared Keys must stay outside site folders. Choose a separate app-data folder, then restart Tovu. Details: P25_OWNER_STORE_INSIDE_SITES.");
   }
 }

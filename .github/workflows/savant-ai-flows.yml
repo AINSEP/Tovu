@@ -19,11 +19,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: savant-ai-flows
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   sweep:
+    if: github.event.pull_request.draft != true
     name: Savant AI flows
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -64,12 +65,23 @@ jobs:
         run: |
           npm i -g opencode-ai
           opencode --version
+      # OpenCode reports its own crashes to the chat only as "Unexpected server error" + an err_ ref (12-17: 68 of
+      # 70 runs). Wrap the binary so every spawn also writes its debug log to stderr, teed into an uploaded folder.
+      - name: Log every OpenCode spawn
+        run: |
+          real="$(command -v opencode)"
+          mkdir -p "$RUNNER_TEMP/oc-wrap" "$RUNNER_TEMP/opencode-stderr"
+          printf '#!/usr/bin/env bash\nf="%s/opencode-stderr/$(date +%%s%%N)-$$.log"\nexec "%s" "$@" --print-logs --log-level DEBUG 2> >(tee -a "$f" >&2)\n' "$RUNNER_TEMP" "$real" > "$RUNNER_TEMP/oc-wrap/opencode"
+          chmod +x "$RUNNER_TEMP/oc-wrap/opencode"
+          echo "$RUNNER_TEMP/oc-wrap" >> "$GITHUB_PATH"
       - name: Check the model key is configured
         run: test -n "$SUBQ_API_KEY" || { echo "::error::Repo secret SUBQ_API_KEY is not set"; exit 1; }
 
       - name: Run the 20 flows
         id: flows
         continue-on-error: true
+        # Below the job's 60 so a slow battery still reaches the evidence uploads.
+        timeout-minutes: 48
         shell: bash
         run: |
           args=(--config=development/playwright.savant.config.ts)
@@ -92,6 +104,15 @@ jobs:
           path: development/test-results/savant
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Upload OpenCode spawn logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: savant-opencode-stderr
+          path: ${{ runner.temp }}/opencode-stderr
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Summary table
         id: summary
