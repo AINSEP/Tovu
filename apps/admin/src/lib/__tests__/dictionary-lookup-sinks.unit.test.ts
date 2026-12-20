@@ -61,6 +61,48 @@ function isPostsEditorFailureBinding(node: ts.Identifier, source: ts.SourceFile)
     call.arguments[0] === property.parent;
 }
 
+const ASSISTANT_DICTIONARY_PATH = "features/ai-assistant/ai-assistant-i18n.ts";
+const SITES_DICTIONARY_PATH = "features/sites/sites-i18n.ts";
+const FEATURE_FRAGMENTS: Readonly<Record<string, readonly string[]>> = {
+  [ASSISTANT_DICTIONARY_PATH]: ["AI_ASSISTANT_LAYOUT_DICT", "VISITOR_TOOLS_DICT"],
+  [SITES_DICTIONARY_PATH]: ["SITE_TRANSFER_DICT", "SITES_SETTINGS_DICT"],
+};
+
+/** Dictionary fragments may feed the owner’s merge at initialization. They may not bypass its translator. */
+function isFeatureAssembly(node: ts.Identifier, source: ts.SourceFile, ownerPath: string): boolean {
+  const parent = node.parent;
+  const name = node.text;
+  if (ownerPath === ASSISTANT_DICTIONARY_PATH) {
+    if (FEATURE_FRAGMENTS[ownerPath].includes(name) && ts.isVariableDeclaration(parent) && parent.initializer === node) {
+      const alias = name === "AI_ASSISTANT_LAYOUT_DICT" ? "layout" : "tools";
+      return parent.name.getText(source) === alias &&
+        ts.isFunctionDeclaration(parent.parent.parent.parent.parent) &&
+        parent.parent.parent.parent.parent.name?.text === "composeAiAssistantDictionary";
+    }
+    return name === "AI_ASSISTANT_DICT" && ts.isPropertyAssignment(parent) &&
+      parent.getText(source) === "base: AI_ASSISTANT_DICT" &&
+      ts.isObjectLiteralExpression(parent.parent) && ts.isCallExpression(parent.parent.parent) &&
+      parent.parent.parent.getText(source) === "composeAiAssistantDictionary({ base: AI_ASSISTANT_DICT })";
+  }
+  if (ownerPath === "features/sites/site-transfer-i18n.ts") {
+    return name === "SITE_TRANSFER_DICT" && ts.isPropertyAssignment(parent) &&
+      parent.getText(source) === "dictionary: SITE_TRANSFER_DICT" &&
+      ts.isObjectLiteralExpression(parent.parent) && ts.isCallExpression(parent.parent.parent) &&
+      parent.parent.parent.expression.getText(source) === "addTransferCopy" &&
+      ts.isExpressionStatement(parent.parent.parent.parent) && ts.isSourceFile(parent.parent.parent.parent.parent);
+  }
+  if (ownerPath !== SITES_DICTIONARY_PATH || name === "COMMON_I18N") return false;
+  if (ts.isArrayLiteralExpression(parent) && ts.isVariableDeclaration(parent.parent)) {
+    return parent.parent.name.getText(source) === "overlays" && ts.isSourceFile(parent.parent.parent.parent.parent);
+  }
+  if (name !== "SITES_DICT") return false;
+  return (ts.isCallExpression(parent) && parent.getText(source) === "Reflect.get(SITES_DICT, locale)" &&
+    ts.isBinaryExpression(parent.parent) && parent.parent.getText(source) === "Reflect.get(SITES_DICT, locale) === undefined") ||
+    (ts.isPropertyAssignment(parent) && parent.getText(source) === "base: SITES_DICT" &&
+      ts.isObjectLiteralExpression(parent.parent) && ts.isCallExpression(parent.parent.parent) &&
+      parent.parent.parent.getText(source) === "mergeLocaleOverlays({ base: SITES_DICT }, { overlays })");
+}
+
 const DECLARATION = /\bconst\s+([A-Z][A-Z0-9_]*_(?:DICT|I18N|DICTIONARY))\s*:\s*Record<\s*string\s*,\s*Record<\s*string\s*,\s*string\s*>\s*>/g;
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -105,7 +147,7 @@ function isImportedAssembly({ node, source, target }: { node: ts.Identifier; sou
  * minus {@link ALLOWED}. Pure over its input so the detector itself is testable on a fixture.
  */
 /** Host translator factories that receive `COMMON_I18N` as `commonDictionary` in their first argument. */
-const COMMON_DICTIONARY_FACTORIES: ReadonlySet<string> = new Set(["createMembersTranslator", "createPageEditorTranslator"]);
+const COMMON_DICTIONARY_FACTORIES: ReadonlySet<string> = new Set(["createMembersTranslator", "createPageEditorTranslator", "createDashboardTranslator"]);
 
 function findInlineDictionaryLookups(files: ReadonlyArray<{ path: string; source: string }>): string[] {
   const parsed = files.map((f) => ({ ...f, ast: ts.createSourceFile(f.path, f.source, ts.ScriptTarget.Latest, true, f.path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }));
@@ -181,7 +223,8 @@ function findInlineDictionaryLookups(files: ReadonlyArray<{ path: string; source
         node.parent.parent.parent.moduleSpecifier.getText(f.ast).slice(1, -1) === "@jini-ai/admin/shell/lib/editor-failure-i18n";
       if (ts.isImportSpecifier(node) && !postsFragmentImport && names.has((node.propertyName ?? node.name).text) &&
         (node.propertyName ?? node.name).text !== "COMMON_I18N" &&
-        !ASSEMBLED[`${f.path}:${(node.propertyName ?? node.name).text}`]) {
+        !ASSEMBLED[`${f.path}:${(node.propertyName ?? node.name).text}`] &&
+        !FEATURE_FRAGMENTS[f.path]?.includes((node.propertyName ?? node.name).text)) {
         report((node.propertyName ?? node.name).text, "imports");
       }
       if (ts.isIdentifier(node) && names.has(node.text)) {
@@ -213,7 +256,7 @@ function findInlineDictionaryLookups(files: ReadonlyArray<{ path: string; source
           /^create[A-Z]\w*Dictionary$/.test(parent.parent.parent.expression.text) &&
           parent.parent.parent.arguments[0] === parent.parent;
         if (!declaration && !syntaxName && !translator && !commonFactory && !hostFactoryBinding &&
-          !(postsOwner && node.text === "EDITOR_FAILURE_DICT" && isPostsEditorFailureBinding(node, f.ast)) && !isConstruction(node)) {
+          !(postsOwner && node.text === "EDITOR_FAILURE_DICT" && isPostsEditorFailureBinding(node, f.ast)) && !isConstruction(node) && !isFeatureAssembly(node, f.ast, f.path)) {
           report(node.text, ts.isElementAccessExpression(parent) && parent.expression === node ? "indexes" : "references");
         }
       }
@@ -401,11 +444,12 @@ describe("apps/admin/src: no inline dictionary lookup bypasses COMMON_I18N", () 
       path: path.relative(SRC, full).split(path.sep).join("/"),
       source: readFileSync(full, "utf8"),
     }));
-    // Sanity: the scan actually sees the dictionaries, so an empty result below means something.
-    // Floor 25 (was 30): dictionaries keep moving into Jini factories (plugins, members, page editor),
-    // so the admin's own `_DICT` count shrinks; the no-inline-lookup assertion below is unchanged.
-    const declared = files.filter((f) => /_DICT\s*:\s*Record</.test(f.source)).length;
-    expect(declared).toBeGreaterThan(25);
+    // Check that discovery reaches the admin's locale code, including consumers of dictionaries
+    // moved into Jini. Both local declarations and Jini i18n imports identify files in that scope.
+    const localeFiles = files.filter(({ source }) =>
+      Array.from(source.matchAll(DECLARATION)).length > 0 ||
+      /\bfrom ["']@jini-ai\/[^"']*(?:i18n|dictionary)[^"']*["']/.test(source));
+    expect(localeFiles.length).toBeGreaterThan(25);
     expect(findInlineDictionaryLookups(files)).toEqual([]);
   }, 30_000); // Whole-admin AST scan competes with the other suites in the coordinator's batch.
 });
