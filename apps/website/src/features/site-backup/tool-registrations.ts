@@ -15,9 +15,25 @@ import { SHARE_EXPIRY_DAYS, isShareExpiryChoice } from "./share-expiry.js";
 import { parseStaticExportInput } from "./static-export-selection.js";
 
 const backup = bindSiteBackupTools({
-  importDescription: "Install a Tovu site from a share URL or uploaded .tovu.zip into a NEW separate site. Use when the user says ‘install the site at this link’. Existing sites are never overwritten. Returns owner setup and opening instructions.",
+  importDescription:
+    "Install a portable Tovu site from a share URL or uploaded .tovu.zip archive into a brand-new separate site without overwriting any existing site.\n" +
+    "Use when: the user asks to install, import, or clone a site from a Tovu share link or uploaded .tovu.zip file.\n" +
+    "Don't use when: exporting this site into a share archive (use site_share_create instead), backing up this site to GitHub (use site_backup_push instead), or importing a single theme file (use theme_import_file_from_url instead).\n" +
+    "Arguments: Supply the share URL or uploaded .tovu.zip source per schema.\n" +
+    "Returns: Import result with owner setup and opening instructions for the newly created separate site.\n" +
+    "Side effects: Creates a new separate local site from the archive; never overwrites or modifies existing sites.\n" +
+    "Fails when: denies callers lacking site-backup permission (ForbiddenError), or throws validation/import errors for invalid URLs, malformed archives, or unsupported inputs.\n" +
+    'Keywords: import site, install share link, restore tovu zip. Example requests: "Install the Tovu site from this share URL"; "Import this uploaded .tovu.zip archive as a new site".',
   commitDescription: "Commit message. Optional; defaults to 'Tovu site backup: <site name> (<time>)'.",
-  shareDescription: "Export THIS SITE to a portable .tovu.zip share: all pages/posts including drafts, scheduled content and autosaves, media (including object storage), themes, menus, portable plugins and settings. Rendered HTML is a separate download through site_export_static. Accounts, sessions, API keys, vault/legacy credentials, chats and operational history are excluded by a fresh-database allowlist. Anyone with the link receives unpublished content; revocation cannot recall downloads. Uses persistent running-server storage or the configured S3-compatible artifact capability. With no public storage it returns a ZIP download and setup instructions, never a localhost share link. Caps: 300 MiB expanded/archive, 2,000 files; unsupported populated plugin tables are refused by name. Credential-looking content is included verbatim in owner downloads; credentialWarnings lists only paths and match kinds. When needsAcknowledgement is true, show the warnings and direct the person to acknowledge in Exports before downloading. Provider delivery refuses exports with credential warnings. Returns {shareId,url,bytes,sha256,downloadUrl,credentialWarnings,needsAcknowledgement}, or {jobId,phase,progress}; poll using that SAME jobId alone. On start only, set expiresInDays to a duration offered by site_transfer_context, or omit for Never.",
+  shareDescription:
+    "Export this site into a portable .tovu.zip share archive containing content (including drafts, scheduled items, and autosaves), media, themes, menus, portable plugins, and settings.\n" +
+    "Use when: creating a portable .tovu.zip export or share link for this site, or polling an in-progress export job by its jobId.\n" +
+    "Don't use when: exporting static rendered HTML (use site_export_static instead), checking static export theme choices (use site_export_static_options instead), backing up to GitHub (use site_backup_push instead), or importing a share (use site_import_create instead).\n" +
+    "Arguments: Omit all arguments to start a Never-expiring share; pass expiresInDays alone (7, 30, or 90, matching an expiry offered by site_transfer_context) only when starting a timed link; pass jobId alone when polling a running job (never combine jobId and expiresInDays).\n" +
+    "Returns: { shareId, url, bytes, sha256, downloadUrl, credentialWarnings, needsAcknowledgement } when complete (direct the user to acknowledge in Exports if needsAcknowledgement is true), or { jobId, phase, progress } while running; on timed-link refusal returns { ok: false, code, message }.\n" +
+    "Side effects: Builds and stores a portable .tovu.zip archive (up to 300 MiB / 2,000 files; excludes accounts, sessions, API keys, credentials, chats, and history); anyone with the link receives unpublished drafts and revocation cannot recall completed downloads.\n" +
+    "Fails when: denies callers lacking site-backup.push (ForbiddenError), refuses unsupported populated plugin tables or oversized exports, refuses provider delivery when credentialWarnings exist, or returns { ok: false, code: 'INVALID_INPUT' | 'UNAVAILABLE' | SiteShareRefusal.code, message } on invalid expiry/jobId mix or unavailable storage.\n" +
+    'Keywords: export site zip, create share link, portable site backup. Example requests: "Export my website as a shareable .tovu.zip link"; "Create a 7-day export link for this site".',
   toolMetadata,
   catalogModule: "features/site-backup/tool-registrations.ts",
   modelFacingErrors: createSiteBackupModelFacingErrors({ forbiddenError: ForbiddenError, validationError: CustomCredentialValidationError }, {}),
@@ -32,7 +48,15 @@ const backup = bindSiteBackupTools({
 const staticOptionsTool: AgentToolDefinition = {
   name: "site_export_static_options", sideEffects: "none",
   authorization: { permission: "site-backup.push" },
-  description: "List the active theme and the themes the static export picker offers. Does not start an export.",
+  description:
+    "List the active theme and all themes offered by this site's static HTML export picker.\n" +
+    "Use when: checking which themes can be selected for static HTML export before running site_export_static.\n" +
+    "Don't use when: actually running a static HTML export (use site_export_static instead), creating a portable .tovu.zip share (use site_share_create instead), or listing all installed themes and files (use content_read.theme or theme_list instead).\n" +
+    "Arguments: Takes no arguments; pass an empty object {}.\n" +
+    "Returns: Static export theme options payload naming the active theme and available selectable themes, or { ok: false, code: 'UNAVAILABLE', message } when static export is not configured.\n" +
+    "Side effects: None; read-only query. Never starts an export.\n" +
+    "Fails when: denies callers lacking site-backup.push, throws ToolInputError on unexpected arguments, or returns { ok: false, code: 'UNAVAILABLE', message } if site folder/private artifact storage or static exporter is unavailable (SiteShareRefusal).\n" +
+    'Keywords: static export themes, exportable themes, HTML export options. Example requests: "Which themes can I export as static HTML?"; "Check the available theme choices for static export".',
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
 };
 const staticOptionsRisk: DerivedRiskByToolId = new Map([[staticOptionsTool.name, "none"]]);

@@ -113,7 +113,14 @@ export const adminScreenLinkAgentToolCatalog: AgentToolDefinition[] = [
     // Index the URL-building action, not navigation/inspection instructions for sibling tools.
     // FTS already weights "screen" in this id; page.find_elements owns reading the current UI.
     description:
-      "Build a verified link to an admin page for the human to follow. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
+      "Build a validated link to a published admin screen and optional tab for the administrator to open.\n" +
+      "Use when: the administrator asks for a direct link to an admin screen, or no live admin browser tab is attached and you need to point them to the right page.\n" +
+      "Don't use when: an admin browser tab is attached and you want to navigate it directly (use page.navigate instead) or inspect what is currently open (use get_page_context or page.find_elements instead).\n" +
+      "Arguments: path — published admin screen id or canonical route segment (e.g. 'agent-plugins' or 'addons/agent-plugins'); tab — optional tab id appended as '?tab=<name>' for tabbed screens.\n" +
+      "Returns: { path } containing the verified '/admin/...' relative path, plus { url } with the full http(s) URL when TOVU_PUBLIC_URL is configured.\n" +
+      "Side effects: None; pure validation and URL formatting. Does not navigate the browser or change site data.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, or throws ToolInputError when path is missing, unknown in the generated admin screen map, or carries an unsupported tab/query key.\n" +
+      'Keywords: admin link, screen URL, settings page link. Example requests: "Give me the link to the Agent Plugins page"; "Where in the admin do I open Settings?".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { path: "agent-plugins" },

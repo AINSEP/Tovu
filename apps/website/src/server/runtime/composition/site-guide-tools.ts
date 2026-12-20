@@ -35,7 +35,15 @@ export const VISITOR_SITE_GUIDE_SCHEMA = {
 } as const;
 export const catalog = indexCatalogById({ catalog: [{
   name: "site_guide",
-  description: "Explains how THIS site works. Call overview before planning or building, search with topic (or query) to find visible topics, then explain with a topic id. Returns permission-filtered capability cards, live facts, workflows and tool/doc pointers. Read only; it neither builds the site nor replaces search_tools for callable actions. Hidden topics are unavailable; failed fact reads mean unknown, not disabled. Core topics remain available with the guide plugin disabled.",
+  description:
+    "Read Tovu's built-in permission-filtered site guide for an overview of site capabilities, keyword topic search, or a detailed topic explanation.\n" +
+    "Use when: explaining how this site's features work, learning live site facts and recommended workflows before planning or building, or searching guide topics.\n" +
+    "Don't use when: finding callable tools to execute actions (use search_tools instead) or inspecting live published HTML/DOM (use fetch_published_page or site_collect_page_evidence instead).\n" +
+    "Arguments: operation — required 'overview', 'search', or 'explain'; topic — required for 'explain' (one lowercase topic id matching ^[a-z][a-z0-9-]{0,63}$ from overview; call once per topic) or 'search' (1–200 chars; 'query' is accepted as an alias), and must be omitted for 'overview'.\n" +
+    "Returns: Permission-filtered capability cards, live facts, workflows, and tool/doc pointers for overview/explain, or matching topic cards for search.\n" +
+    "Side effects: None; read-only inspection of guide topics and live facts. Never modifies site state or builds content.\n" +
+    "Fails when: throws ToolInputError if caller lacks admin.assistant.use, extra keys are supplied, operation is invalid, topic is passed to overview, search text is blank/over 200 chars, explain topic id is malformed/hidden (SiteGuideInputError), both query and topic are passed, or a multi-item topic array is passed.\n" +
+    'Keywords: site guide, how site works, capability overview. Example requests: "Explain how publishing works on this site"; "Give me an overview of what features are set up here".',
   sideEffects: "none" as const, authorization: { permission: "admin.assistant.use" }, inputSchema: SITE_GUIDE_SCHEMA,
   inputExample: { operation: "overview" },
 }] });

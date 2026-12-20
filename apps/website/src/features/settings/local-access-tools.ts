@@ -15,12 +15,28 @@ const authorization = { permission: "admin.assistant.use" };
 const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   {
     name: LOCAL_ACCESS_GET, authorization, sideEffects: "none",
-    description: "Read the local access mode shared by all sites owned by this Tovu Desktop instance.",
+    description:
+      "Read the current local access security mode ('open' or 'locked') shared by all sites owned by this Tovu Desktop instance.\n" +
+      "Use when: the site owner asks whether Tovu Desktop currently allows open same-machine access or requires Desktop and MCP credentials.\n" +
+      "Don't use when: changing the local access mode (use local_access_set instead) or reading general site settings (use content_read.setting or settings_get instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: { localAccess } set to 'open' or 'locked'.\n" +
+      "Side effects: None; read-only check against the owning Tovu Desktop host.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, or throws ToolInputError if the caller is not the Tovu Desktop site owner, Desktop is disconnected, or unexpected keys are passed.\n" +
+      'Keywords: local access mode, desktop security, open or locked. Example requests: "Is local access currently open or locked in Tovu Desktop?"; "Check my desktop local access setting".',
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: LOCAL_ACCESS_SET, authorization, sideEffects: "mutates-durable-state",
-    description: "Switch local access for this Tovu Desktop instance. Open trusts same-machine callers. Locked requires Desktop and MCP credentials.",
+    description:
+      "Switch the Tovu Desktop local access security mode between 'open' (trusts same-machine callers) and 'locked' (requires Desktop and MCP credentials).\n" +
+      "Use when: the site owner explicitly asks to lock down or open local same-machine access for their Tovu Desktop instance.\n" +
+      "Don't use when: only checking the current local access mode (use local_access_get instead) or changing per-site settings (use settings_set instead).\n" +
+      "Arguments: localAccess — required string, either 'open' or 'locked'.\n" +
+      "Returns: { localAccess } confirming the applied mode ('open' or 'locked').\n" +
+      "Side effects: Persists the desktop-wide local access mode across all sites owned by this Tovu Desktop instance; modifies no site content.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, or throws ToolInputError if the caller is not the Tovu Desktop site owner, Desktop is disconnected, unexpected keys are passed, or localAccess is not 'open' or 'locked'.\n" +
+      'Keywords: lock desktop access, switch local access, same-machine security. Example requests: "Lock down local access in Tovu Desktop"; "Switch my desktop local access mode to open".',
     inputSchema: { type: "object", required: ["localAccess"], additionalProperties: false,
       properties: { localAccess: { type: "string", enum: ["open", "locked"] } } },
     inputExample: { localAccess: "locked" },

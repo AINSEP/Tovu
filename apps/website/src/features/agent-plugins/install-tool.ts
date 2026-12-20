@@ -17,14 +17,24 @@ import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 export const catalog = createAgentPluginsInstallCatalog({
   permission: "admin.plugins.enable",
   sourceSchema: PLUGIN_INSTALL_SOURCE_SCHEMA,
-  installDescription: "Installs an AGENT plugin (plugin.json). Choose one source: kind:'zip' with attachmentRef (from chat_list_pending_attachments) or an absolute path; " +
-    "kind:'folder' with a local absolute path (packed like an admin folder upload); or kind:'bundled' with bundledId (a plugin shipped with Tovu, e.g. ui-ux-design): no file, never search the disk for it. " +
-    "ZIPs and folders are checked before installing. Installed OFF. An already installed bundled id is a no-op. " +
-    "replace:true replaces the same plugin ID's disabled operator-installed version, preserving memory; older versions are refused (no downgrades). " +
-    "Bundled or enabled versions cannot be replaced. For owner-requested bundled edits use agent_plugins_customize to create an edited site copy automatically, never ask for manual copying. Enable afterwards with plugins_set_enabled (family 'agent-plugin'). Does not install site plugins, themes or standalone skills.",
-  updateDescription: "Explicitly updates an operator-installed AGENT plugin to a newer package of the SAME plugin id. Source: kind:'zip' with attachmentRef (from chat_list_pending_attachments) or an absolute path, or kind:'folder' with a local absolute path. " +
-    "expectedOldDigest is the installed archiveDigest from plugins_list (family 'agent-plugin'); if the plugin changed since, nothing happens. Keeps its enabled state and memory. " +
-    "Refuses bundled plugins, downgrades and another plugin's package. For bundled edits use agent_plugins_customize, which saves an edited site copy under a new id. Running chats keep the guidance they already loaded; MCP calls in progress may fail. A failed update restores the previous package, not state the new version wrote.",
+  installDescription:
+    "Install an Agent Plugin (plugin.json) from a bundled Tovu plugin id, a local folder, or a ZIP archive/chat attachment, leaving it disabled until enabled.\n" +
+    "Use when: installing a new Agent Plugin from kind 'bundled' (shipped with Tovu, e.g. 'ui-ux-design'), kind 'zip' (attachmentRef from chat_list_pending_attachments or absolute path), or kind 'folder' (local absolute path), or replacing a disabled operator-installed plugin with replace: true.\n" +
+    "Don't use when: updating an already-enabled operator-installed plugin in place (use agent_plugins_update instead), editing a bundled plugin into a customized site copy (use agent_plugins_customize instead), enabling an installed plugin (use plugins_set_enabled with family 'agent-plugin' instead), or installing a site plugin (use plugins_install instead).\n" +
+    "Arguments: source — { kind: 'bundled', bundledId } (no path/attachmentRef) | { kind: 'zip', path | attachmentRef } | { kind: 'folder', path }; optional replace (boolean, true to replace a disabled operator-installed version of the same id without downgrading).\n" +
+    "Returns: Installation result with installed plugin metadata (plugin starts disabled; an already-installed bundled id is a no-op).\n" +
+    "Side effects: Validates and unpacks the plugin package into the site's agent-plugins store (disabled by default); preserves memory when replacing an existing disabled plugin; never installs site plugins, themes, or standalone skills.\n" +
+    "Fails when: authorization denies callers lacking admin.plugins.enable, or refuses invalid/oversized archives, downgrades, attempts to replace bundled or currently enabled plugins, or missing source paths/attachments.\n" +
+    'Keywords: install agent plugin, add AI plugin, load bundled plugin. Example requests: "Install the bundled ui-ux-design agent plugin"; "Install the agent plugin ZIP I just uploaded in chat".',
+  updateDescription:
+    "Update an operator-installed Agent Plugin to a newer package of the same plugin id while keeping its enabled state and saved memory.\n" +
+    "Use when: upgrading an existing non-bundled Agent Plugin from a local folder or ZIP archive/attachment after reading its current archiveDigest from plugins_list (family 'agent-plugin').\n" +
+    "Don't use when: installing a plugin for the first time or from kind 'bundled' (use agent_plugins_install instead), or creating an edited copy of a bundled plugin (use agent_plugins_customize instead).\n" +
+    "Arguments: pluginId — target installed plugin id; source — { kind: 'zip', path | attachmentRef } or { kind: 'folder', path }; expectedOldDigest — current archiveDigest from plugins_list (family 'agent-plugin') to guard against concurrent changes.\n" +
+    "Returns: Update result with the updated plugin metadata and digest (or a no-change refusal if the installed digest drifted).\n" +
+    "Side effects: Replaces the installed operator plugin package and re-provisions its MCP effects while preserving enabled state and memory; running chats keep prior guidance and in-flight MCP calls may fail; a failed update restores the previous package.\n" +
+    "Fails when: authorization denies callers lacking admin.plugins.enable, or refuses bundled plugins, downgrades, packages with a different plugin id, mismatched expectedOldDigest, or invalid/oversized archives.\n" +
+    'Keywords: update agent plugin, upgrade plugin ZIP, replace plugin version. Example requests: "Update my custom agent plugin from this new ZIP file"; "Upgrade the installed operator agent plugin to the newer version".',
   bundledIdDescription: "Id of a plugin shipped with Tovu (plugins_list shows installed ones). Only with kind:'bundled'; no path or attachmentRef.",
   customizeTool: customizeAgentPluginCatalog,
 });

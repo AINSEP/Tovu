@@ -35,7 +35,15 @@ const DELETE_MEDIA_PROVIDER = "media_delete_provider_credential";
 const mediaProviderDeleteTool: AgentToolDefinition = {
   name: DELETE_MEDIA_PROVIDER, sideEffects: "deletes-durable-state",
   authorization: { permission: MEDIA_PROVIDER_WRITE_PERMISSION },
-  description: "Permanently remove the saved media provider credential identified by media_list_providers. The provider itself does not revoke the key. Requires the owner's grant and a human confirmation.",
+  description:
+    "Permanently delete a saved media generation provider credential from this site after chat-delete grant verification and human danger confirmation.\n" +
+    "Use when: the administrator explicitly asks to remove a saved media provider API key (such as 'openai') listed by media_list_providers.\n" +
+    "Don't use when: saving or rotating a media provider key (use credential_save with kind 'media-provider' instead) or listing configured media providers (use media_list_providers instead).\n" +
+    "Arguments: providerId — required non-empty provider id (1–200 chars, e.g. 'openai') from media_list_providers.\n" +
+    "Returns: { removed: true, providerId } after confirmation and deletion, or { removed: false, ... } if declined.\n" +
+    "Side effects: Shows a danger confirmation card (errorCode PERMANENT_DELETE) and, on confirmation, permanently removes the saved credential row from this site; does not revoke the key at the external provider.\n" +
+    "Fails when: denies callers lacking admin.integrations.manage, refuses when chat permanent-deletes policy withholds the grant, or throws ToolInputError on missing/invalid providerId, unexpected keys, or missing credential.\n" +
+    'Keywords: delete media API key, remove image provider key, purge media credential. Example requests: "Permanently delete my saved OpenAI media provider key"; "Remove the image generation API credential from this site".',
   inputExample: { providerId: "openai" },
   inputSchema: { type: "object", additionalProperties: false, required: ["providerId"],
     properties: { providerId: { type: "string", minLength: 1, maxLength: 200 } } },

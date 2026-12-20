@@ -62,7 +62,15 @@ function mcpInputProperty({ tool, key }: { tool: typeof searchComponentsTool; ke
 export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: SEARCH_COMPONENTS_TOOL_ID,
-    description: searchComponentsTool.description,
+    description:
+      "Search the admin UI component catalog (layout primitives, shadcn widgets, and enabled chart components) by keyword.\n" +
+      "Use when: you need exact component ids before calling describe_component and assistant_render_ui to draw a chart, form, or UI card.\n" +
+      "Don't use when: you already know the exact component id and need its full prop schema (use describe_component instead), or you are searching for site tools (use search_tools instead).\n" +
+      "Arguments: query — non-empty search text (e.g. 'bar chart', 'button'); limit — optional integer between 1 and 25 (defaults to 10, clamped to bounds).\n" +
+      "Returns: Array of matching component catalog entries with component ids and summaries to pass to describe_component.\n" +
+      "Side effects: None; reads the site's live chart-provider snapshot and searches the in-memory catalog without writing anything.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if query is missing/invalid, or throws Error ('The component catalog is unavailable right now.') if the host chart snapshot reader is absent.\n" +
+      'Keywords: find chart component, UI widgets, component library. Example requests: "What chart components can you draw?"; "Find a UI widget for showing metrics".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { query: "bar chart" },
@@ -76,7 +84,15 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: DESCRIBE_COMPONENT_TOOL_ID,
-    description: describeComponentTool.description,
+    description:
+      "Retrieve the full manifest, prop schema, and usage details for one admin UI component id.\n" +
+      "Use when: you have a component id from search_components and need its exact required and optional props before calling assistant_render_ui.\n" +
+      "Don't use when: you do not yet know the component id (use search_components instead) or you want to inspect a tool's input schema (use describe_tool instead).\n" +
+      "Arguments: id — exact component id returned by search_components (e.g. 'shadcn.button', 'recharts.bar-chart').\n" +
+      "Returns: The component's catalog entry including its id, props schema, and metadata for building assistant_render_ui nodes.\n" +
+      "Side effects: None; read-only lookup against the site's live component catalog.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if id is missing, throws Error ('component \'<id>\' was not found') for unknown ids, or throws Error if the component catalog snapshot is unavailable.\n" +
+      'Keywords: component props, widget schema, chart options. Example requests: "What options does the bar chart component take?"; "Show me the fields for the button UI component".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { id: "shadcn.button" },

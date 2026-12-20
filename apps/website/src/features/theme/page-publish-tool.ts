@@ -13,7 +13,15 @@ import { ThemePathError } from "./theme-files.js";
 export interface Deps { workspaceId: string; authorize: AuthorizeFn; themes: DiscoveredTheme[]; themesDir: string; }
 export const catalog: AgentToolDefinition[] = [{
   name: "theme_set_page_published",
-  description: "Publishes or unpublishes one standalone page in a static theme, such as about or pricing. Call to show or hide that theme page on the live site. Returns {page, published, publishedPages}. Reversible: set published to the opposite value to undo. Does not publish CMS posts, push content to a remote site, switch the active theme, or publish index/404/template shells. Missing themes, non-static tiers and ineligible pages are refused.",
+  description:
+    "Publish or unpublish a standalone HTML page inside a static-tier theme (such as about or pricing) by updating its theme.json publication list.\n" +
+    "Use when: showing or hiding a standalone static-theme page on the live site after checking eligible pages with theme_list_page_publications.\n" +
+    "Don't use when: listing which standalone theme pages are published (use theme_list_page_publications instead), publishing or unpublishing a CMS post/page (use content_post_update instead), switching the active theme (use theme_set_active instead), or pushing content to a remote site.\n" +
+    "Arguments: themeId — required non-empty static theme id from content_read.theme/theme_list; page — required standalone page id without .html (e.g. 'about'; cannot be 'admin', 'api', index, 404, or a template shell); published — required boolean (true to publish, false to hide).\n" +
+    "Returns: { page, published, publishedPages }.\n" +
+    "Side effects: Writes theme.json in the theme folder and reloads the live theme. Reversible by calling again with the opposite published boolean. Does not modify CMS posts or change the active theme.\n" +
+    "Fails when: caller lacks theme.set permission, or throws ToolInputError if themeId/page/published are invalid or if setThemePagePublished throws ThemePagePublicationError or ThemePathError (missing theme, non-static tier, or ineligible page).\n" +
+    'Keywords: publish theme page, unpublish static page, toggle theme page visibility. Example requests: "Publish the about page in my studio theme"; "Hide the pricing page in the static theme".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: "theme.set" },
   inputExample: { themeId: "studio", page: "about", published: true }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "page", "published"], properties: {

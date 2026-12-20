@@ -64,10 +64,14 @@ export interface SetActiveThemeToolDeps {
 const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_set_active",
   description:
-    "Switches which theme the live site uses. Pass 'none' to turn the theme off. The person confirms the switch on a card first. Returns the " +
-    "previous theme id, so the switch can be undone by calling this again with it. " +
-    "Send only 'themeId' with the discovered theme id; do not also send id or activeThemeId. " +
-    "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused.",
+    "Switch which installed theme the live site serves, or pass 'none' to disable the theme, after human confirmation.\n" +
+    "Use when: the site owner wants to activate a validated theme on the live site or revert to a previousThemeId.\n" +
+    "Don't use when: previewing an unactivated theme visually (use web_screenshot_page with themeId instead), configuring the visitor preview switcher banner (use theme_update_preview_switcher instead), or duplicating a theme to edit (use theme_duplicate instead).\n" +
+    "Arguments: themeId — required non-empty discovered theme id from content_read.theme/theme_list, or 'none' to turn the theme off. Send only themeId (id and activeThemeId are legacy aliases; conflicting values are refused).\n" +
+    "Returns: { previousThemeId, activeThemeId }; pass previousThemeId back to theme_set_active to undo the switch.\n" +
+    "Side effects: Prompts for human confirmation on a card, then updates presentation_settings.active_theme_id, refreshes theme previews, and verifies the live render resolves (restoring previousThemeId if verification fails). Never modifies theme files.\n" +
+    "Fails when: caller lacks theme.set permission, or throws ToolInputError if themeId is missing/not writable (PresentationSettingsValidationError, with valid ids listed), if an unstyled structure-only theme requires styling (ThemeStylingRequiredError), or if the activated theme fails public render verification.\n" +
+    'Keywords: switch theme, activate theme, change site theme. Example requests: "Switch the live site to the studio theme"; "Turn off the active theme on my site".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: "theme.set" },
   inputExample: { themeId: "studio" },

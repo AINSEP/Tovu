@@ -66,9 +66,14 @@ export const demoA2uiAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: DEMO_A2UI_TOOL_ID,
     description:
-      "Development only. Renders a sample A2UI (agent-to-UI) surface with a button, and round-trips " +
-      "the human's clicks back to this call across two turns using A2UI's own createSurface -> " +
-      "action -> updateComponents -> action loop. Call it with no arguments. Writes nothing.",
+      "Render a fixed development sample A2UI surface that exercises a two-turn interactive button round-trip in chat.\n" +
+      "Use when: verifying or demonstrating the multi-turn A2UI transport (createSurface -> action -> updateComponents -> action) in a live chat pane.\n" +
+      "Don't use when: drawing real charts or UI components (use assistant_render_ui instead), asking the administrator a real decision (use assistant_ask_choice instead), or testing an MCP-UI form (use assistant_demo_choices instead).\n" +
+      "Arguments: Takes no arguments; pass an empty object {}.\n" +
+      "Returns: { completed: true, firstAction: { name, context }, secondAction: { name, context } } after both clicks, or { completed: false, reason, note } with reason 'no-surface-channel', 'expired', or 'abandoned'.\n" +
+      "Side effects: Renders a temporary two-step interactive A2UI card in the chat pane and waits for two clicks; writes no site data.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, or reports completed: false with reason 'no-surface-channel', 'expired', or 'abandoned' when no channel exists or the user does not finish.\n" +
+      'Keywords: demo A2UI, test interactive card, surface round-trip. Example requests: "Run the A2UI demo card"; "Test the two-step interactive surface in chat".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: { type: "object", additionalProperties: false, properties: {} },

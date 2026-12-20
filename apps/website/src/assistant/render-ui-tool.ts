@@ -27,18 +27,14 @@ export const renderUiAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: RENDER_UI_TOOL_ID,
     description:
-      // A screen with a canvas shows the surface there; the per-message screen block tells
-      // the model which location to describe to the operator.
-      "Draw, show, or chart in the admin using an interactive surface. " +
-      "Prefer this over static HTML or a separate dataviz skill unless asked. " +
-      "Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas " +
-      "when it has one (the Current admin screen block's 'Where drawings appear' line says which). Built from real components (basic layout/text " +
-      "primitives like Column/Row/Text/Card, plus every registry component search_components can find, e.g. " +
-      "shadcn.button, shadcn.checkbox-field, recharts.pie-chart, recharts.bar-chart, recharts.line-chart). " +
-      "Call search_components/describe_component first to learn exact component ids and their required props. " +
-      "components is a flat array: {id, component, ...props}, one entry per node, referencing children by id " +
-      "(e.g. a Column's `children` is an array of ids). Exactly one entry must have id 'root'. Writes nothing, " +
-      "renders once, does not wait for any human interaction.",
+      "Render an interactive one-shot A2UI component tree (charts, cards, tables, layouts) in the admin UI.\n" +
+      "Use when: the administrator asks to draw, visualize, summarize visually, or chart data in chat or on the current screen's canvas, after looking up component ids and props with search_components and describe_component.\n" +
+      "Don't use when: you need the administrator to answer a question and wait for their reply (use assistant_ask_choice instead) or you need to discover component ids and props first (use search_components and describe_component instead).\n" +
+      "Arguments: components — non-empty flat array of { id, component, ...props } nodes referencing children by id, with exactly one entry having id 'root'.\n" +
+      "Returns: { rendered: true, note } when drawn without renderer refusal, or { rendered: false, reason, detail?, note? } with reason 'no-surface-channel', 'schema-rejected', or 'rejected-by-renderer'.\n" +
+      "Side effects: Emits a one-shot visual surface in the admin chat or screen canvas; writes no site data and does not wait for human interaction.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, or reports rendered: false with reason 'no-surface-channel', 'schema-rejected', or 'rejected-by-renderer' when the channel is absent or the component tree fails validation.\n" +
+      'Keywords: draw chart, render UI, visual dashboard. Example requests: "Draw a bar chart of my traffic"; "Show this summary as a visual card on screen".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { components: [{ id: "root", component: "Text", text: "Weekly summary" }] },

@@ -40,11 +40,14 @@ export type ImportThemeFileToolDeps = ThemeToolDeps &
 const IMPORT_THEME_FILE_CATALOG: AgentToolDefinition = {
   name: "theme_import_file_from_url",
   description:
-    "Downloads a font (woff2, woff, ttf, otf) or image (png, jpg, gif, webp, avif, ico) from an https URL and saves it, byte for byte, " +
-    "into a theme's folder at the given path, e.g. assets/fonts/display.woff2 — then reference it from the theme's CSS " +
-    "(`@font-face { src: url(\"../assets/fonts/display.woff2\") }`) or markup. The file's type is read from its bytes and must match the " +
-    `path's extension. Replaces a file already at that path. Max ${THEME_IMPORT_MAX_BYTES / 1_000_000} MB. ` +
-    "SVG and other text files: use web_fetch_page + theme_write_file. To put an image in the media library instead, use media_import_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
+    `Download a binary font (woff2, woff, ttf, otf) or image (png, jpg, jpeg, gif, webp, avif, ico) from an https URL into a theme folder (max ${THEME_IMPORT_MAX_BYTES / 1_000_000} MB) and reload the theme.\n` +
+    "Use when: saving a remote font or raster/icon image from an https URL into a theme's folder so theme CSS (@font-face) or templates can reference it locally.\n" +
+    "Don't use when: importing a local file from a site, repo, or custom folder (use theme_import_local_file instead), importing an image into the Media Library (use media_import_from_url instead), or saving SVG/text files (use web_fetch_page + theme_write_file instead).\n" +
+    "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required theme-relative destination ending in an extension matching the sniffed file bytes (e.g. assets/fonts/display.woff2); url — required https URL of the font or image file itself.\n" +
+    "Returns: { themeId, path, contentType, bytes, sourceUrl, status, errors } with the reloaded theme validation status and errors.\n" +
+    "Side effects: Fetches bytes through the guarded HTTP client, atomically creates or replaces the destination file (retaining prior bytes in .trash/revisions when replacing), and reloads the theme in place. Does not add anything to the Media Library." + THEME_FILE_REPLACEMENT_GUIDANCE + "\n" +
+    "Fails when: caller lacks theme.edit permission, or throws ThemePathError (escaping path or unsupported extension), MediaImportValidationError (bad URL, non-2xx, empty/over-10 MB body, unsupported or extension-mismatched bytes), ToolInputError (unknown theme or unwritable generated/trash/compiled path), or egress refusals.\n" +
+    'Keywords: download theme font, import theme image from URL, save font file. Example requests: "Download this woff2 font URL into my theme assets"; "Import a background image from a web link into the studio theme".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputExample: { themeId: "studio", path: "assets/hero.jpg", url: "https://example.com/images/hero.jpg" },
@@ -75,13 +78,15 @@ const IMPORT_THEME_FILE_CATALOG: AgentToolDefinition = {
 /** This domain's full catalog — read by `tool-registrations.contracts.test.ts`'s `CATALOGS_BY_DOMAIN`. */
 export const importThemeFileAgentToolCatalog: AgentToolDefinition[] = [IMPORT_THEME_FILE_CATALOG, {
   name: "theme_import_local_file",
-  description: "Copy a local font (woff2, woff, ttf, otf) or image (png, jpg, gif, webp, avif, ico) into a theme. " +
-    "Find it with fs_list_files; pass root and sourcePath relative to that root, plus themeId and destination path. " +
-    "Uses the same owner-selected roots and denied-file rules as fs_read_file. The tool cannot choose or widen a root. " +
-    "Requires theme.edit; refuses generated/trash/compiled output, unsafe paths, unsupported or mismatched bytes. " +
-    "Replaces the destination atomically and reloads the theme. Max 10 MB. " +
-    "Returns {themeId,path,contentType,bytes,sourcePath,status,errors}. For editable content images use media_import_local_file. " +
-    "SVG/text: fs_read_file then theme_write_file. For an https source use theme_import_file_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
+  description:
+    `Copy a local binary font (woff2, woff, ttf, otf) or image (png, jpg, jpeg, gif, webp, avif, ico) from an allowed fs-files root into a theme folder (max ${THEME_IMPORT_MAX_BYTES / 1_000_000} MB) and reload the theme.\n` +
+    "Use when: copying a font or raster/icon image already on disk in repo, site, or the owner's configured custom folder (found via fs_list_files) into a theme.\n" +
+    "Don't use when: downloading a font or image from an https URL (use theme_import_file_from_url instead), importing editable content images into the Media Library (use media_import_local_file instead), or copying SVG/text files (use fs_read_file + theme_write_file instead).\n" +
+    "Arguments: themeId — required theme id from content_read.theme/theme_list; path — required theme-relative destination with an extension matching the sniffed bytes; root — required existing fs-files root (repo, site, or configured custom); sourcePath — required path relative to root from fs_list_files.\n" +
+    "Returns: { themeId, path, contentType, bytes, sourcePath, status, errors } with the reloaded theme validation status and errors.\n" +
+    "Side effects: Atomically writes or replaces the destination file in the theme folder (retaining prior bytes in .trash/revisions) and reloads the theme in place. Does not modify the source file or widen filesystem roots." + THEME_FILE_REPLACEMENT_GUIDANCE + "\n" +
+    "Fails when: caller lacks theme.edit permission, or throws FsFilePathError (denied/missing/escaping/oversized source or unset custom root), ThemePathError (unsafe destination or bad extension), MediaImportValidationError (empty, over-10 MB, unsupported, or extension-mismatched bytes), or ToolInputError (unknown theme or unwritable generated/trash/compiled path).\n" +
+    'Keywords: import local theme file, copy font to theme, add local image to theme. Example requests: "Copy a local font from my picked folder into the studio theme"; "Add my local hero image file to the theme assets".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputExample: { themeId: "studio", path: "assets/hero.jpg", root: "site", sourcePath: "images/hero.jpg" },

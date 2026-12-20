@@ -16,7 +16,15 @@ import { PAGES_EDIT_HTML_PERMISSION } from '../pages/permissions.js';
 const existingCatalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: PAGES_EDIT_HTML_PERMISSION } }) as AgentToolDefinition[];
 const renameTool: AgentToolDefinition = {
   name: "email_template_rename",
-  description: "Rename an email template while preserving its HTML. Use email_template_get for its ID and current version.",
+  description:
+    "Rename an existing email template while preserving its HTML body and layout.\n" +
+    "Use when: the administrator wants to change an email template's display name after reading its id and current version via email_template_get (or content_read.email_template).\n" +
+    "Don't use when: editing an email template's HTML content (use email_template_save instead) or inspecting existing templates (use email_template_get or email_template_list instead).\n" +
+    "Arguments: id — required template id (1–200 chars); name — required new display name (1–200 chars); expectedVersion — optional integer (>= 1) for optimistic concurrency from the latest read.\n" +
+    "Returns: Updated email template record reflecting the new name and incremented version.\n" +
+    "Side effects: Updates only the email template's name in durable storage; preserves its HTML content untouched.\n" +
+    "Fails when: denies callers lacking " + PAGES_EDIT_HTML_PERMISSION + " (EMAIL_TEMPLATES_FORBIDDEN), or throws EMAIL_TEMPLATES_NOT_FOUND, EMAIL_TEMPLATES_INVALID_INPUT, EMAIL_TEMPLATES_VERSION_CONFLICT, or ToolInputError on unexpected keys.\n" +
+    'Keywords: rename email template, change template title, update email name. Example requests: "Rename my welcome email template to New member welcome"; "Change the name of this email template without editing its HTML".',
   sideEffects: "mutates-durable-state",
   authorization: { permission: PAGES_EDIT_HTML_PERMISSION },
   inputExample: { id: "welcome-email", name: "New member welcome", expectedVersion: 3 },
