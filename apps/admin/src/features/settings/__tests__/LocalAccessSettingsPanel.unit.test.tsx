@@ -8,16 +8,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const settingsPath = "/api/admin/v1/workspaces/workspace-local/settings/effective?namespace=core.language";
+const toolsPath = "/api/admin/v1/workspaces/workspace-local/tools/call";
+
 function renderPrivacy() {
   return render(<kit.PrivacyTab state={DEFAULT_PRIVACY} onChange={vi.fn()} agentHandle="settings-privacy"
     labels={{ metricsLabel: "Product analytics", metricsHint: "Usage", consentFooter: "Privacy" }} />);
 }
 
 it("hides local access for an attached shell without ownership proof", async () => {
-  const fetch = vi.fn(async () => Response.json({ code: "FORBIDDEN" }, { status: 403 }));
+  const fetch = vi.fn(async (url: string) => url === settingsPath
+    ? Response.json({ data: [] })
+    : Response.json({ code: "FORBIDDEN" }, { status: 403 }));
   vi.stubGlobal("fetch", fetch);
   await act(async () => { renderPrivacy(); });
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([settingsPath, toolsPath]);
   expect(screen.queryByText("Local access")).toBeNull();
   expect(screen.getByText("Product analytics")).toBeInTheDocument();
 });
@@ -28,11 +33,12 @@ it("shows the effective mode and copies current MCP details only on demand", asy
   const endpoint = { url: "http://127.0.0.1:3210/mcp", token: ["demo", "credential"].join("-") };
   const calls: unknown[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === settingsPath) return Response.json({ data: [] });
     if (String(url).endsWith("/local-access/mcp-connection")) {
       expect(init.cache).toBe("no-store");
       return Response.json(endpoint, { headers: { "Cache-Control": "no-store" } });
     }
-    expect(String(url)).toBe("/api/admin/v1/workspaces/workspace-local/tools/call");
+    expect(String(url)).toBe(toolsPath);
     const body = JSON.parse(String(init.body));
     calls.push(body);
     return Response.json({ data: { localAccess: body.input.localAccess ?? "open" } });
@@ -43,7 +49,7 @@ it("shows the effective mode and copies current MCP details only on demand", asy
   expect(screen.queryByRole("button", { name: "Copy MCP connection" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Locked" }));
   const copy = await screen.findByRole("button", { name: "Copy MCP connection" });
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([settingsPath, toolsPath, toolsPath]);
   fireEvent.click(copy);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(endpoint)));
   expect(container.textContent).not.toContain(endpoint.token);
