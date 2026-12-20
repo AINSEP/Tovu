@@ -101,6 +101,8 @@ test("desktop chat detection and executor receive the same app runtime across li
         // Jini 0.7.5 AssistantHost requires `capabilities`; this fake host knows no engine features.
         capabilities: () => null,
         toolIds: () => [], startTurn: async () => ({ runId: "fixture-run" }), close: async () => {},
+        // Jini 0.7.27 AssistantHost requires `deleteConversation`; this fixture stores no conversations.
+        deleteConversation: async () => {},
       };
     },
   });

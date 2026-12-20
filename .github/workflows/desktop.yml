@@ -1,6 +1,6 @@
 name: Desktop Gates
 
-# `apps/desktop`'s own quality gates — tests, typecheck, coverage floors, complexity — run on push.
+# `apps/desktop`'s own quality gates — tests, typecheck, coverage floors, complexity — run on a schedule or by manual dispatch on main.
 #
 # ## Why this is a SEPARATE workflow and not a job inside ci.yml
 #
@@ -34,8 +34,13 @@ on:
   schedule: [{ cron: '43 4 * * 3,6' }]
   workflow_dispatch: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   desktop-gates:
+    if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

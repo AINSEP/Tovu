@@ -304,6 +304,25 @@ test("the denylist still fires inside the 'custom' root — an .env file is refu
   );
 });
 
+test("fs_read_file accepts an absolute path outside the site only under a local-full call, deny list included", async t => {
+  const { roots } = makeFixtureRoots();
+  t.after(() => fs.rmSync(path.dirname(roots.site), { recursive: true, force: true }));
+  const outside = path.join(path.dirname(roots.site), "outside-note.txt");
+  fs.writeFileSync(outside, "OUTSIDE_NOTE");
+  fs.writeFileSync(path.join(path.dirname(roots.site), ".env"), "SECRET=1");
+  const deps = (filesystemAccess?: () => "local-full" | "restricted") => toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots,
+    ...(filesystemAccess ? { filesystemAccess } : {}) });
+  const localRead = handlerFor(buildFsFilesRegistrations(deps(() => "local-full"), testToolSurfaces()), FS_READ_FILE_TOOL_ID);
+  const read = (handler: typeof localRead, filePath: string) => handler(toolContext({ root: "site", path: filePath }, FS_READ_FILE_TOOL_ID));
+
+  const allowed = await read(localRead, outside) as { content: string };
+  assert.equal(allowed.content, "OUTSIDE_NOTE");
+  await assert.rejects(() => read(localRead, path.join(path.dirname(roots.site), ".env")), /denied filename pattern/);
+
+  const restrictedRead = handlerFor(buildFsFilesRegistrations(deps(), testToolSurfaces()), FS_READ_FILE_TOOL_ID);
+  await assert.rejects(() => read(restrictedRead, outside), /must be relative to the root|outside the allowed root/);
+});
+
 test("fs_list_files pages a directory exceeding the former 2000-file cap", async () => {
   const { roots } = makeFixtureRoots();
   const dir = path.join(roots.site, "capped");
