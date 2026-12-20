@@ -1154,7 +1154,7 @@ test("routine tools are discoverable while their execution policy still applies"
   assert.equal(searchHits(await owner.executeTool(list)).filter(hit => hit.id.startsWith("routine_")).length, 4);
   assert.equal((await owner.executeTool(describe)).isError, undefined);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).isError, true);
-  assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["denied"]);
+  assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["requested", "denied"]);
   assert.equal(runs, 0);
 
   readyOwner = true;
@@ -1516,11 +1516,12 @@ test("a removed command cannot run after it was described", async () => {
   assert.deepEqual(reads, [{ id: "before-removal" }]);
 });
 
-for (const setting of ["0", "1"]) {
-  test(`test approval response switch at ${setting} controls whether the agent can answer a card`, async () => {
+for (const enabled of [false, true]) {
+  test(`agent approval responses are ${enabled ? "enabled by the test switch" : "off by default"}`, async () => {
     const key = "TOVU_TEST_AGENT_APPROVAL_RESPONSE";
     const previous = process.env[key];
-    process.env[key] = setting;
+    if (enabled) process.env[key] = "1";
+    else delete process.env[key];
     let s: ReturnType<typeof surface>;
     try {
       s = surface();
@@ -1542,12 +1543,12 @@ for (const setting of ["0", "1"]) {
     try {
       const exchangeId = await ready.promise;
       const tools = await s.daemonCalls.listToolsFor({ principalId: PRINCIPAL.id });
-      assert.equal(tools.some(tool => tool.id === APPROVAL_RESPONSE_TEST_TOOL_ID), setting === "1");
+      assert.equal(tools.some(tool => tool.id === APPROVAL_RESPONSE_TEST_TOOL_ID), enabled);
       const result = await s.daemonCalls.executor.execute({
         principal: PRINCIPAL, run: RUN, toolId: APPROVAL_RESPONSE_TEST_TOOL_ID,
         input: { toolId, exchangeId, decision: "confirm" },
       });
-      if (setting === "0") {
+      if (!enabled) {
         assert.notEqual(result.status, "completed");
         assert.equal(posted, false);
         assert.equal(s.surfaceExchanges.size(), 1);
