@@ -54,6 +54,15 @@ import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
  * copied, or walked at the moment a folder is set; `fs_list_files`/`fs_read_file` walk and read it
  * exactly as lazily as `repo`/`site`, on demand, per call.
  *
+ * ## Absolute paths on a local owner run (2026-12-14)
+ *
+ * Owner 2026-12-10 reversed site-only reads for local owner runs and the native CLI received
+ * `filesystemAccess: 'local-full'` (`runFilesystemAccess` in
+ * `server/inbound/assistant/assistant-run-tool-policy.ts`). Tovu's own file and media tools honor
+ * that same decision: within a local-full daemon call, an absolute (or `~/`) path is accepted
+ * outside these roots. The root enum is unchanged, the deny list below (in `fs-files.ts`) still
+ * applies to every segment of the path, and hosted or non-owner calls stay root-bound.
+ *
  * ## What this trades away
  *
  * The site directory holds `chat.db` (every conversation the assistant has ever had) and
@@ -73,8 +82,9 @@ import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
  * the one place it is spelled out.
  *
  * `root` stays a closed, small id enum the MODEL selects from rather than an arbitrary directory
- * string the model can name at call time — that boundary is about who picks the directory, not about
- * how many directories exist. `custom`'s directory is still one of a fixed three ids in the tool
+ * string the model can name at call time (the local-full absolute path above is a path under a root,
+ * not a new root) — that boundary is about who picks the directory, not about how many directories
+ * exist. `custom`'s directory is still one of a fixed three ids in the tool
  * schema; what changed is that one of those three ids now resolves to a directory an operator chose
  * at runtime instead of one fixed at build time. Widening the enum ITSELF (adding a fourth id) is
  * still a reviewed source change, never a runtime argument — only the SET of directories `custom` may
@@ -107,7 +117,7 @@ export const FS_ROOT_DESCRIPTORS: readonly FsRootDescriptor[] = [
   {
     id: "site",
     description:
-      "This site's entire data directory (<site>/) — its agent-plugins, themes, skills, uploads, and configuration. Secrets, .env files, private keys, and database files (including this site's own chat/content databases) are refused wherever they appear.",
+      "This site's entire data directory (<site>/) — its agent-plugins, themes, skills, uploads, and configuration. Secrets, .env files, private keys, and database files (including this site's own chat/content databases) are refused wherever they appear. On a local owner run an absolute path (or one starting with ~/) anywhere on this machine is accepted too; hosted and non-owner runs must stay inside these roots.",
   },
   {
     id: "custom",

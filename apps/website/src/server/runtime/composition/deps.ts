@@ -54,7 +54,7 @@ import { assertContentDbFileName, defaultContentDbPath } from "./site-paths.js";
 import { type CreateSiteRouteDepsOverrides, assertOverridesPairedOrAbsent, pluginFailureThresholdOverride, resolveThemesDirOverride, resolveSiteBindingOverride, resolveWorkspaceIdOverride } from "./site-deps/overrides.js";
 import { type StoreCloseRegistration, openCompositionStore, resolveChatDbPath } from "./site-deps/open-store.js";
 import { providerPluginBoot, composeProviderConfig, siteIdentityFor } from "./site-deps/provider-identity.js";
-import { readChatHistoryCompactionEnabled, startChatHistoryCompaction } from "#src/assistant/persistence/chat-history-compaction";
+import { admitChatHistoryCompaction, readChatHistoryCompactionEnabled } from "#src/assistant/persistence/chat-history-compaction";
 import { getEffective } from "@jini-ai/core/settings";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
@@ -172,9 +172,10 @@ async function composeSiteRouteDeps(
   // (including vault normalization) must never race this pass. Boot awaits this before serving.
   finishRouteDepsPhase({ dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThemesDir, skillLayout, blobStore, mediaStorePorts, provideMediaCredentials, resolvedUploadsDir, workspaceId, postSearchBackfillReady, pluginRuntime, adminPasswordResetReady, identity, settingsRepo, blobHydrationReady, originReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, observability, tracker, publishContentPeerHttpClient, guardedOutboundHttpClient, adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady }, { reporter: opened.backgroundReporter });
   // The serving routine host (P3-T1a.T) closes its sidecar through these hooks, after this store drains.
-  // Owner only, the one place the web server and the desktop app share: old chat rows shrink once per boot.
+  // Owner only, the one place the web server and the desktop app share: the sweep waits for this setting
+  // reader before Jini compacts finished chats (once per boot).
   if ((overrides.storeRole ?? "owner") === "owner") {
-    startChatHistoryCompaction({ kernel: chat, beforeStoreClose: opened.beforeStoreClose, defer: overrides.deferBackgroundWork, log: (message) => consoleLogger.info({ message }),
+    admitChatHistoryCompaction({ kernel: chat,
       enabled: () => readChatHistoryCompactionEnabled({ settingsRepo, getEffective, settingsReady: executionSettingsReady, workspaceId, warn: (message) => consoleLogger.warn({ message }) }) });
   }
   registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose, onStoreClose: opened.onStoreClose } });
