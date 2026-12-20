@@ -498,7 +498,7 @@ test('normalization: real region alias keeps expectedVersion protection; dual ta
   const result = await executeRegisteredTool({ registration, input });
   assert.equal(result.status, 'completed');
   assert.equal((result.output as { written: boolean }).written, true);
-  assert.deepEqual((result.output as { normalizationNotes: string[] }).normalizationNotes, ['region→regionId']);
+  assert.deepEqual(result.normalizationNotes, ['region→regionId']);
   const current = await call('pages_read_html', { id: 'mingjie' }) as { html: string; version: number };
   assert.match(current.html, /Mingjie Zhai/);
   const ambiguous = await executeRegisteredTool({ registration, input: { ...input, handle: 'other', expectedVersion: current.version } });
@@ -559,11 +559,11 @@ for (const selector of ["regionId", "handle", "region"]) {
     const input = Object.freeze({ id: "landing", [selector]: "page-hero", html: "<h1>Canonical edit</h1>", expectedVersion: before.version });
     const result = await executeRegisteredTool({ registration, input });
     assert.equal(result.status, "completed", result.error);
-    const output = result.output as { written: boolean; handle: string; version: number; normalizationNotes?: string[] };
+    const output = result.output as { written: boolean; handle: string; version: number };
     assert.equal(output.written, true);
     assert.equal(output.handle, "page-hero");
     assert.equal(output.version, before.version + 1);
-    if (selector !== "regionId") assert.deepEqual(output.normalizationNotes, [`${selector}→regionId`]);
+    if (selector !== "regionId") assert.deepEqual(result.normalizationNotes, [`${selector}→regionId`]);
     const after = (await h.repo.findById({ workspaceId: WS, id: "landing" }))!;
     assert.equal(after.bodyHtml, THREE_REGIONS.replace("<h1>Old headline</h1>", "<h1>Canonical edit</h1>"));
     assert.equal(input[selector], "page-hero");
