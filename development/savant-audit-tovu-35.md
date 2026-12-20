@@ -3,7 +3,7 @@
 - Kind: audit / plan (report only; no source changes)
 - Item base: `main` @ `95f5e14dd3` (per the task). This checkout is `3fe0e918c5`; `git diff 95f5e14dd3 HEAD` over the files below is empty, so every line number was re-verified here.
 - Primary evidence: `development/open-bugs.md:25-59` (ShipIt log timeline), the Tovu updater code, and the behavioural contract pinned by `apps/desktop/src/auto-update-controller.test.ts`.
-- Limit: `@jini-ai/desktop-host`'s source is not in this checkout (`node_modules` is absent; dependency is `^0.7.20`, `package.json:160`, `apps/desktop/package.json:41`). Statements about the Jini controller are read from the Tovu binding and its tests, which exercise the real controller; statements about Squirrel/ShipIt are marked as inference from the log evidence.
+- Controller reference: the published `@jini-ai/desktop-host@0.7.20` artifact pinned in `package-lock.json`. Native installer behavior still requires a signed macOS run.
 
 ## Verdict
 
@@ -101,45 +101,28 @@ The log's "each reopened process logged a Squirrel download completion" and "lau
 
 ## 4. Acceptance (b) — smallest guard so a reopened app sees the install in progress and waits or quits without touching it
 
-Principle: the installing app is the only process that knows an install is pending, so it must leave a durable note before it hands off. The note must be:
+**Proposed macOS contract.** Jini owns the shared install intent and evaluates the same transitions at launch, before loading the updater for a manual check, and at final quit. Keep the intent in app-scoped durable storage outside the instance-presence records. Record the attempt ID, source and target versions, and request time. Claim the intent atomically before calling the native handoff. If the claim fails because storage is unavailable, report a recoverable failure and allow quit without handing off.
 
-- written immediately before `quitAndInstall`, best-effort (a failed write must never block the install);
-- readable by a fresh process at boot, before the updater starts;
-- self-clearing on success (installed version >= noted version) and time-bounded (TTL), with installer liveness checked before an expired note is treated as failed;
-- invisible to the presence reaper (it is not a pid record).
+Evaluate the rows in order. Compare the running and target versions using release version ordering. The 15-minute TTL triggers a liveness probe scoped to this app's installer attempt. A failed or inconclusive probe means unknown.
 
-Recommended record (Jini-owned, because the hand-off is Jini's):
+| Condition | Shared transition | Launch | Manual check | Final quit |
+| --- | --- | --- | --- | --- |
+| Intent present, running version at or above target | Clear that attempt's intent | Start normally | Check normally | Apply normal quit policy |
+| Confirmed failure recorded for the current attempt | Clear its active intent and keep a one-shot coded recovery notice | Show recovery notice and continue | Report failure and allow retry | Allow quit without a handoff for that attempt |
+| No intent or pending recovery notice | Idle | Start normally | Check normally | Apply normal quit policy |
+| Older running version, intent age at most 15 minutes | Keep intent | Show installing notice and quit without starting updater | Return installing without loading updater | Return false without another handoff |
+| Older running version, intent older than 15 minutes, installer alive | Keep intent | Show installing notice and quit without starting updater | Return installing without loading updater | Return false without another handoff |
+| Older running version, intent older than 15 minutes, liveness unknown | Keep intent and re-probe on a later evaluation | Show pending status and quit without starting updater | Return pending without loading updater | Return false without another handoff |
+| Older running version, intent older than 15 minutes, installer confirmed stopped | Transition that attempt to the recovery state above | Show recovery notice and continue | Report failure and allow retry | Allow quit without another handoff |
 
-```
-{ "schema": 1, "version": "0.1.44", "fromVersion": "0.1.43",
-  "requestedAt": "<epoch ms>", "pid": 12345 }
-```
+Clear or roll back only the matching attempt. If another process changes the intent during a probe, re-read it before acting. The launch check runs before the controller is armed. The guard leaves native signature verification in place. A held quit or expiry of the two-minute stage deadline supplies no proof of installer completion or failure.
 
-State machine at boot (`appVersion = app.getVersion()`):
+The published controller's `startInstall` already catches synchronous `quitAndInstall` throws, cancels the fallback timer, logs the error and returns false so the current quit can proceed. Extend that catch to roll back the matching intent when the failure confirms that no installer took over. Persist the one-shot recovery outcome separately from the active intent, with proposed code `UPDATE_HANDOFF_FAILED`. Use `UPDATE_INSTALL_STOPPED` for an expired attempt whose installer is confirmed stopped. An ambiguous error retains the intent for liveness resolution. The same controller must mediate the site-update handoff if that caller is wired.
 
-| Note | Condition | Meaning | Action |
-| --- | --- | --- | --- |
-| absent | — | normal | normal boot |
-| present | `appVersion >= version` | install completed | delete note; normal boot |
-| present | `appVersion < version`, age <= TTL (15 min > observed 7m04s + margin) | installing | do not start updater; show notice; quit (default) or wait |
-| present | `appVersion < version`, age > TTL, installer still alive | install is slow, not stopped | keep suppressing the updater; show installing notice; quit (default) |
-| present | `appVersion < version`, age > TTL, installer not alive | install stopped | delete note; show failure notice; normal boot |
+**Minimum regression cases for the future Jini change**
 
-Layers, smallest first:
-
-1. **Quit-side refusal (must, Jini).** `beforeFinalQuit` returns `false` without calling `quitAndInstall` when the note is fresh and `appVersion < version`. This alone removes the interruption even if the reopened app re-downloaded: the running ShipIt is never replaced. It also covers the `site-update-host` caller if that path is made to use the same state (F7).
-2. **Boot-side suppression (must, Jini + Tovu).** While the note is present and not yet proven stale by the liveness check, `start()` does not create/arm the controller and the manual check answers "installing" instead of loading the updater (`loadUpdaterForCheck`). This removes the misleading "Update ready" prompt and the re-download, and it is what keeps a slow install safe once the TTL expires.
-3. **User-facing notice (should, Tovu copy).** The boot guard shows one native notice and quits (or offers wait), using the existing no-window app-modal path (`apps/desktop/src/main/updates/native-notices.ts:29-33`, `apps/desktop/src/main/index.ts:1034`).
-4. **Failure surface (nice, Tovu copy).** A stale note produces an actionable box and is cleared.
-
-Notes on the design:
-
-- **Wait vs quit.** Default: quit after the notice. Waiting keeps an old-version process alive while ShipIt may swap the bundle under it; that is the riskier state and needs proof that ShipIt tolerates it. If wait is ever chosen, every quit path must still refuse the hand-off (layer 1).
-- **Signature checks stay intact.** All layers only decide *whether to start a new check/download/hand-off*. They never touch the downloaded archive, `autoUpgrade`, code-signing verification, or Squirrel's own validation. Layer 1 also guarantees the already-running ShipIt keeps its verification.
-- **Detecting a *failed* install** (macOS only): check whether the ShipIt process/launchd job or its state file still exists. At TTL expiry this check is required: an expired note with a live installer stays in the installing state and boot suppression continues; the note is cleared as failed only when the installer is gone. Doing the check sooner than the TTL is an optional refinement. It depends on Squirrel internals and must be verified live.
-- **Where the note lives.** Beside instance presence (`presenceDirPath`, `apps/desktop/src/main/index.ts:660`) is natural but the presence reaper's glob must be checked first; otherwise use `app.getPath("userData")` directly. Tovu already has an atomic JSON adapter (`apps/desktop/src/durable-json-file.ts:22-55`).
-- **Why not just `pgrep ShipIt`?** It is not testable, matches other apps' ShipIt processes, breaks when the app is renamed/moved, and says nothing about which version is installing. A written note is deterministic and unit-testable; the process check can corroborate it.
-- **Why not block the second launch entirely (single-instance lock)?** Multi-instance is an intentional premise (`apps/desktop/src/project-ipc.delete.ts:122-127`), and during the install there is no first instance to lock against anyway (ShipIt is not the app). The guard must be a file, not a lock.
+- Confirmed synchronous failure: make the native handoff throw before takeover. Assert final quit returns false, the stage timer is canceled, and a fresh controller sees no active intent. Assert the recovery code is delivered once and a subsequent manual retry reaches the updater.
+- Slow install: use a fresh controller on the older version and advance the clock beyond 15 minutes. For alive and unknown probes, assert the intent survives launch, manual check and final quit, with zero updater checks and zero additional handoffs. When a later probe confirms the installer stopped, assert the intent clears, recovery is delivered once and retry becomes available. Also verify that reaching the target version clears the intent even with unknown liveness.
 
 ## 5. Acceptance (c) — progress copy for the quit → relaunch gap
 
@@ -152,11 +135,13 @@ The app cannot show UI while ShipIt runs. The copy therefore has three moments: 
    - message: `Tovu is installing an update`
    - detail: `Tovu ${version} is being installed. This window will close so the install can finish. Open Tovu again in a few minutes.`
    - one button, `Quit Tovu` (no cancel); no "Restart to update" and no updater start.
-3. **Install stopped (stale note, installer no longer alive)**:
+3. **Install failed (confirmed handoff failure or installer stopped after expiry)**:
    - message: `The update to Tovu ${version} didn’t finish`
    - detail: `Tovu is still ${currentVersion}. Open Settings › Check for updates to try again, or reinstall from the release page if it keeps failing.`
-4. **Optional post-install**: on the first launch where `appVersion >= version`, a brief `Updated to Tovu ${version}` notice (or nothing); and if launch initiators are recorded (F6), only claim "updated" when ShipIt relaunched it.
-5. **Optional pre-quit system notification** (new `Notification` use; none exists today): `Installing Tovu ${version}… This can take a few minutes.` It persists in Notification Center after the app exits, which is the only way to speak during the gap. It is extra code and permission surface, so it should be weighed against 1.
+   - include the recovery code from the shared controller.
+4. **Optional post-install**: on the first launch where `appVersion >= version`, a brief `Updated to Tovu ${version}` notice (or nothing); with launch attribution recorded only if it can be independently established (F6).
+5. **Unknown installer liveness**: say Tovu cannot yet confirm installation finished and ask the user to open it again later.
+6. **Optional pre-quit system notification** (new `Notification` use; none exists today): `Installing Tovu ${version}… This can take a few minutes.` It persists in Notification Center after the app exits, which is the only way to speak during the gap. It is extra code and permission surface, so it should be weighed against 1.
 
 The manual-check row (F4) should also keep a persistent "Downloading…"/"Installing…" state until the operation finishes; that is a Jini `@jini-ai/ui/app-version` change.
 
@@ -167,7 +152,7 @@ Every attempt gets an update ID (version + attempt) and links these records:
 1. **Launch initiators.** For every Tovu launch: Dock click, Cmd+Tab/Finder, `open`, login item, or ShipIt relaunch; record argv, parent pid and whether the process was started by launchd/ShipIt. This is the item `development/open-bugs.md:57` explicitly asks for.
 2. **Timeline per attempt**, from logs plus ShipIt's stderr: check request, download start/end, `update-downloaded`, prompt shown, Restart/Later answer, quit start, `quitAndInstall` call, app exit, ShipIt spawn (pid), install start, signature-verification start/end, bundle swap, cleanup, ShipIt exit, relaunch request, relaunch, **first usable window** (e.g. main window ready-to-show or first paint, not just process start).
 3. **Reopen-during-install run (the bug)**: does a second Tovu process appear; does it check/download; does it call `quitAndInstall`; does ShipIt's pid change; does `-9` appear; how much install time is repeated; is the final install longer than an uninterrupted one; any bundle-swap-under-running-app symptoms.
-4. **Reopen-during-install run (with the guard)**: reopened app shows the notice; no check/download; ShipIt pid unchanged; install duration equals the uninterrupted baseline; the reopened app quits without a hand-off.
+4. **Reopen-during-install run (with the guard)**: reopened app shows the notice; no check/download; ShipIt pid unchanged; compare install duration against the uninterrupted baseline; the reopened app quits without a hand-off.
 5. **Machine conditions**: idle vs busy disk, CPU time and disk reads/writes per ShipIt pid, archive file count (20,419) and bytes, free space, and the app/OS versions. Compare a first attempt with a retry, and Dec 5 (36s) with Dec 12 (7m04s, `development/open-bugs.md:31-40`).
 6. **Signature/Gatekeeper evidence**: `codesign --verify` on the installed bundle, no Gatekeeper prompt, and the ShipIt log lines that show signed-resource verification happened before the swap. Every run must show verification was not skipped.
 7. **Pass criteria**: restart confirmation → usable window in 2–3 minutes with the download already complete (`development/open-bugs.md:44`); zero lost attempts when the app is reopened during install; an actionable message when an install stops.
@@ -180,22 +165,20 @@ Ordered by dependency; each unit is independently shippable and testable. Jini u
 
 | Unit | Owner | Change | Tests | Depends on | Risk |
 | --- | --- | --- | --- | --- | --- |
-| U1 | Jini | Install-intent record module: write/read/clear, TTL, version comparison; injected fs + clock. | New unit tests: write, fresh read, cleared when `appVersion >= version`, stale after TTL, corrupt file treated as absent. | — | Low; pure module. |
-| U2 | Jini | Controller: write the record immediately before `quitAndInstall`; `beforeFinalQuit` refuses to hand off while it is fresh; expose `installState()` (`none`/`installing`/`stopped`) and clear on `start()`. | Extend `apps/desktop/src/auto-update-controller.test.ts` style: a second `beforeFinalQuit` during a fresh install calls no `quitAndInstall`; success clears; stale reports stopped; existing `:163-190` unchanged. | U1 | Medium; touches the quit path. |
-| U3 | Jini | Updater lifecycle + manual check: expose the install state through `DesktopUpdater`; `createUpdateCheckNow` answers "installing" instead of loading the updater. | Lifecycle tests (Tovu's `apps/desktop/src/main/updates/desktop-updater.test.ts` harness style) + `update-check-now` cases. | U2 | Low. |
-| U4 | Tovu | Boot guard: a port (`installState`) read before `startUpdaterInBackground`; on `installing` show the notice and quit without starting the updater; on `stopped` show the failure notice and continue. | `apps/desktop/src/main/boot/boot-sequence.test.ts`: guard runs before updater start; updater not started when installing; continues when stopped. `apps/desktop/src/main-updater-wiring.test.ts` for the entry wiring. | U2, U5 | Medium; boot order matters. |
-| U5 | Tovu | Copy in `apps/desktop/src/main/updates/native-notices.ts`: the install-in-progress notice, the stopped notice, and the duration sentence in the ready prompt. | `apps/desktop/src/main/updates/native-notices.test.ts` for exact strings and button sets; no cancel button on the installing box. | — | Low. |
-| U6 | Tovu | Guard the site-update hand-off (`site-update-host.ts:43`) with the same state when it is wired. | `apps/desktop/src/main/updates/site-update-host.test.ts`: refuses while installing. | U2 | Low now, matters later. |
+| U1 | Jini | Attempt-scoped claim, read and clear; version comparison and liveness probe via injected ports. | Exercise persistence through the section 4 regression cases. | — | Low; pure module. |
+| U2 | Jini | Apply the section 4 transitions in the existing controller, including confirmed-failure rollback in `startInstall`. | Section 4 failure and slow-install cases, with the existing quit assertions retained. | U1 | Medium; touches the quit path. |
+| U3 | Jini | Expose the shared outcome through `DesktopUpdater` before loading the updater for a manual check. | Verify the manual-check suppression and recovery behavior in section 4. | U2 | Low. |
+| U4 | Tovu | Boot guard: a port (`installState`) read before `startUpdaterInBackground`; for installing or unknown liveness, show the matching notice and quit without starting the updater; on confirmed failure, show recovery and continue. | `apps/desktop/src/main/boot/boot-sequence.test.ts`: guard runs before updater start; updater not started when installing; continues after confirmed failure. `apps/desktop/src/main-updater-wiring.test.ts` for the entry wiring. | U2, U5 | Medium; boot order matters. |
+| U5 | Tovu | Copy in `apps/desktop/src/main/updates/native-notices.ts`: the installing, pending and recovery notices, and the duration sentence in the ready prompt. | `apps/desktop/src/main/updates/native-notices.test.ts` for exact strings and button sets; no cancel button on the installing box. | — | Low. |
+| U6 | Tovu | Guard the site-update hand-off (`site-update-host.ts:43`) with the same state through the shared controller when it is wired. | `apps/desktop/src/main/updates/site-update-host.test.ts`: refuses while installing or liveness is unknown. | U2 | Low now, matters later. |
 | U7 | Jini | Manual-check UI keeps "Downloading…"/"Installing…" until done (F4). | Jini `app-version` hook tests. | U3 | Low. |
 | U8 | Jini (optional) | Relaunch-after-install and/or post-install "Updated to X" notice (F6). | Controller tests for the relaunch flag; Tovu copy test. | U2 | Medium; macOS relaunch semantics need verification. |
-| U9 | Tovu (only if Jini cannot take U1–U3 now) | Tovu-only note in `userData` via `durable-json-file.ts`, written after a held final quit, read at boot; add an entry to `ADS-memory/.local-artifacts/tovu-to-jini-extract/SURVEY.md`. | Same Tovu tests as U4/U5. | — | Medium; duplicates Jini lifecycle knowledge, must be extracted later. |
 
-Live verification (U10, owner machine, cannot run in CI): the measurement matrix in section 6 on a real signed upgrade, including one reopen during install. The fix should not be called done from unit tests alone.
+Live verification (owner machine, outside CI): the measurement matrix in section 6 on a real signed upgrade, including one reopen during install. The fix should not be called done from unit tests alone.
 
 ## 8. What could not be verified in this checkout
 
-- The Jini controller/lifecycle implementation (`@jini-ai/desktop-host` not installed here). Its behaviour is taken from Tovu's tests, which drive the real controller, and from copy/comments; exact internals (ShipIt invocation, Squirrel events) need Jini source and a live run.
 - Whether ShipIt tolerates the app running during the install (decides "wait" vs "quit").
 - Whether the app is relaunched automatically after install on macOS, and how that launch is identified.
 - The exact ShipIt state files/locks on macOS that a guard could read to detect a live install (for the stale-note refinement).
-- Which Squirrel call terminates the previous ShipIt instance; the log evidence shows it happened, not which call did it.
+- What caused the ShipIt service replacement. The timeline establishes replacement and leaves the signal source unresolved.
