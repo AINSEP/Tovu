@@ -263,19 +263,50 @@ test("backfill preserves each domain's workspace ownership across two workspaces
   }
 });
 
+function readBackfillState(dbPath: string) {
+  const client = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    return {
+      posts: client.prepare("SELECT id, deleted_at FROM posts ORDER BY id").all(),
+      index: client.prepare(
+        "SELECT workspace_id, entity_type, entity_id, trashed_at FROM trashed_items ORDER BY entity_id"
+      ).all(),
+    };
+  } finally {
+    client.close();
+  }
+}
+
 test("--apply captures a restore point through the process copy coordinator before writing", (t) => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "backfill-trashed-items-apply-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const dbPath = path.join(scratch, "content.db");
-  openMigratedDb(dbPath).close();
+  const client = openMigratedDb(dbPath);
+  try {
+    seedPost(client, "post-trashed", LONG_AGO);
+  } finally {
+    client.close();
+  }
+  const before = readBackfillState(dbPath);
+  assert.deepEqual(before.index, []);
 
   const output = execFileSync("node", ["--import", "tsx", SCRIPT, "--db", dbPath, "--apply"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
   });
 
-  // Before the 2026-12-09 fix this crashed inside captureRestorePoint (`copies` was undefined), so
-  // the restore-point line is the regression witness, not just the final summary.
-  assert.match(output, /RESTORE POINT CAPTURED/);
-  assert.match(output, /Done: 0 row\(s\) indexed/);
+  const restorePoint = output.match(/RESTORE POINT CAPTURED: artifactRef='([^\r\n]+)' watermarkAtCapture=/);
+  assert.ok(restorePoint, "apply must report the restore artifact path");
+  assert.match(output, /Done: 1 row\(s\) indexed/);
+
+  assert.deepEqual(readBackfillState(dbPath), {
+    posts: before.posts,
+    index: [{
+      workspace_id: WORKSPACE_ID,
+      entity_type: "post",
+      entity_id: "post-trashed",
+      trashed_at: LONG_AGO,
+    }],
+  });
+  assert.deepEqual(readBackfillState(restorePoint[1]), before, "the restore artifact holds the pre-backfill rows");
 });

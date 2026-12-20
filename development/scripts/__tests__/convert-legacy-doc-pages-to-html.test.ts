@@ -108,8 +108,8 @@ test("convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply 
       db.insert(posts).values({ id: slug, workspaceId: "ws-test", title: `Title ${slug}`, slug, kind: "page", status: "published", bodyFormat: "doc", bodyJson: doc, updatedAt: now, version: 1 }).run();
     }
     db.$client.close();
-    const readRows = () => {
-      const witness = new Database(dbPath, { readonly: true, fileMustExist: true });
+    const readRows = (filePath = dbPath) => {
+      const witness = new Database(filePath, { readonly: true, fileMustExist: true });
       try { return witness.prepare("SELECT * FROM posts ORDER BY id").all() as Array<Record<string, unknown>>; }
       finally { witness.close(); }
     };
@@ -119,9 +119,9 @@ test("convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply 
     assert.deepEqual(readRows(), before);
     assert.deepEqual(fs.readFileSync(dbPath), bytes);
     const applyOutput = runScript(dbPath, ["--apply"]);
-    // The restore point is captured through the process copy coordinator before the first write;
-    // before the 2026-12-09 fix this crashed with `copies` undefined.
-    assert.match(applyOutput, /RESTORE POINT CAPTURED/);
+    const restorePoint = applyOutput.match(/RESTORE POINT CAPTURED: artifactRef='([^\r\n]+)' watermarkAtCapture=/);
+    assert.ok(restorePoint, "apply must report the restore artifact path");
+    assert.deepEqual(readRows(restorePoint[1]), before, "the restore artifact holds the original document rows");
     assert.match(applyOutput, /CONVERTED: 'contact'/);
     const after = readRows();
     for (const row of after) {
