@@ -4,7 +4,7 @@ import { getAgentDef } from '@jini-ai/agent-runtime';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY } from '@tovu/contracts/assistant-subagents-policy';
-import { assistantRunPlan, assistantToolSetupMessage, readAssistantRunToolPolicy, runFilesystemAccess, type AssistantRunToolPolicyInput } from '../assistant-run-tool-policy.js';
+import { assistantRunPlan, assistantToolSetupMessage, readAssistantRunToolPolicy, resolveRunFilesystemAccess, runFilesystemAccess, type AssistantRunToolPolicyInput } from '../assistant-run-tool-policy.js';
 
 test('setup distinguishes an uninstalled CLI from an installed CLI that needs a sign-in', () => {
   assert.equal(assistantToolSetupMessage({ name: 'Codex', reason: 'not_installed' }),
@@ -28,6 +28,21 @@ test('setup explains the applicable host lock and names the requested tool switc
 test('setup without requested switches still names the host reason', () => {
   assert.equal(assistantToolSetupMessage({ name: 'Codex', reason: 'tool_access', lock: 'hosted' }),
     "Codex needs  on, and they're off on hosted sites.");
+});
+
+test('the site-side file access resolver reuses the launch decision: local owner is local-full, hosted and non-owner stay restricted', async () => {
+  const deps = {
+    settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+    workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'), getEffective: async () => null,
+  } as AssistantRunToolPolicyInput['deps'];
+  const read = (principalId: string, env: NodeJS.ProcessEnv) => resolveRunFilesystemAccess({ deps, principalId,
+    agentId: 'claude', env, getDef: ({ id }) => getAgentDef({ id }) ?? null });
+
+  assert.equal(await read('owner', {}), 'local-full');
+  // Tovu's own tools are not limited to the Claude CLI the way the native launch is.
+  assert.equal(await resolveRunFilesystemAccess({ deps, principalId: 'owner', agentId: 'codex', env: {}, getDef: ({ id }) => getAgentDef({ id }) ?? null }), 'local-full');
+  assert.equal(await read('owner', { TOVU_HOSTED: '1' }), 'restricted');
+  assert.equal(await read('guest', {}), 'restricted');
 });
 
 test('a non-owner whose agent definition is missing gets SETUP not_installed with every switch off', async () => {

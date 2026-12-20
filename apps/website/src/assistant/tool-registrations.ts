@@ -135,6 +135,8 @@ export type DuplicateResourceHandlerContributor = import("@jini-ai/core/contract
  */
 export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/tool-registrations").ConsentToolDeps & ToolGapsToolDeps & import("@jini-ai/agentic/skills/site/install-tool").SkillsInstallToolDeps & import("@jini-ai/analytics/site/tool-registrations").AnalyticsToolDeps &
   { peerSiteReads?: PeerSiteReads; toolAttemptAuditSink: ToolAttemptAuditSink;
+    /** The in-flight daemon call's owner/host access level; see `features/fs-files/site-file-request.ts`. */
+    filesystemAccess?: () => "local-full" | "restricted";
     externalMcpToolApprovalRepo?: import("./external-mcp-tool-approval-ports.js").ExternalMcpToolApprovalRepoPort;
     observabilityEnabled?: () => boolean;
     observability?: import("@jini-ai/core/contracts/observability").ObservabilityPort;
