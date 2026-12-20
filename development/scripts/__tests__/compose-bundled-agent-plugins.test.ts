@@ -1,9 +1,11 @@
 /** Plugins plan v2 §3.3-3.4 (D0a): one composed bundled root; the build fails, never the boot. */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { promisify } from 'node:util';
 import { composeBundledAgentPluginRoot, composeDevBundledAgentPlugins, DEV_COMPOSED_AGENT_PLUGINS_DIR } from '../compose-bundled-agent-plugins.mjs';
 
 // Agent plugins ship as subpaths of one package: `@jini-ai/agent-plugins/<id>`.
@@ -157,4 +159,26 @@ test('development composes into the gitignored folder unless the operator alread
   const composedDir = composeDevBundledAgentPlugins({ repoRoot: f.repoRoot, env: {} }, f.options);
   assert.equal(composedDir, path.join(f.repoRoot, '.generated/bundled-agent-plugins'));
   assert.equal(fs.readFileSync(path.join(composedDir, 'jev/skills/jev/SKILL.md'), 'utf8'), '# jev v1');
+});
+
+test('ordinary dev and the test stack compose their plugin trees in parallel', async t => {
+  const f = fixture(t);
+  const scratchRoot = path.join(f.repoRoot, '.generated', 'test-stack');
+  const composerUrl = new URL('../compose-bundled-agent-plugins.mjs', import.meta.url).href;
+  const run = (input: { repoRoot: string; scratchRoot?: string }) =>
+    promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
+      import { composeDevBundledAgentPlugins } from ${JSON.stringify(composerUrl)};
+      console.log(composeDevBundledAgentPlugins({ ...${JSON.stringify(input)}, env: {} }, {
+        selection: new Map(${JSON.stringify([...f.options.selection])}),
+        listPackageFiles: () => ${JSON.stringify(f.files)},
+      }));
+    `], { timeout: 15_000 });
+  const [ordinary, isolated] = await Promise.all([run({ repoRoot: f.repoRoot }), run({ repoRoot: f.repoRoot, scratchRoot })]);
+  const roots = [ordinary.stdout.trim(), isolated.stdout.trim()];
+  assert.deepEqual(roots, [
+    path.join(f.repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR), path.join(scratchRoot, 'bundled-agent-plugins'),
+  ]);
+  for (const root of roots) {
+    assert.equal(fs.readFileSync(path.join(root, 'jev/skills/jev/SKILL.md'), 'utf8'), '# jev v1');
+  }
 });
