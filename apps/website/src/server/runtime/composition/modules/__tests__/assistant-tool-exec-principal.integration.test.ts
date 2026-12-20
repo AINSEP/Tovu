@@ -4,6 +4,7 @@ import test from "node:test";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
 import { createRouteDeps } from "../../app.js";
+import { SITE_TOOL_CATALOG_PAGING_HEADER } from "#src/assistant/site-tool-catalog-pages";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { registerAssistantToolExecRoutes } from "../assistant-tool-exec.js";
 import { acceptToolRun } from "./assistant-tool-exec.fixture.js";
@@ -45,13 +46,18 @@ test("a member cannot execute or discover tools as another run's owner", async (
     method: "POST", headers, body: JSON.stringify({ executionId: "request", run: { id: runId }, principal, toolId: "probe", input: {} }),
   });
   const catalog = (runId: string, principalId: string) => fetch(`${baseUrl}/internal/tool-catalog?${new URLSearchParams({ runId, principalId })}`, { headers });
+  const pagedCatalog = (runId: string, principalId: string) => fetch(
+    `${baseUrl}/internal/tool-catalog?${new URLSearchParams({ runId, principalId })}`,
+    { headers: { ...headers, [SITE_TOOL_CATALOG_PAGING_HEADER]: "1" } },
+  );
   for (const [runId, principalId] of [
     ["member-run", "owner"], ["missing-run", "owner"], ["ended-run", "member"],
     ["cancelled-run", "member"], ["foreign-run", "member"], ["superseded-run", "member"], ["", "member"],
-  ]) {
+  ] as const) {
     await t.test(`refuses ${runId || "absent run"} for ${principalId}`, async () => {
-      assert.equal((await execute(runId!, { id: principalId! })).status, 403);
-      assert.equal((await catalog(runId!, principalId!)).status, 403);
+      assert.equal((await execute(runId, { id: principalId })).status, 403);
+      assert.equal((await catalog(runId, principalId)).status, 403);
+      assert.equal((await pagedCatalog(runId, principalId)).status, 403);
     });
   }
   assert.deepEqual(executions, []);
@@ -66,9 +72,16 @@ test("a member cannot execute or discover tools as another run's owner", async (
   assert.deepEqual(executions[1], { id: "member", toolAccess: "read-only" }, "attenuation must survive identity binding");
   assert.equal((await catalog("member-run", "member")).status, 200);
   assert.deepEqual(catalogs, ["member"]);
+  const paged = await pagedCatalog("member-run", "member");
+  assert.equal(paged.status, 200);
+  assert.equal(paged.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await paged.json(), { tools: [], page: {
+    snapshot: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", nextOffset: null,
+  } });
   await deps.chatRunLedger.durable!.cancel({ runId: "member-run", reason: "user-stop" }, {});
   assert.equal((await execute("member-run", { id: "member" })).status, 403);
   assert.equal((await catalog("member-run", "member")).status, 403);
+  assert.equal((await pagedCatalog("member-run", "member")).status, 403);
   assert.equal(executions.length, 2, "a prior successful call must not cache run authorization");
-  assert.deepEqual(catalogs, ["member"]);
+  assert.deepEqual(catalogs, ["member", "member"]);
 });

@@ -3,9 +3,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod/v3";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
-import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
+import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
+import { SITE_TOOL_CATALOG_MAX_PAGES, SITE_TOOL_CATALOG_PAGE_BYTES, SITE_TOOL_CATALOG_PAGING_HEADER } from "#src/assistant/site-tool-catalog-pages";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
-import { createPrefixToolFamilyPort } from "@jini-ai/daemon/http";
+import { createPrefixToolFamilyPort, TOOL_CATALOG_ROUTE_PATH } from "@jini-ai/daemon/http";
 import { buildComponentCatalogQuery, chartCatalogManifests } from "#src/assistant/component-catalog-query";
 import type { DaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { withToolCatalogAudit } from "#src/assistant/tool-audit-preset";
@@ -20,7 +21,9 @@ const toolResponse = z.object({ tools: z.array(z.object({
   id: z.string().min(1), description: z.string().optional(), inputSchema: z.unknown().optional(),
   readOnly: z.boolean().optional(), requiresConfirmation: z.boolean().optional(),
   timeoutMs: z.number().optional(), maxOutputBytes: z.number().optional(),
-}).passthrough()) });
+}).passthrough()), page: z.object({
+  snapshot: z.string().regex(/^[a-f0-9]{64}$/), nextOffset: z.number().int().positive().nullable(),
+}).strict().optional() });
 const preflightResponse = z.object({ prefix: z.string().nullable(), refusalPrefix: z.string(), pluginIds: z.array(z.string()) }).strict();
 const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.array(z.object({ pluginId: z.string().min(1), text: z.string() }).strict()),
   fullPrefix: z.string(), catalogPrefix: z.string() }).strict();
@@ -28,7 +31,7 @@ const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable()
 const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
 
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
-type LiveRun = { principalId: string; revision: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
+type LiveRun = { principalId: string; revision: number; componentRefresh?: symbol; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
 type SiteToolsRequired = {
   baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
@@ -37,7 +40,7 @@ type SiteToolsRequired = {
 };
 type SiteToolsOptional = { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery };
 
-/** Compose Tovu's principal-scoped discovery over the site's own RPC, with bounded, uncached reads.
+/** Compose Tovu's principal-scoped discovery over the site's own RPC, with timed, uncached reads.
  * `start` must finish before CLI launch; `finish` releases the principal after its last run.
  * @throws Transport/schema errors propagate; absent/terminal identities always fail closed.
  * @complexity O(t) catalog storage per live principal (t tools); O(1) run identity lookup.
@@ -92,22 +95,56 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     return entry;
   }
 
-  /** One timed, byte-bounded read. Redirects are refused so the private bearer cannot leave the site.
-   * Uses Jini's existing body-limit/timeout owner and process TLS trust roots; never retries.
-   * @complexity O(b) time/space, capped at 1 MiB components / 16 MiB tool descriptors. */
-  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }): Promise<unknown> {
+  function catalogError({ catalog, stage, code, cause }: {
+    catalog: string; stage: string; code: string; cause: unknown;
+  }) {
+    return Object.assign(new Error(`site ${catalog} catalog failed at ${stage} (${code})`, { cause }), { catalog, stage, code });
+  }
+
+  async function read<T>(state: DaemonSiteToolsState, { catalog, path, query, schema, maxResponseBytes, signal }: {
+    catalog: "tool" | "component"; path: string; query: Record<string, string>;
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>; maxResponseBytes: number; signal?: AbortSignal;
+  }): Promise<T> {
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
-    try {
-      const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
-        init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
-      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
-      if (!response.ok) throw new Error(`site catalog refused (${response.status})`);
-      return JSON.parse(text) as unknown;
-    } catch (error) {
-      console.warn(`[agent-daemon] site catalog unavailable: ${path}`);
-      throw error;
+    const headers = new Headers({ authorization: `Bearer ${state.token}` });
+    if (catalog === "tool") headers.set(SITE_TOOL_CATALOG_PAGING_HEADER, "1");
+    const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
+      init: { headers, cache: "no-store", redirect: "error", ...(signal ? { signal } : {}) },
+    }, { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true }).catch(cause => {
+      const code = cause instanceof ResponseLimitExceededError ? "CATALOG_RESPONSE_LIMIT" : "CATALOG_READ_FAILED";
+      throw catalogError({ catalog, stage: "read", code, cause });
+    });
+    if (!response.ok) throw catalogError({ catalog, stage: "http", code: "CATALOG_REFUSED", cause: new Error(`HTTP ${response.status}`) });
+    let value: unknown;
+    try { value = JSON.parse(text); }
+    catch (cause) { throw catalogError({ catalog, stage: "json", code: "CATALOG_INVALID_JSON", cause }); }
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) throw catalogError({ catalog, stage: "schema", code: "CATALOG_INVALID_SCHEMA", cause: parsed.error });
+    return parsed.data;
+  }
+
+  function incompleteCatalog(message: string) {
+    return catalogError({ catalog: "tool", stage: "pagination", code: "CATALOG_INCOMPLETE", cause: new Error(message) });
+  }
+
+  async function readTools(state: DaemonSiteToolsState, { runId, entry }: { runId: string; entry: LiveRun }): Promise<readonly ToolDescriptor[]> {
+    const tools: z.infer<typeof toolResponse>["tools"] = [];
+    const query: Record<string, string> = { runId, principalId: entry.principalId };
+    const signal = AbortSignal.timeout(15_000);
+    for (let count = 0; count < SITE_TOOL_CATALOG_MAX_PAGES; count++) {
+      const result = await read(state, { catalog: "tool", path: TOOL_CATALOG_ROUTE_PATH, query, schema: toolResponse,
+        maxResponseBytes: SITE_TOOL_CATALOG_PAGE_BYTES, signal });
+      if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
+      const page = result.page;
+      if (query.snapshot !== undefined && page?.snapshot !== query.snapshot) throw incompleteCatalog("snapshot changed");
+      for (const tool of result.tools) tools.push(tool);
+      if (page?.nextOffset == null) return tools as readonly ToolDescriptor[];
+      if (result.tools.length === 0 || page.nextOffset !== tools.length) throw incompleteCatalog("invalid next offset");
+      query.snapshot = page.snapshot;
+      query.offset = String(page.nextOffset);
     }
+    throw incompleteCatalog("page limit reached");
   }
 
   /** Refresh on every start, retaining an existing entry only while another run of its principal
@@ -118,10 +155,10 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const entry: LiveRun = { principalId, revision: ++state.revision };
     state.runs.set(runId, entry);
     try {
-      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+      const tools = await readTools(state, { runId, entry });
       if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
       if ((state.principals.get(principalId)?.revision ?? 0) > entry.revision) return;
-      installCatalog(state, { principalId, tools: parsed.tools as readonly ToolDescriptor[], revision: entry.revision });
+      installCatalog(state, { principalId, tools, revision: entry.revision });
     } catch (error) { if (state.runs.get(runId) === entry) finish(state, { runId }); throw error; }
   }
 
@@ -148,9 +185,13 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
    * accepted; executable/Zod manifests are reconstructed by the existing catalog owner. O(p+k). */
   async function refreshComponents(state: DaemonSiteToolsState, { runId }: { runId: string }, _options = {}): Promise<void> {
     const entry = live(state, { runId });
-    entry.components = undefined;
-    const { snapshot } = componentResponse.parse(await read(state, { path: "/internal/component-catalog", query: { runId }, maxResponseBytes: 1024 * 1024 }));
+    const refresh = Symbol();
+    entry.componentRefresh = refresh;
+    delete entry.components;
+    const { snapshot } = await read(state, { catalog: "component", path: "/internal/component-catalog",
+      query: { runId }, schema: componentResponse, maxResponseBytes: 1024 * 1024 });
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
+    if (entry.componentRefresh !== refresh) throw new Error("component catalog refresh was superseded");
     const manifests = chartCatalogManifests({ snapshot });
     entry.components = buildComponentCatalogQuery({ getManifests: () => manifests });
   }
