@@ -107,6 +107,7 @@ test("the daemon's actual loop asks one chat card before an opaque click; HTTP h
   assert.equal(cards, 1);
   assert.equal(f.effects(), 1);
   assert.deepEqual(f.executedInput(), { handle: "delete-site-confirm" });
+  assert.equal(f.reads(), 2, "the same target revision is rechecked after approval");
   assert.equal((await answer(params)).status, 409);
   assert.equal((await answer({ handle: "delete-site-confirm", decision: "confirm" })).status, 403);
   assert.equal(f.effects(), 1);
@@ -173,9 +174,9 @@ test("a navigation away and back while a card is pending invalidates its accepte
   f.surfaceExchanges.deliver({ exchangeId, principalId: "owner", params: { decision: "confirm" } }, { toolId: "page.click" });
   const result = await pending;
   assert.equal(result.status, "failed");
-  assert.match(result.error ?? "", /admin view changed/);
+  assert.match(result.error ?? "", /action target changed after approval was requested/i);
   assert.equal(f.effects(), 0);
-  assert.equal(f.reads(), 1);
+  assert.equal(f.reads(), 2);
 });
 
 test("a missing browser view revision refuses before a card or click", async () => {
