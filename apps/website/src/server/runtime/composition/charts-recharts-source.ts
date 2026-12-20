@@ -24,10 +24,11 @@ export const RECHARTS_DEFAULT_PROVIDER = "plugin.recharts";
 // 194095b1a) and the middle-dot separator wrapping (47b4199e0) that used to be patched into the bundle.
 export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   pluginId: "charts-recharts",
-  version: "0.7.26",
+  version: "0.7.27",
   browserProviders: [{ id: RECHARTS_DEFAULT_PROVIDER, kind: "chart", contractVersion: 1,
     kinds: ["bar", "line", "pie"], javascript: "client/provider.js", stylesheet: "client/styles.css" }],
-  // Re-pinned to 0.7.26 (package pinned exact: the bundle folder is named for the version).
+  // Re-pinned to 0.7.27: only the provider-plugins package-license.json digest changed (version metadata).
+  // Earlier, 0.7.26: package pinned exact (the bundle folder is named for the version).
   // Earlier, 0.7.16: only the provider-plugins package-license.json digest changed.
   // Re-pinned to the locked published 0.7.15 payload: all 62 digests match the reviewed 0.7.5 set
   // except package-license.json, whose only change is package metadata.
@@ -41,7 +42,7 @@ export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
     "client/styles.css": "sha256-f4879c6f90dd11d7e5f549a3f663b9379d73272ed0c5c9205666183c77707062",
     "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
     "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a13a8558ffebf689b7837e8abfb57a296706e465d8a1ccf2dd1d8479d76d0f06",
+    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-fb286100ea3341c9ff2ea4077304755fe501fd4aff9a9ed23dac11ddcedec3c5",
     "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
     "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
     "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
@@ -118,7 +119,7 @@ const manifest: PluginManifest = {
  *   would turn a missing pinned version into a boot failure instead of a table fallback.
  * @throws When the declared package is not installed: a packaging defect, never a runtime choice.
  * @complexity O(1) resolver calls.
- * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.26
+ * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.27
  */
 export function rechartsSourceDir(
   _required: Record<string, never> = {},

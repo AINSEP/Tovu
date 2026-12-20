@@ -49,6 +49,8 @@ function setup(t: TestContext, extra: {
       lifecycle, daemonUrl: "http://127.0.0.1:1", scopeOf: () => null, toolIds: () => [],
       // Jini 0.7.5 AssistantHost requires `capabilities`; this fake host knows no engine features.
       capabilities: () => null,
+      // Jini 0.7.27 AssistantHost requires `deleteConversation`; this fake stores no conversations.
+      deleteConversation: async () => {},
       startTurn: async (_input, options = {}) => {
         turns.push(options);
         const { run } = await lifecycle.start({ contextRef: "desktop-chat" }, {});

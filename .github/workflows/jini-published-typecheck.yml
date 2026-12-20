@@ -26,14 +26,21 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, general-work]
   # Lets fly-deploy.yml run this as a prerequisite job (`uses: ./.github/workflows/jini-published-
   # typecheck.yml`) so a known-bad tree can't reach `flyctl deploy` even on a direct push to main
   # that skips review -- see fly-deploy.yml's own `jini-published-typecheck` job.
   workflow_call: {}
 
+# Use a separate group when called so the typecheck cannot cancel its caller.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}${{ github.workflow != 'Jini Published Typecheck' && '-jini-published-typecheck' || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   typecheck-against-registry:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -16,8 +16,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   run:
+    if: github.event.pull_request.draft != true
     uses: AINSEP/Jini/.github/workflows/savant-task.yml@e1c3bc8f90a315a83667a0164ef5204967da3003
     with:
       task_b64: ${{ inputs.task_b64 }}

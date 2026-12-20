@@ -24,10 +24,13 @@ on:
 
 permissions: { contents: read }
 
-# Each dispatch runs independently, including simultaneous runs against the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   root-tests:
-    if: ${{ inputs.runner == 'root' }}
+    if: github.event.pull_request.draft != true && inputs.runner == 'root'
     name: Selected root tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -92,7 +95,7 @@ jobs:
             -- "${test_files[@]}"
 
   admin-tests:
-    if: ${{ inputs.runner == 'admin' }}
+    if: github.event.pull_request.draft != true && inputs.runner == 'admin'
     name: Selected admin tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -124,7 +127,7 @@ jobs:
           npm --prefix apps/admin test -- --maxWorkers=2 "${test_files[@]}"
 
   media-filename-browser:
-    if: ${{ inputs.media_filename_browser }}
+    if: github.event.pull_request.draft != true && inputs.media_filename_browser
     name: Medium media card filename (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 25
