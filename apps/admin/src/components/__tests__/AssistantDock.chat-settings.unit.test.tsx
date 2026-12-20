@@ -1,3 +1,4 @@
+import { CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
 import { screen, waitFor, within } from "@testing-library/react";
 import { render as renderWithoutProvider } from "@/__tests__/chat-surfaces-render";
 import userEvent from "@testing-library/user-event";
@@ -106,8 +107,14 @@ beforeEach(() => {
   pluginModes.length = 0;
   consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   // Unrelated dock effects (agents list, composer discovery) read over fetch; answer them benignly.
-  vi.stubGlobal("fetch", vi.fn(async (url: unknown) => new Response(JSON.stringify(String(url).includes("assistant-full-cli")
-    ? fullCliBody : {}), { status: 200, headers: { "Content-Type": "application/json" } })));
+  vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
+    const request = String(url);
+    if (request.includes("assistant-full-cli")) return Response.json(fullCliBody);
+    if (request.endsWith(`/settings/effective?namespace=${CHAT_HISTORY_COMPACTION_NAMESPACE}`)) {
+      return Response.json({ data: [] });
+    }
+    return Response.json({});
+  }));
 });
 
 afterEach(() => {

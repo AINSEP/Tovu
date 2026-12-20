@@ -166,7 +166,7 @@ test("bulk and schema writes stay unreachable; old generic names are replaced", 
 // 2. Published contracts
 // ---------------------------------------------------------------------------
 
-test("every wired settings registration publishes its catalog entry's inputSchema and description verbatim", () => {
+test("every wired settings registration publishes its catalog contract and visitor settings additions", () => {
   const { deps } = fakeRouteDeps();
   // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
   for (const [id, registration] of settingsRegistrations(deps, false)) {
@@ -176,8 +176,22 @@ test("every wired settings registration publishes its catalog entry's inputSchem
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.setting_definition") continue;
-    assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's`);
-    assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);
+    const entry = catalogEntry(id);
+    let inputSchema = entry.inputSchema;
+    let description = entry.description;
+    if (id === "settings_get_effective") {
+      description += " Use namespace site.assistant for visitor assistant availability, widget, workspaceId and per-key revisions.";
+    }
+    if (id === "settings_set_value") {
+      const base = inputSchema as { properties: Record<string, unknown> };
+      inputSchema = { ...base, properties: {
+        ...base.properties, workspaceId: { type: "string" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
+      } };
+      description += " For site.assistant, first read settings_get_effective. Pass its workspaceId and the key's expectedRevisionSeq from revisions. Set public_enabled (boolean) or widget (react or vanilla).";
+    }
+    const expected = publishedCatalogDescriptor({ registration, entry: { inputSchema, description } });
+    assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema, `${id}'s published schema`);
+    assert.equal(registration.descriptor.description, expected.description, `${id}'s published description`);
   }
 });
 

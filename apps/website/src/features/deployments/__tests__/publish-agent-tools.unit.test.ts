@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-list-limit';
 import { delegatedToolErrorDisclosure } from "../../../assistant/tool-recovery-preset.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -1177,7 +1178,7 @@ test("provider rejection ALSO emits a failed-state outcome surface carrying the 
  *  as `raiseDialog`, distinct name because it's a form, not a confirmation. */
 async function raiseCredentialForm(proposeTool: ToolRegistration, input: Record<string, unknown> = { target: "s3-compatible" }) {
   const emitted: unknown[] = [];
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   const pending = call(proposeTool, { input, emitSurface: async (s) => { emitted.push(s); ready.resolve(); } });
   await Promise.race([ready.promise, pending]);
   assert.equal(emitted.length, 1, "the form must be emitted before the call parks");
@@ -1868,7 +1869,7 @@ test("propose-credential form: a cancelled run abandons the form and reports 'ab
   const proposeTool = tool(buildRegistrations(deps, surfaceExchanges), "credential_save");
   const controller = new AbortController();
 
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   const pending = call(proposeTool, { input: { target: "s3-compatible" }, emitSurface: async () => ready.resolve(), signal: controller.signal });
   await Promise.race([ready.promise, pending]);
   assert.equal(surfaceExchanges.size(), 1);
@@ -1957,7 +1958,7 @@ async function invokeFixtureHandler(
   context: import("@jini-ai/core").ToolExecutionContext & { emitSurface?: import("@jini-ai/core").SurfaceEmitter },
 ) {
   const { emitSurface, ...required } = context;
-  const completed = Promise.withResolvers<void>();
+  const completed = deferred<void>();
   const effectEmitter = fixturePublishEmitter({ registration, principalId: required.principal.id,
     emitSurface: emitSurface ? async surface => { completed.resolve(); await emitSurface(surface); } : undefined });
   const result = await registration.handler(required, effectEmitter ? { emitSurface: effectEmitter } : {});
@@ -1984,7 +1985,7 @@ test("propose-credential: abort during sealing writes no credential", async () =
   };
   const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const proposeTool = tool(buildRegistrations(deps, exchanges), "credential_save");
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   let exchangeId = "";
   const emitted: unknown[] = [];
   const pending = call(proposeTool, { input: { target: "s3-compatible" }, signal: controller.signal, emitSurface: async surface => {

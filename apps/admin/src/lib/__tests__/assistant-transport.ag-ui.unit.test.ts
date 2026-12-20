@@ -58,6 +58,19 @@ function handlers(): RunHandlers & { events: AgentEvent[]; errors: Error[]; done
   } as unknown as RunHandlers & { events: AgentEvent[]; errors: Error[]; done: AgentEvent[] | null };
 }
 
+const CONNECTION_ERROR_ID = "ERR-1234-5678-90AB-CDEF";
+const REPORTED_CONNECTION_FAILURE = `The assistant connection stopped. Send the message again. (error ${CONNECTION_ERROR_ID})`;
+
+function recordingAgUiClient() {
+  const record = vi.fn(() => ({ errorId: CONNECTION_ERROR_ID }));
+  const client = createAdminAgUiRunClient({ durable: {
+    followRun: vi.fn(),
+    cancelRun: vi.fn(),
+    cancelPendingRun: vi.fn(),
+  } }, { reporter: { record } });
+  return { client, record };
+}
+
 const CUSTOM_EVENT_NAMES = { usage: "tovu.usage", status: "tovu.status", extensionPrefix: "tovu.ext." };
 const HISTORY: ChatMessage[] = [{ id: "1", role: "user", content: "find my posts" }];
 
@@ -390,13 +403,16 @@ describe("startAgUiRun — request shape", () => {
     expect(JSON.parse(init.body as string).forwardedProps).toEqual({ frontendBindToken: "current-token", frontendTabId: "current-tab" });
   });
 
-  test("a non-ok response throws in @ag-ui/client's own 'HTTP <status>: <body>' format", async () => {
+  test("a non-ok response reports the HTTP status and raw detail at the diagnostic sink", async () => {
     fetchMock = vi.fn(async () => new Response("agent daemon rejected the run", { status: 502 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const failure = await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
-    expect(failure).toHaveProperty("message", expect.stringMatching(/^The agent run stream stopped with an error \(HTTP 502, /));
-    expect(failure).toHaveProperty("cause.message", "HTTP 502: agent daemon rejected the run");
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
+    expect(failure).toHaveProperty("status", 502);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "HTTP 502: agent daemon rejected the run" }), operation: "chat.stream" }));
   });
 
   test("a network-level fetch rejection is rethrown as an Error", async () => {
@@ -405,9 +421,11 @@ describe("startAgUiRun — request shape", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const failure = await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
-    expect(failure).toHaveProperty("message", expect.stringMatching(/^The agent run stream stopped with an error \(/));
-    expect(failure).toHaveProperty("cause.message", "Failed to fetch");
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "Failed to fetch" }), operation: "chat.stream" }));
   });
 
   test("a network-level fetch rejection with a non-Error value is wrapped in a real Error", async () => {
@@ -416,21 +434,26 @@ describe("startAgUiRun — request shape", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const failure = await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
-    expect(failure).toHaveProperty("message", expect.stringMatching(/^The agent run stream stopped with an error \(/));
-    expect(failure).toHaveProperty("cause", "connection reset");
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: "connection reset", operation: "chat.stream" }));
   });
 
-  test("a non-ok response with an empty body still carries the 'HTTP <status>: ' prefix with an empty detail", async () => {
+  test("a non-ok response with an empty body reports the status with empty detail", async () => {
     fetchMock = vi.fn(async () => new Response("", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const failure = await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
-    expect(failure).toHaveProperty("message", expect.stringMatching(/^The agent run stream stopped with an error \(HTTP 500, /));
-    expect(failure).toHaveProperty("cause.message", "HTTP 500: ");
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
+    expect(failure).toHaveProperty("status", 500);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "HTTP 500: " }), operation: "chat.stream" }));
   });
 
-  test("a non-ok response whose body stream errors while reading detail surfaces the raw read error unwrapped — @ag-ui/client does not status-wrap it", async () => {
+  test("a non-ok response whose body stream errors while reading detail reports the raw read error without a status", async () => {
     const brokenBody = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.error(new Error("body read failed"));
@@ -439,9 +462,11 @@ describe("startAgUiRun — request shape", () => {
     fetchMock = vi.fn(async () => new Response(brokenBody, { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const failure = await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
-    expect(failure).toHaveProperty("message", expect.stringMatching(/^The agent run stream stopped with an error \(/));
-    expect(failure).toHaveProperty("cause.message", "body read failed");
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "body read failed" }), operation: "chat.stream" }));
   });
 
   test("mints a timestamp-based fallback id when crypto.randomUUID is unavailable", async () => {
@@ -552,13 +577,14 @@ describe("startAgUiRun — SSE frame streaming end to end", () => {
     vi.stubGlobal("fetch", fetchMock);
     const h = handlers();
 
-    await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: h }, {});
+    const { client, record } = recordingAgUiClient();
+    await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: h }, {});
     await flushMicrotasks();
     await flushMicrotasks();
     await flushMicrotasks();
 
-    expect(h.errors.map((e) => e.message)).toEqual([expect.stringMatching(/^The agent run stream stopped with an error \(/)]);
-    expect(h.errors[0]).toHaveProperty("cause.message", "connection reset");
+    expect(h.errors.map((e) => e.message)).toEqual([REPORTED_CONNECTION_FAILURE]);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "connection reset" }), operation: "chat.stream" }));
     expect(h.done).toEqual([
       { kind: "status", code: "step_start", label: "", data: { messageId: "m1" } },
       { kind: "text", text: "partial" },

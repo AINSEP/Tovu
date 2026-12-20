@@ -50,6 +50,17 @@ const ASSEMBLED: Record<string, string> = {
   "features/skills/skills-i18n.ts:SKILLS_PAGE_DICT": "dictionary",
 };
 
+/** The Posts factory composes this Jini fragment at initialization. Keep any raw use checked. */
+function isPostsEditorFailureBinding(node: ts.Identifier, source: ts.SourceFile): boolean {
+  const property = node.parent;
+  if (!ts.isPropertyAssignment(property) || property.initializer !== node ||
+    property.name.getText(source) !== "editorFailureDictionary" ||
+    !ts.isObjectLiteralExpression(property.parent)) return false;
+  const call = property.parent.parent;
+  return ts.isCallExpression(call) && call.expression.getText(source) === "createPostsDictionary" &&
+    call.arguments[0] === property.parent;
+}
+
 const DECLARATION = /\bconst\s+([A-Z][A-Z0-9_]*_(?:DICT|I18N|DICTIONARY))\s*:\s*Record<\s*string\s*,\s*Record<\s*string\s*,\s*string\s*>\s*>/g;
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -163,8 +174,12 @@ function findInlineDictionaryLookups(files: ReadonlyArray<{ path: string; source
       }
       return false;
     }
+    const postsOwner = f.path === "features/posts/posts-i18n.ts";
     function visit(node: ts.Node): void {
-      if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text) &&
+      const postsFragmentImport = postsOwner && ts.isImportSpecifier(node) &&
+        (node.propertyName ?? node.name).text === "EDITOR_FAILURE_DICT" &&
+        node.parent.parent.parent.moduleSpecifier.getText(f.ast).slice(1, -1) === "@jini-ai/admin/shell/lib/editor-failure-i18n";
+      if (ts.isImportSpecifier(node) && !postsFragmentImport && names.has((node.propertyName ?? node.name).text) &&
         (node.propertyName ?? node.name).text !== "COMMON_I18N" &&
         !ASSEMBLED[`${f.path}:${(node.propertyName ?? node.name).text}`]) {
         report((node.propertyName ?? node.name).text, "imports");
@@ -197,7 +212,8 @@ function findInlineDictionaryLookups(files: ReadonlyArray<{ path: string; source
           ts.isCallExpression(parent.parent.parent) && ts.isIdentifier(parent.parent.parent.expression) &&
           /^create[A-Z]\w*Dictionary$/.test(parent.parent.parent.expression.text) &&
           parent.parent.parent.arguments[0] === parent.parent;
-        if (!declaration && !syntaxName && !translator && !commonFactory && !hostFactoryBinding && !isConstruction(node)) {
+        if (!declaration && !syntaxName && !translator && !commonFactory && !hostFactoryBinding &&
+          !(postsOwner && node.text === "EDITOR_FAILURE_DICT" && isPostsEditorFailureBinding(node, f.ast)) && !isConstruction(node)) {
           report(node.text, ts.isElementAccessExpression(parent) && parent.expression === node ? "indexes" : "references");
         }
       }

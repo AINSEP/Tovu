@@ -20,6 +20,7 @@ const BACKSTOP_DENIED_CORE_TABLES: ReadonlySet<string> = new Set([
   "mail_suppression", "mail_suppression_removals", "mail_feedback_inbox",
   "site_consent_heads", "site_consent_revisions",
   "setting_values_user", "setting_revisions",
+  "agent_pause_holds",
   "external_mcp_tool_approvals", "agent_tool_attempts", "form_delivery_jobs", "form_delivery_plans",
   "domain_binding", "publish_history", "deployments", "plugin_activations", "workspaces",
   "database_write_watermark", "site_title_preexisting_workspaces", "change_set_items",

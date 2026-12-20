@@ -26,8 +26,14 @@ export const RUN_NOTICES: owner.RunNotices = {
   canceledLabel: "Run canceled",
   failedLabel: "Run failed — the agent process exited without answering",
   terminalDetail: ({ outcome }) => {
-    if (outcome.status === "canceled") return "Any changes already made are still in place.";
-    return outcome.resumable === "yes" ? "Check what finished before asking the assistant to continue."
+    const guidance = outcome.status === "canceled" ? "Any changes already made are still in place."
+      : outcome.resumable === "yes" ? "Check what finished before asking the assistant to continue."
       : "Check what finished before trying again.";
+    const details = [
+      /^-?\d{1,10}$/.test(outcome.code) ? `exit code ${outcome.code}` : "",
+      /^SIG[A-Z0-9]{2,12}$/.test(outcome.signal) ? `signal ${outcome.signal}` : "",
+      `resumable ${outcome.resumable === "yes" ? "yes" : "no"}`,
+    ].filter(Boolean);
+    return `${guidance} (${details.join(", ")}).`;
   },
 };

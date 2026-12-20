@@ -14,7 +14,7 @@ it("resolves the real plugin id, correct tab and a discovery query without click
   const navigate = vi.spyOn(router, "navigate");
   const result = await buildAdminAgentPages()["agent-plugins"]!.navigate({ entity: { type: "agent-plugin", id: "ui-ux-design" } });
   expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/addons/agent-plugins?tab=downloaded" });
-  expect(result).toEqual({ path: "/addons/agent-plugins?tab=downloaded", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
+  expect(result).toEqual({ path: "/addons/agent-plugins?tab=downloaded", selection: "unsupported", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
 });
 
 it("a missing plugin cannot navigate to a guessed destination", async () => {

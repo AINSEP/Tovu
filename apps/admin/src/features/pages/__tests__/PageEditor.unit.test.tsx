@@ -1156,20 +1156,25 @@ describe("doc-format pages and production logging", () => {
     expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
   });
 
-  it("writes the interactive-phase debug line only in development builds", () => {
-    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
-    const phaseLines = () => debug.mock.calls.filter(([first]) => first === "[page-editor] interactive");
+  it("writes the interactive-phase diagnostic only in development builds", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const phaseLines = () => info.mock.calls.filter(([first]) => first === "[page-editor] interactive");
     try {
       renderEditor();
       expect(phaseLines().length).toBeGreaterThan(0);
       cleanup();
-      debug.mockClear();
+      info.mockClear();
       vi.stubEnv("DEV", false);
-      renderEditor();
+      vi.resetModules();
+      const { PageEditor: ProductionEditor } = await import("../PageEditor");
+      const { render: renderProduction } = await import("@/__tests__/fetch-query-render");
+      const view = renderProduction(<ProductionEditor {...requiredPageEditorHooks} slug="pg1" usePageEditorHook={() => controller()} />);
+      view.unmount();
       expect(phaseLines()).toEqual([]);
     } finally {
       vi.unstubAllEnvs();
-      debug.mockRestore();
+      info.mockRestore();
+      vi.resetModules();
     }
   });
 });

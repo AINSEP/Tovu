@@ -149,7 +149,7 @@ test("a failure that is not an Error is recorded with the fixed summary and reth
   await assert.rejects(h.apply([pack("thing", "a")], reportOf([row("thing", "a", "created")])), (err: unknown) => err === "plain string");
   const failed = h.runRepo.saved.at(-1)!;
   assert.equal(failed.phase, "failed");
-  assert.equal((JSON.parse(failed.itemsJson!) as Array<{ errorSummary: string }>)[0]!.errorSummary, "unknown apply failure");
+  assert.equal((JSON.parse(failed.itemsJson!) as Array<{ errorSummary: string }>)[0]!.errorSummary, "The publish run stopped. Check which items were saved before trying again.");
 });
 
 test("a plugin hook refusing a row names that item on the error of a row-by-row run", async () => {
@@ -167,7 +167,7 @@ test("a post-style conflict named by the handler downgrades the row with the pre
   h.baselineRepo.upsert({ record: { workspaceId: WS, peerPrincipalId: SRC, entityType: "thing", entityId: "a", hashAtLastSync: "h", hashVersion: CONTENT_HASH_VERSION, syncedAt: clock.nowIso(), runId: "r0" } });
   const result = await h.apply([pack("thing", "a")], reportOf([row("thing", "a", "applied")]));
   assert.deepEqual([result.report!.rows[0]!.outcome, result.report!.rows[0]!.writes, result.report!.rows[0]!.reason],
-    ["conflict", false, "thing 'a' changed on the destination during apply: version moved"]);
+    ["conflict", false, "The destination item changed during publishing. Refresh the plan before applying again."]);
 });
 
 test("an applied row is checked against the baseline of its OWN hash generation; an obsolete one never authorizes it", async () => {
@@ -252,7 +252,7 @@ test("repointing skips every id this run wrote, reports a whole-handler failure 
     { current: new Map([["c", { version: 1, hash: "x" }]]) });
   const result = await h.apply([pack("thing", "a"), pack("thing", "c")], reportOf([retireRow(), row("thing", "c", "conflict")]));
   assert.deepEqual(seen, [{ replacements: [{ entityType: "thing", oldId: "old", newId: "a" }], skipIds: ["a"] }]);
-  assert.deepEqual(result.menuLinksNotUpdated, ["Thing links were not updated: port not wired"]);
+  assert.deepEqual(result.menuLinksNotUpdated, ["Thing links were not updated."]);
   assert.deepEqual([result.menuLinksUpdated, result.repointChangeSetIds], [0, []]);
 });
 
@@ -262,7 +262,7 @@ test("verification skips rows that ended blocked or conflict and words a failing
   h.register("thing", { current: new Map([["c", { version: 1, hash: "x" }]]), extra: { verifyApplied: async ({ entities }) => { verified.push(entities.map((e) => e.id)); throw new Error("not servable"); } } });
   const result = await h.apply([pack("thing", "a"), pack("thing", "c")], reportOf([row("thing", "a", "created"), row("thing", "c", "created")]));
   assert.deepEqual(verified, [["a"]], "c became a conflict at apply time, so it is not verified");
-  assert.deepEqual(result.verificationProblems, ["Thing could not be checked after publishing: not servable"]);
+  assert.deepEqual(result.verificationProblems, ["Thing could not be checked after publishing."]);
 });
 
 // ---- send by hand: raw rows and files, audit, rollbacks
@@ -361,13 +361,13 @@ test("send by hand: a failure rolls back files last first, keeps the raw error, 
     const final = h.runRepo.saved.at(-1)!;
     assert.equal(final.phase, "failed");
     const report = JSON.parse(final.reportJson!) as { rows: Array<{ entityType: string; outcome: string; writes: boolean; reason: string }> };
-    const expectedReason = rollbackFails ? "row write failed disk gone" : "row write failed";
+    const expectedReason = rollbackFails ? "This send was rolled back. Review the current content before publishing again. A file could not be rolled back. Check the destination file before publishing again." : "This send was rolled back. Review the current content before publishing again.";
     assert.deepEqual(report.rows.map((r) => [r.entityType, r.outcome, r.writes, r.reason]), [
       ["raw-file", "blocked", rollbackFails, expectedReason], ["raw-row", "blocked", false, expectedReason],
     ], `rollbackFails=${rollbackFails}`);
     const failure = a.saves.at(-1)!;
     assert.deepEqual([failure.result, (failure.details as { error: string }).error, (failure.details as { rollbackErrors: string[] }).rollbackErrors],
-      ["failure", "row write failed", rollbackFails ? ["disk gone"] : []]);
+      ["failure", "This send was rolled back. Review the current content before publishing again.", rollbackFails ? ["A file could not be rolled back. Check the destination file before publishing again."] : []]);
     assert.deepEqual((failure.inverses as Array<{ kind: string }>).map((i) => i.kind), rollbackFails ? ["raw-file"] : []);
   }
 });
@@ -379,7 +379,7 @@ test("send by hand: a file rollback that throws a non-Error is recorded with the
   const file = raw("raw-file", "snippets/a.html", { path: "snippets/a.html", sha256: "a".repeat(64), size: 3, mode: 0o644 });
   h.register("raw-file", { apply: async () => { throw new Error("file write failed"); } });
   await assert.rejects(h.apply([file], reportOf([row("raw-file", file.id, "created")]), { backstop: a.backstop }), /file write failed/);
-  assert.deepEqual((a.saves.at(-1)!.details as { rollbackErrors: string[] }).rollbackErrors, ["A file could not be rolled back."]);
+  assert.deepEqual((a.saves.at(-1)!.details as { rollbackErrors: string[] }).rollbackErrors, ["A file could not be rolled back. Check the destination file before publishing again."]);
 });
 
 test("a file-only send is all-or-nothing too", async () => {
