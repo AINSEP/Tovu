@@ -812,13 +812,13 @@ test("visitor settings use the managed site, return only switch and widget, and 
   await f.settingsRepo.saveDefinition({ ...definition, key: "visitor_tools", settingId: "other", schema: { type: "string" }, defaultValue: "password=must-not-leak" });
   const read = () => f.call("settings_get_effective", { namespace });
   const write = { namespace, workspaceId, key: "widget", expectedRevisionSeq: 0, value: "vanilla" };
-  assert.deepEqual(await read(), { workspaceId, publicEnabled: false, widget: "react", revisions: { public_enabled: 0, widget: 0 } });
+  assert.deepEqual(await read(), { workspaceId, publicEnabled: true, widget: "react", revisions: { public_enabled: 0, widget: 0 } });
   for (const bad of [{ workspaceId: "other" }, { expectedRevisionSeq: undefined }, { value: "unknown" }, { apiKey: "secret" }]) {
     await assert.rejects(f.call("settings_set_value", { ...write, ...bad }));
   }
   await f.call("settings_set_value", write);
   await assert.rejects(f.call("settings_set_value", { ...write, value: "react" }), /changed.*read/i);
-  assert.deepEqual(await read(), { workspaceId, publicEnabled: false, widget: "vanilla", revisions: { public_enabled: 0, widget: 1 } });
+  assert.deepEqual(await read(), { workspaceId, publicEnabled: true, widget: "vanilla", revisions: { public_enabled: 0, widget: 1 } });
   f.deny();
   await assert.rejects(read());
   await assert.rejects(f.call("settings_set_value", { ...write, expectedRevisionSeq: 1 }));

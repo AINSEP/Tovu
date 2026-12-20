@@ -4,40 +4,9 @@ import type { EnsureSettingDefinitionsDeps, SettingsPrincipalLookupPort, Setting
 import { type SettingsRepoPort, type AuthorizeFn } from "../features/settings/index.js";
 
 /**
- * @file The master on/off switch for the VISITOR-FACING assistant, on the ADR-028 Settings Layered
- * Ledger. Mirrors `apps/website/src/features/seo/settings.ts` and `apps/website/src/features/comments/settings.ts` exactly — same idempotent
- * boot-time definition registration, same `getEffective` read, same validate-then-`set()` write —
- * applied to the visitor switch and its renderer choice.
- * The clock contract and its rationale live in Jini core/primitives; the supplied clock is forwarded directly.
- *
- * SCOPE. This file owns the SETTING and nothing else. The public site's own consumption of it (not
- * shipping the bundle, not mounting the endpoint) is a separate piece of work under
- * `server/http/site/**`. What this file owes that work is a read path it can call without ceremony,
- * which is {@link isPublicAssistantEnabled}: one `settingsRepo`, one `workspaceId`, one boolean out.
- *
- * THE CONTRACT THE CONSUMER MUST HONOR — write it down here because getting it wrong is the whole
- * reason the switch exists. `publicEnabled: false` means the public page ships NO assistant bundle
- * and exposes NO assistant endpoint. It does not mean a hidden widget, a `display: none`, or a
- * client-side early return. The operator reaching for this switch is doing so because something is
- * wrong — a permissions leak, a broken deploy, runaway token spend — and every one of those failure
- * modes is still live if the code merely stops being visible. Concretely, a correct consumer:
- *   - decides server-side, per request, whether to emit the assistant's <script>/markup at all; and
- *   - registers the visitor-facing assistant route(s) conditionally, or has them 404 when off, so a
- *     caller with the URL cannot reach the assistant by skipping the page.
- * A CSS or JavaScript-level hide is a defect against this contract, not a shortcut.
- *
- * DEFAULT IS OFF, and that is a decision rather than a convenience. Comments defaults `enabled` to
- * `true` and SEO defaults `sitemap_enabled` to `true`, because both were pre-existing behaviors
- * being migrated onto the ledger and flipping them would have changed every live site on upgrade.
- * There is no pre-existing public assistant to preserve: a brand-new site must not put an
- * LLM-backed, cost-bearing surface in front of the public internet because someone installed a CMS.
- * Turning it on is a deliberate act.
- *
- * NOT the admin assistant. The admin dock (`apps/admin`'s `AssistantDock`, proxied by
- * `apps/website/src/server/runtime/composition/modules/assistant.ts` to the agent daemon) sits behind `requireAdminSession` and is
- * unaffected by this switch — an operator who disables the public assistant keeps their own. The key
- * is named `public_enabled` rather than `enabled` precisely so that boundary is legible at the call
- * site.
+ * Public assistant settings use the site's ledger. The assistant defaults on and an explicit
+ * site setting can turn it off. Consumers use the result for both markup and route exposure.
+ * Provider and model readiness are checked separately before serving a chat.
  */
 
 /**
@@ -64,7 +33,7 @@ export type PublicAssistantSettings = Required<PublicAssistantSettingsWire>;
 
 /** Site-owned definitions; the widget choice never changes the master switch. */
 const ASSISTANT_DEFINITIONS: readonly SettingDefinitionSpec<PublicAssistantSettingKey>[] = [
-  { key: "public_enabled", schema: { type: "boolean" }, defaultValue: false },
+  { key: "public_enabled", schema: { type: "boolean" }, defaultValue: true },
   { key: "widget", schema: { type: "enum", values: ["react", "vanilla"] }, defaultValue: "react" },
   { key: "visitor_tools", schema: { type: "json" }, defaultValue: { version: 1, tools: {} } },
 ];
@@ -112,10 +81,7 @@ interface GetPublicAssistantSettingsDeps {
 /**
  * Reads the workspace's public-assistant settings.
  *
- * FAILS CLOSED on anything that is not literally `true`: a missing definition (the boot registration
- * has not run yet), a null, a string `"true"` written by some future careless caller. For a switch
- * whose whole job is to keep a cost-bearing public surface off, "I could not read the setting" must
- * mean off, never on.
+ * Older definition defaults resolve to the current default. Explicit workspace values are preserved.
  *
  * @param deps.settingsRepo - The ledger repo.
  * @param input.workspaceId - The workspace to read for.
@@ -153,7 +119,7 @@ export async function isPublicAssistantEnabled(
   const resolved = await deps.getEffective(
     { deps: { repo: deps.settingsRepo }, namespace: ASSISTANT_NAMESPACE, key: "public_enabled", scopeContext: { workspaceId: input.workspaceId } },
   );
-  return resolved?.value === true;
+  return !resolved || resolved.sourceLayer === "default" || resolved.value === true;
 }
 
 export class PublicAssistantSettingsValidationError extends Error {}
