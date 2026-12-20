@@ -10,6 +10,7 @@ import type { AgentPluginPreferencesPort } from '@jini-ai/agent-plugins/site/ser
 import { resolveAgentPluginGuidance, rankInstalledAgentPlugins } from './lifecycle.js';
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { omitPlaybook } from '#src/assistant/playbook';
+import { withLocalCliSkillLoad } from './local-cli-skills.js';
 
 /** Only the ports read by automatic plugin guidance and its settings write. */
 export interface AutomaticPluginDeps extends AgentPluginSearchToolDeps {
@@ -20,11 +21,11 @@ export interface AutomaticPluginDeps extends AgentPluginSearchToolDeps {
 /** Root-added tool contract; both roots register it before constructing tool search. */
 export const agentPluginGuidanceCatalog = createAgentPluginGuidanceCatalog({
   permission: 'admin.assistant.use',
-  description: 'Load guidance when asked to use or apply an Agent Plugin by pluginId before acting in its domain. For viewing its admin screen, use page.navigate with the entity target, then discover and click its details handle. Returns full guidance; optional skill selects a declared skill and file reads a supporting file relative to that skill folder (default SKILL.md). Requested files can be read even after guidance is loaded. Trusted off plugins can be read for setup guidance, clearly marked off; their tools remain unavailable. Chat exclusions still apply. Find ids with search_agent_plugin_local.',
+  description: 'Load guidance when asked to use or apply an Agent Plugin by pluginId before acting in its domain. For viewing its admin screen, use page.navigate with the entity target, then discover and click its details handle. Returns full guidance; optional skill selects a declared skill and file reads a supporting file relative to that skill folder (default SKILL.md). Requested files can be read even after guidance is loaded. Trusted off plugins can be read for setup guidance, clearly marked off; their tools remain unavailable. Chat exclusions still apply. Find ids with search_agent_plugin_local. Ids like codex:<plugin>:<skill> or claude-code:<plugin>:<skill> are skills installed for a local agent CLI: read-only guidance whose tools and MCP servers stay unauthorized.',
 });
 
 export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice }: { deps: AutomaticPluginDeps; surfaces: ChatDeleteSurfaceDeps; askAgentPluginChoice: AskAgentPluginChoice }, _options = {}) {
-  return createScopedAutomaticPluginRuns({ deps: {
+  const runs = createScopedAutomaticPluginRuns({ deps: {
     workspaceId: deps.workspaceId,
     preferences: deps.preferences,
     siteTitleReady: deps.siteTitleReady,
@@ -53,4 +54,6 @@ export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice
     },
     warn: error => console.warn('[agent-plugins] automatic tool guidance unavailable', describeErrorForLog({ err: error })),
   }, surfaces, askAgentPluginChoice });
+  // Ids like codex:<plugin>:<skill> are read-only skills of a local agent CLI; Jini's handler never sees them.
+  return { ...runs, loadRegistration: withLocalCliSkillLoad(runs.loadRegistration) };
 }

@@ -6,7 +6,7 @@ import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
-import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun } from "@jini-ai/daemon";
+import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
@@ -22,6 +22,7 @@ import { registerRunActiveContextRoute } from "#src/assistant/run-active-context
 import type { RunActiveContextStore } from "@jini-ai/daemon/http";
 import { checkReadOnlyTool, defaultDaemonMessages } from "@jini-ai/daemon/read-only-tools";
 import { daemonRouteHost, mountJiniRoutes, nodeIntervalScheduler, NO_OPERATION_TRACKING } from "../../../platform/express/jini-routes.js";
+import type { ObjectStore } from "@jini-ai/core/object-store";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import { registerAgentPluginEvents } from "./agent-plugin-preflight-events.js";
@@ -33,6 +34,7 @@ import type { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js"; import type { createAssistantAgentInventory } from "#src/assistant/agents"; import type { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 
 type ScopeAppPorts = {
+  delegatedResultCorrelation: DelegatedResultCorrelation;
   env: NodeJS.ProcessEnv; authEnv: NodeJS.ProcessEnv; port: number; isDisposed(): boolean;
   responses: Set<express.Response>; idlePark: ReturnType<typeof createAgentDaemonIdlePark>;
   lifecycle: RunLifecycle; principalByRunId: Map<string, Principal>; runCredentials: ReturnType<typeof createRunScopedCredentials>;
@@ -47,6 +49,8 @@ type ScopeAppPorts = {
   reporter: ErrorReporter;
   /** The scope's site-labelled logger: the delegated route warns here when a describer throws. */
   logger: Pick<Logger, "warn">;
+  /** Where the lifecycle put offloaded tool-result images; `runRoutes` serves them back. */
+  toolResultMediaStore: ObjectStore;
 };
 type MountPorts = ScopeAppPorts & { app: express.Express; routeHost: ReturnType<typeof daemonRouteHost>; routeErrors: RouteErrorPorts; resolvePrincipal(input: { request: DelegatedToolExecuteRequest }): Principal; resolveDiscoveryCaller(req: express.Request): ReturnType<ScopeAppPorts['runCredentials']['resolveCaller']> };
 
@@ -195,7 +199,7 @@ registerToolAccessLoweringRoute({ app, reporter, lower: async change => {
 } });
 }
 
-function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter }: MountPorts, _optional = {}) {
+function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter, toolResultMediaStore }: MountPorts, _optional = {}) {
 // Per-run authorization, mounted between the bearer gate and the run routes it protects. The gate
 // above proves the caller is Tovu's proxy; these two prove *which admin* the proxy is speaking for,
 // which is the question neither the gate nor the proxy's own session check can answer. Both must
@@ -210,6 +214,7 @@ registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatR
 mountJiniRoutes({ app, routes: runRoutes({ deps: { lifecycle, onStarted,
   deliverUserMessage: (input) => agentExecutor.sendUserMessage(input),
   deliverUserMessageWithAttachments: (input) => deliverRunUserMessage(input, {}),
+  toolResultMedia: { store: toolResultMediaStore },
 }, host: routeHost }) }, { reporter });
 // `rescanAgents` wired explicitly (not left to fall back to `listAgents`, `@jini-ai/http-kit`'s own
 // default): `listAssistantAgents` is now cached (see `agents.ts`'s module doc — this file's own
@@ -221,7 +226,7 @@ mountJiniRoutes({ app, routes: agentRoutes({ deps: { listAgents: assistantInvent
 registerRunActiveContextRoute({ app, store: runActiveContexts });
 }
 
-function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
+function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, delegatedResultCorrelation, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
 // `toolRegistry` is what lets a `requireReadOnly` call be CHECKED. Without it the read-only
 // gateway does not weaken to a pass-through -- it fails closed and refuses every call -- so
 // omitting it silently disables the gateway rather than silently widening it.
@@ -238,6 +243,7 @@ const delegatedToolRouteDeps = {
   lifecycle,
   toolExecutor,
   resolvePrincipal,
+  delegatedResultCorrelation,
   toolRegistry: siteTools.registry, toolFamilies: siteTools.families,
   ...delegatedToolErrorDisclosure({ reporter }, {}), logger,
   // Static jobs live at the site server. Read once through its normal permission gate after a

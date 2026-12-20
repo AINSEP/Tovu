@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import { timingSafeTokenMatch } from '@jini-ai/core';
 import { launchCookieName, type LocalAccess } from '@tovu/contracts/local-access';
 import { localAccessReply, localMcpConnection } from '@tovu/contracts/daemon-connection';
 import { startupSecretEnvironment } from '../../../platform/secrets/startup-secrets.js';
@@ -44,9 +45,11 @@ export function createSiteLocalAccess({ secret }: { secret: () => string | undef
       const prefix = launchCookieName({ port }) + '=';
       const matches = req.headers.cookie?.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
       if (matches?.length !== 1) return false;
-      const presented = Buffer.from(matches[0]!.slice(prefix.length));
-      const expected = Buffer.from(value);
-      return presented.length === expected.length && timingSafeEqual(presented, expected);
+      return timingSafeTokenMatch({
+        presented: matches[0]!.slice(prefix.length),
+        expected: value,
+        timingSafeEqual: ({ left, right }) => timingSafeEqual(left, right),
+      });
     },
     appendCookie({ req, res }: Request & { res: ServerResponse }) {
       const port = req.socket.localPort;

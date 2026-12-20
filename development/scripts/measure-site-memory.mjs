@@ -8,11 +8,17 @@
  *
  *   node development/scripts/measure-site-memory.mjs --site <dir> --mode compiled|tsx
  *     [--idle-seconds 240] [--idle-minutes N] [--expect-daemon running|parked] [--workload chatting]
+ *     [--runs N] [--screenshot <png>] [--out <dir>]
+ *
+ * Chat profiles repeat in one conversation (default one turn), settling for 10 s per turn.
+ * Multiple turns use 75 s of frame pacing apiece plus the same quiet wait and reconnect.
+ * --out records server samples every 2 s, numbered turn JSON and post-GC heap snapshots
+ * at baseline, turn 1 and the last turn. Snapshots can contain sensitive site data.
  *
  * Long-turn before/after budget (run the same command on each revision, one run at a time):
  *   node development/scripts/measure-site-memory.mjs --site <dir> --mode compiled --workload chatting
  * After warm-up, the server's inspector runs the real Tovu finalizer and SQLite run ledger against
- * a lazy deterministic fake daemon: 8192 text deltas plus 64 tool calls/results, 8 MiB of payload,
+ * a lazy deterministic fake daemon: 1,920 events, 320 Playwright calls, 80 images, inline HTML,
  * one replay reconnect and a 15 s quiet tool wait over ~20 minutes. No provider credentials needed.
  * Natural process.memoryUsage readings every 250 ms and after writes gate server peak RSS/heap
  * (512/256 MiB) and peak growth from the warmed baseline (256/128 MiB). Missing/incomplete turns
@@ -62,6 +68,7 @@
  * without reason: the copy is read-only for the source, but it does read the whole site.
  */
 import { execFileSync, spawn } from "node:child_process";
+import { Console } from "node:console";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -70,6 +77,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
+import { hasPngSignature } from "@jini-ai/core/primitives";
+import { evaluateMemoryFloors } from "@jini-ai/devops/checks/memory-soak";
 import { listProcessSnapshots, listProcessUsage, parseProcessFootprint as parseFootprint, sampleProcessPrivateMemory } from "@jini-ai/platform/process";
 
 export { parseFootprint };
@@ -78,10 +87,6 @@ import { deriveDistImports } from "./emit-dist-package-json.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEBSITE_SRC = path.join(REPO_ROOT, "apps/website/src");
-// Resolved like Node would from apps/desktop: electron is hoisted to the root install since
-// apps/desktop became a workspace (2026-11-29), so a fixed apps/desktop/node_modules path is wrong.
-const ELECTRON_DIR = path.dirname(createRequire(path.join(REPO_ROOT, "apps/desktop/package.json")).resolve("electron/package.json"));
-const ELECTRON_BIN = path.join(ELECTRON_DIR, "dist/Electron.app/Contents/MacOS/Electron");
 const repoRequire = createRequire(path.join(REPO_ROOT, "package.json"));
 /** `cli/commands/serve.ts`'s documented startup line (also parsed by `apps/desktop/src/tovu-server.ts`). */
 const BOOT_LINE = /^tovu serve: dir=.+ port=(\d+) /m;
@@ -102,7 +107,8 @@ export function parseArgs({ argv }, _options = {}) {
   const flags = { "--site": (v) => { options.site = path.resolve(v); }, "--mode": (v) => { options.mode = v; },
     "--idle-seconds": (v) => { options.idleSeconds = Number(v); }, "--idle-minutes": (v) => { options.idleMinutes = Number(v); },
     "--expect-daemon": (v) => { options.expectDaemon = v; }, "--attach": (v) => { options.attach = path.resolve(v); },
-    "--workload": (v) => { options.workload = v; } };
+    "--workload": (v) => { options.workload = v; }, "--runs": (v) => { options.runs = Number(v); },
+    "--screenshot": (v) => { options.screenshot = path.resolve(v); }, "--out": (v) => { options.out = path.resolve(v); } };
   for (let i = 0; i < argv.length; i += 2) {
     const apply = flags[argv[i]];
     if (!apply || argv[i + 1] === undefined) throw new Error(`unknown option or missing value: ${argv[i]}`);
@@ -113,6 +119,11 @@ export function parseArgs({ argv }, _options = {}) {
 
 /** Validate parsed options and fill `expectDaemon`'s default. */
 function checkOptions({ options }) {
+  if (options.runs !== undefined || options.screenshot || options.out) {
+    if (options.mode === "desktop" || options.workload !== "chatting") throw new Error("--runs, --screenshot and --out require a site with --workload chatting");
+    options.runs ??= 1;
+    if (!Number.isSafeInteger(options.runs) || options.runs < 1) throw new Error("--runs must be a positive integer");
+  }
   if (options.mode === "desktop") return checkDesktopOptions({ options });
   if (options.attach) throw new Error("--attach requires --mode desktop");
   if (options.workload && options.workload !== "chatting") throw new Error("site --workload must be chatting");
@@ -196,7 +207,12 @@ async function openCdp({ url }) {
     pending.get(message.id)?.(message);
     pending.delete(message.id);
   };
+  socket.onclose = () => {
+    for (const reply of pending.values()) reply({ error: { message: "server inspector disconnected" } });
+    pending.clear();
+  };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) return reject(new Error("server inspector disconnected"));
     const id = ++nextId;
     pending.set(id, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
     socket.send(JSON.stringify({ id, method, params }));
@@ -204,9 +220,15 @@ async function openCdp({ url }) {
   return { send, listeners, close: () => socket.close() };
 }
 
-async function memoryUsage({ cdp }) {
-  const { result } = await cdp.send("Runtime.evaluate", { expression: "JSON.stringify(process.memoryUsage())", returnByValue: true });
-  const usage = JSON.parse(result.value);
+async function evaluateInServer({ cdp, expression }) {
+  const { result, exceptionDetails } = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (exceptionDetails) throw new Error(`server evaluation failed: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+  return result.value;
+}
+
+async function memoryUsage({ cdp }, { raw = false } = {}) {
+  const usage = await evaluateInServer({ cdp, expression: "process.memoryUsage()" });
+  if (raw) return chatMemory(usage);
   return { rss: toMb(usage.rss), heapTotal: toMb(usage.heapTotal), heapUsed: toMb(usage.heapUsed), external: toMb(usage.external) };
 }
 
@@ -444,8 +466,14 @@ export function serverLaunchArgs({ entry, mode, siteCopy, port }, { resolveTsx =
 }
 
 /** Spawn `tovu serve`; `ready` resolves once its boot line is printed. The caller owns stopping `child`. */
-function startServer({ entry, mode, env, siteCopy, port, logFile }) {
-  const child = spawn(ELECTRON_BIN, serverLaunchArgs({ entry, mode, siteCopy, port }), { cwd: env.HOME, env, stdio: ["ignore", "pipe", "pipe"] });
+function startServer({ entry, mode, env, siteCopy, port, logFile, chatting }) {
+  // Resolved like Node would from apps/desktop: electron is hoisted to the root install since
+  // apps/desktop became a workspace (2026-11-29), so a fixed apps/desktop/node_modules path is wrong.
+  const ELECTRON_DIR = path.dirname(createRequire(path.join(REPO_ROOT, "apps/desktop/package.json")).resolve("electron/package.json"));
+  const ELECTRON_BIN = path.join(ELECTRON_DIR, "dist/Electron.app/Contents/MacOS/Electron");
+  const args = serverLaunchArgs({ entry, mode, siteCopy, port });
+  if (chatting) args.push("--emit-boot-token");
+  const child = spawn(ELECTRON_BIN, args, { cwd: env.HOME, env, stdio: ["ignore", "pipe", "pipe"] });
   const output = fs.createWriteStream(logFile);
   let stdout = "";
   child.stderr.pipe(output);
@@ -454,9 +482,15 @@ function startServer({ entry, mode, env, siteCopy, port, logFile }) {
     child.once("error", (error) => { clearTimeout(timer); reject(error); });
     child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`server exited (${code}) before booting`)); });
     child.stdout.on("data", (chunk) => {
+      if (stdout === null) { output.write(chunk); return; }
       stdout += chunk;
-      output.write(chunk);
-      if (BOOT_LINE.test(stdout)) { clearTimeout(timer); resolve(); }
+      if (!BOOT_LINE.test(stdout)) return;
+      clearTimeout(timer);
+      // The single-use token can span chunks. Keep it out of serve.log and the failure tail.
+      const token = /^tovu serve: bootToken=(\S+)$/m.exec(stdout)?.[1];
+      output.write(stdout.replace(/^tovu serve: bootToken=.*$/gm, ""));
+      stdout = null;
+      resolve(token);
     });
   });
   return { child, ready };
@@ -500,10 +534,11 @@ async function launch({ temp, options, started }) {
   started.entry = entry;
   const port = await freePort();
   started.ports.add(port);
-  const { child, ready } = startServer({ entry, mode: options.mode, env: serveEnv({ temp, siteCopy }, options), siteCopy, port, logFile: path.join(temp, "serve.log") });
+  const { child, ready } = startServer({ entry, mode: options.mode, chatting: options.workload === "chatting", env: serveEnv({ temp, siteCopy }, options), siteCopy, port, logFile: path.join(temp, "serve.log") });
   started.root = child.pid;
   started.pids.add(child.pid);
-  await ready;
+  const token = await ready;
+  if (options.workload === "chatting") started.chat = await openSoakChat({ origin: `http://127.0.0.1:${port}`, token });
   log(`server pid ${child.pid} on 127.0.0.1:${port}; idling ${options.idleSeconds}s`);
   return child;
 }
@@ -527,19 +562,59 @@ async function cleanUp({ temp, started }) {
   log(`stopped ${started.pids.size} process(es), checked ports [${[...started.ports].join(",")}], deleted ${temp}`);
 }
 
+/** Create the chat through the copied site's own owner session so both GETs see the seeded rows. */
+async function openSoakChat({ origin, token }, _options = {}) {
+  if (!token) throw new Error("No boot token for the chat workload");
+  const post = async (route, body, cookie) => {
+    const response = await fetch(origin + route, { method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
+      // The token exchange is a non-browser call: local admission refuses any Origin on it (403).
+      headers: { ...(cookie && { origin, cookie }), "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!response.ok) {
+      const code = await response.json().then(json => json?.code, () => undefined);
+      throw new Error(`POST ${route} returned ${response.status}${code ? ` ${code}` : ""}`);
+    }
+    return response;
+  };
+  const auth = await post("/api/admin/v1/auth/boot-session", { token });
+  const cookie = auth.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  await auth.body?.cancel();
+  if (!cookie) throw new Error("The site did not issue a chat session");
+  const { conversation } = await (await post("/api/assistant/chats", {}, cookie)).json();
+  return { origin, cookie, conversationId: conversation.id };
+}
+
+/** Drain each response in the driver without retaining the conversation or inflating server heap.
+ * @complexity O(response bytes) per pair, one request at a time with bounded body buffering.
+ */
+export async function pollChat({ origin, cookie, conversationId }, { request = fetch } = {}) {
+  const list = "/api/assistant/chats";
+  for (const route of [list, `${list}/${encodeURIComponent(conversationId)}/messages`]) {
+    const response = await request(origin + route, { headers: { cookie }, redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) { await response.body?.cancel(); throw new Error(`GET ${route} returned ${response.status}`); }
+    for await (const _chunk of response.body) { /* discard each chunk */ }
+  }
+}
+
 /**
  * Executed INSIDE the measured server via the existing inspector, never in the profiler process.
  * Only the daemon is fake: the host finalizer and ledger write a disposable real SQLite database.
  * Helpers stay inside this function so its source can cross the inspector without a new fixture.
  * @complexity O(frames + checkpoint projection work); O(retained run events) in the finalizer.
  */
-async function chatTurnInServer({ urls, dbFile }) {
-  const { createAssistantRunFinalizer } = await import(urls.finalizer);
-  const { createChatRunLedger } = await import(urls.ledger);
-  const { openChatDb } = await import(urls.database);
-  const db = openChatDb({ filePath: dbFile });
+async function chatTurnInServer({ urls, conversationId, turnNumber, screenshot, frameDurationMs }) {
+  // Inspector-evaluated code has no dynamic import() in Electron-as-node ("A dynamic import callback
+  // was not specified"). require(esm) loads the same module instances the server already holds.
+  const load = (url) => process.getBuiltinModule("node:module").createRequire(url)(process.getBuiltinModule("node:url").fileURLToPath(url));
+  const { createAssistantRunFinalizer } = load(urls.finalizer);
+  const { createChatRunLedger } = load(urls.ledger);
+  const { openChatDb } = load(urls.database);
+  const { resolveSiteDatabasePaths } = load(urls.paths);
+  const { chatDbPath } = resolveSiteDatabasePaths({ dir: process.env.TOVU_SITE_DIR }, { reserveIdentity: false });
+  const db = openChatDb({ filePath: chatDbPath });
   const ledger = createChatRunLedger({ store: db });
-  const { runId, encode, pause } = createChatFrameEncoder();
+  const suffix = `-${conversationId}-${turnNumber ?? 1}`;
+  const messageId = `long-turn${suffix}`;
+  const { runId, encode, pause } = createChatFrameEncoder({ runId: `memory-budget-run${suffix}` });
   const statistics = {
     checkpoints: 0,
     writeFailures: 0,
@@ -548,20 +623,21 @@ async function chatTurnInServer({ urls, dbFile }) {
     peak: { rss: 0, heapUsed: 0 },
   };
   const sample = createChatMemorySampler(statistics);
-  const seed = createChatMessageSeeder(db, runId);
+  const seed = createChatMessageSeeder({ db, runId, conversationId, position: 2 * ((turnNumber ?? 1) - 1) });
   /** Real writes, with counters and natural samples; omit recovery only because no attempt is dispatched. */
-  const run = createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId });
-  /** 64 batches: 128 unique 768-byte deltas, then a 16 KiB tool input and result. */
-  const payloadAt = createChatFramePayload();
+  const run = createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId, conversationId });
   const traffic = {
     connections: 0,
     emitted: 0,
     wireBytes: 0,
+    images: 0,
   };
-  const totalFrames = 64 * 130;
-  const daemon = createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt });
+  const calls = 320;
+  const totalFrames = calls * 6;
+  const daemon = createChatEventDaemon({ traffic, totalFrames, encode, pause, frameDurationMs,
+    frames: () => chatFrames({ turnNumber, screenshot, calls }) });
   try {
-    await run("warmup", { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
+    await run(`warmup${suffix}`, { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
       encode("agent", { type: "text_delta", delta: "warmup" }), encode("end", { status: "succeeded", code: 0 }),
     ])) });
     statistics.checkpoints = 0;
@@ -570,13 +646,17 @@ async function chatTurnInServer({ urls, dbFile }) {
     const baseline = sample();
     const startedAt = Date.now();
     statistics.timer = setInterval(sample, 250);
-    await run("long-turn", daemon);
+    await run(messageId, daemon);
     const end = sample();
-    const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = 'long-turn'").get();
-    const toolResults = db.prepare("SELECT count(*) AS count FROM ai_chat_messages, json_each(events_json) WHERE ai_chat_messages.id = 'long-turn' AND json_extract(json_each.value, '$.kind') = 'tool_result'").get().count;
-    const complete = saved.status === "succeeded" && saved.contentBytes >= 6 * 1024 * 1024 && saved.eventsBytes >= 8 * 1024 * 1024
-      && toolResults === 64 && traffic.connections === 2 && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
+    const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = ?").get(messageId);
+    const { toolResults } = db.prepare(`SELECT count(*) AS toolResults FROM ai_chat_messages, json_each(events_json)
+      WHERE ai_chat_messages.id = ? AND json_extract(value, '$.kind') = 'tool_result'`).get(messageId);
+    // Count inline media on the wire. A linked store may intentionally compact the persisted representation.
+    const complete = saved.status === "succeeded" && saved.contentBytes > 0 && saved.eventsBytes > 0
+      && toolResults === calls && traffic.images === calls / 4 && traffic.connections === 2
+      && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
     return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples, elapsedMs: Date.now() - startedAt, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
+      images: traffic.images, ...(turnNumber ? { turnNumber, runId, messageId, startedAt } : {}),
       connections: traffic.connections, emitted: traffic.emitted, wireBytes: traffic.wireBytes, saved, toolResults, execArgv: process.execArgv, runtime: process.version };
   } finally {
     clearInterval(statistics.timer);
@@ -585,13 +665,12 @@ async function chatTurnInServer({ urls, dbFile }) {
 }
 
 function buildChatTurnExpression(input) {
-  const helpers = [createChatMemorySampler, createChatMessageSeeder, createChatFinalizerRun, createChatFramePayload, createChatEventDaemon, createChatFrameEncoder].map(helper => helper.toString()).join("\n");
+  const helpers = [chatMemory, createChatMemorySampler, createChatMessageSeeder, createChatFinalizerRun, chatFrames, createChatEventDaemon, createChatFrameEncoder].map(helper => helper.toString()).join("\n");
   return `(() => { ${helpers}; return (${chatTurnInServer.toString()})(${JSON.stringify(input)}); })()`;
 }
 
 
-function createChatFrameEncoder() {
-  const runId = "memory-budget-run";
+function createChatFrameEncoder({ runId }) {
   const encoder = new TextEncoder();
   const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   const encode = (kind, payload) => encoder.encode(`event: ${kind}\ndata: ${JSON.stringify({ runId, kind, payload })}\n\n`);
@@ -599,21 +678,24 @@ function createChatFrameEncoder() {
 }
 
 
-function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt }) {
+function createChatEventDaemon({ traffic, totalFrames, encode, pause, frames, frameDurationMs = 1_200_000 }) {
   return {
     runStatus: async () => 200,
     async openEvents() {
       const connection = ++traffic.connections;
+      const events = frames();
       let next = 0;
       return new Response(new ReadableStream({
         async pull(controller) {
           if (connection === 1 && next === totalFrames / 2) { controller.close(); return; }
           if (next === totalFrames) { controller.enqueue(encode("end", { status: "succeeded", code: 0 })); controller.close(); return; }
           const replay = next < traffic.emitted;
-          if (!replay) await pause(1_200_000 / totalFrames);
+          if (!replay) await pause(frameDurationMs / totalFrames);
           // A quiet tool wait must let the existing trailing checkpoint flush naturally.
-          if (!replay && next === 48 * 130 + 129) await pause(15_000);
-          const frame = encode("agent", payloadAt(next));
+          if (!replay && next === totalFrames * 3 / 4 - 1) await pause(15_000);
+          const payload = events.next().value;
+          if (!replay && payload.type === "tool_result" && payload.media) traffic.images++;
+          const frame = encode("agent", payload);
           if (!replay) { traffic.emitted += 1; traffic.wireBytes += frame.byteLength; }
           next += 1;
           controller.enqueue(frame);
@@ -623,20 +705,50 @@ function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt 
   };
 }
 
-function createChatFramePayload() {
-  return function payloadAt(index) {
-    const batch = Math.floor(index / 130);
-    const offset = index % 130;
-    const id = `tool-${batch}`;
-    if (offset === 128) return { type: "tool_use", id, name: "read_fixture", input: { body: `input-${batch}:`.padEnd(16_384, "i") } };
-    if (offset === 129) return { type: "tool_result", toolUseId: id, content: `result-${batch}:`.padEnd(16_384, "r"), isError: false };
-    return { type: "text_delta", delta: `batch ${batch}, delta ${offset}: `.padEnd(768, String.fromCharCode(97 + batch % 26)) };
-  };
+/** Root: Small clean tool events skipped oversized Codex lines, duplicate media and inline HTML.
+ * Replay both the raw JSONL and the corresponding daemon events, one tool at a time.
+ * @complexity O(wire bytes) time, O(largest call) generator state even on reconnect.
+ */
+export function* chatFrames({ turnNumber = 1, screenshot, calls = 320 }, _options = {}) {
+  function imageFor(index) {
+    if (index === 0 && screenshot) {
+      return { type: "image", mimeType: "image/png", data: process.getBuiltinModule("fs").readFileSync(screenshot, "base64") };
+    }
+    // Deterministic JPEG-shaped bytes, 40–500 KB after base64. Vary content across turns.
+    const bytes = Buffer.alloc(30_000 + (index * 7919) % 345_000);
+    let seed = (turnNumber * 65537 + index) >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      bytes[i] = seed >>> 24;
+    }
+    bytes.set([255, 216, 255]);
+    bytes.set([255, 217], bytes.length - 2);
+    return { type: "image", mimeType: "image/jpeg", data: bytes.toString("base64") };
+  }
+  for (let index = 0; index < calls; index++) {
+    const id = `item_${index}`;
+    const image = index % 4 === 0 ? imageFor(index) : undefined;
+    const tool = image ? "browser_take_screenshot" : "browser_run_code_unsafe";
+    const size = index % 80 === 1 ? 4 * 1024 * 1024 : 512;
+    const input = image ? { type: "jpeg" } : {
+      code: `async page => page.setContent('<main data-step="${index}">${"content ".repeat(size / 8)}</main>')`,
+    };
+    const item = { type: "mcp_tool_call", id, server: "playwright", tool, arguments: input };
+    const content = `Completed step ${index}`;
+    const result = { content: [image ?? { type: "text", text: content }] };
+    yield { type: "raw", line: JSON.stringify({ type: "item.started", item: { ...item, status: "in_progress" } }) };
+    yield { type: "tool_use", id, name: `mcp__playwright__${tool}`, input };
+    yield { type: "raw", line: JSON.stringify({ type: "item.completed", item: { ...item, status: "completed", result } }) };
+    yield { type: "tool_result", toolUseId: id, content, isError: false, ...(image && { media: [image] }) };
+    const text = `Checked page ${index}.\n`;
+    yield { type: "raw", line: JSON.stringify({ type: "item.completed", item: { type: "agent_message", id: `message_${index}`, text } }) };
+    yield { type: "text_delta", delta: text };
+  }
 }
 
-function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId }) {
+function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId, conversationId }) {
   return async function run(messageId, daemon) {
-    seed(messageId);
+    const principalId = seed(messageId);
     const finalizer = createAssistantRunFinalizer({
       ledger: {
         ...ledger, durable: undefined,
@@ -652,26 +764,33 @@ function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, sta
       },
       daemon, reconnectDelayMs: 0,
     }, {});
-    finalizer.watch({ principalId: "memory-budget", conversationId: "memory-budget", message: {
+    finalizer.watch({ principalId, conversationId, message: {
       id: messageId, role: "assistant", content: "", runId, runStatus: "running", events: [],
     } });
     await finalizer.idle();
   };
 }
 
-function createChatMessageSeeder(db, runId) {
+function createChatMessageSeeder({ db, runId, conversationId, position }) {
   return function seed(messageId) {
-    db.prepare("INSERT OR IGNORE INTO ai_chats (id, scope_id, owner_kind, owner_id, created_at, updated_at) VALUES ('memory-budget', 'memory-budget', 'user', 'memory-budget', 0, 0)").run();
-    db.prepare("INSERT INTO ai_chat_messages (id, conversation_id, role, content, run_id, run_status, position, created_at) VALUES (?, 'memory-budget', 'assistant', '', ?, 'running', ?, 0)").run(messageId, runId, messageId === "warmup" ? 0 : 1);
+    const owner = db.prepare("SELECT owner_id FROM ai_chats WHERE id = ? AND owner_kind = 'user'").get(conversationId);
+    if (!owner) throw new Error("The API conversation was not found in the copied site's chat database");
+    db.prepare("INSERT INTO ai_chat_messages (id, conversation_id, role, content, run_id, run_status, position, created_at) VALUES (?, ?, 'assistant', '', ?, 'running', ?, ?)").run(messageId, conversationId, runId, position++, Date.now());
+    return owner.owner_id;
   };
+}
+
+/** Compute the native estimate per sample, before taking independent metric peaks. */
+export function chatMemory(usage, _options = {}) {
+  return { ...usage, native: usage.rss - usage.heapUsed - usage.external };
 }
 
 function createChatMemorySampler(statistics) {
   return () => {
-    const { rss, heapUsed } = process.memoryUsage();
-    statistics.peak = { rss: Math.max(statistics.peak.rss, rss), heapUsed: Math.max(statistics.peak.heapUsed, heapUsed) };
+    const sample = chatMemory(process.memoryUsage());
+    for (const key of Object.keys(sample)) statistics.peak[key] = Math.max(statistics.peak[key] ?? sample[key], sample[key]);
     statistics.samples += 1;
-    return { rss, heapUsed };
+    return sample;
   };
 }
 
@@ -680,44 +799,135 @@ function createChatMemorySampler(statistics) {
  * Import or inspector errors fail the measurement; they must never become a zero reading.
  * @complexity O(1) profiler memory: only the server's compact summary crosses the inspector.
  */
-async function measureChatTurn({ started, temp }) {
+async function measureChatTurn({ cdp, input, session }) {
+  let pending, pollFailure, polls = 0;
+  const polling = setInterval(() => {
+    if (pending || pollFailure) return;
+    pending = pollChat(session).then(() => { polls++; }).catch(error => { pollFailure = error; })
+      .finally(() => { pending = undefined; });
+  }, 2_000);
+  const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);
+  let timeout;
+  try {
+    const turn = await Promise.race([
+      evaluateInServer({ cdp, expression: buildChatTurnExpression(input) }),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("chat-turn workload exceeded 30 minutes")), 1_800_000); }),
+    ]);
+    clearInterval(polling);
+    await pending;
+    if (pollFailure) throw pollFailure;
+    if (!polls) throw new Error("No chat history polls completed during the turn");
+    const budgetsMiB = { rssPeak: 512, heapPeak: 256, rssGrowth: 256, heapGrowth: 128 };
+    const readingsMiB = { rssPeak: turn.peak.rss / MB, heapPeak: turn.peak.heapUsed / MB,
+      rssGrowth: (turn.peak.rss - turn.baseline.rss) / MB, heapGrowth: (turn.peak.heapUsed - turn.baseline.heapUsed) / MB };
+    return { ...turn, polls, budgetsMiB, readingsMiB, withinBudgets: Object.entries(budgetsMiB).every(([key, limit]) => readingsMiB[key] <= limit) };
+  } finally {
+    clearInterval(progress);
+    clearTimeout(timeout);
+    clearInterval(polling);
+    await pending;
+  }
+}
+
+/** Keep one inspector read in flight at most, even when the server is busy writing a snapshot. */
+function startChatSamples({ cdp, out }) {
+  fs.mkdirSync(out, { recursive: true });
+  const file = path.join(out, "samples.jsonl");
+  fs.writeFileSync(file, "");
+  let pending, failure;
+  const timer = setInterval(() => {
+    if (pending || failure) return;
+    pending = evaluateInServer({ cdp, expression: "({ t: Date.now(), pid: process.pid, ...process.memoryUsage() })" })
+      .then(sample => fs.appendFileSync(file, JSON.stringify(chatMemory(sample)) + "\n"))
+      .catch(error => { failure = error; })
+      .finally(() => { pending = undefined; });
+  }, 2_000);
+  return async () => {
+    clearInterval(timer);
+    await pending;
+    if (failure) throw failure;
+  };
+}
+
+/** The turn's peak sampler is stopped here. Read post-GC bytes before V8 allocates snapshot buffers. */
+async function snapshotChat({ cdp, out, number }) {
+  await cdp.send("HeapProfiler.collectGarbage");
+  const usage = await memoryUsage({ cdp }, { raw: true });
+  const file = path.join(out, `${number}.heapsnapshot`);
+  await evaluateInServer({ cdp, expression: `process.getBuiltinModule("v8").writeHeapSnapshot(${JSON.stringify(file)})` });
+  return usage;
+}
+
+/** Report each metric's own maximum and compare retained heap after the first and last turns. */
+function printChatSummary({ baseline, turns }) {
+  const metrics = ["rss", "heapUsed", "external", "arrayBuffers", "native"];
+  const toMiB = usage => Object.fromEntries(metrics.map(key => [key, toMb(usage[key])]));
+  const rows = { "baseline (GC)": toMiB(baseline) };
+  for (const turn of turns) {
+    rows[`peak ${turn.turnNumber}`] = toMiB(turn.peak);
+    if (turn.postGc) rows[`post-GC ${turn.turnNumber}`] = toMiB(turn.postGc);
+  }
+  const last = turns.at(-1);
+  const checkpoints = [{ completed: last.turnNumber, samples: [last.postGc.heapUsed] }];
+  const growth = from => evaluateMemoryFloors({ baselineSamples: [from.heapUsed], checkpoints }).growth;
+  rows["heap growth from baseline"] = { heapUsed: `${(100 * growth(baseline)).toFixed(1)}%` };
+  if (turns.length > 1) rows["heap growth from run 1"] = { heapUsed: `${(100 * growth(turns[0].postGc)).toFixed(1)}%` };
+  log("server memory (MiB)");
+  new Console(process.stderr).table(rows);
+}
+
+/** Reuse one inspector, conversation and database. Only compact per-turn results accumulate here. */
+async function measureChat({ started, options }) {
   const url = await inspectorUrl({ pid: started.root });
   if (!url) throw new Error("chat-turn workload requires the server inspector");
   const cdp = await openCdp({ url });
   const extension = path.extname(started.entry);
   const moduleUrl = (relative) => new URL(`../${relative}${extension}`, pathToFileURL(started.entry)).href;
-  const input = { dbFile: path.join(temp, "chat-workload.db"), urls: {
+  const session = started.chat;
+  const input = { conversationId: session.conversationId, urls: {
+    paths: moduleUrl("platform/site-dir/site-databases"),
     finalizer: moduleUrl("server/runtime/composition/modules/run-finalizer/entry"),
     ledger: moduleUrl("assistant/persistence/run-ledger"), database: moduleUrl("platform/db/sqlite/chat-db"),
   } };
-  log("running ~20 minute deterministic chat turn in the server (8 MiB, 64 tools, one reconnect)");
-  const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);
-  let timeout;
+  const { runs, out, screenshot } = options;
+  let stopSamples;
   try {
-    const result = await Promise.race([
-      cdp.send("Runtime.evaluate", { expression: buildChatTurnExpression(input), awaitPromise: true, returnByValue: true }),
-      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("chat-turn workload exceeded 30 minutes")), 1_800_000); }),
-    ]);
-    if (result.exceptionDetails) throw new Error(`chat-turn workload failed: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
-    const turn = result.result.value;
-    const budgetsMiB = { rssPeak: 512, heapPeak: 256, rssGrowth: 256, heapGrowth: 128 };
-    const readingsMiB = { rssPeak: turn.peak.rss / MB, heapPeak: turn.peak.heapUsed / MB,
-      rssGrowth: (turn.peak.rss - turn.baseline.rss) / MB, heapGrowth: (turn.peak.heapUsed - turn.baseline.heapUsed) / MB };
-    return { ...turn, budgetsMiB, readingsMiB, withinBudgets: Object.entries(budgetsMiB).every(([key, limit]) => readingsMiB[key] <= limit) };
+    if (!runs) {
+      log("running ~20 minute deterministic chat turn in the server (1,920 events, 80 images, one reconnect)");
+      return await measureChatTurn({ cdp, input, session });
+    }
+    if (out) {
+      stopSamples = startChatSamples({ cdp, out });
+      await sleep(options.idleSeconds * 1000);
+    }
+    const baseline = out && await snapshotChat({ cdp, out, number: 0 });
+    const turns = [];
+    for (let turnNumber = 1; turnNumber <= runs; turnNumber++) {
+      log(`running chat turn ${turnNumber}/${runs}`);
+      const turn = await measureChatTurn({ cdp, session, input: { ...input, turnNumber, screenshot, frameDurationMs: runs > 1 ? 75_000 : undefined } });
+      turns.push(turn);
+      await sleep(10_000);
+      if (out) {
+        if (turnNumber === 1 || turnNumber === runs) turn.postGc = await snapshotChat({ cdp, out, number: turnNumber });
+        fs.writeFileSync(path.join(out, `${turnNumber}.json`), JSON.stringify(turn, null, 2));
+      }
+    }
+    if (out) printChatSummary({ baseline, turns });
+    return { baseline, turns, complete: turns.every(turn => turn.complete), withinBudgets: turns.every(turn => turn.withinBudgets) };
   } finally {
-    clearInterval(progress);
-    clearTimeout(timeout);
-    cdp.close();
+    try { await stopSamples?.(); }
+    finally { cdp.close(); }
   }
 }
 
 async function measureSite(options) {
+  if (options.screenshot && !hasPngSignature({ body: fs.readFileSync(options.screenshot) })) throw new Error("--screenshot must be a PNG");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-measure-memory-"));
   const started = { root: null, pids: new Set(), ports: new Set() };
   try {
     const child = await launch({ temp, options, started });
-    await sleep(options.idleSeconds * 1000);
-    const chatTurn = options.workload === "chatting" ? await measureChatTurn({ started, temp }) : undefined;
+    if (!options.out) await sleep(options.idleSeconds * 1000);
+    const chatTurn = options.workload === "chatting" ? await measureChat({ started, options }) : undefined;
     await recordTree({ started });
     const result = await measureTree({ rootPid: child.pid, expectDaemon: options.expectDaemon });
     if (chatTurn) return { mode: options.mode, workload: options.workload, idleSeconds: options.idleSeconds, ...result, chatTurn,

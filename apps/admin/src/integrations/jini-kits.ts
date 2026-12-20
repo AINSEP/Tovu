@@ -25,7 +25,7 @@ import { applyAdminTheme, defaultAdminTheme, resolveColorScheme } from '@jini-ai
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog as AdminConfirmDialog, RowMenu, DataTable } from '@jini-ai/admin/react';
 import type { RoutinesKit } from '@jini-ai/admin/screens/routines/Routines';
-import { isPickerSchedule } from '../features/routines/routine-schedule-picker';
+import { isPickerSchedule, toPickerSchedule } from '../features/routines/routine-schedule-picker';
 import { ChatPane, ChatSettingsDialog, JiniChatProvider, ConversationList as ChatConversationList, defaultConversationListHooks, ChatSettingsSegmented, McpUiSurfaceCard, A2uiSurfaceCard, createDaemonAttachmentUploader,
   useT as useChatT, createExtEventRendererRegistry, createLastConversationStore, createAssistantChatsClient, createMidRunMessagePoster, createTypedAnswerPoster, useFabPosition, resolveChatPaneSelection,
   mcpUiSurfaceSlotKey, midRunUserMessageSlotKey, MCP_UI_EXT_EVENT_NAME, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from '@jini-ai/chat/react';
@@ -66,7 +66,8 @@ function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: Compone
       else if (picker.open) picker.toggleOpen();
     } };
   };
-  return createElement(RecurringSchedulePicker, { ...props, useRecurringSchedulePicker: usePicker });
+  // A once/cron routine opens on the picker's daily default, as in routine-schedule-picker.ts.
+  return createElement(RecurringSchedulePicker, { ...props, value: toPickerSchedule(props.value), useRecurringSchedulePicker: usePicker });
 }
 
 /** Tovu picks the implementations; @jini-ai/admin only states what it renders. ui-kit facades (not

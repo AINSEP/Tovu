@@ -8,7 +8,7 @@
  * installed CLIs do not change each turn; explicit rescan refreshes that fact.
  */
 import { AGENT_DEFS, detectAgents, probeAgentModels, type DetectedAgent, runtimeSupportsExternalTools, runtimeSupportsSubagents, runtimeSupportsChromeIntegration, createNativeAgentRuntime, type NativeAgentRuntime } from "@jini-ai/agent-runtime";
-import { createCliProbeCache, createCliProbeQueue } from "@jini-ai/agent-runtime/cli-probe-cache";
+import { collectSettledAgents, createCliProbeCache, createCliProbeQueue } from "@jini-ai/agent-runtime/cli-probe-cache";
 /** One process-wide probe queue: every detection cache shares it, so CLI sweeps never overlap. */
 const CLI_PROBE_QUEUE = createCliProbeQueue();
 import { MODEL_NEGATIVE_TTL_MS } from "@jini-ai/agent-runtime/model-discovery";
@@ -89,19 +89,20 @@ export function setAgentModelProberForTesting({ prober }: { prober: AgentModelPr
  * defs read-only metadata processes bounded by each def's timeout and the shared process queue. Space: O(d).
  * @overallScore 100
  */
-async function probeAssistantAgents({ force = false }: { force?: boolean } = {}, { modelProber = agentModelProber, runtime, defs = AGENT_DEFS }: { modelProber?: AgentModelProber | null; runtime: NativeAgentRuntime; defs?: AssistantAgentDefs }): Promise<DetectedAgent[]> {
-  // The full detector owns version, capabilities, auth and models. Both HTTP inventories share
-  // this result instead of launching a separate model-only sweep for the chat picker.
-  if (!modelProber) return runtime.detectAgents({}, { force });
-  const results: DetectedAgent[] = [];
+async function* probeAssistantAgents({ force }: { force: boolean },
+  { modelProber, runtime, defs }: { modelProber: AgentModelProber | null; runtime: NativeAgentRuntime; defs: AssistantAgentDefs }): AsyncGenerator<DetectedAgent> {
+  if (!modelProber) {
+    const stream = runtime.detectAgentsStream({ agentIds: defs.map(def => def.id) }, { force });
+    for await (const agent of stream) yield distinguishModelLabels(agent);
+    return;
+  }
   for (const def of defs) {
     const launch = runtime.resolveAgentLaunch({ def });
     const modelResult = launch.launchPath
       ? await modelProber({ def }, { force, state: runtime.state, env: runtime.hostEnv })
       : { models: def.fallbackModels, source: "fallback" as const };
-    results.push(toDetectedAgent({ def, launch, modelResult }));
+    yield distinguishModelLabels(toDetectedAgent({ def, launch, modelResult }));
   }
-  return results;
 }
 
 /** One prober-path detection result: availability from the resolved launch, models from the probe.
@@ -194,14 +195,20 @@ export function createAssistantDetectionCache(
   _options: Record<string, never> = {},
 ) {
   const modelProber = agentModelProber;
-  const detect: typeof detectAgents = detector ?? ((_input, options = {}) => probeAssistantAgents({ ...(options.force !== undefined ? { force: options.force } : {}) }, { modelProber, runtime, defs }));
-  return createCliProbeCache({
+  const cache = createCliProbeCache<DetectedAgent[]>({
     initial: (): DetectedAgent[] => defs.map<DetectedAgent>((def) => {
       const launch = runtime.resolveAgentLaunch({ def });
       return { ...def, available: Boolean(launch.launchPath), models: def.fallbackModels.filter(model => model.id !== "default"),
         modelsSource: "fallback", ...(launch.selectedPath ? { path: launch.selectedPath } : {}) };
     }).map(distinguishModelLabels),
-    probe: async ({ force }) => (await detect({}, { force })).map(distinguishModelLabels),
+    probe: async ({ force }, progress): Promise<DetectedAgent[]> => {
+      if (detector) return (await detector({}, { force })).map(distinguishModelLabels);
+      // Root: waiting for the whole sweep withheld a completed catalog until the slowest CLI finished.
+      // During a probe, read returns the retained snapshot without scheduling another scan.
+      const current = await cache.read({});
+      const stream = probeAssistantAgents({ force }, { modelProber, runtime, defs });
+      return collectSettledAgents({ stream, current, progress });
+    },
     probeQueue: CLI_PROBE_QUEUE,
   }, {
     retryAfterMs: MODEL_NEGATIVE_TTL_MS,
@@ -209,6 +216,7 @@ export function createAssistantDetectionCache(
     expiresAt: ({ snapshot }) => Math.min(Infinity, ...snapshot.flatMap(agent =>
       agent.available && agent.modelCatalog ? [Date.parse(agent.modelCatalog.expiresAt)] : [])),
   });
+  return cache;
 }
 /** Tovu's picker and settings projection over one host-owned Jini runtime.
  * @param required - The runtime created by the native composition root, plus an optional detector.
@@ -222,11 +230,22 @@ export function createAssistantAgentInventory(
   const cachedAgents = createAssistantDetectionCache({ runtime, defs, ...(detector ? { detector } : {}) });
   let projectedSource: Promise<DetectedAgent[]> | undefined;
   let projectedPending = false;
+  let lastRead: Promise<DetectedAgent[]> | undefined;
+  let provisional = true;
+  let forced = false;
   let projectedAgents: Promise<AssistantAgentSummary[]> | undefined;
 
   /** Admin detection and the chat picker read one settled inventory. No request waits for probes. */
   function listDetectedAssistantAgents({ force = false }: { force?: boolean } = {}, _options = {}): Promise<DetectedAgent[]> {
-    return cachedAgents.read({ force });
+    const source = cachedAgents.read({ force });
+    // Root: a failed first probe retains PATH hints, which cannot establish model readiness.
+    if (lastRead && source !== lastRead) provisional = false;
+    lastRead = source;
+    if (force) {
+      forced = true;
+      projectedAgents = undefined;
+    } else if (!cachedAgents.isPending({})) forced = false;
+    return source;
   }
 
   function assistantAgentDiscoveryPending(_input = {}, _options = {}): boolean { return cachedAgents.isPending({}); }
@@ -248,13 +267,18 @@ export function createAssistantAgentInventory(
   function listAssistantAgents(_input = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
     const source = listDetectedAssistantAgents();
     if (waitForProbe) return cachedAgents.settled({}).then(() => listAssistantAgents());
-    const discoveryPending = cachedAgents.isPending({});
-    if (source !== projectedSource || discoveryPending !== projectedPending) {
-      projectedPending = discoveryPending;
+    const scanning = cachedAgents.isPending({});
+    if (source !== projectedSource || scanning !== projectedPending || !projectedAgents) {
+      projectedPending = scanning;
       projectedSource = source;
-      projectedAgents = source.then(agents => agents.map(agent => projectDetectedAgent({ agent, discoveryPending })));
+      // Root: the earliest catalog expiry started a shared refresh and blocked even unexpired agents.
+      projectedAgents = source.then(agents => agents.map(agent => {
+        const unexpired = agent.modelCatalog && Date.parse(agent.modelCatalog.expiresAt) > Date.now();
+        const pending = cachedAgents.isPending({ key: agent.id }) && (forced || !unexpired);
+        return projectDetectedAgent({ agent, discoveryPending: provisional || pending });
+      }));
     }
-    return projectedAgents!;
+    return projectedAgents;
   }
 
   /** Explicit Rescan schedules a forced refresh while retaining the previous inventory.

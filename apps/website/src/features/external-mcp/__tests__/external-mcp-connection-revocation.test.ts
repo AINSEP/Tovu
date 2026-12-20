@@ -310,7 +310,6 @@ test("T1-10: a preset connection with no row still completes", async () => {
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 4_096,
-    maxTools: 8,
   };
   const { toolExecutor, session } = await boot({
     repo,

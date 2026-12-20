@@ -36,10 +36,25 @@ function runHostLock({ isOwner, env }: { isOwner: boolean; env: NodeJS.ProcessEn
 /** Owner 2026-12-10: a local owner's chat may read, write and act anywhere on the machine (Jini still
  * blocks credential stores and the agent's own settings). Hosted and non-owner runs keep the site-only
  * box. Reads the launch snapshot's own lock and effective grant, so host switches and Full CLI OFF
- * cannot leave the filesystem projection broader than the tool switches. */
-export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective'> }, _optional = {}): 'local-full' | 'restricted' {
+ * cannot leave the filesystem projection broader than the tool switches.
+ * Owner 2026-12-15: Jini can only guard credentials for the Claude CLI and refuses local-full for every
+ * other agent, which broke all OpenCode/Codex owner chats. Those agents get Jini's default level, which
+ * for them runs without a folder limit (the owner chose "full access, unprotected"). */
+export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective' | 'def'> }, _optional = {}): 'local-full' | 'restricted' {
+  return ownerHasFullMachine({ snapshot: required.snapshot }, {}) && required.snapshot.def?.id === 'claude' ? 'local-full' : 'restricted';
+}
+
+/** The agent-independent half: a local owner with Full CLI on. Tovu's own file tools use this alone,
+ * because the Claude-only limit above is about what Jini can guard in a native CLI, not about them. */
+function ownerHasFullMachine(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective'> }, _optional = {}): boolean {
   const { snapshot } = required;
-  return snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled ? 'local-full' : 'restricted';
+  return snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled;
+}
+
+/** The level for Tovu's own file tools (any agent), resolved at a daemon tool call from the run owner's
+ * snapshot rather than a second flag. O(one policy read). */
+export async function resolveRunFilesystemAccess(required: AssistantRunToolPolicyInput, _optional = {}): Promise<'local-full' | 'restricted'> {
+  return ownerHasFullMachine({ snapshot: await readAssistantRunToolPolicy(required, {}) }, {}) ? 'local-full' : 'restricted';
 }
 
 /** One source of truth for the selected CLI's prelaunch decision. */

@@ -712,6 +712,14 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup) .chat-fab { z-index: 69; }
   overflow-x: auto;
 }
 
+/* Plain-text blocks are prose, not code: peer messages arrive in a ```text fence (Jini
+   `peerChatMessage` keeps untrusted markdown literal), and sideways scrolling made them unreadable
+   (owner 2026-12-16). Real code blocks keep the scrollbar above. */
+.jini-message-content pre:has(> code[data-lang="text"]) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Defensive width cap for MCP-UI's card and the generic ext-event wrapper around it -- both ship
    with zero CSS from either this file or the package's injected theme today. `McpUiHost` already
    sizes its own iframe at `width: 100%` (see this section's own note above), so this is a second

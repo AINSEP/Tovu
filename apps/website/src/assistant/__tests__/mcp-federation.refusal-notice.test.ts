@@ -191,7 +191,6 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
     "missing-or-invalid-input-schema",
     "invalid-remote-tool-name",
     "duplicate-remote-tool-name",
-    "connection-tool-cap-reached",
   ] as const;
 
   const expected: Record<typeof reasons[number], readonly [RegExp, RegExp]> = {
@@ -200,7 +199,6 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
     "missing-or-invalid-input-schema": [/no usable input schema/, /report it to that vendor/],
     "invalid-remote-tool-name": [/name Tovu will not register.*at most 64 characters/, /external server's bug, not a Tovu setting/],
     "duplicate-remote-tool-name": [/same tool name twice.*refuses the repeat/, /external server's bug, not a Tovu setting/],
-    "connection-tool-cap-reached": [/maximum number of tools/, /shorten "Allowed tools".*restart the assistant/],
   };
   for (const reason of reasons) {
     const items = summarizeFederatedRefusals(snapshot("c", { refused: [{ remoteName: "t", reason }] }));
@@ -227,7 +225,6 @@ test("safeRemoteName accepts exactly the names the admission gate itself accepts
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 1_024,
-    maxTools: 8,
   };
 
   const candidates = [
@@ -288,7 +285,6 @@ function duplicateNameConfig(): FederatedMcpConnectionConfig {
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 1_024,
-    maxTools: 8,
   };
 }
 
@@ -387,7 +383,6 @@ test("explainFederatedToolRefusal matches the boot prefix's own text for every O
     "missing-or-invalid-input-schema",
     "invalid-remote-tool-name",
     "duplicate-remote-tool-name",
-    "connection-tool-cap-reached",
   ] as const;
 
   for (const reason of reasons) {

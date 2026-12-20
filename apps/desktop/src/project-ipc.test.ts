@@ -2529,7 +2529,7 @@ function b2LifecycleHarness(t: { after(fn: () => void): void }, { afterAdopt }: 
   });
   trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
   lifecycle = registerSiteIpcHandlers(deps as unknown as ProjectIpcDeps, {
-    now: () => now, sleepMinutes: () => minutes,
+    now: () => now, sleepMinutes: () => minutes, rssQuietMs: 0, // isolate the two-minute RSS threshold
     schedule: ({ delayMs, run }) => { const task = { delayMs, run, cancelled: false }; timers.push(task); return () => { task.cancelled = true; }; },
   });
   t.after(() => { lifecycle.dispose(); fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }); });
