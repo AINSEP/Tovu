@@ -101,14 +101,17 @@ test("an older component refresh cannot replace the newer provider", async () =>
   const newer = host.refreshComponents({ runId: "run" });
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(pending.length, 2);
+  const [deliverOlder, deliverNewer] = pending;
+  assert.ok(deliverOlder);
+  assert.ok(deliverNewer);
   const snapshot = (provider: string) => Response.json({ snapshot: {
     generation: provider, siteProvider: provider, providers: [{ id: provider, kinds: ["bar"], javascript: "/chart.js" }],
   } });
   const provider = () => host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.bar-chart" })?.provider });
-  pending[1]!(snapshot("newer"));
+  deliverNewer(snapshot("newer"));
   await newer;
   assert.equal(provider(), "newer");
-  pending[0]!(snapshot("older"));
+  deliverOlder(snapshot("older"));
   await refused;
   assert.equal(provider(), "newer");
   host.finish({ runId: "run" });
@@ -187,10 +190,11 @@ test("an obsolete start failure cannot remove a newer start of the same run", as
     { fetch: async () => ++reads === 1 ? new Promise<Response>((_resolve, reject) => { rejectFirst = reject; })
       : Response.json({ tools: [{ id: "current", readOnly: true }] }) });
   const obsolete = host.start({ runId: "run", principalId: "alice" });
-  const rejection = assert.rejects(obsolete, { code: "CATALOG_READ_FAILED", cause: { message: "disconnected" } });
+  const disconnected = new Error("disconnected");
+  const rejection = assert.rejects(obsolete, { code: "CATALOG_READ_FAILED", cause: disconnected });
   await new Promise<void>(resolve => setImmediate(resolve));
   await host.start({ runId: "run", principalId: "alice" });
-  rejectFirst(new Error("disconnected"));
+  rejectFirst(disconnected);
   await rejection;
   assert.deepEqual(host.withRun({ runId: "run", fn: () => host.registry.list({}).map(tool => tool.id) }), ["current"]);
   host.finish({ runId: "run" });

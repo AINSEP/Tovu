@@ -53,11 +53,11 @@ test("a member cannot execute or discover tools as another run's owner", async (
   for (const [runId, principalId] of [
     ["member-run", "owner"], ["missing-run", "owner"], ["ended-run", "member"],
     ["cancelled-run", "member"], ["foreign-run", "member"], ["superseded-run", "member"], ["", "member"],
-  ]) {
+  ] as const) {
     await t.test(`refuses ${runId || "absent run"} for ${principalId}`, async () => {
-      assert.equal((await execute(runId!, { id: principalId! })).status, 403);
-      assert.equal((await catalog(runId!, principalId!)).status, 403);
-      assert.equal((await pagedCatalog(runId!, principalId!)).status, 403);
+      assert.equal((await execute(runId, { id: principalId })).status, 403);
+      assert.equal((await catalog(runId, principalId)).status, 403);
+      assert.equal((await pagedCatalog(runId, principalId)).status, 403);
     });
   }
   assert.deepEqual(executions, []);
