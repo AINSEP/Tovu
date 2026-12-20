@@ -1,3 +1,4 @@
+import { toolMetadataFor } from "@jini-ai/core";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { pluginManagementToolIds, pluginSourceToolIds } from "@jini-ai/plugins/runtime/plugin-tool-ids";
 /** Host catalogs, canonical command/fingerprint owners, approval transport and telemetry. */
@@ -74,11 +75,21 @@ function bindEnableApproval(port: PluginApprovalPort<HumanConfirmSpec>, deps: Pl
   } };
 }
 
+// Jini's catalog supplies discovery metadata. Keep the approval fields from the host projection
+// because registration uses catalog metadata as a replacement for the domain metadata.
+const pluginManagementCatalog = pluginAgentToolCatalog.map(entry => ({
+  ...entry,
+  metadata: {
+    ...toolMetadataFor({ toolId: entry.name, metadata: toolMetadata }),
+    ...entry.metadata,
+  },
+}));
+
 export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToolDeps; surfaces: AssistantSurfaceDeps }): PluginManagementToolsRequired<HumanConfirmSpec> {
   const agentPlugins = bindAgentPluginTools({ deps, surfaces });
   return {
     ...bindPluginApprovalIdentity({ deps }),
-    registration: { domain: 'plugins', catalogModule: 'features/plugin-runtime/agent-tools.ts', catalog: pluginAgentToolCatalog, metadata: toolMetadata },
+    registration: { domain: 'plugins', catalogModule: 'features/plugin-runtime/agent-tools.ts', catalog: pluginManagementCatalog, metadata: toolMetadata },
     workspaceId: deps.workspaceId, get authorize() { return deps.authorize; }, clock: deps.clock,
     permissions: { read: 'admin.plugins.read', enable: 'admin.plugins.enable' }, toolIds: pluginManagementToolIds,
     entityTypes: { plugin: 'plugin', agentPlugin: 'agent-plugin', activation: 'plugin-activation' }, actorPluginId: 'assistant',
