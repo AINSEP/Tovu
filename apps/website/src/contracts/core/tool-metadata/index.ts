@@ -10,6 +10,7 @@ import { toolMetadata as analytics } from '@jini-ai/core/tool-metadata/analytics
 import { toolMetadata as assistant } from '@jini-ai/chat/core/assistant-tool-metadata';
 import { toolMetadata as change_sets } from '@jini-ai/core/tool-metadata/change-sets';
 import { toolMetadata as comments } from '@jini-ai/core/tool-metadata/comments';
+import { COMMENT_MODERATION_TOOL } from '@jini-ai/cms/comments';
 import { toolMetadata as content_duplication } from '@jini-ai/core/tool-metadata/content-duplication';
 import { toolMetadata as content_read } from './content-read.js';
 import { toolMetadata as content_types } from '@jini-ai/core/tool-metadata/content-types';
@@ -114,7 +115,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'analytics', tools: analytics },
   { domain: 'assistant', tools: assistant },
   { domain: 'change-sets', tools: change_sets },
-  { domain: 'comments', tools: comments },
+  { domain: 'comments', tools: { ...comments, [COMMENT_MODERATION_TOOL]: { approval: { class: 'edit', confirmation: 'direct' } } } },
   { domain: 'commerce', tools: commerce },
   { domain: 'consent', tools: consent },
   { domain: 'content-duplication', tools: content_duplication },
