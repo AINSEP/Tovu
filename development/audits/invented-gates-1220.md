@@ -13,7 +13,7 @@ Baseline `c1d88104d63ea1aaeb6d2dc5ac59fa3133eb4dab`. Locations refer to this bas
 | apps/website/src/features/theme/validation/validate-theme-package.ts:9 | Jini's theme v2 manifest validator rejects unknown keys | UNSURE — shared validator, Jini follow-up |
 | apps/website/src/features/agent-plugins/executable-tools/README.md:6, apps/website/src/server/inbound/assistant/agent-daemon-site-tools.ts:54 | Jini owns contribution projection and executable admission. The Tovu merge only deduplicates IDs | UNSURE — Jini follow-up for metadata-based refusals, retain integrity and containment |
 | apps/website/src/assistant/external-mcp-connection-source.ts:132, apps/website/src/assistant/external-mcp-federation-runtime.ts:70 | Connection visibility and Jini's federated tool registration | UNSURE — determine which caller filters protect a private connection versus which require an extra tool grant |
-| apps/website/src/assistant/playbook.ts:12,33 | 8 KiB auto-injection cap falls back to a callable tool pointer | UNSURE — prompt and argv budgets, with a separate tool path for full text |
+| apps/website/src/assistant/playbook.ts:12,33 | 8 KiB auto-injection cap falls back to a callable tool pointer | REMOVE — Tovu byte cap removed from the playbook reader. The existing bundled argv budget test still covers the shipped playbook. |
 | apps/website/src/server/inbound/assistant/agent-daemon-run-tool-access.ts:36, packages/contracts/src/assistant-native-fallbacks.ts:80 | Native subprocess capabilities and host setup before launching a selected agent | UNSURE — separate broad native shell grants from approved side effects and credential isolation |
 | apps/website/src/features/agent-plugins/lifecycle.ts:168 | Supersession suppresses retired duplicate contributions ahead of duplicate-ID resolution | UNSURE — replacement semantics for installed packages |
 | apps/website/src/features/agent-plugins/admin-surfaces/README.md:20 | Admin contribution identity, contained reads, and executable integrity | KEEP real security — path traversal and executable integrity |
@@ -32,3 +32,7 @@ Baseline `c1d88104d63ea1aaeb6d2dc5ac59fa3133eb4dab`. Locations refer to this bas
 | apps/website/src/assistant/public-assistant-settings.ts:19 | Visitors require the site to expose a public assistant | UNSURE — public exposure has a different trust boundary from owner tool access |
 
 Exact matches for the caller-refusal phrase did not appear in Tovu source. Strict Zod matches in the daemon are RPC envelopes, not package manifests. The catalog bootstrap ordering test covers ordering without injecting missing definitions. Local-owner Open mode, private routes, approvals and tracking remain outside the change set.
+
+| Follow-up location | What it gates | Verdict |
+| --- | --- | --- |
+| apps/website/src/assistant/admin-command-surface.ts | Caller-based discovery filtering and global catalog omission for local access settings | REMOVE — both discovery filters removed. The authenticated owner can read, lock and unlock through the tools. |

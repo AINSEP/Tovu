@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
+import type { LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { registerAdminToolCallRoute, type LocalAccessShell } from "#src/server/inbound/admin-http/routes/tools/call";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -192,7 +192,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
@@ -263,8 +263,7 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
-  localAccess: LocalAccessToolHost | undefined;
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
   reporter: ErrorReporter;
   routines?: RoutineToolHost;
   routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"];
@@ -274,7 +273,6 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
 }): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
-      localAccessDiscovery: { isVisible: ({ principalId }) => canManageLocalAccess({ host: localAccess, principalId }) },
       ...(routines ? { routineDiscovery: createRoutineToolDiscovery(routines) } : {}),
       ...(routineApprovalReceiptsFor ? { approvalReceiptsFor: routineApprovalReceiptsFor } : {}),
       ...(federationConnect ? { federationConnect } : {}),

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { antigravityAgentDef } from "@jini-ai/agent-runtime";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
-import { PLAYBOOK_MAX_BYTES, PLAYBOOK_POINTER, readPlaybook } from "#src/assistant/playbook";
+import { PLAYBOOK_POINTER, readPlaybook } from "#src/assistant/playbook";
 import { buildPageContextPromptBlock } from "#src/assistant/run-page-context";
 import { createTovuAgentPluginLifecycle, resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
@@ -36,7 +36,7 @@ async function resolvedPlaybook(t: test.TestContext): Promise<string> {
 test("agy's argv fits in 30,000 bytes with the playbook, 8 KB of automatic guidance and a long message", async (t) => {
   const playbook = await resolvedPlaybook(t);
   assert.notEqual(playbook, PLAYBOOK_POINTER);
-  assert.ok(Buffer.byteLength(playbook) <= PLAYBOOK_MAX_BYTES);
+  assert.ok(Buffer.byteLength(playbook) <= 8192);
   const capabilities = assistantCliPermissions({ enabled: true, capabilities: { subagents: true } }).capabilities;
   // The largest base overlay any agy run can get, so a later flip of either flag stays covered.
   const variants = [true, false].flatMap(bashProhibitionEnabled => [true, false].map(nativeToolAccess =>

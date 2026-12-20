@@ -7,11 +7,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { AgentPluginWorkspaceLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 
 export const PLAYBOOK_PLUGIN_ID = "how-tovu-works";
-/** Same cap as Jini's automatic guidance (MAX_AUTOMATIC_GUIDANCE_BYTES, not exported by Jini); a larger
- * body would crowd small models and argv budgets. */
-export const PLAYBOOK_MAX_BYTES = 8192;
-/** Used when the plugin is off for the workspace, unreadable, or over the cap. A trusted off plugin
- * can still be read through load_agent_plugin. */
+/** Used when the plugin is off for the workspace or unreadable. */
 export const PLAYBOOK_POINTER = 'Read the how-tovu-works skill before acting: load_agent_plugin({"pluginId":"how-tovu-works"})';
 
 type PlaybookLayout = Pick<AgentPluginWorkspaceLayout, "packages" | "root">;
@@ -20,7 +16,7 @@ type ResolvePlaybook = (required: { pluginRefIds: readonly string[]; workspaceLa
 
 /** Read the playbook through the trusted resolver. Per-chat plugin mode is deliberately not an
  * input: the playbook replaces text that was always in the prompt, so only workspace-disable hides it.
- * @returns The resolved guidance, or {@link PLAYBOOK_POINTER} when it is off, missing, unreadable or over the cap.
+ * @returns The resolved guidance, or {@link PLAYBOOK_POINTER} when it is off, missing or unreadable.
  * @complexity One resolver call; O(body bytes).
  * @example const playbook = await readPlaybook({ workspaceLayout, resolve: resolveAgentPluginRefs });
  */
@@ -28,9 +24,6 @@ export async function readPlaybook({ workspaceLayout, resolve }: { workspaceLayo
   return playbookOrPointer(async () => {
     const result = await resolve({ pluginRefIds: [PLAYBOOK_PLUGIN_ID], workspaceLayout }, { deliveryMode: "inject" });
     if (!result.ok || !result.promptPrefix) throw new Error("The how-tovu-works plugin is off for this workspace or has no guidance.");
-    // Why: Jini appends the owner's "User notes", so an owner edit alone can push the playbook over the cap.
-    const bytes = Buffer.byteLength(result.promptPrefix);
-    if (bytes > PLAYBOOK_MAX_BYTES) throw new Error(`The how-tovu-works guidance is ${bytes} bytes, over the ${PLAYBOOK_MAX_BYTES}-byte cap.`);
     return result.promptPrefix;
   });
 }

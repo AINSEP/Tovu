@@ -20,7 +20,6 @@ import type { ToolExecutor } from "@jini-ai/daemon";
 import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
 import { MAGIC_LINK_PER_EMAIL, createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
-import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
 import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
@@ -107,7 +106,6 @@ export interface AdminCommandSurfaceOptions {
    * an unbound/global or visitor view omits them. Invocation rechecks authority again in the handler.
    */
   readonly routineDiscovery?: OwnerDiscovery;
-  readonly localAccessDiscovery?: OwnerDiscovery;
   /**
    * Human-confirm's optional receipt port (P3-T3.T): trusted routine context for a tracked routine run,
    * else undefined. Rides on the surfaces every first-party tool gets; it observes and never answers.
@@ -152,16 +150,12 @@ export interface AdminCommandSurfaceOptions {
 /** The per-principal gate for routine discovery (see {@link AdminCommandSurfaceOptions.routineDiscovery}). */
 type OwnerDiscovery = { readonly isVisible: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<boolean> };
 
-type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "localAccessDiscovery" | "filesystemAccessForRun">;
+type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "filesystemAccessForRun">;
 
-/** These two owner-only surfaces have independent availability checks. */
 async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOptions; principalId: string }) {
   const hidden = new Set<string>();
   if (!await options.routineDiscovery?.isVisible({ principalId })) {
     for (const id of ROUTINE_TOOL_IDS) hidden.add(id);
-  }
-  if (!await options.localAccessDiscovery?.isVisible({ principalId })) {
-    for (const id of LOCAL_ACCESS_TOOL_IDS) hidden.add(id);
   }
   return hidden;
 }
@@ -512,7 +506,7 @@ function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibl
     ...routeDeps,
     filesystemAccess: () => filesystemAccessByCall.getStore() ?? "restricted",
     magicLinkPerEmailLimiter,
-    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry).filter(entry => !LOCAL_ACCESS_TOOL_IDS.has(entry.id)) }),
+    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry) }),
   };
 }
 

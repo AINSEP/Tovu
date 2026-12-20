@@ -64,10 +64,10 @@ test("the owner discovers both direct controls and changes both ways without a c
   assert.notEqual((await exec(owner, get, { extra: true })).status, "completed");
 });
 
-test("standalone, non-owners, visitors and demoted owners cannot discover or directly invoke local access", async () => {
+test("local access remains discoverable while disconnected or unauthorized calls fail", async () => {
   const { deps, errors, owner, list, exec, describe, writes } = await fixture();
   const standalone = createAssistantByokModule({ routeDeps: deps, reporter: errors.reporter }).toolSurface;
-  assert.ok(!(await standalone.daemonCalls.listToolsFor({ principalId: owner })).some(tool => tool.id === get || tool.id === set));
+  assert.deepEqual((await standalone.daemonCalls.listToolsFor({ principalId: owner })).filter(tool => tool.id === get || tool.id === set).map(tool => tool.id).sort(), [get, set]);
   assert.notEqual((await standalone.executor.execute({ principal: { id: owner }, run: { id: "offline" }, toolId: get, input: {} })).status, "completed");
   assert.equal((await list(owner)).length, 2);
   const { workspaceId } = deps;
@@ -79,9 +79,9 @@ test("standalone, non-owners, visitors and demoted owners cannot discover or dir
     }
   }
   for (const id of [owner, "editor", "anonymous-visitor"]) {
-    assert.deepEqual(await list(id), []);
+    assert.deepEqual((await list(id)).map(tool => tool.id).sort(), [get, set]);
     for (const toolId of [get, set]) {
-      assert.equal((await describe(id, toolId)).isError, true);
+      assert.equal((await describe(id, toolId)).isError, undefined);
       assert.notEqual((await exec(id, toolId, toolId === get ? {} : { localAccess: "locked" })).status, "completed");
     }
   }
