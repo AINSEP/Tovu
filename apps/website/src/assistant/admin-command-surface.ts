@@ -289,28 +289,20 @@ function isDelegatedGateway(name: string): boolean {
   return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
 }
 
-function admitsAdminCommand({ toolId, command, context, visibleRegistry }: Parameters<NonNullable<CommandSurfaceHost<CallContext>["admit"]>>[0] & {
-  visibleRegistry: ToolRegistry;
-}): boolean {
-  return visibleRegistry.has({ toolId })
-    && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command }));
-}
-
-function gatewayRefusalPhase({ code, toolId, name, context, registry, visibleRegistry }: {
-  code: unknown; toolId: string; name: string; context: CallContext; registry: ToolRegistry; visibleRegistry: ToolRegistry;
+function gatewayRefusalPhase({ code, toolId, name, registry }: {
+  code: unknown; toolId: string; name: string; registry: ToolRegistry;
 }) {
   const phase = TOOL_ATTEMPT_PHASES.find(candidate => candidate === code);
   if (phase) return phase;
   // Jini 0.7.11 gives unknown and denied commands the same uncoded model-facing refusal.
   const command = registry.list({}).find(descriptor => descriptor.id === toolId);
   if (!command) return "unknown-tool";
-  if (!admitsAdminCommand({ toolId, command, context, visibleRegistry })
-    || (name === META_TOOLS.executeReadonly && !isReadOnlyTool({ descriptor: command }))) return "denied";
+  if (name === META_TOOLS.executeReadonly && !isReadOnlyTool({ descriptor: command })) return "denied";
   return "failed";
 }
 
-function discoveryObserver({ audit, registry, visibleRegistry }: {
-  audit: AdminCommandSurfaceOptions["toolAttemptAudit"]; registry: ToolRegistry; visibleRegistry: ToolRegistry;
+function discoveryObserver({ audit, registry }: {
+  audit: AdminCommandSurfaceOptions["toolAttemptAudit"]; registry: ToolRegistry;
 }): CommandSurfaceHost<CallContext>["observe"] {
   if (!audit) return undefined;
   const clock = createSystemClock();
@@ -323,7 +315,7 @@ function discoveryObserver({ audit, registry, visibleRegistry }: {
       const args = { value: input };
       const toolId = isNonArrayRecord(args) && typeof args.value.toolId === "string" ? args.value.toolId.trim() : "";
       if (!toolId) return;
-      const phase = gatewayRefusalPhase({ code: result.structuredContent?.code, toolId, name, context, registry, visibleRegistry });
+      const phase = gatewayRefusalPhase({ code: result.structuredContent?.code, toolId, name, registry });
       await audit.sink.append({ ...identity, toolId, phase, attemptId: ids.newId(), executionId: null, at: new Date(clock.nowMs()).toISOString() });
       return;
     }
@@ -378,11 +370,17 @@ function normalizeProviderCall({ name, input }: { name: string; input: unknown }
   return { ok: true as const, call: { name, input: envelope } };
 }
 
-function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallContext>["dispatch"] {
+function dispatchAdminCommand({ executor, registry }: { executor: ToolExecutor; registry: ToolRegistry }): CommandSurfaceHost<CallContext>["dispatch"] {
   return async ({ toolId, input, signal, requireReadOnly }, context) => {
     const { principal, run, emitSurface } = context;
     // Attenuate nested calls too, including any recovery dispatch made by a read.
     const caller = requireReadOnly ? constrainPrincipalToReadOnlyTools({ principal }) : principal;
+    if (principalIsReadOnlyConstrained({ principal: caller })) {
+      const descriptor = registry.list({}).find(tool => tool.id === toolId);
+      if (descriptor && !isReadOnlyTool({ descriptor })) {
+        throw new CommandRefusal({ code: "denied", message: "This call requires read-only execution." });
+      }
+    }
     context.dispatched = true;
     const result = await executor.execute({ principal: caller, run, toolId, input }, { signal, emitSurface });
     if (result.status === "completed") return result.output ?? null;
@@ -429,9 +427,8 @@ function bindCommandSurface({ registry, executor, syncInstalled, skillRevision }
       })),
     },
     catalog: discovery.catalog,
-    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry: registry }),
-    dispatch: dispatchAdminCommand(executor),
-    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry: registry }),
+    dispatch: dispatchAdminCommand({ executor, registry }),
+    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry }),
   });
   return {
     providerTools: surface.providerTools,

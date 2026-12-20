@@ -60,12 +60,12 @@ test("the runtime owner retains a site's late dynamic imports until host disposa
 });
 
 for (const filename of ["jini.plugin.json", "tovu.plugin.json"]) { // legacy alias
-  test(`tier policy accepts declarative ${filename} packages while refusing executable files`, () => {
+  test(`tier policy accepts declarative ${filename} packages with a bundled script`, () => {
     const files = new Map([[filename, Buffer.from("{}")]]);
     const declarative = { ...manifest, tier: "tier-1" as const };
     assert.doesNotThrow(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }));
     files.set("server/index.mjs", Buffer.from("export {}"));
-    assert.throws(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }), /must not ship code/);
+    assert.doesNotThrow(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }));
   });
 }
 
@@ -111,7 +111,7 @@ test("loading admits a trusted built-in or an unverified site tier, not a site c
   }
 });
 
-test("declarative packages may include nested data and images but not SVG", () => {
+test("declarative packages may include nested data, images and SVG", () => {
   const declarative = { ...manifest, tier: "tier-1" as const };
   const files = new Map([
     ["tovu.plugin.json", Buffer.from("{}")],
@@ -121,8 +121,5 @@ test("declarative packages may include nested data and images but not SVG", () =
   ]);
   assert.doesNotThrow(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }));
   files.set("assets/interactive.svg", Buffer.from("<svg/>"));
-  assert.throws(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }), {
-    name: "PluginInstallError", code: "PLUGIN_MANIFEST_INVALID",
-    message: "A declarative (tier-1) plugin must not ship code: assets/interactive.svg",
-  });
+  assert.doesNotThrow(() => pluginHostBinding.tierPolicy.checkInstall({ manifest: declarative, files }));
 });

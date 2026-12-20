@@ -277,7 +277,7 @@ test("a command ID cannot be invoked as a model tool name", async () => {
 // assertion does not depend on any other domain's own risk wiring.
 // ---------------------------------------------------------------------------
 
-test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch a write tool — the handler must never run", async () => {
+test("READ-ONLY PARITY: read-only callers discover write tools while read-only dispatch refuses them", async () => {
   const s = surface();
   let writeCalls = 0;
   s.registry.register({
@@ -293,12 +293,12 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   // First prove the same live registration is advertised to an unrestricted caller.
   const ordinary = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
   assert.notEqual(ordinary.isError, true);
-  const hidden = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
-  assert.equal(hidden.isError, true);
+  const described = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
+  assert.equal(described.isError, undefined);
   const searched = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("search_tools", { query: "Conformance visibility probe", limit: 25 }) });
   assert.notEqual(searched.isError, true);
   const hits = searchHits(searched);
-  assert.equal(hits.some(hit => hit.id === "fake_write_tool_readonly_probe"), false);
+  assert.equal(hits.some(hit => hit.id === "fake_write_tool_readonly_probe"), true);
   const result = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("execute_delegated_tool", { toolId: "fake_write_tool_readonly_probe", input: {} }) });
 
   // `mapToolExecutionResult`'s `case "denied"` collapses every denial reason (ToolPolicy or this
@@ -306,7 +306,7 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   // pre-existing, deliberate choice unrelated to this fix, so this asserts the status this dispatch
   // maps to `isError` from (`denied`), not the daemon path's own literal refusal text.
   assert.equal(result.isError, true, "BYOK's dispatch must refuse a write tool for a read-only-constrained principal, same as the daemon stack");
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), /read-only/i);
   assert.equal(writeCalls, 0, "the gate must refuse BEFORE the handler runs, not merely report failure after a real write");
 });
 

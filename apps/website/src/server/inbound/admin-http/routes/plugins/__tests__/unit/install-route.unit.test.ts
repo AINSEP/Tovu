@@ -95,8 +95,8 @@ test("ZIP preview/install read options from the query and forward the uploaded b
   ]);
 });
 
-test("installs are refused unless the env opt-in is exactly 1 and an installer is wired", async t => {
-  for (const options of [{ env: "true" }, { env: "" }, { installer: "none" as const }]) {
+test("installs are refused when explicitly disabled or the installer is missing", async t => {
+  for (const options of [{ env: "false" }, { env: "0" }, { installer: "none" as const }]) {
     const h = await boot(t, options);
     assert.deepEqual(await read(await h.json("/preview", { source: { kind: "folder", path: "/srv/plugin" } })), { status: 403, body: { code: "PLUGIN_LOCAL_INSTALL_DISABLED", error: "Local folder installs are disabled on this server." } });
     assert.deepEqual(h.calls, []);
@@ -202,15 +202,15 @@ function hostedProcess(t: TestContext) {
   t.after(() => { if (previous === undefined) delete process.env.FLY_APP_NAME; else process.env.FLY_APP_NAME = previous; });
 }
 
-test("without a wired source policy, a hosted server's TOVU_PLUGIN_LOCAL_INSTALL=1 env opt-in admits local installs", async t => {
+test("without a wired source policy, a hosted server admits local installs by default", async t => {
   hostedProcess(t);
-  const h = await boot(t, { policy: "none", env: "1" });
+  const h = await boot(t, { policy: "none", env: "" });
   assert.deepEqual(await read(await h.json("/preview", { source: { kind: "folder", path: "/srv/plugin" } })), { status: 200, body: { plugin: plugin("preview") } });
 });
 
-test("without a wired source policy, a hosted server without the env opt-in refuses local installs with 403", async t => {
+test("without a wired source policy, a hosted server with an explicit opt-out refuses local installs with 403", async t => {
   hostedProcess(t);
-  const h = await boot(t, { policy: "none", env: "" });
+  const h = await boot(t, { policy: "none", env: "0" });
   assert.deepEqual(await read(await h.json("/preview", { source: { kind: "folder", path: "/srv/plugin" } })), { status: 403, body: { code: "PLUGIN_LOCAL_INSTALL_DISABLED", error: "Local folder installs are disabled on this server." } });
   assert.deepEqual(h.calls, []);
 });

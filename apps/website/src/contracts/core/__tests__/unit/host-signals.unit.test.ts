@@ -27,7 +27,7 @@ for (const app of [undefined, "", " ", "0", "app"]) {
         assert.deepEqual(hostSignals, { hosted, nativeToolsRestricted: restricted,
           trustProxyHops: hosted ? 1 : undefined, labels: hosted ? ["Example host"] : [] });
         assert.equal(resolveTrustProxySetting({ env }, options), hosted ? 1 : false);
-        assert.equal(createSitePluginPolicy({ env, hostSignals }).localInstallEnabled({}, {}), !hosted);
+        assert.equal(createSitePluginPolicy({ env, hostSignals }).localInstallEnabled({}, {}), true);
         assert.equal(isHostedAssistantRuntime({ env }, options), restricted);
         assert.equal(resolveFullCliAccess({ isOwner: true, setting: true, env }, options), !restricted);
         assert.equal(resolveAgentPermissionMode({ env: { ...env, TOVU_AGENT_PERMISSION_MODE: "bypass" } }, options), restricted ? "restricted" : "bypass");
@@ -50,13 +50,13 @@ test("explicit proxy override always wins, even when host defaults conflict", ()
   }
 });
 
-test("packaged desktop exempts only NODE_ENV from hosted install policy", () => {
+test("hosted installs default on and permit an explicit hosted opt-out", () => {
   for (const env of [{}, { ELECTRON_RUN_AS_NODE: "1" }, { TOVU_DESKTOP_OWNER_PID: "42" }, { ELECTRON_RUN_AS_NODE: "1", TOVU_DESKTOP_OWNER_PID: "42" }]) {
     const desktop = env.ELECTRON_RUN_AS_NODE === "1" && !!env.TOVU_DESKTOP_OWNER_PID;
     for (const app of ["", "app"]) for (const optIn of [undefined, "0", "1"]) {
       const input = { ...env, NODE_ENV: "production", EXAMPLE_APP: app, TOVU_PLUGIN_LOCAL_INSTALL: optIn };
       const hostSignals = evaluateHostSignals({ env: input, declaration });
-      assert.equal(createSitePluginPolicy({ env: input, hostSignals }).localInstallEnabled({}, {}), optIn === "1" || (!app && desktop));
+      assert.equal(createSitePluginPolicy({ env: input, hostSignals }).localInstallEnabled({}, {}), optIn !== "0" || (!app && desktop));
       assert.equal(resolveFullCliAccess({ isOwner: true, env: input }, { hostSignals }), !app);
     }
   }

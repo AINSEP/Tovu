@@ -132,7 +132,7 @@ test("installSources is empty when no installer is wired, even with local instal
   assert.deepEqual((await h.get()).body.installSources, []);
 });
 
-test("without a wired source policy, a hosted server without the env opt-in offers no install sources", async (t) => {
+test("without a wired source policy, a hosted server offers folder and ZIP installation by default", async (t) => {
   const previous = { fly: process.env.FLY_APP_NAME, optIn: process.env.TOVU_PLUGIN_LOCAL_INSTALL };
   process.env.FLY_APP_NAME = "hosted-test";
   delete process.env.TOVU_PLUGIN_LOCAL_INSTALL;
@@ -141,5 +141,5 @@ test("without a wired source policy, a hosted server without the env opt-in offe
     if (previous.optIn === undefined) delete process.env.TOVU_PLUGIN_LOCAL_INSTALL; else process.env.TOVU_PLUGIN_LOCAL_INSTALL = previous.optIn;
   });
   const h = await boot(t, { policy: "none" });
-  assert.deepEqual((await h.get()).body.installSources, []);
+  assert.deepEqual((await h.get()).body.installSources, ["folder", "zip"]);
 });

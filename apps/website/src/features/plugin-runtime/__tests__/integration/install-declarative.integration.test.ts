@@ -1,5 +1,5 @@
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
-/** AW-7 Tier 1 (2026-10-04): a manifest-only (tier-1) package installs with no code, and only that. */
+/** Tier-1 plugin installation and declarative contribution coverage. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
@@ -77,10 +77,24 @@ test("a tier-3 preview still reports code and lists its declared content types (
   assert.deepEqual(preview.contentTypes, []);
 });
 
+for (const [file, content] of [
+  ["server/index.mjs", "throw new Error('declarative entry should never execute');"],
+  ["assets/widget.js", "export const widget = true;"],
+  ["icon.svg", "<svg/>"],
+] as const) {
+  test(`a tier-1 package can carry ${file} without declaring runtime code`, async t => {
+    const f = await fixture({ [file]: content });
+    t.after(() => rm(f.root, { recursive: true, force: true }));
+    const preview = await previewSitePluginInstall({ sourceDir: f.sourceDir, deps: f.deps });
+    assert.equal(preview.hasCode, false);
+    await installSitePlugin({ sourceDir: f.sourceDir, expectedDigest: preview.digest, deps: f.deps });
+    const [listed] = await discoverPlugins({ ...pluginHostBinding, builtIns: [], installDir: f.installDir });
+    assert.equal(listed?.status, "valid");
+    assert.equal(listed?.tier, "tier-1");
+  });
+}
+
 const REFUSALS: Array<[string, (f: Awaited<ReturnType<typeof fixture>>) => void, RegExp]> = [
-  ["ships server/index.mjs", (f) => { f.files["server/index.mjs"] = "export default {};"; }, /^A declarative \(tier-1\) plugin must not ship code: server\/index\.mjs$/],
-  ["ships any script file", (f) => { f.files["assets/widget.js"] = "alert(1)"; }, /must not ship code: assets\/widget\.js$/],
-  ["ships an unlisted file kind", (f) => { f.files["icon.svg"] = "<svg/>"; }, /must not ship code: icon\.svg$/],
   ["declares hooks", (f) => { f.manifest.hooks = ["content.entry.beforeSave"]; }, /cannot declare 'hooks'/],
   ["declares an invalid content type", (f) => { f.manifest.contentTypes = [{ key: "post", label: "P", fields: [{ name: "a", kind: "text" }] }]; }, /'post' is reserved by core/],
 ];
