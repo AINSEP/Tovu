@@ -108,20 +108,32 @@ function buildLifecyclePolicy({ optional, ownerRef }: { optional: TovuLifecycleO
       // Installed mcp.json metadata warnings keep this host's `[agent-plugins]` log prefix.
       console.warn(event.startsWith("migration") ? `[agent-plugins:${event}] ${message}` : event === "agent-plugin-metadata-warning" ? `[agent-plugins] ${message}` : message);
     },
-    // Layout first, then preserve explicit Cloudflare rename decisions before seeding.
+    // Layout first, then carry explicit owner choices into renamed and split packages.
     // `owner` is bound below; this runs only at seed time, after it exists.
     // `ownership`: the seed window already holds this workspace's migration lock; never reacquire it.
     migrateBeforeSeed: async ({ layout, workspaceId }, { ownership } = {}) => {
       const migration = await migrateSiteAgentPluginLayouts({ contain: ({ root, entryPath }) => ownerRef().assertContainedOnDisk({ packageRoot: root, entryPath }), layout: hostLayout(layout), workspaceId }, ownership ? { ownership } : {});
       if (migration.complete) {
-        const required = { workspaceRoot: layout.forWorkspace({ workspaceId }).root, activations: ownerRef(), fromPluginId: "cloudflare-pages", toPluginId: "cloudflare", actor: "migration:cloudflare-plugin" };
-        await carryPluginRenameActivation(required);
+        const context = { workspaceRoot: layout.forWorkspace({ workspaceId }).root, activations: ownerRef() };
+        await carryPluginRenameActivation({ ...context, fromPluginId: "cloudflare-pages", toPluginId: "cloudflare", actor: "migration:cloudflare-plugin" });
+        await carryDeployActivation(context);
       }
       return migration;
     },
     formatBundledUninstallRecovery: ({ pluginId }) => `used, disable it instead: call plugins_set_enabled with family 'agent-plugin', pluginId '${pluginId}', ` +
       "enabled false (disabling needs no confirmation), or turn it off from the Agent Plugins admin screen.",
   };
+}
+
+/** Carry explicit decisions before default-on seeding replaces untouched seed records. */
+async function carryDeployActivation(context: Pick<Parameters<typeof carryPluginRenameActivation>[0], "workspaceRoot" | "activations">): Promise<void> {
+  const successors = RETIRED_BUNDLED_AGENT_PLUGINS.get("deploy");
+  if (successors === undefined || typeof successors === "string") return;
+  const { plugins } = await context.activations.readAgentPluginActivations({ workspaceRoot: context.workspaceRoot });
+  if (plugins.deploy?.enabled !== false || plugins.deploy.updatedBy === "system:seed") return;
+  for (const toPluginId of successors) {
+    await carryPluginRenameActivation({ ...context, fromPluginId: "deploy", toPluginId, actor: "migration:deploy-split" });
+  }
 }
 
 /** Apply host disclosure after Jini's trust/activation checks, for pinned and automatic guidance.
