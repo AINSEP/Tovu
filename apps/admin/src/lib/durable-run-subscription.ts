@@ -1,10 +1,10 @@
 import { browserDurableSubscriptionPorts as createBrowserPorts, browserTimeoutSchedule, followDurableRun as follow } from "@jini-ai/chat/transports/http";
 import type { DurableSubscriptionPorts } from "@jini-ai/chat/transports/http";
-import { DAEMON_RUN_NOTICES } from "@tovu/assistant-run-events";
+import { RUN_NOTICES } from "@tovu/assistant-run-events";
 import { bindDurableRunSubscription } from "@jini-ai/admin/shell/lib/durable-run-subscription";
 
 export const { durableRunBindings, followDurableRun } = bindDurableRunSubscription({
-  notices: DAEMON_RUN_NOTICES,
+  notices: RUN_NOTICES,
   deps: { follow },
 });
 
