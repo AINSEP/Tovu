@@ -328,8 +328,8 @@ function isDelegatedGateway(name: string): boolean {
   return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
 }
 
-function admitsAdminCommand({ toolId, command, context, visibleRegistry }: Parameters<NonNullable<CommandSurfaceHost<CallContext>["admit"]>>[0] & {
-  visibleRegistry: ToolRegistry;
+function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
+  toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
   return visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
     && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command }));
@@ -458,29 +458,48 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
 }, options: DiscoveryOptions & Pick<AdminCommandSurfaceOptions, "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
   const discovery = createSurfaceDiscovery({ registry, skillRevision });
-  const surface = createCommandSurface<CallContext>({
-    // The executor prepares these descriptors (schema, example and quarantine reason).
-    commands: {
-      revision: discovery.revision,
-      list: () => registry.list({}).map(descriptor => ({
-        ...descriptor,
-        description: stripSearchKeywords({ indexed: descriptor.description ?? descriptor.id }),
-      })),
-    },
-    catalog: discovery.catalog,
-    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry }),
-    dispatch: dispatchAdminCommand(executor),
-    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry }),
-  });
+  const dispatch = dispatchAdminCommand(executor);
+  const observe = discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry });
+  const surfaces = new Map<string, JiniSurface>();
+  function surfaceFor({ hidden, readOnly }: { hidden: ReadonlySet<string>; readOnly: boolean }): JiniSurface {
+    const policy = deleteScope.policy();
+    const key = JSON.stringify([readOnly, [...hidden].sort(), policy.enabled, [...policy.allowedToolIds].sort()]);
+    const cached = surfaces.get(key);
+    if (cached) return cached;
+    // Jini retains the last valid index if a new revision cannot be prepared.
+    // Only callers with the same visibility rules may share that fallback.
+    const surface = createCommandSurface<CallContext>({
+      commands: {
+        revision: discovery.revision,
+        list: () => registry.list({}).filter(descriptor =>
+          !hidden.has(descriptor.id) && isChatToolAllowed({ toolId: descriptor.id, policy })
+          && (!readOnly || isReadOnlyTool({ descriptor })),
+        ).map(descriptor => ({
+          ...descriptor,
+          description: stripSearchKeywords({ indexed: descriptor.description ?? descriptor.id }),
+        })),
+      },
+      catalog: discovery.catalog,
+      dispatch,
+      observe,
+    });
+    if (surfaces.size >= 8) {
+      const oldest = surfaces.keys().next();
+      if (!oldest.done) surfaces.delete(oldest.value);
+    }
+    surfaces.set(key, surface);
+    return surface;
+  }
   return {
-    providerTools: surface.providerTools,
+    providerTools: surfaceFor({ hidden: new Set(), readOnly: false }).providerTools,
     async executeTool({ principal, run, call }, { signal, emitSurface } = {}) {
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
+        surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
+          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };
 }

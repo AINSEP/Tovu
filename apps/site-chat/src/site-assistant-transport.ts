@@ -39,7 +39,7 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors";
+import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
 import { parseToolConfirmation } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -434,10 +434,16 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
   const { life, args } = ctx;
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
   const message = `This site could not answer (HTTP ${response.status})`;
-  const body = (await response.json().catch((cause: unknown) => {
-    if (cause instanceof SyntaxError) return null;
-    throw new Error(message, { cause });
-  })) as { error?: string; errorId?: string; code?: string } | null;
+  let body: { error?: string; errorId?: string; code?: string } | null = null;
+  try {
+    body = await response.json();
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) {
+      life.fail({ error: new Error(message, { cause }) });
+      life.finish();
+      return;
+    }
+  }
   if (response.status === 409 && body?.code === "DUPLICATE_TURN") {
     life.finish({ duplicate: args.identity });
     return;
@@ -463,6 +469,13 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
       // key stays server-side, and this route requires no admin session.
       body: JSON.stringify(input),
       signal,
+    }).catch((error: unknown) => {
+      // Preserve the recognized browser network failure before the shared fetch agent sanitizes it.
+      if (!signal.aborted && isVisitorNetworkFailure({ error })) {
+        life.fail({ error });
+        life.finish();
+      }
+      throw error;
     });
     if (!response.ok) {
       ctx.accepted?.(false);
