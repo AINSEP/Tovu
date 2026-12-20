@@ -26,4 +26,9 @@ Baseline `c1d88104d63ea1aaeb6d2dc5ac59fa3133eb4dab`. Locations refer to this bas
 | apps/website/src/features/agent-plugins/lifecycle.ts:249 | Outbound plugin lifecycle network binding | KEEP real security — SSRF |
 | apps/website/src/server/inbound/assistant/agent-daemon-scope-attachments.ts:125, apps/website/src/features/plugin-runtime/install-tool-binding.ts:25 | Upload and package ingress bounds | UNSURE — resource bounds, separate from tool result row/byte caps |
 
+| apps/website/src/assistant/mcp-federation/registrations.ts:239, apps/website/src/assistant/mcp-federation/presets.ts:43 | Published Jini federation requires operator tool lists and rejects selected advertised tools | UNSURE — Jini owns registration and call-time revocation; report the extra grants separately from connection ownership |
+| apps/website/src/server/inbound/assistant/agent-daemon-scope-tools.ts:97, apps/website/src/assistant/site/visitor-frontend-control.ts:150 | Frontend-control output budgets of 64 KiB and 24 KB | UNSURE — review tool output pagination and public request cost |
+| apps/website/src/assistant/execution-mode-settings.ts:206 | Permanent-delete policy defaults off | UNSURE — owner direction explicitly preserves the existing approval-card gates |
+| apps/website/src/assistant/public-assistant-settings.ts:19 | Visitors require the site to expose a public assistant | UNSURE — public exposure has a different trust boundary from owner tool access |
+
 Exact matches for the caller-refusal phrase did not appear in Tovu source. Strict Zod matches in the daemon are RPC envelopes, not package manifests. The catalog bootstrap ordering test covers ordering without injecting missing definitions. Local-owner Open mode, private routes, approvals and tracking remain outside the change set.

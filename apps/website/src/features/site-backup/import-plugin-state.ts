@@ -12,7 +12,10 @@ import { validateSharePath } from "./share-file-policy.js";
 export async function restoreImportedPluginState(required: { root: string; dir: string; layout: AgentPluginLayout; state: ImportedExtensionState; files: readonly string[] }, optional: { sourceRoot?: string } = {}): Promise<ReadonlySet<string>> {
   const deps: ImportPluginStateDeps = {
     sourceRoot: optional.sourceRoot ?? bundledAgentPluginsDir(),
-    createLifecycle: ({ layout, sourceRoot }) => createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: sourceRoot }),
+    createLifecycle: ({ layout, sourceRoot }) => ({
+      ...createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: sourceRoot }),
+      soonCatalog: undefined,
+    }),
     findSoonAgentPlugin: async () => undefined,
     starterWorkspaceId: () => readTemplate({ templateId: "starter" }).seed.workspace.id,
     validatePath: validateSharePath,
