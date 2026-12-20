@@ -6,7 +6,7 @@ import { browserQueuedStartPorts, startQueuedDaemonRun } from "@jini-ai/admin/sh
 import { withAcceptanceCancellation } from "@jini-ai/admin/shell/lib/acceptance-cancellation";
 import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
 import { agUiRunClient } from "./assistant-transport-ag-ui";
-import { RUN_NOTICES } from "@tovu/assistant-run-events";
+import { DAEMON_RUN_NOTICES } from "@tovu/assistant-run-events";
 import { adminStreamActivity, trackTransportActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { orFallback } from "@jini-ai/core/errors/idioms";
@@ -17,7 +17,7 @@ export { terminalOutcomeNotice, terminalReasonNotice } from "@tovu/assistant-run
 /** Product endpoints and projections; Jini owns the chat transport lifecycle. */
 const RUNS_URL = "/api/runs";
 const client = createAssistantTransportClient({ ports: {
- runsUrl: RUNS_URL, byokTurnUrl: "/api/admin/v1/assistant/byok-turn", byokRunIdPrefix: "byok:", notices: RUN_NOTICES,
+ runsUrl: RUNS_URL, byokTurnUrl: "/api/admin/v1/assistant/byok-turn", byokRunIdPrefix: "byok:", notices: DAEMON_RUN_NOTICES,
  fetch: (url, init) => fetch(url, init),
  mintId: () => uniqueId(),
  projectPrompt: ({ prompt, context }) => promptWithSelectedSkills({ prompt, context }),
