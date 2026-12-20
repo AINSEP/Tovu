@@ -79,7 +79,7 @@ import { devRestartPortFromEnv } from "../platform/dev-supervisor/dev-restart.js
 import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js";
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";
-import type { SetActiveThemeToolDeps } from "../features/theme/set-active-theme-tool.js";
+import { themeSelectionApproval, type SetActiveThemeToolDeps } from "../features/theme/set-active-theme-tool.js";
 import type { ChangeSetToolDeps } from "@jini-ai/cms/change-sets/tool-registrations";
 import type { WorkspaceToolDeps } from "@jini-ai/cms/workspace";
 import type { FormsToolDeps } from "../features/forms/tool-registrations.js";
@@ -432,6 +432,7 @@ function checkedRegistrations(registrations: ToolRegistration[]): ToolRegistrati
   
 function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[], routeDeps: AssistantToolRegistryDeps, guardedSurfaces: ChatDeleteSurfaceDeps): ToolRegistration[] {
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
+    ...(registration.descriptor.id === "theme_set_active" ? { precondition: themeSelectionApproval(routeDeps) } : {}),
     localeFor: async ({ ctx }, _optional = {}) => {
       if (!routeDeps.settingsRepo) return "en";
       const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: LANGUAGE_NAMESPACE, key: "locale",

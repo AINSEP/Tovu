@@ -3,7 +3,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { toolMetadata } from '../../contracts/core/tool-metadata/theme.js';
 import { type Clock } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
-import { ToolInputError } from "@jini-ai/core";
+import { ApprovalChangedError, ToolInputError, type ApprovalPreconditionPort } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -13,6 +13,7 @@ import {
   setActiveTheme,
   PresentationSettingsValidationError,
   type PresentationSettingsRepoPort,
+  type SqlitePresentationSettingsRepo,
 } from "#src/features/presentation/index";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
 
@@ -59,6 +60,35 @@ export interface SetActiveThemeToolDeps {
   presentationRepo: PresentationSettingsRepoPort;
   /** Production site directory; optional for contributors used without an open preview host. */
   themesDir?: string;
+}
+
+/** The persisted site selection is the target of theme_set_active. The writer rechecks the
+ * reviewed row under the same transaction that runs the activation. */
+export function themeSelectionApproval(
+  { workspaceId, presentationRepo }: Pick<SetActiveThemeToolDeps, "workspaceId" | "presentationRepo">,
+  _optional: Record<string, never> = {},
+): ApprovalPreconditionPort | undefined {
+  const repo: PresentationSettingsRepoPort & Partial<Pick<SqlitePresentationSettingsRepo, "withCurrentSelection">> = presentationRepo;
+  const withCurrentSelection = repo?.withCurrentSelection?.bind(repo);
+  if (!withCurrentSelection) return undefined;
+  return {
+    async capturePrecondition({ input }) {
+      const targetId = requireString({ input: requireInputRecord({ input }), key: "themeId" });
+      const current = await repo.findByWorkspaceId({ workspaceId });
+      if (!current) throw new ToolInputError({ message: "The current theme selection could not be verified." });
+      return { resourceKey: workspaceId, targetId, token: JSON.stringify([current.activeThemeId, current.updatedAt]) };
+    },
+    async execute({ ctx, precondition, run }, options) {
+      const current = await repo.findByWorkspaceId({ workspaceId });
+      if (!current || JSON.stringify([current.activeThemeId, current.updatedAt]) !== precondition.token) {
+        throw new ApprovalChangedError();
+      }
+      return withCurrentSelection({ expected: current, run: () => {
+        ctx.signal.throwIfAborted();
+        return run(ctx, options);
+      } });
+    },
+  };
 }
 
 const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
