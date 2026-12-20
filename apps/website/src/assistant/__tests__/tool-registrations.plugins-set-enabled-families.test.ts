@@ -674,7 +674,7 @@ test("a version changed while enabling was approved is refused without an activa
   await assert.rejects(call(tool, { family: "site-runtime", pluginId: SITE_PLUGIN.id, enabled: true }, async surface => {
     version = "2.0.0";
     surfaces.deliver({ exchangeId: exchangeIdFromSurface(surface), principalId: PRINCIPAL_ID, params: { decision: "confirm" } }, { toolId: SET_ENABLED });
-  }), { message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed." });
+  }), { message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed." });
   assert.equal(await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: SITE_PLUGIN.id }), null);
 });
 
