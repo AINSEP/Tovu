@@ -17,6 +17,6 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@jini-ai/core": "0.7.32"
+    "@jini-ai/core": "0.7.33"
   }
 }
