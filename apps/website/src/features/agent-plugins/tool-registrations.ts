@@ -31,6 +31,7 @@ import {
 } from "./access-token-tool.js";
 import type { ToolContributor } from "@jini-ai/core";
 import { agentPluginHostToolPorts } from "./host-tool-ports.js";
+import { localCliSkillCandidates, type LocalCliSkillOptions } from "./local-cli-skills.js";
 
 /**
  * Registers every installed plugin of one workspace on `registry`, with the real gate. Each guidance
@@ -76,9 +77,12 @@ export async function loadAgentPluginSearchCandidates(ctx: { readonly workspaceI
  *  Jini's handler loads its own candidates; the host's Soon list reaches it through the
  *  `hostMaturity` port (`host-tool-ports.ts`), so a host-listed Soon plugin is shown as coming soon
  *  and never offered for enable. Enabling one is still refused in plain words. */
-export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchRegistrationDeps): ToolRegistration[] {
-  return buildHostAgentPluginSearchRegistrations({ workspaceId: routeDeps.workspaceId, ports: agentPluginHostToolPorts(routeDeps),
-    requirePermission: (input, entity) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), ...input }, entity) })
+export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearchRegistrationDeps, optional: { localCli?: LocalCliSkillOptions } = {}): ToolRegistration[] {
+  const ports = agentPluginHostToolPorts(routeDeps);
+  return buildHostAgentPluginSearchRegistrations({ workspaceId: routeDeps.workspaceId, ports,
+    requirePermission: (input, entity) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), ...input }, entity) },
+    // Skills of the owner's local agent CLIs join the installed plugins in this one search (none when hosted).
+    { list: async ({ workspaceId }) => [...await loadHostAgentPluginSearchCandidates({ workspaceId, ports }), ...localCliSkillCandidates(optional.localCli)] })
     .map(registration => ({ ...registration, descriptor: withSoonNote(registration.descriptor) }));
 }
 
@@ -88,7 +92,7 @@ export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearch
  * other domain's `contribute<Domain>Tools()` uses.
  */
 export function contributeAgentPluginSearchTools(): ToolContributor<AgentPluginSearchRegistrationDeps, unknown> {
-  return { domain: "agent-plugin-search", build: buildAgentPluginSearchRegistrations, risk: agentPluginSearchDerivedRisk };
+  return { domain: "agent-plugin-search", build: deps => buildAgentPluginSearchRegistrations(deps), risk: agentPluginSearchDerivedRisk };
 }
 
 /**

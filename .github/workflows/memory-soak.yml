@@ -19,8 +19,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: memory-soak-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   TOVU_SOAK_LIMIT_PCT: "15"
   TOVU_SOAK_RECORD_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.record_only && '1' || '0' }}
@@ -29,8 +29,9 @@ env:
 jobs:
   server:
     if: >-
-      (vars.JINI_MEMORY_SOAK_RELEASED == '1' && github.event.schedule == '23 8 * * *') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.suite == 'both' || inputs.suite == 'server'))
+      github.event.pull_request.draft != true &&
+      ((vars.JINI_MEMORY_SOAK_RELEASED == '1' && github.event.schedule == '23 8 * * *') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.suite == 'both' || inputs.suite == 'server')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -57,8 +58,9 @@ jobs:
           retention-days: 14
   desktop:
     if: >-
-      (vars.JINI_MEMORY_SOAK_RELEASED == '1' && github.event.schedule == '53 8 * * 0') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.suite == 'both' || inputs.suite == 'desktop'))
+      github.event.pull_request.draft != true && github.ref == 'refs/heads/main' &&
+      ((vars.JINI_MEMORY_SOAK_RELEASED == '1' && github.event.schedule == '53 8 * * 0') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.suite == 'both' || inputs.suite == 'desktop')))
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -84,7 +86,9 @@ jobs:
           path: development/test-results/memory-soak/
           retention-days: 14
   chat:
-    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'chat'
+    if: >-
+      github.event.pull_request.draft != true && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' && inputs.suite == 'chat')
     # Site measurements launch Electron.app and read macOS footprint and lsof.
     runs-on: macos-latest
     timeout-minutes: 45

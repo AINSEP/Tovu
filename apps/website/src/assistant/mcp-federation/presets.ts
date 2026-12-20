@@ -56,9 +56,6 @@ export const tovuFederationMessages: FederationMessages = {
     "duplicate-remote-tool-name":
       "the server advertised the same tool name twice, and Tovu refuses the repeat rather than letting a second definition overwrite the first. " +
       "Fix: this is the external server's bug, not a Tovu setting.",
-    "connection-tool-cap-reached":
-      "this connection had already reached its maximum number of tools before reaching this one. " +
-      "Fix: the administrator should shorten \"Allowed tools\" to the tools that are actually needed, then restart the assistant.",
   },
   unprintableName: "(a tool name this server sent that Tovu could not accept)",
   absentExplanation: 'the administrator allowed this tool, but the server does not offer a tool by that name — most likely a typo in "Allowed tools", or the server was started without the feature that provides it.',
