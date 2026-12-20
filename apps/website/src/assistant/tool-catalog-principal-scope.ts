@@ -1,30 +1,24 @@
-/**
- * @file Per-principal tool discovery: the `catalogFor` factory for `@jini-ai/daemon/http`'s
- * `toolCatalogRoutes`. Least privilege lives in the contract: a read-only principal discovers (and
- * can describe) only read-only tools, a full principal discovers everything. The view is built
- * per request and never kept, so one principal's catalog cannot be served to another. A request
- * whose principal cannot be resolved throws, which the route turns into an internal error; it
- * never falls back to the unscoped catalog.
- */
-import type { Principal, ToolRegistry } from "@jini-ai/core";
+/** Bind daemon catalog requests to a live run and serve its complete tool catalog. */
+import type { Principal } from "@jini-ai/core";
 import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
-import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import type { RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
 
 interface ToolCatalogPrincipalScopeDeps {
   readonly catalog: ToolCatalogQuery;
-  readonly registry: Pick<ToolRegistry, "list">;
   /** Throws when the request names no resolvable principal. */
   readonly resolvePrincipal: (required: { request: Request }) => Principal;
 }
 
 /** @returns The `catalogFor` the daemon catalog routes call once per request. O(1) per call. */
 export function createToolCatalogFor(
-  { catalog, registry, resolvePrincipal }: ToolCatalogPrincipalScopeDeps,
+  { catalog, resolvePrincipal }: ToolCatalogPrincipalScopeDeps,
   _optional: Record<string, never> = {},
 ): (required: { request: Request }) => ToolCatalogQuery {
-  return ({ request }) => filterReadOnlyToolCatalog({ principal: resolvePrincipal({ request }), registry, catalog });
+  return ({ request }) => {
+    resolvePrincipal({ request });
+    return catalog;
+  };
 }
 
 /**
