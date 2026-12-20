@@ -186,12 +186,14 @@ describe("the incident reference of a host API error", () => {
   const hostError = (body: unknown) => new ApiError({ message: "boom", status: 500 }, { body: body as Record<string, unknown> });
 
   test.each([
-    { name: "flat errorId", body: { errorId: "id-flat" }, expected: "id-flat" },
+    { name: "flat errorId", body: { errorId: " id-flat " }, expected: "id-flat" },
     { name: "nested details id", body: { error: { code: "INTERNAL_ERROR", message: "boom", requestId: "id-request", details: { errorId: "id-details" } } }, expected: "id-details" },
     { name: "flat details id", body: { error: "boom", details: { errorId: "id-flat-details" } }, expected: "id-flat-details" },
     { name: "nested request id when nothing else is sent", body: { error: { code: "INTERNAL_ERROR", message: "boom", requestId: "id-request" } }, expected: "id-request" },
-    { name: "details id before the flat id", body: { errorId: "id-flat", error: { requestId: "id-request", details: { errorId: "id-details" } } }, expected: "id-details" },
+    { name: "details id before the flat id", body: { errorId: "id-flat", error: { requestId: "id-request", details: { errorId: " id-details " } } }, expected: "id-details" },
     { name: "flat id when a non-string details id would otherwise win", body: { errorId: "id-flat", error: { details: { errorId: 123 } } }, expected: "id-flat" },
+    { name: "flat request id on a message-only envelope", body: { message: "boom", requestId: " id-request " }, expected: "id-request" },
+    { name: "request id when higher-priority ids are blank", body: { errorId: " ", error: { requestId: "id-request", details: { errorId: " " } } }, expected: "id-request" },
     { name: "nothing when the reply carries no id", body: { error: "boom", code: "INTERNAL_ERROR" }, expected: undefined },
   ])("reads the $name", ({ body, expected }) => {
     expect(apiErrorIdOf({ error: hostError(body) })).toBe(expected);

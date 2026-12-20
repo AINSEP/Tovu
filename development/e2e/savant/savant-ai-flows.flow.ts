@@ -190,8 +190,8 @@ flow("08", "activating an unstyled theme copy shows the styling-required message
   expect(refusal.request().postDataJSON()).toEqual({ activeThemeId: newId });
   expect(refusal.status()).toBe(400);
   const body = await refusal.json();
-  expect(body).toEqual({ error: THEME_STYLING_REQUIRED_MESSAGE });
-  await expect(s.page.locator(".themes-page .notice.error")).toHaveText(body.error);
+  expect(body).toEqual({ error: THEME_STYLING_REQUIRED_MESSAGE, code: "THEME_STYLING_REQUIRED" });
+  await expect(s.page.locator(".themes-page .notice.error")).toHaveText(THEME_STYLING_REQUIRED_MESSAGE);
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   expect(activeTheme(items((await api(s.page, `${WS_API}/themes`)).body))).toBe(activeBefore);
 

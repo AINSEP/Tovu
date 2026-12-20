@@ -108,8 +108,9 @@ test("presentation patch: structure drafts use the shared readiness message and 
   const app = buildApp({ themes: [...base.themes, draft], presentationRepo: base.presentationRepo }, incidents.errors);
   const denied = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: draft.manifest.id });
   assert.equal(denied.status, 400);
-  assert.deepEqual(denied.body, { error: THEME_STYLING_REQUIRED_MESSAGE });
+  assert.deepEqual(denied.body, { error: THEME_STYLING_REQUIRED_MESSAGE, code: "THEME_STYLING_REQUIRED" });
   assert.deepEqual(decodeApiError({ body: denied.body }), {
+    code: "THEME_STYLING_REQUIRED",
     message: "This structure copy still needs styling. Ask the assistant to finish its design before activating it.",
   });
   assert.equal(incidents.entries.length, 0);
@@ -137,7 +138,7 @@ test("presentation patch: a validation wrapper cannot hide the typed styling ref
     },
   });
   const response = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: "tovu-theme" });
-  assert.deepEqual(response, { status: 400, body: { error: THEME_STYLING_REQUIRED_MESSAGE } });
+  assert.deepEqual(response, { status: 400, body: { error: THEME_STYLING_REQUIRED_MESSAGE, code: "THEME_STYLING_REQUIRED" } });
 });
 
 test("presentation patch: mismatched workspaceId 404s", async (t) => {

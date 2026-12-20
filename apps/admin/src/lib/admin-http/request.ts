@@ -276,9 +276,9 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   return fallback;
 }
 
-/** One optional member of a JSON error body, when it is a non-empty string. */
-function stringMember({ value }: { value: unknown }): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+/** Normalize each reference before it can take precedence over another. */
+function normalizeReference({ value }: { value: unknown }): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
 }
 
 /** A JSON object member, or `undefined` for anything else (a string body, `null`, an array). */
@@ -289,16 +289,13 @@ function recordMember({ value }: { value: unknown }): Record<string, unknown> | 
 /**
  * The server incident reference, available only on a host API error that carries one.
  *
- * Same precedence as the failure channel's reader (`admin-failure-channel.unit.test.ts`): the id
- * inside `details` first, then the flat `errorId`, then the envelope's `requestId`. Reading only the
- * flat field missed the canonical nested envelope (`{ error: { code, message, requestId, details: {
- * errorId } } }`) that several admin routes answer with, so a screen showing "the server's message
- * plus its reference" silently lost the reference for exactly those routes.
+ * Follow the failure reporter's precedence: decoded details, top-level errorId, decoded requestId.
  */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
-  const body = error.body;
-  const envelope = recordMember({ value: body?.error });
-  const details = recordMember({ value: envelope?.details }) ?? recordMember({ value: body?.details });
-  return stringMember({ value: details?.errorId }) ?? stringMember({ value: body?.errorId }) ?? stringMember({ value: envelope?.requestId });
+  const { body } = error;
+  const { details, requestId } = decodeApiError({ body });
+  return normalizeReference({ value: recordMember({ value: details })?.errorId })
+    ?? normalizeReference({ value: body?.errorId })
+    ?? normalizeReference({ value: requestId });
 }

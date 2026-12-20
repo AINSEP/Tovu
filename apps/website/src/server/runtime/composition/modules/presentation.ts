@@ -77,14 +77,24 @@ export const registerAdminThemeRescanRoute: ContentRouteRegistrar = ({ errors, a
   mountAdminJsonRoute({ errors, app, spec: themeRescanRoute, deps: rescanDeps }, adminRouteMountOptions({ operation: "routes/presentation/rescan-themes", authorization: "direct" }));
 };
 
+/** Preserve the most specific styling refusal when the presentation service wraps it. */
+function findStylingRefusal({ error }: { error: unknown }): ThemeStylingRequiredError | undefined {
+  const seen = new Set<Error>();
+  let refusal: ThemeStylingRequiredError | undefined;
+  let current = error;
+  while (current instanceof Error && !seen.has(current)) {
+    if (current instanceof ThemeStylingRequiredError) refusal = current;
+    seen.add(current);
+    current = current.cause;
+  }
+  return refusal;
+}
+
 /** The PATCH's host collaborators, each bound to this request's `deps` (tests reassign fields). */
 function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
     ...adminRoutePortDeps({ deps }),
-    // The readiness refusal is the host's own typed error, so the host answers it at the HTTP
-    // boundary with that error's sentence. The Jini route also asks `isThemeStylingRequired` below
-    // (it walks wrapped causes), but the message must survive even a mapper that only knows the
-    // boolean: a generic "Choose a valid theme…" reply would lose what the operator has to do.
+    // Send the host's styling code and message before Jini maps presentation validation errors.
     setActiveTheme: async ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => {
       try {
         return await setActiveTheme({
@@ -95,7 +105,8 @@ function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: 
           input: { workspaceId: deps.workspaceId, activeThemeId },
         }, { actorId, source: "admin" });
       } catch (err) {
-        if (err instanceof ThemeStylingRequiredError) rejectRoute({ status: 400, error: err.message });
+        const refusal = findStylingRefusal({ error: err });
+        if (refusal) rejectRoute({ status: 400, code: "THEME_STYLING_REQUIRED", error: refusal.message });
         throw err;
       }
     },

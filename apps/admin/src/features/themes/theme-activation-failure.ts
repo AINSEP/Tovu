@@ -38,7 +38,7 @@ export function themeActivationFailure(
 ): string {
   const message = serverExplanation({ error })
     ?? (error instanceof Error && error.message.length > 0 ? error.message : t(fallbackKey));
-  const reference = apiErrorIdOf({ error })?.trim();
+  const reference = apiErrorIdOf({ error });
   if (!reference || message.includes(reference)) return message;
   // Same plain-English shape the Sites import notice uses; not a dictionary key on purpose, so a
   // locale cannot translate the reference itself.
