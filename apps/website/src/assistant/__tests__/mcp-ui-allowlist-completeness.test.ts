@@ -47,6 +47,9 @@ const PARAMETERISED_EXCHANGE_TOOL_IDS = new Set<string>([
   "external_mcp_save", "identity_user_create",
   // The host binds this synthetic ID through tool-recovery-preset.ts; Jini opens the exchange.
   "assistant_tool_failure_recovery",
+  // The prelaunch consent/setup cards: Jini's requestRunToolConsent opens the exchange
+  // (@jini-ai/daemon); the host binds assistant_tool_consent (also in policyConfirmationIds).
+  "assistant_tool_consent",
   // Settings shares a confirmWrite adapter for the set/clear handlers; the behavioral tests
   // exercise both IDs with the real exchange store, including wrong-binding and typed answers.
   "assistant_ask_choice", "settings_set_value", "settings_clear_value",
