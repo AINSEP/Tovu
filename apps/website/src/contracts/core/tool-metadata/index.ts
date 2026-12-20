@@ -104,6 +104,8 @@ export const postUpdateSearch = {
   ],
 } as const;
 
+const commentModeration = commentsAgentToolCatalog.find(tool => tool.name === COMMENT_MODERATION_TOOL);
+
 /**
  * One projection pass over domain-owned registration contracts, never handler-derived risk.
  * Shared placement lets the session callback gate read these facts without importing handlers
