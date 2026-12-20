@@ -79,13 +79,23 @@ test("GET /pages/:idOrSlug resolves the root page from an encoded \"/\" (the adm
   assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
 });
 
-test("GET /pages/:idOrSlug resolves the root page from the admin's `home` handle too", async (t) => {
-  const { baseUrl, cookie } = await startServer(t);
+test("GET /pages/:idOrSlug resolves the root from the admin's `home` handle and reports a missing root", async (t) => {
+  const { baseUrl, cookie, deps } = await startServer(t);
 
   const { status, body } = await getPage(baseUrl, cookie, "home");
 
   assert.equal(status, 200, body);
   assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
+
+  const root = await deps.postRepo.findBySlug({ workspaceId: WS, slug: "/" });
+  assert.ok(root);
+  await deps.postRepo.save({ ...root, deletedAt: root.updatedAt });
+
+  const missing = await getPage(baseUrl, cookie, "home");
+  assert.equal(missing.status, 404, missing.body);
+  const error = JSON.parse(missing.body) as { code: string; error: string };
+  assert.equal(error.code, "ENTRY_NOT_FOUND");
+  assert.equal(error.error, "No page claims the root slug '/'.");
 });
 
 for (const surface of ["pages", "posts"] as const) {
