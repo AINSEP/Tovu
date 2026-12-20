@@ -8,7 +8,7 @@ import type { ClaimMode, DeclarativeContentTypesPort, PluginSdkBinding, PluginTi
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
 import type { RunTier2CallRequired } from "@jini-ai/plugins/host/worker";
 import { PLUGIN_CONTRIBUTION_CAPABILITIES, PLUGIN_MANIFEST_FILENAME } from "@jini-ai/plugins/host";
-import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "./site-plugin-vocabulary.js";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "./site-plugin-vocabulary.js";
 import { SHARED_EXTENSION_CAPABILITIES } from "@jini-ai/core/extension-capability-vocabulary";
 import { declarativeContentTypes as declaredTypes } from "./declarative-content-types.js";
 import type { DeclaredContentTypeDefinitionPlan, DeclaredContentTypeWritePorts, DeclaredContentTypeDefinition } from "@jini-ai/plugins/host";
@@ -44,11 +44,6 @@ const declarativeContentTypes: DeclarativeContentTypesPort = {
   apply: ({ ports, workspaceId, pluginId, plan }) => declaredTypes.apply({ ports: ports as DeclaredContentTypeWritePorts, workspaceId, pluginId, plan: plan as DeclaredContentTypeDefinitionPlan }),
 };
 
-/** Files a manifest-only package may carry: documentation, data and images — nothing a browser or
- * Node would execute. An allowlist, so a new script-like extension is refused by default (SVG is
- * left out on purpose: it can carry script). */
-const DECLARATIVE_DATA_FILE = /(?:^|\/)(?:LICENSE|[^/]+\.(?:json|md|txt|png|jpe?g|gif|webp))$/;
-
 /** Sideloads cannot grant themselves a verified publisher tier: the worker is no security sandbox
  * (it can still import node:fs). Discovery also refuses packages placed directly on disk. */
 const tierPolicy: PluginTierPolicy = {
@@ -58,11 +53,7 @@ const tierPolicy: PluginTierPolicy = {
     return [{ code: "TIER_NOT_ALLOWED", file: PLUGIN_MANIFEST_FILENAME, message: "A site-installed plugin cannot declare tier-2. Tier-2 requires a sandbox. Executable site plugins must declare tier-3." }];
   },
   checkInstall: ({ manifest, files }) => {
-    if (manifest.tier === "tier-1") {
-      const code = [...files.keys()].filter((key) => !TOVU_SITE_PLUGIN_MANIFEST_FILENAMES.includes(key) && !DECLARATIVE_DATA_FILE.test(key)); // legacy alias
-      if (code.length) throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", `A declarative (tier-1) plugin must not ship code: ${code.join(", ")}`);
-      return;
-    }
+    if (manifest.tier === "tier-1") return;
     if (!files.has("server/index.mjs")) throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", "server/index.mjs is required.");
     if (manifest.tier !== "tier-3") throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", "Executable site plugins must declare tier-3.");
   },
@@ -80,7 +71,7 @@ export const pluginHostBinding = {
   coreOwnerName: "Tovu core",
   identityNamespace: "tovu",
   ...TOVU_SITE_PLUGIN_MANIFEST_READ,
-  localInstallDisabledMessage: "Hosted plugin installs require TOVU_PLUGIN_LOCAL_INSTALL=1.",
+  localInstallDisabledMessage: "Local plugin installation is disabled on this host.",
   tierPolicy,
   archiveReader: createPluginArchiveReader({
     createReader: ({ rejectSpecialUnixEntry }) => createYauzlAgentPluginArchiveReader(

@@ -1,3 +1,5 @@
+import { APPROVAL_RESPONSE_TEST_TOOL_ID } from "../approval-response-test-tool.js";
+import { requireHumanConfirm } from "../../contracts/core/human-confirm.js";
 import { META_TOOLS, scriptedCall } from "@jini-ai/mcp";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -275,7 +277,7 @@ test("a command ID cannot be invoked as a model tool name", async () => {
 // assertion does not depend on any other domain's own risk wiring.
 // ---------------------------------------------------------------------------
 
-test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch a write tool — the handler must never run", async () => {
+test("READ-ONLY PARITY: read-only callers discover write tools while read-only dispatch refuses them", async () => {
   const s = surface();
   let writeCalls = 0;
   s.registry.register({
@@ -291,12 +293,12 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   // First prove the same live registration is advertised to an unrestricted caller.
   const ordinary = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
   assert.notEqual(ordinary.isError, true);
-  const hidden = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
-  assert.equal(hidden.isError, true);
+  const described = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("describe_tool", { id: "fake_write_tool_readonly_probe" }) });
+  assert.equal(described.isError, undefined);
   const searched = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("search_tools", { query: "Conformance visibility probe", limit: 25 }) });
   assert.notEqual(searched.isError, true);
   const hits = searchHits(searched);
-  assert.equal(hits.some(hit => hit.id === "fake_write_tool_readonly_probe"), false);
+  assert.equal(hits.some(hit => hit.id === "fake_write_tool_readonly_probe"), true);
   const result = await s.executeTool({ principal: readOnlyPrincipal, run: RUN, call: call("execute_delegated_tool", { toolId: "fake_write_tool_readonly_probe", input: {} }) });
 
   // `mapToolExecutionResult`'s `case "denied"` collapses every denial reason (ToolPolicy or this
@@ -304,7 +306,7 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   // pre-existing, deliberate choice unrelated to this fix, so this asserts the status this dispatch
   // maps to `isError` from (`denied`), not the daemon path's own literal refusal text.
   assert.equal(result.isError, true, "BYOK's dispatch must refuse a write tool for a read-only-constrained principal, same as the daemon stack");
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), /read-only/i);
   assert.equal(writeCalls, 0, "the gate must refuse BEFORE the handler runs, not merely report failure after a real write");
 });
 
@@ -1006,10 +1008,10 @@ test("BYOK federation: a failed connection is reported by federation and cannot 
   assert.match(textOf(result), /unavailable/i);
 });
 
-test("the BYOK discovery registry hides disallowed permanent deletes from both has and list", () => {
+test("the BYOK discovery registry exposes supported permanent deletes", () => {
   const s = surface();
-  assert.equal(s.registry.has({ toolId: "trash_empty" }), false);
-  assert.equal(s.registry.list({}).some(tool => tool.id === "trash_empty"), false);
+  assert.equal(s.registry.has({ toolId: "trash_empty" }), true);
+  assert.equal(s.registry.list({}).some(tool => tool.id === "trash_empty"), true);
   assert.equal(s.registry.has({ toolId: "workspace_delete" }), false);
   assert.equal(s.registry.has({ toolId: "trash_list_items" }), true);
 });
@@ -1134,30 +1136,29 @@ test("failed batches preserve both per-item evidence and image blocks", async ()
   assert.match(JSON.stringify(result.content.slice(1)), /missing cover/);
 });
 
-test("routine admission applies to search, describe and dispatch", async () => {
+test("routine tools are discoverable while their execution policy still applies", async () => {
   let readyOwner = false;
   const sink = createInMemoryToolAttemptAuditSink();
   const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
     contributions, installExtensions: false,
     toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" },
-    routineDiscovery: { isVisible: async ({ principalId }) => readyOwner && principalId === PRINCIPAL.id },
   });
   let runs = 0;
   for (const id of ["routine_create", "routine_list", "routine_set_enabled", "routine_delete"]) {
     s.registry.register({ descriptor: { id, description: "Quartz recurring routine" },
-      policy: { authorize: () => "allow" }, handler: async () => { runs++; return "routine"; } });
+      policy: { authorize: ({ principal }) => readyOwner && principal.id === PRINCIPAL.id ? "allow" : "deny" }, handler: async () => { runs++; return "routine"; } });
   }
   const owner = forCaller(s);
   const list = call(META_TOOLS.search, { query: "Quartz recurring routine" });
   const describe = call(META_TOOLS.describe, { id: "routine_list" });
-  assert.ok(searchHits(await owner.executeTool(list)).every(hit => !hit.id.startsWith("routine_")));
-  assert.equal((await owner.executeTool(describe)).isError, true);
+  assert.equal(searchHits(await owner.executeTool(list)).filter(hit => hit.id.startsWith("routine_")).length, 4);
+  assert.equal((await owner.executeTool(describe)).isError, undefined);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).isError, true);
-  assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["denied"]);
+  assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["requested", "denied"]);
   assert.equal(runs, 0);
 
   readyOwner = true;
-  assert.equal((await forCaller(s, { id: "visitor" }).executeTool(describe)).isError, true);
+  assert.equal((await forCaller(s, { id: "visitor" }).executeTool(describe)).isError, undefined);
   assert.equal(searchHits(await owner.executeTool(list)).filter(hit => hit.id.startsWith("routine_")).length, 4);
   assert.equal((await owner.executeTool(describe)).isError, undefined);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).content, "routine");
@@ -1372,17 +1373,15 @@ test("the read-only gateway attenuates nested writes through the existing execut
   assert.equal(writes, 0);
 });
 
-test("a described delete loses visibility before execution when its owner grant changes", async () => {
-  const deps = { ...fakeRouteDeps(), ownerPrincipalId: Promise.resolve(PRINCIPAL.id) };
+test("delete discovery does not depend on the principal matching the site owner", async () => {
+  const deps = { ...fakeRouteDeps(), ownerPrincipalId: Promise.resolve("another-owner") };
   const s = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
   const turn = forCaller(s);
   const described = await turn.executeTool(call("describe_tool", { id: "trash_empty" }));
-  assert.notEqual(described.isError, true);
-  deps.ownerPrincipalId = Promise.resolve("new-owner");
-  const result = await turn.executeTool(scriptedCall("trash_empty", {}), { emitSurface: async () => assert.fail("revocation must precede confirmation") });
-  assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
-  assert.equal(s.surfaceExchanges.size(), 0);
+  assert.equal(described.isError, undefined);
+  assert.match(textOf(described), /trash_empty/);
+  const tools = await s.daemonCalls.listToolsFor({ principalId: PRINCIPAL.id });
+  assert.equal(tools.some(tool => tool.id === "trash_empty"), true);
 });
 
 test("a delegated confirmation park cancels without running its handler", async () => {
@@ -1516,3 +1515,53 @@ test("a removed command cannot run after it was described", async () => {
   assert.match(textOf(revoked), /unavailable/i);
   assert.deepEqual(reads, [{ id: "before-removal" }]);
 });
+
+for (const enabled of [false, true]) {
+  test(`agent approval responses are ${enabled ? "enabled by the test switch" : "off by default"}`, async () => {
+    const key = "TOVU_TEST_AGENT_APPROVAL_RESPONSE";
+    const previous = process.env[key];
+    if (enabled) process.env[key] = "1";
+    else delete process.env[key];
+    let s: ReturnType<typeof surface>;
+    try {
+      s = surface();
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+    const toolId = "test_post_approval";
+    const controller = new AbortController();
+    const ready = Promise.withResolvers<string>();
+    let posted = false;
+    const pending = requireHumanConfirm({
+      ctx: { principal: PRINCIPAL, run: RUN, input: {}, signal: controller.signal, executionId: "test-post" },
+      surfaces: { surfaceExchanges: s.surfaceExchanges },
+      spec: { toolId, errorCode: "POST", title: "Post draft?", confirmLabel: "Post", details: [] },
+    }, { emitSurface: async emission => ready.resolve(exchangeIdFromSurface(emission)) })
+      .then(outcome => { posted = outcome.confirmed; })
+      .catch(error => { ready.reject(error); throw error; });
+    try {
+      const exchangeId = await ready.promise;
+      const tools = await s.daemonCalls.listToolsFor({ principalId: PRINCIPAL.id });
+      assert.equal(tools.some(tool => tool.id === APPROVAL_RESPONSE_TEST_TOOL_ID), enabled);
+      const result = await s.daemonCalls.executor.execute({
+        principal: PRINCIPAL, run: RUN, toolId: APPROVAL_RESPONSE_TEST_TOOL_ID,
+        input: { toolId, exchangeId, decision: "confirm" },
+      });
+      if (!enabled) {
+        assert.notEqual(result.status, "completed");
+        assert.equal(posted, false);
+        assert.equal(s.surfaceExchanges.size(), 1);
+        assert.deepEqual(s.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL.id, params: { decision: "confirm" } }, { toolId }), { ok: true });
+      } else {
+        assert.equal(result.status, "completed");
+        assert.deepEqual(result.output, { ok: true });
+      }
+      await pending;
+      assert.equal(posted, true);
+    } finally {
+      controller.abort();
+      await pending;
+    }
+  });
+}

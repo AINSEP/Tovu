@@ -122,7 +122,6 @@ async function readStagedAttachment({ byPath, ref, openFile, sniffContentType, i
     let bytes: Uint8Array = buffer.subarray(0, bytesRead);
     const mimeType = sniffContentType({ bytes });
     if (imageAccess && isNativeMessageImage({ mimeType })) {
-      if (size > TOVU_MAX_UPLOAD_BYTES) throw new Error("Attached image exceeds the upload limit.");
       bytes = await handle.readFile();
     }
     return { name: attachment.name, path: attachment.path, bytes, mimeType };

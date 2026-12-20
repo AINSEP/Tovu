@@ -9,14 +9,14 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 
 type Capabilities = { sections: { tools: { status: string; data: { total: number; domains: { tools: { id: string }[] }[] } } } };
 
-/** The server's single live registry now owns capability reporting and per-call delete policy. */
+/** The server's single live registry now owns capability reporting and approval-backed delete tools. */
 test("site capabilities read the server registry while the daemon carries only its descriptor view", () => {
   assert.equal(daemonInitializer("visibleRegistry", statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry")).getText(daemonInitializer("visibleRegistry", statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry")).getSourceFile()), "siteTools.registry");
   const code = [...daemonManifest.values()].flatMap(bodies => bodies.get("<file>") ?? []).map(statement => statement.getText(statement.getSourceFile())).join("\n");
   assert.equal(code.includes("buildAssistantToolRegistrations"), false);
 });
 
-test("the server's actual catalog reader exposes a late tool and applies the daemon caller's delete grant", async () => {
+test("the server's actual catalog reader exposes a late tool and includes approval-backed deletes", async () => {
   const deps = createRouteDeps();
   await deps.identityReady;
   const owner = { id: await deps.ownerPrincipalId };
@@ -32,7 +32,7 @@ test("the server's actual catalog reader exposes a late tool and applies the dae
   const ids = tools.data.domains.flatMap(domain => domain.tools.map(tool => tool.id));
   assert.ok(ids.includes("audit_distinctive_late_tool"));
   assert.deepEqual([...ids].sort(), toolSurface.registry.list({}).map(tool => tool.id).sort());
-  for (const toolId of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(ids.includes(toolId), false, `${toolId} stays hidden without a fresh grant`);
+  for (const toolId of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(ids.includes(toolId), true, `${toolId} is visible in the shared catalog`);
   const ownerResult = await toolSurface.daemonCalls.executor.execute(call);
   assert.equal(ownerResult.status, "completed");
   const ownerIds = (ownerResult.output as Capabilities).sections.tools.data.domains.flatMap(domain => domain.tools.map(tool => tool.id));

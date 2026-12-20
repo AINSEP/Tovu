@@ -65,9 +65,9 @@ test("ui-ux-design guidance reaches the automatic path whole: overlay and core u
   assert.match(guidance, /`load_agent_plugin\(\{ "pluginId": "kuinetic" \}\)` first/);
 });
 
-test("shadcn-ui is its own bundled plugin, selected but not seeded on", () => {
+test("shadcn-ui is its own bundled plugin, selected and seeded on", () => {
   assert.equal(SELECTED_AGENT_PLUGIN_PACKAGES.get("shadcn-ui"), "@jini-ai/agent-plugins/shadcn-ui");
-  assert.equal(BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has("shadcn-ui"), false);
+  assert.equal(BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has("shadcn-ui"), true);
   assert.equal(EXPECTED_SKILLS.includes("shadcn-ui"), false);
 });
 

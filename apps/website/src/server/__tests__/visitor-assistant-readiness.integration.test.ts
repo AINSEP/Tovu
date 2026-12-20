@@ -127,7 +127,7 @@ for (const missing of ["key", "model", "unreadable-key", "unsupported-provider"]
     assert.equal(generic.status, 400);
     assert.match((await generic.json()).error, /usable provider key and a model/);
     const read = await fetch(f.baseUrl + BASE + "/assistant/settings", { headers: { cookie: f.cookie } });
-    assert.deepEqual((await read.json()).data, { publicEnabled: false, widget: "react" });
+    assert.deepEqual((await read.json()).data, { publicEnabled: true, widget: "react" });
     await legacyEnabled({ deps: f.deps });
     const page = await fetch(f.baseUrl + "/");
     assert.equal(page.status, 200);

@@ -18,7 +18,7 @@ import { setSiteAssistantCredential } from "#src/assistant/index";
  *
  * Real auth throughout (`createRouteDeps()`'s real `authorize()` + identity repos, a real login
  * before any request), mirroring `admin-widgets-routes.test.ts`/`admin-menus-routes.test.ts`. The
- * domain rules (default off, fail-closed read, workspace scoping) are certified without HTTP in
+ * domain rules (default on, explicit disable, workspace scoping) are certified without HTTP in
  * `assistant/__tests__/public-assistant-settings.test.ts`; what these tests own is the wiring:
  * status codes, the `{ data }` envelope, the permission gate, and the workspace-mismatch 404.
  */
@@ -26,17 +26,17 @@ import { setSiteAssistantCredential } from "#src/assistant/index";
 const WORKSPACE_ID = "workspace-local";
 const SETTINGS_PATH = `/api/admin/v1/workspaces/${WORKSPACE_ID}/assistant/settings`;
 
-test("wcmp: widget choice persists through the existing settings API without enabling visitors", async t => {
+test("wcmp: widget choice persists through the existing settings API without changing visitor access", async t => {
   const { app } = await buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const selected = await put(baseUrl, cookie, { widget: "vanilla" });
   assert.equal(selected.status, 200);
-  assert.deepEqual(await selected.json(), { data: { publicEnabled: false, widget: "vanilla" } });
-  assert.deepEqual(await (await get(baseUrl, cookie)).json(), { data: { publicEnabled: false, widget: "vanilla" }, adminAssistantEnabled: true });
-  const invalid = await put(baseUrl, cookie, { publicEnabled: true, widget: "other" });
+  assert.deepEqual(await selected.json(), { data: { publicEnabled: true, widget: "vanilla" } });
+  assert.deepEqual(await (await get(baseUrl, cookie)).json(), { data: { publicEnabled: true, widget: "vanilla" }, adminAssistantEnabled: true });
+  const invalid = await put(baseUrl, cookie, { publicEnabled: false, widget: "other" });
   assert.equal(invalid.status, 400);
   assert.deepEqual(await invalid.json(), { error: "widget must be react or vanilla", code: "ASSISTANT_SETTINGS_VALIDATION_ERROR" });
-  assert.deepEqual(await (await get(baseUrl, cookie)).json(), { data: { publicEnabled: false, widget: "vanilla" }, adminAssistantEnabled: true });
+  assert.deepEqual(await (await get(baseUrl, cookie)).json(), { data: { publicEnabled: true, widget: "vanilla" }, adminAssistantEnabled: true });
 });
 
 async function buildTestApp(): Promise<{ app: express.Express; deps: RouteDeps }> {
@@ -112,13 +112,13 @@ function put(baseUrl: string, cookie: string, body: unknown): Promise<Response> 
   });
 }
 
-test("GET returns the public assistant switch, OFF on a freshly booted site", async (t) => {
+test("GET returns the public assistant switch, on for a freshly booted site", async (t) => {
   const { app } = await buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
 
   const res = await get(baseUrl, cookie);
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual(await res.json(), { data: { publicEnabled: false, widget: "react" }, adminAssistantEnabled: true });
+  assert.deepEqual(await res.json(), { data: { publicEnabled: true, widget: "react" }, adminAssistantEnabled: true });
 });
 
 test("GET's adminAssistantEnabled reflects TOVU_ADMIN_ASSISTANT, independent of the public switch", async (t) => {
@@ -134,7 +134,7 @@ test("GET's adminAssistantEnabled reflects TOVU_ADMIN_ASSISTANT, independent of 
   assert.equal(res.status, 200, await res.clone().text());
   assert.deepEqual(
     await res.json(),
-    { data: { publicEnabled: false, widget: "react" }, adminAssistantEnabled: false },
+    { data: { publicEnabled: true, widget: "react" }, adminAssistantEnabled: false },
     "the two switches are unrelated products — flipping the admin one must not touch the public one"
   );
 });
@@ -184,7 +184,7 @@ test("PUT rejects a non-boolean publicEnabled with 400 and a typed code", async 
 
   assert.deepEqual(
     await (await get(baseUrl, cookie)).json(),
-    { data: { publicEnabled: false, widget: "react" }, adminAssistantEnabled: true },
+    { data: { publicEnabled: true, widget: "react" }, adminAssistantEnabled: true },
     "a rejected write must change nothing"
   );
 });

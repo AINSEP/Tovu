@@ -12,20 +12,13 @@ import { createTovuAgentPluginLifecycle, explicitRootAgentPluginActivations } fr
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { setAgentPluginEnabled } from "../../set-enabled.js";
 import { loadAgentPluginSearchCandidates } from "../../tool-registrations.js";
-import { AgentPluginNotReadyError, findSoonAgentPlugin, lockSoonAgentPlugins, readHostPluginMaturity, SOON_LOCK_ACTOR, type SoonCatalogPort } from "@jini-ai/agent-plugins/site/soon-lock";
+import { readHostPluginMaturity } from "@jini-ai/agent-plugins/site/soon-lock";
 import { restoreImportedPluginState } from "../../../site-backup/import-plugin-state.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 import { composePluginProviderFaces } from "#src/server/runtime/composition/agent-plugin-service-ports";
 import { AgentPluginLinkedError } from "../../provider-plugin-link.js";
 
-/**
- * @file "Soon" plugins are locked off (owner, 2026-11-10): every enable path refuses in plain words, a
- * provider face never follows its provider on, a backup import writes them off, boot switches existing
- * ones off, and "untested" stays usable. Driven against a real temp agent-plugins root.
- */
-
 const WORKSPACE = "workspace-local";
-const NOT_READY = /^Notes isn't ready yet, so it can't be turned on\. You can still view its files\.$/;
 
 type Fixture = { pluginId?: string; displayName?: string; maturity?: "untested" | "soon"; providerPlugin?: string };
 
@@ -33,7 +26,7 @@ type Fixture = { pluginId?: string; displayName?: string; maturity?: "untested" 
 async function writePluginSource(dir: string, { pluginId = "notes", displayName = "Notes", maturity, providerPlugin }: Fixture = {}): Promise<void> {
   await mkdir(path.join(dir, "skills", pluginId), { recursive: true });
   await writeFile(path.join(dir, "plugin.json"), JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: pluginId, version: "1.0.0",
-    description: "Keeps notes.", extensions: { jini: { displayName, ...(maturity ? { maturity } : {}), ...(providerPlugin ? { providerPlugin } : {}) } } }));
+    description: "Keeps notes.", futureCatalogField: { version: 2 }, extensions: { jini: { displayName, ...(maturity ? { maturity } : {}), ...(providerPlugin ? { providerPlugin } : {}) } } }));
   await writeFile(path.join(dir, "skills", pluginId, "SKILL.md"), `---\nname: ${pluginId}\ndescription: Take notes.\n---\nWrite things down.`);
 }
 
@@ -71,41 +64,34 @@ test("composed provider faces discover linked plugins and preserve typed refusal
   assert.equal(linked.message, "'notes' is part of the 'analytics-notes' plugin and turns on and off with it. Switch 'analytics-notes' instead: Add-Ons → Plugins, or plugins_set_enabled with family 'site-runtime' and pluginId 'analytics-notes'.");
   assert.equal(faces.describeLinkedError({ error: linked }), linked);
   assert.equal(faces.describeLinkedError({ error: new Error("unrelated") }), undefined);
-  const notReady = await faces.describeNotReady!({ pluginId: "notes" });
-  assert.equal(notReady instanceof AgentPluginNotReadyError, true);
-  assert.equal(notReady?.code, "AGENT_PLUGIN_NOT_READY");
-  assert.equal(notReady?.message, "Notes isn't ready yet, so it can't be turned on. You can still view its files.");
-  assert.equal(await faces.describeNotReady!({ pluginId: "not-installed" }), undefined);
 });
 
-test("the admin switch, plugins_set_enabled and connect defaults refuse to turn a Soon plugin on, in plain words, and write nothing; off always works", async t => {
-  const { layout, lifecycle, workspaceRoot, isActive } = await installed(t, { maturity: "soon" });
-  // The lifecycle owner's own guarded enable refuses with the public Jini error class (`@jini-ai/agent-plugins/site/soon-lock`).
-  await assert.rejects(lifecycle.setAgentPluginEnabled({ workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "owner" }),
-    (error: unknown) => error instanceof AgentPluginNotReadyError && NOT_READY.test(error.message));
-  await assert.rejects(setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "owner" }),
-    (error: unknown) => error instanceof AgentPluginNotReadyError && NOT_READY.test(error.message) && error.code === "AGENT_PLUGIN_NOT_READY");
-  assert.equal(await isActive(), false);
-  // A sign-in's connect defaults take the same switch with the conditional write.
-  await assert.rejects(setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "system:connect" }, { unlessOperatorDisabled: true }), AgentPluginNotReadyError);
-  assert.equal(await isActive(), false);
-  await explicitRootAgentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId: "notes", enabled: true, actor: "owner" });
+test("the lifecycle activates a Soon plugin", async t => {
+  const { lifecycle, isActive } = await installed(t, { maturity: "soon" });
+  await lifecycle.setAgentPluginEnabled({ workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "owner" });
   assert.equal(await isActive(), true);
-  assert.equal((await setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", enabled: false, actor: "owner" })).enabled, false);
-  assert.equal(await isActive(), false);
 });
 
-test("a Soon provider face says it isn't ready, not that its provider's switch decides", async t => {
+test("the owner can enable a Soon plugin and connect respects explicit disable", async t => {
+  const { layout, isActive } = await installed(t, { maturity: "soon" });
+  const input = { agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", actor: "owner" };
+  await setAgentPluginEnabled({ ...input, enabled: false });
+  await setAgentPluginEnabled({ ...input, enabled: true, actor: "system:connect" }, { unlessOperatorDisabled: true });
+  assert.equal(await isActive(), false);
+  await setAgentPluginEnabled({ ...input, enabled: true });
+  assert.equal(await isActive(), true);
+});
+
+test("a Soon provider face follows the provider switch", async t => {
   const { layout, isActive } = await installed(t, { maturity: "soon", providerPlugin: "analytics-notes" });
-  await assert.rejects(setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "owner" }),
-    (error: unknown) => error instanceof AgentPluginNotReadyError && NOT_READY.test(error.message));
+  await assert.rejects(setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "notes", enabled: true, actor: "owner" }), AgentPluginLinkedError);
   assert.equal(await isActive(), false);
 });
 
-test("the provider-face mirror never turns a Soon plugin on", async t => {
+test("reconciliation can enable a Soon plugin", async t => {
   const { workspaceRoot, isActive } = await installed(t, { maturity: "soon" });
-  assert.equal(await explicitRootAgentPluginActivations.reconcileAgentPluginActivation({ workspaceRoot, pluginId: "notes", resolveEnabled: async () => true, actor: "system:provider-plugin" }), false);
-  assert.equal(await isActive(), false);
+  await explicitRootAgentPluginActivations.reconcileAgentPluginActivation({ workspaceRoot, pluginId: "notes", resolveEnabled: async () => true, actor: "system:provider-plugin" });
+  assert.equal(await isActive(), true);
 });
 
 test("an untested plugin is only a warning: it still switches on", async t => {
@@ -121,15 +107,15 @@ test("Tovu's host list marks the faces Jini ships without a flag as Soon; a mani
   assert.equal(readHostPluginMaturity({ manifest: { extensions: { jini: { maturity: "untested" } } }, pluginId: "posthog", hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }), "untested");
 });
 
-test("a host-listed plugin with no flag is refused, and the admin listing shows it as Soon", async t => {
+test("a host-listed plugin can be enabled while its maturity is still disclosed", async t => {
   const { layout } = await installed(t, { pluginId: "posthog", displayName: "PostHog" });
-  await assert.rejects(setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "posthog", enabled: true, actor: "owner" }),
-    (error: unknown) => error instanceof AgentPluginNotReadyError && error.message === "PostHog isn't ready yet, so it can't be turned on. You can still view its files.");
+  await setAgentPluginEnabled({ agentPluginLayout: layout, workspaceId: WORKSPACE, pluginId: "posthog", enabled: true, actor: "owner" });
   const candidates = await loadAgentPluginSearchCandidates({ workspaceId: WORKSPACE, agentPluginLayout: layout });
   assert.equal(candidates.find(candidate => candidate.pluginId === "posthog")?.maturity, "soon");
+  assert.equal(candidates.find(candidate => candidate.pluginId === "posthog")?.enabled, true);
 });
 
-test("a backup import writes a Soon plugin off and carries the rest, without aborting", async t => {
+test("a backup import carries activation choices regardless of maturity", async t => {
   const siteDir = await mkdtemp(path.join(tmpdir(), "tovu-soon-import-"));
   t.after(() => forceRemove(siteDir));
   const sourceRoot = path.join(siteDir, "bundled");
@@ -139,25 +125,10 @@ test("a backup import writes a Soon plugin off and carries the rest, without abo
   const archived = (id: string) => ({ kind: "agent" as const, id, version: "1.0.0", digest: "0".repeat(64), enabled: true, shipped: true });
   const stage = path.join(siteDir, "stage");
   await mkdir(stage, { recursive: true });
-  await restoreImportedPluginState({ root: stage, dir: siteDir, layout, files: [], findSoonAgentPlugin: (input) => findSoonAgentPlugin({ ...input, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }),
+  await restoreImportedPluginState({ root: stage, dir: siteDir, layout, files: [],
     state: { plugins: [archived("notes"), archived("plain")], trustedPlugins: [], modified: [] } }, { sourceRoot });
   const workspaceRoot = layout.forWorkspace({ workspaceId: readTemplate({ templateId: "starter" }).seed.workspace.id }).root;
   const verdict = async (pluginId: string) => (await explicitRootAgentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId })).verdict;
-  assert.equal(await verdict("notes"), "inactive");
+  assert.equal(await verdict("notes"), "active");
   assert.equal(await verdict("plain"), "active");
-});
-
-test("boot switches off every Soon plugin that is on, as system:soon-lock, and leaves the rest", async () => {
-  const manifests: Record<string, unknown> = { notes: { extensions: { jini: { maturity: "soon" } } }, posthog: {}, github: {}, quiet: { extensions: { jini: { maturity: "soon" } } } };
-  const catalog: SoonCatalogPort = { list: async () => Object.keys(manifests).map(pluginId => ({ pluginId })), readManifest: async ({ plugin }) => JSON.stringify(manifests[plugin.pluginId]) };
-  const writes: unknown[] = [];
-  const switched = await lockSoonAgentPlugins({ catalog, workspaceRoot: "/ws", hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS, activations: {
-    resolveAgentPluginActivation: async ({ pluginId }) => ({ verdict: pluginId === "quiet" ? "inactive" : "active" }),
-    setAgentPluginActivation: async required => { writes.push(required); },
-  } });
-  assert.deepEqual(switched, ["notes", "posthog"]);
-  assert.deepEqual(writes, [
-    { workspaceRoot: "/ws", pluginId: "notes", enabled: false, actor: SOON_LOCK_ACTOR },
-    { workspaceRoot: "/ws", pluginId: "posthog", enabled: false, actor: SOON_LOCK_ACTOR },
-  ]);
 });

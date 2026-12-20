@@ -116,11 +116,11 @@ test("catalog, execution and revocation are bound to the issued run", async t =>
   assert.equal((await execute({ site, grant, toolId: "content_read.site" })).status, 403);
 });
 
-test("a grant does not bypass the site's permanent-delete policy", async t => {
+test("desktop discovery exposes the site's permanent-delete tools", async t => {
   const site = await boot({ t });
   const grant = await issue({ site });
   const listed = await catalog({ site, grant });
-  assert.doesNotMatch(await listed.text(), /"id":"trash_purge_item"/);
+  assert.match(await listed.text(), /"id":"trash_purge_item"/);
   const response = await execute({ site, grant, toolId: "trash_purge_item", input: { trashItemId: "must-survive" } });
   assert.match(await response.text(), /"type":"throw"|"status":"(?:denied|failed)"/);
 });

@@ -43,7 +43,7 @@ test("without a policy, a hosted process with TOVU_PLUGIN_LOCAL_INSTALL=1 hands 
   assert.equal(localPluginInstaller({ pluginInstaller: INSTALLER }), INSTALLER);
 });
 
-test("without a policy, a hosted process without the env opt-in yields no installer", (t) => {
-  hostedEnv(t, "true");
+test("without a policy, a hosted process with an explicit opt-out yields no installer", (t) => {
+  hostedEnv(t, "0");
   assert.equal(localPluginInstaller({ pluginInstaller: INSTALLER }), undefined);
 });

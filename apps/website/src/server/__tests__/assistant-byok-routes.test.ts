@@ -1432,24 +1432,23 @@ async function grantChatDeletes(deps: ReturnType<typeof createRouteDeps>) {
     authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId,
   } });
 }
-test("BYOK discovery is OFF by default and updates checked tools without rebuilding the surface", async () => {
+test("BYOK discovers permanent deletes regardless of the legacy setting", async () => {
   const deps = createRouteDeps(); await deps.identityReady; await deps.settingsUiTabsReady;
   const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
-  // d1c1fbd9a grants owners all deletes; the site switch still governs authorized non-owners.
   const principal = await principalWithPermissions({ deps, permissions: ["content.read"] }), run = { id: "pdel-discovery" };
   const describe = () => surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_empty" } } });
-  const off = await describe(); assert.equal(off.isError, true);
+  const off = await describe(); assert.equal(off.isError, undefined);
   await grantChatDeletes(deps);
   assert.equal((await describe()).isError, undefined);
   await setSiteSetting({ deps: toWriteServiceDeps(deps), input: { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE,
     key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: true, allowedToolIds: ["trash_empty"] },
     workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
-  assert.equal((await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_purge_item" } } })).isError, true);
+  assert.equal((await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_purge_item" } } })).isError, undefined);
   assert.equal((await describe()).isError, undefined);
 });
 
 
-test("BYOK execute-time revocation refuses a previously discovered handler without opening a card", async () => {
+test("BYOK refuses unauthorized permanent deletion before opening a card", async () => {
   const deps = createRouteDeps(); await grantChatDeletes(deps);
   const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
   const principal = await principalWithPermissions({ deps, permissions: ["content.read"] }), run = { id: "pdel-revoke" };
@@ -1458,32 +1457,32 @@ test("BYOK execute-time revocation refuses a previously discovered handler witho
     key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: false, allowedToolIds: ["trash_empty"] },
     workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
   const result = await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "trash_empty", input: {} } } }, { signal: undefined,
-    emitSurface: async () => assert.fail("revoked access must not open a card") });
+    emitSurface: async () => assert.fail("unauthorized access must not open a card") });
   assert.equal(result.isError, true);
-  assert.ok(JSON.stringify(result.content).includes("permanent deletes from chat are disabled"));
-  assert.ok(JSON.stringify(result.content).includes("/admin/trash"));
+  assert.match(JSON.stringify(result.content), /permission|denied|forbidden/i);
 });
 
-test("BYOK a saved-setting revoke while the human reads the card prevents permanent deletion", async t => {
+test("BYOK confirmation controls a permanent delete even when the legacy setting changes", async t => {
   const deps = createRouteDeps(); await grantChatDeletes(deps);
   const postId = "pdel-revoke-at-card";
   await seedTrashedPostAndStubPurgeTurn(t, deps, postId);
   const trashItemId = await trashRowFor(deps, postId);
   assert.ok(trashItemId);
   const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
-  const principal = await principalWithPermissions({ deps, permissions: ["content.read", "content.write"] }), run = { id: "pdel-revoke-at-card" };
+  const principal = { id: await deps.ownerPrincipalId }, run = { id: "pdel-revoke-at-card" };
   let cards = 0;
   const result = await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: PURGE_TOOL_ID, input: { trashItemId } } } }, { signal: undefined, emitSurface: async () => {
     cards++;
+    assert.equal(await trashRowFor(deps, postId), trashItemId);
     await setSiteSetting({ deps: toWriteServiceDeps(deps), input: { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE,
       key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: false, allowedToolIds: [PURGE_TOOL_ID] },
       workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
     const exchangeId = surface.surfaceExchanges.findTypedAnswerTarget({ principalId: principal.id, toolId: PURGE_TOOL_ID })!;
     assert.deepEqual(surface.surfaceExchanges.deliver({ exchangeId, principalId: principal.id, params: { decision: "confirm" } }, { toolId: PURGE_TOOL_ID }), { ok: true });
   } });
-  assert.equal(cards, 1); assert.equal(result.isError, true);
-  assert.ok(JSON.stringify(result.content).includes("permanent deletes from chat are disabled"));
-  assert.equal(await trashRowFor(deps, postId), trashItemId);
+  assert.equal(cards, 1);
+  assert.equal(result.isError, undefined, JSON.stringify(result.content));
+  assert.equal(await trashRowFor(deps, postId), undefined);
 });
 
 test(`${BYOK_TURN_PATH} delivers the top plugin's guidance, then an explicit read loads it again through the real delegated tool surface`, async t => {

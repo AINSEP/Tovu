@@ -253,8 +253,12 @@ test("T1 HTTP turn has a four-call cap across parallel calls and emits no raw au
   assert.equal(rows.filter(row => row.phase === "denied").length, 1);
 });
 
-test("POST /api/site-assistant/chat 404s when the public assistant is disabled (the default)", async (t) => {
+test("POST /api/site-assistant/chat 404s when the owner explicitly disables the public assistant", async (t) => {
   const deps = createRouteDeps();
+  await deps.siteTitleReady;
+  await setPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: setLegacySetting,
+    clock: deps.clock, ids: deps.idGen, authorize: alwaysAllow, principals: deps.principalRepo },
+  { workspaceId: deps.workspaceId, patch: { publicEnabled: false }, callerPrincipalId: "test-caller" });
   const app = createApp(deps);
   const baseUrl = await startTestServer(app, t);
 

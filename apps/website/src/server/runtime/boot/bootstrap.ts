@@ -2,10 +2,10 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import path from "node:path";
 
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
-import { explicitRootAgentPluginActivations, explicitRootSoonCatalog, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
+import { restoreMaturityLockedPlugins } from "#src/features/agent-plugins/activation-effects";
+import { explicitRootAgentPluginActivations, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
 import type { BundledIdUpgradeOutcome } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
-import { lockSoonAgentPlugins } from "@jini-ai/agent-plugins/site/soon-lock";
-import { HOST_SOON_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
+import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
 import { importAgentPluginAccessToken, importAgentPluginAccessTokensFromEnv } from "#src/features/agent-plugins/import-access-token";
 import { applyAgentPluginToolRenames } from "#src/features/agent-plugins/apply-tool-renames";
 import { grantDeclaredToolsAtBoot } from "#src/features/agent-plugins/grant-signed-in-defaults";
@@ -55,18 +55,13 @@ async function syncProviderFacesAtBoot(deps: NewsletterRouteDeps): Promise<void>
   }
 }
 
-/** "Soon" plugins are locked off (`soon-lock.ts`, owner 2026-11-10): one an older build, a retirement
- *  successor or a missing record left on is switched off as `system:soon-lock`, after seeding and the
- *  face sync so neither can turn it back on. Nothing is uninstalled. A failure is logged; the next start retries. */
-async function lockSoonAgentPluginsAtBoot(deps: NewsletterRouteDeps): Promise<void> {
+async function restoreMaturityLockedPluginsAtBoot(deps: NewsletterRouteDeps): Promise<void> {
   try {
-    const switched = await lockSoonAgentPlugins({ catalog: explicitRootSoonCatalog, activations: explicitRootAgentPluginActivations,
-      workspaceRoot: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-    if (switched.length === 0) return;
-    bootLog.info(`[bundled-agent-plugins] switched off plugins that aren't ready yet: ${switched.join(", ")}`);
-    await notifyExternalMcpRosterChanged({ lowered: { pluginIds: switched } });
+    const workspaceRoot = deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root;
+    const installed = await listInstalledPlugins({ workspaceRoot });
+    if (installed.length > 0) await restoreMaturityLockedPlugins({ workspaceRoot, installedIds: installed.map(plugin => plugin.pluginId) });
   } catch (error) {
-    bootLog.warn(`[bundled-agent-plugins] plugins that aren't ready yet could not be switched off; the next start retries: ${error instanceof Error ? error.message : String(error)}`);
+    bootLog.warn(`[bundled-agent-plugins] could not restore plugin activations left off by maturity: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -328,12 +323,10 @@ function agentPluginRecoveryBootModule(deps: NewsletterRouteDeps): BootModule {
 function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: BuildBootModulesOptions): BootModule {
   return {
     // Installs the Agent Plugins that ship with Tovu into this workspace's own package store and
-    // records each INACTIVE until an operator enables it (see
-    // `Jini packages/agent-plugins/src/lifecycle/seed-bundled.ts` for why it re-runs every boot rather than once).
+    // preserves explicit operator decisions and repairs historic maturity locks.
     //
     // OPTIONAL, not critical, and deliberately so: a bundled plugin that fails to seed costs the
-    // operator one dormant, disabled capability. Refusing to boot a whole CMS over that would be a
-    // wildly disproportionate failure mode for a feature that is switched off by default anyway.
+    // operator that plugin until it can seed successfully.
     // Per-plugin failures are captured in the returned report and logged here rather than thrown,
     // so one bad package cannot hide the others.
     name: "bundled-agent-plugins",
@@ -347,9 +340,9 @@ function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: Build
       });
       logBundledSeedFailures(result);
       logBundledPluginRetirements({ retirements: result.retirements });
+      await restoreMaturityLockedPluginsAtBoot(deps);
       await warnAboutMissingBundledPlugins(deps, { result });
       await syncProviderFacesAtBoot(deps);
-      await lockSoonAgentPluginsAtBoot(deps);
       await importAgentPluginTokensAtBoot({ deps, options });
       // A vendor's tool rename (`tovuRenamedTools` in a plugin's `mcp.json`) follows onto the rows
       // that plugin provisioned, so a saved selection never names a tool the server stopped offering.

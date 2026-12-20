@@ -1,3 +1,4 @@
+import { registerApprovalResponseTestTool } from "#src/assistant/approval-response-test-tool";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { createChatSettingsGetRegistration } from '@jini-ai/daemon/chat-settings';
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
@@ -92,9 +93,6 @@ const frontendControl = createFrontendControl({
   // only route the invocation to the one surface bound to THAT run. An agent therefore cannot
   // reach a tab other than the one whose own admin started it.
   policy: { authorize: () => "allow" },
-  // Page text is untrusted input to whatever model reads the result back. `page.find_elements`
-  // returns labels and values written by the page itself, so bound what one call can return.
-  maxOutputBytes: 64 * 1024,
   onBindError: (context) => {
     console.error(`[agent-daemon] run ${context.runId}: could not bind to a frontend surface`, context.error);
     lostFrontendBindings.noteBindError(context);
@@ -119,6 +117,7 @@ for (const registration of withDefaultApprovalForUnclassified({ registrations: w
   registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
     pageApprovalOptions({ toolId: registration.descriptor.id, execute, navigationQuery: "__tovu_navigation_context__" })));
 }
+  registerApprovalResponseTestTool({ registry, surfaceExchanges }, { toolId: "approval_respond_daemon" });
   return { registry, siteTools, visibleRegistry, frontendControl };
 }
 

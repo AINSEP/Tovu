@@ -23,10 +23,6 @@ import {
  * `isPublicAssistantEnabled`/`setPublicAssistantSettings`, mirroring
  * `comments/__tests__/settings.test.ts`'s shape (which itself mirrors SEO's).
  *
- * The assertions that matter most here are the two about being OFF: that a workspace nobody has
- * configured reads as off, and that an unreadable/garbage value reads as off. Every other setting in
- * this codebase can afford to be lenient about a missing value; a switch whose job is to keep a
- * cost-bearing, LLM-backed surface off the public internet cannot.
  */
 
 const WORKSPACE = "workspace-1";
@@ -91,17 +87,18 @@ test("ensurePublicAssistantSettingDefinitions is idempotent — switch and widge
   const registered = (await settingsRepo.listActiveDefinitions({ workspaceId: WORKSPACE })).filter((d) => d.namespace === "site.assistant");
   assert.equal(registered.length, 3);
   assert.equal(registered[0].key, "public_enabled");
+  assert.equal(registered[0].defaultValue, true);
   assert.equal(registered[1].key, "widget");
   assert.equal(registered[2].key, "visitor_tools");
   assert.deepEqual(registered[2].defaultValue, { version: 1, tools: {} });
 });
 
-test("wcmp: widget defaults to React, persists per site, and switching does not enable the assistant", async () => {
+test("wcmp: widget defaults to React, persists per site, and switching preserves the public assistant setting", async () => {
   const { deps } = await withDefinitions();
   await ensurePublicAssistantSettingDefinitions(deps, { workspaceId: OTHER_WORKSPACE, systemPrincipalId: "system-assistant-settings" });
   assert.equal((await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE })).widget, "react");
   await setPublicAssistantSettings(deps, { workspaceId: WORKSPACE, patch: { widget: "vanilla" }, callerPrincipalId: "principal-1" });
-  assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: false, widget: "vanilla" });
+  assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "vanilla" });
   assert.equal((await getPublicAssistantSettings(deps, { workspaceId: OTHER_WORKSPACE })).widget, "react");
   await setPublicAssistantSettings(deps, { workspaceId: WORKSPACE, patch: { publicEnabled: true }, callerPrincipalId: "principal-1" });
   assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "vanilla" });
@@ -113,9 +110,9 @@ test("wcmp: invalid widget rejects a combined patch before changing the switch",
   const { deps } = await withDefinitions();
   for (const widget of ["lightweight", "", null, 1, {}]) {
     await assert.rejects(() => setPublicAssistantSettings(deps, {
-      workspaceId: WORKSPACE, patch: { publicEnabled: true, widget: widget as never }, callerPrincipalId: "principal-1",
+      workspaceId: WORKSPACE, patch: { publicEnabled: false, widget: widget as never }, callerPrincipalId: "principal-1",
     }), { name: "Error", message: "widget must be react or vanilla" });
-    assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: false, widget: "react" });
+    assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "react" });
   }
 });
 
@@ -135,21 +132,21 @@ test("the definition is namespaced under 'site.' — the ledger's owner fence re
 });
 
 // ---------------------------------------------------------------------------
-// Default off, and fail-closed
+// Default and explicit workspace values
 // ---------------------------------------------------------------------------
 
-test("a brand-new site is OFF before any definition exists at all", async () => {
+test("a brand-new site defaults on before the definition is registered", async () => {
   const { settingsRepo } = makeDeps();
-  assert.deepEqual(await getPublicAssistantSettings(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), { publicEnabled: false, widget: "react" });
-  assert.equal(await isPublicAssistantEnabled(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), false);
+  assert.deepEqual(await getPublicAssistantSettings(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "react" });
+  assert.equal(await isPublicAssistantEnabled(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), true);
 });
 
-test("registering the definition does not turn anything on — the registered default is false", async () => {
+test("the public assistant defaults on after definition registration", async () => {
   const { settingsRepo } = await withDefinitions();
-  assert.deepEqual(await getPublicAssistantSettings(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), { publicEnabled: false, widget: "react" });
+  assert.deepEqual(await getPublicAssistantSettings(readOnlyDeps(settingsRepo), { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "react" });
 });
 
-test("the read fails CLOSED — anything that is not literally true reads as off", async () => {
+test("explicit malformed workspace values read as off", async () => {
   const { settingsRepo, deps } = await withDefinitions();
   const definition = (await settingsRepo.listActiveDefinitions({ workspaceId: WORKSPACE })).find((d) => d.namespace === "site.assistant");
   assert.ok(definition);

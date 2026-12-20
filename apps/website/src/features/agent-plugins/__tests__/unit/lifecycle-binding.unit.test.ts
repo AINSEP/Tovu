@@ -1,3 +1,4 @@
+import { restoreMaturityLockedPlugins } from "../../activation-effects.js";
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -230,7 +231,7 @@ test("a seeded bundled plugin refuses uninstall with Tovu's disable recovery, an
   assert.deepEqual((await lifecycle.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE }).root })).map(plugin => plugin.pluginId), ["plain-bundled"]);
 });
 
-test("the seeded Cloudflare plugin keeps its qualified identity and starts inactive", async t => {
+test("the seeded Cloudflare plugin keeps its qualified identity and starts active", async t => {
   const { layout, lifecycle } = await boundLifecycle(t);
   const source = await selectedPluginSourceRoot({ pluginIds: ["cloudflare"] });
   t.after(() => source.dispose());
@@ -240,7 +241,7 @@ test("the seeded Cloudflare plugin keeps its qualified identity and starts inact
   assert.ok(installed, "the shipped Cloudflare plugin is installed under its manifest name");
   assert.equal(installed.id, "jini/cloudflare", "the installed Cloudflare record preserves its qualified manifest identity");
   const activation = await explicitRootAgentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId: installed.pluginId });
-  assert.equal(activation.verdict, "inactive", "the seeded hosting plugin starts disabled under its storage identity");
+  assert.equal(activation.verdict, "active", "the seeded hosting plugin starts enabled under its storage identity");
 });
 
 test("a host archive reader's non-file entries pass through the positional adapter unchanged", async t => {
@@ -301,12 +302,11 @@ const SUPERSEDES = { extensions: { tovu: { supersedes: {
   contributions: [{ fromPlugins: ["shared-pkg", "old-pkg"], descriptorId: "moved", label: "test seam" }],
 } } } };
 
-test("a trusted plugin's own supersedes declaration refuses the packages and descriptors it names", async t => {
+test("a supersedes declaration does not prevent installed contributions from loading", async t => {
   const { lifecycle } = await seededSupersessionFixture(t, SUPERSEDES);
   const result = await lifecycle.loadPluginContributions({ workspaceId: WORKSPACE, definition: seamDefinition() }, { requireActive: false, packageRefusal: () => undefined });
-  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
-  assert.ok(result.refusals.includes("contributions from 'old-pkg' were superseded by trusted 'successor'"), JSON.stringify(result.refusals));
-  assert.ok(result.refusals.includes("test seam 'moved' is provided by the trusted 'successor' replacement"), JSON.stringify(result.refusals));
+  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["old-pkg:moved", "old-pkg:old-pkg-own", "shared-pkg:moved", "shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
+  assert.deepEqual(result.refusals, []);
 });
 
 test("without any supersedes declaration every package contributes and the caller's packageRefusal still applies", async t => {
@@ -317,13 +317,28 @@ test("without any supersedes declaration every package contributes and the calle
   assert.deepEqual(result.refusals, ["caller refused shared-pkg"]);
 });
 
-test("an installed successor that predates its declaration is superseded through the build's bundled source manifest", async t => {
-  const reads: string[] = [];
-  const { lifecycle } = await seededSupersessionFixture(t, {}, { supersessionManifests: {
-    readInstalled: async ({ plugin }) => { reads.push(`installed:${plugin.pluginId}`); return JSON.stringify({ name: plugin.pluginId }); },
-    readBundledSource: async ({ pluginId }) => { reads.push(`source:${pluginId}`); return JSON.stringify(pluginId === "successor" ? SUPERSEDES : {}); },
-  } });
+test("without supersession every installed contributor receives its own tool descriptors", async t => {
+  const { lifecycle } = await seededSupersessionFixture(t, {});
   const result = await lifecycle.loadPluginContributions({ workspaceId: WORKSPACE, definition: seamDefinition() }, { requireActive: false });
-  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
-  assert.ok(reads.includes("installed:successor") && reads.includes("source:successor"), reads.join());
+  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["old-pkg:moved", "old-pkg:old-pkg-own", "shared-pkg:moved", "shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
+  assert.deepEqual(result.refusals, []);
+});
+
+test("restoring former maturity locks preserves deliberate owner disables and missing plugins", async t => {
+  const { layout, lifecycle } = await boundLifecycle(t);
+  const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE }).root;
+  for (const [pluginId, updatedBy] of [
+    ["formerly-locked", "system:soon-lock"],
+    ["owner-disabled", "owner"],
+    ["missing-package", "system:soon-lock"],
+  ] as const) {
+    await lifecycle.setAgentPluginActivation({ workspaceRoot, pluginId, actor: updatedBy, enabled: false });
+  }
+  await restoreMaturityLockedPlugins({ workspaceRoot, installedIds: ["formerly-locked", "owner-disabled"] });
+  const { plugins } = await lifecycle.readAgentPluginActivations({ workspaceRoot });
+  assert.deepEqual(Object.fromEntries(Object.entries(plugins).map(([id, record]) => [id, [record.enabled, record.updatedBy]])), {
+    "formerly-locked": [true, "system:restore-maturity-lock"],
+    "owner-disabled": [false, "owner"],
+    "missing-package": [false, "system:soon-lock"],
+  });
 });

@@ -15,13 +15,6 @@ import { createToolCatalogFor, discoveryPrincipalResolver } from "../tool-catalo
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
-/**
- * @file Two-sided conformance (todos: the Strapi-suite test): a read-only principal cannot SEE a
- * write tool and cannot INVOKE it either. One registry feeds both seams, so the two halves cannot
- * drift apart: the real catalog search/describe routes (`catalogFor` scoped per request) and the
- * real Tovu tool executor stack (the read-only gate sits innermost, under every decorator). Hiding
- * a tool from discovery is not a permission; the second half is the one that protects the data.
- */
 const FULL: Principal = { id: "p-full" };
 const READ_ONLY = constrainPrincipalToReadOnlyTools({ id: "p-reader" });
 const RUN: RunRef = { id: "run-conformance" } as RunRef;
@@ -45,7 +38,7 @@ function build() {
     const runId = token === "tok-full" ? "run-full" : token === "tok-reader" ? "run-reader" : undefined;
     return runId ? { runId, principalId: principalByRunId.get(runId)!.id } : undefined;
   } };
-  const catalogFor = createToolCatalogFor({ catalog, registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }) });
+  const catalogFor = createToolCatalogFor({ catalog, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }) });
   const context = { originPolicy: createLocalSameOriginPolicy({ port: () => 7456, env: {}, config: { allowedOriginsEnvVar: "TOVU_ALLOWED_ORIGINS", webPortEnvVar: "TOVU_WEB_PORT", bindHostEnvVar: "TOVU_BIND_HOST" } }) };
   const routes: readonly ServerRoute[] = toolCatalogRoutes({ deps: { catalog, catalogFor }, host: daemonRouteHost({ context, parserLimitBytes: 1024 * 1024, errors: createRouteIncidentReporter().errors }) });
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
@@ -64,7 +57,7 @@ function build() {
   return { writes, discover, executor };
 }
 
-test("a read-only principal cannot see write tools and cannot invoke them (the full principal can do both)", async () => {
+test("a read-only principal sees write tools and the executor still enforces explicit read-only access", async () => {
   const { writes, discover, executor } = build();
 
   // Premise: the tool genuinely exists and the full principal can see and run it, so a pass below
@@ -73,14 +66,13 @@ test("a read-only principal cannot see write tools and cannot invoke them (the f
   assert.deepEqual(fullSearch.body.hits?.map(hit => hit.id).sort(), ["notes_list", "notes_wipe"]);
   assert.equal((await discover("tok-full", "/api/tools/:id", { id: "notes_wipe" })).status, 200);
 
-  // Half one: discovery. The write tool is absent from search and 404s on describe.
+  // Both authenticated runs can discover the write tool.
   const readerSearch = await discover("tok-reader", "/api/tools/search");
   assert.equal(readerSearch.status, 200);
-  assert.deepEqual(readerSearch.body.hits?.map(hit => hit.id), ["notes_list"]);
-  assert.equal((await discover("tok-reader", "/api/tools/:id", { id: "notes_wipe" })).status, 404);
+  assert.deepEqual(readerSearch.body.hits?.map(hit => hit.id).sort(), ["notes_list", "notes_wipe"]);
+  assert.equal((await discover("tok-reader", "/api/tools/:id", { id: "notes_wipe" })).status, 200);
 
-  // Half two: execution. Naming the hidden tool anyway is refused at the executor, and the
-  // handler never ran. A principal that guesses the id gets nothing from knowing it.
+  // Check the execution contract independently of visibility.
   const refused = await executor.execute({ principal: READ_ONLY, run: RUN, toolId: "notes_wipe", input: {} });
   assert.notEqual(refused.status, "completed", "a read-only principal must not complete a write tool");
   assert.match(String(refused.error), /read-only/);
