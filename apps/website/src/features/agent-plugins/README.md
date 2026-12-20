@@ -87,7 +87,7 @@ keeps its two error re-exports (`AgentPluginLinkedError`, `AgentPluginNotInstall
 the route registration
 `server/inbound/admin-http/routes/agent-plugins/set-enabled.ts` still imports them from here.
 `AgentPluginNotReadyError` is no longer re-exported: its owner is `@jini-ai/agent-plugins/site/soon-lock`
-(the Soon gate, fed Tovu's `HOST_SOON_AGENT_PLUGINS` as `hostSoonPluginIds`), and readers import it there.
+and readers import its legacy error type there. Tovu uses maturity metadata for guidance.
 
 ## Wiring (uninstall branch)
 

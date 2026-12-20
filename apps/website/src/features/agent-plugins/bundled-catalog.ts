@@ -1,28 +1,3 @@
-/**
- * Bundled plugins that seed ENABLED, not disabled, because a core product path runs through them.
- * Hosting plugins seed disabled (owner, 2026-10-22): operators enable their chosen host in
- * Agent Plugins before publishing. Existing activation records remain unchanged. Retirement of
- * an enabled `deploy` still enables its successors to preserve that existing site's capability;
- * `RETIRED_BUNDLED_AGENT_PLUGINS` below keeps that migration. GitHub Actions follows `github`.
- * `github` hosts the only git-host provider (`features/source-control/provider-registry.ts`),
- * moved out of core 2026-09-29: with it off, committing the site, `custom_credential_write_files`, site
- * backups and the Source Control form's account-name check would all stop. `site-import` (owner
- * decision 2026-10-08): bringing an existing website into Tovu is a first-run job, so the skill is
- * available without a trip to the Agent Plugins screen; it writes nothing until the owner approves
- * its plan, and imported entries are drafts. `tovu-theme` (owner auto-mode decision 2026-10-08):
- * `site-import` hands its theme step to this skill, so it must be on wherever `site-import` is; it
- * only ever edits a duplicated theme until the owner approves switching to it. `how-tovu-works`
- * enriches the core read-only site guide from the first boot; disabling it retains minimal cards.
- * `ui-ux-design` (owner, 2026-10-14): theme/page/import work must load the design skill first, so it
- * is on from first boot; `recordBundledAgentPluginIfAbsent` also switches on an existing site's
- * untouched disabled seed. An operator's explicit off decision still survives later boots.
- * `kuinetic` (owner, 2026-11-19): kUInetic is the owner's own animation library and is updated
- * independently of ui-ux-design, whose core tells the agent to load it first for kUInetic work.
- * Not seeded on: `shadcn-ui` (split from ui-ux-design 2026-11-19) is React/Tailwind app guidance built
- * around shell and package installs, which Tovu chat refuses; no core product path runs through it.
- */
-export const BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED: ReadonlySet<string> = new Set(["github", "site-import", "tovu-theme", "how-tovu-works", "ui-ux-design", "kuinetic"]);
-
 /** Agent plugins ship as subpaths of ONE Jini package (owner, 11-02: no per-plugin npm packages). */
 const JINI_AGENT_PLUGINS = "@jini-ai/agent-plugins";
 
@@ -48,11 +23,15 @@ export const SELECTED_AGENT_PLUGIN_PACKAGES: ReadonlyMap<string, string> = new M
   "posthog", "sentry", "opentelemetry", "google-workspace", "charts-recharts", "google-forms", "calendly",
 ].map((pluginId): [string, string] => [pluginId, `${JINI_AGENT_PLUGINS}/${pluginId}`]));
 
+/** Every shipped agent plugin starts enabled. Jini's seeder preserves explicit owner choices. */
+export const BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED: ReadonlySet<string> = new Set([
+  ...SELECTED_AGENT_PLUGIN_PACKAGES.keys(), "how-tovu-works", "tovu-theme",
+]);
+
 /**
  * Bundled plugins Tovu marks "soon" although their Jini manifest carries no maturity flag (owner,
- * 2026-11-10). They are the assistant faces of provider plugins the owner has not tested. The Soon lock
- * (`soon-lock.ts`) reads this list beside the manifest flag, so they are locked off exactly like a
- * manifest-flagged Soon plugin. Drop an id here once it is tested; a manifest flag still wins.
+ * 2026-11-10). They are the assistant faces of provider plugins the owner has not tested. This
+ * list supplies a maturity notice. A manifest flag takes precedence.
  */
 export const HOST_SOON_AGENT_PLUGINS: ReadonlySet<string> = new Set(["posthog", "opentelemetry", "stripe", "sentry", "google-forms"]);
 

@@ -2,10 +2,9 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import path from "node:path";
 
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
-import { explicitRootAgentPluginActivations, explicitRootSoonCatalog, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
+import { explicitRootAgentPluginActivations, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
 import type { BundledIdUpgradeOutcome } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
-import { lockSoonAgentPlugins } from "@jini-ai/agent-plugins/site/soon-lock";
-import { HOST_SOON_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
+import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
 import { importAgentPluginAccessToken, importAgentPluginAccessTokensFromEnv } from "#src/features/agent-plugins/import-access-token";
 import { applyAgentPluginToolRenames } from "#src/features/agent-plugins/apply-tool-renames";
 import { grantDeclaredToolsAtBoot } from "#src/features/agent-plugins/grant-signed-in-defaults";
@@ -52,21 +51,6 @@ async function syncProviderFacesAtBoot(deps: NewsletterRouteDeps): Promise<void>
     });
   } catch (error) {
     consoleLogger.warn({ message: `[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: ${error instanceof Error ? error.message : String(error)}` });
-  }
-}
-
-/** "Soon" plugins are locked off (`soon-lock.ts`, owner 2026-11-10): one an older build, a retirement
- *  successor or a missing record left on is switched off as `system:soon-lock`, after seeding and the
- *  face sync so neither can turn it back on. Nothing is uninstalled. A failure is logged; the next start retries. */
-async function lockSoonAgentPluginsAtBoot(deps: NewsletterRouteDeps): Promise<void> {
-  try {
-    const switched = await lockSoonAgentPlugins({ catalog: explicitRootSoonCatalog, activations: explicitRootAgentPluginActivations,
-      workspaceRoot: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-    if (switched.length === 0) return;
-    bootLog.info(`[bundled-agent-plugins] switched off plugins that aren't ready yet: ${switched.join(", ")}`);
-    await notifyExternalMcpRosterChanged({ lowered: { pluginIds: switched } });
-  } catch (error) {
-    bootLog.warn(`[bundled-agent-plugins] plugins that aren't ready yet could not be switched off; the next start retries: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -349,7 +333,6 @@ function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: Build
       logBundledPluginRetirements({ retirements: result.retirements });
       await warnAboutMissingBundledPlugins(deps, { result });
       await syncProviderFacesAtBoot(deps);
-      await lockSoonAgentPluginsAtBoot(deps);
       await importAgentPluginTokensAtBoot({ deps, options });
       // A vendor's tool rename (`tovuRenamedTools` in a plugin's `mcp.json`) follows onto the rows
       // that plugin provisioned, so a saved selection never names a tool the server stopped offering.
