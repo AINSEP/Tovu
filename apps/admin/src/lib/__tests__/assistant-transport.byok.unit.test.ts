@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { ChatMessage } from "@jini-ai/chat/core";
-import type { RunHandlers } from "@jini-ai/chat/react";
+import type { ChatMessage, RunHandlers } from "@jini-ai/chat/core";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
 import { createTovuAssistantTransport } from "../assistant-transport";
@@ -378,12 +377,13 @@ describe("startByokRun — SSE frame streaming (readSseFrames + the consumer arr
     const h = handlers();
 
     const order: string[] = [];
-    await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, {
+    const runHandlers: RunHandlers = {
       ...h,
       onEvent: (event) => { h.onEvent(event); order.push(event.kind); },
       onTurnState: (state) => { order.push(state); },
       onDone: (events) => { h.onDone(events); order.push("done"); },
-    });
+    };
+    await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, runHandlers);
     await flushMicrotasks();
     await flushMicrotasks();
 
