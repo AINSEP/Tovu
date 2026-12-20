@@ -9,7 +9,11 @@ const RUN = { owner: "owner-4", threadId: "thread-2", runId: "segment-6", daemon
 const RESUME = { owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", decision: "deny" as const };
 const CHECKPOINT = { threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9" };
 
-function fixture({ accepted = true, failure, unavailable = false }: { accepted?: boolean; failure?: Error; unavailable?: boolean } = {}) {
+function fixture(
+  { accepted = true, failure, unavailable = false, transport }: {
+    accepted?: boolean; failure?: Error; unavailable?: boolean; transport?: AnswerAdminExchange;
+  } = {},
+) {
   let now = 1_000;
   let id = 0;
   const timers = new Map<object, { at: number; callback: () => void }>();
@@ -29,8 +33,9 @@ function fixture({ accepted = true, failure, unavailable = false }: { accepted?:
         return () => { timers.delete(key); };
       },
     },
-    answerExchange: async (answer) => {
+    answerExchange: async (answer, options) => {
       answers.push(answer);
+      if (transport) return transport(answer, options);
       if (failure) throw failure;
       return accepted;
     },
@@ -117,6 +122,60 @@ test("a deny the exchange refuses records the failure too, so a stuck approval i
   assert.equal(new Set(ids).size, 2);
   for (const id of ids) assert.match(id, /^ERR-7E57-/);
   assert.deepEqual(await f.redeem({ ...RESUME, interruptId: "interrupt-1" }), { kind: "timed-out", errorId: ids[0] });
+});
+
+test("stalled expiry denials stop at the card deadline or on shutdown", async () => {
+  const signals: AbortSignal[] = [];
+  const f = fixture({ transport: (_answer, options) => {
+    assert.ok(options?.signal);
+    signals.push(options.signal);
+    return new Promise<boolean>(() => {});
+  } });
+  const first = f.parkAdminApproval({ ...RUN, card: { ...CARD, expiresAtMs: 1_500 } });
+  assert.ok(first);
+  f.advanceTo(1_250);
+  assert.deepEqual(f.deadlines(), [1_500, 901_250]);
+  f.advanceTo(1_499);
+  assert.equal(signals[0]?.aborted, false);
+  f.advanceTo(1_500);
+  await flush();
+  assert.equal(signals[0]?.aborted, true);
+  assert.equal(f.incidents.entries[1]?.meta?.step, "assistant.approval-deny");
+
+  const second = f.parkAdminApproval({ ...RUN, card: { ...CARD, exchangeId: "second", expiresAtMs: 2_000 } });
+  assert.ok(second);
+  f.advanceTo(1_750);
+  assert.equal(signals[1]?.aborted, false);
+  await f.shutdownAdminApprovals();
+  assert.equal(signals[1]?.aborted, true);
+  assert.deepEqual(f.deadlines(), []);
+  assert.deepEqual(f.answers.map(({ exchangeId, allow }) => [exchangeId, allow]), [[CARD.exchangeId, false], ["second", false]]);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: second }), "expired");
+  assert.equal(f.incidents.entries.length, 3);
+});
+
+test("a full timeout history reports overflow and retains the four earlier late claims", async () => {
+  const f = fixture();
+  for (let index = 1; index <= 5; index++) {
+    const interruptId = f.parkAdminApproval({ ...RUN, card: { ...CARD, exchangeId: `exchange-${index}`, expiresAtMs: 1_500 + index * 1_000 } });
+    assert.equal(interruptId, `interrupt-${index}`);
+    f.advanceTo(1_000 + index * 1_000);
+    await flush();
+  }
+  assert.deepEqual(f.incidents.entries.map(entry => entry.meta?.step), [
+    ...Array(5).fill("assistant.approval-timeout"), "assistant.approval-timeout-history-full",
+  ]);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-5" }), "expired");
+  for (let index = 1; index <= 4; index++) {
+    const interruptId = `interrupt-${index}`;
+    assert.deepEqual(await f.redeem({ ...RESUME, interruptId }), {
+      kind: "timed-out", errorId: f.incidents.entries[index - 1]?.meta?.errorId,
+    });
+    assert.equal(await f.redeem({ ...RESUME, interruptId }), "expired");
+  }
+  assert.deepEqual(f.answers.map(({ exchangeId, allow }) => [exchangeId, allow]),
+    [1, 2, 3, 4, 5].map(index => [`exchange-${index}`, false]));
+  assert.deepEqual(f.deadlines(), []);
 });
 
 test("redemption returns the parked server checkpoint, not the resume segment address", async () => {

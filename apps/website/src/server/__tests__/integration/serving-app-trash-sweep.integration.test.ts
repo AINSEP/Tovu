@@ -94,7 +94,7 @@ async function stopRetentionServing({ serving }: { serving: ServingApp }, _optio
     serving.domainBindingSweeper, serving.siteSearchMaintenance, serving.routines];
   const stopped = await Promise.allSettled(handles.map(handle => handle.stop()));
   const booted = await Promise.allSettled(serving.bootWork);
-  serving.releaseOnShutdown();
+  await serving.releaseOnShutdown();
   for (const result of [...stopped, ...booted]) {
     if (result.status === "rejected") throw result.reason;
   }

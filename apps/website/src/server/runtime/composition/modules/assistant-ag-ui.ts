@@ -297,9 +297,10 @@ export function createDaemonApprovalAnswer(
     return { [RUN_PRINCIPAL_HEADER]: principalId, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) };
   } }: { identityHeaders?: (required: { principalId: string }) => Record<string, string> } = {},
 ): AnswerAdminExchange {
-  return async ({ owner, toolId, exchangeId, allow }, _optional = {}) => {
+  return async ({ owner, toolId, exchangeId, allow }, { signal } = {}) => {
     const params = { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" };
     try {
+      if (signal?.aborted) return false;
       if (deliver) {
         const delivered = deliver({ exchangeId, principalId: owner, params }, { toolId });
         if (delivered.ok) return true;
@@ -308,9 +309,9 @@ export function createDaemonApprovalAnswer(
       }
       const response = await post({ url: endpoint(), init: { method: "POST",
         headers: { "content-type": "application/json", ...identityHeaders({ principalId: owner }) },
-        body: JSON.stringify({ toolName: toolId, params }) } });
+        body: JSON.stringify({ toolName: toolId, params }), ...(signal ? { signal } : {}) } });
       // Only delivery is acknowledged here; execution remains the held ToolExecutor call's job.
-      await response.body?.cancel().catch(() => undefined);
+      void response.body?.cancel().catch(() => undefined);
       return response.ok;
     } catch { return false; }
   };
@@ -355,7 +356,11 @@ async function handleAdminAgUiResume(
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
   if (result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
   if (result.kind !== "resumed") {
-    if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED, ...(result.errorId ? { errorId: result.errorId } : {}) });
+    const timedOut = result.kind === "timed-out";
+    const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
+    const error = timedOut ? "The approval timed out. Check the run before repeating the action."
+      : "Approval delivery could not be confirmed. Check the run before repeating the action.";
+    if (!res.headersSent) res.status(timedOut ? 504 : 502).json({ code, error, ...(result.errorId ? { errorId: result.errorId } : {}) });
     return;
   }
   const { checkpoint, runId } = result;
