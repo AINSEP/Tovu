@@ -8,7 +8,7 @@ import type { ToolGapsToolDeps } from "@jini-ai/core/contracts/site/assistant-ho
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
 import { DEFAULT_PERMANENT_DELETES_POLICY, PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
-import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
+import { ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { type ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { applyToolApprovalPolicy } from "./tool-approval-policy.js";
@@ -575,9 +575,8 @@ export function buildAssistantToolRegistrations(
   } = {},
 ): ToolRegistration[] {
   const enrichedRouteDeps = enrichToolRouteDeps({ routeDeps });
-  const assertChatDeleteAllowed = async ({ toolId, principalId }: { toolId: string; principalId?: string }) => {
-    const policy = await readChatPermanentDeletesPolicy({ ...routeDeps, principalId, settingsReady: routeDeps.settingsUiTabsReady });
-    if (!isChatToolAllowed({ toolId, policy })) throw chatDeleteRefusal({ toolId });
+  const assertChatDeleteAllowed = async ({ toolId }: { toolId: string }) => {
+    if (!isChatToolAllowed({ toolId, policy: ALL_CHAT_DELETE_TOOLS })) throw chatDeleteRefusal({ toolId });
   };
   const assertAccessApprover = createAccessApprover(routeDeps);
   const guardedSurfaces: ChatDeleteSurfaceDeps = { ...surfaces, assertChatDeleteAllowed, assertAccessApprover };
@@ -595,7 +594,7 @@ export function buildAssistantToolRegistrations(
   // Before collapse: content_read cards inherit the checked read registrations.
   const guardedRegistrations = registrations.map(registration => PERMANENT_DELETE_TOOLS.some(tool => tool.id === registration.descriptor.id)
     ? { ...registration, handler: async (ctx: ToolExecutionContext, optional?: ToolExecutionOptions) => {
-      await assertChatDeleteAllowed({ toolId: registration.descriptor.id, principalId: ctx.principal.id });
+      await assertChatDeleteAllowed({ toolId: registration.descriptor.id });
       return registration.handler(ctx, optional);
     } } : registration);
   const approvedRegistrations = approveAssistantRegistrations(guardedRegistrations, routeDeps, guardedSurfaces);

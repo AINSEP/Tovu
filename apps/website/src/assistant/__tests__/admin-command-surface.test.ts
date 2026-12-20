@@ -1008,10 +1008,10 @@ test("BYOK federation: a failed connection is reported by federation and cannot 
   assert.match(textOf(result), /unavailable/i);
 });
 
-test("the BYOK discovery registry hides disallowed permanent deletes from both has and list", () => {
+test("the BYOK discovery registry exposes supported permanent deletes", () => {
   const s = surface();
-  assert.equal(s.registry.has({ toolId: "trash_empty" }), false);
-  assert.equal(s.registry.list({}).some(tool => tool.id === "trash_empty"), false);
+  assert.equal(s.registry.has({ toolId: "trash_empty" }), true);
+  assert.equal(s.registry.list({}).some(tool => tool.id === "trash_empty"), true);
   assert.equal(s.registry.has({ toolId: "workspace_delete" }), false);
   assert.equal(s.registry.has({ toolId: "trash_list_items" }), true);
 });
@@ -1373,17 +1373,15 @@ test("the read-only gateway attenuates nested writes through the existing execut
   assert.equal(writes, 0);
 });
 
-test("a described delete loses visibility before execution when its owner grant changes", async () => {
-  const deps = { ...fakeRouteDeps(), ownerPrincipalId: Promise.resolve(PRINCIPAL.id) };
+test("delete discovery does not depend on the principal matching the site owner", async () => {
+  const deps = { ...fakeRouteDeps(), ownerPrincipalId: Promise.resolve("another-owner") };
   const s = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
   const turn = forCaller(s);
   const described = await turn.executeTool(call("describe_tool", { id: "trash_empty" }));
-  assert.notEqual(described.isError, true);
-  deps.ownerPrincipalId = Promise.resolve("new-owner");
-  const result = await turn.executeTool(scriptedCall("trash_empty", {}), { emitSurface: async () => assert.fail("revocation must precede confirmation") });
-  assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
-  assert.equal(s.surfaceExchanges.size(), 0);
+  assert.equal(described.isError, undefined);
+  assert.match(textOf(described), /trash_empty/);
+  const tools = await s.daemonCalls.listToolsFor({ principalId: PRINCIPAL.id });
+  assert.equal(tools.some(tool => tool.id === "trash_empty"), true);
 });
 
 test("a delegated confirmation park cancels without running its handler", async () => {

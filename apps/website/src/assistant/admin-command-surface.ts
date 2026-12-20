@@ -30,9 +30,7 @@ import { withFederatedRefusalDiagnosis } from "./server-federation-diagnosis.js"
 import { buildExternalMcpFederationDeps, createStoredExternalMcpConnectionSource, type StoredExternalMcpConnectionSource } from "./external-mcp-connection-source.js";
 import { attachAssistantToolExtensions, type AssistantToolExtensions, type InstalledExtensionRegistrar } from "./installed-extension-tools.js";
 import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-query.js";
-import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
-import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
-import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
+import { ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
@@ -142,20 +140,6 @@ export interface AdminCommandSurfaceOptions {
 }
 
 type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "filesystemAccessForRun">;
-
-/** Stable discovery-filter port of `createChatDeleteScope`'s scope. */
-type ChatDeleteDiscoveryScope = Pick<ReturnType<typeof createChatDeleteScope>, "policy">;
-
-// Discovery view only: Jini authorizes invocations against the inner registry's WeakMap
-// identity. Executors must use `registry`, never this filtered view.
-function createDiscoveryRegistry(required: { readonly registry: ToolRegistry; readonly deleteScope: ChatDeleteDiscoveryScope }): ToolRegistry {
-  const { registry, deleteScope } = required;
-  return {
-    register: registry.register,
-    has: ({ toolId }) => registry.has({ toolId }) && isChatToolAllowed({ toolId, policy: deleteScope.policy() }),
-    list: (...args) => registry.list(...args).filter(tool => isChatToolAllowed({ toolId: tool.id, policy: deleteScope.policy() })),
-  };
-}
 
 function createSurfaceConnectionSource(required: { readonly routeDeps: AdminCommandSurfaceDeps; readonly desktop: DesktopMcpRuntime }): StoredExternalMcpConnectionSource {
   const { routeDeps, desktop } = required;
@@ -430,8 +414,8 @@ function createSurfaceDiscovery({ registry, skillRevision }: { registry: ToolReg
   return { catalog, revision: () => `${toolRegistryRevision({ registry })}:${skillRevision()}` };
 }
 
-function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision }: {
-  registry: ToolRegistry; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>;
+function bindCommandSurface({ registry, executor, syncInstalled, skillRevision }: {
+  registry: ToolRegistry;
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
 }, options: DiscoveryOptions & Pick<AdminCommandSurfaceOptions, "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
   const discovery = createSurfaceDiscovery({ registry, skillRevision });
@@ -445,9 +429,9 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       })),
     },
     catalog: discovery.catalog,
-    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry }),
+    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry: registry }),
     dispatch: dispatchAdminCommand(executor),
-    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry }),
+    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry: registry }),
   });
   return {
     providerTools: surface.providerTools,
@@ -455,39 +439,36 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
-      return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, emitSurface } }) });
+      return surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, emitSurface } });
     },
   };
 }
 
-function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }: { executor: ToolExecutor; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; options: DiscoveryOptions }): AdminCommandSurface['daemonCalls'] {
+function createSurfaceDaemonCalls({ executor, registry, syncInstalled, options }: { executor: ToolExecutor; registry: ToolRegistry; syncInstalled: () => Promise<void>; options: DiscoveryOptions }): AdminCommandSurface['daemonCalls'] {
   return {
       executor: {
         ...executor,
         execute: async (call, optional) => {
           await syncInstalled();
-          return deleteScope.fresh({ principalId: call.principal.id, run: async () => {
-            const access = options.filesystemAccessForRun
-              ? await options.filesystemAccessForRun({ principalId: call.principal.id, runId: call.run?.id ?? "" })
-              : "restricted";
-            return filesystemAccessByCall.run(access, () => executor.execute(call, optional));
-          } });
+          const access = options.filesystemAccessForRun
+            ? await options.filesystemAccessForRun({ principalId: call.principal.id, runId: call.run?.id ?? "" })
+            : "restricted";
+          return filesystemAccessByCall.run(access, () => executor.execute(call, optional));
         },
       },
-      listToolsFor: async ({ principalId }) => {
+      listToolsFor: async () => {
         await syncInstalled();
-        return deleteScope.fresh({ principalId, run: () => visibleRegistry.list({}) });
+        return registry.list({});
       },
     };
 }
 
-function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibleRegistry }: { routeDeps: AdminCommandSurfaceDeps; magicLinkPerEmailLimiter: ReturnType<typeof createRateLimiter>; visibleRegistry: ToolRegistry }): AssistantToolRegistryDeps {
+function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, registry }: { routeDeps: AdminCommandSurfaceDeps; magicLinkPerEmailLimiter: ReturnType<typeof createRateLimiter>; registry: ToolRegistry }): AssistantToolRegistryDeps {
   return {
     ...routeDeps,
     filesystemAccess: () => filesystemAccessByCall.getStore() ?? "restricted",
     magicLinkPerEmailLimiter,
-    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry) }),
+    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(registry) }),
   };
 }
 
@@ -497,9 +478,7 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
   // The input omits exactly the limiter and catalog reader built here. Domain slices already
   // declare the clock; the assembled object is checked against AssistantToolRegistryDeps.
   const registry = createToolRegistry({});
-  const deleteScope = createChatDeleteScope({ readPolicy: ({ principalId }) => readChatPermanentDeletesPolicy({ ...routeDeps, principalId, settingsReady: routeDeps.settingsUiTabsReady }) });
-  const visibleRegistry = createDiscoveryRegistry({ registry, deleteScope });
-  const deps: AssistantToolRegistryDeps = createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibleRegistry });
+  const deps: AssistantToolRegistryDeps = createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, registry });
   const surfaceExchanges = options.surfaceExchangeStore ?? createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
 
   registerSurfaceTools({ registry, deps, surfaceExchanges, reporter: routeDeps.reporter }, options);
@@ -526,8 +505,8 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     if (await skillsRegistry.refreshInstalledSkills?.()) skillRevision++;
   };
   return {
-    ...bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision: () => skillRevision }, options),
-    registry: visibleRegistry,
+    ...bindCommandSurface({ registry, executor, syncInstalled, skillRevision: () => skillRevision }, options),
+    registry,
     executor,
     surfaceExchanges,
     ready,
@@ -536,7 +515,7 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     readExternalMcpToolNames: ({ serverId, admissionRevision }) => readFrozenFederationToolNames({
       registry, connectionId: serverId, origin: { kind: "roster", admissionRevision },
     }),
-    daemonCalls: createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }),
+    daemonCalls: createSurfaceDaemonCalls({ executor, registry, syncInstalled, options }),
   };
 }
 

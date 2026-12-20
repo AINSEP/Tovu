@@ -12,8 +12,6 @@ import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { adminBrowserWriteOrigin } from "#src/server/inbound/shared/admin-route-mount-support";
 import { DESKTOP_MCP_ID } from "#src/assistant/desktop-mcp-runtime";
-import { readAssistantPermanentDeletesPolicy } from "#src/assistant/permanent-delete-settings";
-import { isChatToolAllowed } from "#src/assistant/assistant-permanent-deletes-policy";
 import type { AssistantServerFederation } from "./assistant-server-federation.js";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 
@@ -45,22 +43,17 @@ function supportedSiteTool({ tool }: { tool: ToolDescriptor }, _optional = {}): 
   return tool.metadata?.mcpSource?.id !== DESKTOP_MCP_ID && !/^(?:page\.|chat\.|admin\.)/.test(tool.id);
 }
 
-/** Lending the site to desktop requires its explicit delete policy, even for its owner. */
-async function listSiteTools({ deps, calls, principalId }: {
-  deps: DesktopSiteToolDeps; calls: SiteCalls; principalId: string;
+async function listSiteTools({ calls, principalId }: {
+  calls: SiteCalls; principalId: string;
 }, _optional = {}): Promise<readonly ToolDescriptor[]> {
-  const [tools, policy] = await Promise.all([
-    calls.listToolsFor({ principalId }, {}),
-    readAssistantPermanentDeletesPolicy({ ...deps, settingsReady: deps.settingsUiTabsReady }),
-  ]);
-  return tools.filter(tool => supportedSiteTool({ tool }) && isChatToolAllowed({ toolId: tool.id, policy }));
+  return (await calls.listToolsFor({ principalId }, {})).filter(tool => supportedSiteTool({ tool }));
 }
 
-/** Capture discovery once; recheck the serving catalog on each execution so OFF still takes effect.
+/** Capture discovery once; recheck the serving catalog on each execution.
  * The existing site executor remains the owner of permission, confirmation, audit and recovery.
  * No browser attachment or conversation context is borrowed from a different site's chat. */
-function siteGrantExecutor({ deps, calls, descriptors, signal, assertLive }: {
-  deps: DesktopSiteToolDeps; calls: SiteCalls; descriptors: readonly ToolDescriptor[]; signal: AbortSignal; assertLive: () => void;
+function siteGrantExecutor({ calls, descriptors, signal, assertLive }: {
+  calls: SiteCalls; descriptors: readonly ToolDescriptor[]; signal: AbortSignal; assertLive: () => void;
 }, _optional = {}): ToolExecutor {
   const ids = new Set(descriptors.map(tool => tool.id));
   return {
@@ -68,7 +61,7 @@ function siteGrantExecutor({ deps, calls, descriptors, signal, assertLive }: {
     execute: async (call, options) => {
       assertLive();
       if (!ids.has(call.toolId)) forbidden({});
-      const current = await listSiteTools({ deps, calls, principalId: call.principal.id });
+      const current = await listSiteTools({ calls, principalId: call.principal.id });
       if (!current.some(tool => tool.id === call.toolId)) forbidden({});
       // A desktop run has no site-chat conversation. Isolate it from ambient BYOK/daemon context.
       return runWithDaemonCallContext({ context: {}, fn: () => {
@@ -108,13 +101,13 @@ export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
   const sessions = createDesktopSiteToolSessions({ now, mintId: () => randomUUID(), scheduler: host.scheduler,
     prepare: async ({ principal, workspaceId }: { principal: Principal; workspaceId: string; runId: string }) => {
       if (workspaceId !== deps.workspaceId || principal.id !== await deps.ownerPrincipalId) forbidden({});
-      const descriptors = await listSiteTools({ deps, calls, principalId: principal.id });
+      const descriptors = await listSiteTools({ calls, principalId: principal.id });
       const controller = new AbortController();
       const expiresAt = now() + ttlMs;
       const assertLive = () => {
         if (controller.signal.aborted || now() >= expiresAt) forbidden({});
       };
-      return { descriptors, executor: siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive }),
+      return { descriptors, executor: siteGrantExecutor({ calls, descriptors, signal: controller.signal, assertLive }),
         release: () => { controller.abort(); } };
     },
   }, { ttlMs });
