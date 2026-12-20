@@ -1136,30 +1136,29 @@ test("failed batches preserve both per-item evidence and image blocks", async ()
   assert.match(JSON.stringify(result.content.slice(1)), /missing cover/);
 });
 
-test("routine admission applies to search, describe and dispatch", async () => {
+test("routine tools are discoverable while their execution policy still applies", async () => {
   let readyOwner = false;
   const sink = createInMemoryToolAttemptAuditSink();
   const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
     contributions, installExtensions: false,
     toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" },
-    routineDiscovery: { isVisible: async ({ principalId }) => readyOwner && principalId === PRINCIPAL.id },
   });
   let runs = 0;
   for (const id of ["routine_create", "routine_list", "routine_set_enabled", "routine_delete"]) {
     s.registry.register({ descriptor: { id, description: "Quartz recurring routine" },
-      policy: { authorize: () => "allow" }, handler: async () => { runs++; return "routine"; } });
+      policy: { authorize: ({ principal }) => readyOwner && principal.id === PRINCIPAL.id ? "allow" : "deny" }, handler: async () => { runs++; return "routine"; } });
   }
   const owner = forCaller(s);
   const list = call(META_TOOLS.search, { query: "Quartz recurring routine" });
   const describe = call(META_TOOLS.describe, { id: "routine_list" });
-  assert.ok(searchHits(await owner.executeTool(list)).every(hit => !hit.id.startsWith("routine_")));
-  assert.equal((await owner.executeTool(describe)).isError, true);
+  assert.equal(searchHits(await owner.executeTool(list)).filter(hit => hit.id.startsWith("routine_")).length, 4);
+  assert.equal((await owner.executeTool(describe)).isError, undefined);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).isError, true);
   assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["denied"]);
   assert.equal(runs, 0);
 
   readyOwner = true;
-  assert.equal((await forCaller(s, { id: "visitor" }).executeTool(describe)).isError, true);
+  assert.equal((await forCaller(s, { id: "visitor" }).executeTool(describe)).isError, undefined);
   assert.equal(searchHits(await owner.executeTool(list)).filter(hit => hit.id.startsWith("routine_")).length, 4);
   assert.equal((await owner.executeTool(describe)).isError, undefined);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).content, "routine");

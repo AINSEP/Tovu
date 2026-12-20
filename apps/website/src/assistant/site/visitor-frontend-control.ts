@@ -147,7 +147,7 @@ export function createVisitorFrontendControl({ workspaceId, enabled, canonicalOr
     // The capacity key is the address the host's facts hold (the same answer the IP gate above keys on), never the bridge's socket peer.
     session: { routePrefix: '/api/site-assistant/frontend-sessions', resolveOwner, maxSessions: 256, maxSessionsPerKey: 3,
       resolveCapacityKeys: ({ locals, owner }) => [`ip:${readRequestFacts({ locals }).clientAddress}`, `guest:${owner!.principalId}`],
-    } }, { maxOutputBytes: 24_000 });
+    } });
   return { control, resolveOwner, resolveApprovalOwner, allowsOrigin,
     bindRequest: ({ req, signal, runId }: { req: Request; signal: AbortSignal; runId: string }, optional: { deliverInvocation?: FrontendInvocationDelivery } = {}) =>
       bindVisitorRequest({ req, signal, runId, workspaceId, control, resolveOwner, hookInput: ports.hookInput }, optional),

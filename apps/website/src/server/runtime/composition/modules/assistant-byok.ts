@@ -77,7 +77,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { createTestOriginHttpClientFactory } from "#src/platform/http/test-origin-allowlist";
 import { registerInstalledExtensionTools } from "../installed-extension-tools.js";
 import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
-import { createRoutineToolDiscovery, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
+import type { RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import type { ServerModuleHandle } from "./types.js";
 import { buildDaemonAttachmentTools, createDaemonApprovalMemory, createDaemonAwareInstallAttachmentReader, registerAssistantToolExecRoutes, publishDaemonPluginEvent, findLiveSiteToolRun } from "./assistant-tool-exec.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
@@ -192,7 +192,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routineApprovalReceiptsFor }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
@@ -263,9 +263,8 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routineApprovalReceiptsFor }: {
   reporter: ErrorReporter;
-  routines?: RoutineToolHost;
   routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"];
   federationConnect: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
   attachmentLookup: AttachmentLookup | undefined;
@@ -273,7 +272,6 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
 }): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
-      ...(routines ? { routineDiscovery: createRoutineToolDiscovery(routines) } : {}),
       ...(routineApprovalReceiptsFor ? { approvalReceiptsFor: routineApprovalReceiptsFor } : {}),
       ...(federationConnect ? { federationConnect } : {}),
       // Preserve the daemon's remembered approval contract on the existing server confirmer.

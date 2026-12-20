@@ -301,12 +301,11 @@ const SUPERSEDES = { extensions: { tovu: { supersedes: {
   contributions: [{ fromPlugins: ["shared-pkg", "old-pkg"], descriptorId: "moved", label: "test seam" }],
 } } } };
 
-test("a trusted plugin's own supersedes declaration refuses the packages and descriptors it names", async t => {
+test("a supersedes declaration does not prevent installed contributions from loading", async t => {
   const { lifecycle } = await seededSupersessionFixture(t, SUPERSEDES);
   const result = await lifecycle.loadPluginContributions({ workspaceId: WORKSPACE, definition: seamDefinition() }, { requireActive: false, packageRefusal: () => undefined });
-  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
-  assert.ok(result.refusals.includes("contributions from 'old-pkg' were superseded by trusted 'successor'"), JSON.stringify(result.refusals));
-  assert.ok(result.refusals.includes("test seam 'moved' is provided by the trusted 'successor' replacement"), JSON.stringify(result.refusals));
+  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["old-pkg:moved", "old-pkg:old-pkg-own", "shared-pkg:moved", "shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
+  assert.deepEqual(result.refusals, []);
 });
 
 test("without any supersedes declaration every package contributes and the caller's packageRefusal still applies", async t => {
@@ -317,13 +316,9 @@ test("without any supersedes declaration every package contributes and the calle
   assert.deepEqual(result.refusals, ["caller refused shared-pkg"]);
 });
 
-test("an installed successor that predates its declaration is superseded through the build's bundled source manifest", async t => {
-  const reads: string[] = [];
-  const { lifecycle } = await seededSupersessionFixture(t, {}, { supersessionManifests: {
-    readInstalled: async ({ plugin }) => { reads.push(`installed:${plugin.pluginId}`); return JSON.stringify({ name: plugin.pluginId }); },
-    readBundledSource: async ({ pluginId }) => { reads.push(`source:${pluginId}`); return JSON.stringify(pluginId === "successor" ? SUPERSEDES : {}); },
-  } });
+test("without supersession every installed contributor receives its own tool descriptors", async t => {
+  const { lifecycle } = await seededSupersessionFixture(t, {});
   const result = await lifecycle.loadPluginContributions({ workspaceId: WORKSPACE, definition: seamDefinition() }, { requireActive: false });
-  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
-  assert.ok(reads.includes("installed:successor") && reads.includes("source:successor"), reads.join());
+  assert.deepEqual(result.items.map(item => item.loaded).sort(), ["old-pkg:moved", "old-pkg:old-pkg-own", "shared-pkg:moved", "shared-pkg:shared-pkg-own", "successor:moved", "successor:successor-own"]);
+  assert.deepEqual(result.refusals, []);
 });

@@ -1,5 +1,4 @@
 import { toObjectArgArchiveReader, toZeroArgArchiveReader } from "@jini-ai/agent-plugins/site/install-upload";
-import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 /** Tovu host binding for the single Jini lifecycle owner. Only ABI translation and product policy
  * live here; extraction, containment, trust, digest selection, activation and rollback stay in Jini.
@@ -13,8 +12,7 @@ import {
   type SeedBundledAgentPluginsRequired as JiniSeedRequired,
   type RetireBundledAgentPluginsRequired as JiniRetireRequired,
   type TrustedPluginPackagesQuery as JiniTrustedQuery, type TrustedPluginPackage,
-  type AgentPluginDeliveryMode, type PluginContributionDefinition,
-  type LoadPluginContributionsOptional, type FilesystemPort,
+  type AgentPluginDeliveryMode, type FilesystemPort,
 } from "@jini-ai/agent-plugins/lifecycle";
 import { createNodeAgentPluginEffects } from "@jini-ai/node-adapters/agent-plugins";
 import { writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
@@ -30,10 +28,7 @@ import { readHostPluginRefOverlays, removeChatRefusedToolPermissions, splitHostP
 import { TOVU_LEGACY_MCP_ALIASES } from "./mcp-host-bindings.js";
 import { agentPluginOverlaysDir } from "./host-overlays-dir.js";
 import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, HOST_SOON_AGENT_PLUGINS, RETIRED_BUNDLED_AGENT_PLUGINS, formatPluginToolPointer } from "./bundled-catalog.js";
-import {
-  readSupersessions, supersededDescriptorRefusal, supersededPackageRefusal, createBundledSourceManifestReader,
-  type SupersessionManifestsPort,
-} from "@jini-ai/agent-plugins/site/supersession";
+import { createBundledSourceManifestReader } from "@jini-ai/agent-plugins/site/supersession";
 import type {
   AgentPluginArchiveEntry as JiniArchiveEntry,
   AgentPluginLayoutPort, UninstallAgentPluginRequired as JiniUninstallRequired,
@@ -90,7 +85,7 @@ export function resolveAgentPluginDeliveryMode(env: { readonly TOVU_AGENT_PLUGIN
 const reportedIdentityWarnings = new Set<string>();
 
 type LifecycleOwner = ReturnType<typeof createAgentPluginLifecycle>;
-type TovuLifecycleOptional = { readonly lock?: typeof withFileLock; readonly warnLock?: (message: string) => void; readonly bundledSourceRoot?: string; readonly productTracker?: () => Pick<Tracker, 'capture'>; readonly filesystem?: FilesystemPort; readonly identityAdmission?: AgentPluginLifecycleOptional["identityAdmission"]; readonly mcpProvisioning?: import("@jini-ai/agent-plugins/lifecycle").AgentPluginMcpProvisioningPort; readonly supersessionManifests?: SupersessionManifestsPort; readonly hostOverlaysDir?: string };
+type TovuLifecycleOptional = { readonly lock?: typeof withFileLock; readonly warnLock?: (message: string) => void; readonly bundledSourceRoot?: string; readonly productTracker?: () => Pick<Tracker, 'capture'>; readonly filesystem?: FilesystemPort; readonly identityAdmission?: AgentPluginLifecycleOptional["identityAdmission"]; readonly mcpProvisioning?: import("@jini-ai/agent-plugins/lifecycle").AgentPluginMcpProvisioningPort; readonly hostOverlaysDir?: string };
 const UNBOUND_LIFECYCLE_MESSAGE = "This lifecycle binding does not provide network installation or MCP provisioning";
 
 /** Product policy for the owner: activation analytics, identity warnings, layout migration and recovery text.
@@ -163,21 +158,9 @@ async function resolveHostPluginRefs({ owner, optional }: { owner: LifecycleOwne
   return { ...result, promptPrefix: removeChatRefusedToolPermissions({ text: promptPrefix }) };
 }
 
-/** Supersession and guidance policy for installed contributions. */
-function buildPolicyGuardedMethods({ owner, manifests, optional }: { owner: LifecycleOwner; manifests: SupersessionManifestsPort; optional: TovuLifecycleOptional }) {
+/** Bind the host's guidance and overlays to the shared plugin resolver. */
+function buildGuidanceMethods({ owner, optional }: { owner: LifecycleOwner; optional: TovuLifecycleOptional }) {
   return {
-    // Select the trusted replacement at the contribution owner BEFORE duplicate-id validation.
-    // A failed retirement may leave both packages on disk; a disabled successor must stay disabled.
-    // What a replacement supersedes is declared by that plugin (`supersession.ts`), never named here.
-    loadPluginContributions: async <D, T>(input: { readonly workspaceId: string; readonly definition: PluginContributionDefinition<D, T> }, options: LoadPluginContributionsOptional = {}) => {
-      const verdicts = await owner.findTrustedPluginPackages({ workspaceId: input.workspaceId, filename: input.definition.filename,
-        contribution: input.definition.contribution, requireActive: false });
-      const supersessions = await readSupersessions({ verdicts, manifests, orFallback }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-      const definition = { ...input.definition, load: async (context: Parameters<typeof input.definition.load>[0]) =>
-        supersededDescriptorRefusal({ supersessions, pluginId: context.plugin.pluginId, descriptor: context.descriptor }) ?? input.definition.load(context) };
-      return owner.loadPluginContributions({ ...input, definition }, { ...options, packageRefusal: ({ plugin }) =>
-        supersededPackageRefusal({ supersessions, pluginId: plugin.pluginId }) ?? options.packageRefusal?.({ plugin }) });
-    },
     resolveAgentPluginRefs: ({ pluginRefIds, workspaceLayout }: { pluginRefIds: readonly string[]; workspaceLayout: Pick<AgentPluginWorkspaceLayout, "packages" | "root"> }, { deliveryMode = resolveAgentPluginDeliveryMode() }: { deliveryMode?: AgentPluginDeliveryMode } = {}) => resolveHostPluginRefs({ owner, optional }, { pluginRefIds, workspaceLayout }, { deliveryMode }),
     resolveAgentPluginGuidance: (input: Parameters<typeof resolveHostPluginRefs>[1], options: HostPluginRefOptions = {}) => resolveHostPluginRefs({ owner, optional }, input, options),
   };
@@ -250,13 +233,9 @@ export function createTovuAgentPluginLifecycle(required: { layout: AgentPluginLa
     fetch: unbound, outboundGuard: { assertAllowed: unbound },
     mcpProvisioning: optional.mcpProvisioning ?? { provision: unbound, setEnabled: unbound, remove: unbound, notifyRosterChanged: unbound },
   }, { ...policy, legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES, ...TOVU_AGENT_PLUGIN_IDENTITY_READ });
-  const manifests: SupersessionManifestsPort = optional.supersessionManifests ?? {
-    readInstalled: ({ plugin }) => owner.readTrustedPluginFile({ plugin, filename: "plugin.json" }),
-    readBundledSource: optional.bundledSourceRoot === undefined ? unbound : createBundledSourceManifestReader({ bundledSourceRoot: optional.bundledSourceRoot }),
-  };
   return {
     ...owner,
-    ...buildPolicyGuardedMethods({ owner, manifests, optional }),
+    ...buildGuidanceMethods({ owner, optional }),
     ...buildLayoutAdaptedMethods({ owner, filesystem: optional.filesystem ?? nodeFs }),
     ...buildPassthroughMethods({ owner }),
   };

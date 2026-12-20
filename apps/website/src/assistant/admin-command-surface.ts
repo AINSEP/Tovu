@@ -21,7 +21,6 @@ import type { ToolExecutor } from "@jini-ai/daemon";
 import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
 import { MAGIC_LINK_PER_EMAIL, createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
-import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
@@ -46,7 +45,6 @@ import { stripSearchKeywords } from "./tool-search-keywords.js";
 type CallContext = {
   readonly principal: Principal;
   readonly run: RunRef;
-  readonly hidden: ReadonlySet<string>;
   readonly emitSurface?: SurfaceEmitter;
   dispatched?: boolean;
 };
@@ -103,11 +101,6 @@ export interface AdminCommandSurfaceOptions {
   readonly installExtensions?: boolean;
   readonly contributions?: AssistantToolContributions;
   /**
-   * Who may DISCOVER the four routine tools: the live owner of a ready site. Absent means nobody, so
-   * an unbound/global or visitor view omits them. Invocation rechecks authority again in the handler.
-   */
-  readonly routineDiscovery?: OwnerDiscovery;
-  /**
    * Human-confirm's optional receipt port (P3-T3.T): trusted routine context for a tracked routine run,
    * else undefined. Rides on the surfaces every first-party tool gets; it observes and never answers.
    */
@@ -148,18 +141,7 @@ export interface AdminCommandSurfaceOptions {
   readonly filesystemAccessForRun?: (required: { principalId: string; runId: string }) => Promise<"local-full" | "restricted">;
 }
 
-/** The per-principal gate for routine discovery (see {@link AdminCommandSurfaceOptions.routineDiscovery}). */
-type OwnerDiscovery = { readonly isVisible: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<boolean> };
-
-type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "filesystemAccessForRun">;
-
-async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOptions; principalId: string }) {
-  const hidden = new Set<string>();
-  if (!await options.routineDiscovery?.isVisible({ principalId })) {
-    for (const id of ROUTINE_TOOL_IDS) hidden.add(id);
-  }
-  return hidden;
-}
+type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "filesystemAccessForRun">;
 
 /** Stable discovery-filter port of `createChatDeleteScope`'s scope. */
 type ChatDeleteDiscoveryScope = Pick<ReturnType<typeof createChatDeleteScope>, "policy">;
@@ -326,7 +308,7 @@ function isDelegatedGateway(name: string): boolean {
 function admitsAdminCommand({ toolId, command, context, visibleRegistry }: Parameters<NonNullable<CommandSurfaceHost<CallContext>["admit"]>>[0] & {
   visibleRegistry: ToolRegistry;
 }): boolean {
-  return visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
+  return visibleRegistry.has({ toolId })
     && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command }));
 }
 
@@ -473,9 +455,8 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
-      const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
+        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, emitSurface } }) });
     },
   };
 }
@@ -496,8 +477,7 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
       },
       listToolsFor: async ({ principalId }) => {
         await syncInstalled();
-        const hidden = await hiddenOwnerTools({ options, principalId });
-        return deleteScope.fresh({ principalId, run: () => visibleRegistry.list({}).filter(tool => !hidden.has(tool.id)) });
+        return deleteScope.fresh({ principalId, run: () => visibleRegistry.list({}) });
       },
     };
 }

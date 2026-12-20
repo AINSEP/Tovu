@@ -93,9 +93,6 @@ const frontendControl = createFrontendControl({
   // only route the invocation to the one surface bound to THAT run. An agent therefore cannot
   // reach a tab other than the one whose own admin started it.
   policy: { authorize: () => "allow" },
-  // Page text is untrusted input to whatever model reads the result back. `page.find_elements`
-  // returns labels and values written by the page itself, so bound what one call can return.
-  maxOutputBytes: 64 * 1024,
   onBindError: (context) => {
     console.error(`[agent-daemon] run ${context.runId}: could not bind to a frontend surface`, context.error);
     lostFrontendBindings.noteBindError(context);
