@@ -1,7 +1,6 @@
 import { createToolRegistry, ToolInputError, type ToolExecutionContext, type SurfaceEmitter, type ToolRegistration } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
-import { runWithDaemonCallContext } from '@jini-ai/daemon/daemon-call-context';
-import { withDelegatedContentPostMiss } from '../../content-post-miss.js';
+import { contentPostDelegatedRoutes, withContentPostMissResult } from '../../content-post-miss.js';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
 import { daemonRouteHost, mountJiniRoutes } from '../../../platform/express/jini-routes.js';
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -13,7 +12,7 @@ export function executeRegisteredTool(
 ) {
   const registry = createToolRegistry({});
   registry.register(registration);
-  return createToolExecutor({ registry }).execute({ principal: { id: principalId }, run: { id: 'normalization-run' }, toolId: registration.descriptor.id, input }, { emitSurface });
+  return withContentPostMissResult({ inner: createToolExecutor({ registry }) }).execute({ principal: { id: principalId }, run: { id: 'normalization-run' }, toolId: registration.descriptor.id, input }, { emitSurface });
 }
 
 /** Invoke assembled batch registrations through their owning execution gate; preserve errors. */
@@ -38,24 +37,20 @@ export async function executeDelegatedRegisteredTool(
     principalId?: string; incidents?: ReturnType<typeof createRouteIncidentReporter>;
   } = {},
 ) {
-  const [{ default: express }, { IncomingMessage, ServerResponse }, { PassThrough }, daemon, http, mcp] = await Promise.all([
+  const [{ default: express }, { IncomingMessage, ServerResponse }, { PassThrough }, daemon, mcp] = await Promise.all([
     import('express'), import('node:http'), import('node:stream'), import('@jini-ai/daemon'),
-    import('@jini-ai/daemon/http'), import('@jini-ai/mcp'),
+    import('@jini-ai/mcp'),
   ]);
   const registry = createToolRegistry({});
   registry.register(registration);
-  const site = createToolExecutor({ registry });
-  // The real site's /internal/tool-executions sets this context around its executor.
-  const toolExecutor = withDelegatedContentPostMiss({ reporter: incidents.reporter, inner: {
-    ...site, execute: (call, options) => runWithDaemonCallContext({ context: {}, fn: () => site.execute(call, options) }),
-  } });
+  const toolExecutor = withContentPostMissResult({ inner: createToolExecutor({ registry }) });
   const lifecycle = daemon.createRunLifecycle({ eventLog: daemon.createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: 'normalization-context' });
   const app = express();
   app.use(express.json());
   const context = { originPolicy: createLocalSameOriginPolicy({ port: () => 7456, env: {}, config: { allowedOriginsEnvVar: 'JINI_ALLOWED_ORIGINS', webPortEnvVar: 'JINI_WEB_PORT', bindHostEnvVar: 'JINI_BIND_HOST' } }) };
   // 100 KB: the byte size of the default `express.json()` parser above; the list derives its body limit from it.
-  mountJiniRoutes({ app, routes: http.delegatedToolRoutes({ deps: { lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => ({ id: principalId }) }, host: daemonRouteHost({ context, parserLimitBytes: 100 * 1024, errors: incidents.errors }) }) });
+  mountJiniRoutes({ app, routes: contentPostDelegatedRoutes({ reporter: incidents.reporter, deps: { lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => ({ id: principalId }) }, host: daemonRouteHost({ context, parserLimitBytes: 100 * 1024, errors: incidents.errors }) }) });
   const fetchImpl: typeof fetch = async (url, init) => {
     if (String(url) !== 'http://localhost:7456/api/delegated-tool-calls' || init?.method !== 'POST') throw new Error('unexpected delegated transport request');
     const socket = new PassThrough();

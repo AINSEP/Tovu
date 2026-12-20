@@ -7,14 +7,14 @@ import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
 import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
-import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
+import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
 import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler } from "#src/assistant/daemon-access";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
 import { delegatedToolErrorDisclosure } from "#src/assistant/tool-recovery-preset";
-import { withDelegatedContentPostMiss } from "#src/assistant/content-post-miss";
+import { contentPostDelegatedRoutes } from "#src/assistant/content-post-miss";
 import { FRONTEND_CONTROL_CAPABILITIES } from "#src/assistant/frontend-control-capabilities";
 import { adminFrontendOwner } from "#src/assistant/admin-frontend-owner";
 import { registerMcpUiToolCallsRoute } from "#src/assistant/mcp-ui-tool-calls-route";
@@ -242,7 +242,7 @@ function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, 
 // Tovu's http-kit range is bumped to the release that ships it.
 const delegatedToolRouteDeps = {
   lifecycle,
-  toolExecutor: withDelegatedContentPostMiss({ inner: toolExecutor, reporter }),
+  toolExecutor,
   resolvePrincipal,
   delegatedResultCorrelation,
   toolRegistry: siteTools.registry, toolFamilies: siteTools.families,
@@ -268,7 +268,7 @@ registerDurableToolGuard({ app, ledger: routeDeps.chatRunLedger,
     return durableMessageIdsByRunId.get(runId) ?? null;
   },
 }, {});
-mountJiniRoutes({ app, routes: delegatedToolRoutes({ deps: delegatedToolRouteDeps, host: routeHost }) }, { reporter });
+mountJiniRoutes({ app, routes: contentPostDelegatedRoutes({ deps: delegatedToolRouteDeps, host: routeHost, reporter }) }, { reporter });
 }
 
 function mountSurfaceRoutes({ app, toolExecutor, surfaceExchanges, frontendControl, routeHost, routeErrors, routeDeps, siteTools, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: MountPorts, _optional = {}) {
