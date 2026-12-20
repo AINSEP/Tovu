@@ -32,7 +32,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, unlinkSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -49,7 +49,7 @@ import { createCommandInvocation } from "@jini-ai/platform/command";
 import { listProcessSnapshots, stopProcesses } from "@jini-ai/platform/process";
 
 import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
-import { applyTestStackEnv, TEST_STACK_SCRATCH_ROOT } from "./dev-test-stack.mjs";
+import { applyTestStackEnv, reportTestStackStartup, TEST_STACK_SCRATCH_ROOT } from "./dev-test-stack.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
 import { composeDevBundledAgentPlugins } from "./compose-bundled-agent-plugins.mjs";
 import { pruneTsxCache } from "./prune-tsx-cache.mjs";
@@ -954,11 +954,55 @@ async function prepareApiLaunch({ selectedSite, scheme, lite, extraCaCerts }) {
   return { apiEnv, runtime };
 }
 
-async function main() {
-  const lite = process.argv.includes("--lite");
+function resolveDevTransport() {
+  const tlsActive = resolveDevTlsActive({
+    certPath: CERT_PATH,
+    keyPath: KEY_PATH,
+    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
+  });
+  const scheme = deriveDevScheme(tlsActive);
+  const certificate = tlsActive ? readFileSync(CERT_PATH) : undefined;
+  const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
+  return { scheme, certificate, extraCaCerts };
+}
+
+function prepareRestartRequest({ apiEnv }) {
+  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
+  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
+  try {
+    unlinkSync(restartRequestFile);
+  } catch {
+    /* no stale request */
+  }
+  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
+  // A test stack is pinned too: a site switch would rewrite the repo `.env`, which it must never touch.
+  apiEnv.TOVU_DEV_SITE_PINNED = TEST_STACK || SHELL_TOVU_SITE !== undefined ? "1" : "0";
+  return restartRequestFile;
+}
+
+function enableDevTrace() {
   if (process.argv.includes("--traced") && !process.env.TOVU_AI_TRACE_PATH?.trim()) {
     process.env.TOVU_AI_TRACE_PATH = ".tovu-trace/tovu-trace.sqlite";
   }
+}
+
+function composeLaunchPlugins({ selectedSite }) {
+  let scratchRoot;
+  if (TEST_STACK) {
+    scratchRoot = TEST_STACK_SCRATCH_ROOT;
+    if (selectedSite.dbPath === ":memory:") {
+      // The normal scratch root may be unavailable. Keep this launch's output isolated anyway.
+      const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "tovu-test-stack-plugins-"));
+      process.once("exit", () => rmSync(temporaryRoot, { recursive: true, force: true }));
+      scratchRoot = temporaryRoot;
+    }
+  }
+  return composeDevBundledAgentPlugins({ repoRoot: REPO_ROOT, env: process.env, scratchRoot });
+}
+
+async function main() {
+  const lite = process.argv.includes("--lite");
+  enableDevTrace();
   warnInheritedAdminPassword({ env: process.env });
   // The test stack gets its own scratch root, so it never shares the owner's or another checkout's site.
   const selectedSite = await prepareDevSitesHome({ repoRoot: REPO_ROOT }, TEST_STACK ? { scratchRoot: TEST_STACK_SCRATCH_ROOT } : {});
@@ -972,16 +1016,9 @@ async function main() {
   await pruneTsxCache({});
   // Moved agent plugins ship in @jini-ai/agent-plugins: compose them with Tovu's own into the one
   // bundled root the API seeds from. Children inherit it (buildDevChildEnv spreads process.env).
-  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot: REPO_ROOT, env: process.env });
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeLaunchPlugins({ selectedSite });
 
-  const tlsActive = resolveDevTlsActive({
-    certPath: CERT_PATH,
-    keyPath: KEY_PATH,
-    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
-  });
-  const scheme = deriveDevScheme(tlsActive);
-  const certificate = tlsActive ? readFileSync(CERT_PATH) : undefined;
-  const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
+  const { scheme, certificate, extraCaCerts } = resolveDevTransport();
 
   console.log(
     `tovu dev: starting API on port ${API_PORT} (compiling TypeScript)…\n` +
@@ -989,16 +1026,7 @@ async function main() {
   );
 
   const { apiEnv, runtime } = await prepareApiLaunch({ selectedSite, scheme, lite, extraCaCerts });
-  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
-  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
-  try {
-    unlinkSync(restartRequestFile);
-  } catch {
-    /* no stale request */
-  }
-  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
-  // A test stack is pinned too: a site switch would rewrite the repo `.env`, which it must never touch.
-  apiEnv.TOVU_DEV_SITE_PINNED = TEST_STACK || SHELL_TOVU_SITE !== undefined ? "1" : "0";
+  const restartRequestFile = prepareRestartRequest({ apiEnv });
   const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
   const child = apiRestarter.start(apiEnv);
   watchRestartRequests(restartRequestFile, (request) => {
@@ -1026,8 +1054,7 @@ async function main() {
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
   if (await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin }) && TEST_STACK) {
-    console.log(`tovu dev: test stack API ${scheme}://localhost:${API_PORT} (admin Vite ${VITE_PORT}); site ${selectedSite.dir}`);
-    console.log(`tovu dev: seed it with: node development/scripts/seed-stress-ashgrove.mjs --base ${scheme}://localhost:${API_PORT}`);
+    reportTestStackStartup({ selectedSite, scheme, apiPort: API_PORT, vitePort: VITE_PORT });
   }
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {

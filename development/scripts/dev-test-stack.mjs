@@ -21,7 +21,7 @@
  */
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { devSitesHome } from "./dev-sites-home.mjs";
+import { devSitesHome, isInitializedDevSite } from "./dev-sites-home.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 export const TEST_STACK_SCRATCH_ROOT = path.join(repoRoot, ".generated", "test-stack");
@@ -89,27 +89,56 @@ export function applyTestStackEnv({ env }, options = {}) {
   return env;
 }
 
-/** Only this checkout's initialized scratch site can authorize automatic fixture resets.
- * Jini's live lease identifies the serving process even on a custom port. Fail closed on
- * missing metadata, a redirected site directory, an unready server or a changed lease.
- */
-export function testStackLease({ base }, { token } = {}) {
+function leaseError({ code, message }) {
+  return Object.assign(new Error(`[${code}] ${message}`), { code });
+}
+
+function resolveTestStackRecord({ token }) {
   const sites = path.join(TEST_STACK_SCRATCH_ROOT, "sites");
   const dir = path.join(sites, "tovu-scratch");
-  if (realpathSync(dir) !== dir) throw new Error("The test site directory was redirected.");
+  if (!isInitializedDevSite({ path: dir })) {
+    throw leaseError({ code: "TEST_STACK_UNINITIALIZED", message: "Scratch site is unavailable. Run npm run test:stack to initialize it." });
+  }
+  if (realpathSync(dir) !== dir) {
+    throw leaseError({ code: "TEST_STACK_REDIRECTED", message: "The test site directory was redirected." });
+  }
   const env = {
     TOVU_SITE_DIR: dir, TOVU_SITES_HOME: sites, TOVU_SITE_ROOTS: sites,
     TOVU_DESKTOP_USER_DATA_DIR: path.join(TEST_STACK_SCRATCH_ROOT, "profile"),
   };
   const { running } = devSitesHome({ repoRoot }, { env });
   if (!running?.port || running.app !== "Web" || (token && running.token !== token)) {
-    throw new Error("No matching live test stack.");
+    throw leaseError({ code: "TEST_STACK_NOT_RUNNING", message: "No matching live test stack. Start npm run test:stack." });
   }
+  return running;
+}
+
+/** Resolve the loopback origin for this checkout's initialized scratch site. */
+export function testStackLease({ base }, { token } = {}) {
+  const running = resolveTestStackRecord({ token });
   // Pin the IPv4 listener. The same port on ::1 could belong to an unrelated localhost server.
   const origin = new URL(`${running.scheme}://127.0.0.1:${running.port}`).origin;
   const advertised = new URL(`${running.scheme}://localhost:${running.port}`).origin;
   if (base !== undefined && base !== origin && base !== advertised) {
-    throw new Error("The requested origin does not match the test stack.");
+    throw leaseError({ code: "TEST_STACK_ORIGIN_MISMATCH", message: `The requested origin does not match the test stack at ${origin}.` });
   }
   return { origin, token: running.token };
+}
+
+/** Advertise seeding only for a ready, persistent stack with a matching live record. */
+export function reportTestStackStartup({ selectedSite, scheme, apiPort, vitePort }, { log = console.log, warn = console.warn } = {}) {
+  const base = `${scheme}://localhost:${apiPort}`;
+  if (selectedSite.dbPath === ":memory:") {
+    warn("[TEST_STACK_DEGRADED] Test stack is running in memory. Restart after scratch initialization is available to seed it.");
+    return;
+  }
+  let lease;
+  try {
+    lease = testStackLease({ base: new URL(base).origin });
+  } catch (error) {
+    warn(`tovu dev: cannot verify this checkout's disposable test stack. ${error.message}`);
+    return;
+  }
+  log(`tovu dev: test stack API ${base} (admin Vite ${vitePort}); site ${selectedSite.dir}`);
+  log(`tovu dev: seed it with: node development/scripts/seed-stress-ashgrove.mjs --base ${lease.origin}`);
 }

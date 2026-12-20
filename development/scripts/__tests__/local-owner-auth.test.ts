@@ -62,21 +62,27 @@ test('the seed CLI only asks for a local owner session when no seed credential i
       return new Response('{}', { headers: { 'set-cookie': 'owner=session; HttpOnly' } });
     };
   `);
-  function run({ env = {}, base = 'http://localhost:3802', status = 0, refusal = /cannot verify this checkout's disposable test stack/ } = {}) {
+  function run({ env = {}, base = 'http://localhost:3802', status = 0, code = '',
+    refusal = /cannot verify this checkout's disposable test stack/ } = {}) {
     const result = spawnSync(process.execPath, ['--import', './transport.mjs', path.join(scripts, 'seed-stress-ashgrove.mjs'),
       ...(base ? ['--base', base] : []), '--stage', 'c4'],
     { cwd: root, env: { HOME: root, ...env }, timeout: 10_000, encoding: 'utf8' });
     assert.equal(result.status, status, result.stderr);
     if (status === 2) assert.match(result.stderr, refusal);
     if (status === 1) assert.match(result.stderr, /No matching live test stack/);
+    if (code) assert.ok(result.stderr.includes(`[${code}]`), result.stderr);
     return result.stdout.split(/\r?\n/).filter(line => line.startsWith('request '));
   }
 
-  assert.deepEqual(run({ status: 2 }), [], 'no lease must mean no requests');
+  const metadata = path.join(dir, '.site-meta.json');
+  fs.rmSync(metadata);
+  assert.deepEqual(run({ status: 2, code: 'TEST_STACK_UNINITIALIZED' }), [], 'missing initialization must mean no requests');
+  fs.writeFileSync(metadata, '{}');
+  assert.deepEqual(run({ status: 2, code: 'TEST_STACK_NOT_RUNNING' }), [], 'no lease must mean no requests');
   const claim = workspace.claim({ path: dir, app: 'Web', scheme: 'http', port: 3802 });
   assert.ok(claim.acquired);
-  assert.deepEqual(run({ base: 'http://localhost:3000', status: 2 }), [], 'wrong port');
-  assert.deepEqual(run({ base: 'https://localhost:3802', status: 2 }), [], 'wrong scheme');
+  assert.deepEqual(run({ base: 'http://localhost:3000', status: 2, code: 'TEST_STACK_ORIGIN_MISMATCH' }), [], 'wrong port');
+  assert.deepEqual(run({ base: 'https://localhost:3802', status: 2, code: 'TEST_STACK_ORIGIN_MISMATCH' }), [], 'wrong scheme');
   for (const env of [{ TOVU_SEED_COOKIE: 'manual=session' }, { TOVU_SEED_API_KEY: 'key' }]) {
     assert.deepEqual(run({ env, base: '', status: 2, refusal: /pass --base with the intended loopback origin/ }),
       [], 'supplied credentials require an explicit origin before any request');
@@ -88,7 +94,7 @@ test('the seed CLI only asks for a local owner session when no seed credential i
   const signedIn = ['request POST local-boot-session -', 'request GET media owner=session', 'request POST media owner=session'];
   assert.deepEqual(run(), signedIn);
   assert.deepEqual(run({ base: '' }), signedIn, 'without --base use the lease, including its custom port');
-  assert.deepEqual(run({ env: { LOSE_LEASE: '1' }, status: 1 }), ['request POST local-boot-session -'],
+  assert.deepEqual(run({ env: { LOSE_LEASE: '1' }, status: 1, code: 'TEST_STACK_NOT_RUNNING' }), ['request POST local-boot-session -'],
     'losing the lease must stop writes even after successful sign-in');
 
   const source = fs.readFileSync(new URL('../seed-stress-ashgrove.mjs', import.meta.url), 'utf8');

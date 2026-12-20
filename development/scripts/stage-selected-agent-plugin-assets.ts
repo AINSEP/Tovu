@@ -4,6 +4,8 @@ import * as filesystem from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { createPackageManagerInvocation } from '@jini-ai/platform';
+import { resolveNpmCliEntrypoint } from './npm-cli-entrypoint.mjs';
 
 type StagingFilesystem = Pick<typeof filesystem,
   'copyFileSync' | 'existsSync' | 'lstatSync' | 'mkdirSync' | 'mkdtempSync' | 'readFileSync' |
@@ -18,12 +20,19 @@ type RunNodePort = (required: { args: string[]; cwd: string }) => string;
  */
 export function listAgentPluginPackageFiles(
   { packageRoot }: { packageRoot: string },
-  { npmCli = process.env.npm_execpath, runNode = ({ args, cwd }) => execFileSync(process.execPath, args, {
+  { npmCli = resolveNpmCliEntrypoint(), runNode = ({ args, cwd }) => execFileSync(process.execPath, args, {
     cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024,
   }) }: { npmCli?: string; runNode?: RunNodePort } = {},
 ): readonly string[] {
-  if (!npmCli) throw new Error('Run agent asset staging through npm or supply its npmCli JavaScript entrypoint.');
-  const output = runNode({ cwd: packageRoot, args: [npmCli, 'pack', '--dry-run', '--json', '--offline', '--ignore-scripts', '--workspaces=false'] });
+  if (!npmCli || !/\.[cm]?js$/i.test(npmCli)) {
+    throw Object.assign(new Error('[NPM_CLI_UNAVAILABLE] Agent asset staging needs npm. Run through npm or supply its npmCli JavaScript entrypoint.'), {
+      code: 'NPM_CLI_UNAVAILABLE',
+    });
+  }
+  const { args } = createPackageManagerInvocation({
+    args: ['pack', '--dry-run', '--json', '--offline', '--ignore-scripts', '--workspaces=false'],
+  }, { env: { npm_execpath: npmCli } });
+  const output = runNode({ cwd: packageRoot, args });
   const [packed] = JSON.parse(output) as { files: { path: string }[] }[];
   return packed!.files.map(file => file.path);
 }

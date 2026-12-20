@@ -74,18 +74,23 @@ export function composeBundledAgentPluginRoot(
 
 /**
  * Development entry: compose into `.generated/bundled-agent-plugins` unless the operator already
- * points `TOVU_BUNDLED_AGENT_PLUGINS_DIR` somewhere, which is then used as is.
+ * points `TOVU_BUNDLED_AGENT_PLUGINS_DIR` somewhere, which is then used as is. The test stack
+ * composes under its scratch root.
  * Without `optional.npmCli` (or npm's own `npm_execpath`), npm is resolved from the Node
  * installation, so a direct `node development/scripts/dev.mjs` composes like `npm run dev`.
+ * @param {{repoRoot: string, env: NodeJS.ProcessEnv, scratchRoot?: string}} input
  * @returns The folder the API should read through `TOVU_BUNDLED_AGENT_PLUGINS_DIR`.
  * @throws Whatever {@link composeBundledAgentPluginRoot} throws. @complexity As composition.
  * @example process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot, env: process.env });
  */
-export function composeDevBundledAgentPlugins({ repoRoot, env }, optional = {}) {
-  if (env.TOVU_BUNDLED_AGENT_PLUGINS_DIR) return env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+export function composeDevBundledAgentPlugins({ repoRoot, env, scratchRoot }, optional = {}) {
+  if (!scratchRoot && env.TOVU_BUNDLED_AGENT_PLUGINS_DIR) return env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  const outputRoot = scratchRoot
+    ? path.join(scratchRoot, 'bundled-agent-plugins')
+    : path.join(repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR);
   const npmCli = resolveNpmCliEntrypoint({ env });
-  return composeBundledAgentPluginRoot({ repoRoot, outputRoot: path.join(repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR) },
-    { ...(npmCli ? { npmCli } : {}), ...optional }).outputRoot;
+  return composeBundledAgentPluginRoot({ repoRoot, outputRoot },
+    { npmCli: npmCli ?? '', ...optional }).outputRoot;
 }
 
 /** Stage the selected packages and move each payload beside Tovu's own plugins.

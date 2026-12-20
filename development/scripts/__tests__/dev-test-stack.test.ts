@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { applyTestStackEnv, TEST_STACK_MASKED_ENV_KEYS, testStackEnv } from '../dev-test-stack.mjs';
+import { prepareDevSitesHome } from '../dev-sites-home.mjs';
+import { applyTestStackEnv, reportTestStackStartup, TEST_STACK_MASKED_ENV_KEYS, testStackEnv } from '../dev-test-stack.mjs';
 
 /** What an owner's shell or `.env` can hand a launcher, in the report's own shape. */
 const OWNER_ENV = {
@@ -90,4 +91,19 @@ test('dev applies the profile before reading ports or .env and gives the stack i
   assert.ok(applied < source.indexOf('const API_PORT ='), 'ports are read after the profile is applied');
   assert.ok(applied < source.indexOf('loadRepoRootEnvFile(REPO_ROOT)'), 'the owner .env must not be read before the profile');
   assert.ok(source.includes('scratchRoot: TEST_STACK_SCRATCH_ROOT'), 'the stack site lives under .generated/test-stack');
+});
+
+test('a ready stack that fell back to memory reports degradation without advertising a seed command', async t => {
+  const repoRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tovu-stack-degraded-')));
+  t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
+  const scratchRoot = path.join(repoRoot, 'scratch');
+  fs.writeFileSync(scratchRoot, 'scratch root unavailable');
+  const selectedSite = await prepareDevSitesHome({ repoRoot }, { env: {}, scratchRoot, log: () => {} });
+  assert.equal(selectedSite.dbPath, ':memory:');
+  const warnings: string[] = [];
+  reportTestStackStartup({
+    selectedSite, scheme: 'http', apiPort: 3002, vitePort: 5174,
+  }, { log: () => assert.fail('an in-memory stack must not advertise seeding'), warn: message => warnings.push(message) });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /\[TEST_STACK_DEGRADED\].*running in memory/);
 });

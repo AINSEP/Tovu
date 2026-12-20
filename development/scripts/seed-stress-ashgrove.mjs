@@ -381,8 +381,8 @@ async function seedSession({ base, send }) {
   let lease;
   try {
     lease = testStackLease({ base });
-  } catch {
-    console.error("seed-stress-ashgrove: cannot verify this checkout's disposable test stack. Start npm run test:stack and use its printed API URL.");
+  } catch (error) {
+    console.error(`seed-stress-ashgrove: cannot verify this checkout's disposable test stack. ${error.message}`);
     process.exit(2);
   }
   base = lease.origin;

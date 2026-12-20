@@ -279,10 +279,11 @@ test('coverage triage CLI includes complexity-only files absent from both covera
 });
 
 test('web dev CLI attaches to the selected running site and opens its admin URL', t => {
-  const f = fixture(t, ['dev.mjs']);
+  const f = fixture(t, ['dev.mjs', 'dev-test-stack.mjs', 'lib/dependency-cache-stamp.mjs']);
   f.write('development/scripts/dev-sites-home.mjs', `const selected = { dir: '/unused-site', dbPath: '/unused-db', warning: undefined,
     running: { app: 'desktop', port: 3123, scheme: 'https' } };
     export const devSitesHome = () => selected;
+    export const isInitializedDevSite = () => { throw Error("unexpected scratch lookup"); };
     export const prepareDevSitesHome = async () => ({ ...selected, env: {} });`);
   f.write('development/scripts/dev-api-watch.mjs', 'export const apiWatchArgs = () => [];');
   f.write('development/scripts/dev-lite.mjs', 'export const prepareLiteAdmin = async () => ({});');

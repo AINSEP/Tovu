@@ -6,6 +6,10 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createNodeDirectoryWorkspace, selectWorkspaceDirectory } from "@jini-ai/platform/fs";
 
+export function isInitializedDevSite({ path: dir }) {
+  return fs.existsSync(path.join(dir, "config.json")) && fs.existsSync(path.join(dir, ".site-meta.json"));
+}
+
 /** Resolve the named development site and its live owner without creating folders.
  * @param {{repoRoot: string}} required Checkout root used only for legacy discovery.
  * @param {{env?: NodeJS.ProcessEnv, homeDir?: string}} optional Isolated environment/home ports.
@@ -19,7 +23,6 @@ export function devSitesHome({ repoRoot }, { env = process.env, homeDir = os.hom
     userConfig: { appName: "Tovu", defaultSubfolder: "sites", rootsEnvName: "TOVU_SITE_ROOTS", sourceRoots: [path.join(repoRoot, "sites")],
       legacyDefaultFolder: "Tovu Sites", legacySettingsFile: path.join(homeDir, ".tovu", "sites-home.json") },
   }, { env, cwd: repoRoot, ...(env.TOVU_DESKTOP_USER_DATA_DIR ? { appDataDir: path.resolve(repoRoot, env.TOVU_DESKTOP_USER_DATA_DIR) } : {}) });
-  const isInitialized = ({ path: dir }) => fs.existsSync(path.join(dir, "config.json")) && fs.existsSync(path.join(dir, ".site-meta.json"));
   // Keep the named dev site, while letting the shared home/catalog find it after a move.
   // An unrelated MRU must never silently become the development site.
   const dir = env.TOVU_SITE_DIR !== undefined ? path.resolve(env.TOVU_SITE_DIR) : selectWorkspaceDirectory({
@@ -28,10 +31,10 @@ export function devSitesHome({ repoRoot }, { env = process.env, homeDir = os.hom
       try { return fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => path.join(root, entry.name)); }
       catch (error) { if (error.code === "ENOENT") return []; throw error; }
     },
-    isInitialized,
-  }, { isAvailable: isInitialized });
+    isInitialized: isInitializedDevSite,
+  }, { isAvailable: isInitializedDevSite });
   // Refuse before the API child can create logs/DB parents or seed themes at a stale default.
-  if (!isInitialized({ path: dir })) throw new Error(`Site folder is unavailable: ${dir}. No development server was started.`);
+  if (!isInitializedDevSite({ path: dir })) throw new Error(`Site folder is unavailable: ${dir}. No development server was started.`);
   const config = workspace.config({});
   const warning = config.warning;
   const dbPath = devDatabasePath({ dir, workspace, config, env });
