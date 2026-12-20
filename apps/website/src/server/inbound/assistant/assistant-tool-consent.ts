@@ -26,7 +26,9 @@ export function buildAssistantToolConsentSpec(required: {
   const personal = required.keys.includes('userMcp');
   return {
     toolId: ASSISTANT_TOOL_CONSENT_TOOL_ID, errorCode: 'ASSISTANT_TOOL_CONSENT',
-    title: consentTitle({ def: required.def, personal }),
+    title: personal && required.keys.length === 1
+      ? `Allow ${required.def.name} to use your personal MCP servers?`
+      : `Allow tools for ${required.def.name}?`,
     description: required.stale ? 'This changed since I asked. Review the fresh settings before allowing.' : 'Only the owner can allow this additional access.',
     access: { resources: required.keys.map(key => ({ id: `${required.def.id}:${key}`, label: CAPABILITY_NAMES[key] ?? key,
       scope: required.scope, revision: String(required.snapshot.revisionSeq),
@@ -38,10 +40,6 @@ export function buildAssistantToolConsentSpec(required: {
       id: `agent-${index}`, label: `Use ${agent.name}`, choice: agent.agentId,
     })) } : {}),
   };
-}
-
-function consentTitle({ def, personal }: { def: ConsentDef; personal: boolean }): string {
-  return personal ? `Allow ${def.name} to use your personal MCP servers?` : `Allow tools for ${def.name}?`;
 }
 
 /** What the person can do instead after declining: nothing runs, and where to turn the tools on. */
