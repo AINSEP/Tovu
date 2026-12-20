@@ -1,6 +1,7 @@
 /** Stopped-site CLI owner, reused by automatic desktop startup relocation. Dry-run performs no stop, mkdir, lock cleanup, registry write or move. */
 import fs from "node:fs";
 import path from "node:path";
+import { pathContains } from "@jini-ai/core/primitives";
 import { assertDatabaseStopped, inspectStoppedDatabase } from "../db/kernel/stopped-database.js";
 import { resolveSiteDatabasePaths } from "./site-databases.js";
 import { withFileLock, moveDirectoryUnderLeases, moveDirectoryVerified } from "@jini-ai/platform/fs";
@@ -50,6 +51,16 @@ export function planSitesMove({ repoRoot }: { repoRoot: string }, { workspace = 
   });
 }
 
+/** Lexical "inside or equal" containment; Windows compares case-insensitively with backslashes. */
+function containsPath({ root, target }: { root: string; target: string }, _options = {}): boolean {
+  return pathContains({ root, target }, { caseSensitive: process.platform !== "win32", separator: path.sep });
+}
+
+/** Containment that excludes the root itself (a file or folder below it). */
+function isStrictlyInside({ root, target }: { root: string; target: string }, _options = {}): boolean {
+  return path.resolve(root) !== path.resolve(target) && containsPath({ root, target });
+}
+
 /** Validate one source root before any of its children are read.
  * @returns The real root, or undefined when it is absent or already is the sites home.
  * @throws A root outside the former default, a symlinked root, or a checkout root holding the home.
@@ -62,7 +73,7 @@ function openSourceRoot({ candidate, nestedRoot, repoRoot, home }: { candidate: 
   if (!fs.existsSync(candidate)) return undefined;
   if (fs.lstatSync(candidate).isSymbolicLink()) throw new Error("The source sites folder must not be a symlink.");
   const root = fs.realpathSync(candidate);
-  if (path.resolve(candidate) === path.join(repoRoot, "sites") && (home === root || home.startsWith(root + path.sep))) throw new Error("Sites home must be outside the checkout sites folder.");
+  if (path.resolve(candidate) === path.join(repoRoot, "sites") && containsPath({ root, target: home })) throw new Error("Sites home must be outside the checkout sites folder.");
   return home === root ? undefined : root;
 }
 
@@ -121,12 +132,12 @@ function planDatabaseMoves({ from, to, siteId, workspace }: { from: string; to: 
   const existing = resolveSiteDatabasePaths({ dir: from, siteId }, { workspace, reserveIdentity: false });
   const placement = workspace.config({}).databases;
   const selected = resolveSiteDatabasePaths({ dir: to, siteId }, { workspace, placement });
-  if (selected.contentDbPath.startsWith(from + path.sep)) throw new Error("App-data databases must be outside the site being moved.");
+  if (isStrictlyInside({ root: from, target: selected.contentDbPath })) throw new Error("App-data databases must be outside the site being moved.");
   const databases = [{ from: existing.contentDbPath, to: selected.contentDbPath }, { from: existing.chatDbPath, to: selected.chatDbPath }]
     .filter((db) => fs.existsSync(db.from)).map((db) => ({ ...db,
       // Existing in-site placement wins: a folder rename carries the DB atomically, so a
       // folder-level move needs neither a new DB copy nor a second backup of those same bytes.
-      to: placement === "inSite" && db.from.startsWith(from + path.sep) ? path.join(to, path.relative(from, db.from)) : db.to,
+      to: placement === "inSite" && isStrictlyInside({ root: from, target: db.from }) ? path.join(to, path.relative(from, db.from)) : db.to,
     }));
   for (const db of databases) assertDatabaseMovable({ db });
   return databases;
@@ -227,7 +238,7 @@ function relocateSite({ plan, workspace }: { plan: MovePlan; workspace: SitesWor
     });
   } }, { excluded: [".tovu-running.json", ".tovu-running.json.lock"],
     relocateFiles: ({ target }) => plan.databases.map((db) => ({
-      from: db.from.startsWith(plan.from + path.sep) ? path.join(target, path.relative(plan.from, db.from)) : db.from,
+      from: isStrictlyInside({ root: plan.from, target: db.from }) ? path.join(target, path.relative(plan.from, db.from)) : db.from,
       to: db.to, sidecars: ["-wal", "-shm"],
     })), verifyFile: verifyDatabase,
   });

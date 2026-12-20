@@ -12,8 +12,8 @@
  * Two ways to run it:
  *  1. Node: `TOVU_SEED_COOKIE='<session cookie header>' node development/scripts/seed-stress-ashgrove.mjs
  *     --base https://localhost:3002 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
- *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Loopback bases only; the self-signed dev
- *     certificate is accepted for loopback hosts only. Without credentials the script requires
+ *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Both require an explicit loopback `--base`.
+ *     The self-signed dev certificate is accepted for loopback hosts only. Without credentials the script requires
  *     this checkout's live `npm run test:stack` scratch-site lease before asking for a session.
  *  2. Browser (the path used for run 2; verified): load or paste this file into a signed-in admin tab's console (it then defines
  *     `globalThis.seedStressAshgrove`) and call `await seedStressAshgrove({ stage: "all" })`.
@@ -369,7 +369,10 @@ async function seedSession({ base, send }) {
   const apiKey = process.env.TOVU_SEED_API_KEY;
   const cookie = process.env.TOVU_SEED_COOKIE;
   if (apiKey || cookie) {
-    base ??= await reachableBase({ fetchImpl: send, candidates: ["https://localhost:3002", "http://localhost:3002"] });
+    if (base === undefined) {
+      console.error("seed-stress-ashgrove: pass --base with the intended loopback origin when using TOVU_SEED_COOKIE or TOVU_SEED_API_KEY.");
+      process.exit(2);
+    }
     const authHeaders = apiKey ? { authorization: `Bearer ${apiKey}` } : { cookie, origin: base };
     return { base, authHeaders, fetchImpl: send };
   }
@@ -391,12 +394,4 @@ async function seedSession({ base, send }) {
   const { localOwnerAuthHeaders } = await import("./local-owner-auth.mjs");
   const authHeaders = await localOwnerAuthHeaders({ base }, { fetchImpl });
   return { base, authHeaders, fetchImpl };
-}
-
-/** The first candidate origin that answers at all (a starting API's 503 counts); the first otherwise. */
-async function reachableBase({ fetchImpl, candidates }) {
-  for (const candidate of candidates) {
-    try { await fetchImpl(`${candidate}/readyz`); return candidate; } catch { /* try the next scheme */ }
-  }
-  return candidates[0];
 }

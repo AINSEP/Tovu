@@ -5,7 +5,7 @@
  * on the model's reply text. The helpers here drive the real admin chat like a user (send, click
  * Allow on confirm cards), enforce the per-scenario turn cap, and dump evidence for the CI artifacts.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -205,7 +205,8 @@ export async function awaitRun(s: Scenario, before: ReadonlySet<string>, { polic
   const conversation = await s.chat.currentConversationId();
   if (conversation) s.conversationIds.add(conversation);
   if (runId) {
-    const steps = toolAttempts(s.site, [runId]).filter((row) => row.phase === "requested").length;
+    // native_tool_gap rows are not extra calls: under OpenCode, Jini records each of its own `jini_*` calls there too.
+    const steps = toolAttempts(s.site, [runId]).filter((row) => row.phase === "requested" && row.tool_id !== "native_tool_gap").length;
     if (steps > TURN_CAP) throw new Error(`turn cap hit: run ${runId} made ${steps} tool calls (cap ${TURN_CAP})`);
   }
   await recordErrorsShown(s);
@@ -294,6 +295,16 @@ export async function dumpEvidence(s: Scenario): Promise<void> {
   const shot = await s.page.screenshot({ fullPage: true }).catch(() => null);
   if (shot) await s.info.attach(`${s.id}-final.png`, { body: shot, contentType: "image/png" });
   s.info.annotations.push({ type: "incidents", description: [...s.incidents].join(" ") || "none" });
+  copyOpenCodeLogs(s);
+}
+
+/**
+ * OpenCode reports its own crashes to the chat only as "Unexpected server error" plus an err_ ref; the cause is
+ * in its log, under the isolated test HOME that the cleanup reporter deletes. Copy it into the evidence first.
+ */
+function copyOpenCodeLogs(s: Scenario): void {
+  const logDir = path.join(s.site.runtimeDir, "home", ".local", "share", "opencode", "log");
+  if (existsSync(logDir)) cpSync(logDir, path.join(SAVANT_RESULTS_DIR, "opencode-log"), { recursive: true, force: true });
 }
 
 /** Records which saved-state check a scenario is on, so the summary can name the failed one. */

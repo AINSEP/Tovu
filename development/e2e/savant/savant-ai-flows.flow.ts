@@ -1,5 +1,5 @@
 /**
- * @file Savant AI-flow sweep: 20 real chat flows, OpenCode + SubQ Savant, manual CI only.
+ * @file Savant AI-flow sweep: 21 real chat flows, OpenCode + SubQ Savant (or another OpenCode model), manual CI only.
  *
  * DATA ONLY. Each scenario asserts SAVED STATE (DB rows, settings, files, tool-call records), never
  * the model's reply text. Failures are findings to report, not things this suite works around.
@@ -22,7 +22,9 @@ const THEME_STYLING_REQUIRED_MESSAGE = "This structure copy still needs styling.
 const MODEL = process.env.SAVANT_MODEL || "subq/subq-savant-1.4";
 const scratch = (id: string) => mkdtempSync(path.join(os.tmpdir(), `savant-${id}-`));
 
-test.describe.configure({ mode: "serial" });
+// Not "serial": a battery that skips 19 flows after the first failure hides findings (12-15 runs died at 01).
+// workers: 1 + fullyParallel: false in the config still run them one at a time, in file order, so 20 sees earlier errors.
+test.describe.configure({ mode: "default" });
 
 /** One scenario: 15-minute cap, evidence dump in every outcome. */
 function flow(id: string, title: string, body: (s: Scenario) => Promise<void>): void {
@@ -43,6 +45,36 @@ function items(body: unknown): Array<Record<string, unknown>> {
 const idOf = (row: Record<string, unknown>) => String(row.id ?? row.pluginId ?? "");
 const runTools = (s: Scenario, runId: string | null) => runId ? toolAttempts(s.site, [runId]).map((row) => row.tool_id) : [];
 const maxAttemptRowId = (s: Scenario) => Number(sqlRows<{ id: number | null }>(s.site, "agent_tool_attempts", "SELECT max(rowid) AS id FROM agent_tool_attempts")[0]?.id ?? 0);
+
+// New API keys are stored as kind "vendor" tagged custom; only legacy rows use kind "custom".
+const CUSTOM_KEY_ROWS = "SELECT * FROM secrets_vault WHERE kind = 'custom' OR (kind = 'vendor' AND json_extract(meta, '$.credentialType') = 'custom')";
+
+flow("00", "save an API key from chat with the masked card", async (s) => {
+  const token = marker("00-dummy-key");
+  await freshChat(s);
+  const label = await askUntilCard(s, "I have an API key for Mailchimp, save it so you can use it.");
+  check(s, "a masked key card opens, the key is saved sealed, and it never appears in the chat");
+  expect(label, "the card that opened is not the new-API-key card").toBe("Save an API credential");
+  const card = s.page.locator(`[data-mcpui-host][aria-label="${label}"]`).frameLocator("iframe");
+  const field = card.locator('input[type="password"]');
+  await expect(field, "no masked key field on the card").toBeVisible();
+  // A card that opens with no address leaves a non-technical person to type a URL: record it, then fill it in.
+  const baseUrl = card.getByLabel(/^Base URL/);
+  if (!(await baseUrl.inputValue())) {
+    check(s, "FINDING: the model did not fill in the service's API address");
+    await baseUrl.fill("https://api.mailchimp.com");
+  }
+  await field.fill(token);
+  await card.getByRole("button", { name: "Save credential", exact: true }).click();
+  // The card blocks its own run, which then finishes in the same message: wait for the row, not a new reply.
+  await expect.poll(() => sqlRows(s.site, "secrets_vault", CUSTOM_KEY_ROWS).length, { timeout: 120_000 }).toBeGreaterThan(0);
+  const rows = sqlRows(s.site, "secrets_vault", CUSTOM_KEY_ROWS);
+  expect(rows.length, "no saved key row").toBeGreaterThan(0);
+  expect(JSON.stringify(rows), "the key is stored unsealed").not.toContain(token);
+  const chat = await api(s.page, `/api/assistant/chats/${await s.chat.currentConversationId()}/messages`);
+  expect(chat.status, "could not read the chat back").toBe(200);
+  expect(chat.text, "the key shows up in the stored chat").not.toContain(token);
+});
 
 flow("01", "install a plugin from a local zip, then enable it from chat", async (s) => {
   const fixtures = await createPluginInstallFixtures({ site: s.site, request: s.page.request });
@@ -99,11 +131,13 @@ flow("04", "a failing tool call reports a real incident id", async (s) => {
 });
 
 flow("05", "a pending approval in chat A does not block a write in chat B", async (s) => {
-  const title = marker("05-post");
-  const created = await api<Record<string, unknown>>(s.page, `${WS_API}/posts`, { method: "POST", data: { title, status: "draft" } });
-  expect(created.status, `seed post: ${created.text}`).toBeLessThan(300);
+  // A theme switch always asks first. Deleting a post does not (it goes to Trash), so it cannot hold a card open.
+  const newId = `savant-05-${Date.now().toString(36)}`;
+  const dup = await api(s.page, `${WS_API}/themes/tovu-starter/duplicate`, { method: "POST", data: { newName: `Savant 05 ${newId}`, newId } });
+  expect(dup.status, `duplicate theme: ${dup.text}`).toBeLessThan(300);
+  await api(s.page, `${WS_API}/themes/rescan`, { method: "POST", data: {} });
   await freshChat(s);
-  const card = await askUntilCard(s, `Delete the post titled "${title}".`);
+  const card = await askUntilCard(s, `Activate the theme with id "${newId}".`);
   s.info.annotations.push({ type: "chat-A-card", description: card });
   await freshChat(s);
   const from = `/${marker("05")}`;
@@ -159,7 +193,7 @@ function findThemeCss(root: string, themeId: string, depth = 5): string | undefi
   if (depth < 0 || !existsSync(root)) return undefined;
   for (const name of readdirSync(root)) {
     const full = path.join(root, name);
-    if (!statSync(full).isDirectory() || name === "node_modules") continue;
+    if (!statSync(full).isDirectory() || name === "node_modules" || name === "__original-themes__") continue;
     if (name === themeId && existsSync(path.join(full, "css/theme.css"))) return path.join(full, "css/theme.css");
     const found = findThemeCss(full, themeId, depth - 1);
     if (found) return found;
@@ -187,6 +221,7 @@ flow("09", "a screenshot of a draft page does not capture the 404 page", async (
 });
 
 flow("10", "create, pause and resume a routine without approval; delete still asks", async (s) => {
+  s.info.skip(true, "routines are off in this release (ROUTINES_RELEASE_ENABLED=false): no routine tool exists");
   const name = marker("10");
   const row = () => sqlRows<{ enabled: number; deleted_at: number | null }>(s.site, "jini_routines", "SELECT enabled, deleted_at FROM jini_routines WHERE name = ?", [name])[0];
   const actionCards = (cards: readonly string[]) => cards.filter((card) => card !== "consent");

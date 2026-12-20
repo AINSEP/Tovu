@@ -52,7 +52,7 @@ test('the seed CLI only asks for a local owner session when no seed credential i
   // Keep the live site lease and CLI real, replacing only the HTTP transport.
   fs.writeFileSync(path.join(root, 'transport.mjs'), `
     import { renameSync } from 'node:fs';
-    globalThis.fetch = async (url, { method, headers, redirect }) => {
+    globalThis.fetch = async (url, { method = 'GET', headers = {}, redirect } = {}) => {
       const route = new URL(url).pathname.split('/').pop();
       console.log('request', method, route, headers.cookie ?? headers.authorization ?? '-');
       if (redirect !== 'error') throw new Error('redirects must be disabled');
@@ -62,12 +62,12 @@ test('the seed CLI only asks for a local owner session when no seed credential i
       return new Response('{}', { headers: { 'set-cookie': 'owner=session; HttpOnly' } });
     };
   `);
-  function run({ env = {}, base = 'http://localhost:3802', status = 0 } = {}) {
+  function run({ env = {}, base = 'http://localhost:3802', status = 0, refusal = /cannot verify this checkout's disposable test stack/ } = {}) {
     const result = spawnSync(process.execPath, ['--import', './transport.mjs', path.join(scripts, 'seed-stress-ashgrove.mjs'),
       ...(base ? ['--base', base] : []), '--stage', 'c4'],
     { cwd: root, env: { HOME: root, ...env }, timeout: 10_000, encoding: 'utf8' });
     assert.equal(result.status, status, result.stderr);
-    if (status === 2) assert.match(result.stderr, /cannot verify this checkout's disposable test stack/);
+    if (status === 2) assert.match(result.stderr, refusal);
     if (status === 1) assert.match(result.stderr, /No matching live test stack/);
     return result.stdout.split(/\r?\n/).filter(line => line.startsWith('request '));
   }
@@ -77,6 +77,10 @@ test('the seed CLI only asks for a local owner session when no seed credential i
   assert.ok(claim.acquired);
   assert.deepEqual(run({ base: 'http://localhost:3000', status: 2 }), [], 'wrong port');
   assert.deepEqual(run({ base: 'https://localhost:3802', status: 2 }), [], 'wrong scheme');
+  for (const env of [{ TOVU_SEED_COOKIE: 'manual=session' }, { TOVU_SEED_API_KEY: 'key' }]) {
+    assert.deepEqual(run({ env, base: '', status: 2, refusal: /pass --base with the intended loopback origin/ }),
+      [], 'supplied credentials require an explicit origin before any request');
+  }
   assert.deepEqual(run({ env: { TOVU_SEED_COOKIE: 'manual=session' }, base: 'http://localhost:3000' }),
     ['request GET media manual=session', 'request POST media manual=session']);
   assert.deepEqual(run({ env: { TOVU_SEED_API_KEY: 'key' }, base: 'http://localhost:3000' }),
