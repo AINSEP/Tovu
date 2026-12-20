@@ -36,3 +36,4 @@ Exact matches for the caller-refusal phrase did not appear in Tovu source. Stric
 | Follow-up location | What it gates | Verdict |
 | --- | --- | --- |
 | apps/website/src/assistant/admin-command-surface.ts | Caller-based discovery filtering and global catalog omission for local access settings | REMOVE — both discovery filters removed. The authenticated owner can read, lock and unlock through the tools. |
+| apps/website/src/assistant/approval-response-test-tool.ts | Agent answers to pending approval cards | KEEP — owner-approved test switch only. Set `TOVU_TEST_AGENT_APPROVAL_RESPONSE=1` in the server and daemon process environments to register the responder for each store. |

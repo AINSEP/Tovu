@@ -1,3 +1,5 @@
+import { APPROVAL_RESPONSE_TEST_TOOL_ID } from "../approval-response-test-tool.js";
+import { requireHumanConfirm } from "../../contracts/core/human-confirm.js";
 import { META_TOOLS, scriptedCall } from "@jini-ai/mcp";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -1516,3 +1518,52 @@ test("a removed command cannot run after it was described", async () => {
   assert.match(textOf(revoked), /unavailable/i);
   assert.deepEqual(reads, [{ id: "before-removal" }]);
 });
+
+for (const setting of ["0", "1"]) {
+  test(`test approval response switch at ${setting} controls whether the agent can answer a card`, async () => {
+    const key = "TOVU_TEST_AGENT_APPROVAL_RESPONSE";
+    const previous = process.env[key];
+    process.env[key] = setting;
+    let s: ReturnType<typeof surface>;
+    try {
+      s = surface();
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+    const toolId = "test_post_approval";
+    const controller = new AbortController();
+    const ready = Promise.withResolvers<string>();
+    let posted = false;
+    const pending = requireHumanConfirm({
+      ctx: { principal: PRINCIPAL, run: RUN, input: {}, signal: controller.signal, executionId: "test-post" },
+      surfaces: { surfaceExchanges: s.surfaceExchanges },
+      spec: { toolId, errorCode: "POST", title: "Post draft?", confirmLabel: "Post", details: [] },
+    }, { emitSurface: async emission => ready.resolve(exchangeIdFromSurface(emission)) })
+      .then(outcome => { posted = outcome.confirmed; })
+      .catch(error => { ready.reject(error); throw error; });
+    try {
+      const exchangeId = await ready.promise;
+      const tools = await s.daemonCalls.listToolsFor({ principalId: PRINCIPAL.id });
+      assert.equal(tools.some(tool => tool.id === APPROVAL_RESPONSE_TEST_TOOL_ID), setting === "1");
+      const result = await s.daemonCalls.executor.execute({
+        principal: PRINCIPAL, run: RUN, toolId: APPROVAL_RESPONSE_TEST_TOOL_ID,
+        input: { toolId, exchangeId, decision: "confirm" },
+      });
+      if (setting === "0") {
+        assert.notEqual(result.status, "completed");
+        assert.equal(posted, false);
+        assert.equal(s.surfaceExchanges.size(), 1);
+        assert.deepEqual(s.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL.id, params: { decision: "confirm" } }, { toolId }), { ok: true });
+      } else {
+        assert.equal(result.status, "completed");
+        assert.deepEqual(result.output, { ok: true });
+      }
+      await pending;
+      assert.equal(posted, true);
+    } finally {
+      controller.abort();
+      await pending;
+    }
+  });
+}

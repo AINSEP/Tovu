@@ -1,3 +1,4 @@
+import { registerApprovalResponseTestTool } from "./approval-response-test-tool.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { CommandRefusal, createCommandSurface, META_TOOLS, type CommandSurfaceHost } from "@jini-ai/mcp";
 import { createFederatedMcpPresetRegistry, readFrozenFederationToolNames, type FederationRuntime, type McpSessionPort, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -522,6 +523,7 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
   const surfaceExchanges = options.surfaceExchangeStore ?? createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
 
   registerSurfaceTools({ registry, deps, surfaceExchanges, reporter: routeDeps.reporter }, options);
+  registerApprovalResponseTestTool({ registry, surfaceExchanges });
 
   const desktop = options.desktopMcpRuntime ?? desktopMcpRuntime;
   const presetRegistry = routeDeps.federatedMcpPresetRegistry ?? createFederatedMcpPresetRegistry({});

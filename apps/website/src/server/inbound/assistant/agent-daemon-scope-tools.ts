@@ -1,3 +1,4 @@
+import { registerApprovalResponseTestTool } from "#src/assistant/approval-response-test-tool";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { createChatSettingsGetRegistration } from '@jini-ai/daemon/chat-settings';
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
@@ -119,6 +120,7 @@ for (const registration of withDefaultApprovalForUnclassified({ registrations: w
   registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
     pageApprovalOptions({ toolId: registration.descriptor.id, execute, navigationQuery: "__tovu_navigation_context__" })));
 }
+  registerApprovalResponseTestTool({ registry, surfaceExchanges }, { toolId: "approval_respond_daemon" });
   return { registry, siteTools, visibleRegistry, frontendControl };
 }
 
