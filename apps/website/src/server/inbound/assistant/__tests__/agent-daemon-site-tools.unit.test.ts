@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
+import { encodeSiteToolCatalogPage, SITE_TOOL_CATALOG_PAGE_BYTES, SITE_TOOL_CATALOG_PAGING_HEADER } from "#src/assistant/site-tool-catalog-pages";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
@@ -23,7 +24,7 @@ function siteToolsFixture() {
       assert.equal(new Headers(init?.headers).get("authorization"), "Bearer private");
       if (invalid) return new Response('{"snapshot":{}}');
       if (url.pathname === "/internal/component-catalog") return Response.json({ snapshot: {
-        generation: String(generation), siteProvider: "example", providers: [{ id: "example", kinds: ["bar"], javascript: "/chart.js" }],
+        generation: String(generation), siteProvider: "example", providers: [{ id: "example", kinds: generation === 0 ? ["bar"] : ["line"], javascript: "/chart.js" }],
       } });
       const principal = url.searchParams.get("principalId");
       return Response.json({ tools: [{ id: `${principal}_read_${generation}`, description: "read distinctive record", readOnly: true }] });
@@ -75,9 +76,41 @@ test("component requests refresh the server snapshot and fail closed without a c
   assert.equal(request.search, "?runId=run", "principalId is never sent on the component wire");
   advance();
   await host.refreshComponents({ runId: "run" });
+  const line = () => host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.line-chart" }) });
+  assert.equal(line()?.provider, "example");
   invalidate();
-  await assert.rejects(host.refreshComponents({ runId: "run" }));
+  await assert.rejects(host.refreshComponents({ runId: "run" }), {
+    catalog: "component", stage: "schema", code: "CATALOG_INVALID_SCHEMA",
+  });
   assert.throws(component, /unavailable/);
+  assert.throws(line, /unavailable/);
+  host.finish({ runId: "run" });
+});
+
+test("an older component refresh cannot replace the newer provider", async () => {
+  const pending: Array<(response: Response) => void> = [];
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private",
+    localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    fetch: async input => new URL(String(input)).pathname === "/internal/tool-catalog"
+      ? Response.json({ tools: [] })
+      : new Promise<Response>(resolve => { pending.push(resolve); }),
+  });
+  await host.start({ runId: "run", principalId: "alice" });
+  const older = host.refreshComponents({ runId: "run" });
+  const refused = assert.rejects(older, { message: "component catalog refresh was superseded" });
+  const newer = host.refreshComponents({ runId: "run" });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  const snapshot = (provider: string) => Response.json({ snapshot: {
+    generation: provider, siteProvider: provider, providers: [{ id: provider, kinds: ["bar"], javascript: "/chart.js" }],
+  } });
+  const provider = () => host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.bar-chart" })?.provider });
+  pending[1]!(snapshot("newer"));
+  await newer;
+  assert.equal(provider(), "newer");
+  pending[0]!(snapshot("older"));
+  await refused;
+  assert.equal(provider(), "newer");
   host.finish({ runId: "run" });
 });
 
@@ -124,10 +157,10 @@ test("component snapshot reads reject oversized and malformed provider metadata"
   const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
     { fetch: async () => new Response(body) });
   await host.start({ runId: "run", principalId: "alice" });
-  for (const value of [JSON.stringify({ snapshot: { generation: "1", siteProvider: "x", providers: [{ id: "x", kinds: "bar" }] } }), " ".repeat(1024 * 1024 + 1)]) {
-    body = value;
-    await assert.rejects(host.refreshComponents({ runId: "run" }));
-  }
+  body = JSON.stringify({ snapshot: { generation: "1", siteProvider: "x", providers: [{ id: "x", kinds: "bar" }] } });
+  await assert.rejects(host.refreshComponents({ runId: "run" }), { code: "CATALOG_INVALID_SCHEMA" });
+  body = " ".repeat(1024 * 1024 + 1);
+  await assert.rejects(host.refreshComponents({ runId: "run" }), { code: "CATALOG_RESPONSE_LIMIT" });
   host.finish({ runId: "run" });
 });
 
@@ -154,7 +187,7 @@ test("an obsolete start failure cannot remove a newer start of the same run", as
     { fetch: async () => ++reads === 1 ? new Promise<Response>((_resolve, reject) => { rejectFirst = reject; })
       : Response.json({ tools: [{ id: "current", readOnly: true }] }) });
   const obsolete = host.start({ runId: "run", principalId: "alice" });
-  const rejection = assert.rejects(obsolete, /disconnected/);
+  const rejection = assert.rejects(obsolete, { code: "CATALOG_READ_FAILED", cause: { message: "disconnected" } });
   await new Promise<void>(resolve => setImmediate(resolve));
   await host.start({ runId: "run", principalId: "alice" });
   rejectFirst(new Error("disconnected"));
@@ -202,20 +235,30 @@ test("the agent launches only after site catalog and plugin preparation finish",
 });
 
 test("a 300-tool catalog with long descriptions installs whole, and the read-only grant still filters it", async () => {
-  // The old 16 MiB response cap rejected the whole catalog before the grant filter could run;
-  // this body is deliberately over it, like Higgsfield's real 262-tool catalog was over 100.
   const tools = Array.from({ length: 300 }, (_, index) => ({
     id: `site_tool_${index}`, description: `Tool ${index} ${"detail ".repeat(8_500)}`, readOnly: index !== 0,
   }));
   const body = JSON.stringify({ tools });
   assert.ok(Buffer.byteLength(body) > 16 * 1024 * 1024,
-    "the fixture must exceed the old 16 MiB cap, or the test cannot prove the cap is gone");
+    "the fixture exceeds the former single-response budget");
+  const offsets: number[] = [];
   const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
-    { fetch: async () => new Response(body) });
+    { fetch: async (input, init) => {
+      assert.equal(new Headers(init?.headers).get(SITE_TOOL_CATALOG_PAGING_HEADER), "1");
+      const query = new URL(String(input)).searchParams;
+      const offset = Number(query.get("offset") ?? "0");
+      offsets.push(offset);
+      const page = encodeSiteToolCatalogPage({ tools, offset });
+      assert.ok(page);
+      assert.ok(Buffer.byteLength(page.body) <= SITE_TOOL_CATALOG_PAGE_BYTES);
+      assert.equal(query.get("snapshot"), offset === 0 ? null : page.snapshot);
+      return new Response(page.body);
+    } });
   await host.start({ runId: "large", principalId: "alice" });
   try {
+    assert.ok(offsets.length > 1);
     const installed = host.withRun({ runId: "large", fn: () => host.registry.list({}) });
-    assert.equal(installed.length, 300, "every tool of a large catalog installs; no fixed byte cap may reject it");
+    assert.equal(installed.length, 300, "every tool of a large catalog installs across bounded pages");
     assert.equal(installed.find(tool => tool.id === "site_tool_299")?.description, tools[299]!.description,
       "a long description crosses discovery intact; no description-length clip");
     const full = host.withRun({ runId: "large", fn: () =>
@@ -228,4 +271,17 @@ test("a 300-tool catalog with long descriptions installs whole, and the read-onl
     assert.equal(granted.write, null, "the grant filter still hides a write tool after a large install");
     assert.ok(granted.read, "read-only tools remain discoverable");
   } finally { host.finish({ runId: "large" }); }
+});
+
+test("a catalog whose snapshot changes between pages leaves no partial run catalog", async () => {
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private",
+    localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    fetch: async (input) => new URL(String(input)).searchParams.has("offset")
+      ? Response.json({ tools: [], page: { snapshot: "b".repeat(64), nextOffset: null } })
+      : Response.json({ tools: [{ id: "first" }], page: { snapshot: "a".repeat(64), nextOffset: 1 } }),
+  });
+  await assert.rejects(host.start({ runId: "changing", principalId: "alice" }), {
+    catalog: "tool", stage: "pagination", code: "CATALOG_INCOMPLETE",
+  });
+  assert.throws(() => host.withRun({ runId: "changing", fn: () => host.registry.list({}) }), /live run/);
 });

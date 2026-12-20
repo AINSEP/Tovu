@@ -20,7 +20,7 @@ import type { RequestHandler } from "express";
 import type { RememberedApprovalPort, ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
+import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, TOOL_CATALOG_ROUTE_PATH, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { err, ok, type Result } from "@jini-ai/core/contracts/server";
 import { commitGuidanceOffer, prepareGuidanceOffer, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
@@ -50,6 +50,7 @@ import { createPluginInstallAttachmentReader } from "../plugin-install-attachmen
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/agent-plugins/site/automatic-agent-plugins";
 import { getAgentDef } from "@jini-ai/agent-runtime";
+import { encodeSiteToolCatalogPage, SITE_TOOL_CATALOG_PAGING_HEADER } from "#src/assistant/site-tool-catalog-pages";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
@@ -100,9 +101,14 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
   if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
+  const authorizeRun = requireSiteToolRun({ runStore, workspaceId, plugins });
+  router.get(TOOL_CATALOG_ROUTE_PATH,
+    (req, _res, next) => { if (req.get(SITE_TOOL_CATALOG_PAGING_HEADER) === "1") next(); else next("route"); },
+    requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
+    toolCatalogPageHandler({ authorizeRun, listToolsFor: toolSurface.daemonCalls.listToolsFor }));
   const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: toolSurface.daemonCalls.listToolsFor, env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,
-    authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
+    authorizeRun,
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
   mountJiniRoutes({ app: router, routes }, { rawBody: true, reporter });
@@ -244,6 +250,38 @@ function componentCatalogHandler({ runStore, workspaceId, components, plugins }:
       } }));
     })().catch(next);
   };
+}
+
+function toolCatalogPageHandler({ authorizeRun, listToolsFor }: {
+  authorizeRun: AuthorizeToolRun; listToolsFor: AdminCommandSurface["daemonCalls"]["listToolsFor"];
+}, _optional = {}): RequestHandler {
+  return (req, res, next) => {
+    void (async () => {
+      const { runId, principalId, offset: rawOffset, snapshot } = req.query;
+      const verdict = await authorizeRun({ kind: "catalog", query: { runId, principalId } });
+      if (!verdict.allowed) {
+        res.status(verdict.response.status).type("json").end(await verdict.response.text());
+        return;
+      }
+      if (typeof principalId !== "string") { res.sendStatus(400); return; }
+      const offset = catalogPageOffset({ rawOffset, snapshot });
+      if (offset === undefined) { res.sendStatus(400); return; }
+      const tools = await listToolsFor({ principalId });
+      if (offset > 0 && offset >= tools.length) { res.sendStatus(409); return; }
+      const page = encodeSiteToolCatalogPage({ tools, offset });
+      if (!page) { res.sendStatus(413); return; }
+      if (offset > 0 && page.snapshot !== snapshot) { res.sendStatus(409); return; }
+      res.status(200).set({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(page.body);
+    })().catch(next);
+  };
+}
+
+function catalogPageOffset({ rawOffset, snapshot }: { rawOffset: unknown; snapshot: unknown }) {
+  if (rawOffset === undefined && snapshot === undefined) return 0;
+  if (typeof rawOffset !== "string" || !/^[1-9][0-9]*$/.test(rawOffset)) return undefined;
+  if (typeof snapshot !== "string" || !/^[a-f0-9]{64}$/.test(snapshot)) return undefined;
+  const offset = Number(rawOffset);
+  return Number.isSafeInteger(offset) ? offset : undefined;
 }
 
 /** Shared authority for execution and both catalogs. The stored live attempt supplies identity;
