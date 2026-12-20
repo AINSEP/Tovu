@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
+import { MEDIA_MAX_DOCUMENT_BYTES, MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { MEDIA_JSON_UPLOAD_MAX_BYTES, MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { MEDIA_IMPORT_MAX_BYTES } from "#src/features/media-import/fetch-image";
 import { MEDIA_UPLOAD_JSON_BODY_LIMIT } from "#src/server/inbound/shared/json-body-parsers";
 
-/** One upload limit for the whole site (owner 2026-10-29). The server enforces Jini's `MAX_DOCUMENT_BYTES`
- *  (every `TOVU_MAX_UPLOAD_BYTES` alias is that value); admin screens read the same number from
- *  `@tovu/contracts/upload-limits`. If Jini changes its value, this fails loudly instead of the two drifting. */
-test("the shared contract limit is the exact value the server enforces", () => {
-  assert.equal(MAX_UPLOAD_BYTES, MAX_DOCUMENT_BYTES);
+/** Private Library documents and ordinary media bind separate limits from the same policy owner. */
+test("shared media and Library contracts bind their own policy values", () => {
+  assert.equal(MAX_UPLOAD_BYTES, MEDIA_MAX_UPLOAD_BYTES);
+  assert.equal(MAX_DOCUMENT_BYTES, MEDIA_MAX_DOCUMENT_BYTES);
+  assert.equal(MAX_DOCUMENT_BYTES, 100 * 1024 * 1024);
   assert.equal(MEDIA_IMPORT_MAX_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, "assistant URL imports are bounded by the larger video limit while the type is unknown");
 });
 
