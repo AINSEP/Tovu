@@ -132,6 +132,7 @@
     "comments_approve_comment": "comment approve publish allow accept moderation",
     "comments_trash_comment": "comment hide remove delete trash reported abusive",
     "comments_mark_comment_spam": "comment spam junk abusive reported flag",
+    "comments_moderate_comment": "comment moderate approve accept allow publish spam junk hide restore recover undelete",
     "comments_restore_comment": "comment undelete bring back recover unspam un-spam",
     "comments_get_settings": "comment settings configuration config current rules how comments work",
     "comments_update_settings": "comment settings configure change require approval turn on off limit rate moderation rules",
@@ -908,6 +909,11 @@
       "I want to trash a comment but be able to bring it back later.",
       "Can you soft-delete this comment?",
       "How do I hide a comment without permanently losing it?"
+    ],
+    "comments_moderate_comment": [
+      "Approve the pending comment so visitors can see it.",
+      "Mark this comment as spam and hide it.",
+      "Restore this comment from the trash."
     ],
     "comments_restore_comment": [
       "I trashed a comment by accident, can you bring it back?",
@@ -2531,6 +2537,10 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "comments_moderate_comment": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "comments_purge_comment": {
       "class": "delete",
       "confirmation": "plan"
@@ -3843,7 +3853,7 @@
     },
     "site_update_apply": {
       "class": "publish",
-      "confirmation": "policy"
+      "confirmation": "plan"
     },
     "site_storage_report": {
       "class": "read",
