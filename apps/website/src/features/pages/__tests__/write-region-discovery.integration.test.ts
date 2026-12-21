@@ -150,8 +150,9 @@ test("describe_tool returns pages_write_region's real schema — the handle, the
   // The one instruction the model cannot recover from getting wrong — sending the region element
   // back would nest a second one inside the first rather than replace it — must survive any later
   // trim of this description.
-  assert.match(entry.description, /INNER CONTENT ONLY/);
-  assert.match(entry.description, /must NOT be re-emitted/);
+  // Jini 0.7.4x words it on the sectioned description's Arguments line.
+  assert.match(entry.description, /\nArguments: [^\n]*Send only the inside of the section, such as <h1>New headline<\/h1>\. Do not send its outer element\./);
+  assert.match(entry.description, /\nSide effects: Keeps the section’s own tag and attributes\. Replaces its contents/);
 });
 
 // The `required` assertion above moved into the batch item contract; this pins that the schema still
@@ -168,7 +169,8 @@ test("pages_write_region still requires regionId for both single calls and batch
       assert.match(batch.results[0]?.error ?? "", /'regionId'.*required/);
     } else {
       assert.equal(payload.isError, true);
-      assert.match(payload.content, /'regionId'.*required/);
+      // Jini 0.7.4x refuses at the command contract, naming the JSON Pointer of each missing field.
+      assert.match(payload.content, /^\[jini:invalid_command_arguments\] [^\n]*Missing required field "\/regionId"\./);
     }
   }
 });
