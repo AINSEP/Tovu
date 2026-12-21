@@ -10,7 +10,7 @@ import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryPostRepo } from "../../features/post/index.js";
 import { InMemoryPostSearchIndex } from "@jini-ai/cms/posts/search-index.memory";
 import { type AgentToolDefinition as PostAgentToolDefinition } from "@jini-ai/core";
@@ -118,7 +118,7 @@ function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistrati
 /** Publishing on this site is reversible (owner rule 2026-10-08, after a site import asked once
  * per page), so a status change runs directly even when a confirmation channel is available. */
 async function publishCall(deps: RegistryDepsWithoutLimiter, toolId: string, input: Record<string, unknown>) {
-  const surfaceExchanges: SurfaceExchangeStore = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const registration = postRegistrations(deps, surfaceExchanges).get(toolId);
   assert.ok(registration, `expected '${toolId}' to be wired`);
   let emitted = 0;
