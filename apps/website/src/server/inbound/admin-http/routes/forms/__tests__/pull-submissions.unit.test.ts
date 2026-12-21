@@ -1,4 +1,4 @@
-import { assertAdminDiagnostics } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -15,6 +15,17 @@ const PATH = `${BASE}/forms/submissions/pull`;
 /** The pull registrar bound to one fixture reporter, as `createApp` binds it to the site's one reporter. */
 function pullRoute(incidents = createRouteIncidentReporter()): Register {
   return ({ app, deps }) => registerAdminFormsPullSubmissionsRoute({ app, deps, errors: incidents.errors });
+}
+
+/**
+ * The pull registrar with the site's composed reporter on `res.locals.failureReporter`, which `createApp` binds
+ * and the `forms-pull` copy records through. Without it the copy falls back to the console and a fixed unavailable ID.
+ */
+function pullRouteRecordingTo(recorded: ReturnType<typeof recordingComposedReporter>): Register {
+  return ({ app, deps, errors }) => {
+    app.use((_req, res, next) => { res.locals.failureReporter = recorded.reporter; next(); });
+    pullRoute()({ app, deps, errors });
+  };
 }
 
 test('forms submissions pull: authorization failure stays private with safe copyable evidence', async t => {
@@ -94,7 +105,8 @@ test('forms submissions pull: an unwired server says so with a next step', async
 
 test('forms submissions pull: a thrown pull is a private 500 that names a reference the server log repeats', async (t) => {
   const logged = t.mock.method(console, 'error', () => {});
-  const { app } = fixture(pullRoute(), { formSubmissionsPull: { pull: async () => { throw new Error('secret detail'); } } });
+  const recorded = recordingComposedReporter();
+  const { app } = fixture(pullRouteRecordingTo(recorded), { formSubmissionsPull: { pull: async () => { throw new Error('secret detail'); } } });
   const result = await dispatchJsonRequest(app, 'POST', PATH);
   const body = result.body as any;
   assert.deepEqual({ status: result.status, code: body.code }, { status: 500, code: 'INTERNAL_ERROR' });
@@ -105,7 +117,10 @@ test('forms submissions pull: a thrown pull is a private 500 that names a refere
   assert.equal(body.details.failure.errorId, body.errorId);
   assert.equal(body.details.failure.step, "forms.submissions.pull");
   assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(call => call.arguments), operation: "[forms-pull]", diagnostics: [/Error: secret detail/] });
+  assertReporterDiagnostics({ records: recorded.records, operation: "forms-pull", diagnostics: [/Error: secret detail/] });
+  const [[, { meta }]] = recorded.records as [[unknown, { meta: { errorId: string } }]];
+  assert.equal(meta.errorId, body.errorId, 'the host record carries the reference the reply repeats');
+  assert.equal(logged.mock.callCount(), 0, 'the bound reporter is the only sink: no console fallback line');
 });
 
 test('forms submissions pull: mounted in reporter mode, a failed answer write is one site incident whose ID the 500 carries', async () => {

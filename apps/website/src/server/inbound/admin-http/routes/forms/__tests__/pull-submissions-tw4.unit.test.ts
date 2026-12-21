@@ -1,4 +1,4 @@
-import { assertAdminDiagnostics } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,6 +11,14 @@ import { createRouteIncidentReporter } from '#src/server/__tests__/helpers/route
 const PATH = `${BASE}/forms/submissions/pull`;
 /** The pull registrar bound to a fresh fixture reporter, as `createApp` binds it to the site's one reporter. */
 const pullRoute: Register = ({ app, deps }) => registerAdminFormsPullSubmissionsRoute({ app, deps, errors: createRouteIncidentReporter().errors });
+/**
+ * The pull registrar with the site's composed reporter on `res.locals.failureReporter`, which `createApp` binds
+ * and the `forms-pull` copy records through. Without it the copy falls back to the console and a fixed unavailable ID.
+ */
+const pullRouteRecordingTo = (recorded: ReturnType<typeof recordingComposedReporter>): Register => ({ app, deps }) => {
+  app.use((_req, res, next) => { res.locals.failureReporter = recorded.reporter; next(); });
+  pullRoute({ app, deps, errors: createRouteIncidentReporter().errors });
+};
 const REPORT: Awaited<ReturnType<NonNullable<FormsRouteDeps['formSubmissionsPull']>['pull']>> = { ran: true, message: 'No new submissions.', destinations: [], forms: [], totals: { imported: 0, alreadyImported: 0, unmapped: 0, failed: 0 } };
 
 for (const body of [undefined, null, false, 1, 'text', [], {}, { targetId: undefined }, { targetId: 'x' }, { targetId: 'x'.repeat(64) }, { targetId: ' ' }]) {
@@ -60,8 +68,9 @@ messageError.stack = undefined;
 for (const [cause, detail] of [[stackError, 'private stack'], [messageError, 'private message'], ['private rejection', 'private rejection']] as const) {
   test(`pull characterization: failure logs ${detail} under the response reference`, async (t) => {
     const logged = t.mock.method(console, 'error', () => {});
+    const recorded = recordingComposedReporter();
     const port: NonNullable<FormsRouteDeps['formSubmissionsPull']> = { pull: async () => { throw cause; } };
-    const { app } = fixture(pullRoute, { formSubmissionsPull: port });
+    const { app } = fixture(pullRouteRecordingTo(recorded), { formSubmissionsPull: port });
     const result = await dispatchJsonRequest(app, 'POST', PATH);
     assert.equal(result.status, 500);
     const body = result.body as any;
@@ -72,7 +81,10 @@ for (const [cause, detail] of [[stackError, 'private stack'], [messageError, 'pr
     assert.equal(body.details.failure.errorId, body.errorId);
     assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
     assert.equal(body.details.failure.step, "forms.submissions.pull");
-    assertAdminDiagnostics({ calls: logged.mock.calls.map(call => call.arguments), operation: "[forms-pull]", diagnostics: [new RegExp(detail)] });
+    assertReporterDiagnostics({ records: recorded.records, operation: "forms-pull", diagnostics: [new RegExp(detail)] });
+    const [[, { meta }]] = recorded.records as [[unknown, { meta: { errorId: string } }]];
+    assert.equal(meta.errorId, body.errorId, 'the host record carries the reference the reply repeats');
+    assert.equal(logged.mock.callCount(), 0, 'the bound reporter is the only sink: no console fallback line');
   });
 }
 
