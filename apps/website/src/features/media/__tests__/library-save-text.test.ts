@@ -53,7 +53,11 @@ test('save-to-Library search discovers the existing copy and save tools with gui
   const ids = catalog.search({ query: 'save library' }, { limit: 10 }).map(hit => hit.id);
   assert.ok(ids.includes('library_save_attachment')); assert.ok(ids.includes('files_copy'));
   assert.match(catalog.describe({ id: 'library_save_attachment' })!.description, /name plus content/);
-  assert.match(catalog.describe({ id: 'files_copy' })!.description, /kind:'library'/);
+  // Jini 0.7.43's sectioned description names the private library in prose; the literal kind value
+  // moved to the destination schema, where the model reads it when filling the call.
+  assert.match(catalog.describe({ id: 'files_copy' })!.description, /save documents to the private library/);
+  const filesCopy = filesCopyAgentToolCatalog.find(tool => tool.name === 'files_copy')!;
+  assert.match(JSON.stringify(filesCopy.inputSchema), /"enum":\["site","theme","media","library"\]/);
 });
 
 test('generated text rejects ambiguous input, paths, other formats, empty bodies and binary text before persistence', async () => {

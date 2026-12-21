@@ -240,7 +240,7 @@ test("catalog schema, domain registration and derived risk declare a permission-
   // b-g5b added the searchable media description; its help text keeps the generation prompt out of it.
   assert.deepEqual(Object.keys(schema.properties).sort(), ["alt", "caption", "description", "path", "root", "title"]);
   assert.match((schema.properties.description as { description?: string }).description ?? "", /never the generation prompt/);
-  assert.match(definition.description, /saved in this site or the owner-picked folder/);
+  assert.match(definition.description, /in the site folder or a folder selected by the user/);
   assert.ok(definition.description.includes(RECOVERY));
   assert.doesNotMatch(definition.description, /retry with root 'custom'/);
   assert.equal(f.registration().descriptor.readOnly, false);
