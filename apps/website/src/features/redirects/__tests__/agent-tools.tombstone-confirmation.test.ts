@@ -266,8 +266,11 @@ test("Bug B: the tool text says what removal does — Trash, off the list, resto
   const catalog = new Map(getRedirectsAgentToolCatalog().map((definition) => [definition.name, definition.description]));
   const tombstone = catalog.get(TOMBSTONE_TOOL_ID) ?? "";
   assert.match(tombstone, /Trash/);
-  assert.match(tombstone, /leaves the redirect rule list/);
-  assert.match(tombstone, /status 'active'/);
+  // Jini 0.7.4x sectioned wording: off the list and restorable, moved to the Trash, and restored by
+  // setting the status back to active.
+  assert.match(tombstone, /\nUse when: You want to remove a redirect from the rule list and keep it restorable\./);
+  assert.match(tombstone, /\nSide effects: Stops matching public requests and moves the rule to the Trash\./);
+  assert.match(tombstone, /set its status to active with redirects_update/);
   assert.doesNotMatch(tombstone, /already-disabled rule is a no-op/);
   assert.match(catalog.get("redirects_list") ?? "", /Trash/);
   for (const query of toolMetadata.redirects_tombstone.search.queries) assert.doesNotMatch(query, /disable|turn off/i, query);
