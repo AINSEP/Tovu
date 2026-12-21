@@ -19,7 +19,7 @@
       "openExchanges": 0
     },
     "tokenInInput": {
-      "message": "agent_plugin_set_access_token takes only a pluginId. The token is pasted into the form, never passed here.",
+      "message": "credential_save rejects field \"token\" for agent-plugin-token. Allowed fields: target. Enter secrets in the human form.",
       "emittedSurfaces": 0,
       "probeRequests": 0,
       "openExchanges": 0
