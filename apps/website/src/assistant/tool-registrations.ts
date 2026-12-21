@@ -435,7 +435,8 @@ function checkedRegistrations(registrations: ToolRegistration[]): ToolRegistrati
  *   (`AssistantToolContributions.approvalPreconditions`), bound to the same deps their tools get. */
 function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[], routeDeps: AssistantToolRegistryDeps, guardedSurfaces: ChatDeleteSurfaceDeps,
   hostPreconditions: Readonly<Record<string, ApprovalPreconditionPort>> = {}): ToolRegistration[] {
-  // A domain reader is undefined when its repo is not wired; the policy then refuses that action.
+  // A domain reader is undefined when its repo is not wired; its card then still shows
+  // and the action runs once approved, only without the re-check.
   const preconditions: Readonly<Record<string, ApprovalPreconditionPort | undefined>> = {
     ...hostPreconditions,
     change_sets_revert: changeSetRevertApproval(routeDeps),

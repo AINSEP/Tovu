@@ -9,8 +9,8 @@ import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-co
 
 /**
  * The revision reader of every asking domain action whose tools this composition registers, by
- * tool id: Jini re-reads it after the card and refuses a changed target. A new asking action
- * without one is refused before its card, so it must be bound here (or in its own domain).
+ * tool id: Jini re-reads it after the card and refuses a changed target. An asking action
+ * without one still shows its card and runs once approved, only without that re-check.
  * Built per assembly from the same deps the tools get.
  * @complexity O(1); no port is invoked until an asking call captures.
  */

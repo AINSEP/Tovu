@@ -266,6 +266,16 @@ test("publish_content_publish refuses the approval when an item changed while th
   assert.deepEqual([f.staged.length, f.applied.length, f.counts()], [0, 0, { confirms: 0, executes: 0 }]);
 });
 
+test("an edit to content outside the selection leaves the approval valid", async () => {
+  const entities = pageAndNeighbour();
+  const f = await fixture(entities);
+  const run = await approvalRun(f, "confirm");
+  entities[1] = { ...entities[1]!, contentHash: "edited-while-the-card-was-open" };
+  run.deliver(OWNER);
+  assert.equal((await run.pending).status, "completed");
+  assert.deepEqual(f.applied.map(report => report.rows.filter(row => row.writes).map(row => `${row.entityType}:${row.entityId}`)), [["page:one"]]);
+});
+
 test("default skips conflicts; explicit overwrite forces only selected items", async () => {
   const f = await fixture();
   f.destination.set("one", { version: 1, hash: "live-edit", title: "Live edit" });

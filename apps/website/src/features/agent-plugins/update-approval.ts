@@ -1,5 +1,6 @@
 import type { ApprovalPreconditionPort } from "@jini-ai/core";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
+import { pluginToolIdFor } from "@jini-ai/plugins/host";
 import { approvalInputString, digestApprovalPrecondition } from "#src/contracts/core/approval-revision";
 import { isAgentPluginEnabled } from "./activation-effects.js";
 import { listInstalledPlugins } from "./lifecycle.js";
@@ -35,15 +36,15 @@ export function agentPluginUpdateApproval(deps: AgentPluginApprovalDeps, _option
 
 /**
  * The revision an executable Agent Plugin tool's card stands for: the code and on/off state of the
- * installed Agent Plugins, so the call never runs under code the person did not approve. The host
- * approval port is not told which plugin owns the tool, so every installed plugin is bound: a
- * change to any of them during the card asks again.
- * @complexity One installed-root walk plus one activation read per installed plugin per capture.
+ * plugin that owns the tool, so the call never runs under code the person did not approve. The host
+ * approval port is not told the owner; it is read from the namespaced tool id. A change to another
+ * plugin leaves the approval valid.
+ * @complexity One installed-root walk plus one activation read per capture.
  */
 export function agentPluginToolApproval({ deps, toolId }: { deps: AgentPluginApprovalDeps; toolId: string }, _optional: Record<string, never> = {}): ApprovalPreconditionPort {
   return digestApprovalPrecondition({
     resourceKey: "agent-plugins.tool",
     targetOf: () => toolId,
-    read: () => installedRevision({ deps, keep: () => true }),
+    read: () => installedRevision({ deps, keep: pluginId => toolId.startsWith(pluginToolIdFor({ pluginId, name: "" })) }),
   });
 }

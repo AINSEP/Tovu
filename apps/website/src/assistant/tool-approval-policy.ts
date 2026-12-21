@@ -59,15 +59,6 @@ function pageViewPrecondition({ context }: { context: ApprovalContextPort }, _op
   };
 }
 
-const unavailablePrecondition: ApprovalPreconditionPort = {
-  capturePrecondition: () => {
-    throw new ToolInputError({ message: 'The action target revision could not be verified.' });
-  },
-  execute: async () => {
-    throw new ToolInputError({ message: 'The action target revision could not be verified.' });
-  },
-};
-
 export function applyToolApprovalPolicy(
   { registration, surfaces }: { registration: ToolRegistration; surfaces: AssistantSurfaceDeps },
   { localeFor = async () => 'en', disclose, context, precondition }: {
@@ -98,7 +89,8 @@ export function applyToolApprovalPolicy(
     notConfirmed: ({ reason }) => ({ executed: false, ...notConfirmedResult({ confirmed: false, reason }) }),
     // Permissions and entity/version checks still run inside the original domain handler.
   }, {
-    precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : unavailablePrecondition),
+    // An action whose domain supplies no revision reader still asks and still runs once approved.
+    precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : 'stateless'),
   });
 }
 
