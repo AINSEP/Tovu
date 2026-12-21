@@ -90,7 +90,7 @@ test("only the live owner resolves, bound to the mounted workspace; copy follows
   assert.equal(await host.resolveOwnerActor({ principalId: "visitor" }), null);
   assert.deepEqual(await host.resolveOwnerActor({ principalId: OWNER }), { principalId: OWNER, workspaceId: "ws-1" });
   assert.deepEqual(asked, [OWNER]);
-  assert.equal(host.copy({ key: "Create routine" }), approvalText({ locale: "it", key: "Create routine" }));
+  assert.equal(host.copy({ key: "Delete routine" }), approvalText({ locale: "it", key: "Delete routine" }));
   assert.throws(() => host.validateSchedule({ schedule: { kind: "daily", time: "25:00", timezone: "UTC" } as never }));
 });
 
@@ -122,7 +122,7 @@ test("passes the existing localized desktop availability notice and only that ho
   const host = servingRoutineToolOptions(base(deferred().promise), { localeFor: async () => "it" }).routines!;
   await host.resolveOwnerActor({ principalId: OWNER });
   assert.equal(host.copy({ key: "This routine runs only while Tovu is open and your computer is awake" }), "Questa routine viene eseguita solo mentre Tovu è aperto e il computer è attivo");
-  assert.equal(host.copy({ key: "Create routine" }), "Crea routine");
+  assert.equal(host.copy({ key: "Delete routine" }), "Elimina routine");
   assert.equal(host.copy({ key: "Unknown catalog title" as Parameters<typeof host.copy>[0]["key"] }), "Unknown catalog title");
 });
 
@@ -156,9 +156,9 @@ test("a locale lookup failure does not refuse the live owner or reuse another re
   }).routines!;
   const actor = { principalId: OWNER, workspaceId: "ws-1" };
   assert.deepEqual(await host.resolveOwnerActor({ principalId: OWNER }), actor);
-  assert.equal(host.copy({ key: "Create routine" }), "Crea routine");
+  assert.equal(host.copy({ key: "Delete routine" }), "Elimina routine");
   assert.deepEqual(await host.resolveOwnerActor({ principalId: OWNER }), actor);
-  assert.equal(host.copy({ key: "Create routine" }), "Create routine");
+  assert.equal(host.copy({ key: "Delete routine" }), "Delete routine");
 });
 
 test("lazy routine commands preserve the actor, draft, revision options and command refusals", async () => {
