@@ -434,6 +434,8 @@ async function captureOutboundRequest(t: import("node:test").TestContext): Promi
   };
 }
 
+const OUTBOUND_SYSTEM = "be terse\nCurrent date: Tuesday, 2026-09-15 (time zone: UTC).";
+
 function baseInput(protocol: ProviderToolTurnInput["protocol"]): ProviderToolTurnInput {
   return {
     protocol,
@@ -441,6 +443,8 @@ function baseInput(protocol: ProviderToolTurnInput["protocol"]): ProviderToolTur
     apiKey: "test-key-not-real",
     model: protocol === "google" ? "gemini-3.6-flash" : "claude-opus-4-8",
     system: "be terse",
+    // Jini appends the day's date to system; a fixed clock and zone keep the outbound text exact.
+    datePrompt: { now: () => new Date("2026-09-15T12:00:00.000Z"), timeZone: "UTC" },
     messages: [{ role: "user", content: "earlier question" }, { role: "assistant", content: "earlier answer" }, { role: "user", content: "hi" }],
     tools: [TOOL_WITH_NESTED_ADDITIONAL_PROPERTIES],
     executeTool: async () => {
@@ -463,7 +467,7 @@ function assertOutboundIdentity(protocol: "google" | "anthropic" | "openai", cap
   if (protocol === "google") {
     assert.equal(request.url, "/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse");
     assert.equal(request.headers["x-goog-api-key"], "test-key-not-real");
-    assert.deepEqual(body.systemInstruction, { parts: [{ text: "be terse" }] });
+    assert.deepEqual(body.systemInstruction, { parts: [{ text: OUTBOUND_SYSTEM }] });
     assert.deepEqual(body.contents, [
       { role: "user", parts: [{ text: "earlier question" }] },
       { role: "model", parts: [{ text: "earlier answer" }] },
@@ -474,12 +478,12 @@ function assertOutboundIdentity(protocol: "google" | "anthropic" | "openai", cap
     if (protocol === "anthropic") {
       assert.equal(request.url, "/v1/messages");
       assert.equal(request.headers["x-api-key"], "test-key-not-real");
-      assert.equal(body.system, "be terse");
+      assert.equal(body.system, OUTBOUND_SYSTEM);
       assert.deepEqual(body.messages, expectedMessages);
     } else {
       assert.equal(request.url, "/v1/chat/completions");
       assert.equal(request.headers.authorization, "Bearer test-key-not-real");
-      assert.deepEqual(body.messages, [{ role: "system", content: "be terse" }, ...expectedMessages]);
+      assert.deepEqual(body.messages, [{ role: "system", content: OUTBOUND_SYSTEM }, ...expectedMessages]);
     }
   }
 }
