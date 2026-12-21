@@ -34,6 +34,10 @@ import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { withExtensionApprovalPolicy } from "../assistant-tool-approval-policy.js";
 
+/** Jini's one refusal for an unknown, removed, hidden or not-yet-admitted command: it names no
+ *  other command and points the model at search_tools (@jini-ai/mcp command-scope). */
+const COMMAND_NOT_FOUND = /^Command not found\. Use search_tools to find a registered command\.$/;
+
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
   derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
@@ -155,12 +159,17 @@ test("search_tools finds a real tool in the real catalog, and every hit it retur
   }
 });
 
-for (const [query, id, opening] of [
-  ["deleted pages", "trash_list_items", 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
-  ["draw", "assistant_render_ui", "Draw, show, or chart in the admin using an interactive surface."],
-  ["chart", "assistant_render_ui", "Draw, show, or chart in the admin using an interactive surface."],
-  ["save credential", "credential_save", "Open a secure card to save a missing credential or rotate a named credential on request."],
-  ["rotate credential", "credential_save", "Open a secure card to save a missing credential or rotate a named credential on request."],
+// Search hits show the tool's authored one-line purpose (Jini toolSearchHitText); the full
+// description describe_tool returns still carries Tovu's own guidance for the action.
+const TRASH_LIST_PURPOSE = "List recently deleted items you can restore from the Trash.";
+const RENDER_UI_PURPOSE = "Display a chart, table, or other visual for the user in the current conversation.";
+const CREDENTIAL_SAVE_PURPOSE = "Open a secure human form to save or rotate a workspace credential by domain kind.";
+for (const [query, id, purpose, guidance] of [
+  ["deleted pages", "trash_list_items", TRASH_LIST_PURPOSE, 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
+  ["draw", "assistant_render_ui", RENDER_UI_PURPOSE, "Draw, show, or chart in the admin using an interactive surface."],
+  ["chart", "assistant_render_ui", RENDER_UI_PURPOSE, "Draw, show, or chart in the admin using an interactive surface."],
+  ["save credential", "credential_save", CREDENTIAL_SAVE_PURPOSE, "Open a secure card to save a missing credential or rotate a named credential on request."],
+  ["rotate credential", "credential_save", CREDENTIAL_SAVE_PURPOSE, "Open a secure card to save a missing credential or rotate a named credential on request."],
 ] as const) {
   test(`search_tools previews the action for "${query}" and describe_tool resolves the hit`, async () => {
     const caller = forCaller(surface());
@@ -168,10 +177,11 @@ for (const [query, id, opening] of [
     assert.notEqual(found.isError, true);
     const hit = searchHits(found).find(item => item.id === id);
     assert.ok(hit, `missing ${id} for ${query}`);
-    assert.ok(hit.description.startsWith(opening), hit.description);
+    assert.equal(hit.description, purpose);
     const described = await caller.executeTool(call("describe_tool", { id: hit.id }));
     assert.notEqual(described.isError, true);
-    assert.ok(JSON.parse(textOf(described)).description.startsWith(opening));
+    const { description } = JSON.parse(textOf(described)) as { description: string };
+    assert.ok(description.includes(guidance), description);
   });
 }
 
@@ -215,7 +225,7 @@ test("describe_tool returns a real tool's input schema, and refuses an unknown i
 
   const missing = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("describe_tool", { id: "content_read.workspace_but_invented" }) });
   assert.equal(missing.isError, true);
-  assert.match(textOf(missing), /unavailable/i);
+  assert.match(textOf(missing), COMMAND_NOT_FOUND);
 });
 
 test("execute_delegated_tool with a HALLUCINATED tool id returns a recoverable error — it does not throw and kill the turn", async () => {
@@ -224,7 +234,7 @@ test("execute_delegated_tool with a HALLUCINATED tool id returns a recoverable e
   // `executeTool`, out of the provider adapter's loop, and aborts the SSE stream mid-turn.
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "definitely_not_a_real_tool", input: {} }) });
   assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
 });
 
 // Every Tovu tool registration's OWN handler is the sole authorization evaluator — the
@@ -304,7 +314,7 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   // pre-existing, deliberate choice unrelated to this fix, so this asserts the status this dispatch
   // maps to `isError` from (`denied`), not the daemon path's own literal refusal text.
   assert.equal(result.isError, true, "BYOK's dispatch must refuse a write tool for a read-only-constrained principal, same as the daemon stack");
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
   assert.equal(writeCalls, 0, "the gate must refuse BEFORE the handler runs, not merely report failure after a real write");
 });
 
@@ -947,7 +957,7 @@ test("BYOK federation: a still-registering federated command is unavailable unti
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "mcp__echo-server__echo", input: {} }) });
 
   assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
 
   // Let the background boot pass finish so it does not leave a dangling connect promise once this
   // test returns.
@@ -978,7 +988,7 @@ test("BYOK federation: execute_delegated_tool for a server that was never in the
 
   assert.equal(result.isError, true);
   assert.doesNotMatch(textOf(result), /still connecting/i, "a server that was never in the roster must not be told to wait");
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
 
   releaseConnect(new InMemoryMcpSession({ tools: [{ name: "echo", description: "echo text", inputSchema: { type: "object" } }] }));
   await s.federation?.start();
@@ -1003,7 +1013,7 @@ test("BYOK federation: a failed connection is reported by federation and cannot 
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "mcp__echo-server__echo", input: {} }) });
 
   assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
 });
 
 test("the BYOK discovery registry hides disallowed permanent deletes from both has and list", () => {
@@ -1114,7 +1124,9 @@ test("the delegated gateway explains a missing or blank toolId", async () => {
   for (const input of [{}, { toolId: "" }, { toolId: "  " }]) {
     const result = await caller.executeTool(call(META_TOOLS.execute, input));
     assert.equal(result.isError, true);
-    assert.match(textOf(result), /toolId.*required/i);
+    // Jini's envelope check names the field and says how to send the call instead.
+    assert.match(textOf(result), /^invalid arguments for execute_delegated_tool: .*`toolId`/);
+    assert.match(textOf(result), /\nSupply the command ID as `toolId` and its arguments in the nested `input` object\./);
   }
 });
 
@@ -1187,7 +1199,7 @@ test("prepareGuidance is handed to the executor and consulted for a guidance-cap
 test("with no federation, an mcp__ id the registry does not know is reported as unavailable", async () => {
   const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "mcp__ghost__tool" }) });
   assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
 });
 
 test("an installed-skills refresh that reports a change makes a tool it registered searchable on the next call", async () => {
@@ -1381,7 +1393,7 @@ test("a described delete loses visibility before execution when its owner grant 
   deps.ownerPrincipalId = Promise.resolve("new-owner");
   const result = await turn.executeTool(scriptedCall("trash_empty", {}), { emitSurface: async () => assert.fail("revocation must precede confirmation") });
   assert.equal(result.isError, true);
-  assert.match(textOf(result), /unavailable/i);
+  assert.match(textOf(result), COMMAND_NOT_FOUND);
   assert.equal(s.surfaceExchanges.size(), 0);
 });
 
@@ -1513,6 +1525,6 @@ test("a removed command cannot run after it was described", async () => {
   revoke();
   const revoked = await turn.executeTool(scriptedCall("fixture.removable", { id: "after-removal" }));
   assert.equal(revoked.isError, true);
-  assert.match(textOf(revoked), /unavailable/i);
+  assert.match(textOf(revoked), COMMAND_NOT_FOUND);
   assert.deepEqual(reads, [{ id: "before-removal" }]);
 });
