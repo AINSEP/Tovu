@@ -71,6 +71,7 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { assistantDaemonRestartCatalog, externalMcpGrantsCatalog, SERVER_LOGS_STATUS_SUFFIX } from "../../server/runtime/composition/admin-operations.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
@@ -362,7 +363,9 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "media-generation": mediaGenerationAgentToolCatalog() as unknown as AgentToolDefinition[],
   "media-providers": mediaProvidersAgentToolCatalog as unknown as AgentToolDefinition[],
   "media-import": mediaImportAgentToolCatalog as unknown as AgentToolDefinition[],
-  "system-server-logs": serverLogsAgentToolCatalog as unknown as AgentToolDefinition[],
+  // admin-operations.ts adds the supervised-daemon restart beside Jini's log reader.
+  "system-server-logs": [...serverLogsAgentToolCatalog as unknown as AgentToolDefinition[], ...assistantDaemonRestartCatalog],
+  "external-mcp-grants": externalMcpGrantsCatalog,
   "media-video-view": mediaVideoCatalog as unknown as AgentToolDefinition[],
   "agent-plugins-install": agentPluginsInstallCatalog as unknown as AgentToolDefinition[],
   "agent-plugin-guidance": agentPluginGuidanceCatalog,
@@ -464,7 +467,7 @@ const DERIVED_CONTENT_READ_IDS: ReadonlySet<string> = new Set(RETIRED_READ_TOOL_
  * published shape against a REAL derivation of the catalog entry (via the exported
  * `withoutPassword`/`USER_CREATE_DESCRIPTION_SUFFIX`) rather than skipping the check outright.
  */
-const CATALOG_SCHEMA_OVERRIDE_IDS: ReadonlySet<string> = new Set(["identity_user_create"]);
+const CATALOG_SCHEMA_OVERRIDE_IDS: ReadonlySet<string> = new Set(["identity_user_create", "system_read_server_logs"]);
 
 // ---------------------------------------------------------------------------
 // 1. Published contracts
@@ -528,12 +531,23 @@ test("identity_user_create's published schema/description are a real derivation 
   assert.equal(registration.descriptor.description, `${catalog.description}${USER_CREATE_DESCRIPTION_SUFFIX}`);
 });
 
+test("system_read_server_logs publishes Jini's entry plus the includeStatus flag the restart tool reads", () => {
+  const registration = wiredRegistration("system_read_server_logs");
+  const catalog = catalogEntry("system_read_server_logs");
+  const schema = catalog.inputSchema as { properties: Record<string, unknown> };
+  assert.deepEqual(registration.descriptor.inputSchema, { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } });
+  assert.equal(registration.descriptor.description, `${catalog.description}${SERVER_LOGS_STATUS_SUFFIX}`);
+});
+
 test("observability_send_test_error publishes the host's own test-error message, byte-identical", () => {
   // The wired descriptor appends the shared batch guidance; the catalog-owned prefix is what is pinned.
-  const expected = "Send the fixed diagnostic 'Tovu test error — safe to ignore', one test span and one telemetry_test analytics event through this site's tracker. Requires admin system.write. No confirmation needed. Returns provider ids and signals accepted locally; this is not proof of remote delivery. Analytics still requires telemetry consent. Takes no arguments.";
+  const expected = "Send the fixed diagnostic 'Tovu test error — safe to ignore', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.";
   const published = wiredRegistration("observability_send_test_error").descriptor.description;
   assert.ok(published, "observability_send_test_error must publish a description");
-  assert.equal(published.slice(0, expected.length + 1), `${expected} `);
+  assert.equal(published.slice(0, expected.length + 1), `${expected}\n`);
+  // The limits the model must repeat to the admin are still stated.
+  assert.match(published, /local acceptance is not proof of remote delivery, and analytics still requires telemetry consent/);
+  assert.match(published, /lacks admin system\.write permission/);
 });
 
 test("requiresConfirmation is still unset on every wired tool — setting it with no ExecutionDelegate would park the execution forever", () => {
@@ -839,7 +853,9 @@ test("both are discoverable through the real search_tools/describe_tool catalog 
   const describe = catalog.describe({ id: "describe_component" });
   assert.ok(search, "search_components must be describable via describe_tool");
   assert.ok(describe, "describe_component must be describable via describe_tool");
-  assert.match(search!.description, /interactive-UI component catalog/);
+  // Jini authors this tool; its description names what the catalog holds and how to use a hit.
+  assert.match(search!.description, /^Find charts, tables, and controls available for an interactive display\./);
+  assert.match(search!.description, /Pass a candidate id to describe_component for its settings\./);
 
   const hits = catalog.search({ query: "find a UI component to render a chart" }, { limit: 25 });
   assert.ok(
@@ -925,7 +941,10 @@ test("plugins_uninstall's Agent Plugin family is discoverable through the real s
 
   const described = catalog.describe({ id: "plugins_uninstall" });
   assert.ok(described, "plugins_uninstall must be describable — search_tools/describe_tool is how a spawned CLI or a BYOK turn actually finds a tool id");
-  assert.match(described!.description, /PERMANENTLY removes the Agent Plugin/);
+  // The model must still be told the Agent Plugin side has no Trash and that a human confirms first.
+  assert.match(described!.description, /permanently removes a workspace 'agent-plugin'/);
+  assert.match(described!.description, /For 'agent-plugin', permanently deletes the package and activation record from this workspace with no Trash inside Tovu\./);
+  assert.match(described!.description, /Always opens a human confirmation dialog first and removes nothing unless confirmed\./);
 
   const hits = catalog.search({ query: "uninstall an agent plugin" }, { limit: 25 });
   assert.ok(hits.some((hit) => hit.id === "plugins_uninstall"), `expected plugins_uninstall among search hits: ${JSON.stringify(hits.map((h) => h.id))}`);
@@ -993,6 +1012,8 @@ function boundedControls({ schema, prefix = "", depth = 0 }: { schema: unknown; 
 const JINI_OWNED_UNDECLARED: ReadonlySet<string> = new Set([
   "library_list.limit", "content_read.media_asset.limit", "database_query_timeline.limit",
   "search_agent_plugin_local.limit", "assistant_chats_list.limit", "assistant_chat_read.limit",
+  // @jini-ai/diagnostics 0.7.4x added custom viewport sizes without a clamp declaration.
+  "web_screenshot_page.width", "web_screenshot_page.height",
 ]);
 
 test("every bounded page, size and wait control declares clamp true or false, and every declared clamp is usable", () => {
