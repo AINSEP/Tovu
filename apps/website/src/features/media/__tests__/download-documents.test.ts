@@ -2,7 +2,7 @@
  * Authored without execution: the dispatch prohibits tests/builds/typechecks. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateDocumentIngress } from '@jini-ai/cms/media';
+import { MAX_DOCUMENT_BYTES, validateDocumentIngress } from '@jini-ai/cms/media';
 import { buildZipFixture } from '#src/features/agent-plugins/__tests__/fixtures/build-zip';
 import { createDocumentArchiveReader } from '@jini-ai/cms/media/site/document-archive';
 import * as yauzl from 'yauzl';
@@ -14,13 +14,14 @@ const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiv
 const archiveReader = createDocumentArchiveReader(documentArchiveDeps);
 test('download-only: all seven formats accept valid bytes and reject wrong/renamed bytes', async () => {
   const documents = await downloadDocuments({});
-  const oversized = Buffer.alloc(50 * 1024 * 1024 + 1);
+  // Jini 0.7.43 raised the document cap from 50 to 100 MiB (#370); one byte past it is refused by size.
+  const oversized = Buffer.alloc(MAX_DOCUMENT_BYTES + 1);
   for (const [extension, bytes] of Object.entries(documents)) {
     const result = await validateDocumentIngress({ filename: `valid.${extension}`, bytes }, { archiveReader });
     assert.match(result.contentType, /^application\//);
     await assert.rejects(validateDocumentIngress({ filename: `fake.${extension}`, bytes: Buffer.from('ordinary text') }, { archiveReader }));
     await assert.rejects(validateDocumentIngress({ filename: `renamed.${extension}`, bytes: documents[extension === 'rtf' ? 'xlsx' : 'rtf']! }, { archiveReader }));
-    await assert.rejects(validateDocumentIngress({ filename: `large.${extension}`, bytes: oversized }, { archiveReader }), { message: 'document must be non-empty and at most 50 MiB' });
+    await assert.rejects(validateDocumentIngress({ filename: `large.${extension}`, bytes: oversized }, { archiveReader }), { message: `document must be non-empty and at most ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB` });
   }
   await assert.rejects(validateDocumentIngress({ filename: 'renamed.pptx', bytes: documents.xlsx! }, { archiveReader }), /package XML|required PowerPoint/);
   await assert.rejects(validateDocumentIngress({ filename: 'renamed.xlsx', bytes: documents.pptx! }, { archiveReader }), /package XML|required Excel/);
