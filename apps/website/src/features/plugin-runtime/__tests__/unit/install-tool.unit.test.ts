@@ -208,7 +208,8 @@ test("description matches the schema: folder and zip sources, replace flag, requ
   assert.deepEqual(schema.properties.source.properties.kind.enum, ["folder", "zip"]);
   assert.ok(schema.properties.replace);
   assert.match(entry.description, /local folder or \.zip/);
-  assert.match(entry.description, /replace:true/);
+  // Jini 0.7.4x names the flag on the sectioned Arguments line, with its default and its limit.
+  assert.match(entry.description, /\nArguments: [^\n]*optional replace \(boolean, default false; set true to replace an existing disabled version of the same plugin id\)/);
   assert.doesNotMatch(entry.description, /confirm|ASKS THE HUMAN/i);
 });
 
