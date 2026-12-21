@@ -96,7 +96,7 @@ test('plugin token saves refuse pluginId metadata even when target is valid', as
   const f = fixture();
   await assert.rejects(f.registrations[0]!.handler({ ...f.context,
     input: { kind: 'agent-plugin-token', target: 'supabase', pluginId: 'other-plugin' },
-  }), { name: 'ToolInputError', message: 'Use target for the installed plugin id.' });
+  }), { name: 'ToolInputError', message: 'credential_save rejects field "pluginId" for agent-plugin-token. Allowed fields: target. Enter secrets in the human form.' });
   assert.deepEqual(f.calls, []);
 });
 
@@ -120,7 +120,7 @@ test('publish credentials without prefill forward only the authoritative target'
 test('publish credentials reject cross-kind metadata before opening the form', async () => {
   const f = fixture();
   await assert.rejects(f.registrations[0]!.handler({ ...f.context, input: { kind: 'publish-host', target: 's3', label: 'not-a-publish-field' } }), {
-    name: 'ToolInputError', message: 'credential_save accepts only non-secret metadata for the selected kind; enter secrets in the human form.',
+    name: 'ToolInputError', message: 'credential_save rejects field "label" for publish-host. Allowed fields: target, prefill. Enter secrets in the human form.',
   });
   assert.deepEqual(f.calls, []);
 });
@@ -128,7 +128,7 @@ test('publish credentials reject cross-kind metadata before opening the form', a
 test('media credentials reject the provider alias even when target is present', async () => {
   const f = fixture();
   await assert.rejects(f.registrations[0]!.handler({ ...f.context, input: { kind: 'media-provider', target: 'openai', provider: 'other' } }), {
-    name: 'ToolInputError', message: 'Use target for the credential provider.',
+    name: 'ToolInputError', message: 'credential_save rejects field "provider" for media-provider. Allowed fields: target, reason. Enter secrets in the human form.',
   });
   assert.deepEqual(f.calls, []);
 });
@@ -142,7 +142,8 @@ test('API creation forwards explicit worksFor including an empty human prefill',
 });
 
 for (const input of [
-  { kind: 'api', target: undefined, baseUrl: 'https://example.com' },
+  // A present target key selects rotation, whose only field is target (creation hints are refused below).
+  { kind: 'api', target: undefined },
   { kind: 'media-provider', target: null, reason: 'hint' },
   { kind: 'source-control', label: 'backup' },
   { kind: 'agent-plugin-token', target: 42 },
@@ -152,6 +153,14 @@ for (const input of [
   const { kind, target, ...hints } = input;
   const field = kind === 'api' ? 'label' : kind === 'agent-plugin-token' ? 'pluginId' : 'provider';
   assert.deepEqual(f.calls[0]!.ctx.input, { ...hints, [field]: target });
+});
+
+test('API rotation refuses creation hints before opening the form', async () => {
+  const f = fixture();
+  await assert.rejects(f.registrations[0]!.handler({ ...f.context, input: { kind: 'api', target: 'Production access', baseUrl: 'https://example.com' } }), {
+    name: 'ToolInputError', message: 'credential_save rejects field "baseUrl" for api rotation. Allowed fields: target. Enter secrets in the human form.',
+  });
+  assert.deepEqual(f.calls, []);
 });
 
 for (const prefill of [null, 42, 'fields']) test(`publish routing rejects malformed prefill ${JSON.stringify(prefill)}`, async () => {
