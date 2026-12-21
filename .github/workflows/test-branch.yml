@@ -145,8 +145,9 @@ jobs:
         run: |
           # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
           # Use Bash to pass the flag to the existing npm test script and its Node workers.
+          # The timeout fails a hung test file by name; without it one hang uses the job's whole 90 minutes.
           node() {
-            command node --no-wasm-code-gc "$@"
+            command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
           if [[ "$FULL" == true ]]; then

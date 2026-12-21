@@ -99,7 +99,8 @@ test('one principal-bound confirmation approves one frozen call; cancel changes 
       const html=(emission.payload as {resource:{resource:{text:string}}}).resource.resource.text;
       exchangeId=html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1]; emittedResolve();
     }});
-    await emitted; assert.equal(f.calls(),0); input.id='changed-after-proposal';
+    // A refused call shows no card: stop waiting when it settles, so it fails here instead of hanging.
+    await Promise.race([emitted,pending]); assert.notEqual(exchangeId,'','the call asked with a card'); assert.equal(f.calls(),0); input.id='changed-after-proposal';
     assert.equal(f.surfaces.surfaceExchanges.deliver({ exchangeId, principalId:'intruder', params:{decision} }, { toolId:'publish_content_publish' }).ok,false);
     f.surfaces.surfaceExchanges.deliver({ exchangeId, principalId:'owner', params:{decision} }, { toolId:'publish_content_publish' });
     const result=await pending; assert.equal(result.status,'completed');

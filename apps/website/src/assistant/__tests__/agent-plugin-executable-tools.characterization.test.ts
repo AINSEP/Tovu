@@ -24,10 +24,14 @@ test('a policy confirmation card shows exactly the structured ID row (r9/r9b)', 
   const registry = createToolRegistry({});
   registry.register(applyToolApprovalPolicy({ registration: registrationFor('publish_content_publish'), surfaces: bound }));
   let html = '';
+  let shown!: () => void;
+  const visible = new Promise<void>((resolve) => { shown = resolve; });
   const pending = createToolExecutor({ registry }).execute({ toolId: 'publish_content_publish', principal: { id: 'owner' }, run: { id: 'run' }, input: { id: 'post-1' } }, {
-    emitSurface: async (emission) => { html = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text; },
+    emitSurface: async (emission) => { html = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text; shown(); },
   });
-  while (html === '') await new Promise((resolve) => setImmediate(resolve));
+  // A refused call shows no card: stop waiting when it settles, so it fails here instead of hanging.
+  await Promise.race([visible, pending]);
+  assert.notEqual(html, '', 'the call asked with a card');
   const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1]!;
   bound.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { decision: 'cancel' } }, { toolId: 'publish_content_publish' });
   await pending;
