@@ -55,7 +55,7 @@ export interface SiteBackendPorts<TServer extends SiteBackendServer> {
   /** `admin-dev-proxy.ts`'s probe, bound to `app.isPackaged` and `process.env`. */
   resolveAdminDevProxyUrl: () => Promise<string | null>;
   /** `desktop-capture.ts`'s bridge, bound to a `BrowserWindow` factory and the capture pool. */
-  startCaptureBridge: () => Promise<{ env: Record<string, string>; close(): void }>;
+  startCaptureBridge: (required: { siteDir: string }) => Promise<{ env: Record<string, string>; close(): void }>;
   /** Runtime-only capability passed beside the capture environment.
    * Listener startup is best-effort; its owner retries independently of site hosting.
    */
@@ -218,7 +218,7 @@ async function spawnSiteServer<TServer extends SiteBackendServer>({ siteDir, ctx
   // serves `apps/admin/dist` exactly as before — see `admin-dev-proxy.ts` for why this is probed
   // rather than set optimistically.
   const adminDevProxyUrl = await ports.resolveAdminDevProxyUrl();
-  const captureBridge = await ports.startCaptureBridge();
+  const captureBridge = await ports.startCaptureBridge({ siteDir });
   let desktopMcpEnv: Record<string, string> | undefined;
   try { desktopMcpEnv = await ports.desktopMcpEnv?.(); }
   catch (error) { ports.warn({ message: `tovu-desktop: desktop tools listener unavailable; retrying automatically. Cause: ${describeErrorForLog({ err: error })}` }); }

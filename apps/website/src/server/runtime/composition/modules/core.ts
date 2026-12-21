@@ -101,7 +101,10 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
       app.use("/api/admin", requireAdminSession(deps, optional));
       registerMcpConnectionRoute({ app, deps }, optional);
       // After the gate: the mint route reads the session principal; the redeem route is public.
-      registerSignInHandoffRoutes({ app, ports: { setPathScopedSession: (input) => setPathScopedSession({ deps, ...input }) } });
+      registerSignInHandoffRoutes({ app, ports: {
+        siteBinding: deps.siteBinding, workspaceId: deps.workspaceId,
+        setPathScopedSession: (input) => setPathScopedSession({ deps, ...input }),
+      } });
     },
   };
 }

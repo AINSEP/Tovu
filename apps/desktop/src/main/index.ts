@@ -119,7 +119,7 @@ import electronUpdater from "electron-updater";
 import { createElectronUrlCapturePool } from "@jini-ai/desktop-host/electron";
 
 import { startTovuServer, DEFAULT_STOP_GRACE_MS, buildCliEnv, buildCliSpawnPlan } from "../tovu-server.ts";
-import { startDesktopCaptureBridge } from "../desktop-capture.ts";
+import { desktopCaptureOrigins, startDesktopCaptureBridge } from "../desktop-capture.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
 import { readTovuBootEnv } from "../../../website/src/server/runtime/configuration/env-schema.ts";
@@ -797,7 +797,10 @@ const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   attachRunning: ({ siteDir }) => attachRunningSite({ workspace: sharedSites, dir: siteDir }),
   rememberOpen: ({ siteDir }) => rememberSharedSiteOpen({ workspace: sharedSites, dir: siteDir }),
   resolveAdminDevProxyUrl: () => resolveAdminDevProxyUrl({ isPackaged: app.isPackaged, env: process.env }),
-  startCaptureBridge: () => startDesktopCaptureBridge({ createWindow: (options) => new BrowserWindow(options), capturePool }),
+  startCaptureBridge: ({ siteDir }) => startDesktopCaptureBridge({
+    createWindow: (options) => new BrowserWindow(options), capturePool,
+    allowedLocalOrigins: () => desktopCaptureOrigins({ siteDir, sites: openSites.values() }),
+  }),
   desktopMcpEnv: () => desktopMcpHttp.environment({}),
   connectDesktopMcp: ({ server }) => desktopMcpHttp.connectSite({ adminUrl: server.adminUrl, onExit: ({ listener }) => server.onExit({ listener }) }),
   startServer: (input) => startTovuServer({ ...input,
