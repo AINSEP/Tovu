@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import { createDurableJsonFile, createNodeDurableJsonPorts, withFileLock } from "@jini-ai/platform/fs";
 import { createSiteImportPayloadFs } from "#src/server/runtime/composition/site-import-payload-fs";
@@ -16,6 +17,7 @@ import { reconcileInterruptedImports, requireStagingBudget } from "@jini-ai/devo
 import { SiteImportRegistry, type SiteImportUpload } from "@jini-ai/devops/backup/site/import-registry";
 import { createSiteImportHost } from "../import-backend.js";
 import { THEME_PLACEMENT_CHECKS } from "#src/server/runtime/composition/theme-placement-checks";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 const SITE_IMPORT_HOST = createSiteImportHost({ themeChecks: THEME_PLACEMENT_CHECKS });
 const payload = {
@@ -32,11 +34,11 @@ const ID_C = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 const NOT_FOUND = { code: "NOT_FOUND", message: "Import not found." };
 const UPLOAD_GONE = { code: "NOT_FOUND", message: "Upload not found or expired. Upload the ZIP again." };
 
-function registryIn(t: TestContext, options: { clock?: boolean; log?: (line: string, error: unknown) => void } = {}): SiteImportRegistry {
+function registryIn(t: TestContext, options: { clock?: boolean; log?: (line: string, error: unknown) => void; reporter?: Pick<ErrorReporter, "record"> } = {}): SiteImportRegistry {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-registry-"));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   if (options.clock !== false) t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const registry = new SiteImportRegistry({ directory, payload }, options.log ? { log: options.log } : {});
+  const registry = new SiteImportRegistry({ directory, payload }, { ...(options.log ? { log: options.log } : {}), ...(options.reporter ? { reporter: options.reporter } : {}) });
   fs.mkdirSync(registry.payloadDirectory, { mode: 0o700 });
   return registry;
 }
@@ -208,7 +210,8 @@ test("expiry removes an upload older than one hour with its payload", t => {
 
 test("expiry keeps sweeping when one entry cannot be removed, names it in the log, and deletes nothing extra", t => {
   const logged: Array<{ line: string; error: unknown }> = [];
-  const registry = registryIn(t, { log: (line, error) => logged.push({ line, error }) });
+  const { reporter, records } = recordingComposedReporter();
+  const registry = registryIn(t, { log: (line, error) => logged.push({ line, error }), reporter });
   const [A, B, C] = [ID_A, ID_B, ID_C];
   for (const id of [A, B, C]) registry.saveUpload({ row: upload({ uploadId: id, createdAt: NOW - HOUR - 1 }) });
   // A's payload path is a directory, so removing it throws; the sweep reaches A first.
@@ -226,7 +229,10 @@ test("expiry keeps sweeping when one entry cannot be removed, names it in the lo
   registry.expire({});
   assert.deepEqual(fs.readdirSync(registry.payloadDirectory).sort(), [`${A}.upload.json`, `${A}.upload.zip`, `${live}.upload.json`, `${live}.upload.zip`].sort());
   assert.equal(logged.length, 2);
-  assert.equal(logged[0]!.line, "[site-backup] expire-import-payload");
+  // Why: Jini 0.7.43 logs fixed words plus an error id; the payload failure itself (EBUSY) goes to the incident record, so the id in the log line must be the recorded incident's.
+  assert.match(logged[0]!.line, /^Could not clear an expired import payload\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assert.doesNotMatch(logged[0]!.line, /ERR-0000-0000-0000-0000/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/EBUSY|busy/, /EBUSY|busy/] });
 });
 
 test("T25: interrupted verification and orphaned payloads release the staging budget without discarding live owner setup", async t => {

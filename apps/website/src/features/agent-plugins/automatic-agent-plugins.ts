@@ -2,7 +2,7 @@
 import { createAutomaticAgentPluginUse, readChatAgentPluginState } from '@jini-ai/agent-plugins/lifecycle';
 import { bindAutomaticGuidanceResolver, createScopedAutomaticPluginRuns, type AskAgentPluginChoice } from '@jini-ai/agent-plugins/site/automatic-agent-plugins';
 import { createAgentPluginGuidanceCatalog, agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { processIncidentReporter } from '#src/platform/observability/process-incident-reporter';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { loadAgentPluginSearchCandidates, type AgentPluginSearchToolDeps } from './tool-registrations.js';
 import { formatPluginToolPointer } from './bundled-catalog.js';
@@ -50,7 +50,9 @@ export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice
         unavailable: 'This plugin’s guidance could not be resolved. No guidance was loaded.',
       }),
     },
-    warn: error => console.warn('[agent-plugins] automatic tool guidance unavailable', describeErrorForLog({ err: error })),
+    // Jini hands `warn` the fixed sentence plus an error id; the failure itself is in the reporter's incident record.
+    warn: message => console.warn('[agent-plugins] automatic tool guidance unavailable', message),
+    reporter: processIncidentReporter,
   }, surfaces, askAgentPluginChoice });
   // Ids like codex:<plugin>:<skill> are read-only skills of a local agent CLI; Jini's handler never sees them.
   return { ...runs, loadRegistration: withLocalCliSkillLoad(runs.loadRegistration) };

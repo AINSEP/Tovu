@@ -43,8 +43,8 @@ test("worker stderr sanitizes complete lines across writes and flushes a bounded
   assert.match(stderr, /Warning: \[REDACTED/);
   // Any key prefix counts: a control-joined key clipped at 120 characters must not leak its head.
   assert.doesNotMatch(stderr, /sk-proj-a|[\u202e\u0000]/);
-  const final = stderr.trimEnd().split("\n").at(-1)!;
-  assert.equal(final, "Archive " + "!".repeat(111) + "…");
+  // Why: Jini 0.7.43 keeps the helper's own lines for the incident record, so the bounded final line is inside a record entry, not the last stderr line.
+  assert.ok(stderr.includes("Archive " + "!".repeat(111) + "…"));
 });
 
 /** A forked helper stand-in: runs `behave` with the disposable root, then reports `exit`. */

@@ -120,12 +120,13 @@ export function registerPublishContentDestinationRoutes(
 /**
  * The peer transport under `.../publish-content/peers/:peerId`, same order as before: the three
  * push route bindings (`composition/admin-http/peer-push.ts`), then `POST .../pull` as the Jini
- * spec. Pull's failures answer through `knownPeerActionRefusal`, else the redacted 500 under the copy
+ * spec. Pull's failures answer through `knownPeerActionRefusal` (its fixed sentence records the cause
+ * through the route's reporter), else the redacted 500 under the copy
  * key `respondWithError` used (`routes/publish-content/route-helpers`).
  */
 export const registerPublishContentPeerTransportRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   registerPublishContentPeerPushRoutes({ app, deps, errors });
   const pullAndStage = ({ peerId, principalId }: { peerId: string; principalId: string }) => pullAndStageFromPeer({ deps, input: { peerId, principalId } });
-  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...adminRoutePortsWithoutEntity({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }), pullAndStage } },
+  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...adminRoutePortsWithoutEntity({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }, { reporter: errors.reporter }), pullAndStage } },
     { authorization: "guarded", failure: { operation: "routes/publish-content/route-helpers" } });
 };

@@ -1,7 +1,7 @@
 /** Host behavior shared by JSON and raw mounts, independent of admin authentication. */
 import type { Request, RequestHandler, Response } from "express";
 import type { JsonRoutePorts, RouteMountOptions } from "@jini-ai/http-kit";
-import type { OriginContext, RouteErrorPorts, RouteHostContext, RouteInputContext, RouteRequestFacts, ServerApiError } from "@jini-ai/core/contracts/server";
+import { markRouteErrorAnswer, type OriginContext, type RouteErrorPorts, type RouteHostContext, type RouteInputContext, type RouteRequestFacts, type ServerApiError } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { captureRequestFacts } from "#src/platform/express/request-facts";
@@ -11,11 +11,21 @@ import { markTerminalResponse } from "./request-admissions.js";
 import { servingOriginFor } from "./serving-origin.js";
 
 /** A refusal keeps its flat `{ error, code?, details? }` body; returned core failures use the same flat shape.
+ * The answer is marked as the typed refusal it is: http-kit 0.7.43 records an unmarked 5xx host answer as an
+ * incident, so a deliberate 503 (a site-wide setup refusal) would otherwise log and record a fault.
  * @complexity O(1).
  */
 export function writeRefusal({ res, error }: { res: Response; error: RouteRefusalError }, _optional: Record<string, never> = {}): void {
   markTerminalResponse({ res });
-  res.status(error.response.status).json(error.response.body);
+  const { status, body } = error.response;
+  markRouteErrorAnswer({ answer: res, failure: { kind: "refusal", status, error: refusalApiError({ body }) } });
+  res.status(status).json(body);
+}
+
+/** The `ServerApiError` a refusal's flat body names (its `code`, its `error` sentence). */
+function refusalApiError({ body }: { body: unknown }, _optional: Record<string, never> = {}): ServerApiError {
+  const fields = typeof body === "object" && body !== null ? body as { code?: unknown; error?: unknown } : {};
+  return { code: typeof fields.code === "string" ? fields.code : "REFUSED", message: typeof fields.error === "string" ? fields.error : "" };
 }
 
 /** Returned parse/handler failures answer like thrown refusals: `{ error: <message>, code, details? }`.

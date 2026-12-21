@@ -84,7 +84,9 @@ test("a provider's { ok: false } result is logged as a fixed-word line plus the 
   await fireSubmission({ mailer }, { senderIdentity });
   // Why: Jini's notify subscriber now keeps the log line to fixed words and hands the original error to the host's logger as a second argument.
   assert.equal(warnings.length, 1);
-  assert.equal(warnings[0]![0], "[forms:notify] mail send failed for submission 'submission-1' recipient 'ops@example.com'");
+  // Jini 0.7.43 withholds the recipient address from the log line; the error still names the cause.
+  assert.equal(warnings[0]![0], "[forms:notify] mail send failed for submission 'submission-1' (recipient address withheld from logs)");
+  assert.doesNotMatch(JSON.stringify(warnings[0]![0]), /ops@example\.com/);
   const original = warnings[0]![1] as Error & { code?: string };
   assert.equal(original.message, "sender refused");
   assert.equal(original.code, "REJECTED_SENDER");

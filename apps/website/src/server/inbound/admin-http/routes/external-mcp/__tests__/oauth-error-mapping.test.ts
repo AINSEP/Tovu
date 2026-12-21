@@ -201,7 +201,8 @@ test("an unconfigured secret store is a 503 SECRET_STORE_UNCONFIGURED, the same 
 
   const res = await post(baseUrl, "/connect");
   assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), { error: "no site key is configured", code: "SECRET_STORE_UNCONFIGURED" });
+  // Jini 0.7.43 answers with a fixed sentence naming the fix; the error's own text never reaches the caller.
+  assert.deepEqual(await res.json(), { error: "Set up or restore the site key before reconnecting.", code: "SECRET_STORE_UNCONFIGURED" });
 });
 
 test("a validation error is a 400 INVALID_MCP_SERVER naming the offending field", async (t) => {
