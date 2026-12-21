@@ -17,7 +17,7 @@ import { recordingComposedReporter } from "#src/server/__tests__/helpers/compose
 const PROVIDER_FAILED = /^The hosting provider could not publish the site\. Check its dashboard before publishing again\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/;
 
 /** The outcome is the fixed sentence naming the one incident the host recorded for this failure. */
-function assertFixedProviderFailure({ outcome, sinks }: { outcome: { ok: boolean; code?: string; message?: string }; sinks: ReturnType<typeof recordingComposedReporter> }, _optional: Record<string, never> = {}): void {
+function assertFixedProviderFailure({ outcome, sinks }: { outcome: Awaited<ReturnType<typeof publishStaticSite>>; sinks: ReturnType<typeof recordingComposedReporter> }, _optional: Record<string, never> = {}): void {
   assert.equal(outcome.ok, false);
   assert.equal(outcome.code, "PROVIDER_ERROR");
   const reference = PROVIDER_FAILED.exec(outcome.message ?? "")?.[1];

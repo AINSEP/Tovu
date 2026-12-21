@@ -24,7 +24,7 @@ const pinned = <A, B>(ok: Pin<A, B>): Pin<A, B> => ok;
 
 interface PinnedRecord {
   workspaceId: UUID; serverId: string; label: string | null; provisionedByPluginId: string | null; transport: string; authMode: string;
-  enabled: boolean; command: string | null; url: string | null; args: string | null; allowedToolNames: string | null;
+  enabled: boolean; command: string | null; cwd?: string | null | undefined; url: string | null; args: string | null; allowedToolNames: string | null;
   writeAllowedToolNames: string | null; writeGrantsUpdatedByPrincipalId: string | null; writeGrantsUpdatedAt: ISODateTime | null;
   envNames: string | null; sealedEnv: SealedSecret | null; oauthProviderId: string | null; oauthGrant: string | null;
   oauthClientId: string | null; oauthEndpointsJson: string | null; oauthScopesJson: string | null; oauthStatus: string | null;
@@ -45,20 +45,20 @@ interface PinnedAccessUpdate {
 }
 interface PinnedSaveOAuth { providerId?: string; grant?: string; clientId?: string; clientSecret?: string; scopes?: string; tokenEnvName?: string; authorizationEndpoint?: string; tokenEndpoint?: string; deviceAuthorizationEndpoint?: string }
 interface PinnedSave {
-  workspaceId: UUID; serverId: string; label?: string; transport: string; authMode?: string; enabled: boolean; command: string; url?: string; args: string;
+  workspaceId: UUID; serverId: string; label?: string; transport: string; authMode?: string; enabled: boolean; command: string; cwd?: string; url?: string; args: string; argsList?: readonly string[];
   allowedToolNames: string; writeAllowedToolNames: string; env?: string; accessToken?: string; accessTokenEnvName?: string; oauth?: PinnedSaveOAuth;
   provisionedByPluginId?: string; principalId: string; expectedVersion?: number;
 }
 interface PinnedOAuthView { providerId: string | null; grant: string | null; clientId: string | null; scopes: string[]; status: "disconnected" | "pending" | "connected" | "needs_reauth"; expiresAt: ISODateTime | null; tokenEnvName: string | null; hasStoredToken: boolean }
 interface PinnedView {
-  serverId: string; label: string; provisionedByPluginId: string | null; transport: string; authMode: string; enabled: boolean; command: string; url: string | null;
+  serverId: string; label: string; provisionedByPluginId: string | null; transport: string; authMode: string; enabled: boolean; command: string; cwd?: string | null | undefined; url: string | null;
   args: string[]; allowedToolNames: string[]; writeAllowedToolNames: string[]; writeGrantsUpdatedByPrincipalId: string | null; writeGrantsUpdatedAt: ISODateTime | null;
   envNames: string[]; hasAccessToken: boolean; accessTokenHint?: CredentialTokenHint | null; envTokenHints?: Readonly<Record<string, CredentialTokenHint>>;
   accessTokenEnvName: string | null; oauth: PinnedOAuthView; version: number;
 }
 type PinnedBearer = (request: { readonly url: string }, options?: { readonly signal?: AbortSignal | undefined }) => string | undefined | Promise<string | undefined>;
 type PinnedTarget =
-  | { readonly kind: "stdio"; readonly command: string; readonly args: string[]; readonly env: Record<string, string> }
+  | { readonly kind: "stdio"; readonly command: string; readonly args: string[]; readonly cwd?: string | undefined; readonly env: Record<string, string> }
   | { readonly kind: "streamable_http"; readonly url: string; readonly headers: Record<string, string>; readonly bearerToken?: PinnedBearer };
 interface PinnedConfig {
   provisionedByPluginId?: string; serverId: string; label: string; transport: "stdio" | "streamable_http"; authMode: "none" | "static_env" | "oauth"; enabled: boolean;

@@ -25,11 +25,12 @@ test('publish preview logs registry refusals and redacts credential metadata rea
   t.mock.method(console, 'error', () => {});
   const app = express();
   let reads = 0;
+  // Jini reads publish credentials through the repo's host-bound `credentialVault`; the vault underneath is the failing database.
+  const vendorCredentialSetRepo = { credentialVault: new InMemoryVendorCredentialSetRepo({}).credentialVault,
+    vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) };
   registerAdminPublishSiteRoutes({ errors: routeErrors, app, deps: portFake<RouteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
     authorize: async () => ({ allowed: true, reason: 'owner' }), loadDeployTargets: async () => registry,
-    // Jini reads publish credentials through the repo's host-bound `credentialVault`; the vault underneath is the failing database.
-    vendorCredentialSetRepo: { credentialVault: new InMemoryVendorCredentialSetRepo({}).credentialVault,
-      vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) },
+    vendorCredentialSetRepo,
   }) });
   const { res, capture } = createCapturingResponse(); res.locals.principal = { id: 'owner' };
   await extractRouteHandler(app, 'get', `${ROOT}/publish/preview`)({ params: { workspaceId: 'ws' }, query: { target: 'fixture' } }, res);
