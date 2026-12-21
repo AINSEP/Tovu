@@ -42,12 +42,15 @@ export function createToolHumanConfirmer({ surfaces }: { surfaces: AssistantSurf
     requireHumanConfirm({ ctx, surfaces, spec: description }, options);
 }
 
-/** The frontend bridge compares the reviewed revision on the bound tab before it clicks. */
-function pageClickPrecondition({ context }: { context: ApprovalContextPort }, _optional = {}): ApprovalPreconditionPort {
+/** Page actions whose card is bound to the attached tab's view revision (`page-control` rule). */
+const PAGE_REVISION_TOOLS: ReadonlySet<string> = new Set(['page.click', 'page.drag']);
+
+/** The frontend bridge compares the reviewed revision on the bound tab before it clicks or drags. */
+function pageViewPrecondition({ context }: { context: ApprovalContextPort }, _optional = {}): ApprovalPreconditionPort {
   return {
     capturePrecondition: async ({ ctx, input }) => {
       const { handle } = requireInputRecord({ input });
-      if (typeof handle !== 'string') throw new ToolInputError({ message: 'The page click requires a control handle.' });
+      if (typeof handle !== 'string') throw new ToolInputError({ message: 'The page action requires a control handle.' });
       const revision = await context.capture({ ctx });
       return { resourceKey: ctx.run.id, targetId: handle, token: String(revision) };
     },
@@ -95,7 +98,7 @@ export function applyToolApprovalPolicy(
     notConfirmed: ({ reason }) => ({ executed: false, ...notConfirmedResult({ confirmed: false, reason }) }),
     // Permissions and entity/version checks still run inside the original domain handler.
   }, {
-    precondition: precondition ?? (toolId === 'page.click' && context ? pageClickPrecondition({ context }) : unavailablePrecondition),
+    precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : unavailablePrecondition),
   });
 }
 

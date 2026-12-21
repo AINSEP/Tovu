@@ -101,7 +101,7 @@ import type { RedirectsPackageToolDeps as RedirectsToolDeps } from "@jini-ai/cms
 import type { SeoToolDeps } from "@jini-ai/cms/seo/site/tool-registrations";
 import type { SiteEvidenceToolDeps } from "../features/site-evidence/tool-registrations.js";
 import type { WidgetsRouteDeps } from "../features/widgets/deps.js";
-import { applyTargetScope, isReadOnlyTool, ToolInputError, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import { applyTargetScope, isReadOnlyTool, ToolInputError, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { PeerSiteReads as GenericPeerSiteReads, AssistantHistoryHostDeps } from "./host-contracts.js";
 import type { ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
@@ -431,16 +431,19 @@ function checkedRegistrations(registrations: ToolRegistration[]): ToolRegistrati
 }
 
   
-function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[], routeDeps: AssistantToolRegistryDeps, guardedSurfaces: ChatDeleteSurfaceDeps): ToolRegistration[] {
-  const preconditions = {
+/** @param hostPreconditions The composition's revision readers for asking actions of other domains
+ *   (`AssistantToolContributions.approvalPreconditions`), bound to the same deps their tools get. */
+function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[], routeDeps: AssistantToolRegistryDeps, guardedSurfaces: ChatDeleteSurfaceDeps,
+  hostPreconditions: Readonly<Record<string, ApprovalPreconditionPort>> = {}): ToolRegistration[] {
+  // A domain reader is undefined when its repo is not wired; the policy then refuses that action.
+  const preconditions: Readonly<Record<string, ApprovalPreconditionPort | undefined>> = {
+    ...hostPreconditions,
     change_sets_revert: changeSetRevertApproval(routeDeps),
     theme_set_active: themeSelectionApproval(routeDeps),
     theme_duplicate: themeSelectionApproval(routeDeps, { targetKey: "sourceThemeId" }),
   };
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
-    precondition: Object.hasOwn(preconditions, registration.descriptor.id)
-      ? preconditions[registration.descriptor.id as keyof typeof preconditions]
-      : undefined,
+    precondition: Object.hasOwn(preconditions, registration.descriptor.id) ? preconditions[registration.descriptor.id] : undefined,
     localeFor: async ({ ctx }, _optional = {}) => {
       if (!routeDeps.settingsRepo) return "en";
       const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: LANGUAGE_NAMESPACE, key: "locale",
@@ -607,7 +610,8 @@ export function buildAssistantToolRegistrations(
       await assertChatDeleteAllowed({ toolId: registration.descriptor.id, principalId: ctx.principal.id });
       return registration.handler(ctx, optional);
     } } : registration);
-  const approvedRegistrations = approveAssistantRegistrations(guardedRegistrations, routeDeps, guardedSurfaces);
+  const approvedRegistrations = approveAssistantRegistrations(guardedRegistrations, routeDeps, guardedSurfaces,
+    options.contributions?.approvalPreconditions?.({ routeDeps: enrichedRouteDeps }));
   // Collapse before target adapters/scoping/batching: every card item selects get/list after its
   // own normalization, and a slug is resolved only after the selected site's permission gate.
   const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations.map(registration => withHostInputExample({ registration })), ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });

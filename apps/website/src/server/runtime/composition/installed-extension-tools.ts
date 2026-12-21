@@ -28,6 +28,7 @@ import { registerEnabledPluginCapabilityTools } from "#src/features/plugin-runti
 import { registerInstalledSkillTools } from "@jini-ai/agentic/skills/site/tool-registrations";
 import { registerAgentPluginExecutableTools } from "#src/features/agent-plugins/executable-tools/register";
 import { isAgentPluginEnabled } from "#src/features/agent-plugins/activation-effects";
+import { agentPluginToolApproval } from "#src/features/agent-plugins/update-approval";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
@@ -109,7 +110,8 @@ async function registerExecutableAgentPluginTools({ deps, log, reporter }: Pick<
       registry, workspaceId: deps.workspaceId, host, authorize: deps.authorize, withExtensionApprovalPolicy,
       // Fresh per call and fail-closed: anything but a readable "active" verdict denies.
       isActive: ({ pluginId }) => isAgentPluginEnabled({ workspaceRoot, pluginId }),
-      applyApproval: ({ registration }, { disclose }) => applyToolApprovalPolicy({ registration, surfaces }, { disclose }),
+      applyApproval: ({ registration }, { disclose }) => applyToolApprovalPolicy({ registration, surfaces }, { disclose,
+        precondition: agentPluginToolApproval({ deps, toolId: registration.descriptor.id }) }),
     });
     for (const refusal of refusals) console.warn(`${log} ${refusal}`);
   } catch (error) {

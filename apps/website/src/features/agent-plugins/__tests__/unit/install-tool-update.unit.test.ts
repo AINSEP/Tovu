@@ -22,6 +22,7 @@ import { AGENT_PLUGINS_UPDATE_TOOL_ID, derivedRisk } from "@jini-ai/agent-plugin
 import { buildRegistrations, catalog } from "../../install-tool.js";
 import { installUploadedAgentPlugin } from "../../install-upload.js";
 import { listInstalledPlugins } from "../../lifecycle.js";
+import { agentPluginUpdateApproval } from "../../update-approval.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { buildZipFixture } from "../fixtures/build-zip.js";
 import { forceRemove } from "../fixtures/force-remove.js";
@@ -102,7 +103,8 @@ test("agent_plugins_update: without a human confirmation an enabled plugin is no
     await writeFile(zip, await packageZip("2.0.0"));
     const registry = createToolRegistry({});
     const surfaceExchanges = createSurfaceExchangeStore({ clock: { nowMs: () => 0 }, idGenerator: { newId: () => "update-exchange" }, scheduler: createTimeoutScheduler({}), defaultChannel: "mcp-ui" });
-    registry.register(applyToolApprovalPolicy({ registration: updateTool({ agentPluginLayout: layout, ...mcpDeps(), snapshotAgentPluginSettings: async () => ({ keys: [] }) }), surfaces: { surfaceExchanges } }));
+    registry.register(applyToolApprovalPolicy({ registration: updateTool({ agentPluginLayout: layout, ...mcpDeps(), snapshotAgentPluginSettings: async () => ({ keys: [] }) }), surfaces: { surfaceExchanges } },
+      { precondition: agentPluginUpdateApproval({ workspaceId: WORKSPACE, agentPluginLayout: layout }) }));
     const result = await createToolExecutor({ registry }).execute({ toolId: AGENT_PLUGINS_UPDATE_TOOL_ID, principal: { id: "owner" }, run: { id: "run" },
       input: { source: { kind: "zip", path: zip }, pluginId: PLUGIN, expectedOldDigest: oldDigest } });
     assert.equal(result.status, "failed");
