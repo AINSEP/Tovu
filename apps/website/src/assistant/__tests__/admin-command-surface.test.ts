@@ -162,12 +162,13 @@ test("search_tools finds a real tool in the real catalog, and every hit it retur
 // Search hits show the tool's authored one-line purpose (Jini toolSearchHitText); the full
 // description describe_tool returns still carries Tovu's own guidance for the action.
 const TRASH_LIST_PURPOSE = "List recently deleted items you can restore from the Trash.";
-const RENDER_UI_PURPOSE = "Display a chart, table, or other visual for the user in the current conversation.";
+// Tovu authors render_ui's purpose: Jini's generic one says "in the current conversation", wrong on a canvas screen.
+const RENDER_UI_PURPOSE = "Draw, show, or chart in the admin using an interactive surface.";
 const CREDENTIAL_SAVE_PURPOSE = "Open a secure human form to save or rotate a workspace credential by domain kind.";
 for (const [query, id, purpose, guidance] of [
   ["deleted pages", "trash_list_items", TRASH_LIST_PURPOSE, 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
-  ["draw", "assistant_render_ui", RENDER_UI_PURPOSE, "Draw, show, or chart in the admin using an interactive surface."],
-  ["chart", "assistant_render_ui", RENDER_UI_PURPOSE, "Draw, show, or chart in the admin using an interactive surface."],
+  ["draw", "assistant_render_ui", RENDER_UI_PURPOSE, "on the open screen's canvas when it has one"],
+  ["chart", "assistant_render_ui", RENDER_UI_PURPOSE, "on the open screen's canvas when it has one"],
   ["save credential", "credential_save", CREDENTIAL_SAVE_PURPOSE, "Open a secure card to save a missing credential or rotate a named credential on request."],
   ["rotate credential", "credential_save", CREDENTIAL_SAVE_PURPOSE, "Open a secure card to save a missing credential or rotate a named credential on request."],
 ] as const) {

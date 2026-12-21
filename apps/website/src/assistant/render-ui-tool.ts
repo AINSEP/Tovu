@@ -26,19 +26,27 @@ export const RENDER_UI_TOOL_ID = "assistant_render_ui";
 export const renderUiAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: RENDER_UI_TOOL_ID,
-    description:
+    // Authored in full so Jini keeps it: its generic fallback says "in the current conversation",
+    // and a model told that says "in the chat" about a drawing on a screen's canvas (Demo V3).
+    purpose: "Draw, show, or chart in the admin using an interactive surface.",
+    description: [
       // A screen with a canvas shows the surface there; the per-message screen block tells
       // the model which location to describe to the operator.
       "Draw, show, or chart in the admin using an interactive surface. " +
-      "Prefer this over static HTML or a separate dataviz skill unless asked. " +
-      "Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas " +
-      "when it has one (the Current admin screen block's 'Where drawings appear' line says which). Built from real components (basic layout/text " +
-      "primitives like Column/Row/Text/Card, plus every registry component search_components can find, e.g. " +
-      "shadcn.button, shadcn.checkbox-field, recharts.pie-chart, recharts.bar-chart, recharts.line-chart). " +
-      "Call search_components/describe_component first to learn exact component ids and their required props. " +
-      "components is a flat array: {id, component, ...props}, one entry per node, referencing children by id " +
-      "(e.g. a Column's `children` is an array of ids). Exactly one entry must have id 'root'. Writes nothing, " +
-      "renders once, does not wait for any human interaction.",
+        "Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas " +
+        "when it has one (the Current admin screen block's 'Where drawings appear' line says which).",
+      "Use when: A chart, comparison table, dashboard or control makes results easier to understand. " +
+        "Prefer this over static HTML or a separate dataviz skill unless asked.",
+      "Don't use when: You need the user to answer a question. Use the available question tool.",
+      "Arguments: components is a flat array: {id, component, ...props}, one entry per node, referencing children by id " +
+        "(e.g. a Column's `children` is an array of ids). Exactly one entry must have id 'root'. Build it from real components " +
+        "(basic layout/text primitives like Column/Row/Text/Card, plus every registry component search_components can find, e.g. " +
+        "shadcn.button, shadcn.checkbox-field, recharts.pie-chart, recharts.bar-chart, recharts.line-chart). " +
+        "Call search_components/describe_component first to learn exact component ids and their required props.",
+      "Returns: Whether the surface was drawn, with the reason and details when it was rejected.",
+      "Side effects: Writes nothing, renders once, does not wait for any human interaction.",
+      "Fails when: The execution has no live surface channel, the component list is invalid, or the browser refuses a component's props.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { components: [{ id: "root", component: "Text", text: "Weekly summary" }] },
