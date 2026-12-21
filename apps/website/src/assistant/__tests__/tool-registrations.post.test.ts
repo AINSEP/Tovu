@@ -14,6 +14,7 @@ import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/
 import { InMemoryPostRepo } from "../../features/post/index.js";
 import { InMemoryPostSearchIndex } from "@jini-ai/cms/posts/search-index.memory";
 import { type AgentToolDefinition as PostAgentToolDefinition } from "@jini-ai/core";
+import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../content-read-tool.js";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
@@ -197,30 +198,28 @@ test("no purge/publish/unpublish tool exists — post.ts still has no hard-delet
 // gone. The two tests below pin the current wording's two promises instead.
 test("the delete tool is a SOFT delete and says so — its description must not promise permanence", () => {
   const entry = catalogEntry("content_post_delete");
+  // Jini 0.7.4x sections this description; the soft-delete and separate-permanent-delete promises stay.
+  assert.ok(entry.description.startsWith("Move one post or page to the Trash.\n"), entry.description);
+  assert.ok(entry.description.includes("\nUse when: You want to remove an entry from the site while keeping it recoverable.\n"), entry.description);
   assert.ok(
-    entry.description.includes(
-      "This is a reversible soft delete: the row is retained and can be restored through trash_restore_item or the recorded change set.",
-    ),
+    entry.description.includes("\nSide effects: The entry can be restored through trash_restore_item or its recorded change set. Permanent deletion is a separate tool.\n"),
     entry.description,
   );
-  assert.ok(entry.description.includes("Permanent deletion is a separate confirmation-gated tool."), entry.description);
-  assert.doesNotMatch(entry.description, /HUMAN-GATED/);
+  assert.doesNotMatch(entry.description, /HUMAN-GATED|permanently (deletes|removes)|cannot be (undone|restored)/i);
 });
 
 test("the post delete description promises an immediate Trash move and its outcome", () => {
   const entry = catalogEntry("content_post_delete");
-  assert.ok(
-    entry.description.startsWith(
-      "Immediately moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}.",
-    ),
-    entry.description,
-  );
+  assert.ok(entry.description.includes("\nArguments: Moves one post or page to Trash with {id}. Omit kind to use the stored kind.\n"), entry.description);
+  assert.ok(entry.description.includes("\nReturns: Read deleted, cancelled, and post for the outcome and affected entry.\n"), entry.description);
   assert.doesNotMatch(entry.description, /waits for human approval|second call|second step|dialog/i);
 });
 
 // ---------------------------------------------------------------------------
 // 2. Published contracts
 // ---------------------------------------------------------------------------
+
+const pointRetiredReadsAtCards = createRetiredReadToolIdRewriter({ retiredIds: new Set(RETIRED_READ_TOOL_TO_CARD.keys()) });
 
 test("every wired Posts/Pages registration publishes its catalog contract except retired read-tool references", () => {
   const { deps } = fakeRouteDeps();
@@ -233,11 +232,11 @@ test("every wired Posts/Pages registration publishes its catalog contract except
   // thrown (see the shared-shell tests above, which construct it too).
   for (const [id, registration] of postRegistrations(deps)) {
     if (id === "content_read.content_post") continue;
-    // The host deliberately rewrites retired read IDs in schema prose (2026-10-05).
-    // Pin the exact alias substitution while comparing the entire remaining catalog contract.
-    const rewritten = JSON.parse(JSON.stringify(catalogEntry(id)).replaceAll(
-      "content_post_create/content_post_list/content_post_get", "content_post_create/content_read.content_post",
-    )) as PostAgentToolDefinition;
+    // The host deliberately rewrites retired read IDs in description and schema prose (2026-10-05);
+    // apply that same production rewrite to the catalog entry, then compare the entire contract.
+    const entry = catalogEntry(id);
+    const { descriptor: pointed } = pointRetiredReadsAtCards({ ...registration, descriptor: { ...registration.descriptor, description: entry.description, inputSchema: entry.inputSchema as typeof registration.descriptor.inputSchema } });
+    const rewritten = { ...entry, description: pointed.description ?? "", inputSchema: pointed.inputSchema } as PostAgentToolDefinition;
     // A batchable tool publishes that contract plus `items`, via the real `batchDescriptorFor`.
     const [batchable] = resolveBatchableTools({ registrations: [{ ...registration, descriptor: { ...registration.descriptor, inputSchema: rewritten.inputSchema } }] });
     const expected = batchable ? batchDescriptorFor({ descriptor: { id, description: rewritten.description, inputSchema: rewritten.inputSchema }, tool: batchable }) : rewritten;
