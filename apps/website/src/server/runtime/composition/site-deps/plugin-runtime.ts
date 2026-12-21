@@ -1,4 +1,5 @@
 import type { SqlContentTypeRepo } from "@jini-ai/cms/content-types/sql";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { RECHARTS_BROWSER_APPROVAL } from "../charts-recharts-source.js";
 import { RECHARTS_RUNTIME_SOURCE } from "../charts-recharts-source.js";
 import { TOVU_CORE_EXTENSION_CLAIMS } from "../core-extension-claims.js";
@@ -25,9 +26,10 @@ interface ComposeSitePluginRuntimeRequired {
   overrides: Partial<CreateSiteRouteDepsOverrides>;
 }
 
-export function composeSitePluginRuntime(required: ComposeSitePluginRuntimeRequired, _optional = {}) {
+export function composeSitePluginRuntime(required: ComposeSitePluginRuntimeRequired, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}) {
   const { lifecycleTracker, routeDepsBuiltForPluginHost, workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo, idGen, outbox, overrides } = required;
   const pluginRuntime = composePluginRuntime({
+    ...(reporter ? { reporter } : {}),
     productTracker: lifecycleTracker,
     getPluginHost: () => routeDepsBuiltForPluginHost()?.pluginHost,
     workspaceId,

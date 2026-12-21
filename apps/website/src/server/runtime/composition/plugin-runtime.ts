@@ -1,5 +1,6 @@
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { type PluginBeforeSavePreview, pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
 import { createFileLockPort } from "@jini-ai/node-adapters/fs";
 import { withFileLock } from "@jini-ai/platform/fs";
@@ -30,6 +31,8 @@ export { createPluginRuntimeCore, PluginUninstallPathError } from "@jini-ai/plug
 export type { PluginRuntimeCoreBindings, PluginRuntimeCoreOptional, PluginRuntimeCoreRequired, PluginRuntimeHostBinding, PluginRuntimeLookup, PluginRuntimeSource, PluginRuntimeText, PluginRuntimeTracker } from "@jini-ai/plugins/host/node";
 
 export interface ComposePluginRuntimeRequired {
+  /** Where a contained plugin failure (load, boot re-attach, quarantine) is recorded. The log line carries fixed words only, so without this the cause is lost. */
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly productTracker?: () => Pick<Tracker, 'capture'>;
   /** Review pins and first-boot defaults supplied only by the product composition roots. */
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
