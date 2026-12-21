@@ -9,6 +9,7 @@ import { portFake } from '#src/server/__tests__/helpers/port-fake';
 import type { LoadedDeployTarget, DeployTargetRegistry } from '@jini-ai/devops/deploy/site/deploy-targets/types';
 import { registerAdminPublishSiteRoutes } from '#src/server/runtime/composition/modules/system-deploy';
 import type { RouteDeps } from '#src/server/routes/types';
+import { InMemoryVendorCredentialSetRepo } from '#src/features/vendor-credentials/repo.memory';
 
 const ROOT = '/api/admin/v1/workspaces/:workspaceId/system';
 const TARGET: LoadedDeployTarget = { pluginId: 'fixture',
@@ -26,7 +27,9 @@ test('publish preview logs registry refusals and redacts credential metadata rea
   let reads = 0;
   registerAdminPublishSiteRoutes({ errors: routeErrors, app, deps: portFake<RouteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
     authorize: async () => ({ allowed: true, reason: 'owner' }), loadDeployTargets: async () => registry,
-    vendorCredentialSetRepo: { vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) },
+    // Jini reads publish credentials through the repo's host-bound `credentialVault`; the vault underneath is the failing database.
+    vendorCredentialSetRepo: { credentialVault: new InMemoryVendorCredentialSetRepo({}).credentialVault,
+      vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) },
   }) });
   const { res, capture } = createCapturingResponse(); res.locals.principal = { id: 'owner' };
   await extractRouteHandler(app, 'get', `${ROOT}/publish/preview`)({ params: { workspaceId: 'ws' }, query: { target: 'fixture' } }, res);
