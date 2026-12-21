@@ -143,16 +143,18 @@ const WIRED_TAXONOMY_TOOL_IDS = [
   "taxonomy_execute_merge_term",
   "taxonomy_plan_merge_term",
   "taxonomy_rename_term",
+  // Jini 0.7.4x: one action-variant assignment tool; the assign/unassign ids stay as its aliases.
+  "taxonomy_set_term_assignments",
 ].sort();
 
 // ---------------------------------------------------------------------------
 // 1. Catalog completeness — all 8 entries, the merge execute one behind a human confirm (2026-09-24)
 // ---------------------------------------------------------------------------
 
-test("all 10 taxonomy entries are registered", () => {
+test("all 11 taxonomy entries are registered", () => {
   const { deps } = fakeRouteDeps();
   assert.deepEqual([...taxonomyRegistrations(deps).keys()].sort(), WIRED_TAXONOMY_TOOL_IDS);
-  assert.equal(taxonomyAgentToolCatalog.length, 10);
+  assert.equal(taxonomyAgentToolCatalog.length, 11);
 });
 
 test("taxonomy_execute_merge_term is registered, classified mutates-durable-state, and refused without its human-confirmed handler", () => {
@@ -179,7 +181,9 @@ test("no taxonomy tool is named for a confirm step, and only taxonomy_execute_me
     assert.ok(description, `'${id}' must carry a description`);
     assert.equal(/confirm/i.test(id), false, `'${id}' must not be named for a confirm step`);
     if (id === "taxonomy_execute_merge_term") {
-      assert.match(description, /Shows the user a confirm dialog first and only merges if they confirm\./);
+      // Jini 0.7.4x sections the description; it still says a human confirms before anything merges.
+      assert.match(description, /^Combine one tag or category into another after human confirmation\.\n/);
+      assert.match(description, /\nFails when: [^\n]*the user declines the confirmation\.$/);
       continue;
     }
     assert.equal(/execute_merge/i.test(id), false, `'${id}' must not be named for an execute step`);
