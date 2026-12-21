@@ -230,7 +230,7 @@ test("a seeded bundled plugin refuses uninstall with Tovu's disable recovery, an
   assert.deepEqual((await lifecycle.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE }).root })).map(plugin => plugin.pluginId), ["plain-bundled"]);
 });
 
-test("the seeded Cloudflare plugin keeps its qualified identity and starts inactive", async t => {
+test("the seeded Cloudflare plugin keeps its qualified identity and starts active", async t => {
   const { layout, lifecycle } = await boundLifecycle(t);
   const source = await selectedPluginSourceRoot({ pluginIds: ["cloudflare"] });
   t.after(() => source.dispose());
@@ -240,7 +240,7 @@ test("the seeded Cloudflare plugin keeps its qualified identity and starts inact
   assert.ok(installed, "the shipped Cloudflare plugin is installed under its manifest name");
   assert.equal(installed.id, "jini/cloudflare", "the installed Cloudflare record preserves its qualified manifest identity");
   const activation = await explicitRootAgentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId: installed.pluginId });
-  assert.equal(activation.verdict, "inactive", "the seeded hosting plugin starts disabled under its storage identity");
+  assert.equal(activation.verdict, "active", "the seeded hosting plugin starts enabled under its storage identity");
 });
 
 test("a host archive reader's non-file entries pass through the positional adapter unchanged", async t => {
