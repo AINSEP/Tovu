@@ -92,7 +92,7 @@ test("static export options list only the valid themes, by manifest id and name,
 
 test("a static share renders the active theme through the site exporter with theme previews switched off", async t => {
   const { backend, calls } = await rig(t);
-  await assert.rejects(backend.create({ principalId: "owner", signal: new AbortController().signal, format: "static" }, { waitMs: 5_000 }), { code: "UNAVAILABLE", message: "alpha: Error: render-stop" });
+  await assert.rejects(backend.create({ principalId: "owner", signal: new AbortController().signal, format: "static" }, { waitMs: 5_000 }), { code: "UNAVAILABLE", message: "alpha: Could not render the complete static copy." });
   const renders = calls.filter(([kind]) => kind === "render").map(([, input]) => input as Record<string, unknown>);
   assert.equal(renders.length, 1);
   assert.deepEqual({ ...renders[0], outputDir: typeof renders[0]?.outputDir }, { outputDir: "string", clean: true, themeId: "alpha", includeThemePreviews: false });

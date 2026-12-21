@@ -145,13 +145,10 @@ test("C-001/D-3: 403 for a signed-in principal with no admin.assistant.use grant
   assert.equal(body.code, "FORBIDDEN");
 });
 
-test("C-001: 500 surfaces the duplicate-skill-name error VERBATIM (INTERNAL_ERROR), not swallowed into a generic message", async (t) => {
+test("C-001: a duplicate skill name is a 500 INTERNAL_ERROR with the actionable duplicate-names sentence, not a generic message", async (t) => {
   await withSkillsDir(async (skillsDir) => {
     // Two folders declaring the identical frontmatter `name` — `loadInstalledSkillToolSources`
-    // throws (`tool-registrations.ts:280-289`) naming both offending folder names. `readdir`'s
-    // enumeration order is not a Node.js-guaranteed contract, so this asserts the exact message
-    // under EITHER folder ordering rather than assuming one — still an exact-text assertion, not a
-    // substring match.
+    // throws naming both offending folder names.
     await writeSkill(skillsDir, "incident-response-a", { "SKILL.md": INCIDENT_RESPONSE_SKILL_MD });
     await writeSkill(skillsDir, "incident-response-b", { "SKILL.md": INCIDENT_RESPONSE_SKILL_MD });
 
@@ -163,13 +160,10 @@ test("C-001: 500 surfaces the duplicate-skill-name error VERBATIM (INTERNAL_ERRO
     const body = (await response.json()) as { error: string; code: string };
     assert.equal(body.code, "INTERNAL_ERROR");
 
-    const expectedAB =
-      "skills: 'incident-response' is declared by more than one installed skill folder ('incident-response-a' and 'incident-response-b') — " +
-      "both would register the same tool id 'skill_incident_response'; rename one skill's frontmatter 'name' to disambiguate";
-    const expectedBA =
-      "skills: 'incident-response' is declared by more than one installed skill folder ('incident-response-b' and 'incident-response-a') — " +
-      "both would register the same tool id 'skill_incident_response'; rename one skill's frontmatter 'name' to disambiguate";
-    assert.ok(body.error === expectedAB || body.error === expectedBA, `unexpected error message: ${body.error}`);
+    // Jini 0.7.43 answers with a fixed actionable sentence plus the incident's reference; the folder
+    // names and the clashing tool id go to the host record, never the answer.
+    assert.match(body.error, /^Could not list skills\. Check for duplicate names in the installed skills\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    assert.doesNotMatch(body.error, /incident-response-[ab]|skill_incident_response/);
   });
 });
 
