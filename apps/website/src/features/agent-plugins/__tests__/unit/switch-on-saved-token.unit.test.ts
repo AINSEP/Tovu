@@ -161,6 +161,8 @@ test("the production fallback enables an untouched saved-token row with the inst
       await writeFile(manifestPath, JSON.stringify(manifest));
       await seedBundledAgentPlugins({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }), workspaceId: WORKSPACE, sourceRoot: source.root });
     } finally { await source.dispose(); }
+    // Why: the seeder records a bundled plugin ON (Jini 0.7.43), so the fallback only has work to do for a plugin an operator switched off.
+    await setAgentPluginActivation({ workspaceRoot, pluginId: "supabase", enabled: false, actor: "test:operator" });
     const repo = new InMemoryExternalMcpServerRepo();
     const keyring = new InMemoryKeyring();
     const sealer = new AesGcmSecretSealer({ keyring });
