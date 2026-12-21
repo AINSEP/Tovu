@@ -1,6 +1,7 @@
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
+import { skillAuthorText } from "../helpers/skill-description.js";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
@@ -164,7 +165,8 @@ test("the skill tool IS present in registry.list({}) and describable by exact id
     assert.ok(described, "skill_incident_response must be describable via the real FTS-backed catalog");
     assert.equal(described.id, "skill_incident_response");
     assert.equal(described.source, "skill");
-    assert.equal(described.description, "Use when handling production incidents, defining severity and escalation, writing runbooks, or facilitating blameless post-mortems and SLO-driven follow-up.");
+    // Jini 0.7.4x quotes the frontmatter text verbatim inside its sectioned skill description.
+    assert.equal(skillAuthorText(described.description, "incident-response"), "Use when handling production incidents, defining severity and escalation, writing runbooks, or facilitating blameless post-mortems and SLO-driven follow-up.");
     // a8bd03a3d added the optional supporting-file input to skill tools.
     const { properties, ...inputSchema } = described.inputSchema as { properties: Record<string, { type: string }> };
     assert.deepEqual(inputSchema, { type: "object", additionalProperties: false, required: [] });
