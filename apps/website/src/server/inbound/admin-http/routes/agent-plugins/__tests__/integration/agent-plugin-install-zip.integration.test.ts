@@ -285,10 +285,16 @@ test("AGENT_PLUGIN_INSTALL_ZIP: an enabled plugin cannot be replaced", async (t)
   });
 });
 
+/** The fixed install-failure copy with the incident reference of the record that holds the real cause. */
+const INCIDENT_COPY = /^Could not install the plugin\. Try again\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/;
+const INSTALL_STEP = "Install uploaded plugin";
+const recordedErrorId = (records: readonly unknown[][]) => (records[0]?.[1] as { meta?: { errorId?: string } } | undefined)?.meta?.errorId;
+
 test("AGENT_PLUGIN_INSTALL_ZIP: an unreadable activation record refuses installation without rewriting it", async (t) => {
   await withTempPluginsDir(async () => {
     const { mkdir, writeFile } = await import("node:fs/promises");
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
+    const recorded = recordingComposedReporter();
+    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(createRouteDeps(), { recorded }), t);
     const workspaceRoot = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE }).root;
     await mkdir(workspaceRoot, { recursive: true });
     const activations = path.join(workspaceRoot, "activations.json");
@@ -297,10 +303,16 @@ test("AGENT_PLUGIN_INSTALL_ZIP: an unreadable activation record refuses installa
     const archive = await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]);
     const response = await upload(baseUrl, cookie, archive);
     assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." });
+    const body = await response.json() as { code: string; error: string };
+    assert.equal(body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
+    const reference = INCIDENT_COPY.exec(body.error)?.[1];
+    assert.ok(reference, `the refusal copy carries an incident reference: ${body.error}`);
     assert.equal(await readFile(activations, "utf8"), "{malformed");
-    const warned = warn.mock.calls.map((call) => String(call.arguments[0]));
-    assert.equal(warned.some((line) => line.startsWith("[agent-plugins] upload refused — agent-plugin activation: ")), true);
+    // The path-bearing cause is recorded once under that reference; the operator's console line carries the reference too.
+    assert.equal(recorded.records.length, 1);
+    assertReporterDiagnostics({ records: recorded.records, operation: INSTALL_STEP, diagnostics: [/agent-plugin activation: [\s\S]*activations\.json/] });
+    assert.equal(recordedErrorId(recorded.records), reference);
+    assert.deepEqual(warn.mock.calls.map((call) => String(call.arguments[0])), [body.error]);
   });
 });
 
@@ -346,7 +358,8 @@ test("AGENT_PLUGIN_INSTALL_ZIP: a blocked publish destination is an internal ins
   await withTempPluginsDir(async () => {
     const { mkdir, writeFile } = await import("node:fs/promises");
     const { listInstalledPlugins } = await import("#src/features/agent-plugins/lifecycle");
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
+    const recorded = recordingComposedReporter();
+    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(createRouteDeps(), { recorded }), t);
     const archive = await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]);
     const workspace = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE });
     const packages = workspace.pluginPackagesDir({ pluginId: PLUGIN_ID });
@@ -355,9 +368,15 @@ test("AGENT_PLUGIN_INSTALL_ZIP: a blocked publish destination is an internal ins
     await writeFile(blocker, "not a package directory");
     const response = await upload(baseUrl, cookie, archive);
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), {
-      code: "AGENT_PLUGIN_PUBLISH_FAILED", error: "This .zip contains files or links that plugins may not include.",
-    });
+    const body = await response.json() as { code: string; error: string };
+    assert.equal(body.code, "AGENT_PLUGIN_PUBLISH_FAILED");
+    const reference = INCIDENT_COPY.exec(body.error)?.[1];
+    assert.ok(reference, `the refusal copy carries an incident reference: ${body.error}`);
+    assert.ok(!body.error.includes(packages), "the reply names no host path");
+    // The refusal is the one incident (no second, synthetic record from the mount): the real cause is in it.
+    assert.equal(recorded.records.length, 1);
+    assertReporterDiagnostics({ records: recorded.records, operation: INSTALL_STEP, diagnostics: [/failed to publish the extracted package|is not a real, published package directory/] });
+    assert.equal(recordedErrorId(recorded.records), reference);
     assert.equal(await readFile(blocker, "utf8"), "not a package directory");
     assert.deepEqual(await listInstalledPlugins({ workspaceRoot: workspace.root }), []);
   });
