@@ -201,7 +201,9 @@ test("plugins_uninstall is wired alongside plugins_list/plugins_set_enabled — 
 test("plugins_uninstall's catalog says the plugin moves to the 60-day Trash", () => {
   assert.match(catalogEntry("plugins_uninstall").description, /Trash/);
   assert.match(catalogEntry("plugins_uninstall").description, /60 days/);
-  assert.match(catalogEntry("plugins_uninstall").description, /all workspaces on this site/);
+  // Jini 0.7.4x states the reach on the sectioned Side effects line: the site plugin is shared on
+  // disk, so trashing it removes it for every workspace.
+  assert.match(catalogEntry("plugins_uninstall").description, /\nSide effects: [^\n]*For 'site-runtime', moves the shared on-disk plugin to Admin Trash across all workspaces \(restorable for 60 days/);
 });
 
 // ---------------------------------------------------------------------------
