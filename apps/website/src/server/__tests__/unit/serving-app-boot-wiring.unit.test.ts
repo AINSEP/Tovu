@@ -240,7 +240,7 @@ for (const bootPath of ["index.ts", "cli/commands/serve.ts"]) {
 for (const bootPath of ["index.ts", "cli/commands/serve.ts"]) {
   test(`${bootPath} routes idle shutdown through the existing registered store stop`, () => {
     const source = readBootPathLines(bootPath).join("\n");
-    assert.match(source, /const servingOptions = \{\s*stopForIdle:/);
+    assert.match(source, /const servingOptions = \{\s*(?:siteListener: \(\) => listener,\s*)?stopForIdle:/);
     assert.match(source, /registerStop: \(\{ stop \}, _optional = \{\}\) => \{ (?:stopRef\.)?requestStop = stop; \}/);
     assert.match(source, /setImmediate\(\(\) => stop\(input\)\)/);
     assert.match(source, /\(deps, servingOptions\)/);

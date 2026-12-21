@@ -137,7 +137,7 @@ test("createSiteRouteDeps: storage choice, then hydration, then the store open (
   const sweep = indexOfAnchor(prelude, "startOwnerSweeps({ role, opened }, { overrides })");
   const ownerSweeps = functionBody(store, "function startOwnerSweeps(");
   const ownerGate = indexOfAnchor(ownerSweeps, 'if (role !== "owner") return');
-  const chatStart = indexOfAnchor(ownerSweeps, "startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep)");
+  const chatStart = indexOfAnchor(ownerSweeps, "startChatExpirySweep({ store: opened.chat, settingsGated: true }, overrides.chatExpirySweep)");
   assert.ok(ownerGate < chatStart, "clients return before starting the chat sweep");
   assert.ok(storage < hydrate, "the storage choice decides whether a SQLite seed is hydrated");
   assert.ok(hydrate < open, "a hydrated seed must be in place before the database is opened");
