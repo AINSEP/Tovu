@@ -159,9 +159,11 @@ test("federation boot closes a server that keeps issuing fresh tools/list cursor
     connect: () => connectMcpStdioSession({ channel, requestTimeoutMs: 1_000 }),
   });
 
+  // Jini 0.7.4x keeps MCP_TOOLS_LIST_TIMEOUT as the error code and reports only the timeout sentence; it
+  // now also aborts the in-flight tools/list drain, so the session close below is what this pins.
   assert.deepEqual(result.connectFailures, [{
     connectionId: "supabase",
-    reason: "mcp-federation: tools/list did not finish within 100ms (the connection's connectTimeoutMs); the remote may be handing out new cursors forever (MCP_TOOLS_LIST_TIMEOUT)",
+    reason: "mcp-federation: tools/list did not finish within 100ms (the connection's connectTimeoutMs)",
   }]);
   assert.deepEqual(registry.list({}), []);
   assert.equal(channel.closedReason, tovuFederationMessages.closedByHost);
