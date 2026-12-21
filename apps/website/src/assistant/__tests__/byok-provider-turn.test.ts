@@ -435,6 +435,8 @@ async function captureOutboundRequest(t: import("node:test").TestContext): Promi
 }
 
 const OUTBOUND_SYSTEM = "be terse\nCurrent date: Tuesday, 2026-09-15 (time zone: UTC).";
+/** Jini appends the day's date to system; a fixed clock and zone (a turn option) keep the outbound text exact. */
+const FIXED_DATE_PROMPT = { now: () => new Date("2026-09-15T12:00:00.000Z"), timeZone: "UTC" };
 
 function baseInput(protocol: ProviderToolTurnInput["protocol"]): ProviderToolTurnInput {
   return {
@@ -443,8 +445,6 @@ function baseInput(protocol: ProviderToolTurnInput["protocol"]): ProviderToolTur
     apiKey: "test-key-not-real",
     model: protocol === "google" ? "gemini-3.6-flash" : "claude-opus-4-8",
     system: "be terse",
-    // Jini appends the day's date to system; a fixed clock and zone keep the outbound text exact.
-    datePrompt: { now: () => new Date("2026-09-15T12:00:00.000Z"), timeZone: "UTC" },
     messages: [{ role: "user", content: "earlier question" }, { role: "assistant", content: "earlier answer" }, { role: "user", content: "hi" }],
     tools: [TOOL_WITH_NESTED_ADDITIONAL_PROPERTIES],
     executeTool: async () => {
@@ -490,7 +490,7 @@ function assertOutboundIdentity(protocol: "google" | "anthropic" | "openai", cap
 
 test("runByokProviderTurn(google): the outbound Gemini request has additionalProperties/$schema stripped, top-level and nested", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("google"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("google"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("google", capture);
 
   const body = capture.body();
@@ -516,7 +516,7 @@ test("runByokProviderTurn(google): the outbound Gemini request has additionalPro
 
 test("runByokProviderTurn(anthropic): strict projection closes nested fields and preserves the authoritative schema", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("anthropic"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("anthropic"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("anthropic", capture);
 
   const body = capture.body();
@@ -653,7 +653,7 @@ test("runByokProviderTurn(azure): refuses with stopReason 'error' when no baseUr
 
 test("runByokProviderTurn(openai): strict projection closes nested fields and retains required nullable omission guidance", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("openai"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("openai"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("openai", capture);
 
   const body = capture.body();
