@@ -50,7 +50,8 @@ test("desktop executor receives one bound port over the supplied app runtime and
   assert.equal(bound.runtime.commandShell.platform, process.platform);
   assert.equal(bound.agentRuntime.defs.get({ id: "codex" })?.id, runtime.getAgentDef({ id: "codex" })?.id);
   assert.deepEqual(bound.agentRuntime.launch.hostEnvNames(),
-    [...Object.values(runtime.state.executable.envNames), "VELA_OPENCODE_BIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]);
+    [...Object.values(runtime.state.executable.envNames), "VELA_OPENCODE_BIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
+      "GEMINI_CLI_HOME", "XDG_DATA_HOME", "PI_CODING_AGENT_DIR", "QODER_CONFIG_DIR", "REASONIX_HOME"]);
   runtime.state.capabilities.set("codex", { fixtureFlag: true });
   assert.deepEqual(bound.agentRuntime.defs.capabilities({ defId: "codex" }), { fixtureFlag: true });
 });
