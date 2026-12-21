@@ -146,7 +146,7 @@ function executionContext(input: Record<string, unknown> | undefined): ToolExecu
 /**
  * Drives `plugins_uninstall` end to end, answering its confirmation dialog the way
  * `mcp-ui-tool-calls-route.ts` does for a real human click. Mirrors
- * `tool-registrations.plugins.test.ts`'s own `enableWithDecision` exactly, one tool over.
+ * `tool-registrations.plugins.test.ts`'s enable tests, one tool over, with a card to answer.
  *
  * Built through `buildPluginsRegistrations` directly (not the assistant-level builder) so this test
  * can `deliver()` into its own exchange store.

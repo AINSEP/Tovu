@@ -330,9 +330,9 @@ test('http-method rule: only a DELETE (any case) is a delete', () => {
   }
 });
 
-test('plugin-enable rule: only an explicit enabled:false is a plain edit', () => {
-  assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input: { enabled: false } }), 'edit');
-  for (const input of [{ enabled: true }, { enabled: 'false' }, { enabled: 0 }, {}]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'escalation', JSON.stringify(input));
+// Turning a plugin on is reversible, so it runs like turning one off; the rule itself is pinned in tool-approval-policy.tw3.test.ts.
+test('plugins_set_enabled runs directly whether it turns a plugin on or off', () => {
+  for (const input of [{ enabled: true }, { enabled: false }]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'edit', JSON.stringify(input));
 });
 
 test('export-commit rule: only dryRun:true is an edit', () => {

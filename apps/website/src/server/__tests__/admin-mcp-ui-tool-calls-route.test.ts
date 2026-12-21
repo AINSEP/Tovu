@@ -268,13 +268,13 @@ test("an API key cannot answer a local or daemon-held approval", async (t) => {
   const { rawKey } = await issueApiKey({ deps: service, input: {
     workspaceId: deps.workspaceId, callerPrincipalId, principalId: principal.id, label: "Approval test key", policyIds: [policyId],
   } });
-  const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_set_enabled", principalId: principal.id }, emit: async () => undefined });
+  const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_uninstall", principalId: principal.id }, emit: async () => undefined });
   t.after(() => exchange.close({}));
   const before = recorded.length;
   for (const exchangeId of [exchange.id, "daemon-held-card"]) {
     const response = await fetch(`${baseUrl}${MCP_UI_TOOL_CALLS_PATH}`, {
       method: "POST", headers: { authorization: `Bearer ${rawKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ toolName: "plugins_set_enabled", params: { __exchangeId: exchangeId, decision: "confirm" } }),
+      body: JSON.stringify({ toolName: "plugins_uninstall", params: { __exchangeId: exchangeId, decision: "confirm" } }),
     });
     assert.equal(response.status, 403);
     assert.equal((await response.json() as { details: { reason: string } }).details.reason, "credential_kind_not_permitted");
@@ -292,12 +292,12 @@ test("a session for a nonhuman principal cannot approve access", async (t) => {
     await deps.principalRepo.save({ id: principalId, workspaceId: deps.workspaceId, kind,
       displayName: "Approval test nonhuman", status: "active", createdAt: deps.clock.nowIso() });
     const { rawToken } = await createSessionForPrincipal({ deps: apiKeyServiceDepsFrom(deps), input: { workspaceId: deps.workspaceId, principalId } });
-    const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_set_enabled", principalId }, emit: async () => undefined });
+    const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_uninstall", principalId }, emit: async () => undefined });
     t.after(() => exchange.close({}));
     const before = recorded.length;
     const response = await fetch(`${baseUrl}${MCP_UI_TOOL_CALLS_PATH}`, {
       method: "POST", headers: { cookie: `tovu_session=${rawToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ toolName: "plugins_set_enabled", params: { __exchangeId: exchange.id, decision: "confirm" } }),
+      body: JSON.stringify({ toolName: "plugins_uninstall", params: { __exchangeId: exchange.id, decision: "confirm" } }),
     });
     assert.equal(response.status, 403, kind);
     assert.equal((await response.json() as { code: string }).code, "FORBIDDEN");
@@ -310,13 +310,13 @@ test("a disabled person cannot answer their still-open access card", async (t) =
   const principalId = await authedPrincipalId(baseUrl, cookie);
   const principal = await deps.principalRepo.findById({ workspaceId: deps.workspaceId, id: principalId });
   assert.ok(principal);
-  const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_set_enabled", principalId }, emit: async () => undefined });
+  const exchange = surfaceExchanges.open({ binding: { toolId: "plugins_uninstall", principalId }, emit: async () => undefined });
   t.after(() => exchange.close({}));
   await deps.principalRepo.save({ ...principal, status: "disabled", disabledAt: deps.clock.nowIso() });
   const before = recorded.length;
   const response = await fetch(`${baseUrl}${MCP_UI_TOOL_CALLS_PATH}`, {
     method: "POST", headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ toolName: "plugins_set_enabled", params: { __exchangeId: exchange.id, decision: "confirm" } }),
+    body: JSON.stringify({ toolName: "plugins_uninstall", params: { __exchangeId: exchange.id, decision: "confirm" } }),
   });
   assert.equal(response.status, 401);
   assert.equal(recorded.length, before);
