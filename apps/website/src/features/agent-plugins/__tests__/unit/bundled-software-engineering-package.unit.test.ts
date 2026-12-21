@@ -25,7 +25,7 @@ const overlayRoot = path.join(REPO_ROOT, "content/agent-plugin-overlays");
 const readSkill = () => readFile(path.join(PACKAGE_ROOT, "skills/software-engineering/SKILL.md"), "utf8");
 
 /** Real selected bytes pass through Tovu's lifecycle, activation gate and two delivery paths. */
-test("software-engineering seeds OFF, explicit enablement delivers its skill/overlay, and revocation survives reboots", async t => {
+test("software-engineering seeds ON, delivers its skill/overlay, and an operator revocation survives reboots", async t => {
   const siteDir = await mkdtemp(path.join(tmpdir(), "tovu-engineering-seed-"));
   const source = await selectedPluginSourceRoot({ pluginIds: [PLUGIN_ID] });
   t.after(async () => { await source.dispose(); await forceRemove(siteDir); });
@@ -40,11 +40,8 @@ test("software-engineering seeds OFF, explicit enablement delivers its skill/ove
   const seeded = await lifecycle.seedBundledAgentPlugins(input);
   assert.equal(seeded.ledgerFailure, undefined);
   assert.equal(seeded.outcomes.find(item => item.pluginId === PLUGIN_ID)?.status, "seeded");
-  assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID]?.enabled, false);
-  assert.deepEqual(await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE, agentPluginLayout: layout })), []);
-  assert.equal((await lifecycle.resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject" })).ok, false);
-
-  await lifecycle.setAgentPluginActivation({ workspaceRoot: workspace.root, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
+  // Why: Jini 0.7.43 seeds every bundled plugin enabled; only an operator's explicit switch-off (below) keeps one off.
+  assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID]?.enabled, true);
   const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE, agentPluginLayout: layout }));
   assert.deepEqual(sources.map(item => item.id), ["agent_plugin_software_engineering"]);
   const registry = createToolRegistry({});

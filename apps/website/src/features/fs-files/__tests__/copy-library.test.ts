@@ -136,14 +136,16 @@ test('Library copies require the picked-folder grant and destination/source perm
   }
 });
 
-test('Library copies enforce the 50 MiB document cap and combined transfer cap before persistence', async t => {
+test('Library copies enforce the document cap and combined transfer cap before persistence', async t => {
   const h = await harness(t);
   fs.writeFileSync(path.join(h.site, 'boundary.txt'), Buffer.alloc(MAX_DOCUMENT_BYTES, 65));
   const result = await h.call({ sources: [{ root: 'site', path: 'boundary.txt' }], destination }) as Result;
   assert.equal(result.documents[0]!.byteSize, MAX_DOCUMENT_BYTES);
   fs.appendFileSync(path.join(h.site, 'boundary.txt'), 'x');
   await assert.rejects(h.call({ sources: [{ root: 'site', path: 'boundary.txt' }], destination }));
-  fs.writeFileSync(path.join(h.site, 'large.txt'), Buffer.alloc(17 * 1024 * 1024, 65));
+  // Jini 0.7.43 raised the document cap from 50 to 100 MiB (#370), so the three copies are sized
+  // from the cap: each fits alone, and together they pass it by a few bytes.
+  fs.writeFileSync(path.join(h.site, 'large.txt'), Buffer.alloc(Math.floor(MAX_DOCUMENT_BYTES / 3) + 1, 65));
   await assert.rejects(h.call({ sources: Array.from({ length: 3 }, () => ({ root: 'site', path: 'large.txt' })), destination }), /caps/);
   assert.equal((await h.deps.mediaRepo.list({ workspaceId: 'ws' })).length, 1);
 });

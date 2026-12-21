@@ -43,6 +43,7 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "const chat = store.chat;",
     "await warnCompositionChatOrphans({ dbPath, store, kernel, chatDbPath });",
     "const mediaProviders = await loadMediaProviderRegistry({ workspaceId, loadContribution",
+    "const mediaStorage = deferred<void>();",
     "const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo,",
     "await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock },",
     "const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteR",
@@ -61,6 +62,8 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "const { adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady } = ass",
     "routeDepsBuiltForPluginHost = routeDeps;",
     "finishRouteDepsPhase({ dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThe",
+    "mediaStorage.resolve();",
+    "if ((overrides.storeRole ?? \"owner\") === \"owner\") {",
     "registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose,",
     "await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });",
     "return routeDeps;"

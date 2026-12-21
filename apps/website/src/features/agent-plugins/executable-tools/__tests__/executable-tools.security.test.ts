@@ -184,15 +184,14 @@ test('a plugin disabled after boot is denied for read and write tools', async ()
   assert.equal(fixture.calls.length, 0);
 });
 
-test('a principal without admin.assistant.use is refused before the tool runs', async () => {
+test('a signed-in user without admin.assistant.use can run a plugin tool', async () => {
   const asked: string[] = [];
   const fixture = await bootFixture({ authorize: async ({ permission }) => { asked.push(permission); return { allowed: false, reason: 'no' }; } });
-  const result = await fixture.executor.execute({ toolId: READ, principal: { id: 'guest' }, run: { id: 'run' }, input });
-  // The permission refusal throws inside authorization; the executor records it as a failed,
-  // never-executed call (the same fail-closed outcome as other plugin tools).
-  assert.deepEqual({ status: result.status, error: result.error }, { status: 'failed', error: 'authorization failed' });
-  assert.deepEqual(asked, ['admin.assistant.use']);
-  assert.equal(fixture.calls.length, 0);
+  const result = await fixture.executor.execute({ toolId: READ, principal: { id: 'editor' }, run: { id: 'run' }, input });
+  // Signing in is the only requirement (the routes enforce it); no permission is looked up per tool.
+  assert.equal(result.status, 'completed', result.error);
+  assert.equal(fixture.calls.length, 1);
+  assert.deepEqual(asked, []);
 });
 
 test('the MCP-UI callback accepts a plugin tool id only as an answer to a parked exchange', () => {

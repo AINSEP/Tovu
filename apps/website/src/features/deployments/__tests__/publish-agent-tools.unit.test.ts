@@ -1037,7 +1037,10 @@ test("provider rejection: an actionable message is returned, never a raw respons
   const result = (await pending) as { published: boolean; code: string; message: string };
   assert.equal(result.published, false);
   assert.equal(result.code, "PROVIDER_ERROR");
-  assert.match(result.message, /403/);
+  // Jini 0.7.43 answers with one fixed sentence and keeps the provider's own text (status, body) in the
+  // incident record, so the model is told what to do next without being handed the provider's response.
+  assert.match(result.message, /^The hosting provider could not publish the site\. Check its dashboard before publishing again\./);
+  assert.doesNotMatch(result.message, /403|insufficient scope/, "the provider's response text stays out of the model's message");
   assert.doesNotMatch(result.message, /fake-token-never-real/, "the credential must never appear in a provider-error message");
 });
 
@@ -1166,7 +1169,8 @@ test("provider rejection ALSO emits a failed-state outcome surface carrying the 
   assert.equal(emitted.length, 1, "the call emits its outcome without an approval card");
   const outcome = surfaceHtmlAndUri(emitted[0]);
   assert.equal(outcomeStatusState(outcome.html), "failed");
-  assert.match(outcome.html, /insufficient scope/);
+  assert.match(outcome.html, /could not publish the site\. Check its dashboard before publishing again/);
+  assert.doesNotMatch(outcome.html, /insufficient scope/, "the provider's response text stays in the incident record");
   assert.doesNotMatch(outcome.html, /fake-token-never-real/, "the credential must never reach the human-visible outcome surface either");
 });
 

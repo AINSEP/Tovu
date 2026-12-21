@@ -21,9 +21,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
  * charts-recharts face and slide-design included, comes from `@jini-ai/agent-plugins/<id>`.
  */
 const EXPECTED_BUNDLED_AGENT_PLUGIN_IDS = [
-  'charts-recharts', 'cloudflare', 'composio', 'fly', 'github', 'github-pages', 'google-login', 'google-workspace',
+  'calendly', 'charts-recharts', 'cloudflare', 'commerce', 'composio', 'fly', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
   'higgsfield-media', 'how-tovu-works', 'jev', 'kuinetic', 'meilisearch', 'netlify', 'opentelemetry', 'posthog',
-  'railway', 'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'site-compliance', 'site-import', 'slide-design', 'software-engineering', 'supabase',
+  'railway', 'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'site-compliance', 'site-import', 'slide-design', 'software-engineering', 'stripe', 'supabase',
   'tovu-theme', 'ui-ux-design', 'vercel', 'wordpress',
 ];
 

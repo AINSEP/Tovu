@@ -17,7 +17,7 @@ import { agentPluginActivations } from "../../activation-effects.js";
 
 /**
  * @file `installUploadedAgentPlugin()` against real zips (yazl) and the real yauzl reader, in a temp
- * agent-plugins root: wrapping-folder zips, the switched-off record, same-bytes no-op, id clash,
+ * agent-plugins root: wrapping-folder zips, the default-on record, same-bytes no-op, id clash,
  * and refusals that leave nothing published.
  */
 
@@ -45,7 +45,14 @@ function install(layout: ReturnType<typeof resolveAgentPluginLayout>, archive: B
   return installUploadedAgentPlugin({ archive, expectedSha256, workspaceId: WORKSPACE, actor: "owner" }, { layout });
 }
 
-test("a macOS-style folder zip installs from inside its one folder, switched off", async () => {
+/** A first install is ON, and an enabled plugin refuses replacement (PLUGIN_ENABLED), so a replacing
+ *  test records the operator's switch-off first, the way the settings screen does. */
+function switchOff(layout: ReturnType<typeof resolveAgentPluginLayout>, pluginId: string) {
+  const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE }).root;
+  return agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: "owner" }, { origin: "operator-installed" });
+}
+
+test("a macOS-style folder zip installs from inside its one folder, switched on", async () => {
   await withLayout(async (layout) => {
     const archive = await buildZipFixture([
       { path: "notes/", content: "" },
@@ -59,7 +66,7 @@ test("a macOS-style folder zip installs from inside its one folder, switched off
     assert.equal(plugin.pluginId, "notes");
     assert.deepEqual(plugin.files, ["plugin.json", "skills/notes/SKILL.md"]);
     const record = JSON.parse(await readFile(path.join(layout.forWorkspace({ workspaceId: WORKSPACE }).root, "activations.json"), "utf8")).plugins.notes;
-    assert.equal(record?.enabled, false);
+    assert.equal(record?.enabled, true);
     assert.equal(record?.origin, "operator-installed");
     assert.equal(record?.updatedBy, "owner");
 
@@ -110,6 +117,7 @@ test("explicit replacement upgrades the same id, leaves one disabled version and
     const old = await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "1.0.0") }]);
     const next = await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "2.0.0") }]);
     await install(layout, old);
+    await switchOff(layout, "notes");
     const memory = layout.forWorkspace({ workspaceId: WORKSPACE }).pluginMemoryDir({ pluginId: "notes", kind: "notes" });
     await mkdir(memory, { recursive: true });
     await writeFile(path.join(memory, "saved.md"), "keep this");
@@ -175,6 +183,7 @@ test("publication failure restores the old digest and its exact disabled activat
     const old = await buildZipFixture([{ path: "plugin.json", content: manifest("notes") }]);
     const next = await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "2.0.0") }]);
     await install(layout, old);
+    await switchOff(layout, "notes");
     const workspace = layout.forWorkspace({ workspaceId: WORKSPACE });
     const before = await readFile(path.join(workspace.root, "activations.json"), "utf8");
     // Publication consults the memory layout only after the old package has been staged aside.
@@ -229,6 +238,7 @@ test("replacing a package that declared no version reports no upgradeFrom, and a
     const old = await buildZipFixture([{ path: "plugin.json", content: unversioned("notes") }]);
     const next = await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "2.0.0") }]);
     await install(layout, old);
+    await switchOff(layout, "notes");
     const preview = await previewUploadedAgentPlugin({ archive: next, expectedSha256: sha(next), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout });
     assert.equal(preview.version, "2.0.0");
     assert.equal("upgradeFrom" in preview, false, "a version-less predecessor names nothing to upgrade from");

@@ -23,7 +23,7 @@ const context = (value: unknown = input) => ({ executionId: "exec", principal: {
 test("agent install catalog publishes a discoverable gated durable install tool", () => {
   assert.equal(catalog[0]!.name, "agent_plugins_install");
   assert.equal(catalog[0]!.authorization?.permission, "admin.plugins.enable");
-  assert.ok(catalog[0]!.description.includes("ZIPs and folders are checked before installing. Installed OFF."));
+  assert.ok(catalog[0]!.description.includes("ZIPs and folders are checked before installing. Installed ON; the result's enabled field is the actual state."));
   assert.doesNotMatch(catalog[0]!.description, /unverified-publisher/);
 });
 

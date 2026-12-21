@@ -74,7 +74,7 @@ export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar 
     }),
   }, { preflight: route.preflight, failureWriter: ({ res, error }) => route.failure({ err: error,
     json: (body, status) => { res.status(status).json(body); },
-    incident: (error, facts) => adminFailureResponse({ error, reporter: errors.reporter }, facts),
+    incident: (error, facts) => adminFailureResponse({ res, error, reporter: errors.reporter }, facts),
     method: res.req?.method,
     route: typeof res.req?.route?.path === "string" ? res.req.route.path : undefined,
     discloseDetails: !res.req || !!res.locals?.principal,

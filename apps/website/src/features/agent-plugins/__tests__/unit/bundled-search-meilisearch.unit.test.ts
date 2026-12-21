@@ -88,21 +88,24 @@ async function withAgentPluginsDir<T>(fn: (layout: ReturnType<typeof resolveAgen
   }
 }
 
-test("seeded by the real seeder, meilisearch is SWITCHED OFF and contributes nothing; switched on, the installed digest contributes its provider", async () => {
+test("seeded by the real seeder, meilisearch is ON and contributes its provider; an operator switch-off withdraws it", async () => {
   await withAgentPluginsDir(async (layout) => {
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: BUNDLED_SOURCE.root });
     assert.equal(seeded.outcomes.find((outcome) => outcome.pluginId === "meilisearch")?.status, "seeded");
     const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root;
-    assert.equal((await readAgentPluginActivations({ workspaceRoot })).plugins.meilisearch?.enabled, false, "no site content goes to a vendor before the owner opts in");
+    // Why: bundled plugins seed ON (Jini 0.7.43). Registering the provider sends nothing anywhere: the site searches through
+    // the provider its `core.search/provider` setting names (default `builtin`), and a vendor with no saved credential
+    // resolves to "not configured" (site-search.unit.test.ts pins that). That, not the activation row, is the owner's opt-in.
+    assert.equal((await readAgentPluginActivations({ workspaceRoot })).plugins.meilisearch?.enabled, true);
 
     const loadContributions = createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: BUNDLED_SOURCE.root }).loadPluginContributions;
-    const off = await loadSearchProviderContributions({ workspaceId: WORKSPACE_ID }, { loadContributions });
-    assert.deepEqual(off.items, []);
-
-    await setAgentPluginActivation({ workspaceRoot, pluginId: "meilisearch", enabled: true, actor: "test:operator" });
     const on = await loadSearchProviderContributions({ workspaceId: WORKSPACE_ID }, { loadContributions });
     assert.deepEqual(on.refusals, []);
     assert.deepEqual(on.items.map((item) => [item.pluginId, item.definition.id]), [["meilisearch", "meilisearch"]]);
     assert.equal(typeof on.items[0]?.definition.provider.query, "function");
+
+    await setAgentPluginActivation({ workspaceRoot, pluginId: "meilisearch", enabled: false, actor: "test:operator" });
+    const off = await loadSearchProviderContributions({ workspaceId: WORKSPACE_ID }, { loadContributions });
+    assert.deepEqual(off.items, [], "an operator's switch-off withdraws the provider");
   });
 });

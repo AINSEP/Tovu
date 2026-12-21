@@ -27,8 +27,8 @@ function recordingProvider(): { reports: ErrorReport[]; tracker: Tracker; dump: 
   return { reports, tracker, dump: () => JSON.stringify(reports.map(report => ({ ...report, error: errorDump(report.error) }))) };
 }
 
-function recordingLogger(): { calls: unknown[]; logger: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void } } {
-  const calls: unknown[] = [];
+function recordingLogger(): { calls: unknown[][]; logger: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void } } {
+  const calls: unknown[][] = [];
   return { calls, logger: { warn: (...args) => { calls.push(["warn", ...args]); }, error: (...args) => { calls.push(["error", ...args]); } } };
 }
 
@@ -127,7 +127,13 @@ test("a throwing tracker never replaces the failure: record still returns the id
   const reporter = createTovuErrorReporter({ logger: host.logger, tracker, clock: CLOCK, versions: VERSIONS });
   const { errorId } = reporter.record({ error: new Error("job failed"), step: "Run job", operation: "http.route" });
   assert.match(errorId, /^ERR-/);
-  assert.equal(host.calls.length, 1, "the host record is still written");
+  // Jini 0.7.43 also tells the operator the report was lost (a warn naming the same id), so the
+  // dropped tracker report is visible instead of silent: the incident record plus that notice.
+  assert.equal(host.calls.length, 2, "the host record is still written, followed by the lost-report notice");
+  const [record, lost] = host.calls as [[string, { message?: string }], ["warn", { message?: string }]];
+  assert.equal(record[1].message, `[incident] Run job failed (error ${errorId})`, "the incident record comes first");
+  assert.equal(lost[0], "warn");
+  assert.equal(lost[1].message, `[incident] the tracker did not accept the report for error ${errorId}`);
 });
 
 test("unrecognized tracker dimensions cannot override the incident identity", () => {

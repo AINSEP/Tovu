@@ -53,8 +53,9 @@ for (const [query, expected] of [
       saveAuto: async () => {}, publish: async () => {},
     } });
     // Jini 3665df68: Auto delivers the top-ranked plugin's guidance in full and discloses the rest in a note.
+    // Jini 0.7.43 lists each disclosed plugin as `- name (id): why`, then its `Use for:` and `Load:` lines.
     const note = await controller.prepare({ query });
-    assert.deepEqual([...note.matchAll(/\(([^()\s]+)\) — /g)].map(match => match[1]).sort(), ranked.slice(1).sort());
+    assert.deepEqual([...note.matchAll(/^- .+ \(([^()\s]+)\): /gm)].map(match => match[1]).sort(), ranked.slice(1).sort());
     assert.deepEqual(loaded, ranked.slice(0, 1));
   });
 }

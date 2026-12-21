@@ -55,3 +55,17 @@ for (const enabled of [true, false]) {
     assert.equal((await settings.json() as { adminAssistantEnabled: boolean }).adminAssistantEnabled, enabled);
   });
 }
+
+test('a visitor who is not signed in is refused by every route that can start or answer a tool call', async t => {
+  const deps = createRouteDeps();
+  deps.adminAssistantEnabled = true;
+  const work: Promise<void>[] = [];
+  const app = createApp(deps, { onBootWork: ({ work: pending }) => { work.push(pending); } });
+  await Promise.all(work);
+  const baseUrl = await startTestServer(app, t);
+  for (const endpoint of ['/api/runs', '/api/admin/v1/assistant/byok-turn', '/api/admin/v1/assistant/ag-ui-run', '/api/admin/v1/mcp-ui/tool-calls', '/api/admin/v1/a2ui/actions']) {
+    const response = await fetch(`${baseUrl}${endpoint}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(response.status, 401, endpoint);
+    await response.text();
+  }
+});
