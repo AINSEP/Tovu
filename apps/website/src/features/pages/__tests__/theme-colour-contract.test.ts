@@ -58,7 +58,9 @@ const LAYOUT_RULE =
 for (const toolName of ["pages_write_html", "pages_write_region"]) {
   test(`${toolName}: the contract tells the model not to stack its own section padding inside the theme's content area`, () => {
     const tool = pagesAgentToolCatalog.find((entry) => entry.name === toolName);
-    assert.ok(tool?.description.includes(LAYOUT_RULE), `${toolName}'s description must carry the layout rule verbatim`);
+    // Jini 0.7.4x folds the authoring contract onto its "Arguments:" line, collapsing each run of whitespace
+    // to one space, so the rule must appear word for word in that folded form.
+    assert.ok(tool?.description.includes(LAYOUT_RULE.replace(/\s+/g, " ").trim()), `${toolName}'s description must carry the layout rule verbatim`);
   });
 }
 
