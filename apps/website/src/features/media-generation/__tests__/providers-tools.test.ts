@@ -188,7 +188,7 @@ test('t10 media both tools deny permission before reading or opening a form', as
 test('t10 media rejects extra model fields and unsupported providers before a form', async () => {
   const f = fixture();
   await assert.rejects(f.call('credential_save', { provider: 'openai', apiKey: SECRET }),
-    { message: 'media_propose_provider_credential accepts only provider and reason; enter the key in the human form.' });
+    { message: 'credential_save rejects field "apiKey" for media-provider. Allowed fields: target, reason. Enter secrets in the human form.' });
   await assert.rejects(f.call('credential_save', { provider: 'not-a-provider' }),
     { message: 'Unknown media provider. Call media_list_providers for supported provider ids.' });
 });
