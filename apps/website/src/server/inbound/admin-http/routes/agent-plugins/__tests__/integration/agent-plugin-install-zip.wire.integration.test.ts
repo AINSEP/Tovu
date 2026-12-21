@@ -122,7 +122,7 @@ test("AGENT_PLUGIN_INSTALL_ZIP wire: input refusals, oversize, malformed zip and
     assert.equal(installed.type, JSON_TYPE);
     const row = (installed.body as { agentPlugin: Record<string, unknown> }).agentPlugin;
     assert.deepEqual(installed.body, { alreadyInstalled: false, warnings: [], agentPlugin: row });
-    assert.deepEqual({ pluginId: row.pluginId, version: row.version, enabled: row.enabled }, { pluginId: PLUGIN_ID, version: "1.0.0", enabled: false });
+    assert.deepEqual({ pluginId: row.pluginId, version: row.version, enabled: row.enabled }, { pluginId: PLUGIN_ID, version: "1.0.0", enabled: true });
     const again = await wire(await post(baseUrl, installPath(`?expectedSha256=${digest}`), { cookie, body: archive }));
     assert.deepEqual(again, { status: 200, type: JSON_TYPE, body: { alreadyInstalled: true, warnings: [], agentPlugin: row } });
 

@@ -124,6 +124,7 @@ test("update: an enabled plugin moves to the newer package, stays enabled, keeps
 test("update: a disabled plugin stays disabled after its update", async () => {
   await withLayout(async (layout) => {
     const old = await installFirst(layout, await packageZip("1.0.0"));
+    await setEnabled(layout, false);
     const result = await update(layout, await packageZip("2.0.0"), old.archiveDigest, { snapshotSettings: recordingSnapshot().snapshotSettings });
     assert.equal(result.enabled, false);
     assert.equal((await readActivation(layout)).enabled, false);
@@ -222,6 +223,7 @@ test("update: runs under the plugin host's identity admission when one is bound"
 test("replace (install path): a downgrade is refused too, and the installed revision stays", async () => {
   await withLayout(async (layout) => {
     const old = await installFirst(layout, await packageZip("2.0.0"));
+    await setEnabled(layout, false);
     const archive = await packageZip("1.0.0");
     await assert.rejects(installUploadedAgentPlugin({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout }),
       (error: unknown) => error instanceof AgentPluginUpdateError && error.code === "PLUGIN_DOWNGRADE_REFUSED");
@@ -232,6 +234,7 @@ test("replace (install path): a downgrade is refused too, and the installed revi
 test("replace (preview): a downgrade is refused before the operator is offered the install", async () => {
   await withLayout(async (layout) => {
     const old = await installFirst(layout, await packageZip("2.0.0"));
+    await setEnabled(layout, false);
     const archive = await packageZip("1.0.0");
     await assert.rejects(previewUploadedAgentPlugin({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout }),
       (error: unknown) => error instanceof AgentPluginUpdateError && error.code === "PLUGIN_DOWNGRADE_REFUSED");
@@ -242,11 +245,12 @@ test("replace (preview): a downgrade is refused before the operator is offered t
 test("replace (preview): a newer version previews with the version it upgrades from", async () => {
   await withLayout(async (layout) => {
     await installFirst(layout, await packageZip("1.0.0"));
+    await setEnabled(layout, false);
     const archive = await packageZip("1.1.0");
     const preview = await previewUploadedAgentPlugin({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout });
     assert.equal(preview.version, "1.1.0");
     assert.deepEqual(preview.upgradeFrom, ["1.0.0"]);
-    assert.equal(preview.warning, "Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.");
+    assert.equal(preview.warning, "Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.");
   });
 });
 
@@ -281,6 +285,7 @@ test("install: an ordinary install or replacement is refused while an update jou
 test("update: a host without MCP effects is refused as a wiring fault and the old package stays live and OFF", async () => {
   await withLayout(async (layout) => {
     const old = await installFirst(layout, await packageZip("1.0.0"));
+    await setEnabled(layout, false);
     const next = await packageZip("1.1.0");
     await assert.rejects(() => installUploadedAgentPlugin(
       { archive: next, expectedSha256: sha(next), workspaceId: WORKSPACE, actor: "owner", update: { pluginId: PLUGIN, expectedOldDigest: old.archiveDigest } },
@@ -304,6 +309,7 @@ test("retired package cleanup failure keeps the published replacement and redact
   t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
   await withLayout(async layout => {
     await installFirst(layout, await packageZip("1.0.0"));
+    await setEnabled(layout, false);
     const archive = await packageZip("1.1.0");
     const result = await install({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout });
     assert.equal(result.plugin.version, "1.1.0");
