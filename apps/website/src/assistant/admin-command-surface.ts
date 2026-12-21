@@ -34,6 +34,9 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
+import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
+import { PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
+import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
@@ -417,6 +420,20 @@ function normalizeProviderCall({ name, input }: { name: string; input: unknown }
   return { ok: true as const, call: { name, input: envelope } };
 }
 
+/** A permanent delete the site switch has turned off is left out of the command list, so Jini alone
+ * would answer a generic "Command not found". Give the same refusal as the handler gate instead: it
+ * names the switch and the admin screen where a human can delete, and nothing runs or asks. */
+function disabledDeleteRefusal({ call, registry, policy }: {
+  call: { name: string; input: unknown }; registry: ToolRegistry; policy: AssistantPermanentDeletesPolicy;
+}): { content: string; isError: true } | undefined {
+  const args = { value: call.input };
+  if (!isDelegatedGateway(call.name) || !isNonArrayRecord(args)) return undefined;
+  const { toolId } = args.value;
+  if (typeof toolId !== "string" || !PERMANENT_DELETE_TOOL_IDS.some(id => id === toolId)) return undefined;
+  if (!registry.has({ toolId }) || isChatToolAllowed({ toolId, policy })) return undefined;
+  return { content: chatDeleteRefusal({ toolId }).message, isError: true };
+}
+
 function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallContext>["dispatch"] {
   return async ({ toolId, input, signal, requireReadOnly }, context) => {
     const { principal, run, emitSurface } = context;
@@ -498,7 +515,8 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
+        disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() })
+        ?? surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
           .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };

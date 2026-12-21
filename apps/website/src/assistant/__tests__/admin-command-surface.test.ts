@@ -1394,7 +1394,8 @@ test("a described delete loses visibility before execution when its owner grant 
   deps.ownerPrincipalId = Promise.resolve("new-owner");
   const result = await turn.executeTool(scriptedCall("trash_empty", {}), { emitSurface: async () => assert.fail("revocation must precede confirmation") });
   assert.equal(result.isError, true);
-  assert.match(textOf(result), COMMAND_NOT_FOUND);
+  // The delete is out of the command list, but the refusal still names the switch and the human path.
+  assert.match(textOf(result), /^trash_empty: permanent deletes from chat are disabled\. Open \/admin\/trash to delete it as a human\. Nothing was deleted\.$/);
   assert.equal(s.surfaceExchanges.size(), 0);
 });
 
