@@ -66,14 +66,14 @@ export interface SetActiveThemeToolDeps {
  * reviewed row under the same transaction that runs the activation. */
 export function themeSelectionApproval(
   { workspaceId, presentationRepo }: Pick<SetActiveThemeToolDeps, "workspaceId" | "presentationRepo">,
-  _optional: Record<string, never> = {},
+  { targetKey = "themeId" }: { targetKey?: "themeId" | "sourceThemeId" } = {},
 ): ApprovalPreconditionPort | undefined {
   const repo: PresentationSettingsRepoPort & Partial<Pick<SqlitePresentationSettingsRepo, "withCurrentSelection">> = presentationRepo;
   const withCurrentSelection = repo?.withCurrentSelection?.bind(repo);
   if (!withCurrentSelection) return undefined;
   return {
     async capturePrecondition({ input }) {
-      const targetId = requireString({ input: requireInputRecord({ input }), key: "themeId" });
+      const targetId = requireString({ input: requireInputRecord({ input }), key: targetKey });
       const current = await repo.findByWorkspaceId({ workspaceId });
       if (!current) throw new ToolInputError({ message: "The current theme selection could not be verified." });
       return { resourceKey: workspaceId, targetId, token: JSON.stringify([current.activeThemeId, current.updatedAt]) };

@@ -131,7 +131,7 @@ function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistrati
 
 /** Exercise the real approval exchange before reaching the revert/domain error assertions. */
 async function confirmedRevert({ deps, changeSetId }: { deps: RegistryDepsWithoutLimiter; changeSetId: string },
-  { decision = "confirm" }: { decision?: "confirm" | "cancel" } = {}): Promise<unknown> {
+  { decision = "confirm", beforeDecision }: { decision?: "confirm" | "cancel"; beforeDecision?: () => Promise<void> } = {}): Promise<unknown> {
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const registration = registrationsFor(deps, surfaces).get("change_sets_revert");
   assert.ok(registration, "expected 'change_sets_revert' to be wired");
@@ -141,6 +141,7 @@ async function confirmedRevert({ deps, changeSetId }: { deps: RegistryDepsWithou
     const exchangeId = surfaces.surfaceExchanges.findTypedAnswerTarget({ principalId: PRINCIPAL_ID, toolId });
     assert.ok(exchangeId, "confirmation must open a principal-bound exchange");
     assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: "another-principal", params: { decision } }, { toolId }), { ok: false, reason: "binding-mismatch" });
+    await beforeDecision?.();
     assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId }), { ok: true });
   } });
 }
@@ -181,6 +182,21 @@ test("change_sets_revert: no channel or a cancelled confirmation leaves the appl
   });
   assert.equal((await deps.postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" }))?.title, "Edited Title");
   assert.equal((await changeSets.findById({ workspaceId: WORKSPACE_ID, id: applied.id }))?.changeSet.status, "applied");
+});
+
+test("change_sets_revert: a change record updated after review refuses before applying the inverse", async () => {
+  const { deps, changeSets, postRepo } = fakeRouteDeps();
+  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", title: "Edited Title" }));
+  const applied = (await changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID })).find(cs => cs.status === "applied");
+  assert.ok(applied);
+  await assert.rejects(
+    confirmedRevert({ deps, changeSetId: applied.id }, {
+      beforeDecision: () => changeSets.save({ ...applied, status: "reverted", revertedAt: LATER }),
+    }),
+    { code: "CHANGED", message: "The action target changed after approval was requested. Review it and request approval again." },
+  );
+  assert.equal((await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" }))?.title, "Edited Title");
+  assert.equal((await changeSets.findById({ workspaceId: WORKSPACE_ID, id: applied.id }))?.changeSet.revertedAt, LATER);
 });
 
 test("change_sets_revert: a newer human save after the agent's edit returns a conflict, and the title is not reverted", async () => {
