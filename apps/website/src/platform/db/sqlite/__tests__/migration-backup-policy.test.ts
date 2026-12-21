@@ -20,18 +20,31 @@ function fixture(t: { after(fn: () => void): void }) {
   return { dir, file, db };
 }
 
-test("migration backup keeps newest five exact names and foreign files survive", async t => {
-  const { dir, file, db } = fixture(t);
-  const ops = path.join(dir, "ops");
-  fs.mkdirSync(ops);
-  for (let i = 1; i <= 7; i++) fs.writeFileSync(path.join(ops, `pre-migrations-2000-01-0${i}T00-00-00-000Z.db`), "COPY");
-  for (const name of ["pre-migrations-personal.db", "pre-migrations-2000-01-01T00-00-00-000Z.db.notes", "other.db"]) fs.writeFileSync(path.join(ops, name), "FOREIGN");
-  await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
-  const names = fs.readdirSync(ops);
-  assert.equal(names.filter(n => /^pre-migrations-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.db$/.test(n)).length, 5);
-  assert.ok(names.includes("pre-migrations-2000-01-04T00-00-00-000Z.db"));
-  for (const name of ["pre-migrations-personal.db", "pre-migrations-2000-01-01T00-00-00-000Z.db.notes", "other.db"]) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
-});
+for (const backupCount of [7, 26]) {
+  test(`migration keeps the five newest copies after starting with ${backupCount} backups`, async t => {
+    const { dir, file, db } = fixture(t);
+    const ops = path.join(dir, "ops");
+    fs.mkdirSync(ops);
+    const backups = Array.from({ length: backupCount }, (_, index) =>
+      `pre-migrations-2000-01-${String(index + 1).padStart(2, "0")}T00-00-00-000Z.db`);
+    for (const name of backups) fs.writeFileSync(path.join(ops, name), "COPY");
+    const foreign = ["pre-migrations-personal.db", `${backups[0]}.notes`, `${backups[0]}-wal`, `${backups[0]}-shm`, "other.db"];
+    for (const name of foreign) fs.writeFileSync(path.join(ops, name), "FOREIGN");
+    const outside = path.join(dir, backups[0]);
+    fs.writeFileSync(outside, "OUTSIDE");
+
+    await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
+
+    const retained = fs.readdirSync(ops).filter(name => !foreign.includes(name)).sort();
+    const written = retained.at(-1);
+    assert.ok(written);
+    assert.match(written, /^pre-migrations-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.db$/);
+    assert.ok(!backups.includes(written));
+    assert.deepEqual(retained, [...backups.slice(-4), written]);
+    for (const name of foreign) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
+    assert.equal(fs.readFileSync(outside, "utf8"), "OUTSIDE");
+  });
+}
 
 test("boot warns and applies pending migrations without a backup when disk is low", async t => {
   const { dir, file, db } = fixture(t);
@@ -67,16 +80,16 @@ test("a successful backup is pruned even if the following migration fails", asyn
   assert.equal(fs.readdirSync(ops).filter(n => n.endsWith(".db")).length, 5);
 });
 
-test("backup pruning failure logs redacted cause and does not refuse completed migrations", async t => {
-  const { file, db } = fixture(t);
+test("backup pruning failure logs a path-free warning and still completes migrations", async t => {
+  const { dir, file, db } = fixture(t);
   // The pruner reads protection from the recovery journal; an unreadable journal fails the prune, not the boot.
-  const failingJournal = async () => { throw new Error("retention context password=PRUNE_CANARY"); };
+  const failingJournal = async () => { throw new Error(`Unable to read ${path.join(dir, "ops", "database-journal.db")}`); };
   const warnings = t.mock.method(console, "warn", () => {});
   const report = await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }), listProtected: failingJournal });
   assert.ok(report.applied.includes("0037_media_source_metadata"));
-  const text = warnings.mock.calls.map(call => call.arguments.join(" ")).join(" ");
-  assert.match(text, /Could not prune older pre-migration backups.*retention context/);
-  assert.doesNotMatch(text, /PRUNE_CANARY/);
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [
+    ["[migrations] Could not prune older pre-migration backups."],
+  ]);
 });
 
 test("protection reads every nonempty artifact ref across sites and closes the read-only journal", async t => {

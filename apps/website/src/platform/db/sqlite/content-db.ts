@@ -1,5 +1,3 @@
-import { formatErrorForLog } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,8 +108,8 @@ export async function migrateSqliteContentFile(
     console.warn(`[migrations] Skipping pre-migration backup: ${error instanceof Error ? error.message : String(error)}`);
   }, onBackupComplete: async ({ backupPath: written }) => {
     // Recovery-window cleanup cannot turn a successful copy into a production boot refusal.
-    await pruneMigrationCopies({ opsDir, justWritten: written, verify, held: copies.held, listProtected, fs: { readdir, lstat, unlink }, selectCopies: selectDatabaseCopiesToPrune })
-      .catch(error => console.warn(`[migrations] Could not prune older pre-migration backups. ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`));
+    await pruneMigrationCopies({ opsDir, justWritten: written, verify, held: copies.held, listProtected, fs: { readdir, lstat, unlink }, selectCopies: selectDatabaseCopiesToPrune }, { limit: Infinity, includeSidecars: false })
+      .catch(() => console.warn("[migrations] Could not prune older pre-migration backups."));
   } }) }, {});
   if (report.applied.length > 0) {
     console.log(`[migrations] ${filePath}: applied ${report.applied.join(", ")}`);

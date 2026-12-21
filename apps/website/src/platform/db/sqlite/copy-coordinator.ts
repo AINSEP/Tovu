@@ -58,22 +58,22 @@ export interface DatabaseCopyFs {
 interface ListedCopy extends DatabaseCopy { readonly bytes: number }
 
 /** Only the exact filenames this writer owns enter the shared retention policy (ISO stamps give the
- * order); a removed copy takes any `-wal`/`-shm` a reader left beside it. Foreign files are left alone.
+ * order). Sidecar sizes are included when the caller plans to remove sidecars.
  * @complexity O(n log n) in files beside the new copy. */
 // Listing: newest first with bytes (copy plus proven sidecars). A missing folder lists nothing; any other
 // read error propagates so a pass reports it instead of guessing.
-export async function listMigrationCopies({ opsDir, fs }: { opsDir: string; fs: Pick<DatabaseCopyFs, "readdir" | "lstat"> }, _optional: Record<string, never> = {}): Promise<ListedCopy[]> {
+export async function listMigrationCopies({ opsDir, fs }: { opsDir: string; fs: Pick<DatabaseCopyFs, "readdir" | "lstat"> }, { includeSidecars = true }: { includeSidecars?: boolean } = {}): Promise<ListedCopy[]> {
   const entries = await fs.readdir(opsDir).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return []; throw error; });
   const copies: ListedCopy[] = [];
   for (const name of entries) {
     const match = MIGRATION_COPY_NAME.exec(name);
-    if (!match) continue;
+    if (!match || match[0] !== name) continue;
     const filePath = path.join(path.resolve(opsDir), name);
     const stat = await fs.lstat(filePath).catch(() => undefined);
     if (!stat?.isFile()) continue;
     const createdAt = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}.${match[5]}Z`);
     if (Number.isNaN(createdAt)) continue;
-    copies.push({ filePath, createdAt, bytes: stat.size + await sidecarBytes({ filePath, fs }) });
+    copies.push({ filePath, createdAt, bytes: stat.size + (includeSidecars ? await sidecarBytes({ filePath, fs }) : 0) });
   }
   return copies.sort((a, b) => b.createdAt - a.createdAt || b.filePath.localeCompare(a.filePath));
 }
@@ -108,11 +108,11 @@ export interface PruneMigrationCopiesRequired {
  */
 export async function pruneMigrationCopies(
   required: PruneMigrationCopiesRequired,
-  { keep = 5, limit = 20, signal }: { keep?: number; limit?: number; signal?: AbortSignal } = {},
+  { keep = 5, limit = 20, signal, includeSidecars = true }: { keep?: number; limit?: number; signal?: AbortSignal; includeSidecars?: boolean } = {},
 ): Promise<{ removed: number; freedBytes: number }> {
   const { opsDir, justWritten, verify, held, listProtected, fs, selectCopies } = required;
   const none = { removed: 0, freedBytes: 0 };
-  const copies = await listMigrationCopies({ opsDir, fs });
+  const copies = await listMigrationCopies({ opsDir, fs }, { includeSidecars });
   const newest = copies[0];
   if (!newest || (justWritten !== undefined && path.resolve(justWritten) !== newest.filePath)) return none;
   // Age is not recoverability evidence: the newest copy can be torn (disk full mid-copy, a crash before
@@ -121,19 +121,19 @@ export async function pruneMigrationCopies(
   if (!(await verify({ path: newest.filePath }).catch(() => false))) return none;
   const protectedPaths = new Set([...(await listProtected()).map(file => path.resolve(file)), ...held()]);
   const victims = selectCopies({ copies, verifiedNewest: newest.filePath }, { keep, protectedPaths }).slice(0, limit);
-  return removeMigrationCopies({ victims, fs, held }, { signal });
+  return removeMigrationCopies({ victims, fs, held }, { signal, suffixes: includeSidecars ? COPY_SIDECARS : [] });
 }
 
-/** Unlinks each victim and its sidecars in order, skipping any copy that became held or once aborted. */
+/** Unlinks each victim and any requested sidecars, skipping held copies and honoring cancellation. */
 async function removeMigrationCopies(
   { victims, fs, held }: { victims: readonly DatabaseCopy[]; fs: DatabaseCopyFs; held: PruneMigrationCopiesRequired["held"] },
-  { signal }: { signal?: AbortSignal },
+  { signal, suffixes }: { signal?: AbortSignal; suffixes: readonly string[] },
 ): Promise<{ removed: number; freedBytes: number }> {
   let result = { removed: 0, freedBytes: 0 };
   for (const victim of victims) {
     if (signal?.aborted || held().has(victim.filePath)) continue;
     const bytes = (victim as ListedCopy).bytes ?? 0;
-    for (const file of [victim.filePath, ...COPY_SIDECARS.map(suffix => `${victim.filePath}${suffix}`)]) {
+    for (const file of [victim.filePath, ...suffixes.map(suffix => `${victim.filePath}${suffix}`)]) {
       await fs.unlink(file).catch(ignoreMissingCopyFile);
     }
     result = { removed: result.removed + 1, freedBytes: result.freedBytes + bytes };
