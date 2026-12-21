@@ -7,6 +7,7 @@ import type { HttpResponse } from "../../../platform/http/index.js";
 import { createHttpClient } from "../../../platform/http/client.js";
 import { SITE_IMPORT_EGRESS_POLICY } from "../../../platform/http/egress-policies.js";
 import { importFixture } from "./import.fixture.js";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 test("B guarded HTTPS import pins public download, refuses private initial/redirect peers, propagates caps and cancellation", async t => {
   const h = await importFixture(t);
@@ -60,16 +61,18 @@ test("B download admits only ZIP/binary MIME and still verifies ZIP bytes", asyn
 });
 
 test("failed HTTP status or missing binary body records a failed import without staging a site", async t => {
-  const h = await importFixture(t);
+  const h = await importFixture(t), { reporter, records } = recordingComposedReporter();
   for (const response of [
     { status: 404, headers: { "content-type": "application/zip" }, bodyText: "not found", bodyBytes: h.archive, bodyBytesTruncated: false },
     { status: 200, headers: { "content-type": "application/zip" }, bodyText: "", bodyBytesTruncated: false },
   ]) {
-    const backend = createSiteImportBackend({ ...h.backendPorts, http: { send: async () => response } });
-    await assert.rejects(backend.importBackup({ principalId: "recipient", source: { url: "https://public.example/missing.zip" } }), { code: "DOWNLOAD_FAILED" });
+    const backend = createSiteImportBackend({ ...h.backendPorts, http: { send: async () => response }, reporter });
+    await assert.rejects(backend.importBackup({ principalId: "recipient", source: { url: "https://public.example/missing.zip" } }), { code: "DOWNLOAD_FAILED", message: "Share download failed or exceeded the 300 MiB archive cap." });
   }
   const rows = await h.backend.list({ principalId: "recipient" });
   assert.equal(rows.length, 2);
-  assert.ok(rows.every(row => row.state === "failed" && row.error === "Share download failed or exceeded the 300 MiB archive cap."));
+  // Why: Jini 0.7.43 files a failed verification as one fixed sentence plus an error id on the row; the refusal's own wording is what the caller was thrown, and the cause goes to the incident record.
+  assert.ok(rows.every(row => row.state === "failed" && /^Archive verification failed\. No site was created\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/.test(String(row.error))));
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/Share download failed|DOWNLOAD_FAILED/, /Share download failed|DOWNLOAD_FAILED/] });
   assert.deepEqual(h.workspace.registry({}).list({}), []);
 });

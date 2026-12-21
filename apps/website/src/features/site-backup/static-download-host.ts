@@ -10,6 +10,7 @@ import { shareFileStem } from "@jini-ai/devops/backup/site/share-service";
 import { allocateStaticExportThemes } from "./static-export-selection.js";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { staticLandingPage } from "@jini-ai/devops/backup/site/static-download-landing";
 
 /** @file Binds Jini's static copy and portable layout to this host's parse5 edits, share path policy and limits, theme-folder allocator, landing-page template, file-stem rule and scratch-folder name. */
@@ -20,7 +21,7 @@ export const STATIC_DOWNLOAD_HOST: StaticDownloadHost = {
   checkShareLimits, extractPlainText: extractPlainTextFromHtml, renderLanding: staticLandingPage,
   exportUrlLocations, extractHtmlReferences, outputFileForUrl,
 };
-const STATIC_COPY_HOST: StaticCopyHost = { sourceEdits: downloadHtmlSourceEdits, fileStem: shareFileStem, tempPrefix: SITE_TEMP_PREFIXES.staticCopy };
+const STATIC_COPY_HOST: StaticCopyHost = { sourceEdits: downloadHtmlSourceEdits, fileStem: shareFileStem, tempPrefix: SITE_TEMP_PREFIXES.staticCopy, reporter: processIncidentReporter };
 
 /** Jini's portable layout with this host's policy bound. */
 export function staticDownloadLayout(required: Omit<Parameters<typeof jiniStaticDownloadLayout>[0], "host">, _options = {}): ReturnType<typeof jiniStaticDownloadLayout> {

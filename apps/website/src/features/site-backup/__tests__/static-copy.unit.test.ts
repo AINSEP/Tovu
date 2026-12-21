@@ -12,6 +12,8 @@ import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { isStaticSitePath } from "@jini-ai/devops/backup/site/static-copy";
 import { captureStaticSite, staticDownloadLayout } from "../static-download-host.js";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { buildShareZip, buildStaticSiteZip } from "../share-zip.js";
 import { createShareArchiveReader } from "../import-archive-reader.js";
 import { verifySiteImport } from "../import-verifier.js";
@@ -105,13 +107,18 @@ test("partial static failures stay in the download README and capture diagnostic
   assert.ok(![...files.keys()].some(name => isStaticSitePath({ path: name })));
 });
 
-test("no renderable server omits static_site and records why without blocking backup", async () => {
+test("no renderable server omits static_site and records why without blocking backup", async t => {
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const copy = await captureStaticSite({ context, now, render: async () => { throw new Error("Server unavailable"); } });
   const files = await unpack(await buildShareZip({ plan: plan(), zip: zipFolderFiles }, { staticCopy: copy, packageFiles: new Map() }));
   assert.ok(![...files.keys()].some(name => name.startsWith("static_site/")));
   const manifest = JSON.parse(files.get("manifest.json")!.toString());
   assert.equal(manifest.staticSite, undefined);
-  assert.match(manifest.staticSiteOmitted, /Server unavailable/);
+  // Why: Jini 0.7.43 writes the fixed sentence plus an error id into the manifest and keeps the render failure only in the incident record.
+  assert.match(manifest.staticSiteOmitted, /^Could not render the complete static copy\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/Server unavailable/] });
 });
 
 test("unavailable render ports and a lone 404 probe omit the static copy with a reason", async () => {

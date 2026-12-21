@@ -5,6 +5,7 @@ import { listTables, listColumns } from "@jini-ai/db/kernel";
 import { declareDataModule } from "@jini-ai/db/data-modules";
 import { sqliteKernel, sqliteClientOf, sqliteConnectionOf, closeSqliteConnection } from "@jini-ai/db/kernel/sqlite";
 import { createShareDatabaseProjection, type ShareProjectionHost } from "@jini-ai/devops/backup/site/share-database/projection";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
@@ -18,6 +19,7 @@ import { CHAT_TABLE_NAMES } from "../../../platform/db/sqlite/chat-orphan-check.
 import { openContentDb } from "../../../platform/db/sqlite/content-db.js";
 
 const host: ShareProjectionHost = {
+  reporter: processIncidentReporter,
   deps: {
     listTables: required => listTables(required as unknown as Parameters<typeof listTables>[0]),
     listColumns: required => listColumns(required as unknown as Parameters<typeof listColumns>[0]),
