@@ -204,11 +204,11 @@ test("the submitted stdio token and env reach runtime while optional non-string 
   assert.match(result.message, /EXTRA_TOKEN/);
   assert.equal((await f.repo.findByServerId({ workspaceId: f.deps.workspaceId, serverId: "local" }))?.enabled, false);
   assert.deepEqual((await readEnabledExternalMcpConfigs({ deps: { repo: f.repo, sealer: f.sealer }, workspaceId: f.deps.workspaceId })).configs, []);
-  // The host verified the saved launch (an empty listing), so the second card may switch it on; the stored
-  // token and env are kept without being typed again.
+  // The host verified the saved launch (an empty listing), so it may now be switched on. Changing only
+  // access raises an approval card, and the stored token and env are kept.
   f.deps.externalMcpKnownToolNames = ({ serverId }) => serverId === "local" ? [] : null;
   const enable = await f.open({ id: "local", transport: "stdio", enabled: true });
-  enable.submit({ command: "node", accessTokenEnvName: "SERVICE_TOKEN" });
+  enable.submit({ decision: "confirm" });
   assert.equal((await enable.pending as { saved: boolean }).saved, true);
   const resolved = await readEnabledExternalMcpConfigs({ deps: { repo: f.repo, sealer: f.sealer }, workspaceId: f.deps.workspaceId });
   assert.deepEqual(resolved.failures, []);

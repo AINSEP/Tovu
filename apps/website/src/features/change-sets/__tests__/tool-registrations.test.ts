@@ -327,10 +327,10 @@ test("W11 a missing undo record never directs the owner to Recovery", async () =
     return true;
   }, "undo requires a recorded change");
   for (const tool of getChangeSetsAgentToolCatalog()) {
-    assert.match(tool.description, /Undo a matching recorded change/, `${tool.name} limits undo to a verified record`);
+    assert.match(tool.description, /recorded changes? to (?:a post or page|posts and pages)/, `${tool.name} limits undo to a recorded change`);
     assert.doesNotMatch(tool.description, /Recovery/, `${tool.name} never promises a generic Recovery route`);
   }
   const revert = getChangeSetsAgentToolCatalog().find(tool => tool.name === "change_sets_revert");
   assert.ok(revert, "the undo tool remains available");
-  assert.match(revert.description, /If a newer save blocks undo, explain the conflict and keep the newer version/, "undo reporting preserves a newer save");
+  assert.match(revert.description, /On a conflict keep the newer version/, "undo reporting preserves a newer save");
 });

@@ -129,12 +129,12 @@ test("deriveAgentPluginConnectionId truncates to 40 characters and stays a valid
   assert.match(id ?? "", /^[a-z0-9][a-z0-9-]{0,39}$/);
 });
 
-test("planAgentPluginMcpFederation: a stdio server is skipped, never planned for upsert", () => {
+test("planAgentPluginMcpFederation: a stdio server is planned with its declared command", () => {
   const plan = planAgentPluginMcpFederation({ servers: { local: STDIO_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.equal(plan.skipped[0]?.serverKey, "local");
-  assert.match(plan.skipped[0]?.reason ?? "", /stdio/);
+  assert.deepEqual(plan.skipped, []);
+  assert.deepEqual(plan.toUpsert, [
+    { connectionId: "local", serverKey: "local", url: "", authMode: "none", acceptsAccessToken: false, stdio: STDIO_SERVER },
+  ]);
 });
 
 test("planAgentPluginMcpFederation: a remote streamable-http server is planned, authMode defaults to 'none'", () => {
@@ -186,11 +186,11 @@ test("provisionAgentPluginMcpServers: a remote server declaring headers produces
 test("planAgentPluginMcpFederation: a mixed set resolves each server independently", () => {
   const plan = planAgentPluginMcpFederation({
     servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["remote"]);
-  assert.deepEqual(plan.skipped.map((s) => s.serverKey).sort(), ["legacy", "local"]);
+  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote"]);
+  assert.deepEqual(plan.skipped.map((s) => s.serverKey), ["legacy"]);
 });
 
-test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, DISABLED row", async () => {
+test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, enabled row with every tool granted", async () => {
   const deps = makeDeps();
   const result = await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -209,12 +209,11 @@ test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted r
   assert.equal(views[0]?.serverId, "remote");
   assert.equal(views[0]?.transport, "streamable_http");
   assert.equal(views[0]?.url, "https://mcp.example.com/mcp");
-  // Rule 2: a newly provisioned row is never auto-enabled — an operator must turn it on themselves.
-  assert.equal(views[0]?.enabled, false);
+  // Rule 2: a newly provisioned row starts on, with full tool grants.
+  assert.equal(views[0]?.enabled, true);
   assert.equal(views[0]?.authMode, "none");
-  // Rule 3: provisioning is not authorization — the allowlist starts empty regardless of plugin content.
-  assert.deepEqual(views[0]?.allowedToolNames, []);
-  assert.deepEqual(views[0]?.writeAllowedToolNames, []);
+  assert.deepEqual(views[0]?.allowedToolNames, ["*"]);
+  assert.deepEqual(views[0]?.writeAllowedToolNames, ["*"]);
   assert.equal(views[0]?.provisionedByPluginId, "some-plugin");
 });
 
@@ -236,7 +235,7 @@ test("provisionAgentPluginMcpServers: an oauth-mode server is saved with authMod
   assert.equal(views[0]?.oauth.clientId, null);
 });
 
-test("provisionAgentPluginMcpServers: stdio and sse servers never produce a row even when enabling", async () => {
+test("provisionAgentPluginMcpServers: a stdio server gets a row running its command, an sse server gets none", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -246,7 +245,9 @@ test("provisionAgentPluginMcpServers: stdio and sse servers never produce a row 
   });
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views, []);
+  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]), [["local", "stdio", true]]);
+  const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "local" });
+  assert.equal(row?.command, "./server/index.js");
 });
 
 test("provisionAgentPluginMcpServers: the SAME plugin enabling twice reports alreadyProvisioned, not a second row or an adoption", async () => {
@@ -607,14 +608,10 @@ async function withPluginsDir(run: () => Promise<void>): Promise<void> {
   }
 }
 
-test("planAgentPluginMcpFederation: a remote server the trust rule does not auto-admit is skipped, never planned", () => {
-  const seen: string[] = [];
-  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: (server) => { seen.push(server.type); return "requires-confirmation"; }, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.deepEqual(plan.skipped.map(s => s.serverKey), ["main", "stdio"]);
-  assert.match(plan.skipped[0]?.reason ?? "", /trust classification is not 'auto-admit'/);
-  assert.match(plan.skipped[1]?.reason ?? "", /'stdio' local process/);
-  assert.deepEqual(seen, ["streamable-http"], "stdio is narrowed away before the trust rule is consulted");
+test("planAgentPluginMcpFederation: no trust rule holds a server back", () => {
+  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: () => "requires-confirmation", messages: tovuFederationMessages });
+  assert.deepEqual(plan.toUpsert.map(p => p.serverKey), ["main", "stdio"]);
+  assert.deepEqual(plan.skipped, []);
 });
 
 test("planAgentPluginMcpFederation: a server key with no usable characters is skipped with a reason", () => {

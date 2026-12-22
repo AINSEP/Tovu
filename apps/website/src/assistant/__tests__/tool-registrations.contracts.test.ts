@@ -7,6 +7,8 @@ import { TELEMETRY_TEST_ERROR_MESSAGE } from '#src/features/observability/test-e
 import { projectKeysCatalog } from "#src/features/project-keys/host-bindings";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
+import { buildRegistrations as buildIdentityPolicyPermissionRegistrations } from "@jini-ai/user-management/identity/permission-list-tool";
+import { localAccessAgentToolCatalog } from "../../features/settings/local-access-tools.js";
 import { serverLogsAgentToolCatalog } from "@jini-ai/diagnostics/server-logs/agent-tools";
 import { createMediaViewVideoCatalog } from "@jini-ai/cms/media/site/view-video-tool";
 const mediaVideoCatalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" });
@@ -16,13 +18,14 @@ import { buildConfirmedAssistantToolRegistrations } from "./fixtures/confirmed-r
 import { createContributionRegistry, createToolRegistry, resolveHostReadRefs, type ToolExecutionContext, type ToolRegistration, type AgentToolDefinition as AgentToolDefinition } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import { postPreviewAgentToolCatalog } from "../../features/post/preview-tool.js";
-const identityPolicyPermissionsCatalog: AgentToolDefinition[] = [{
-  name: "identity_policy_list_permissions",
-  description: "Reads the permissions and resource constraints granted by one policy. Call to explain what a role can do after finding its policy id with content_read.identity_policy. Returns {policyPermissions}, an empty array when nothing is granted. Read-only: no grants or revocations. Unknown policies are refused with lookup guidance.",
-  sideEffects: "none",
-  authorization: { permission: "role.manage" },
-  inputSchema: { type: "object", additionalProperties: false, required: ["policyId"], properties: { policyId: { type: "string", minLength: 1 } } },
-}];
+// Jini builds this entry inside its registration factory, so read it from there with Tovu's host policy.
+const identityPolicyPermissionsCatalog: AgentToolDefinition[] = buildIdentityPolicyPermissionRegistrations({
+  deps: {} as Parameters<typeof buildIdentityPolicyPermissionRegistrations>[0]["deps"],
+  policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" },
+}).map(({ descriptor }) => ({
+  name: descriptor.id, description: descriptor.description!, inputSchema: descriptor.inputSchema as AgentToolDefinition["inputSchema"],
+  sideEffects: "none", authorization: { permission: "role.manage" },
+}));
 
 import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/sites/agent-tools.js";
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
@@ -280,6 +283,7 @@ function wiredRegistration(toolId: string, existing?: ContentTypeRecord): ToolRe
 const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   observability: createObservabilityAgentToolCatalog({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }),
   "project-keys": projectKeysCatalog,
+  "local-access": localAccessAgentToolCatalog,
   consent: consentAgentToolCatalog,
   "tool-gaps": toolGapsAgentToolCatalog,
   "content-stats": contentStatsAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -535,8 +539,13 @@ test("system_read_server_logs publishes Jini's entry plus the includeStatus flag
   const registration = wiredRegistration("system_read_server_logs");
   const catalog = catalogEntry("system_read_server_logs");
   const schema = catalog.inputSchema as { properties: Record<string, unknown> };
-  assert.deepEqual(registration.descriptor.inputSchema, { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } });
-  assert.equal(registration.descriptor.description, `${catalog.description}${SERVER_LOGS_STATUS_SUFFIX}`);
+  // Tovu adds the flag before the assembly's batch pass, so derive the batch wrapper from the extended entry.
+  const expected = publishedCatalogDescriptor({ registration, entry: {
+    description: `${catalog.description}${SERVER_LOGS_STATUS_SUFFIX}`,
+    inputSchema: { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } },
+  } });
+  assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema);
+  assert.equal(registration.descriptor.description, expected.description);
 });
 
 test("observability_send_test_error publishes the host's own test-error message, byte-identical", () => {

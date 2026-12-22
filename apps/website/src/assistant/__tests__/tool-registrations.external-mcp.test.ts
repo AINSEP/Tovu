@@ -494,7 +494,7 @@ test("an invalid submission (a stdio server with no command) is reported as { sa
   const registrations = new Map(buildExternalMcpRegistrations(deps, { assertAccessApprover: async () => {}, surfaceExchanges: exchanges }).map((r) => [r.descriptor.id, r]));
   const saveTool = registrations.get("external_mcp_save")!;
 
-  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "broken", transport: "stdio" });
+  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "broken", transport: "stdio", enabled: false });
   exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { id: "broken", transport: "stdio" } }, { toolId: "external_mcp_save" });
 
   const result = (await pending) as { saved: false; reason: string; message: string; field: string };
@@ -750,17 +750,20 @@ test("external_mcp_save: re-saving with a blank env field keeps the previously s
   const registrations = new Map(buildExternalMcpRegistrations(deps, { assertAccessApprover: async () => {}, surfaceExchanges: exchanges }).map((r) => [r.descriptor.id, r]));
   const saveTool = registrations.get("external_mcp_save")!;
 
-  const first = await raiseSaveForm(saveTool, { id: "envkeep", transport: "stdio" });
+  // A new local command is saved switched off until its tools are verified.
+  const first = await raiseSaveForm(saveTool, { id: "envkeep", transport: "stdio", command: "node", args: "server.js", enabled: false });
   exchanges.deliver({ exchangeId: first.exchangeId, principalId: PRINCIPAL_ID, params: { id: "envkeep", transport: "stdio", command: "node", args: "server.js", env: "API_KEY=abc" } }, { toolId: "external_mcp_save" });
   assert.equal((await (first.pending as Promise<{ saved: true }>)).saved, true);
 
-  const second = await raiseSaveForm(saveTool, { id: "envkeep", transport: "stdio" });
+  const second = await raiseSaveForm(saveTool, { id: "envkeep", transport: "stdio", command: "node", args: "server.js", enabled: false });
   exchanges.deliver({ exchangeId: second.exchangeId, principalId: PRINCIPAL_ID, params: { id: "envkeep", transport: "stdio", command: "node", args: "server.js", env: "" } }, { toolId: "external_mcp_save" });
   assert.equal((await (second.pending as Promise<{ saved: true }>)).saved, true);
 
   const record = await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "envkeep" });
   assert.equal(record?.envNames, '["API_KEY"]', "a blank env resubmission must not clear the stored env names");
   assert.notEqual(record?.sealedEnv, null, "the sealed env blob must survive a blank resubmission");
+  assert.ok(record);
+  await repo.upsert({ ...record, enabled: true }); // only enabled rows resolve
   const resolved = await readEnabledExternalMcpConfigs({ deps: { repo, sealer }, workspaceId: WORKSPACE_ID });
   assert.deepEqual(resolved.failures, []);
   const config = resolved.configs.find((candidate) => candidate.serverId === "envkeep");

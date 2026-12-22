@@ -6,7 +6,6 @@ import { createChatStoreFactory } from "#src/assistant/persistence/store-factory
 import { createAssistantRunFinalizer } from "../runtime/composition/modules/run-finalizer/entry.js";
 import { type RunDaemonClient } from "../runtime/composition/modules/run-daemon-http-client.js";
 import { INCIDENT_PARTIAL } from "#src/assistant/durable-runs/__tests__/incident.fixture";
-import { EXHAUSTED_NOTICE } from "@jini-ai/chat/server/durable-runs";
 
 test("serving recovery absorbs a daemon lost during restart and finalizes one continued incident message without a browser", async () => {
   const db = openChatDb({ filePath: ":memory:" });
@@ -97,7 +96,7 @@ for (const status of ["failed", "succeeded", "canceled"] as const) {
         assert.match(JSON.stringify(notices), /Check what finished before trying again/);
         assert.doesNotMatch(JSON.stringify(notices), /exit code|signal|resumable|server log/);
         assert.match(JSON.stringify(message.events), /Invalid request: HTTP 400/);
-        assert.equal(notices.filter(event => event.label === EXHAUSTED_NOTICE).length, 1);
+        assert.equal(notices.filter(event => event.code === "run_terminal_permanent_failure").length, 1);
       } else if (status === "canceled") {
         assert.equal(notices.filter(event => event.label === "Run canceled").length, 1);
         assert.match(JSON.stringify(notices), /changes already made/);

@@ -11,9 +11,10 @@ test("owner replacement requests find the in-place tool among the competing uplo
   }
   const tool = catalog.describe({ id: "media_replace_file" });
   assert.ok(tool);
-  assert.match(tool.description, /Keeps its id, slug/);
-  assert.match(tool.description, /increments its version/);
-  assert.match(tool.description, /url or root plus path/);
+  assert.match(tool.description, /at the same asset id and slug/);
+  assert.match(tool.description, /new version and checksum/);
+  assert.match(tool.description, /preserving metadata and references/);
+  assert.match(tool.description, /either an HTTPS URL or an approved folder and relative path/);
   const metadata = catalog.describe({ id: "media_update_metadata" });
   assert.ok(metadata);
   assert.doesNotMatch(metadata.description, /cannot be changed by this or any tool|upload a new asset/);

@@ -82,12 +82,12 @@ test("site_guide searches visible topic text with query alias, without reading h
   for (const input of [{ operation: "search", topic: "CONTENT" }, { operation: "search", query: "content" }]) {
     const result = await executeRegisteredTool({ registration, input });
     assert.equal(result.status, "completed");
-    const output = result.output as { operation: string; topics: Array<{ id: string }>; facts: unknown; normalizationNotes?: string[] };
+    const output = result.output as { operation: string; topics: Array<{ id: string }>; facts: unknown };
     assert.equal(output.operation, "search");
     assert.ok(output.topics.some(topic => topic.id === "content"));
     assert.ok(output.topics.every(topic => !["members", "plugins"].includes(topic.id)));
     assert.deepEqual(output.facts, {});
-    if ("query" in input) assert.ok(output.normalizationNotes?.includes("query→topic"));
+    if ("query" in input) assert.ok(result.normalizationNotes?.includes("query→topic"));
   }
   const hidden = await executeRegisteredTool({ registration, input: { operation: "search", query: "members" } });
   assert.equal(hidden.status, "completed");

@@ -48,7 +48,10 @@ test('the production domain registrations carry their projected action policy', 
   const { registry } = await realToolCatalog();
   for (const descriptor of registry.list({})) {
     assert.ok(descriptor.metadata?.approval, `${descriptor.id} must carry its owning registration's policy`);
-    assert.deepEqual(descriptor.metadata, nativeToolMetadata.byId[descriptor.id], descriptor.id);
+    // Jini names its own chat tools; every policy field must still equal the projection.
+    const { title, ...policy } = descriptor.metadata;
+    if (title !== undefined) assert.equal(title, "Show a visual in chat", descriptor.id);
+    assert.deepEqual(policy, nativeToolMetadata.byId[descriptor.id], descriptor.id);
   }
 });
 

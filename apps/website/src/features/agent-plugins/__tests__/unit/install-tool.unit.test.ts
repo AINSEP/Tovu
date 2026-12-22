@@ -33,7 +33,7 @@ test("agent install names chat_list_pending_attachments as the attachmentRef sou
   assert.match(catalog[0]!.description, /chat_list_pending_attachments/);
 });
 
-test("agent attachment and local ZIP paths install via the real upload service, switched off", async () => {
+test("agent attachment and local ZIP paths install via the real upload service, switched on", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "agent-tool-install-"));
   const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: dir } });
   const bytes = await buildZipFixture([{ path: "plugin.json", content: JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "chat-test", version: "1.0.0" }) }]);
@@ -45,18 +45,18 @@ test("agent attachment and local ZIP paths install via the real upload service, 
     }));
     const result = await tool!.handler(context(), {}) as { installed: boolean; enabled: boolean; warning: string };
     assert.equal(result.installed, true);
-    assert.equal(result.enabled, false);
+    assert.equal(result.enabled, true);
     assert.match(result.warning, /unverified/);
     assert.deepEqual(reads, [{ required: { ref: "attachment:agent123", ownerId: "owner", runId: "run" }, optional: { maxBytes: 32 * 1024 * 1024 } }]);
     const record = JSON.parse(await readFile(path.join(layout.forWorkspace({ workspaceId: "workspace-local" }).root, "activations.json"), "utf8")).plugins["chat-test"];
-    assert.equal(record.enabled, false);
+    assert.equal(record.enabled, true);
     const zip = path.join(dir, "again.zip");
     await writeFile(zip, bytes);
     assert.equal((await tool!.handler(context({ source: { kind: "zip", path: zip } }), {}) as { alreadyInstalled: boolean }).alreadyInstalled, true);
-    await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: "workspace-local" }).root, pluginId: "chat-test", enabled: true, actor: "owner" });
+    await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: "workspace-local" }).root, pluginId: "chat-test", enabled: false, actor: "owner" });
     const unchanged = await tool!.handler(context(), {}) as { alreadyInstalled: boolean; enabled: boolean };
     assert.equal(unchanged.alreadyInstalled, true);
-    assert.equal(unchanged.enabled, true, "a byte-identical no-op must report the preserved activation accurately");
+    assert.equal(unchanged.enabled, false, "a byte-identical no-op must report the preserved activation accurately");
   } finally { await forceRemove(dir); }
 });
 

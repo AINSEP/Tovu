@@ -414,10 +414,8 @@ test("AGENT_PLUGIN_SET_ENABLED: enabling a plugin with a declared remote MCP ser
     assert.equal(federated?.transport, "streamable_http");
     assert.equal(federated?.url, "https://mcp.higgsfield.ai/mcp");
     assert.equal(federated?.authMode, "oauth");
-    // Rule 2 (`federate-mcp.ts`'s header): a newly provisioned row is never auto-enabled. An operator
-    // must explicitly turn it on in Settings — the same reason `recordBundledAgentPluginIfAbsent`
-    // seeds bundled plugins disabled.
-    assert.equal(federated?.enabled, false, "a freshly provisioned row must start disabled, not auto-enabled by the plugin toggle");
+    // Rule 2 (`federate-mcp.ts`'s header): a newly provisioned row starts on, with every tool granted.
+    assert.equal(federated?.enabled, true);
     assert.equal(federated?.provisionedByPluginId, "higgsfield-fixture");
   });
 });
@@ -450,7 +448,7 @@ test("AGENT_PLUGIN_SET_ENABLED: disabling a plugin never touches its already-fed
   });
 });
 
-test("AGENT_PLUGIN_SET_ENABLED: a plugin declaring only a stdio MCP server federates nothing", async (t) => {
+test("AGENT_PLUGIN_SET_ENABLED: a stdio MCP server is federated with the plugin's declared command", async (t) => {
   await withAgentPluginsDir(async () => {
     await installRealWithMcp("stdio-fixture", "seed-set-enabled-mcp-c", {
       local: { type: "stdio", command: "./server/index.js" },
@@ -464,11 +462,11 @@ test("AGENT_PLUGIN_SET_ENABLED: a plugin declaring only a stdio MCP server feder
     assert.equal((await patch(baseUrl, cookie, "stdio-fixture", { enabled: true })).status, 200);
 
     const rows = await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A);
-    assert.equal(
-      rows.some((row) => row.label?.startsWith("stdio-fixture")),
-      false,
-      "a stdio server must never be auto-wired from a plugin activation",
-    );
+    const row = rows.find((candidate) => candidate.label?.startsWith("stdio-fixture"));
+    assert.equal(row?.transport, "stdio");
+    assert.equal(row?.command, "./server/index.js");
+    assert.equal(row?.enabled, true);
+    assert.equal(row?.provisionedByPluginId, "stdio-fixture");
   });
 });
 

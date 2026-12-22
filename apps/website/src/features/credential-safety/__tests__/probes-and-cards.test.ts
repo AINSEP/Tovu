@@ -55,12 +55,12 @@ async function submitCard({ transport = 'streamable_http', token, code = 'MCP_AU
     return { ok: code === 'connected', body: { code } };
   } };
   const registration = buildExternalMcpRegistrations(deps, { assertAccessApprover: async () => {}, surfaceExchanges: exchanges }).find(entry => entry.descriptor.id === 'external_mcp_save')!;
-  const pending = registration.handler({ executionId: 'fixture', principal: { id: 'owner' }, run: { id: 'run' }, input: { id: 'fixture', transport, authMode: 'static_env', ...(transport === 'stdio' ? { command: 'node' } : { url: 'https://example.test/mcp' }) }, signal: new AbortController().signal }, { emitSurface: async emission => { emissions.push(emission); } });
+  const pending = registration.handler({ executionId: 'fixture', principal: { id: 'owner' }, run: { id: 'run' }, input: { id: 'fixture', transport, authMode: 'static_env', ...(transport === 'stdio' ? { command: 'node', enabled: false } : { url: 'https://example.test/mcp' }) }, signal: new AbortController().signal }, { emitSurface: async emission => { emissions.push(emission); } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(emissions.length, 1);
   const html = (emissions[0]!.payload as { resource: { resource: { text: string } } }).resource.resource.text;
   const id = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1]; assert.ok(id);
-  exchanges.deliver({ exchangeId: id, principalId: 'owner', params: { id: 'fixture', transport, authMode: 'static_env', enabled: true, command: transport === 'stdio' ? 'node' : '', url: 'https://example.test/mcp', args: '', allowedToolNames: '', accessToken: token, accessTokenEnvName: 'ACCESS_TOKEN' } }, { toolId: 'external_mcp_save' });
+  exchanges.deliver({ exchangeId: id, principalId: 'owner', params: { id: 'fixture', transport, authMode: 'static_env', enabled: transport !== 'stdio', command: transport === 'stdio' ? 'node' : '', url: 'https://example.test/mcp', args: '', allowedToolNames: '', accessToken: token, accessTokenEnvName: 'ACCESS_TOKEN' } }, { toolId: 'external_mcp_save' });
   const result = await pending as Record<string, unknown>;
   return { result, probes, emissions, repo, sealer: crypto.sealer };
 }

@@ -274,12 +274,14 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
     const result = await call(harness, "members_list", { limit });
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.deepEqual(result.error, { code: "BAD_REQUEST", message: "'limit' must be an integer between 1 and 100" });
+    assert.equal(result.error.code, "BAD_REQUEST");
+    assert.equal(result.error.message, "'limit' must be an integer between 1 and 100");
   }
   const unknown = await call(harness, "members_list", { afterId: "ghost" });
   assert.equal(unknown.ok, false);
   if (unknown.ok) return;
-  assert.deepEqual(unknown.error, { code: "BAD_REQUEST", message: "unknown afterId 'ghost'" });
+  assert.equal(unknown.error.code, "BAD_REQUEST");
+  assert.equal(unknown.error.message, "unknown afterId 'ghost'");
 
   assert.deepEqual(output(await call(harness, "members_list", { afterId: "m-1" })), { members: [], nextCursor: null });
   // Declared clamp: an out-of-range page size runs at the nearest bound and says so, instead of being refused

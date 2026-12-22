@@ -8,8 +8,8 @@ import { executeRegisteredTool } from '../../../assistant/__tests__/fixtures/exe
 test('trash_item describes an immediate, reversible move to Trash', () => {
   const tool = getTrashItemAgentToolCatalog().find(entry => entry.name === 'trash_item');
   assert.ok(tool);
-  assert.match(tool.description, /^Immediately moves one item to Trash/);
-  assert.match(tool.description, /reversible/);
+  assert.match(tool.description, /^Move a live site item to the Trash/);
+  assert.match(tool.description, /so it can be recovered/);
   assert.doesNotMatch(tool.description, /waits for human approval/i);
 });
 

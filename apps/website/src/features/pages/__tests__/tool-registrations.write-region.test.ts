@@ -521,7 +521,9 @@ test('delegated normalization: region aliases persist; foreign targets in single
   const registration = withBatchInput({ registration: scoped!, tool: { toolId: 'pages_write_region' } });
   const base = { id: 'mingjie', expectedVersion: (await repo.findById({ workspaceId: WS, id: 'mingjie' }))!.version, region: 'page-hero', html: '<h1>Mingjie Zhai</h1>' };
   const reply = await executeDelegatedRegisteredTool({ registration, input: base });
-  const visible = JSON.parse(delegatedText(reply));
+  // The model gets the JSON result first, then any normalization notes as separate text.
+  const resultOf = (sent: typeof reply) => JSON.parse(sent.content.find(block => block.type === 'text')!.text!);
+  const visible = resultOf(reply);
   assert.equal(visible.status, 'completed');
   assert.equal(visible.output.written, true);
   assert.match(delegatedText(reply), /region→regionId/);
@@ -540,7 +542,7 @@ test('delegated normalization: region aliases persist; foreign targets in single
       { items: [{ ...input, [key]: 'foreign' }, { ...input, [key]: 'foreign' }] },
     ]) {
       const batch = await executeDelegatedRegisteredTool({ registration, input: batchInput });
-      const output = JSON.parse(delegatedText(batch)).output;
+      const output = resultOf(batch).output;
       assert.deepEqual([output.succeeded, output.failed], [0, 2]);
       assert.ok(output.results.every((item: { error: string }) => /Writes run only on the active site/.test(item.error)));
     }
