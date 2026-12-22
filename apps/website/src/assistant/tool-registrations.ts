@@ -12,7 +12,7 @@ import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { type ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { applyToolApprovalPolicy } from "./tool-approval-policy.js";
-import { toolApprovalPolicyFor } from "./assistant-tool-approval-policy.js";
+import { toolApprovalPolicyFor, withDeclaredToolMetadata } from "./assistant-tool-approval-policy.js";
 import { getEffective as getEffectiveSetting, LANGUAGE_NAMESPACE } from "@jini-ai/core/settings";
 import type { SitesListToolDeps } from "../features/sites/index.js";
 /**
@@ -361,7 +361,7 @@ function collectDomainRegistrations({ routeDeps, surfaces, contributions, policy
   for (const slice of allToolContributors(contributions)) {
     for (const registration of slice.build(routeDeps, surfaces)) {
       if (!recordAllowedRegistration({ registration, ownerByToolId, domain: slice.domain, policy }, { reporter, stage: "domain" })) continue;
-      registrations.push(withAdminAssistantPermission({ registration, routeDeps }));
+      registrations.push(withDeclaredToolMetadata({ registration: withAdminAssistantPermission({ registration, routeDeps }) }));
     }
   }
 
@@ -378,7 +378,7 @@ function appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps, s
   for (const derived of contributions?.derivedContributors.list({}) ?? []) {
     for (const registration of derived.derive({ registrations: contributed, routeDeps, surfaces })) {
       if (!recordAllowedRegistration({ registration, ownerByToolId, domain: derived.domain, policy }, { reporter, stage: "derived" })) continue;
-      registrations.push(registration);
+      registrations.push(withDeclaredToolMetadata({ registration }));
     }
   }
 }

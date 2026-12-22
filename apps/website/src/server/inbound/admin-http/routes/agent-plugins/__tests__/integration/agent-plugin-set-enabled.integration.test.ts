@@ -296,11 +296,11 @@ test("AGENT_PLUGIN_SET_ENABLED: a corrupt activations file is 409 AGENT_PLUGIN_A
     assert.ok(diagnostics[0]?.includes(activationsPath), "the recorded incident names the file");
     const body = (await response.json()) as { error: string; code: string };
     assert.equal(body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
-    assert.equal(
-      body.error,
-      "This workspace's Agent Plugin activation record (activations.json) could not be read, so nothing was changed. " +
-        "No Agent Plugin can be enabled or disabled until it is repaired — the server log names the file and the fault.",
-    );
+    const copy = "This workspace's Agent Plugin activation record (activations.json) could not be read, so nothing was changed. " +
+      "No Agent Plugin can be enabled or disabled until it is repaired — the server log names the file and the fault.";
+    assert.equal(body.error.slice(0, copy.length), copy);
+    // The reply ends with the reference of the one incident recorded above, so support can find it.
+    assert.match(body.error.slice(copy.length), /^ \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
     assert.equal(JSON.stringify(body).includes(workspaceRoot), false, "the 409 body must carry no host path");
 
     assert.equal(await readFile(activationsPath, "utf8"), "{ not json", "a refused write must leave the corrupt file exactly as it was");

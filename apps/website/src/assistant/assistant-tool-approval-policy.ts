@@ -1,7 +1,7 @@
 import type { ToolRegistration } from '@jini-ai/core';
 import { TOOL_APPROVAL_POLICY, EXTENSION_TOOL_APPROVAL_POLICY } from '../contracts/headless/index.js';
 import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
-import type { HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
+import { nativeToolMetadata, type HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
 
 /** Owner rule (2026-09-24, restated 2026-10-08 after a site import asked once per page): no
  * per-item confirmation for anything the owner can undo. Permanent deletes, overwrites of current
@@ -19,6 +19,16 @@ export function withExtensionApprovalPolicy(
 ): ToolRegistration {
   if (!Object.hasOwn(EXTENSION_TOOL_APPROVAL_POLICY, family)) throw new Error(`${registration.descriptor.id} has no approval classification`);
   return { ...registration, descriptor: { ...registration.descriptor, metadata: { ...registration.descriptor.metadata, approval: EXTENSION_TOOL_APPROVAL_POLICY[family] } } };
+}
+
+/** Gives a tool the fields this site declares for it, also when its package already ships metadata.
+ * Jini's `withToolMetadata` leaves such a tool alone, which lost its approval, title and summary as
+ * soon as a package added its own search words. This site's declaration wins field by field; a field
+ * only the package has stays. @complexity O(1) per registration. */
+export function withDeclaredToolMetadata({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
+  const { descriptor } = registration;
+  if (!Object.hasOwn(nativeToolMetadata.byId, descriptor.id)) return registration;
+  return { ...registration, descriptor: { ...descriptor, metadata: { ...descriptor.metadata, ...nativeToolMetadata.byId[descriptor.id] } } };
 }
 
 function findToolApprovalPolicy({ registration }: { registration: ToolRegistration }, _optional = {}): ToolApprovalPolicy | undefined {

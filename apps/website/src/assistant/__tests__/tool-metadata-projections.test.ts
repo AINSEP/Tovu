@@ -47,14 +47,23 @@ test('every baseline ID retains its exchange and fresh-callback refusal rules', 
 
 test('the production domain registrations carry their projected action policy', async () => {
   const { registry } = await realToolCatalog();
-  // Jini names these chat tools itself; no other registration may gain a title the projection lacks.
-  const jiniTitles = new Map([[RENDER_UI_TOOL_ID, "Show a visual in chat"], ["assistant_demo_choices", "Try a choice form"]]);
+  // These four registrations name themselves; no other may gain a field the projection lacks.
+  const registeredOnly = new Map<string, object>([
+    [RENDER_UI_TOOL_ID, { title: "Show a visual in chat" }],
+    ["search_agent_plugin_local", { title: "Find installed plugins" }],
+    ["provider_status", { title: "Check provider setup" }],
+    ["agent_plugin_write_note", { title: "Save a project note", search: {
+      keywords: "save note remember project preference guidance instruction plugin workspace",
+      queries: [
+        "Remember that this project uses metric units.",
+        "Save my packaging preference as a project note.",
+        "Add this instruction to the installed plugin’s project notes.",
+      ],
+    } }],
+  ]);
   for (const descriptor of registry.list({})) {
     assert.ok(descriptor.metadata?.approval, `${descriptor.id} must carry its owning registration's policy`);
-    // Every policy field must equal the projection.
-    const { title, ...policy } = descriptor.metadata;
-    assert.equal(title, jiniTitles.get(descriptor.id), descriptor.id);
-    assert.deepEqual(policy, nativeToolMetadata.byId[descriptor.id], descriptor.id);
+    assert.deepEqual(descriptor.metadata, { ...nativeToolMetadata.byId[descriptor.id], ...registeredOnly.get(descriptor.id) }, descriptor.id);
   }
 });
 

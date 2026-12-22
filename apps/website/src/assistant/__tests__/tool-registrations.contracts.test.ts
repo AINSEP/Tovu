@@ -143,6 +143,7 @@ import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/vie
 import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-tool";
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
+import { withVisitorAssistantSettings } from "../../features/settings/visitor-assistant-settings-tools.js";
 import { visitorToolsAgentCatalog } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
@@ -484,6 +485,7 @@ const isPanelVersionTool = (id: string): id is PanelVersionToolId => (PANEL_VERS
 
 test("every wired registration publishes the inputSchema from its catalog entry — the descriptor no longer carries only {id, description}", () => {
   const registrations = registrationsById();
+  const settingsDeps = toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() });
   // Retired read tool ids in the catalog's prose point at their content_read cards, using the same
   // rewrite the collapse applies. Trash also supplies its own display-kind guidance.
   const rewrite = createRetiredReadToolIdRewriter({ retiredIds: new Set([...RETIRED_READ_TOOL_TO_CARD.keys()].filter((retired) => !registrations.has(retired))) });
@@ -501,7 +503,9 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.
     // d2a385c79 (A212): the media build appends the large-upload routing sentence to `media_upload_asset`
     // before the batch pass — the same real helper, applied in the same order.
-    const routed = withLargeUploadRouting({ registration: { ...registration, descriptor: catalogDescriptor }, routingText: LARGE_UPLOAD_ROUTING });
+    // The settings build adds the visitor assistant's keys to its tools: again the same real helper.
+    const settings = withVisitorAssistantSettings({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
     const expected = rewrite(expectedRegistration!).descriptor;

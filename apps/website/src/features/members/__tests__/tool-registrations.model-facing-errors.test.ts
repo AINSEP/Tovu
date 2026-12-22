@@ -292,7 +292,7 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
   for (const [limit, note] of [[500, "limit was lowered to its maximum, 100"], [-5, "limit was raised to its minimum, 1"], [0, "limit was raised to its minimum, 1"]] as const) {
     const result = await call(harness, "members_list", { limit });
     assert.deepEqual(output(result), { members: [MEMBER_VIEW], nextCursor: null });
-    assert.deepEqual((result as { normalizationNotes?: unknown }).normalizationNotes, [note]);
+    assert.deepEqual(result.ok && (result.value.result as { normalizationNotes?: unknown }).normalizationNotes, [note]);
   }
 });
 

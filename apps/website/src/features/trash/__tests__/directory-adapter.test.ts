@@ -8,8 +8,9 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import type { TrashAdapter } from "@jini-ai/cms/trash";
 import { InMemoryTrashRepo } from "@jini-ai/cms/trash";
 import { createTrashService } from "@jini-ai/cms/trash";
@@ -293,6 +294,9 @@ test("unhideIfRemoveThrows reports the rollback error once and preserves the rem
   const { adapter } = await harness(t);
   const removeError = new Error("trash row insert failed");
   const rollbackError = new Error("directory restore failed");
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const log = t.mock.method(console, "error", () => {});
   const remove = unhideIfRemoveThrows({
     adapter: { ...adapter, unhide: async () => { throw rollbackError; } },
@@ -302,9 +306,14 @@ test("unhideIfRemoveThrows reports the rollback error once and preserves the rem
 
   await assert.rejects(remove({ workspaceId: WS, id: ID, at: AT }), (error) => error === removeError);
   assert.equal(log.mock.callCount(), 1);
-  const [line, cause] = log.mock.calls[0]!.arguments;
-  assert.match(String(line), /^\[trash\] Could not unhide the directory after a failed removal\.( \(error ERR-[0-9A-F-]+\))?$/);
-  assert.equal(cause, describeErrorForLog({ err: rollbackError }));
+  const [line, ...rest] = log.mock.calls[0]!.arguments;
+  const errorId = String(line).match(/^\[trash\] Could not unhide the directory after a failed removal\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/)?.[1];
+  assert.ok(errorId, String(line));
+  assert.deepEqual(rest, [], "the line carries the reference only; the error stays in the incident record");
+  assert.equal(records.length, 1);
+  const { meta } = records[0]![1] as { meta: { errorId: string; diagnostic: string } };
+  assert.equal(meta.errorId, errorId);
+  assert.match(meta.diagnostic, /directory restore failed/);
 });
 
 test("hide refuses a parking root that resolves inside the live parent through a symlink", async (t) => {
