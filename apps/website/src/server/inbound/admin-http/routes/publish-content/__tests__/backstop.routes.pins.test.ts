@@ -316,7 +316,7 @@ test("plan with overwrite ticks to an older live site answers its update-live 50
   };
   const app = routeApp(registerPublishBackstopRoutes, await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: older }));
   assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/backstop`, { ...PLAN_BODY, overwriteEntityKeys: ['raw-row:p_banner:{"id":"one"}'] }), { status: 502, body: {
-    error: `${LIVE} is on an older Tovu, so it can't overwrite these yet. Update ${LIVE}, then publish again.`, code: "PEER_CANNOT_OVERWRITE",
+    error: "The destination runs an older version that cannot overwrite content. Update it before publishing again. (error ERR-7E57-0000-0000-0000)", code: "PEER_CANNOT_OVERWRITE",
   } });
 });
 
