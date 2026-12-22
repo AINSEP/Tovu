@@ -198,7 +198,7 @@ test("fetchAgentDaemon: a daemon that answers with a malformed response is an im
 
   assert.equal(upstream, null);
   assert.equal(sent.status, 502);
-  assert.deepEqual(sent.body, { error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  assert.deepEqual(sent.body, { error: "The assistant is not responding. Send your message again; if it keeps failing, restart the site.", code: "BAD_GATEWAY" });
   assert.ok(Date.now() - started < 3000, `a non-refused failure must not wait out the retry window (took ${Date.now() - started}ms)`);
 });
 

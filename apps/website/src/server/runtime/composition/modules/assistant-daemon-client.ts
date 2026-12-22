@@ -134,7 +134,9 @@ function isUnsafeReset(attempt: { code: unknown; method: string }): boolean {
  *  between them instead of one per request. Reset on the first success. */
 let daemonUnreachableSince: number | null = null;
 
-const DAEMON_UNAVAILABLE = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+const DAEMON_UNAVAILABLE = "The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.";
+/** For a send that reached no usable answer; it cannot promise nothing ran. */
+export const DAEMON_NOT_RESPONDING = "The assistant is not responding. Send your message again; if it keeps failing, restart the site.";
 const DAEMON_RECOVERY = "Retry your message. If it keeps failing, restart the site.";
 const KNOWN_IPC_REFUSALS = new Set([
   "The assistant service still holds an older copy of this site. Restart the site or the app.",
@@ -249,7 +251,7 @@ function shouldRetryConnection(attempt: { code: unknown; method: string; deadlin
 function respondDaemonUnreachable({ res, error }: { res: Response; error: unknown }, _optional = {}): null {
   console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
   daemonUnreachableSince = null;
-  res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
   return null;
 }
 
