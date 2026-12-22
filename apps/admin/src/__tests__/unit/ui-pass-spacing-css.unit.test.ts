@@ -40,6 +40,14 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", ".jini-source-config-field-row > .jini-secret")).toContain("flex: 1 1 auto;");
   });
 
+  it("sets the form editor's unclassed notes as hints under a standard field label", () => {
+    for (const selector of ['.field-group > label[for="form-provider"] ~ p', ".field-group > p.muted"]) {
+      expect(rule("styles/forms.css", selector)).toContain("margin: 0;");
+      expect(rule("styles/forms.css", selector)).toContain("color: var(--muted);");
+    }
+    expect(rule("styles.css", '.field-group > label[for="form-provider"]')).toContain("text-transform: uppercase;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

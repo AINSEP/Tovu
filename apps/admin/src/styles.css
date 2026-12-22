@@ -176,7 +176,8 @@ input[type="checkbox"], input[type="radio"] {
 .jini-post-publishing__field > .jini-field-label,
 .jini-content-analysis-field-label,
 .jini-widget-embed-content-choice > .jini-field-label,
-.jini-collections-dialog .jini-field-label, .jini-field-label {
+.jini-collections-dialog .jini-field-label, .jini-field-label,
+.field-group > label[for="form-provider"] {
   font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--muted);
 }
