@@ -418,7 +418,7 @@
    OD-parity pass 2026-08-08). Retired 2026-09-06: the strip is drawn by the shared
    `components/TabBar` now (`Media.tsx`, `Media.hooks.tsx`'s `resolveMediaTabs`), the same
    underline-and-icon primitive every other tab row in this admin uses, so its rules are
-   `styles.css`'s `.tab-bar*` block. Nothing else ever used these two classes. */
+   `styles.css`'s `.jini-ui-tab-bar*` block. Nothing else ever used these two classes. */
 
 /* Upload image / Import from URL (owner item #9, 2026-10-13): two buttons side by side; the
    fields live in their dialogs (`Media.tsx`'s `MediaToolbar`, `RemoteImageImport.tsx`). Closed
