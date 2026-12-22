@@ -59,7 +59,7 @@ export function useAdminThemeState(_required: object, { root = document.document
   return { themeId, scheme: scheme as "light" | "dark" };
 }
 
-/** The shared compatibility boundary for screens whose Classic dark paint is unverified. */
+/** The shared theme boundary for screens that set their own `data-theme`; it follows the document. */
 export function useAdminThemeBoundary(required: object, optional: { root?: HTMLElement } = {}) {
   return resolveAdminThemeBoundary({ state: useAdminThemeState(required, optional) }, {});
 }

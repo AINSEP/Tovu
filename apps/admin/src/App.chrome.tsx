@@ -92,9 +92,9 @@ export function ChatDockAside(props: {
           normal Tab order — the sheet's own close button and the assistant's composer are what Tab
           should reach, not the `<aside>` wrapper itself. */
   /*
-        Classic's light pin is REQUIRED, not cosmetic, for the same reason `features/settings/SettingsUi.tsx`
-        and `features/ai-assistant/AiAssistant.tsx` pin it — and it must live on THIS element, not on a wrapper
-        inside `<AssistantDock>`. Glass uses the document's resolved scheme at this same boundary.
+        The theme boundary is REQUIRED, not cosmetic, for the same reason `features/settings/SettingsUi.tsx`
+        and `features/ai-assistant/AiAssistant.tsx` set it — and it must live on THIS element, not on a wrapper
+        inside `<AssistantDock>`. It follows the document's resolved scheme.
 
         The runtime picker's BYOK model dropdown is `@jini-ai/ui`'s `CustomSelect`, which portals its
         menu to `document.body` and so escapes any ancestor's theme. It compensates by copying the
@@ -121,7 +121,7 @@ export function ChatDockAside(props: {
       aria-label={tApp({ locale: locale, key: "Assistant" })}
       // SPEC-053: capture phase, on this EXISTING element rather than a new wrapper inside
       // `<AssistantDock>` — a `display: contents` (or any real) div added there is the exact
-      // layout trap `data-theme="light"`'s own comment two blocks up already documents for
+      // layout trap the theme boundary's own comment two blocks up already documents for
       // `.admin-chat-dock > * { flex: 1 }`. `onDockDropCapture` (`useChatDockLayout`) is a no-op
       // until `AssistantDock` mounts and publishes its handler through `onFolderDropCaptureReady`,
       // so a drop before then just falls through to `ChatPane`'s own (bubble-phase)

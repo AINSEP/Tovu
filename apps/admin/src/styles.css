@@ -3768,17 +3768,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    Agent Plugins screen (AgentPlugins.tsx) — scoped to `.agent-plugins-section`
    so none of these touch any other `.settings-ui-section`/`.jini-*` consumer.
    All colors use Jini's own `--jini-*` tokens rather than Tovu's `--muted`/
-   `--fg`/`--surface`: this screen pins `data-theme="light"` on its own wrapper
+   `--fg`/`--surface`: this screen sets its own `data-theme` on its wrapper
    (same pattern as Settings/AI Assistant), and Jini's tokens redefine at both
    `[data-theme="light"]` and `[data-theme="dark"]` (`tabbed-dialog.css`),
-   while Tovu's own tokens only redefine at `:root[data-theme="dark"]` with no
-   `[data-theme="light"]` reset — so a Tovu-token color here would leak the
-   admin's root-dark value into this light-pinned island (verified live: the
-   existing `.btn-secondary` "Inspect package files" button already does this
-   pre-existing, unrelated to this pass — flagged in the design report rather
-   than fixed here, since correcting it means adding a `[data-theme="light"]`
-   reset block to Tovu's own token set, a shared/global change outside two
-   screens' scope). ------------------------------------------------------ */
+   while Tovu's own tokens only redefine on the root. The wrapper follows the
+   admin's scheme, so both sets agree here; Jini's tokens keep it that way if a
+   boundary ever differs from the root. ------------------------------------------------------ */
 
 /* Measure — this panel has no `--page-flow` variant (`.settings-ui-section--page-flow` above), so
    it had none of that modifier's own `max-width` fix for the identical problem: a card holding a
@@ -3892,7 +3887,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 /* The "Add a plugin" and "Marketplace" tabs' "Soon" tags (`add-plugin-tab-soon.ts`), carried as each
    tab's `navHint` since `@jini-ai/ui`'s tab has no tag slot. This screen uses nav hints for nothing
    else, so they are drawn as the sidebar's `.cms-item .soon` pill beside the label rather than as a
-   grey sub-line under it. Jini tokens for the light-pinned island (see this block's header).
+   grey sub-line under it. Jini tokens, like the rest of this block (see its header).
    `display` is set because Jini hides nav hints in its phone tab strip, which dropped the pill there. */
 .agent-plugins-section .jini-tabbed-dialog-nav-text { flex-direction: row; align-items: center; gap: 0.4rem; }
 .agent-plugins-section .jini-tabbed-dialog-nav-text small {
@@ -6579,8 +6574,8 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 /* ------------------------------------------------------------------------
    Observability screen (Observability.tsx) — scoped to `.observability-section`
    so none of these touch any other `.settings-ui-section`/`.jini-*` consumer.
-   Same reasoning as the Agent Plugins block above: this screen pins
-   `data-theme="light"` on its own wrapper and uses Jini's own `--jini-*`
+   Same reasoning as the Agent Plugins block above: this screen sets
+   its own `data-theme` on its wrapper and uses Jini's own `--jini-*`
    tokens throughout, never Tovu's `--muted`/`--fg`/`--surface`. ------------ */
 
 .observability-section .jini-tabbed-dialog-content { max-width: 46rem; }

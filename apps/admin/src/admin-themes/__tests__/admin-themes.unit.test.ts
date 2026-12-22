@@ -99,12 +99,13 @@ describe("admin theme registry", () => {
 describe("admin theme cascade", () => {
   it("scopes every classic block so another theme stops matching it", () => {
     const lightPin = `${CLASSIC_ROOT} [data-theme="light"]`;
+    const darkBoundary = `${CLASSIC_DARK} [data-theme="dark"]`;
     const customAccent = `${CLASSIC_ROOT}[data-admin-accent]`;
     const lightAccent = `${CLASSIC_ROOT}[data-admin-accent="light"]:not([data-theme="dark"])`;
     for (const sheet of ["admin.css", "chat.css"]) {
       parse(read(resolve(THEME_DIRS.classic!, sheet))).walkRules((rule) => {
-        expect([CLASSIC_ROOT, CLASSIC_DARK, lightPin, customAccent, lightAccent], `${sheet}: ${rule.selector}`).toContain(rule.selector);
-        if (rule.selector === lightPin || rule.selector === customAccent || rule.selector === lightAccent) {
+        expect([CLASSIC_ROOT, CLASSIC_DARK, lightPin, darkBoundary, customAccent, lightAccent], `${sheet}: ${rule.selector}`).toContain(rule.selector);
+        if (rule.selector === lightPin || rule.selector === darkBoundary || rule.selector === customAccent || rule.selector === lightAccent) {
           expect(rule.nodes.every((node) => node.type === "comment" || (node.type === "decl" && node.prop.startsWith("--"))),
             `${sheet}: ${rule.selector} may only re-resolve custom properties`).toBe(true);
         }
@@ -219,8 +220,8 @@ describe("admin theme cascade", () => {
 });
 
 describe("document applier", () => {
-  it.each(["light", "dark"] as const)("keeps Classic pinned and follows Glass's %s scheme", (scheme) => {
-    expect(resolveAdminThemeBoundary({ state: { themeId: "classic", scheme } })).toEqual({ "data-theme": "light" });
+  it.each(["light", "dark"] as const)("gives screens the %s scheme the page is painted in", (scheme) => {
+    expect(resolveAdminThemeBoundary({ state: { themeId: "classic", scheme } })).toEqual({ "data-theme": scheme });
     expect(resolveAdminThemeBoundary({ state: { themeId: "glass", scheme } })).toEqual({ "data-theme": scheme, "data-color-scheme": scheme });
   });
   it("resolves system against the OS and leaves explicit choices alone", () => {

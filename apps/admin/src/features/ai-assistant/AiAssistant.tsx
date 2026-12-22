@@ -757,11 +757,9 @@ export function AiAssistant(props: AiAssistantProps) {
       <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
         <AiAssistantLocaleSync locale={locale} useAiAssistantLocaleSyncHook={props.useAiAssistantLocaleSyncHook} />
         {/*
-          Classic's light pin is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
-          through to its dark variant, which is why this panel rendered dark inside an otherwise-light
-          admin. Pinned to light rather than wired to a setting because this screen has no appearance
-          control of its own and Classic's dark paint here was never verified. Glass follows the
-          document's resolved scheme through the shared controller at this same boundary.
+          The theme boundary is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
+          through to its dark variant, which is why this panel once rendered dark inside an otherwise-light
+          admin. It follows the document's resolved scheme through the shared controller.
 
           `--page-flow` opts out of `.settings-ui-section`'s full-height layout; see that modifier's
           comment in styles.css for the nested-scroller trap it exists to avoid.
