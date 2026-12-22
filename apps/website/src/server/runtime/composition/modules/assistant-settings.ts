@@ -237,7 +237,9 @@ export const registerAdminAssistantGetExecutionCredentialRoute: AssistantSetting
 export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const writeExecutionCredential = (input: Parameters<typeof setExecutionCredential>[1]) => setExecutionCredential(
     { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
-    input,
+    // The shared route only accepts numbers, so `0` (the settings ledger's own "unset") is how a
+    // client says "remove the limit"; an omitted field still keeps it.
+    input.maxTokens === 0 ? { ...input, maxTokens: null } : input,
   );
   const putDeps = { ...adminRoutePortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
   mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }));

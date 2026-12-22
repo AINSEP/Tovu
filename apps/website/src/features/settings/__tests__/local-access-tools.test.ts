@@ -43,6 +43,29 @@ async function fixture() {
   return { mod, deps, errors, owner, surface, list, exec, describe, writes, run };
 }
 
+/** A real principal holding the built-in admin role, which is not site ownership. */
+async function addBuiltinAdmin(deps: Awaited<ReturnType<typeof fixture>>["deps"]): Promise<string> {
+  const { workspaceId } = deps;
+  const id = "built-in-admin";
+  const role = await deps.roleRepo.findByName({ workspaceId, name: "admin" });
+  assert.ok(role);
+  await deps.principalRepo.save({ id, workspaceId, kind: "user", displayName: id, status: "active", createdAt: new Date().toISOString() });
+  await deps.principalRoleRepo.save({ id: `pr-${id}`, workspaceId, principalId: id, roleId: role.id });
+  return id;
+}
+
+test("a built-in admin holding the tools' declared permission is still refused local access, get and set", async () => {
+  const { deps, list, exec, describe, writes } = await fixture();
+  const admin = await addBuiltinAdmin(deps);
+  assert.equal((await deps.authorize({ workspaceId: deps.workspaceId, principalId: admin, permission: "admin.assistant.use" })).allowed, true);
+  assert.deepEqual(await list(admin), []);
+  for (const toolId of [get, set]) {
+    assert.equal((await describe(admin, toolId)).isError, true);
+    assert.notEqual((await exec(admin, toolId, toolId === get ? {} : { localAccess: "locked" })).status, "completed");
+  }
+  assert.deepEqual(writes, []);
+});
+
 test("the owner discovers both direct controls and changes both ways without a card", async () => {
   const { owner, list, exec, describe, surface, run, writes } = await fixture();
   const tools = await list(owner);
@@ -109,6 +132,8 @@ test("the owning shell alone can switch via its workspace session and receives a
     });
   assert.equal((await post({}, "foreign")).status, 404);
   assert.equal((await post({ "x-tovu-desktop-owner-signin": "" }, deps.workspaceId, get)).status, 403);
+  const admin = await addBuiltinAdmin(deps);
+  for (const toolId of [get, set]) assert.equal((await post({ "test-caller": admin }, deps.workspaceId, toolId)).status, 403);
   const denied: Record<string, string>[] = [{ "test-caller": "editor" }, { authorization: "machine" }, { "x-tovu-desktop-owner-signin": "" }, { origin: "https://foreign.example" }];
   for (const headers of denied) {
     const response = await post(headers);

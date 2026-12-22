@@ -194,6 +194,7 @@ import { contributeSeoTools } from "@jini-ai/cms/seo/site/tool-registrations";
 import { toolMetadata as seoToolMetadata } from "@jini-ai/core/tool-metadata/seo";
 import { seoSettingsHostBindings } from "#src/features/seo/index";
 import { contributeSettingsTools, contributeUiLocalesTools } from "#src/features/settings/tool-registrations";
+import { withByokTokenLimitWriteThrough } from "./byok-token-limit-tool.js";
 import { contributeVisitorTools } from "@jini-ai/cms/settings/site/visitor-tools-registrations";
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "#src/features/settings/visitor-tools-agent-tools";
 import { contributeSiteBackupTools } from "#src/features/site-backup/tool-registrations";
@@ -711,7 +712,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // Site search (S6, 2026-10-21): query/status reads plus the human-confirmed reindex and provider
   // switch. Builds nothing in a composition without `RouteDeps.siteSearch` (see `site-search-tools.ts`).
   contributions.contributors.register({ contribution: contributeSiteSearchTools() });
-  contributions.contributors.register({ contribution: contributeSettingsTools() });
+  contributions.contributors.register({ contribution: withByokTokenLimitWriteThrough({ contributor: contributeSettingsTools() }) });
   contributions.contributors.register({ contribution: contributeVisitorTools({ hostPolicy: VISITOR_TOOLS_TOOL_HOST_POLICY }) });
   contributions.contributors.register({ contribution: contributeConsentTools({ host: consentToolHost }) });
   contributions.contributors.register({ contribution: contributeUiLocalesTools() });
