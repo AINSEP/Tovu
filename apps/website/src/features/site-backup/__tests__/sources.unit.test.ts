@@ -126,6 +126,25 @@ test("share profile drops Finder's .DS_Store instead of refusing the share", asy
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("share profile leaves a bundled plugin's __tests__ out and keeps the owner's own plugin whole", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "site-share-plugin-tests-"));
+  try {
+    const plugins = path.join(root, "agent-plugins", "ws", "workspace-local");
+    for (const id of ["composio", "tovu-theme", "owner-plugin"]) {
+      write(path.join(plugins, id, "package", "sha256", "d2", "plugin.json"), "{}");
+      write(path.join(plugins, id, "package", "sha256", "d2", "skills", "s", "__tests__", "s.test.mjs"), "// t");
+    }
+    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
+    const collected = await collectSiteBackupFiles({ sources, include: { ...NONE, plugins: true } }, { profile: "share" });
+    assert.deepEqual(paths(collected.files), [
+      "agent-plugins/ws/workspace-local/composio/package/sha256/d2/plugin.json",
+      "agent-plugins/ws/workspace-local/owner-plugin/package/sha256/d2/plugin.json",
+      "agent-plugins/ws/workspace-local/owner-plugin/package/sha256/d2/skills/s/__tests__/s.test.mjs",
+      "agent-plugins/ws/workspace-local/tovu-theme/package/sha256/d2/plugin.json",
+    ]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("plugins scope: each installed plugin's package and memory, found where the installer's own layout puts them; never its data/", async () => {
   const site = makeSite();
   try {
