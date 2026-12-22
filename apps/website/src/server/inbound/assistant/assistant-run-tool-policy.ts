@@ -3,7 +3,7 @@ import { type RunConsentKey } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AssistantCliPermissions } from '@tovu/contracts/assistant-subagents-policy';
 import { resolveAssistantCliPermissions, resolveFullCliAccess, fullCliEnvLock, isHostedAssistantRuntime, assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
-import { resolveHostSignals } from '#src/server/runtime/composition/host-signals';
+import { resolveHostSignals } from '#src/features/agent-plugins/host-signals';
 import { readAssistantCliPermissions } from '#src/assistant/subagent-settings';
 import type { AssistantOwnerGrantDeps as Deps } from '#src/server/runtime/composition/modules/system-assistant';
 

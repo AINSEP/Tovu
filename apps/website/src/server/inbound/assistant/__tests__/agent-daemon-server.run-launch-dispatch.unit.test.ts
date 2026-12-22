@@ -3,7 +3,7 @@ import test, { describe } from "node:test";
 
 import type { AgentExecutorRunInput } from "@jini-ai/daemon";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 
 /**

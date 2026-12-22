@@ -14,7 +14,7 @@ import { openPreparedContentDb } from "../../../platform/db/sqlite/__tests__/hel
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { prepareShareContent } from "../share-preparation.js";
 import { captureDatabaseSnapshot } from "../sources.js";
-import { createCopyCoordinator } from "../../../platform/db/sqlite/copy-coordinator.js";
+import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "../../../platform/temp/site-temp-roots.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";

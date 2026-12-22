@@ -25,7 +25,7 @@ import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evi
 import { webScreenshotAgentToolCatalog, WEB_SCREENSHOT_PERMISSION } from "#src/features/web-screenshot/catalog-host";
 import { createWebScreenshotService, readWebScreenshotInput } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { bundledAgentPluginsDir } from "./site-paths.js";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { composeAgentPluginConnectServices } from "./agent-plugin-service-ports.js";
 import { createDatabaseTransferAdapters } from "./database-transfer-adapters.js";
 import { toolSearchKeywords } from "#src/assistant/tool-search-keywords";

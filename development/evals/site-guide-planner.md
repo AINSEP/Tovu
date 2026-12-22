@@ -3,7 +3,7 @@ existing BYOK/provider runner and select an available inexpensive model from its
 the owner's example is Claude Haiku 5.5. Keep the model string configurable.
 
 Run against an in-memory/sandbox site, never the owner's active site. Present the real shipping
-system pointer and tool descriptors. Collect normalized tool ids (unwrap delegated gateways),
+how-tovu-works playbook and tool descriptors. Collect normalized tool ids (unwrap delegated gateways),
 and return actual tool outputs to the model rather than an authored summary.
 
 Enriched and core-only variants must consult site_guide overview before any domain action, explain

@@ -3,7 +3,7 @@ import { createRunStartHandler, type RunStartRequired, type RunStartOptional } f
 import { createLiveRunTracker, resolveResumeSessionField, wouldForcedColdStartLoseConversationContext, resolveHostMintedSessionId, resolveNewSessionField, createConversationStartLock } from '@jini-ai/daemon/session-coordination';
 import { assistantCliPermissions, resolveFullCliAccess, resolveAssistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
