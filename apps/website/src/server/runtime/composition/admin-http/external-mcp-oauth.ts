@@ -19,6 +19,7 @@ import { externalMcpOAuthCallbackUrl } from "@jini-ai/cms/public-http/routes/ext
 import { resolvePublicOrigin } from "#src/platform/express/public-origin";
 import type { ExternalMcpOAuthRouteDeps } from "#src/server/inbound/admin-http/routes/external-mcp/deps";
 import { registeringWithOAuthAdmission } from "#src/server/inbound/shared/admin-route-mount-support";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
 
@@ -49,11 +50,11 @@ const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
 
 const oauthHostCopy: Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0]["copy"] = {
   browserSession: 'Open this sign-in link from your signed-in Tovu browser, then try again.',
-  connectSession: 'Open Settings → External MCP in your signed-in owner browser to save a shared connection.',
+  connectSession: `Open ${EXTERNAL_MCP_SCREEN} in your signed-in owner browser to save a shared connection.`,
   sharedListSession: 'Open saved connections from your signed-in owner browser.',
   sharedLocalSession: 'Choose the local connection from your signed-in owner browser.',
   sharedSelectSession: 'Choose a saved connection from your signed-in owner browser.',
-  deviceSignInRefusal: { error: 'This connection uses a device code. Close this window and start again from Settings → External MCP.', code: 'MCP_DEVICE_SIGN_IN_REQUIRED' },
+  deviceSignInRefusal: { error: `This connection uses a device code. Close this window and start again from ${EXTERNAL_MCP_SCREEN}.`, code: 'MCP_DEVICE_SIGN_IN_REQUIRED' },
 };
 
 type OAuthHost = Parameters<typeof registerAdminExternalMcpOAuthConnectRoute>[0];

@@ -168,7 +168,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
     currentStatus: "needs_reauth",
     note:
       "The administrator acknowledged the reconnect notice for \"Higgsfield (test)\". Its status is still " +
-      "'needs_reauth' — ask them to confirm they finished in Settings → External MCP before retrying, or " +
+      "'needs_reauth' — ask them to confirm they finished in Integrations → External MCP before retrying, or " +
       "call this tool again once they say they have.",
   });
 });
@@ -217,7 +217,7 @@ test("without a dialog channel, an unlabelled OAuth server returns reconnect ins
     promptShown: false,
     serverId: SERVER_ID,
     label: SERVER_ID,
-    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Settings → External MCP and click Reconnect on higgsfield-test.',
+    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Integrations → External MCP and click Reconnect on higgsfield-test.',
   });
   assert.equal(surfaceExchanges.size(), 0);
 });

@@ -269,7 +269,7 @@ test("an enabled connection that fails resolution returns the resolver's actiona
     url: "https://hosted.example/mcp", command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "", accessToken: "test-static-token",
   });
   f.deps.siteAssistantSecretSealer = new AesGcmSecretSealer({ keyring: new InMemoryKeyring() });
-  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, reason: "its stored access token could not be decrypted — re-enter it in Settings → External MCP" });
+  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, reason: "its stored access token could not be decrypted — re-enter it in Integrations → External MCP" });
 });
 
 test("a connection deleted during configuration resolution returns the fallback reason", async () => {

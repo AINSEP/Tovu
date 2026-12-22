@@ -85,7 +85,7 @@ test("OAuth rejects clipped guarded responses", async () => {
 test("host error copy preserves Settings wording and provider error metadata", async () => {
   const error = new OAuthError({ code: "OAUTH_INVALID_GRANT", message: "dead grant", operatorAction: "Reconnect this server in the connection settings." }, { providerErrorCode: "invalid_grant" });
   await assert.rejects(() => withTovuOAuthCopy({ call: async () => { throw error; } }), {
-    code: "OAUTH_INVALID_GRANT", message: "dead grant", operatorAction: "Reconnect this server in Settings → External MCP.", providerErrorCode: "invalid_grant",
+    code: "OAUTH_INVALID_GRANT", message: "dead grant", operatorAction: "Reconnect this server in Integrations → External MCP.", providerErrorCode: "invalid_grant",
   });
 });
 

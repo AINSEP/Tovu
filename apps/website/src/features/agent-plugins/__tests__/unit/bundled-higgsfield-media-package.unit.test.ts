@@ -268,7 +268,7 @@ test("SKILL.md is honest that the cold start leaves chat — the enable step, an
   // refusal recognisable instead of looking like Higgsfield being down.
   const hostGuidance = await readHostGuidance();
   assert.match(hostGuidance, /TOVU_PUBLIC_URL/);
-  assert.match(hostGuidance, /Settings → External MCP/);
+  assert.match(hostGuidance, /Integrations → External MCP/);
 });
 
 test("plugin.json's keywords also reach an operator who says 'photo' or 'illustration'", async () => {
