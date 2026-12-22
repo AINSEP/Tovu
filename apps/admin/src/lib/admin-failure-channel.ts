@@ -29,3 +29,23 @@ export const { adminFailureChannel, isPageWideFailure, publishAdminFailure, publ
   formatUserFacingError,
   describeRequestFailure,
 });
+
+type ReadFailure = { path: string; failure: NonNullable<ReturnType<typeof adminFailureChannel.getSnapshot>> };
+let readFailure: ReadFailure | undefined;
+
+/** Run a page-wide report for a GET, remembering which request it was about. */
+export function reportReadFailure({ path, report }: { path: string; report: () => void }, _optional: Record<string, never> = {}): void {
+  const before = adminFailureChannel.getSnapshot();
+  report();
+  const failure = adminFailureChannel.getSnapshot();
+  if (failure && failure !== before) readFailure = { path, failure };
+}
+
+/** A screen that shows its own load failure takes that request's report off the page-wide notice. */
+export function takeReadFailure({ pathPart }: { pathPart: string }, _optional: Record<string, never> = {}): ReadFailure["failure"] | null {
+  const current = readFailure;
+  if (!current || !current.path.includes(pathPart) || adminFailureChannel.getSnapshot() !== current.failure) return null;
+  readFailure = undefined;
+  adminFailureChannel.reset();
+  return current.failure;
+}

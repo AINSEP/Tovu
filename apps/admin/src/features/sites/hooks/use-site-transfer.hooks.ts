@@ -119,6 +119,8 @@ export interface SiteImportController {
   canImport: boolean;
   importing: boolean;
   importError: string | null;
+  /** This host cannot make sites, so importing is off: a known state, shown as a note, not a failure. */
+  unsupportedHere?: boolean;
   startImport: () => Promise<void>;
   /** The import waiting on the new owner's password, or the one just finished. */
   current: SiteImport | null;
