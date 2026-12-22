@@ -32,7 +32,7 @@ test("the assistant's settings tools carry a token limit change to the saved key
   // One fixed exchange id: the cards are answered one at a time, so it is never open twice.
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
   const registrations = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
-    { surfaces: { surfaceExchanges, assertAccessApprover: async () => {} }, options: { contributions } });
+    { surfaces: { surfaceExchanges }, options: { contributions } });
 
   const scope = { workspaceId: deps.workspaceId, principalId };
   const writeDeps = { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock };
