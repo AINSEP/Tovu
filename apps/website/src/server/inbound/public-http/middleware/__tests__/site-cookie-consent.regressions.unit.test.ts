@@ -7,10 +7,11 @@ import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, unlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import express, { type Express, type Request } from 'express';
+import express, { type Express, type Request, type RequestHandler, type Response } from 'express';
 import { CONSENT_COOKIE } from '@jini-ai/cookie-consent';
 import { consentFixture } from '#src/features/consent/__tests__/fixture';
 import type { RouteDeps } from '#src/server/routes/types';
+import { applyRenderThemeOverride } from '../render-theme-override.js';
 import { applySiteCookieConsent, readSiteVisitorConsent, readSiteAnalyticsProof, siteReceiptAllowsAnalytics, siteConsentDocumentAssets } from '../site-cookie-consent.js';
 import { captureHtmlResponse } from '@jini-ai/http-kit/html-response';
 
@@ -161,7 +162,11 @@ test('retired receipt and declined collector refuse delivery; non-full proofs re
   const req = { get: (name: string) => { if (name === 'cookie') { reads++; return cookie; } return undefined; } } as unknown as Request;
   assert.equal(await readSiteAnalyticsProof({ deps, req }), undefined);
   assert.equal(reads, 1);
-  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview' } } } as unknown as Request,
+  // The preview is the loopback render app (4c110049ab): stamp its marker the way that app does,
+  // not the theme override a visitor's preview switcher also sets.
+  const previewResponse = { locals: {} } as unknown as Response;
+  applyRenderThemeOverride({ app: { use: (stamp: RequestHandler) => stamp(req, previewResponse, () => undefined) } as unknown as Express, themeId: 'preview' });
+  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: previewResponse } as unknown as Request,
     scripts: [{ src: '/ordinary.js' }, { src: '/optional.js', consent: ['analytics'] }] });
   assert.match(preview.head, /ordinary.js/); assert.doesNotMatch(preview.head, /optional.js|jini-consent-config/); assert.equal(preview.body, '');
 });
