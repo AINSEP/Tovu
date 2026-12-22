@@ -306,5 +306,5 @@
 }
 
 /* A read-only body is pinned to Preview, so the two editor tabs are not offered. */
-.page-body-read-only ~ .page .segmented > [role="tab"][aria-selected="false"] { display: none; }
+.page-body-read-only ~ .page .page-editor-toolbar .segmented[role="tablist"] > [role="tab"][aria-selected="false"] { display: none; }
 

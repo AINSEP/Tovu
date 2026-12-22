@@ -22,7 +22,13 @@ import { useWiredPageEditor } from "./hooks/use-page-editor.hooks";
 import { useLivePreviewEmbedIds } from "./hooks/page-editor-dependencies.hooks";
 import { TemplateSourceModal } from "../../components/TemplateSource/TemplateSourceModal";
 import { useWiredTermPicker } from "../taxonomy/taxonomy-wired.hooks";
-import { PAGE_BODY_READ_ONLY_MESSAGE } from "./page-editor-i18n";
+import { PageBodyNotice } from "./PageBodyNotice";
+import {
+  useOpenHtmlAfterConversion,
+  usePageHtmlConversion,
+  type PageHtmlConversion,
+  type PageHtmlConversionApi,
+} from "./hooks/use-page-html-conversion.hooks";
 import { pageBodyIsReadOnly, pagePickerValue } from "./rules";
 
 const BoundPageEditor = bindPageEditorHost({
@@ -39,18 +45,23 @@ const BoundPageEditor = bindPageEditorHost({
 
 function ignoreViewChange() {}
 
-export function PageEditor({ usePageEditorHook = useWiredPageEditor, ...props }: ComponentProps<typeof BoundPageEditor>) {
+function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, ...props }: ComponentProps<typeof BoundPageEditor> & { conversion: PageHtmlConversion }) {
   // Called here, not inside the bound screen, because the screen has no seam for a page whose body
   // it cannot edit: it would show empty editors that discard what is typed into them.
   const controller = usePageEditorHook({ routeSlug: props.slug });
+  useOpenHtmlAfterConversion({ controller, result: conversion.result });
   const readOnly = pageBodyIsReadOnly({ page: controller.page });
   const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
   return (
     <>
-      {readOnly ? (
-        <div className="notice warning page-body-read-only" role="status">{controller.t(PAGE_BODY_READ_ONLY_MESSAGE)}</div>
-      ) : null}
+      <PageBodyNotice controller={controller} conversion={conversion} readOnly={readOnly} />
       <BoundPageEditor {...props} usePageEditorHook={() => shown} />
     </>
   );
+}
+
+export function PageEditor({ conversionApi, ...props }: ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi }) {
+  const conversion = usePageHtmlConversion({ api: conversionApi });
+  // A new key opens the editor again, which reads the stored page.
+  return <PageEditorScreen key={conversion.generation} {...props} conversion={conversion} />;
 }
