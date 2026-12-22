@@ -75,14 +75,22 @@ function writePendingTokensFile({ siteDir, file }: { siteDir: string; file: Pend
 
 /**
  * The plugin ids `siteDir`'s pending file holds a token for, without opening any. Empty for a
- * missing or unreadable file. Boot keeps the env token import off these (`bootstrap.ts`), so an
- * ambient token never takes the place of the one chosen at create time.
+ * missing file or one that is not valid JSON. Boot keeps the env token import off these
+ * (`bootstrap.ts`), so an ambient token never takes the place of the one chosen at create time.
  *
+ * @throws The file is there but could not be read, so which plugins it names is unknown.
  * @complexity One small file read.
  */
 export function listPendingAgentPluginTokenIds({ siteDir }: { siteDir: string }, _optional = {}): ReadonlySet<string> {
+  let raw: string;
   try {
-    const file = JSON.parse(fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8")) as Partial<PendingTokensFile> | null;
+    raw = fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+    throw err;
+  }
+  try {
+    const file = JSON.parse(raw) as Partial<PendingTokensFile> | null;
     const tokens = file?.tokens;
     return new Set(tokens && typeof tokens === "object" && !Array.isArray(tokens) ? Object.keys(tokens) : []);
   } catch {
