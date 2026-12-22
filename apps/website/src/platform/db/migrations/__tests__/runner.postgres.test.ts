@@ -93,7 +93,7 @@ test("the content history through the current head applies on real Postgres", as
     "post_search_document", "tovu_migrations", "site_consent_revisions", "site_consent_heads",
     "mail_send_ledger", "mail_suppression", "mail_feedback_inbox", "mail_capture",
     "mail_activity_attempts", "mail_suppression_removals", "domain_binding", "search_index_state",
-    "search_index_watermarks", "search_index_targets", "search_index_retired", "agent_pause_holds", "blob_gc_journal",
+    "search_index_watermarks", "search_index_targets", "search_index_retired",
   ];
   assert.equal(n, collectCoreTables().length + nonCoreTables.length, "declared content tables plus search document, ledger and TS-only tables; 0035's member_external_identities is already core");
   assert.equal(n, 99, "99 tables through 0051_postgres_bigint_counters: an accidental drop or addition must change this pin");

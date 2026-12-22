@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import Database from "better-sqlite3";
 
 import { createSiteRouteDeps } from "../../runtime/composition/deps.js";
 import { defaultDatabaseJournalDbPath } from "../../runtime/composition/site-paths.js";
@@ -253,7 +253,8 @@ test("round-5/6 re-audit (codex R5-F1 / Fable R5-F2-BLOCK-HAS-NO-EXIT, then code
     // F1834: a distinctive value captured by the snapshot, then changed after it, so the reboot can
     // prove the restore brought the captured CONTENT back, not just the recovery metadata.
     const renameWorkspace = (name: string) => {
-      const writer = new Database(dbPath);
+      // The site's own driver: a second SQLite build in one process does not share the site's file locks.
+      const writer = new DatabaseSync(dbPath);
       try { writer.prepare("UPDATE workspaces SET name = ? WHERE id = ?").run(name, deps.workspaceId); } finally { writer.close(); }
     };
     renameWorkspace("Captured before snapshot");

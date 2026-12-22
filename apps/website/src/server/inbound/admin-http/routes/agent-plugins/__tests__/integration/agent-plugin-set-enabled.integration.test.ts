@@ -117,8 +117,8 @@ async function installReal(
  *  federation tests below read `baseDeps.externalMcpServerRepo` directly to assert on what the
  *  route actually wrote, the same way this file's other tests re-read `readAgentPluginActivations`
  *  rather than trusting the response body alone. */
-function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps> } {
-  const routeErrors = createRouteIncidentReporter().errors;
+function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps>; incidents: ReturnType<typeof createRouteIncidentReporter> } {
+  const incidents = createRouteIncidentReporter();
   // ONE `createRouteDeps()` call for both the auth stack and the route's deps — a second call
   // stands up a separate identity/policy store and the owner login would 403 against it. Same
   // reason `agent-plugins-http.integration.test.ts` threads `baseDeps.authorize` through.
@@ -140,8 +140,8 @@ function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPl
   app.use(express.json());
   registerAuthRoutes({ app, deps: baseDeps, errors: createRouteIncidentReporter().errors });
   app.use("/api/admin", requireAdminSession(baseDeps));
-  registerAgentPluginSetEnabledRoute({ errors: routeErrors, app, deps: routeDeps });
-  return { app, baseDeps };
+  registerAgentPluginSetEnabledRoute({ errors: incidents.errors, app, deps: routeDeps });
+  return { app, baseDeps, incidents };
 }
 
 /** Same shape as {@link installReal}, plus a real `mcp.json` declaring the given servers — for the
@@ -279,18 +279,21 @@ test("AGENT_PLUGIN_SET_ENABLED: a corrupt activations file is 409 AGENT_PLUGIN_A
     const activationsPath = path.join(workspaceRoot, "activations.json");
     await writeFile(activationsPath, "{ not json", "utf8");
 
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp().app, t);
+    const { app, incidents } = buildTestApp();
+    const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const warnings = t.mock.method(console, "warn", () => {});
     const response = await patch(baseUrl, cookie, "site-compliance", { enabled: false });
 
     assert.equal(response.status, 409);
-    // The host path goes to the server log only, in the hand-written route's exact line (rv1123i FIX 1:
-    // Jini now reports the facts; this host's formatter writes the label and wording).
+    // This host's formatter writes the line's label and wording (rv1123i FIX 1). The host path goes to
+    // the server log only, on the one incident Jini records for the refusal.
     const logged = warnings.mock.calls.map((call) => call.arguments);
     assert.equal(logged.length, 1);
     assert.equal(logged[0]?.length, 1);
     assert.match(String(logged[0]?.[0]), /^\[agent-plugins\] 'site-compliance': enable\/disable refused — \S/);
-    assert.ok(String(logged[0]?.[0]).includes(activationsPath), "the log line names the file");
+    const diagnostics = incidents.entries.filter((entry) => entry.meta?.step === "Change plugin activation").map((entry) => String(entry.meta?.diagnostic));
+    assert.equal(diagnostics.length, 1, "one incident per refusal");
+    assert.ok(diagnostics[0]?.includes(activationsPath), "the recorded incident names the file");
     const body = (await response.json()) as { error: string; code: string };
     assert.equal(body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
     assert.equal(

@@ -68,8 +68,8 @@ for (const replyLength of ["short", "normal", "detailed"] as const) {
 }
 
 for (const replyLength of [undefined, null, true, 1, "", "SHORT", "verbose", {}]) {
-  test(`invalid reply length falls back to Normal: ${JSON.stringify(replyLength)}`, async () => {
+  test(`invalid reply length falls back to Short, the default: ${JSON.stringify(replyLength)}`, async () => {
     const { deps } = fakeDeps({ replyLength });
-    assert.equal((await readAssistantRuntimePreferences({ deps, principalId: "alice" })).replyLength, "normal");
+    assert.equal((await readAssistantRuntimePreferences({ deps, principalId: "alice" })).replyLength, "short");
   });
 }

@@ -43,6 +43,7 @@ export function resolveAgentPluginReadOnlyRemoteNames(input: Omit<Parameters<typ
 export function provisionAgentPluginMcpServers(
   deps: AgentPluginMcpContext & Pick<AgentPluginMcpPort, "repo" | "saveServer"> & Partial<Pick<AgentPluginMcpPort, "notifyRosterChanged">>,
   input: ProvisionAgentPluginMcpServersInput,
+  { report }: NonNullable<Parameters<typeof provisionWithPorts>[1]> = {},
 ): Promise<ProvisionAgentPluginMcpServersResult> {
-  return provisionWithPorts(withOverrides({ target: input, overrides: { deps: withAgentPluginMcpPorts(deps), classifyTrust: input.classifyTrust ?? mcpServerTrustClassifier, messages: tovuFederationMessages } }));
+  return provisionWithPorts(withOverrides({ target: input, overrides: { deps: withAgentPluginMcpPorts(deps), classifyTrust: input.classifyTrust ?? mcpServerTrustClassifier, messages: tovuFederationMessages } }), { report });
 }

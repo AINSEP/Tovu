@@ -8,6 +8,7 @@ import { toolSearchKeywords } from '../tool-search-keywords.js';
 import { TOOL_APPROVAL_POLICY } from '../../contracts/headless/index.js';
 import { SECRET_FORM_CARD_DEFINITIONS } from '../../contracts/headless/index.js';
 import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../mcp-ui-tool-calls.js';
+import { RENDER_UI_TOOL_ID } from '../render-ui-tool.js';
 import { realToolCatalog } from './real-tool-catalog.fixture.js';
 
 /** Phase 16 baseline with reviewed discovery additions, visitor-tool management and phase 7's
@@ -46,11 +47,13 @@ test('every baseline ID retains its exchange and fresh-callback refusal rules', 
 
 test('the production domain registrations carry their projected action policy', async () => {
   const { registry } = await realToolCatalog();
+  // Jini names these chat tools itself; no other registration may gain a title the projection lacks.
+  const jiniTitles = new Map([[RENDER_UI_TOOL_ID, "Show a visual in chat"], ["assistant_demo_choices", "Try a choice form"]]);
   for (const descriptor of registry.list({})) {
     assert.ok(descriptor.metadata?.approval, `${descriptor.id} must carry its owning registration's policy`);
-    // Jini names its own chat tools; every policy field must still equal the projection.
+    // Every policy field must equal the projection.
     const { title, ...policy } = descriptor.metadata;
-    if (title !== undefined) assert.equal(title, "Show a visual in chat", descriptor.id);
+    assert.equal(title, jiniTitles.get(descriptor.id), descriptor.id);
     assert.deepEqual(policy, nativeToolMetadata.byId[descriptor.id], descriptor.id);
   }
 });

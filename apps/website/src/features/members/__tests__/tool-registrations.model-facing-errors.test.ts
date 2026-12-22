@@ -288,9 +288,11 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
   assert.deepEqual(output(await call(harness, "members_list", { afterId: "m-1" })), { members: [], nextCursor: null });
   // Declared clamp: an out-of-range page size runs at the nearest bound and says so, instead of being refused
   // (the original fault was `-5 reads as an empty page`; it now reads as a page of one).
-  assert.deepEqual(output(await call(harness, "members_list", { limit: 500 })), { members: [MEMBER_VIEW], nextCursor: null, normalizationNotes: ["limit was lowered to its maximum, 100"] });
-  for (const limit of [-5, 0]) {
-    assert.deepEqual(output(await call(harness, "members_list", { limit })), { members: [MEMBER_VIEW], nextCursor: null, normalizationNotes: ["limit was raised to its minimum, 1"] });
+  // The note sits beside the output, so it can never be read as a field of the page itself.
+  for (const [limit, note] of [[500, "limit was lowered to its maximum, 100"], [-5, "limit was raised to its minimum, 1"], [0, "limit was raised to its minimum, 1"]] as const) {
+    const result = await call(harness, "members_list", { limit });
+    assert.deepEqual(output(result), { members: [MEMBER_VIEW], nextCursor: null });
+    assert.deepEqual((result as { normalizationNotes?: unknown }).normalizationNotes, [note]);
   }
 });
 

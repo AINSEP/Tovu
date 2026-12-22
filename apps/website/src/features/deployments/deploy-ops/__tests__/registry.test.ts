@@ -12,7 +12,8 @@ import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-rem
 import { bundledContributionSources } from "../../../agent-plugins/bundled-contribution-sources.js";
 import { composedBundledSourceRoot } from "../../../agent-plugins/__tests__/fixtures/bundled-source-root.js";
 import { fileURLToPath } from "node:url";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createFixedClock } from "@jini-ai/core/errors/testing";
+import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { loadBundledDeployOpsRegistry, readBundledDeployOpsDescriptors } from "../registry.js";
 import { loadDeployOpsRegistryFromSource } from "./source-registry.support.js";
 import { parseDeployOpsFile, requireDeployPlatform as requirePlatform } from "@jini-ai/devops/deploy";
@@ -215,7 +216,8 @@ test("an unreadable manifest is a refusal for the registry and is skipped by enu
 test("a loader fault becomes one refusal, and requirePlatform names no platforms plus every refusal", async (t) => {
   const { loadDeployOpsRegistry } = await import("../registry.js");
   const logs: unknown[][] = [];
-  const incidents = createRouteIncidentReporter();
+  // The production reporter, so Tovu's own key redaction is what the last assertions check.
+  const incidents = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   t.mock.method(console, "warn", (...args: unknown[]) => { logs.push(args); });
   const registry = await loadDeployOpsRegistry({ workspaceId: "ws" }, { loadContributions: async () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); } }, { reporter: incidents.reporter });
   assert.deepEqual(registry.list(), []);

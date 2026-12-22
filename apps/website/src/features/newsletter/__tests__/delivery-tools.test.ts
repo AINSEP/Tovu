@@ -3,6 +3,7 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps } from "../deps-builders.js";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import test from "node:test";
 import { ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -546,12 +547,13 @@ for (const failureAt of ["subscription", "contact", "send"] as const) {
     };
     h.deps.mailer.send = async () => { throw failure; };
     const log = t.mock.method(console, "error", () => undefined);
-    const tool = buildNewsletterRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
+    const { reporter, reports } = createRouteIncidentReporter();
+    const tool = buildNewsletterRegistrations({ ...h.deps, reporter }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
     assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }), { delivered: true, mailDeliveryAvailable: true });
-    assert.equal(log.mock.calls[0]?.arguments[0], "[newsletter] Could not process the confirmation request. Check mail configuration.");
-    assert.match(String(log.mock.calls[0]?.arguments[1]), /Error/);
-    assert.match(String(log.mock.calls[0]?.arguments[1]), /EIO/);
+    // The console line is fixed copy; the original failure goes to the site's incident reporter, which redacts it.
+    assert.match(String(log.mock.calls[0]?.arguments[0]), /^\[newsletter\] Could not process the confirmation request\. Check mail configuration\./);
+    assert.deepEqual(reports.map(report => report.error), [failure]);
     assert.doesNotMatch(JSON.stringify(log.mock.calls.map(call => call.arguments)), /boom|SECRETSECRETSECRETSECRET|reader@example\.com/);
     assert.deepEqual(h.messages, []);
   });

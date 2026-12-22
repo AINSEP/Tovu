@@ -14,7 +14,6 @@ import { sqlitePluginActivationRepoFor } from "#src/features/plugin-runtime/repo
 import { openProjectStore, projectIdFor } from "#src/server/runtime/composition/project-store";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import { siteIdentityFor } from "#src/server/runtime/composition/site-deps/provider-identity";
-import { ProviderStoreUnavailableError } from "#src/server/runtime/composition/provider-config-source";
 import { processBuildRelease } from '../build-release.js';
 
 /**
@@ -147,7 +146,7 @@ test("two sites of one project: settings saved from site A land in project.db an
   } finally { await b2.close(); }
 });
 
-test("a project store that can't open (EACCES on its folder): the site boots, warns, and a settings save is refused, never sent to the site vault", async (t) => {
+test("a project store that can't open (EACCES on its folder): the site boots, warns, and settings save to the site itself", async (t) => {
   const previousKey = process.env.TOVU_SITE_KEY;
   process.env.TOVU_SITE_KEY = "ef".repeat(32);
   t.after(() => { if (previousKey === undefined) delete process.env.TOVU_SITE_KEY; else process.env.TOVU_SITE_KEY = previousKey; });
@@ -155,6 +154,8 @@ test("a project store that can't open (EACCES on its folder): the site boots, wa
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const siteDir = path.join(root, "site");
   fs.mkdirSync(siteDir);
+  // Only a site with an id of its own asks for the project store.
+  fs.writeFileSync(path.join(siteDir, ".site-meta.json"), JSON.stringify({ siteId: "uuid-provider-unavailable" }));
   const denied = Object.assign(new Error("EACCES: permission denied, mkdir '~/.tovu/projects/p'"), { code: "EACCES" });
   const warnings: string[] = [];
   const originalWarn = console.warn;
@@ -165,9 +166,11 @@ test("a project store that can't open (EACCES on its folder): the site boots, wa
       siteBinding: { dir: siteDir, name: "site", dirOverridden: true, switcherCompatible: false }, onStoreOpened: ({ store }, _optional = {}) => { close = () => store.close(); } } });
     await deps.identityReady;
     assert.ok(warnings.some((line) => line.includes("[project-store]") && line.includes("EACCES") && line.includes("P25_OWNER_STORE_UNAVAILABLE")), warnings.join("\n"));
-    assert.equal(deps.providerConfig!.scope, "project");
-    await assert.rejects(deps.providerConfig!.write({ pluginId: PLUGIN_ID, config: { settings: { endpoint: "https://x.example.test" }, secrets: {} } }), ProviderStoreUnavailableError);
-    assert.equal(await deps.providerConfig!.read({ pluginId: PLUGIN_ID }), null, "nothing landed in the site vault");
+    // Shared keys are out of reach, so the site's own settings stay usable (`withUnavailableProject`).
+    assert.equal(deps.providerConfig!.scope, "site");
+    const config = { settings: { endpoint: "https://x.example.test" }, secrets: {} };
+    await deps.providerConfig!.write({ pluginId: PLUGIN_ID, config });
+    assert.deepEqual(await deps.providerConfig!.read({ pluginId: PLUGIN_ID }), config);
     await deps.pluginRuntimeReady;
   } finally {
     console.warn = originalWarn;

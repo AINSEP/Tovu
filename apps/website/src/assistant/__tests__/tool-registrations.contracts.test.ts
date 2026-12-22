@@ -54,6 +54,7 @@ import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-du
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
+import { withPanelVersion } from "../../features/admin-parity/panel-version.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
 import { getTrashItemAgentToolCatalog } from "../../features/trash/trash-item-tool.js";
 import { getHostFsFilesAgentToolCatalog } from "../../features/fs-files/tool-registrations.js";
@@ -473,6 +474,10 @@ const DERIVED_CONTENT_READ_IDS: ReadonlySet<string> = new Set(RETIRED_READ_TOOL_
  */
 const CATALOG_SCHEMA_OVERRIDE_IDS: ReadonlySet<string> = new Set(["identity_user_create", "system_read_server_logs"]);
 
+type PanelVersionToolId = Parameters<typeof withPanelVersion>[0]["toolId"];
+const PANEL_VERSION_TOOL_IDS: readonly PanelVersionToolId[] = ["forms_set_definition_status", "menus_assign_location", "trash_item"];
+const isPanelVersionTool = (id: string): id is PanelVersionToolId => (PANEL_VERSION_TOOL_IDS as readonly string[]).includes(id);
+
 // ---------------------------------------------------------------------------
 // 1. Published contracts
 // ---------------------------------------------------------------------------
@@ -488,7 +493,9 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
-    const catalogDescriptor = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    const declared = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    // Three tools also accept the version the open panel showed: the same real helper their builds use.
+    const catalogDescriptor = isPanelVersionTool(id) ? withPanelVersion({ toolId: id, build: () => [{ ...registration, descriptor: declared }] })[0]!.descriptor : declared;
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
     // derivation (`applyBatchInputs`, including combined approval plans), in the order the assembly applies it (batch, then rewrite).
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.

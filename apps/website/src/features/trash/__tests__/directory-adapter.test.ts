@@ -303,7 +303,7 @@ test("unhideIfRemoveThrows reports the rollback error once and preserves the rem
   await assert.rejects(remove({ workspaceId: WS, id: ID, at: AT }), (error) => error === removeError);
   assert.equal(log.mock.callCount(), 1);
   const [line, cause] = log.mock.calls[0]!.arguments;
-  assert.match(String(line), /^\[trash\] Could not unhide the directory after a failed removal( \(error ERR-[0-9A-F-]+\))?$/);
+  assert.match(String(line), /^\[trash\] Could not unhide the directory after a failed removal\.( \(error ERR-[0-9A-F-]+\))?$/);
   assert.equal(cause, describeErrorForLog({ err: rollbackError }));
 });
 
@@ -445,6 +445,6 @@ test("the host rollback reporter logs the unhide failure with the error redacted
   console.error = (...args: unknown[]) => { lines.push(args); };
   try { reportDirectoryRollbackFailure({ error: new TypeError("EACCES token=fixture_secret") }); } finally { console.error = original; }
   assert.equal(lines.length, 1);
-  assert.match(String(lines[0][0]), /^\[trash\] Could not unhide the directory after a failed removal( \(error ERR-[0-9A-F-]+\))?$/);
+  assert.match(String(lines[0][0]), /^\[trash\] Could not unhide the directory after a failed removal\.( \(error ERR-[0-9A-F-]+\))?$/);
   assert.equal(JSON.stringify(lines[0]).includes("fixture_secret"), false);
 });
