@@ -34,7 +34,7 @@ export function createScopeToolRegistry({ env, siteToolToken, routeDeps, surface
   readSnapshot: Parameters<typeof createChatSettingsGetRegistration>[0]['readSnapshot'];
   contextFor: NonNullable<Parameters<typeof createDaemonSiteTools>[0]['contextFor']>;
   execute: Parameters<typeof pageApprovalOptions>[0]['execute'];
-}, _optional = {}) {
+}, { console = globalThis.console }: { console?: Pick<Console, 'error' | 'warn' | 'info'> } = {}) {
 const registry = createToolRegistry({});
 registry.register(createChatSettingsGetRegistration({ readSnapshot }));
 const siteTools = createDaemonSiteTools({
@@ -42,7 +42,7 @@ const siteTools = createDaemonSiteTools({
   token: siteToolToken, localRegistry: registry,
   audit: { sink: routeDeps.toolAttemptAuditSink, workspaceId: routeDeps.workspaceId },
   contextFor,
-});
+}, { console });
 const visibleRegistry = siteTools.registry;
 
 /**

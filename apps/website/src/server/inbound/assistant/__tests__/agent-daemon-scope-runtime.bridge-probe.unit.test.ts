@@ -81,3 +81,14 @@ test("bridge probe: a bridge that exits before initialize logs the FAILED line w
   assert.deepEqual(logged, []);
   assert.deepEqual(errored, ["[agent-daemon] jini bridge preflight FAILED (exit=3, signal=null): bridge exploded | second line"]);
 });
+
+// bug#7881: the shared daemon passes each site's own console, so its probe line lands in that site's log.
+test("bridge probe: the preflight line goes to the console the site scope passes in", async () => {
+  const lines: string[] = [];
+  const record = (line: string) => { lines.push(line); };
+  const { spawn } = recordingSpawner(OK_BRIDGE);
+  startBridgeProbe({ bridgeInjection: bridgeFixture(), spawn, hostEnv: { PATH: process.env.PATH } }, { console: { log: record, error: record } });
+  const deadline = Date.now() + 10_000;
+  while (lines.length === 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(lines.join("\n"), /^\[agent-daemon\] jini bridge preflight ok \(\d+ms\)$/);
+});

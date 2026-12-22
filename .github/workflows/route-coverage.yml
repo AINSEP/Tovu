@@ -24,29 +24,86 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  route-coverage:
+  # The server suite runs three times (combined for the floor gate and failure baseline, unit-only and
+  # integration-only for the two-tier diff gate), so each run is its own shard; `route-coverage` below
+  # gates on their reports. It is scoped to src/server, not the full suite, to stay off the critical path.
+  suite:
+    name: route suite (${{ matrix.part }})
     if: github.event.pull_request.draft != true
-    # Deliberately a SEPARATE job, not a step tacked onto build-and-test above, so it runs in
-    # parallel and this repo's wall-clock CI time is max(build-and-test, route-coverage) rather
-    # than their sum. `npm run test:cov` (full src/** + packages/*, 4991 tests) was measured at
-    # 18.5 minutes on 2026-08-16 -- unacceptable to add to the critical path of every push. This
-    # job instead runs `test:cov:server`, scoped to src/server/**/*.test.ts only (the audit's own
-    # measurement command, ~7 minutes): every test that can exercise src/server/routes/** lives
-    # under src/server/**, so the two gates below lose no real signal from the narrower scope, and
-    # none of those tests need the Postgres service container build-and-test uses (verified: no
-    # src/server test references psql/pg-fixture/PGHOST) so this job skips that setup entirely.
-    #
-    # 2026-08-18: the "Route tests + coverage (tiered ...)" step below runs the same src/server
-    # suite two MORE times (split unit-only / integration-only, for the two-tier diff gate) on top
-    # of the combined run above (kept for the floor gate) -- accepted extra wall-clock cost for this
-    # job specifically, per this task's own scoping ("the floor gate is not the target of this
-    # redesign, use judgment, simplest is leaving it on the old combined lcov.info"); the
-    # integration-only run is small (12 files), the unit-only run is close to the combined run's own
-    # length since most tests are unit. If this job's wall-clock time becomes the bottleneck later,
-    # the fix is a real lcov merge (summing hit counts per line/branch across the two partial runs)
-    # so the floor gate can read `test:cov:server:tiered`'s output instead of a third full run --
-    # not attempted here since it needs the `lcov` CLI (or equivalent merge logic), not just Node.
     runs-on: ubuntu-latest
+    # Without this a hung run holds a runner until GitHub's 6 h limit.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: combined, script: "test:cov:server" }
+          - { part: unit, script: "test:cov:server:unit" }
+          - { part: integration, script: "test:cov:server:integration" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
+          # `git merge-base` against the PR's base branch to know which route files changed. A
+          # shallow clone would make that resolution fail outright (the gate exits non-zero rather
+          # than silently passing -- see check-route-coverage-diff.ts's own error message).
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+
+      - name: Install root dependencies
+        # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
+        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
+
+      # The server loads the built SDK. Without it nearly every test file fails on import, and some of
+      # those never exit (bug#1186). The admin and site-chat installs match test-branch.yml's root tests.
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - run: npm ci --prefix apps/site-chat
+
+      - name: Route tests + coverage (${{ matrix.part }})
+        # continue-on-error: these runs only produce the gates' input files. The suite has known
+        # failures, which check:route-test-baseline tolerates while failing on any new one.
+        continue-on-error: true
+        env:
+          TEST_CONCURRENCY: 2
+          SCRIPT: ${{ matrix.script }}
+        shell: bash
+        run: |
+          # Same wrapper as test-branch.yml: the timeout fails a hung test file by name, and the V8
+          # flag avoids a PGlite crash on Node 24 (nodejs/node#67556).
+          node() {
+            command node --no-wasm-code-gc --test-timeout=900000 "$@"
+          }
+          export -f node
+          npm --script-shell=bash run "$SCRIPT"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: route-coverage-${{ matrix.part }}
+          path: |
+            development/coverage/*.info
+            development/coverage/test-results.tap
+
+  route-coverage:
+    needs: suite
+    # !cancelled(): a timed-out or failed shard must still be reported by the gates.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,50 +127,17 @@ jobs:
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
 
-      - name: Route tests + coverage (src/server-scoped)
-        # Writes development/coverage/lcov.info AND development/coverage/test-results.tap in the
-        # same run (three simultaneous --test-reporter pairs -- see test:cov:server's own command).
-        #
-        # continue-on-error, DELIBERATELY and NOT quietly, same reasoning as build-and-test's Test
-        # step: this is the first time this workflow has ever run against general-work (see this
-        # file's header), so `npm run test:cov:server` is red on arrival -- 28 pre-existing failures
-        # under src/server/**, independently verified by the session's Coordinator against an
-        # isolated worktree at session start (byte-identical failing test names, zero new). UNLIKE
-        # build-and-test's Test step, this one IS backed by a real ratchet below (this scope already
-        # belongs to this task) -- the three steps after this one are the actual gates; this step
-        # existing only to produce their input files.
-        id: route-tests
-        continue-on-error: true
-        env:
-          TEST_CONCURRENCY: 2
-        run: npm run test:cov:server
-
-      - name: Route tests + coverage (tiered -- unit vs integration)
-        # 2026-08-18 two-tier redesign: `test:cov:server` above writes ONE combined lcov.info, which
-        # cannot tell a route file's unit branch coverage apart from its integration branch coverage
-        # -- exactly the gap that let a pure import-redirect push trip the old single-80%-number diff
-        # gate on pre-existing debt it couldn't see the shape of (see check-route-coverage-diff.ts's
-        # header, "Two-tier redesign"). This step runs the src/server test suite TWICE more, split by
-        # `route-coverage-lib.ts`'s `isIntegrationTestFile` convention, writing
-        # development/coverage/lcov.unit.info and lcov.integration.info -- inputs the diff gate below
-        # now reads instead of the combined file. Does NOT touch development/coverage/lcov.info or
-        # test-results.tap (the floor gate and test-failure-baseline step below still read those,
-        # produced by the step above) -- test:cov:server:unit/integration deliberately `rm -f` only
-        # their own output file, not the whole development/coverage/ directory.
-        #
-        # continue-on-error, same reasoning as the step above: the real gates are the explicit checks
-        # after this one, and this step exists only to produce their input files.
-        id: route-tests-tiered
-        continue-on-error: true
-        env:
-          TEST_CONCURRENCY: 2
-        run: npm run test:cov:server:tiered
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: route-coverage-*
+          merge-multiple: true
+          path: development/coverage
 
       - name: Check route coverage floor
         # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
         # margin) — see development/scripts/check-route-coverage-floor.ts's header for the exact
         # thresholds and where they came from. Unchanged by the 2026-08-18 two-tier redesign below —
-        # still reads the combined development/coverage/lcov.info from the step above.
+        # still reads the combined development/coverage/lcov.info.
         id: gate-coverage-floor
         continue-on-error: true
         run: npm run check:route-coverage-floor
@@ -123,8 +147,8 @@ jobs:
         # AND integration branch coverage >= 95% (2026-08-18 two-tier redesign, replacing the
         # original single 80%-branch bar — see development/scripts/check-route-coverage-diff.ts's
         # header, "Two-tier redesign", for why one combined number wasn't enough). Reads
-        # development/coverage/lcov.unit.info and lcov.integration.info, written by the tiered step
-        # above. GITHUB_BASE_REF is set automatically on pull_request events. GITHUB_EVENT_BEFORE
+        # development/coverage/lcov.unit.info and lcov.integration.info, written by the unit and
+        # integration shards. GITHUB_BASE_REF is set automatically on pull_request events. GITHUB_EVENT_BEFORE
         # (2026-08-17 fix) covers push events on any branch, diffing against the SHA this push
         # started from rather than a long-diverged `origin/main` — without it, the first real run on
         # `general-work` (a branch weeks ahead of `main`) flagged dozens of longstanding files as

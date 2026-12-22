@@ -121,6 +121,19 @@ describe("styles/external-mcp-tool-picker.css", () => {
     expect(declarations(findRule(blocks, ".jini-external-mcp-shared-choice")!)).toMatchObject({ display: "flex", "margin-top": "0.75rem" });
   });
 
+  it("styles the empty list like the admin's empty state and the save status as a quiet pill", () => {
+    for (const [selector, expected] of [
+      [".external-mcp-empty", { display: "flex", "flex-direction": "column", "text-align": "center", color: "var(--muted)" }],
+      [".external-mcp-empty-title", { margin: "0", color: "var(--fg)", "font-weight": "600" }],
+      [".external-mcp-empty-hint", { margin: "0", color: "var(--muted)" }],
+      [".external-mcp-save-pill", { display: "inline-block", color: "var(--muted)", background: "var(--surface-3)", "border-radius": "var(--r-pill)" }],
+    ] as const) {
+      const block = findRule(blocks, selector);
+      expect(block, selector).toBeDefined();
+      expect(declarations(block!), selector).toMatchObject(expected);
+    }
+  });
+
   it("keeps warning badges, locked rows and zero grants visually distinct", () => {
     for (const [selector, expected] of [
       // "Writes" is a quiet neutral badge since the 2026-10-13 redesign; Destructive keeps danger.

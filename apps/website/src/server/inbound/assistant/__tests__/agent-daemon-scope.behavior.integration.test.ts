@@ -6,6 +6,7 @@ import express from "express";
 import { EventEmitter, once } from "node:events";
 import * as http from "@jini-ai/daemon/http";
 import * as mounting from "../../../../platform/express/jini-routes.js";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -262,7 +263,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
     return ((await response.json()) as { run: { id: string } }).run.id;
   };
   const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-  return { scope, url, token, start, flush,
+  return { scope, url, token, start, flush, dir,
     close: async () => {
       controls.refresh?.release(); controls.write?.release(); controls.overlay?.release(); controls.execution?.release();
       for (const run of await scope.lifecycle.list({})) {
@@ -391,6 +392,27 @@ test("a failed resumed run clears its matching stored session", async () => {
     await until(() => controls.events.includes("clear:resume:claude"));
     assert.ok(controls.events.includes("clear:resume:claude"), "a failed resume clears its matching stored binding");
     assert.equal(await controls.deps!.agentSessions.getSessionId({ conversationId: "resume", agentId: "claude" }), null);
+  } finally { await h.close(); }
+});
+
+// bug#7881: a shared daemon hosts several sites, so each site's run lines are kept in that site's own log.
+test("how a run ended and the scope's incident lines are kept in the site's ops/logs/daemon.log", async t => {
+  t.mock.method(console, "error", () => {});
+  const h = await harness();
+  const logFile = join(h.dir, "ops", "logs", "daemon.log");
+  const logged = () => existsSync(logFile) ? readFileSync(logFile, "utf8") : "";
+  try {
+    controls.execution = gate();
+    const runId = await h.start("site-log"); await until(() => controls.launches.length === 1);
+    await h.scope.lifecycle.finish({ runId, status: "failed", code: 3, signal: null, resumable: false });
+    for (let turn = 0; turn < 100 && !logged().includes(`run ${runId} ended`); turn++) await h.flush();
+    assert.ok(logged().includes(`[agent-daemon] run ${runId} ended: failed (code=3, signal=none`), "the exit code outlives the daemon");
+
+    controls.execution.release(); controls.execution = undefined; controls.dispatchError = new Error("dispatch sentinel");
+    const failedRunId = await h.start("site-log-incident");
+    await h.scope.lifecycle.waitForTerminal({ runId: failedRunId }, { signal: AbortSignal.timeout(2_000) });
+    for (let turn = 0; turn < 100 && !logged().includes("[agent-daemon site=behavior]"); turn++) await h.flush();
+    assert.ok(logged().includes("[agent-daemon site=behavior]"), "the reporter's incident line is filed with the site");
   } finally { await h.close(); }
 });
 

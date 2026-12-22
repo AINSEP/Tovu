@@ -69,11 +69,29 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // same reason: without it, a desktop-launched site server never sees a secret like
 // `TOVU_SITE_KEY`, and a stored OAuth MCP server silently fails to decrypt instead of
 // surfacing as unset config.
+/** Turn an environment into a test stack's: no inherited site or public URL, so dev picks its
+ * scratch site, and ports that do not collide with a normal `npm run dev`. Explicit ports win.
+ * @complexity O(1).
+ */
+export function applyScratchStackEnv({ env }) {
+  delete env.TOVU_SITE;
+  delete env.TOVU_SITE_DIR;
+  delete env.TOVU_PUBLIC_URL;
+  env.PORT ??= "3100";
+  env.TOVU_ADMIN_DEV_PORT ??= "5373";
+  env.JINI_AGENT_DAEMON_PORT ??= "4419";
+}
+
+// `--scratch` (`npm run dev:scratch`) is the test stack: it never reads or writes `.env`, which
+// describes the owner's own site.
+const SCRATCH = process.argv.includes("--scratch");
+if (SCRATCH) applyScratchStackEnv({ env: process.env });
+
 // Captured BEFORE `.env` loads: a `TOVU_SITE` exported in the shell wins over `.env` (see
 // `load-repo-root-env.mjs`), so a restart after a site switch must keep it — see `siteEnvForRestart`.
 const SHELL_TOVU_SITE = process.env.TOVU_SITE;
 
-if (loadRepoRootEnvFile(REPO_ROOT)) {
+if (!SCRATCH && loadRepoRootEnvFile(REPO_ROOT)) {
   console.log("tovu dev: loaded .env");
 }
 
@@ -993,9 +1011,9 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
       repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
     }),
-    restoreSite: ({ env }) => restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }),
+    restoreSite: ({ env }) => { if (!SCRATCH) restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }); },
     envForRestart: () => {
-      const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: readRepoEnvFile() });
+      const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: SCRATCH ? null : readRepoEnvFile() });
       if (site.warning) console.warn(site.warning);
       const next = { ...apiEnv, ...site.env };
       // A launcher pin follows a requested site switch; an explicit directory remains pinned.

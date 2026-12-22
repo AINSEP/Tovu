@@ -208,20 +208,20 @@ test("todo-1495: unmatched requests log the minted response id and a fixed route
   }]);
 });
 
-test("the default binding keeps failed request completions silent", async (t) => {
+test("the default binding logs one completion line for a failed request", async (t) => {
   t.mock.method(performance, "now", () => 0);
   const info = t.mock.method(console, "info", () => {});
   const baseUrl = await startTestServer(buildTestApp(createNoopObservabilityPort({})), t);
   const res = await fetch(`${baseUrl}/error`, { method: "POST", headers: { "x-request-id": "default-logger" } });
   await res.text();
-  assert.deepEqual(info.mock.calls.map(call => call.arguments), []);
+  assert.deepEqual(info.mock.calls.map(call => call.arguments), [["http 500 POST /error 0ms req=default-logger"]]);
 });
 
 for (const scenario of [
-  { name: "disabled", env: {}, completionLogged: false },
-  { name: "all requests enabled", env: { TOVU_LOG_REQUESTS: "1" }, completionLogged: true },
-  { name: "below explicit slow threshold", env: { TOVU_LOG_SLOW_REQUESTS: "50" }, completionLogged: false },
-  { name: "above explicit slow threshold", env: { TOVU_LOG_SLOW_REQUESTS: "5" }, completionLogged: true },
+  { name: "disabled", env: {} },
+  { name: "all requests enabled", env: { TOVU_LOG_REQUESTS: "1" } },
+  { name: "below explicit slow threshold", env: { TOVU_LOG_SLOW_REQUESTS: "50" } },
+  { name: "above explicit slow threshold", env: { TOVU_LOG_SLOW_REQUESTS: "5" } },
 ]) {
   test(`completion logging ${scenario.name} preserves the existing internal-error sink and response request id`, async (t) => {
     let now = 100;
@@ -256,28 +256,26 @@ for (const scenario of [
       `[@jini-ai/http-kit] internal error (GET /boom, correlationId=${body.error.requestId})`, "Error",
     ]]);
     assert.ok(!JSON.stringify(error.mock.calls.map(call => call.arguments)).includes("handler failed"), "the message must not reach the log line");
-    assert.deepEqual(info.mock.calls.map(call => call.arguments), scenario.completionLogged ? [[
-      "http 500 GET /boom 10ms req=failed-request",
-    ]] : []);
+    assert.deepEqual(info.mock.calls.map(call => call.arguments), [["http 500 GET /boom 10ms req=failed-request"]]);
   });
 }
 
 for (const scenario of [
   { name: "fast success", statusCode: 200, durationMs: 10, env: {}, logged: false },
   { name: "cached asset", statusCode: 304, durationMs: 10, env: {}, logged: false },
-  { name: "fast failure", statusCode: 500, durationMs: 10, env: {}, logged: false },
-  { name: "slow request without opt-in", statusCode: 200, durationMs: 60_000, env: {}, logged: false },
-  { name: "slow failure without opt-in", statusCode: 503, durationMs: 60_000, env: {}, logged: false },
-  { name: "exact default threshold", statusCode: 200, durationMs: 1000, env: {}, logged: false },
+  { name: "fast failure", statusCode: 500, durationMs: 10, env: {}, logged: true },
+  { name: "slow request by default", statusCode: 200, durationMs: 60_000, env: {}, logged: true },
+  { name: "slow failure by default", statusCode: 503, durationMs: 60_000, env: {}, logged: true },
+  { name: "exact default threshold", statusCode: 200, durationMs: 3000, env: {}, logged: false },
   { name: "custom slow request", statusCode: 200, durationMs: 51, env: { TOVU_LOG_SLOW_REQUESTS: "50" }, logged: true },
   { name: "exact custom threshold", statusCode: 200, durationMs: 50, env: { TOVU_LOG_SLOW_REQUESTS: "50" }, logged: false },
   { name: "zero threshold", statusCode: 200, durationMs: 1, env: { TOVU_LOG_SLOW_REQUESTS: "0" }, logged: true },
   { name: "blank threshold", statusCode: 200, durationMs: 10, env: { TOVU_LOG_SLOW_REQUESTS: " " }, logged: false },
   { name: "invalid threshold", statusCode: 200, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: "invalid" }, logged: false },
-  { name: "negative threshold", statusCode: 500, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: "-1" }, logged: false },
+  { name: "negative threshold", statusCode: 200, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: "-1" }, logged: false },
   { name: "infinite threshold", statusCode: 200, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: "Infinity" }, logged: false },
-  { name: "blank threshold on a slow request", statusCode: 200, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: " " }, logged: false },
-  { name: "fast failure below explicit threshold", statusCode: 500, durationMs: 10, env: { TOVU_LOG_SLOW_REQUESTS: "50" }, logged: false },
+  { name: "blank threshold on a slow request", statusCode: 200, durationMs: 60_000, env: { TOVU_LOG_SLOW_REQUESTS: " " }, logged: true },
+  { name: "fast failure below explicit threshold", statusCode: 500, durationMs: 10, env: { TOVU_LOG_SLOW_REQUESTS: "50" }, logged: true },
   { name: "slow failure above explicit threshold", statusCode: 503, durationMs: 51, env: { TOVU_LOG_SLOW_REQUESTS: "50" }, logged: true },
   { name: "both flags emit only once", statusCode: 500, durationMs: 51, env: { TOVU_LOG_REQUESTS: "1", TOVU_LOG_SLOW_REQUESTS: "50" }, logged: true },
   { name: "full logging ignores invalid slow threshold", statusCode: 200, durationMs: 10, env: { TOVU_LOG_REQUESTS: "1", TOVU_LOG_SLOW_REQUESTS: "invalid" }, logged: true },
@@ -420,4 +418,35 @@ test('a client disconnect inside middleware that no route matched settles as abo
   await disconnected;
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [{ input: { method: 'GET', path: "http" }, outcome: { statusCode: 499, routePattern: 'unmatched' } }]);
+});
+
+// bug#7886: by default nothing was logged for a slow or a refused request.
+async function defaultLines(t: test.TestContext, { stepMs }: { stepMs: number }): Promise<{ baseUrl: string; lines: string[] }> {
+  const lines: string[] = [];
+  let now = 0;
+  const app = express();
+  applyRequestTracking({ app, deps: {
+    tracker: createTracker({}), env: loggingDisabled, now: () => (now += stepMs),
+    logger: { info: ({ message }) => { lines.push(message.replace(/ req=.*$/, "")); } },
+  } });
+  app.get("/welcome", (_req, res) => res.status(200).send("ok"));
+  app.get("/events", (_req, res) => res.status(200).type("text/event-stream").send("data: 1\n\n"));
+  app.get("/api/admin/v1/session", (_req, res) => res.status(401).json({}));
+  app.get("/api/admin/v1/posts/:id", bindHttpMount({ surface: "admin" }), (_req, res) => res.status(404).json({}));
+  app.post("/api/v1/forms", (_req, res) => res.status(429).json({}));
+  return { baseUrl: await startTestServer(app, t), lines };
+}
+
+test("a failed request gets one line by default, except public 404s and a signed-out admin's 401", async (t) => {
+  const { baseUrl, lines } = await defaultLines(t, { stepMs: 1 });
+  for (const path of ["/welcome", "/no-such-page", "/api/admin/v1/session", "/api/admin/v1/posts/7"]) await fetch(`${baseUrl}${path}`);
+  await fetch(`${baseUrl}/api/v1/forms`, { method: "POST" });
+  assert.deepEqual(lines, ["http 404 GET /api/admin/v1/posts/:id 1ms", "http 429 POST /api/v1/forms 1ms"]);
+});
+
+test("a request over three seconds gets one line by default, but an event stream does not", async (t) => {
+  const { baseUrl, lines } = await defaultLines(t, { stepMs: 3_500 });
+  await (await fetch(`${baseUrl}/events`)).text();
+  await fetch(`${baseUrl}/welcome`);
+  assert.deepEqual(lines, ["http 200 GET /welcome 3500ms"]);
 });

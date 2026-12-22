@@ -12,8 +12,9 @@ import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode
 
 interface EnvSnapshot {
   hasDevSecretPlaceholder: boolean;
-  /** SPEC-022 §4.2: true when the seeded owner account still has the publicly-documented default password. */
-  hasDefaultOwnerPassword: boolean;
+  /** SPEC-022 §4.2: true when the seeded owner account still has the publicly-documented default password.
+   * The boot adapter omits it: only the stored hash can answer (`default-owner-password-warning.ts`). */
+  hasDefaultOwnerPassword?: boolean;
   /**
    * True when NEITHER `TOVU_SITE_KEY` NOR a valid, already-generated key file
    * resolves to usable site-key material (`features/webhooks/keyring.env.ts`'s

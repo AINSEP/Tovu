@@ -73,10 +73,18 @@ export function postIdLookup({ deps }: { deps: ContentRouteDeps }, _optional: Re
   return async (input: { workspaceId: string; idOrSlug: string }) => (await getAdminPostByIdOrSlug({ deps: { repo: deps.postRepo }, input })).post.id;
 }
 
+/** A create stores only `bodyJson`, so a sent `bodyHtml` would be dropped behind a 201 over an empty body. */
+function refuseCreateBodyHtml({ bodyHtml, remedy }: { bodyHtml: unknown; remedy: string }, _optional = {}): void {
+  if (bodyHtml) throw new PostValidationError(`bodyHtml cannot be saved while creating, so nothing was created. ${remedy}`);
+}
+
+const PAGE_HTML_REMEDY = "save the HTML with PUT /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html.";
+
 /** The `createPost` input read off the request body; every field is forwarded only as the body supplies it. */
 export function postCreateInput(required: { body: unknown; workspaceId: string; postId: string; actorId: string }, _optional = {}): CreatePostInput {
   // A body-less request reads every field as absent, exactly as `req.body?.x` did.
   const body = (required.body ?? {}) as Record<string, CreatePostInput[keyof CreatePostInput]>;
+  refuseCreateBodyHtml({ bodyHtml: (body as Record<string, unknown>).bodyHtml, remedy: `Send the text as bodyJson, or create a page and ${PAGE_HTML_REMEDY}` });
   return {
     workspaceId: required.workspaceId,
     id: required.postId,
@@ -101,6 +109,7 @@ export function postCreateInput(required: { body: unknown; workspaceId: string; 
 /** The page `createPost` input: kind `page`, and only the four fields the page editor sends. */
 export function pageCreateInput(required: { body: unknown; workspaceId: string; pageId: string; actorId: string }, _optional = {}): CreatePostInput {
   const body = (required.body ?? {}) as Record<string, CreatePostInput[keyof CreatePostInput]>;
+  refuseCreateBodyHtml({ bodyHtml: (body as Record<string, unknown>).bodyHtml, remedy: `Create the page without it, then ${PAGE_HTML_REMEDY}` });
   return {
     workspaceId: required.workspaceId,
     id: required.pageId,

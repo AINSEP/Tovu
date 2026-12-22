@@ -4204,6 +4204,7 @@
     "assistant_demo_choices",
     "assistant_ask_choice",
     "assistant_tool_failure_recovery",
+    "assistant_tool_access",
     "external_mcp_reauth_prompt",
     "plugin_source_delete",
     "credential_copy_from_project",
@@ -4233,6 +4234,7 @@
     "theme_restore_held_back"
   ],
   "exchangeOnlyIds": [
+    "assistant_tool_access",
     "members_delete",
     "credential_save",
     "external_mcp_save",

@@ -25,7 +25,12 @@ const frame = (event: string, data: unknown) => {
   return agui({ type: 'CUSTOM', name: event, value: data });
 };
 
-for (const allow of [true, false]) test(`real Jini vanilla widget holds the turn until visitor click allow=${allow}: the live approval posts a resume to chat and keeps its nonce out of storage`, async t => {
+const PAGES = [
+  { allow: true, lang: 'en', open: 'Chat with this site', close: 'Close chat', suggestion: 'What can I find on this site?', send: 'Send', yes: 'Allow', no: 'Cancel' },
+  { allow: false, lang: 'es', open: 'Chatea con este sitio', close: 'Cerrar chat', suggestion: '¿Qué puedo encontrar en este sitio?', send: 'Enviar', yes: 'Permitir', no: 'Cancelar' },
+] as const;
+
+for (const { allow, lang, open, close, yes, no } of PAGES) test(`real Jini vanilla widget (lang=${lang}) holds the turn until visitor click allow=${allow}: the live approval posts a resume to chat and keeps its nonce out of storage`, async t => {
   const { dom, restore } = installDom({ html: '<div id="tovu-site-assistant-root"></div>' }, { url: 'https://site.test/' });
   const realFetch = globalThis.fetch;
   const requests: Array<{ url: unknown; body: Record<string, unknown> }> = [];
@@ -45,6 +50,7 @@ for (const allow of [true, false]) test(`real Jini vanilla widget holds the turn
       controller.close();
     } }));
   }) as typeof fetch;
+  dom.window.document.documentElement.lang = lang;
   const element = dom.window.document.getElementById('tovu-site-assistant-root')!;
   const widget = mountVanillaChat(createSiteVanillaArgs({ element }, { assign: ({ path }) => { navigations.push(path); } }), { initialOpen: true });
   t.after(() => { widget.unmount(); globalThis.fetch = realFetch; restore(); });
@@ -54,27 +60,27 @@ for (const allow of [true, false]) test(`real Jini vanilla widget holds the turn
   assert.equal(strip.hidden, false);
   assert.equal(element.querySelector('.jini-chat-vanilla__proposal'), null, 'the retired navigation strip must not return');
   assert.equal(strip.hasAttribute('data-agent-private'), true);
-  assert.equal(strip.textContent, 'Allow search? Search published posts.AllowCancel');
-  assert.equal(dom.window.document.activeElement?.textContent, 'Cancel');
+  assert.equal(strip.textContent, `Allow search? Search published posts.${yes}${no}`);
+  assert.equal(dom.window.document.activeElement?.textContent, no);
   assert.deepEqual(decisions, []);
   assert.deepEqual(navigations, []);
   assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
   // Native close/open chrome cannot silently discard or approve the held prompt.
-  element.querySelector<HTMLButtonElement>('button[aria-label="Close chat"]')!.click();
-  element.querySelector<HTMLButtonElement>('button[aria-label="Chat with this site"]')!.click();
+  element.querySelector<HTMLButtonElement>(`button[aria-label="${close}"]`)!.click();
+  element.querySelector<HTMLButtonElement>(`button[aria-label="${open}"]`)!.click();
   await Promise.resolve();
   assert.equal(strip.hidden, false);
   // Exercise non-click chrome paths too: keyboard close and the loader's outside-bubble event.
-  element.querySelector<HTMLButtonElement>('button[aria-label="Close chat"]')!.focus();
+  element.querySelector<HTMLButtonElement>(`button[aria-label="${close}"]`)!.focus();
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(element.querySelector<HTMLElement>('.jini-chat-vanilla__panel')!.hidden, true);
   element.dispatchEvent(new dom.window.Event('jini-chat-open'));
   await Promise.resolve();
   assert.equal(element.querySelector<HTMLElement>('.jini-chat-vanilla__panel')!.hidden, false);
   assert.equal(strip.hidden, false);
-  assert.equal(strip.textContent, 'Allow search? Search published posts.AllowCancel');
+  assert.equal(strip.textContent, `Allow search? Search published posts.${yes}${no}`);
   assert.deepEqual(decisions, []);
-  [...strip.querySelectorAll('button')].find(button => button.textContent === (allow ? 'Allow' : 'Cancel'))!.click();
+  [...strip.querySelectorAll('button')].find(button => button.textContent === (allow ? yes : no))!.click();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(decisions, [[{ interruptId: directive.challengeId, status: 'resolved', payload: allow ? 'allow' : 'deny' }]]);
   assert.deepEqual(requests.map(request => request.url), ['/api/site-assistant/chat', '/api/site-assistant/chat'], 'never POST to /confirm');

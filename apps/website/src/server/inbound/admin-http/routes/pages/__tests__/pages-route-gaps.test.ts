@@ -67,6 +67,20 @@ test("U1: catalog failure degrades page diagnostics to unavailable without faili
     [{ plugin: "tovu/demo", component: "button", availability: "PLUGIN_UNAVAILABLE" }]);
 });
 
+test("bug#976: a create that sends bodyHtml is refused with the way to save HTML, and stores nothing", async (t) => {
+  const { app, deps } = buildApp();
+  const baseUrl = await startTestServer(app, t);
+  const before = (await deps.postRepo.list({ workspaceId: WS })).length;
+  const res = await fetch(`${baseUrl}${PAGES}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Html create", bodyHtml: "<p>hello</p>" }),
+  });
+  assert.equal(res.status, 400);
+  assert.match(((await res.json()) as { error: string }).error, /nothing was created\. Create the page without it, then save the HTML with PUT .*\/html/);
+  assert.equal((await deps.postRepo.list({ workspaceId: WS })).length, before);
+});
+
 function buildApp(options: { jsonParser?: boolean } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const { jsonParser = true } = options;

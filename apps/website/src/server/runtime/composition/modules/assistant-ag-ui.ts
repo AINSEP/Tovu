@@ -68,7 +68,7 @@ import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, daemonFetch, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
+import { DAEMON_NOT_RESPONDING, assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, daemonFetch, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
 import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
@@ -441,7 +441,7 @@ async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId:
   if (!eventsUpstream) return null; // fetchAgentDaemonEventStream already wrote a 503/502.
   if (eventsUpstream.statusCode < 200 || eventsUpstream.statusCode >= 300) {
     await eventsUpstream.body.cancel().catch(() => undefined);
-    res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
+    res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
     return null;
   }
   return eventsUpstream.body.getReader();

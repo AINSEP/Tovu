@@ -40,6 +40,7 @@ import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { isLoopbackAddress } from "@tovu/contracts/local-access";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
+import { isSignInFromAgentRun } from "../../runtime/lifecycle/agent-run-caller.js";
 import { acceptsDesktopOwnerCapability, allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, hasProxyMarkerHeaders, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { callerMayManageUserTrash, principalHoldsBuiltinAdminRole, principalHoldsOwnerWildcard } from "@jini-ai/user-management/identity/delete-user-service";
@@ -495,7 +496,7 @@ function sessionRequestOptions({ req }: { req: Request }) {
  *   seven owner-auth routes mounted directly on http-kit. */
 export function registerAuthRoutes(
   { app, deps, errors }: { app: Express; deps: RouteDeps; errors: RouteErrorPorts },
-  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn }: AuthRouteOptions = {},
+  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn, fromAgentRun = isSignInFromAgentRun }: AuthRouteOptions = {},
 ): void {
   // REQ-14/AC-18: LOGIN_STRICT (10 req/60s per client IP) brute-force guard on
   // AUTH_LOGIN. One limiter instance per `registerAuthRoutes` call, so each
@@ -520,7 +521,7 @@ export function registerAuthRoutes(
       res.json({ user: { id: result.principal.id, username: user?.username ?? result.principal.displayName } });
     },
   });
-  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn });
+  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn, fromAgentRun });
 }
 
 type DesktopControl = Pick<typeof siteLocalAccess, "owned" | "mode" | "appendCookie" | "hasCookie" | "connection">;
@@ -528,8 +529,10 @@ export interface AuthRouteOptions {
   localOwnerSignIn?: LocalOwnerSignInPolicy;
   localAccess?: DesktopControl;
   onAdminSignIn?: AdminSignInPort;
+  fromAgentRun?: typeof isSignInFromAgentRun;
 }
 interface OwnerAuthMountOptions {
+  fromAgentRun: typeof isSignInFromAgentRun;
   loginRateLimiter: ReturnType<typeof createRateLimiter>;
   localOwnerSignIn: LocalOwnerSignInPolicy;
   localAccess: DesktopControl;
@@ -562,11 +565,17 @@ export function registerMcpConnectionRoute(
   });
 }
 
-/** A request-scoped store leaves the launcher's pending fallback token untouched. */
-function redeemLocalSession(
+const AGENT_SIGN_IN_REFUSAL = "The site's assistant can't sign in as the owner. Use your site tools instead: anything that needs the owner's OK shows an approval card in the chat.";
+
+/** The only place an owner session is minted with no credential, so the only place the caller is
+ * checked. A request-scoped store leaves the launcher's pending fallback token untouched. */
+async function redeemLocalSession(
   { deps, res, cookieName }: { deps: SessionAuthDeps; res: Response; cookieName: string },
-  _optional = {},
+  { fromAgentRun }: Pick<OwnerAuthMountOptions, "fromAgentRun">,
 ): Promise<OwnerBootRedemption> {
+  if (await fromAgentRun({ socket: res.req.socket })) {
+    throw new RouteRefusalError({ status: 403, body: { code: "FORBIDDEN", error: AGENT_SIGN_IN_REFUSAL } });
+  }
   const store = createBootSessionTokenStore();
   return ownerBootRedemption({ deps, res, token: store.mint() }, { redeem: store.redeem, cookieName });
 }
@@ -638,10 +647,10 @@ function authRequestFor(
           retainedSession = true;
           return { kind: "session", principal: current.principal, setCookies: [] };
         }
-        return redeemLocalSession({ deps, res, cookieName: SESSION_COOKIE });
+        return redeemLocalSession({ deps, res, cookieName: SESSION_COOKIE }, options);
       }
       const result = mintLocal
-        ? await redeemLocalSession({ deps, res, cookieName: localSessionCookieName(req) })
+        ? await redeemLocalSession({ deps, res, cookieName: localSessionCookieName(req) }, options)
         : await ownerBootRedemption({ deps, res, token });
       if (result.kind === "session" && (!mintLocal || trustedBrowser())) installLaunchCookie();
       return result;

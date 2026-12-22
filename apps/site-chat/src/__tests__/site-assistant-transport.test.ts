@@ -640,7 +640,8 @@ describe("createSiteAssistantTransport", () => {
       const pageHeaderNames = (headers: Headers) => ["x-frontend-tab", "x-frontend-bind-token", "x-visitor-publication"].filter((name) => headers.has(name));
       const answeredText = (events: AgentEvent[]) => events.map((ev) => (ev.kind === "text" ? ev.text : "")).join("");
 
-      it("attach failure still answers the question", async () => {
+      it("attach failure still answers the question", async (t) => {
+        const logged = t.mock.method(console, "error", () => {});
         const dom = new JSDOM(PAGE_HTML, { url: "https://example.test/" });
         let credentialCalls = 0;
         const send = (async (url: string) => {
@@ -663,6 +664,7 @@ describe("createSiteAssistantTransport", () => {
           assert.deepEqual(pageHeaderNames(posts[0]!), [], "no page binding headers after a failed attach");
           assert.deepEqual(first.errors, []);
           assert.equal(answeredText(first.events), "We open at nine.");
+          assert.match(String(logged.mock.calls[0]?.arguments[0]), /Page actions are unavailable/);
           // The next turn is eligible to attach again, and then carries the whole binding.
           const second = makeHandlers();
           await injected.startRun(baseInput([userMessage("and on sunday?")]), second.handlers);

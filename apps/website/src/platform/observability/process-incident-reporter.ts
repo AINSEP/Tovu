@@ -4,8 +4,8 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
  * @file The process's incident owner as one forwarding reporter, for the host bindings that are made
  * once at module load (backup source reads, static copy, agent-plugin memory, site import). Jini
  * 0.7.43 shows a fixed sentence for those failures and keeps the cause only in the incident record
- * of a bound reporter, so a binding with no reporter loses the cause everywhere. The process entry
- * binds its reporter (`index.ts`); until then a record is refused and Jini falls back to the plain
+ * of a bound reporter, so a binding with no reporter loses the cause everywhere. Every process entry
+ * binds its reporter (through `installProcessErrorReporting`, or directly in a one-shot CLI); until then a record is refused and Jini falls back to the plain
  * sentence, which is also what a unit test that binds nothing sees.
  */
 

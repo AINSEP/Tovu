@@ -194,7 +194,7 @@ test("REQ-08/ADR-005 rule 1: @tovu/sdk exports nothing from @tovu/core — no im
 test("REQ-08/AC-10: package.json's exports map blocks deep imports into anything but the package root", async () => {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
-  const pkgPath = path.join(__dirname, "../../../package.json");
+  const pkgPath = path.join(import.meta.dirname, "../../../package.json");
   const pkg = JSON.parse(await fs.readFile(pkgPath, "utf8")) as { exports?: Record<string, Record<string, string>> };
 
   assert.ok(pkg.exports, "@tovu/sdk's package.json must declare an exports map (ADR-005 rule 1)");

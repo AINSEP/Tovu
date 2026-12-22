@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./desktop-updater.ts";
 import type { DesktopUpdaterPorts, NativeUpdater } from "./desktop-updater.ts";
+import type { UpdateHistory } from "./update-history.ts";
 import type { AutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
 
 function fakeNative(): NativeUpdater {
@@ -35,10 +36,21 @@ function fakeController(calls: string[], { held = false }: { held?: boolean } = 
   };
 }
 
+function fakeHistory(calls: string[] = []): UpdateHistory {
+  return {
+    observe: () => { calls.push("history:observe"); },
+    handedOff: () => { calls.push("history:handedOff"); },
+    cancelled: ({ reason }) => { calls.push(`history:cancelled:${reason}`); },
+    launched() {},
+    windowUsable: () => null,
+  };
+}
+
 interface Harness {
   calls: string[];
   logs: string[];
   errors: string[];
+  history: string[];
   native: NativeUpdater;
   automatic: { value: boolean };
   created: { promptUpdateReady: (required: { version: string }) => Promise<boolean>; updater: unknown; platform: string }[];
@@ -54,6 +66,7 @@ function harness({
   const calls: string[] = [];
   const logs: string[] = [];
   const errors: string[] = [];
+  const history: string[] = [];
   const native = fakeNative();
   const automaticRef = { value: automatic };
   const created: Harness["created"] = [];
@@ -72,6 +85,7 @@ function harness({
     promptUpdateReady: async ({ version }) => { calls.push(`prompt:${version}`); return prompt; },
     log: ({ message }) => logs.push(message),
     logError: ({ message }) => errors.push(message),
+    history: fakeHistory(history),
   };
   const updater = createDesktopUpdater({ ports }, {
     createController: deps => {
@@ -80,7 +94,7 @@ function harness({
       return fakeController(calls, { held });
     },
   });
-  return { calls, logs, errors, native, automatic: automaticRef, created, updater };
+  return { calls, logs, errors, history, native, automatic: automaticRef, created, updater };
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -148,7 +162,7 @@ test("by default the real auto-update controller binds to the native updater's e
     loadNativeUpdater: async () => native, quitIdle: () => true,
     controllerDeps: () => ({ platform: "darwin", pid: process.pid, presenceDir, now: () => 0,
       explainOthersOpen() {}, quit() {}, log() {} }),
-    promptUpdateReady: async () => true, log() {}, logError() {},
+    promptUpdateReady: async () => true, log() {}, logError() {}, history: fakeHistory(),
   } });
   await updater.start();
   assert.notEqual(updater.state.controller, null);
@@ -164,9 +178,26 @@ test("controller inputs are read when a controller is created, not when the upda
     loadNativeUpdater: async () => fakeNative(), quitIdle: () => true,
     controllerDeps: () => ({ platform: "darwin", pid: 1, presenceDir: dirs[0]!, now: () => 0,
       explainOthersOpen() {}, quit() {}, log() {} }),
-    promptUpdateReady: async () => true, log() {}, logError() {},
+    promptUpdateReady: async () => true, log() {}, logError() {}, history: fakeHistory(),
   } }, { createController: deps => { seen.push(deps.presenceDir); return fakeController([]); } });
   dirs[0] = "/moved/presence";
   await updater.start();
   assert.deepEqual(seen, ["/moved/presence"]);
+});
+
+// Regression: an update left no trace of being handed to the installer or called off.
+test("a held final quit is recorded as the handoff, and turning updates off as a cancellation", async () => {
+  const h = harness({ held: true });
+  await h.updater.start();
+  assert.deepEqual(h.history, ["history:observe"]);
+  assert.equal(h.updater.finalQuitHeldForUpdate(), true);
+  h.updater.setAutomaticUpdates({ enabled: false });
+  assert.deepEqual(h.history, ["history:observe", "history:handedOff", "history:cancelled:automatic-updates-off"]);
+});
+
+test("a final quit with nothing to install records no handoff", async () => {
+  const h = harness();
+  await h.updater.start();
+  h.updater.finalQuitHeldForUpdate();
+  assert.deepEqual(h.history, ["history:observe"]);
 });

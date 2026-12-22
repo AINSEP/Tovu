@@ -38,6 +38,9 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   // Why: a client's uploaded image became widget instances, leaving the page editor's HTML and
   // Interactive tabs blank; the skill must say designed pages live in page HTML and are pages, not posts.
   const guidance = source.skills.find(skill => skill.name === 'how-tovu-works');
+  // Why: tool failures reached owners as transport text such as "HTTP 400: BAD_REQUEST".
+  assert.match(guidance.markdown, /never put HTTP statuses, error codes or tool names in a reply/);
+  assert.match(guidance.markdown, /keeping any ERR- id/);
   assert.match(guidance.markdown, /put the full layout in the page's HTML/);
   assert.match(guidance.markdown, /never make widgets the page's main content/);
   assert.match(guidance.markdown, /A post is a dated article/);

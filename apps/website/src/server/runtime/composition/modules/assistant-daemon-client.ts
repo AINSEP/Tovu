@@ -25,7 +25,7 @@ import type { Request, Response } from "express";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
-import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
+import { fetchWithDaemonParkRecovery, isDaemonParkRefusal } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getReadinessSnapshot } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
@@ -134,7 +134,9 @@ function isUnsafeReset(attempt: { code: unknown; method: string }): boolean {
  *  between them instead of one per request. Reset on the first success. */
 let daemonUnreachableSince: number | null = null;
 
-const DAEMON_UNAVAILABLE = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+const DAEMON_UNAVAILABLE = "The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.";
+/** For a send that reached no usable answer; it cannot promise nothing ran. */
+export const DAEMON_NOT_RESPONDING = "The assistant is not responding. Send your message again; if it keeps failing, restart the site.";
 const DAEMON_RECOVERY = "Retry your message. If it keeps failing, restart the site.";
 const KNOWN_IPC_REFUSALS = new Set([
   "The assistant service still holds an older copy of this site. Restart the site or the app.",
@@ -249,7 +251,7 @@ function shouldRetryConnection(attempt: { code: unknown; method: string; deadlin
 function respondDaemonUnreachable({ res, error }: { res: Response; error: unknown }, _optional = {}): null {
   console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
   daemonUnreachableSince = null;
-  res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
   return null;
 }
 
@@ -298,6 +300,8 @@ async function fetchDaemonWithRetries(
       // Each attempt is its own span: a boot-window refusal shows up as the failed attempts it was.
       const upstream = await fetchWithDaemonParkRecovery({ send: () => send(resolveDaemonRequest(req, options).target, buildDaemonFetchInit(req, res, method, options.body)) }, options);
       markDaemonReachable();
+      // A passive page stream meeting a parked assistant is normal; a woken send that is still refused is not.
+      if (options.passive && isDaemonParkRefusal({ response: upstream })) markTerminalResponse({ res });
       return upstream;
     } catch (error) {
       const attempt = { code: connectionErrorCode({ error }), method, deadline };
@@ -480,6 +484,8 @@ export function parkColdFrontendStream(
   _optional: Record<string, never> = {},
 ): boolean {
   if (isReady()) return false;
+  // Parked is a normal state, so this 503 must not become an incident.
+  markTerminalResponse({ res });
   res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
   return true;
 }

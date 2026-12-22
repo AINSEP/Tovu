@@ -230,7 +230,7 @@ test('unexpected readiness failures expose plain recovery steps and an incident 
   const body = capture.jsonBody;
   assert.ok(body && typeof body === 'object' && 'error' in body && 'errorId' in body && typeof body.error === 'string' && typeof body.errorId === 'string',
     'the readiness failure answers { error, errorId } strings');
-  assert.match(body.error, /could not connect.*Retry/);
+  assert.equal(body.error, "The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.");
   assert.doesNotMatch(body.error, /Connection failed|api_key|Users/);
   assert.match(body.errorId, /^ERR-/);
   assert.doesNotMatch(JSON.stringify(body), new RegExp(`${secret}|/Users/private|Connection failed`));

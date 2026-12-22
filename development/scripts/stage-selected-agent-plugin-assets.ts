@@ -22,7 +22,7 @@ export function listAgentPluginPackageFiles(
     cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024,
   }) }: { npmCli?: string; runNode?: RunNodePort } = {},
 ): readonly string[] {
-  if (!npmCli) throw new Error('Run agent asset staging through npm or supply its npmCli JavaScript entrypoint.');
+  if (!npmCli) throw new Error('Start this through npm: `npm run dev`, or `npm run dev:scratch` for a test stack on a scratch site.');
   const output = runNode({ cwd: packageRoot, args: [npmCli, 'pack', '--dry-run', '--json', '--offline', '--ignore-scripts', '--workspaces=false'] });
   const [packed] = JSON.parse(output) as { files: { path: string }[] }[];
   return packed!.files.map(file => file.path);

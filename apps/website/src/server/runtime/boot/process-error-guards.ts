@@ -4,6 +4,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 /**
  * @file Process-level safety net for an unhandled promise rejection escaping every route/middleware
@@ -139,7 +140,14 @@ export function installProcessErrorReporting(
   const fatalEvent = flush ? "uncaughtException" : "uncaughtExceptionMonitor";
   target.on("unhandledRejection", onRejection);
   target.on(fatalEvent, onUncaught);
-  return () => { target.off("unhandledRejection", onRejection); target.off(fatalEvent, onUncaught); };
+  // Bound here, not by each entry point: backup, import, trash and plugin bindings made at module load
+  // drop their causes without it, and `tovu serve` and the daemon each forgot to bind it.
+  const previous = reporter ? bindProcessIncidentReporter({ reporter }) : undefined;
+  return () => {
+    target.off("unhandledRejection", onRejection);
+    target.off(fatalEvent, onUncaught);
+    if (reporter) bindProcessIncidentReporter({ reporter: previous });
+  };
 }
 
 function logLegacyFatal(

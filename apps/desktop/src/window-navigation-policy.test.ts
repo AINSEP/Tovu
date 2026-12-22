@@ -20,6 +20,7 @@ import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-nav
 import * as signInLinks from "@tovu/contracts/hosted-sign-in-links";
 import { createAppWindow } from "./main/windows/app-window.ts";
 import { openSignInInBrowser } from "./main/windows/sign-in-browser-handoff.ts";
+import { handSitePagesToBrowser } from "./main/windows/admin-link-handoff.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -375,7 +376,7 @@ function registeredSignInGuest(current = `${APP_ORIGIN}/admin`, { mintStatus = 2
     dialog: { showMessageBox: async (_parent: unknown, options: { detail: string }) => { dialogs.push(options.detail); } },
     desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
     shell: { openExternal: async (url: string) => { opened.push(url); } },
-    installWebviewGuestPolicy, isSameOrigin, ...signInLinks,
+    installWebviewGuestPolicy, isSameOrigin, handSitePagesToBrowser, ...signInLinks,
     isSupervisedGuestUrl: ({ raw }: { raw: string }) => { try { return [APP_ORIGIN, "http://127.0.0.1:4568"].includes(new URL(raw).origin); } catch { return false; } },
   });
   app.emit("web-contents-created", {}, guest);
@@ -401,7 +402,9 @@ function registeredSignInAppWindow() {
     } };
     isDestroyed() { return false; }
     setWindowOpenHandler(handler: Contents["open"]) { this.open = handler; }
-    on() { return this; }
+    getURL() { return `${APP_ORIGIN}/admin/`; }
+    navigations: NavigationListener[] = [];
+    on(event: string, listener: NavigationListener) { if (event === "will-navigate") this.navigations.push(listener); return this; }
   }
   class Window {
     static instances: Window[] = [];
@@ -484,4 +487,37 @@ test("registered guest requires a supervised site before minting a handoff", asy
   assert.equal(windows.length, 0);
   assert.deepEqual(mints, []);
   assert.deepEqual(opened, [url]);
+});
+
+type NavigationListener = (event: { preventDefault(): void }, url: string) => void;
+
+/** Fire `will-navigate` on every listener; answers whether any of them kept the window where it was. */
+function navigate(listeners: readonly unknown[], url: string): boolean {
+  let prevented = false;
+  for (const listener of listeners as NavigationListener[]) listener({ preventDefault: () => { prevented = true; } }, url);
+  return prevented;
+}
+
+// Regression: a chat link to the site's own preview took over the app's Site tab.
+test("registered guest: a link from the admin to a site page opens in the default browser", () => {
+  const { guest, opened } = registeredSignInGuest(`${APP_ORIGIN}/admin/pages`);
+  assert.equal(navigate(guest.listeners("will-navigate"), `${APP_ORIGIN}/preview-home`), true);
+  assert.deepEqual(opened, [`${APP_ORIGIN}/preview-home`]);
+});
+
+test("registered guest: the admin, its api round trips and the app's site view stay in the app", () => {
+  const admin = registeredSignInGuest(`${APP_ORIGIN}/admin/`);
+  for (const pathname of ["/admin", "/admin/pages", "/api/admin/v1/exports"]) {
+    assert.equal(navigate(admin.guest.listeners("will-navigate"), APP_ORIGIN + pathname), false, pathname);
+  }
+  const siteView = registeredSignInGuest(`${APP_ORIGIN}/`);
+  assert.equal(navigate(siteView.guest.listeners("will-navigate"), `${APP_ORIGIN}/about`), false);
+  assert.deepEqual([...admin.opened, ...siteView.opened], []);
+});
+
+test("own-server app window: a link from the admin to a site page opens in the default browser", () => {
+  const { window, opened } = registeredSignInAppWindow();
+  assert.equal(navigate(window.webContents.navigations, `${APP_ORIGIN}/preview-home`), true);
+  assert.equal(navigate(window.webContents.navigations, `${APP_ORIGIN}/admin/posts`), false);
+  assert.deepEqual(opened, [`${APP_ORIGIN}/preview-home`]);
 });

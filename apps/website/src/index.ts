@@ -25,6 +25,7 @@ import { findSiteKeyDependentData } from "./platform/site-dir/site-key-dependent
 import { completeKeyOnlySiteMeta } from "./platform/site-dir/key-only-site-meta.js";
 import { runBootLifecycle } from "./server/runtime/lifecycle/boot-lifecycle.js";
 import { buildBootModules, logCriticalBootFailures } from "./server/runtime/boot/bootstrap.js";
+import { warnOnStoredDefaultOwnerPassword } from "./server/runtime/boot/default-owner-password-warning.js";
 import { agentDaemonWanted } from "./server/runtime/boot/agent-daemon-wanted.js";
 import { prepareSiteHttpServing } from "./server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readiness.js";
@@ -284,6 +285,7 @@ async function runBootModulesOrExit(deps: Awaited<ReturnType<typeof openSiteDeps
     console.error("Refusing to boot — a critical module failed. See failures above.");
     process.exit(1);
   }
+  await warnOnStoredDefaultOwnerPassword({ deps });
 }
 
 async function main(): Promise<void> {

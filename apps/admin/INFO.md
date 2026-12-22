@@ -34,15 +34,15 @@ stays for the direct consumers not yet converted; both share one cache key.
 ## Routing
 
 Path-based, via `src/lib/router.ts`. URLs are real paths — `/admin/settings`, not
-`/admin/#/section/settings`. There is no router dependency; `App.tsx`'s `parseRoute` is a ~30-line
-segment matcher.
+`/admin/#/section/settings`. There is no router dependency; `App.tsx`'s `parseRoute` handles legacy
+URLs, then matches `ADMIN_PANELS` with `matchRoute`.
 
 Two concepts that must not be conflated (doing so is what produced the old `#/section/` URLs):
 
 - a **route path** is base-agnostic and is what `parseRoute` consumes: `/`, `/settings`, `/posts/abc`
 - a **URL** is what goes in an `href`: `/admin/settings`
 
-`router.ts`'s `adminHref` converts the first to the second. `nav.ts` stores route paths; `Sidebar`
+`router.ts`'s `adminHref` converts the first to the second. `nav.ts` yields route paths; `Sidebar`
 applies the base. Anchors in `sections/*.tsx` are written as full URLs (`href="/admin/posts"`) and
 stay plain `<a>` tags — a document-level click interceptor in `router.ts` turns unmodified
 left-clicks into SPA navigations, so cmd-click, middle-click and "copy link address" all keep
@@ -56,33 +56,20 @@ Legacy `#/section/...` URLs are rewritten in place to their path equivalent on b
 
 ## Adding a new admin section
 
-**This is the checklist. Step 1 is required; 2 and 3 are deliberate opt-ins, not oversights.**
+A section is one `AdminPanel` entry (from `@jini-ai/admin/core`) in `src/panels.tsx`, in the list
+behind `ADMIN_PANELS`. Routing, rendering, the sidebar and agent navigation all derive from it, so
+there is no second list to keep in sync.
 
-1. **`src/App.tsx` — add one entry to the `SECTIONS` map.** This is the only required step, and it
-   is the single definition of a section: the same map is both the router's allowlist
-   (`parts[0] in SECTIONS`) and the render dispatch (`SECTIONS[id]?.()`). One entry gets you a
-   working URL, the rendered screen, the sidebar highlight, and the correct `data-agent-page` value.
-   The map holds thunks (`() => <Thing />`) so a screen needing props still fits.
+- `id`, `description`, `render`: required. Detail URLs such as `/posts/abc` go in the panel's own
+  `routes`.
+- `nav` (label, icon, group): omit it for a section that is routable but has no sidebar row.
+  `src/nav.ts` builds the sidebar with `buildNav({ panels: ADMIN_PANELS })`; group and item order
+  follow the list.
+- `anyOfPermissions`: hides the row and gates the URL in the UI only; the server routes still check.
+- Agent navigation: a panel is reachable by `page.navigate` unless it sets `agentReachable: false`
+  (`src/lib/agent-pages.ts` builds the screens with `defaultReachable: true`).
 
-   There is intentionally **no separate id allowlist to keep in sync.** Path routing needs one —
-   `/admin/settings` has no marker distinguishing a section from a typo — but deriving it from the
-   dispatch map means it cannot drift. Do not reintroduce a parallel list.
-
-2. **`src/nav.ts` — only if it belongs in the sidebar.** Not derivable from `SECTIONS`: this carries
-   the label, icon, group and ordering. Some sections are deliberately reachable without a nav entry
-   (`appearance`; `settings-raw` was another until that panel was deleted). **The item's `id` must
-   equal the `SECTIONS` key**, because
-   `activeSectionId` derives the highlighted nav id from the route's section id — a mismatch gives a
-   link that works but never lights up. `href` is a route path (`/settings`), not a URL.
-
-3. **`src/lib/agent-pages.ts` — only if the AI assistant should be able to navigate there.** This is
-   the security allowlist behind `page.navigate`, and it is manual **by design**: an agent can only
-   reach pages this file names. Do **not** derive it from `SECTIONS` — that would make every new
-   admin screen agent-reachable as a side effect of existing, which inverts the point of an
-   allowlist. Values are route paths and must parse to a real route, or `page.navigate` reports
-   success while sitting on the dashboard.
-
-A section that renders but has no screen yet maps to `Placeholder` (see `newsletter`).
+A section that renders but has no screen yet maps to `Placeholder` (see `orders`).
 
 ## Hooks (`src/hooks/*.hooks.ts`)
 

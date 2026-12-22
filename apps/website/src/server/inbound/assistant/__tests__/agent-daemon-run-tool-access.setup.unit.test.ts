@@ -75,7 +75,7 @@ async function answerSetupCard(fake: ReturnType<typeof fakeRun>, params: Record<
   assert.ok(card?.resource, 'a setup card was emitted on the run');
   const html = card.resource.resource.text;
   const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))![1]!;
-  assert.deepEqual(fake.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params }, { toolId: 'settings_set_value' }), { ok: true });
+  assert.deepEqual(fake.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params }, { toolId: 'assistant_tool_access' }), { ok: true });
   return html;
 }
 
@@ -189,5 +189,6 @@ test('declining a write-access card cancels the run without granting tools or re
   assert.deepEqual(fake.allowed, []);
   assert.deepEqual(fake.failures, []);
   assert.deepEqual(fake.policyReads, ['cli']);
-  assert.deepEqual(fake.emitted.map(event => event.type), ['tool_use', 'tool_result']);
+  assert.deepEqual(fake.emitted.map(event => event.type), ['tool_use', 'tool_result', 'text_delta']);
+  assert.match(JSON.stringify(fake.emitted.at(-1)), /was not run\. Send it again to see the card again, or pick another assistant\./);
 });

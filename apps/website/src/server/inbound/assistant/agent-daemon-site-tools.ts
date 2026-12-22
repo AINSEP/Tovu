@@ -35,7 +35,7 @@ type SiteToolsRequired = {
   contextFor: (required: { runId: string }) => DaemonCallContext;
   audit?: { sink: ToolAttemptAuditSink; workspaceId: string };
 };
-type SiteToolsOptional = { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery };
+type SiteToolsOptional = { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery; console?: Pick<Console, 'warn'> };
 
 /** Compose Tovu's principal-scoped discovery over the site's own RPC, with bounded, uncached reads.
  * `start` must finish before CLI launch; `finish` releases the principal after its last run.
@@ -105,7 +105,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (!response.ok) throw new Error(`site catalog refused (${response.status})`);
       return JSON.parse(text) as unknown;
     } catch (error) {
-      console.warn(`[agent-daemon] site catalog unavailable: ${path}`);
+      (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`);
       throw error;
     }
   }

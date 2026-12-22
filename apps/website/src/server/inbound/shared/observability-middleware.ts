@@ -56,6 +56,22 @@ function reportServerError({ deps, req, res, route }: { deps: TrackingDeps; req:
   markTerminalResponse({ res }, reportServerFailure({ error: marker, operation: "http.request" }, { reporter, attributes }));
 }
 
+/** Slow-request line threshold when the host sets none. */
+const DEFAULT_SLOW_REQUEST_MS = 3_000;
+
+// Expected misses would bury real failures: public-page 404s (crawlers) and a signed-out admin's 401s.
+function isNoteworthyFailure({ req, res }: { req: Request; res: Response }): boolean {
+  if (res.statusCode < 400) return false;
+  if (res.statusCode === 404) return surfaceFor({ req, res }) !== "visitor";
+  if (res.statusCode === 401) return !/^\/api\/(?:admin|auth)(?:\/|$)/i.test(req.originalUrl);
+  return true;
+}
+
+// A stream stays open by design, so its duration says nothing about slowness.
+function isStreamResponse({ res }: { res: Response }): boolean {
+  return /event-stream|ag-ui/i.test(String(res.getHeader("content-type") ?? ""));
+}
+
 function observeResponse({ req, res, span, complete, deps }: {
   req: Request; res: Response; span: TrackerSpan<RequestTrackingOutcome>; complete: () => void;
   deps: TrackingDeps & { now: () => number; startedAt: number; logRequests: boolean; slowRequestMs?: number };
@@ -68,7 +84,11 @@ function observeResponse({ req, res, span, complete, deps }: {
       logCompletedRequest({
         requestId: res.locals.requestId, method: methodFor({ req }), routePattern,
         statusCode: res.statusCode, durationMs: deps.now() - deps.startedAt,
-      }, deps);
+      }, {
+        logger: deps.logger,
+        logRequests: deps.logRequests || isNoteworthyFailure({ req, res }),
+        slowRequestMs: isStreamResponse({ res }) ? undefined : deps.slowRequestMs,
+      });
     } finally {
       complete();
     }
@@ -84,7 +104,7 @@ function observeResponse({ req, res, span, complete, deps }: {
 export function applyRequestTracking({ app, deps }: { app: Express; deps: TrackingDeps }, _optional = {}): void {
   const env = deps.env ?? process.env;
   const logRequests = env.TOVU_LOG_REQUESTS === "1";
-  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : undefined;
+  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : DEFAULT_SLOW_REQUEST_MS;
   const now = deps.now ?? (() => performance.now());
   app.use((req, res, next) => {
     // Management transfers carry bearer coordinates that stay outside request telemetry.

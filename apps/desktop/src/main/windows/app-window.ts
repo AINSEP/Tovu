@@ -11,6 +11,7 @@ import {
   type AppWindowOptions,
 } from "@jini-ai/desktop-host/electron/windows";
 import { isHostedMcpSignInLinkPath, isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
+import { handSitePagesToBrowser } from "./admin-link-handoff.ts";
 
 /** Attach mode's title, and any window opened without a site name. Every site's admin page sets the
  *  same `document.title`, which the Jini window pins away, so this is what the Window menu shows. */
@@ -28,7 +29,7 @@ const DEFAULT_TITLE = "Tovu";
  * @returns the window, already loading `url`.
  * @complexity O(1).
  */
-function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
+function createAppWindow<W extends AppWindow<ElectronNavigableContents & { getURL(): string }>>(
   { url, createBrowserWindow, preloadPath, openExternal, openExternalSignIn, assertPartitionHeld }: {
     url: string; createBrowserWindow: (options: AppWindowOptions) => W; preloadPath: string; openExternal: (required: { url: string }) => void;
     openExternalSignIn?: (required: { url: string; contents: W["webContents"] }) => void;
@@ -54,6 +55,7 @@ function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
         if (isExternalSignInUrl({ url: target })) openExternalSignIn?.({ url: target, contents });
         else openExternal({ url: target });
       } });
+      handSitePagesToBrowser({ contents, openExternal });
     },
   } }, { partition, selftest, trackWindow });
 }

@@ -130,6 +130,7 @@ test("parked frontend stream returns 503 without demand", () => {
   assert.equal(parkColdFrontendStream({ res, isReady: () => false }, {}), true);
   assert.equal(sent.status, 503);
   assert.equal((sent.body as { code: string }).code, "AGENT_DAEMON_PARKED");
+  assert.ok(res.locals.terminalResponse, "a parked assistant is normal, so the request tracker records no incident");
 });
 
 test("a refused parked mutation waits for replacement and is dispatched once", async t => {
@@ -146,6 +147,7 @@ test("a refused parked mutation waits for replacement and is dispatched once", a
   });
   assert.equal(response?.status, 200);
   assert.equal(ready, 2); assert.equal(parking, 1); assert.equal(sends, 2); assert.equal(dispatches, 1);
+  assert.equal(res.locals.terminalResponse, undefined, "only a relayed park answer is exempt from incidents");
 });
 
 test("a passive frontend stream cannot wake a daemon racing park", async t => {
@@ -153,10 +155,12 @@ test("a passive frontend stream cannot wake a daemon racing park", async t => {
   withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
   let wakes = 0;
   t.mock.method(globalThis, "fetch", async () => Response.json({ code: "AGENT_DAEMON_PARKED" }, { status: 503, headers: { "x-tovu-daemon-parked": "1", "x-tovu-daemon-pid": "800" } }));
-  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res: fakeRes().res }, {
+  const { res } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res: res }, {
     passive: true, ensureReady: async () => { wakes++; }, onParked: () => {},
   });
   assert.equal(response?.status, 503); assert.equal(wakes, 0);
+  assert.ok(res.locals.terminalResponse, "a relayed park answer records no incident");
 });
 
 test("fetchAgentDaemon: a daemon that starts listening AFTER the request arrived still answers it (boot-window retry), not a 502", async (t) => {
@@ -194,7 +198,7 @@ test("fetchAgentDaemon: a daemon that answers with a malformed response is an im
 
   assert.equal(upstream, null);
   assert.equal(sent.status, 502);
-  assert.deepEqual(sent.body, { error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  assert.deepEqual(sent.body, { error: "The assistant is not responding. Send your message again; if it keeps failing, restart the site.", code: "BAD_GATEWAY" });
   assert.ok(Date.now() - started < 3000, `a non-refused failure must not wait out the retry window (took ${Date.now() - started}ms)`);
 });
 

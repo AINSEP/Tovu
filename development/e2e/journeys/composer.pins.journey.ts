@@ -8,6 +8,8 @@ import { type Route } from "../support/bug-pin-fixtures.js";
 import { loginAsAdmin } from "../support/bug-pin-auth.js";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
 import { type AdminChatDriver } from "../support/admin-chat-driver.js";
+import { startFakeModelServer } from "../harness/fake-model-server.js";
+import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
 import assert from "node:assert/strict";
 import { rm, truncate, writeFile } from "node:fs/promises";
 import { type Locator } from "../support/bug-pin-fixtures.js";
@@ -416,6 +418,24 @@ async function runMatrixCase(
   });
 }
 function registerAttachmentTypeMatrix() {
+  // With no usable assistant the chat disables its composer, picker included, and a CI runner has no
+  // assistant CLI. A ready API-key setup keeps the composer live; uploads still hit the real daemon.
+  let restoreAssistant: (() => Promise<void>) | undefined;
+  test.beforeEach(async ({ request }) => {
+    const fake = await startFakeModelServer("anthropic");
+    try {
+      const restore = await configureScriptedByok({ api: requestApi({ request }), fake });
+      restoreAssistant = async () => { try { await restore(); } finally { await fake.close(); } };
+    } catch (error) {
+      await fake.close();
+      throw error;
+    }
+  });
+  test.afterEach(async () => {
+    const restore = restoreAssistant;
+    restoreAssistant = undefined;
+    await restore?.();
+  });
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1280, height: 900 });

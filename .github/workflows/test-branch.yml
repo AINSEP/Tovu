@@ -246,6 +246,15 @@ jobs:
       - *browser-cache
       - run: npx --no-install playwright install --with-deps --only-shell chromium
       - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
-      - run: >-
+      # Each browser step reports on its own: one red step must not hide the ones after it.
+      - if: ${{ !cancelled() }}
+        run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable'
+      # A red browser test is guesswork without its trace, screenshot and server log.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: development/test-results
+          retention-days: 3
