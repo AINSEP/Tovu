@@ -17,16 +17,17 @@ jobs:
   shots:
     name: Shots ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 42
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       UI_SHARD: ${{ matrix.shard }}
-      UI_SHARDS: "4"
-      UI_SCOPE: first
-      UI_BUDGET_MIN: "26"
+      UI_SHARDS: "8"
+      UI_SCOPE: rest
+      UI_BUDGET_MIN: "29"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +53,7 @@ jobs:
       - name: Headless Chromium
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Photograph the screens
-        timeout-minutes: 32
+        timeout-minutes: 35
         run: npx --no-install playwright test --config=development/playwright.ui-pass.config.ts
       - name: Contact sheets
         if: always()

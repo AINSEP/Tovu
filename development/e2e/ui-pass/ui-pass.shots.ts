@@ -14,7 +14,10 @@ const OUT = path.resolve(import.meta.dirname, "../../test-results/ui-pass/shots"
 const MEASURE = readFileSync(path.join(import.meta.dirname, "measure.browser.js"), "utf8").replace(/^\/\/.*\n/, "");
 const SHARD = Number(process.env.UI_SHARD ?? 1);
 const SHARDS = Number(process.env.UI_SHARDS ?? 1);
-const SCOPE = process.env.UI_SCOPE === "first" ? FIRST : [...FIRST, ...REST];
+// "rest" repeats only what the first run could not finish, then everything after the first ten.
+const REDO = ["post-editor", "post-editor-long", "media", "themes", "sites", "import-export", "ai-assistant"];
+const SCOPE = process.env.UI_SCOPE === "first" ? FIRST
+  : process.env.UI_SCOPE === "rest" ? [...FIRST.filter((x) => REDO.includes(x.name)), ...REST] : [...FIRST, ...REST];
 const MINE = SCOPE.filter((_, i) => i % SHARDS === SHARD - 1);
 const DEADLINE = Date.now() + Number(process.env.UI_BUDGET_MIN ?? 25) * 60_000;
 
@@ -39,7 +42,8 @@ async function prepare(page: Page): Promise<void> {
   page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") consoleErrors.push(`${m.type()}: ${m.text().slice(0, 240)}`); });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message.slice(0, 240)}`));
   page.on("response", (r) => { if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
-  page.on("dialog", (d) => { consoleErrors.push(`native ${d.type()} dialog: ${d.message().slice(0, 200)}`); void d.dismiss(); });
+  // Accept the leave-page prompt so the next state can load (it is still recorded); refuse every other.
+  page.on("dialog", (d) => { consoleErrors.push(`native ${d.type()} dialog: ${d.message().slice(0, 200)}`); void (d.type() === "beforeunload" ? d.accept() : d.dismiss()); });
   // Nothing may leave the runner except web fonts.
   await page.context().route((url) => !["127.0.0.1", "localhost", "fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname) && url.protocol.startsWith("http"), (route) => route.abort());
 }
@@ -177,7 +181,8 @@ async function photograph(page: Page, screen: Screen, seeded: Seeded): Promise<v
   for (const v of THREE) {
     await setScheme(page, v.scheme);
     await page.setViewportSize(SIZE[v.width]);
-    for (let t = 0; t < Math.max(1, Math.min(tabNames.length, 8)); t++) {
+    // Dark dialogs differ only in colour, so the first tab is enough there.
+    for (let t = 0; t < Math.max(1, Math.min(tabNames.length, v.scheme === "dark" ? 1 : 8)); t++) {
       const tab = t === 0 ? undefined : t;
       const stateName = t === 0 ? "" : `tab-${slug(tabNames[t])}-`;
       let found: Array<{ name: string; index: number }> = [];
@@ -246,17 +251,6 @@ test("seed made-up content", async ({ page, request, browser }) => {
   await page.close();
 });
 
-for (const screen of MINE) {
-  test(screen.name, async ({ page }) => {
-    test.setTimeout(8 * 60_000);
-    test.skip(Date.now() > DEADLINE, "out of time budget");
-    const file = seededFile(siteOf());
-    const seeded: Seeded = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { ids: {}, failures: [] };
-    await prepare(page);
-    await photograph(page, screen, seeded);
-  });
-}
-
 /** Buttons outside the content area: top bar, sidebar, chat launcher and their menus. */
 async function outsideButtons(page: Page): Promise<string[]> {
   const names = await page.getByRole("button").evaluateAll((els) => els
@@ -275,9 +269,12 @@ async function chat(page: Page, v: Variant): Promise<void> {
   }
   await capture(page, "chat", "panel", v, { whole: false });
   const composer = page.getByRole("textbox").last();
-  await composer.fill(`${"A made-up long message that has to wrap over several lines. ".repeat(4)}\n${"Unbrokenword".repeat(10)}`);
-  await capture(page, "chat", "composer-long", v, { whole: false });
-  await composer.fill("");
+  // Without an agent CLI on the runner the composer may refuse input; settings must still be captured.
+  if (await composer.isEditable().catch(() => false)) {
+    await composer.fill(`${"A made-up long message that has to wrap over several lines. ".repeat(4)}\n${"Unbrokenword".repeat(10)}`);
+    await capture(page, "chat", "composer-long", v, { whole: false });
+    await composer.fill("");
+  }
   await page.getByRole("button", { name: /settings/i }).last().click();
   await page.waitForTimeout(1_000);
   await capture(page, "chat", "settings", v, { whole: false });
@@ -344,11 +341,22 @@ test("shell, chat, sign-in and page preview", async ({ page, browser }) => {
       await login.goto("/admin");
       await capture(login, "sign-in", "base", v);
       await login.locator("input").first().fill("made-up-user");
-      await login.locator("input[type=password]").fill("wrong-made-up");
-      await login.locator("input[type=password]").press("Enter");
+      await login.locator("input[type=password]").first().fill("wrong-made-up");
+      await login.locator("input[type=password]").first().press("Enter");
       await login.waitForTimeout(1_500);
       await capture(login, "sign-in", "wrong-password", v);
     });
   }
   await signedOut.close();
 });
+
+for (const screen of MINE) {
+  test(screen.name, async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+    test.skip(Date.now() > DEADLINE, "out of time budget");
+    const file = seededFile(siteOf());
+    const seeded: Seeded = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { ids: {}, failures: [] };
+    await prepare(page);
+    await photograph(page, screen, seeded);
+  });
+}

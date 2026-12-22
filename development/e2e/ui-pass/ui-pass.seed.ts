@@ -88,7 +88,7 @@ export async function seed({ request, browser }: { request: APIRequestContext; b
     ], notify: { enabled: false, recipients: [] } });
     if (made?.data && i === 1) out.ids.form = made.data.id;
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 3; i++) {
     await post("submission", `/forms/made-up-form-1/submit`, { email: `visitor${i}@example.test`, message: i === 0 ? LONG : "A made-up message" });
   }
   for (const username of ["made-up-editor", "made-up-writer", LONG.toLowerCase().slice(0, 60), "made-up-reviewer"]) {
@@ -100,7 +100,7 @@ export async function seed({ request, browser }: { request: APIRequestContext; b
     const id = item.id ?? item.taxonomy?.id;
     for (let i = 0; i < (n === 0 ? 32 : 6); i++) await post("term", `${API}/taxonomy/${id}/terms`, { name: i === 0 ? LONG : `${WORDS[i % 10]} ${i}` });
   }
-  for (let i = 0; i < 6; i++) await post("redirect", `${WS}/redirects`, { source: i === 0 ? `/${LONG}` : `/old-${i}`, target: `/new-${i}`, statusCode: 301, matchType: "exact" });
+  for (let i = 0; i < 6; i++) await post("redirect", `${WS}/redirects`, { fromPattern: i === 0 ? `/${LONG}` : `/old-${i}`, toTarget: `/new-${i}`, statusCode: 301, matchType: "exact" });
   const trashable = await request.get(`${WS}/widgets`).then((r) => r.json()).catch(() => undefined);
   for (const widget of ((trashable?.widgets ?? []) as Array<{ id: string; slug: string }>).filter((w) => /widget-(2[0-9])$/.test(w.slug))) {
     await post("trash", `${WS}/trash/items`, { type: "widget", id: widget.id });

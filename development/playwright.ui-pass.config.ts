@@ -34,5 +34,6 @@ export default createIsolatedJourneySite({ suite: "journeys-uipass" }, { databas
     navigationTimeout: 30_000,
   },
   projects: [{ name: "ui-pass" }],
-  webServer: isolatedJourneyWebServers({ site }),
+  // The switcher is what makes Sites (and importing a site) real; HOME and the sites home are throwaway.
+  webServer: [isolatedJourneyWebServers({ site })].flat().map((server) => ({ ...server, env: { ...server.env, TOVU_ENABLE_SITE_SWITCHER: "1" } })),
 }));
