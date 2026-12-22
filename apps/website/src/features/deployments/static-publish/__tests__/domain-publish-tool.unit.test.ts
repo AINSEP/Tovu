@@ -363,7 +363,7 @@ test('ordinary publish rechecks permission when it resumes after the human card'
     assert.equal(f.surfaceExchanges.deliver({ exchangeId: match[1]!, principalId: f.ctx.principal.id, params: { decision: 'confirm' } }, { toolId: 'deployment_execute_static_publish' }).ok, true);
   } });
   assert.equal(executed.status, 'failed', JSON.stringify(executed));
-  assert.match(executed.error ?? '', /not authorized.*deployments\.publish/);
+  assert.match(executed.error ?? '', /^You are not allowed to do this\. Required permission: deployments\.publish\.$/);
   assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
 });
 

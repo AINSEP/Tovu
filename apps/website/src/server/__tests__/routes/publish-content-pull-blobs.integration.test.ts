@@ -275,10 +275,10 @@ test("a pull whose peer serves bytes that do not hash to the requested sha fails
 
   assert.equal(result.status, 502, result.raw);
   assert.equal(result.body.code, "PEER_RESPONSE_INVALID");
-  // Jini 0.7.43 answers a peer transport failure with a fixed sentence and the recorded incident's
-  // reference; the mismatch detail (the blob's sha256) goes to the host record, never the answer.
+  // Bytes that do not hash are a bad reply, not a lost connection, and Jini words it that way. The
+  // answer is still a fixed sentence plus the incident reference; the sha256 goes to the host record.
   const error = String(result.body.error);
-  assert.match(error, /^Could not complete the request to the destination\. Check the destination and connection\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assert.match(error, /^The publishing destination returned an invalid response\. Check that the destination is a compatible site\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
   assert.equal(error.includes(victimSha), false);
 
   const poisoned = computeBlobStorageKey({ workspaceId: WORKSPACE, sha256: victimSha });
