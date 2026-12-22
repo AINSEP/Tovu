@@ -154,7 +154,7 @@ test('a failed decision adds localized status and only a second click retries it
   const proposal = () => container.querySelector('[role="group"][aria-label="¿Permitir la búsqueda?"]');
   const status = () => proposal()?.querySelector('[role="status"]')?.textContent;
   assert.equal(status(), '¿Permitir la búsqueda? Buscar entradas.');
-  const allow = [...proposal()!.querySelectorAll('button')].find(button => button.textContent === 'Allow');
+  const allow = [...proposal()!.querySelectorAll('button')].find(button => button.textContent === 'Permitir');
   assert.ok(allow);
   await act(async () => { allow.click(); });
   assert.equal(status(), '¿Permitir la búsqueda? Buscar entradas. No se pudo enviar tu decisión. Inténtalo de nuevo.');
