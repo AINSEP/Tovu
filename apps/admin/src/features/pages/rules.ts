@@ -1,5 +1,6 @@
 import { createPageRouteRules } from "@jini-ai/admin/pages/page-route-rules";
-import { THEME_DEFAULT_SENTINEL } from "@jini-ai/admin/pages/page-editor-rules";
+import { pageAcceptsHtmlBody, THEME_DEFAULT_SENTINEL } from "@jini-ai/admin/pages/page-editor-rules";
+import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 
 /** The Tovu-owned canonical document-shell filename(s) a `static`-tier theme ships for a
  *  `kind: "page"`, `bodyFormat: "html"` row with no explicit template choice — the browser-side twin
@@ -26,3 +27,10 @@ export const { pageAdminPath, themePageRowMenuItems, pagePickerValue } = createP
     actions: { details: { key: "details", label: "Details" }, edit: { key: "edit", label: "Edit" } },
   },
 });
+
+/** A `doc`-format page with a real document: Save keeps that document, so anything typed into this
+ *  screen's HTML or canvas editors would be thrown away. Asked of the save rule itself (with any
+ *  non-empty markup) so the two cannot disagree. */
+export function pageBodyIsReadOnly({ page }: { page: AdminPost | null }, _options = {}): boolean {
+  return page !== null && !pageAcceptsHtmlBody({ page, html: "<p></p>" });
+}

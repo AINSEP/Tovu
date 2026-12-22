@@ -932,6 +932,11 @@
       ],
       "note": "partial: route also takes publishAt, featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them"
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html-conversion": {
+      "tools": [
+        "pages_read_html"
+      ]
+    },
     "PUT /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html": {
       "tools": [
         "pages_write_html"
@@ -3797,6 +3802,9 @@
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3": "tool:admin.publish_content",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3.2": "tool:admin.publish_content",
     "apps/admin/src/features/menus/menus-panel.tsx#PublishSectionButton:c43120720e7e": "tool:admin.publish_content",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onCancel:de45d89cd60a": "tool:page.click",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onConfirm:5b8af9f4369f": "tool:pages_write_html",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#button:21aae5ec3c75": "tool:pages_write_html",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#a:823b1f95438d": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#button:99d0ac1210b2": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#dialog:339f1106ab1a": "tool:page.click",
