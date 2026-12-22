@@ -243,7 +243,7 @@ export function assembleRouteDepsPhase(
     // 2026-08-20 (RouteDeps-narrowing fix) — see `routes/types.ts`'s `exportSiteBound` doc and
     // `apps/website/src/server/runtime/composition/app.ts`'s matching field for the identical closure-ordering reasoning (`routeDeps`
     // spread LAST, so it always wins over anything a caller's `opts` might also carry).
-    exportSiteBound: (opts) => exportSite({ ...opts, routeDeps }),
+    exportSiteBound: (opts) => exportSite({ ...opts, routeDeps }, reporter ? { reporter } : {}),
     staticSitePackager: createStaticSitePackager(),
     ...bindCredentialsHostPorts({ readDeps: () => routeDeps }),
     staticSiteContext: bindStaticSiteContext({ readDeps: () => routeDeps, siteName: resolvedSiteBinding.name }),

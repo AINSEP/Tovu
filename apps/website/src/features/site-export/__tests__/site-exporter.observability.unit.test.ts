@@ -11,6 +11,7 @@ import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { exportSite, type ExportSiteRouteDeps } from "../site-exporter.js";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 /**
  * @file Every loopback fetch `exportSite` makes (routes, the 404 probe, assets) is one outbound
@@ -88,4 +89,15 @@ test("exportSite: a fetch that fails in transport ends its span as ERROR with th
     assert.equal(typeof span.attributes["error.type"], "string");
     assert.equal(span.attributes["http.response.status_code"], undefined);
   }
+});
+
+test("exportSite: a failed fetch records the original error on the injected reporter", async (t) => {
+  const { deps } = tracedDeps((req) => { req.socket.destroy(); });
+  const { reporter, recorded } = recordingIncidents();
+
+  const report = await exportSite({ routeDeps: deps, outputDir: makeOutputDir(t) }, { reporter });
+
+  assert.ok(report.routes.failed.length > 0);
+  assert.ok(recorded.length >= report.routes.failed.length);
+  assert.ok(recorded.every((error) => error instanceof Error));
 });
