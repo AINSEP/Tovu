@@ -573,6 +573,18 @@ function renamedPath({ path, from, to }: { path: string | null; from: string; to
   return path === from ? to : path;
 }
 
+/** The held click after the file at `from` was renamed to `to`. It outlives the rename because it is the
+ *  operator's own choice of what to open; only its path changes, when the held file is the renamed one.
+ *
+ * @complexity O(1).
+ */
+function pendingAfterRename(
+  { pending, rename: { from, to } }: { pending: { themeId: string; path: string } | null; rename: { from: string; to: string } },
+  _options = {},
+): { themeId: string; path: string } | null {
+  return pending?.path === from ? { themeId: pending.themeId, path: to } : pending;
+}
+
 /**
  * The loaded-file marker after the file at `from` in `themeId` was renamed to `to`. The server moves a file's bytes
  * unchanged, in the same folder and with the same extension (`theme-files.ts`'s `renameThemeFile`, `explore.ts`'s
@@ -1271,7 +1283,7 @@ export function useThemeExplore(
         if (renamed && openFileRef.current.selected === sourcePath) writeThemeExploreSelectionToUrl(renamed);
         setSelected((current) => renamedPath({ path: current, from: sourcePath, to: r.path }));
         setLoadedFile((current) => loadedFileAfterRename({ loaded: current, rename: { themeId, from: sourcePath, to: r.path, renamed } }));
-        setPendingSelection(null);
+        setPendingSelection((current) => pendingAfterRename({ pending: current, rename: { from: sourcePath, to: r.path } }));
       } catch (e) {
         if (!renameSettlement.isCurrent({ generation })) return;
         setError(renameErrorMessage({ e, name, t: tRef.current }));
