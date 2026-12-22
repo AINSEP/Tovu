@@ -250,3 +250,10 @@ jobs:
       - run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable'
+      # A red browser test is guesswork without its trace, screenshot and server log.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: development/test-results
+          retention-days: 3

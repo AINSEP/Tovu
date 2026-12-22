@@ -54,7 +54,10 @@ jobs:
           node-version: 24
           check-latest: true
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
 
       - name: Install root dependencies
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
@@ -62,6 +65,13 @@ jobs:
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
+
+      # The server loads the built SDK. Without it nearly every test file fails on import, and some of
+      # those never exit (bug#1186). The admin and site-chat installs match test-branch.yml's root tests.
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - run: npm ci --prefix apps/site-chat
 
       - name: Route tests + coverage (${{ matrix.part }})
         # continue-on-error: these runs only produce the gates' input files. The suite has known
