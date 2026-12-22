@@ -18,8 +18,8 @@ import { FIRST_PARTY_DATA_MODULES } from "#src/server/runtime/composition/data-m
  *   deploy target polls. Core APIs are protected by the plugin mount's containment. Reserving
  *   `/api/*` here would also claim the delegated `/api/p/<id>` namespace and refuse every plugin.
  * - permissions: every namespace a core `permission: "<ns>.…"` check uses today (collected
- *   2026-10-04 from `grep -rhoE 'permission: "[a-z-]+\.'` over `src`, test-only namespaces left
- *   out). A plugin defining `content.publish` would otherwise silently share a grant with core.
+ *   2026-10-04 from `grep -rhoE 'permission: "[a-z_-]+\.'` over `src`, plus permissions named
+ *   in constants, test-only namespaces left out). A plugin defining `content.publish` would otherwise silently share a grant with core.
  * - tools: `plugins_*`, the plugin-management tool family — a plugin naming one of those could
  *   shadow the very tools an operator uses to turn it off. Generated plugin tool prefixes
  *   (`plugin_capability_`, `agent_plugin_`) are refused earlier, by `validateManifest`.
@@ -32,10 +32,11 @@ import { FIRST_PARTY_DATA_MODULES } from "#src/server/runtime/composition/data-m
 const CORE_ROUTE_PREFIXES = ["/admin/*", "/workspaces/*"] as const;
 const CORE_ROUTES = ["/healthz", "/readyz", "/health"] as const;
 const CORE_PERMISSION_NAMESPACES = [
-  "admin", "analytics", "apikey", "backup", "changeset", "comments", "content", "custom-credentials",
-  "database", "deployments", "forms", "integration", "media", "member", "navigation", "newsletter",
-  "publish", "recovery", "role", "settings", "source-control", "system", "taxonomy", "theme", "user",
-  "widget", "widgets", "workspace",
+  "admin", "analytics", "apikey", "assistant", "backup", "changeset", "comments", "content",
+  "custom-credentials", "database", "deployments", "forms", "integration", "media", "member",
+  "navigation", "newsletter", "pages", "publish", "publish_content", "recovery", "role", "settings",
+  "site-backup", "source-control", "storage", "system", "taxonomy", "theme", "user", "widget",
+  "widgets", "workspace",
 ] as const;
 const CORE_TOOL_PREFIXES = ["plugins_*"] as const;
 
