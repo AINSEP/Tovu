@@ -165,7 +165,7 @@ for (const action of ['use', 'skip'] as const) {
       if (checkpointed) {
         assert.deepEqual(launches, []);
         assert.equal(settlements.length, 1);
-        assert.deepEqual(settlements[0]?.events.at(-1), { kind: 'status', label: AWAITING_ANSWER_NOTICE });
+        assert.deepEqual(settlements[0]?.events.at(-1), { kind: 'status', label: AWAITING_ANSWER_NOTICE, code: 'run_terminal_answer_interrupted' });
       } else {
         assert.deepEqual(launches, ['next']);
         assert.equal(current.runId, 'next', 'exercise recover.ts minting a replacement attempt');

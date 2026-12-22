@@ -189,7 +189,7 @@ test("every wired settings registration publishes its catalog contract and visit
       } };
       description += " For site.assistant, first read settings_get_effective. Pass its workspaceId and the key's expectedRevisionSeq from revisions. Set public_enabled (boolean) or widget (react or vanilla).";
     }
-    const expected = publishedCatalogDescriptor({ registration, entry: { inputSchema, description } });
+    const expected = publishedCatalogDescriptor({ registration, entry: { inputSchema, description } }, { readsCollapsed: false });
     assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema, `${id}'s published schema`);
     assert.equal(registration.descriptor.description, expected.description, `${id}'s published description`);
   }

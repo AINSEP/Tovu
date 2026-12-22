@@ -37,6 +37,7 @@ const TOOL_IDS = [
   "comments_list_moderation_queue",
   "comments_get_settings",
   "comments_update_settings",
+  "comments_moderate_comment",
   "comments_approve_comment",
   "comments_mark_comment_spam",
   "comments_trash_comment",
@@ -50,6 +51,7 @@ const DERIVED_RISK: ReadonlyArray<readonly [string, string]> = [
   ["comments_get_comment", "none"],
   ["comments_get_settings", "none"],
   ["comments_update_settings", "mutates-durable-state"],
+  ["comments_moderate_comment", "mutates-durable-state"],
   ["comments_approve_comment", "mutates-durable-state"],
   ["comments_mark_comment_spam", "mutates-durable-state"],
   ["comments_trash_comment", "mutates-durable-state"],
@@ -64,6 +66,7 @@ const REFUSAL_PERMISSION: Readonly<Record<(typeof TOOL_IDS)[number], string>> = 
   comments_list_moderation_queue: "comments.read",
   comments_get_settings: "comments.configure",
   comments_update_settings: "comments.configure",
+  comments_moderate_comment: "comments.moderate",
   comments_approve_comment: "comments.moderate",
   comments_mark_comment_spam: "comments.moderate",
   comments_trash_comment: "comments.delete",
@@ -77,6 +80,7 @@ const REFUSAL_INPUT: Readonly<Record<(typeof TOOL_IDS)[number], unknown>> = {
   comments_list_moderation_queue: {},
   comments_get_settings: {},
   comments_update_settings: { enabled: false },
+  comments_moderate_comment: { commentId: "comment-1", expectedVersion: 1, action: "approve" },
   comments_approve_comment: { commentId: "comment-1", expectedVersion: 1 },
   comments_mark_comment_spam: { commentId: "comment-1", expectedVersion: 1 },
   comments_trash_comment: { commentId: "comment-1", expectedVersion: 1 },
@@ -158,7 +162,7 @@ function caller(registrations: ToolRegistration[]) {
   };
 }
 
-test("(a) registration ids, in order, are the ten comments tools", async () => {
+test("(a) registration ids, in order, are the eleven comments tools", async () => {
   const ids = buildThroughContributor((await makeFixture()).deps).map((registration) => registration.descriptor.id);
   assert.deepEqual(ids, [...TOOL_IDS]);
 });
@@ -171,7 +175,7 @@ test("(b) every descriptor equals the committed golden, metadata included", asyn
   assert.deepEqual(Object.keys(GOLDEN).sort(), [...TOOL_IDS].sort());
 });
 
-test("(c) the contributor's derived-risk map is the ten authored entries", () => {
+test("(c) the contributor's derived-risk map is the eleven authored entries", () => {
   assert.deepEqual([...contributeCommentsTools().risk.entries()], DERIVED_RISK.map(([id, risk]) => [id, risk]));
 });
 
@@ -216,6 +220,13 @@ test("(e) one success call per write tool returns the model-facing acknowledgeme
   assert.deepEqual(await call("comments_restore_comment", { commentId: "comment-3", expectedVersion: 2 }), { moderated: { commentId: "comment-3", toStatus: "approved" } });
   assert.equal((await fixture.commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" }))?.status, "approved");
   assert.equal((await fixture.commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-2" }))?.status, "spam");
+});
+
+test("(e) comments_moderate_comment applies each action as its single-action tool does", async () => {
+  const call = caller(buildThroughContributor((await makeFixture()).deps));
+  for (const [action, commentId, expectedVersion, toStatus] of [["approve", "comment-1", 1, "approved"], ["mark_spam", "comment-2", 1, "spam"], ["restore", "comment-2", 2, "approved"]] as const) {
+    assert.deepEqual(await call("comments_moderate_comment", { commentId, expectedVersion, action }), { moderated: { commentId, toStatus } });
+  }
 });
 
 test("(e) a moderation write with a stale version is refused with the same model-facing conflict", async () => {

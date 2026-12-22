@@ -5,7 +5,7 @@ import { PERMANENT_DELETE_SPECS, permanentDeleteAgentToolCatalog } from "../tool
 import type { PermanentDeleteToolId } from "@jini-ai/cms/trash/permanent/agent-tools";
 
 /** Pins the model-facing permanent-delete catalog byte-for-byte, so moving or re-binding it cannot drift the wording. */
-const PINNED_SHA256 = "c3bfe50298111442618c5a254d83268f550e87413609f7d6f39fdd64e8dc86e2";
+const PINNED_SHA256 = "19f93293d60e9c08bb3efa44c8f3df8d3daba1fb44159fa69ce31b2fa4c63989";
 
 const EXPECTED = [
   ["trash_empty", "content.read"],
