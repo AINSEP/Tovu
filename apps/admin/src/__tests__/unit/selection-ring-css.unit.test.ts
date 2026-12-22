@@ -66,8 +66,8 @@ describe("admin selection ring", () => {
   });
 
   it.each([
-    ["styles.css", '.jini-ui-tab-bar-item[aria-selected="true"]', "color"],
-    ["styles.css", '.jini-ui-tab-bar-item[aria-selected="true"] :is(.jini-ui-tab-bar-count, .jini-tab-bar-tag)', "color"],
+    ["styles.css", '.jini-ui-tab-bar-item.jini-ui-tab-bar-item[aria-selected="true"]', "color"],
+    ["styles.css", '.jini-ui-tab-bar-item.jini-ui-tab-bar-item[aria-selected="true"] :is(.jini-ui-tab-bar-count, .jini-tab-bar-tag)', "color"],
     ["styles.css", ".settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-nav-item.active", "color"],
     ["styles/forms.css", '.form-tab[aria-selected="true"]', "color"],
   ])("%s: %s draws its active-tab %s in the selected-text token", (path, selector, property) => {
@@ -79,7 +79,7 @@ describe("admin selection ring", () => {
   it.each([
     ["styles/settings.css", ":root .jini-agent-card.is-selected", "border-color"],
     ["styles/settings.css", ":root .filter-pill.active", "border-color"],
-    ["styles.css", '.jini-ui-tab-bar-item[aria-selected="true"]', "border-bottom-color"],
+    ["styles.css", '.jini-ui-tab-bar-item.jini-ui-tab-bar-item[aria-selected="true"]', "border-bottom-color"],
     ["styles.css", ".settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-nav-item.active", "border-bottom-color"],
     ["styles.css", ".settings-ui-section .jini-settings-language-tile.active", "border-color"],
     ["styles.css", '.jini-agent-plugin-source-content-header button[aria-pressed="true"]', "border-color"],
