@@ -21,7 +21,7 @@ describe("long text in list tables", () => {
       found.push(declarations);
     });
     expect(found).toEqual([
-      { within: "admin-content (min-width: 621px)", display: "inline-block", "max-width": "min(40ch, 22cqi)", "overflow-wrap": "anywhere" },
+      { within: "admin-content (min-width: 621px)", display: "inline-block", "max-width": "min(40ch, max(6rem, 40cqi - 140px))", "overflow-wrap": "anywhere" },
     ]);
   });
 
@@ -32,5 +32,14 @@ describe("long text in list tables", () => {
       rule.walkDecls("white-space", (decl) => void found.push(decl.value));
     });
     expect(found).toEqual(["nowrap"]);
+  });
+
+  it("gives up cell padding in a narrow table", () => {
+    const found: string[] = [];
+    parse(css).walkAtRules("container", (at) => {
+      if (at.params !== "admin-content (min-width: 621px) and (max-width: 860px)") return;
+      at.walkDecls("padding-inline", (decl) => void found.push(decl.value));
+    });
+    expect(found).toEqual(["var(--space-2)"]);
   });
 });
