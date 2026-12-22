@@ -15,6 +15,13 @@ export interface ToggleRun {
   readonly timers: Array<{ run: () => void; ms: number }>;
 }
 
+/** A `Date` whose "now" is read from `clock` each time, so a test can move it. */
+function dateAt({ clock }: { clock: { now: number } }, _optional = {}): DateConstructor {
+  return class extends Date {
+    constructor(value?: number | Date) { super(value ?? clock.now); }
+  } as DateConstructor;
+}
+
 /**
  * Runs the real shipped script in a fresh VM context with a fake DOM, fires DOM-ready, then one
  * click on the single fake toggle button. No timers run on their own: each `setTimeout` is captured
@@ -25,9 +32,7 @@ export function runThemeToggle(
   { clock, click: clicks = true }: { clock?: { now: number }; click?: boolean } = {},
 ): ToggleRun {
   const timers: ToggleRun['timers'] = [];
-  const FakeDate = clock === undefined ? Date : class extends Date {
-    constructor(value?: number | Date) { super(value ?? clock.now); }
-  };
+  const FakeDate = clock === undefined ? Date : dateAt({ clock });
   const store = new Map(Object.entries(seeded));
   const reads: string[] = [];
   const writes: Array<[string, string]> = [];
