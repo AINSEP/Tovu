@@ -3829,7 +3829,7 @@
     "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "tool:site_transfer_context",
     "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#InfoTip:b0d13f211672": "tool:page.hover",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "tool:site_transfer_update",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:1b602c2ac80e": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#StaticExportPicker:214a43bfc234": "tool:site_export_static",
     "apps/admin/src/features/sites/SiteExportTab.tsx#a:060cdd3405a1": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:167262d11900": "chatless:password handling stays in the owner’s private browser.",
