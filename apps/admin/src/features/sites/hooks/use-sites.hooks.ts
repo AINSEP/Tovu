@@ -181,8 +181,9 @@ function useSiteCreateSubmission(
     creatingRef.current = true;
     // Clears a stale Activate failure so it cannot mask THIS write's own outcome below — mirrors
     // `Jini redirects/SOURCE-RATIONALE.md`'s `clearOtherWriteErrors`; `mutate` already clears `createMutation`'s
-    // own prior error, so only the sibling mutation needs the explicit reset.
-    activateMutation.reset();
+    // own prior error, so only the sibling mutation needs the explicit reset. Only a settled failure is
+    // reset: resetting an in-flight write detaches it, and its failure would then never be shown.
+    if (activateMutation.error) activateMutation.reset();
     clearCreated();
     const agentPluginTokens = pluginTokens.tokensForCreate();
     // An omitted password uses the server-owned default; never ship that credential in the bundle.
@@ -245,7 +246,7 @@ function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; wri
       const generation = activateSettlement.next();
       // Clears a stale Create failure so it cannot mask THIS write's own outcome below — see
       // `createSite`'s identical reset of `activateMutation` above.
-      createMutation.reset();
+      if (createMutation.error) createMutation.reset();
       setActivatingName(name);
       // Never rejects (`.catch` below), so one failed activation cannot wedge the lane.
       void writes.run({ task: () =>

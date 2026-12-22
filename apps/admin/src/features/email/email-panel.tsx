@@ -41,6 +41,7 @@ import {
 // The segmented pill's look (`.jini-chat-settings-segmented`) lives with the chat dock's styles.
 import "../../styles/assistant.css";
 import "@jini-ai/admin/screens/email/email.css";
+import "../../styles/email.css";
 
 /**
  * @file This app's mount of the Email screen and the template editor page

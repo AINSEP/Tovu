@@ -60,7 +60,7 @@ export function SourceControl({
         label: "Source Control panel header — connect a git account so Tovu can read and later push to your repositories",
       })}
       copy={{
-        descriptionKey: "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files — that's a separate feature, not built yet.",
+        descriptionKey: "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files.",
         providerTabHandleLabel: "Switch to the Providers tab — connect a plugin-provided source control host so Tovu can read (and later push to) your repositories",
       }}
     />

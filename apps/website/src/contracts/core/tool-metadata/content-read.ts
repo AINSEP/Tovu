@@ -51,7 +51,7 @@ export const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
   { resource: "content_post", approval: DIRECT_READ, permission: "content.read", get: { toolId: "content_post_get", idProperty: "id" }, list: { toolId: "content_post_list" } },
   { resource: "custom_credential", approval: DIRECT_READ, permission: "custom-credentials.read", list: { toolId: "custom_credential_list" }, listLookup: lookupIn({ idProperty: "label", itemsKey: "credentials" }, { idField: "label" }) },
   { resource: "database_pending_migration", approval: DIRECT_READ, permission: "database.read", list: { toolId: "database_list_pending_migrations" } },
-  { resource: "database_restore_point", approval: DIRECT_READ, permission: "database.read", list: { toolId: "database_list_restore_points" } },
+  { resource: "database_restore_point", approval: DIRECT_READ, permission: "database.read", list: { toolId: "database_list_restore_points" }, listLookup: lookupIn({ idProperty: "restorePointId", itemsKey: "items" }) },
   { resource: "external_mcp", approval: DIRECT_READ, permission: "admin.integrations.manage", list: { toolId: "external_mcp_list" }, listLookup: lookupIn({ idProperty: "id", itemsKey: "servers" }, { idField: "serverId" }) },
   { resource: "form_definition", approval: DIRECT_READ, permission: "admin.forms.manage", list: { toolId: "forms_list_definitions" }, listLookup: lookupIn({ idProperty: "formId", itemsKey: "definitions" }) },
   { resource: "identity_policy", approval: DIRECT_READ, permission: "role.manage", list: { toolId: "identity_policy_list" }, listLookup: lookupIn({ idProperty: "policyId", itemsKey: "policies" }) },
@@ -77,7 +77,7 @@ export const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     list: { toolId: "newsletter_list_campaigns" },
   },
   // See this file's header for the ruling on this card's key (the disclosed `resourceKeyOf` misfire).
-  { resource: "newsletter_list", approval: DIRECT_READ, permission: "admin.newsletter.read", list: { toolId: "newsletter_list_lists" } },
+  { resource: "newsletter_list", approval: DIRECT_READ, permission: "admin.newsletter.read", list: { toolId: "newsletter_list_lists" }, listLookup: lookupIn({ idProperty: "listId", itemsKey: "lists" }) },
   {
     resource: "plugin",
     approval: DIRECT_READ,

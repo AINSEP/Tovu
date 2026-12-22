@@ -410,8 +410,21 @@ describe("fullscreen preview", () => {
     await user.click(screen.getByRole("button", { name: /view preview fullscreen/i }));
 
     const dialog = document.querySelector("dialog.theme-explore-preview-dialog")!;
-    fireEvent.click(dialog);
+    // The backdrop reports the dialog as the target, with the pointer outside the dialog's box.
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue({ left: 20, right: 920, top: 30, bottom: 630 } as DOMRect);
+    fireEvent.click(dialog, { clientX: 5, clientY: 5 });
     expect(dialog.hasAttribute("open")).toBe(false);
+  });
+
+  it("stays open on a click in the dialog's own space beside the preview", async () => {
+    const user = userEvent.setup();
+    renderExplore({ view: "preview" });
+    await user.click(screen.getByRole("button", { name: /view preview fullscreen/i }));
+
+    const dialog = document.querySelector("dialog.theme-explore-preview-dialog")!;
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue({ left: 20, right: 920, top: 30, bottom: 630 } as DOMRect);
+    fireEvent.click(dialog, { clientX: 40, clientY: 300 });
+    expect(dialog.hasAttribute("open")).toBe(true);
   });
 
   it("closes via its own close button and returns focus to the trigger", async () => {

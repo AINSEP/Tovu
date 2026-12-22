@@ -29,7 +29,8 @@ function readExtSiteField({ fieldsJson, name }: { fieldsJson: unknown; name: str
 function BodyEditor({ editor, useAdminLocaleHook = useAdminLocale }: { editor: Editor | null; useAdminLocaleHook?: typeof useAdminLocale }) {
   const locale = useAdminLocaleHook();
   const t = ({ key }: { key: string }) => translate({ locale, key });
-  return <>
+  // The shell draws the box: without it the empty body was blank space under a bare strip.
+  return <div className="editor-shell">
         <div className="editor-toolbar" role="toolbar" aria-label={t({ key: "Formatting" })}>
           <div className="grp">
             <WidgetEmbedInsertControl editor={editor} agentHandle="entry-insert-widget" />
@@ -44,7 +45,7 @@ function BodyEditor({ editor, useAdminLocaleHook = useAdminLocale }: { editor: E
         >
           <EditorContent editor={editor} />
         </div>
-  </>;
+  </div>;
 }
 
 function EntryTerms({ contentType, contentId }: { contentType: string; contentId: string }) {
