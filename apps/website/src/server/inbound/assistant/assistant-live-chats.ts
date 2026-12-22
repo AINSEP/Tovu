@@ -65,21 +65,3 @@ export function chatCloseRequests({ principalId, body }: {
   if (!ids.every((id): id is string => typeof id === "string" && id.length > 0)) return undefined;
   return ids.map((chatId) => ({ principalId, chatId }));
 }
-
-/** A live process restarts when its environment changes, and a shell profile can set a new value on
- * every read, so one chat reuses its first read until `ttlMs` passes with no new message starting.
- * @complexity O(n) per call for n cached chats, to drop the expired ones. */
-export function createChatEnvCache({ ttlMs, now = Date.now }: { ttlMs: number; now?: () => number }) {
-  const entries = new Map<string, { env: Promise<NodeJS.ProcessEnv>; until: number }>();
-  return ({ key, load }: { key: string; load: () => Promise<NodeJS.ProcessEnv> }): Promise<NodeJS.ProcessEnv> => {
-    const at = now();
-    for (const [cached, entry] of entries) if (entry.until <= at) entries.delete(cached);
-    const env = entries.get(key)?.env ?? load();
-    entries.set(key, { env, until: at + ttlMs });
-    // A later message may have replaced an expired entry before this read failed.
-    env.catch(() => { if (entries.get(key)?.env === env) entries.delete(key); });
-    return env;
-  };
-}
-
-export const chatEnvCache = createChatEnvCache({ ttlMs: DEFAULT_LIVE_CHAT_IDLE_MS });

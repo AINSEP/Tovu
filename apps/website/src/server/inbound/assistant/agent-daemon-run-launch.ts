@@ -13,7 +13,7 @@ import { resolveAssistantRuntimeLaunch, type AssistantRuntimeGuidanceInput } fro
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
-import { chatEnvCache, liveChatIdentity, readChatAlwaysOn } from "./assistant-live-chats.js";
+import { liveChatIdentity, readChatAlwaysOn } from "./assistant-live-chats.js";
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
@@ -29,7 +29,7 @@ export async function launchAgentRun(ports: RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
 }, _optional = {}): Promise<void> {
   const { sessionBinding, attachmentRunFields, pluginIds } = ports;
-  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, getCustomFsRoot } = ports;
+  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, readLoginShellEnvironment, getCustomFsRoot } = ports;
 
   ports.runState.startupStage = 'native tool policy';
   const access = await verifyLaunchToolPolicy(ports, { agentId: sessionBinding.agentId });
@@ -53,7 +53,9 @@ export async function launchAgentRun(ports: RunPorts & {
   const runtimeLaunch = await resolveAssistantRuntimeLaunch({ deps: { settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
     settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId }, principalId: principal.id, agentId: sessionBinding.agentId, subagentsEnabled, isOwner }, { getDef: getAgentDef, probeChrome: probeAssistantChrome, claimBrowser: () => claimBrowserForRun({ lease: ports.browserLease, runId: run.id }), readPlaybook: routeDeps.readPlaybook });
   ports.runState.startupStage = 'shell environment';
-  const parityEnv = nativeCapabilities.loginEnvironment ? await readRunEnvironment(ports, { liveChat }) : undefined;
+  const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
+    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
+    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };
@@ -61,14 +63,6 @@ export async function launchAgentRun(ports: RunPorts & {
   if (!(await prepareCliLaunch(ports, { def, allowed: nativeCapabilities.userMcp }, {}))) return;
   if (!(await runToolAccessIsLive(ports))) return;
   await dispatchRun({ ...ports, liveChat, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
-}
-/** The owner's login shell environment, held steady for a chat that keeps its process up. */
-function readRunEnvironment(ports: RunPorts, { liveChat }: { liveChat: ReturnType<typeof liveChatIdentity> }): Promise<NodeJS.ProcessEnv> {
-  const load = () => ports.readLoginShellEnvironment({ baseEnv: ports.env,
-    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
-    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" }));
-  if (!liveChat?.alwaysOn) return load();
-  return chatEnvCache({ key: JSON.stringify([liveChat.workspaceId, liveChat.principalId, liveChat.chatId]), load });
 }
 function executeRun(ports: LaunchPorts, _optional = {}) {
   const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;

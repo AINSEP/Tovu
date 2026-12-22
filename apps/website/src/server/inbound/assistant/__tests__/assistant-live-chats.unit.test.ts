@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { createLiveChatPool, DEFAULT_LIVE_CHAT_IDLE_MS } from "@jini-ai/daemon";
 
-import { chatCloseRequests, createChatEnvCache, liveChatIdentity, scopeLiveChats } from "../assistant-live-chats.js";
+import { chatCloseRequests, liveChatIdentity, scopeLiveChats } from "../assistant-live-chats.js";
 
 function liveChats({ env, persisted = [] }: { env: NodeJS.ProcessEnv; persisted?: unknown[] }) {
   return scopeLiveChats({ env, pool: createLiveChatPool(), hold: () => () => {}, revoke: () => {},
@@ -62,36 +62,4 @@ test("close requests name one chat, several, one person's chats or everyone's", 
     assert.equal(chatCloseRequests({ principalId: "o", body }), undefined);
   }
   assert.equal(chatCloseRequests({ principalId: undefined, body: { allMine: true } }), undefined);
-});
-
-test("one chat reads the login shell once until it has been idle", async () => {
-  let at = 0;
-  let loads = 0;
-  const read = createChatEnvCache({ ttlMs: 100, now: () => at });
-  const load = async () => ({ N: String(++loads) });
-  assert.deepEqual(await read({ key: "a", load }), { N: "1" });
-  at = 90;
-  assert.deepEqual(await read({ key: "a", load }), { N: "1" });
-  at = 180;
-  assert.deepEqual(await read({ key: "a", load }), { N: "1" });
-  at = 280;
-  assert.deepEqual(await read({ key: "a", load }), { N: "2" });
-});
-
-test("a failed login shell read is not kept", async () => {
-  const read = createChatEnvCache({ ttlMs: 100, now: () => 0 });
-  await assert.rejects(read({ key: "a", load: async () => { throw new Error("no shell"); } }));
-  assert.deepEqual(await read({ key: "a", load: async () => ({ N: "1" }) }), { N: "1" });
-});
-
-test("a late failed read does not drop a newer entry", async () => {
-  let at = 0;
-  const read = createChatEnvCache({ ttlMs: 100, now: () => at });
-  let fail!: (error: Error) => void;
-  const stale = read({ key: "a", load: () => new Promise((_resolve, reject) => { fail = reject; }) });
-  at = 200;
-  await read({ key: "a", load: async () => ({ N: "new" }) });
-  fail(new Error("no shell"));
-  await assert.rejects(stale);
-  assert.deepEqual(await read({ key: "a", load: async () => ({ N: "again" }) }), { N: "new" });
 });
