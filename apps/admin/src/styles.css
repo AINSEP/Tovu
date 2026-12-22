@@ -1919,6 +1919,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .list-table, .jini-roles-list-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
 .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+/* Title and slug cells are links in every list. Uncapped, one unbroken title set its column's width
+   and pushed Status, Updated and the row menu off screen. The card layout (under 621px) wraps already. */
+@container admin-content (min-width: 621px) {
+  .list-table td > a:not([class*="btn"]),
+  .jini-roles-list-table td > a:not([class*="btn"]) { display: inline-block; max-width: 40ch; overflow-wrap: anywhere; }
+}
 /* Posts list's sortable "Updated" column header (2026-08-10) — a `<button>` sitting inside a
    `<th>`, not a `<td>`, so the row-action reset above (`.list-table td button...`) does not reach
    it; this rule inherits the `<th>`'s own type treatment instead of the default filled-primary
