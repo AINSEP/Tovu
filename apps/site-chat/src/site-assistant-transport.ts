@@ -27,6 +27,7 @@
  * which the server still serves to any request without the AG-UI range.
  */
 import { EventType } from "@ag-ui/core";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
@@ -163,7 +164,11 @@ async function resolvePageHeadersForTurn(
   const stopped = new Promise<Record<string, string>>((resolve) => { onAbort = () => resolve({}); });
   signal.addEventListener("abort", onAbort, { once: true });
   try {
-    return await Promise.race([frontend.headers({ signal }).catch(() => ({})), stopped]);
+    const attached = frontend.headers({ signal }).catch((error: unknown) => {
+      console.error("[site-chat] Page actions are unavailable for this message", describeErrorForLog({ err: error }));
+      return {};
+    });
+    return await Promise.race([attached, stopped]);
   } finally {
     signal.removeEventListener("abort", onAbort);
   }

@@ -216,6 +216,7 @@ import type { SelftestTracker } from "@jini-ai/desktop-host/electron/selftest";
 // (site spawn, previews, boot steps and failures), updates/ (updater, Settings menu, notices, telemetry).
 import { promptForSiteDir as promptForSiteFolder } from "./windows/site-folder-prompt.ts";
 import { createAppWindow } from "./windows/app-window.ts";
+import { handSitePagesToBrowser } from "./windows/admin-link-handoff.ts";
 import { desktopCopy } from "../desktop-i18n.ts";
 import { registerShellRecoveryIpc } from "../product-telemetry-ipc.ts";
 import { openSignInInBrowser } from "./windows/sign-in-browser-handoff.ts";
@@ -231,7 +232,8 @@ import { armDesktopRoutines } from "./boot/routine-desktop.ts";
 import { createRoutineBeaconReader, createRoutineWithdrawals } from "./boot/routine-sites.ts";
 import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
-import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
+import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
+import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./updates/update-history.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
@@ -647,6 +649,10 @@ const capturePool = createElectronUrlCapturePool({});
  *  held rather than let through. */
 let quitPhase: QuitPhase = "idle";
 
+/** The local record of each update attempt (`src/main/updates/update-history.ts`). */
+const updateHistory = createUpdateHistory({ filePath: () => path.join(app.getPath("userData"), "update-history.json"),
+  currentVersion: () => app.getVersion() });
+
 /** The auto-updater's lifecycle (`src/main/updates/desktop-updater.ts`). `before-quit` asks it whether
  *  the final quit installs an update. */
 const desktopUpdater = createDesktopUpdater({ ports: {
@@ -664,6 +670,7 @@ const desktopUpdater = createDesktopUpdater({ ports: {
     automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version }),
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
   logError: ({ message }) => console.error(`[tovu-desktop] ${message}`),
+  history: updateHistory,
 } });
 
 /**
@@ -703,7 +710,16 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
 /** Every app window, as it is created. Capture windows do not come through here. */
 function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): void {
   selftestTracker?.add(window);
-  if (!SELFTEST) lastWindowQuit.watch({ window });
+  if (SELFTEST) return;
+  lastWindowQuit.watch({ window });
+  reportUpdateOnWindow({ window, history: updateHistory, offerRetry: offerFailedUpdateAgain });
+}
+
+/** "Try again" runs the same check as Settings › Check for updates…. */
+function offerFailedUpdateAgain(offer: UpdateRetryOffer): void {
+  offerUpdateRetry({ dialog, windows: BrowserWindow, ...offer })
+    .then(async (retry) => { if (retry) await updateCheck.checkNow(); })
+    .catch((error: unknown) => console.error(`[tovu-desktop] could not retry the update: ${errorMessageOf({ error })}`));
 }
 
 /** App windows for the Dock-click check. `getAllWindows()` also lists hidden capture windows, which would stop a click reopening the app. The self-test does not watch windows, so it keeps the plain count. */
@@ -905,9 +921,11 @@ function isShellPage({ raw }: { raw: string }, _optional = {}): boolean {
 /** Every project tab's `<webview>` guest: same-origin navigation stays, the rest is denied or handed to
  *  the OS browser — see `guest-navigation.ts`. A same-site sign-in link goes to the default browser
  *  too, through a one-use handoff (`sign-in-browser-handoff.ts`): never an app window on the site's
- *  session (owner rule 2026-12-07). Registered once, globally, from the sites-home branch. */
+ *  session (owner rule 2026-12-07). A link from the admin to one of the site's own pages goes to the
+ *  default browser as well (`admin-link-handoff.ts`). Registered once, globally, from the sites-home branch. */
 function registerGuestNavigationPolicy(): void {
-  app.on("web-contents-created", (_event, contents) =>
+  app.on("web-contents-created", (_event, contents) => {
+    if (contents.getType() === "webview") handSitePagesToBrowser({ contents, openExternal: ({ url }) => void shell.openExternal(url) });
     installWebviewGuestPolicy({ contents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }), openExternal: ({ url }) => {
       const target = new URL(url);
       if (!isSupervisedGuestUrl({ raw: url }) || !isSameOrigin({ candidate: url, reference: contents.getURL() }) ||
@@ -922,7 +940,8 @@ function registerGuestNavigationPolicy(): void {
             detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
           });
         } });
-    } }));
+    } });
+  });
 }
 
 /** "Open Site…" / "Open Recent" effects, bound to one launch's `ctx` — see `site-open-actions.ts`. */
@@ -1398,7 +1417,7 @@ async function bootDesktop(): Promise<void> {
     registerAppWideIpc,
     applyDockIcon,
     installAppWideMenu,
-    startUpdaterInBackground: () => desktopUpdater.startInBackground(),
+    startUpdaterInBackground: () => { updateHistory.launched(); desktopUpdater.startInBackground(); },
     reconcileOrphansOnBoot,
     migrateNestedSitesHome: migrateSitesHomeOnBoot,
     runPartitionPass: runPartitionPassOnBoot,

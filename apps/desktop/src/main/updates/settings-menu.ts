@@ -113,6 +113,9 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
       ],
     },
     { role: "editMenu" },
+    // Electron's own View menu: the window's top-level page is the admin, so its zoom, reload and
+    // developer tools act on the right surface.
+    { role: "viewMenu" },
     settings,
     { role: "windowMenu" },
   ];

@@ -471,7 +471,7 @@ async function assertPostgresTargetEmpty({ postgres }: { postgres: PostgresTarge
 /**
  * A PGlite/Postgres site's store at init: seal the connection string when the site keeps it, then
  * open the store as its owner (PGlite: creates `<site>/pglite/`), which runs both migration
- * histories to head and seeds the template, and close it.
+ * histories to head and seeds the template and its owner together, and close it.
  */
 async function createPgSiteStore(required: {
   deps: InitSiteDeps;
@@ -488,11 +488,7 @@ async function createPgSiteStore(required: {
     : undefined;
   const store = await deps.openSiteStore(
     { storage, dbPath: path.join(target, "content.db"), chatDbPath: path.join(target, "chat.db"), role: "owner" },
-    { seed, sealer: sealed?.sealer }
+    { seed, sealer: sealed?.sealer, afterSeed: ({ kernel }) => deps.seedNewSiteOwner({ kernel, seed, adminPassword: required.adminPassword }) }
   );
-  try {
-    await deps.seedNewSiteOwner({ kernel: store.content, seed, adminPassword: required.adminPassword });
-  } finally {
-    await store.close();
-  }
+  await store.close();
 }

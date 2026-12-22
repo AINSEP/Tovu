@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import { createAppWindow } from "./app-window.ts";
 import type { AppWindow, AppWindowOptions } from "@jini-ai/desktop-host/electron/windows";
-import type { WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
+import type { ElectronNavigableContents, WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
 
 const APP = "http://127.0.0.1:4567";
 
@@ -16,15 +16,16 @@ function fakeWindowFactory() {
   const log: string[] = [];
   const created: AppWindowOptions[] = [];
   let popup: ((details: { url: string }) => WindowOpenResponse) | undefined;
-  let navigate: ((event: { preventDefault(): void }, url: string) => void) | undefined;
+  const navigations: ((event: { preventDefault(): void }, url: string) => void)[] = [];
   let titleUpdated: ((event: { preventDefault(): void }) => void) | undefined;
-  const window: AppWindow = {
+  const window: AppWindow<ElectronNavigableContents & { getURL(): string }> = {
     webContents: {
       setWindowOpenHandler(handler) { log.push("policy"); popup = handler; },
       on(event: string, listener: unknown) {
-        if (event === "will-navigate") navigate = listener as typeof navigate;
+        if (event === "will-navigate") navigations.push(listener as (typeof navigations)[number]);
         return undefined;
       },
+      getURL: () => `${APP}/admin/`,
     },
     on(event, listener) {
       log.push(event);
@@ -45,7 +46,7 @@ function fakeWindowFactory() {
     /** @returns whether the navigation was prevented. */
     navigate(url: string): boolean {
       let prevented = false;
-      navigate!({ preventDefault: () => { prevented = true; } }, url); // `!`: registered by the policy.
+      for (const listener of navigations) listener({ preventDefault: () => { prevented = true; } }, url);
       return prevented;
     },
     /** @returns whether the title update was prevented. */

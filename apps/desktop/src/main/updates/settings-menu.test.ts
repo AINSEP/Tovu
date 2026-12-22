@@ -163,16 +163,17 @@ function ownServer({ platform = "darwin" as NodeJS.Platform, recents = [] as str
   return { template, opened, settings };
 }
 
+// Regression: without a View menu the standalone admin window had no zoom, reload or developer tools.
 test("own-server menu: macOS gets the app menu first; other platforms start at File", () => {
-  assert.deepEqual(ownServer().template.map(item => item.role ?? item.label), ["appMenu", "File", "editMenu", "Settings", "windowMenu"]);
+  assert.deepEqual(ownServer().template.map(item => item.role ?? item.label), ["appMenu", "File", "editMenu", "viewMenu", "Settings", "windowMenu"]);
   for (const platform of ["win32", "linux"] as const) {
-    assert.deepEqual(ownServer({ platform }).template.map(item => item.role ?? item.label), ["File", "editMenu", "Settings", "windowMenu"]);
+    assert.deepEqual(ownServer({ platform }).template.map(item => item.role ?? item.label), ["File", "editMenu", "viewMenu", "Settings", "windowMenu"]);
   }
 });
 
 test("own-server menu carries the given Settings menu unchanged", () => {
   const { template, settings } = ownServer();
-  assert.equal(template[3], settings);
+  assert.equal(template[4], settings);
 });
 
 function fileMenu(template: MenuItemConstructorOptions[]) {

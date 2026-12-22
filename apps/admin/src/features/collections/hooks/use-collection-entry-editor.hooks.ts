@@ -7,7 +7,8 @@ import {
   type CollectionEntryEditorDependencies,
 } from "@jini-ai/admin/screens/collections/hooks/use-collection-entry-editor.hooks";
 import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
-import { WidgetEmbed } from "@/lib/widget-embed-extension";
+import TextAlign from "@tiptap/extension-text-align";
+import { CONTENT_BODY_EXTENSIONS } from "@/lib/content-body-extensions";
 import { navigate as defaultNavigate } from "@jini-ai/admin/shell/lib/router";
 import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -22,12 +23,17 @@ import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collect
  */
 
 /**
- * This host's body editor for a collection entry: StarterKit plus the widget-embed node. `role` is
+ * This host's body editor for a collection entry: the post editor's body vocabulary. StarterKit's
+ * `codeBlock` is off because the shared list registers its own node of that name. `role` is
  * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives.
  */
 function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
   return useEditor({
-    extensions: [StarterKit, WidgetEmbed],
+    extensions: [
+      StarterKit.configure({ codeBlock: false }),
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+      ...CONTENT_BODY_EXTENSIONS,
+    ],
     content: "",
     editorProps: { attributes: { role: "textbox", "aria-label": ariaLabel } },
   });
