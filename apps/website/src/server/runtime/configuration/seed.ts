@@ -218,11 +218,11 @@ const pluginApiDoc = doc({ kids: [
   p({ kids: ["The plugin API is small on purpose. A plugin is a prebuilt module plus a signed manifest that declares what it extends. This page sketches the surface — the full contract lives in the SDK."] }),
   h({ level: 2, text: "A hook" }),
   p({ kids: ["Plugins subscribe to typed hooks. The v1 walking-skeleton ships one, so you can see the shape:"] }),
-  code({ text: "export default definePlugin({\n  id: \"acme/word-count\",\n  hooks: {\n    \"content.entry.beforeSave\": (entry) => {\n      entry.ext[\"acme/word-count\"] = countWords(entry.bodyJson);\n      return entry;\n    },\n  },\n});" }),
+  code({ text: "import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from \"@tovu/sdk\";\n\nexport default definePlugin({\n  setup(sdk) {\n    sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, (entry) => ({\n      wordCount: countWords(entry.bodyJson),\n    }));\n  },\n});" }),
   h({ level: 2, text: "Extension fields, not schema changes" }),
   p({ kids: ["A plugin never owns your schema. It writes into a namespaced ", t({ text: "ext" }, { marks: ["code"] }), " bag keyed by plugin id, so two plugins can never collide and uninstalling one never corrupts your tables."] }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), t({ text: " — declare id, hooks, and requested capabilities." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), t({ text: " — a setup(sdk) function that attaches your hooks. The plugin's id and capabilities live in its manifest." })] })] }),
     li({ kids: [p({ kids: [t({ text: "content.entry.beforeSave" }, { marks: ["code"] }), t({ text: " — the first typed hook; more land as the surface grows." })] })] }),
     li({ kids: [p({ kids: [t({ text: "ext.{pluginId}" }, { marks: ["code"] }), t({ text: " — where a plugin's data lives, namespaced and safe." })] })] }),
   ] }),
