@@ -151,8 +151,8 @@ test("no activation record reads as on and writes nothing", async () => {
 
 test("the production fallback enables an untouched saved-token row with the installed plugin's declared grants", async () => {
   await withAgentPluginsDir(async (workspaceRoot) => {
-    // Supabase is a "Soon" plugin, locked off (`soon-lock.ts`); this test is about the saved-token
-    // switch, so it seeds a copy without the flag. `soon-lock.unit.test.ts` covers the lock itself.
+    // Supabase carries the "Soon" label; this test is about the saved-token switch, so it seeds a
+    // copy without the flag and stays independent of the label.
     const source = await selectedPluginSourceRoot({ pluginIds: ["supabase"] });
     try {
       const manifestPath = path.join(source.root, "supabase", "plugin.json");

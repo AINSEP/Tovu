@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { createTovuAgentPluginLifecycle } from "../../../agent-plugins/lifecycle.js";
 import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import { readTemplate } from "../../../../platform/site-dir/read-template.js";
-import { restoreImportedPluginState, type FindSoonAgentPlugin } from "../../import-plugin-state.js";
+import { restoreImportedPluginState } from "../../import-plugin-state.js";
 
 function pluginSources({ root, marker }: { root: string; marker: string }, _optional: Record<string, never> = {}): void {
   const packageRoot = path.join(root, "demo");
@@ -46,22 +46,16 @@ function fixture({ t }: { t: TestContext }, _optional: Record<string, never> = {
 for (const source of ["default", "explicit"] as const) {
   test(`plugin restore seeds ${source} host sources and carries activation onto that local code`, async t => {
     const h = fixture({ t });
-    const calls: { workspaceRoot: string; pluginId: string; installedIds: string[] }[] = [];
-    const findSoonAgentPlugin: FindSoonAgentPlugin = async ({ catalog, workspaceRoot, pluginId }) => {
-      calls.push({ workspaceRoot, pluginId, installedIds: (await catalog.list({ workspaceRoot })).map(plugin => plugin.pluginId) });
-      return undefined;
-    };
     const workspaceId = readTemplate({ templateId: "starter" }).seed.workspace.id;
     const workspaceRoot = h.layout.forWorkspace({ workspaceId }).root;
     const state = {
       plugins: [{ kind: "agent", id: "demo", digest: "0".repeat(64), enabled: true }],
       trustedPlugins: [], modified: [], keptOff: ["agent-plugins/demo"],
     };
-    const placed = await restoreImportedPluginState({ ...h, state, files: [], findSoonAgentPlugin },
+    const placed = await restoreImportedPluginState({ ...h, state, files: [] },
       source === "explicit" ? { sourceRoot: h.explicitSource } : {});
 
     assert.deepEqual([...placed], []);
-    assert.deepEqual(calls, [{ workspaceRoot, pluginId: "demo", installedIds: ["demo"] }]);
     const lifecycle = createTovuAgentPluginLifecycle({ layout: h.layout }, {
       bundledSourceRoot: source === "explicit" ? h.explicitSource : h.defaultSource,
     });
