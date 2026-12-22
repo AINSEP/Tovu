@@ -20,18 +20,38 @@ function fixture(t: { after(fn: () => void): void }) {
   return { dir, file, db };
 }
 
-test("migration backup keeps newest five exact names and foreign files survive", async t => {
-  const { dir, file, db } = fixture(t);
-  const ops = path.join(dir, "ops");
-  fs.mkdirSync(ops);
-  for (let i = 1; i <= 7; i++) fs.writeFileSync(path.join(ops, `pre-migrations-2000-01-0${i}T00-00-00-000Z.db`), "COPY");
-  for (const name of ["pre-migrations-personal.db", "pre-migrations-2000-01-01T00-00-00-000Z.db.notes", "other.db"]) fs.writeFileSync(path.join(ops, name), "FOREIGN");
-  await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
-  const names = fs.readdirSync(ops);
-  assert.equal(names.filter(n => /^pre-migrations-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.db$/.test(n)).length, 5);
-  assert.ok(names.includes("pre-migrations-2000-01-04T00-00-00-000Z.db"));
-  for (const name of ["pre-migrations-personal.db", "pre-migrations-2000-01-01T00-00-00-000Z.db.notes", "other.db"]) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
-});
+for (const backupCount of [7, 26]) {
+  test(`migration keeps the five newest copies after starting with ${backupCount} backups`, async t => {
+    const { dir, file, db } = fixture(t);
+    const ops = path.join(dir, "ops");
+    fs.mkdirSync(ops);
+    const backups = Array.from({ length: backupCount }, (_, index) =>
+      `pre-migrations-2000-01-${String(index + 1).padStart(2, "0")}T00-00-00-000Z.db`);
+    for (const name of backups) fs.writeFileSync(path.join(ops, name), "COPY");
+    const foreign = ["pre-migrations-personal.db", `${backups[0]}.notes`, "other.db"];
+    const sidecars = [`${backups[0]}-wal`, `${backups[0]}-shm`];
+    for (const name of sidecars) fs.writeFileSync(path.join(ops, name), "SIDECAR");
+    for (const name of foreign) fs.writeFileSync(path.join(ops, name), "FOREIGN");
+    const outside = path.join(dir, backups[0]);
+    fs.writeFileSync(outside, "OUTSIDE");
+
+    await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
+
+    // Checking the new copy opens it, and SQLite may leave that copy's own -wal and -shm files beside it.
+    const isSidecar = (name: string) => /\.db-(?:wal|shm)$/.test(name);
+    const present = fs.readdirSync(ops).filter(name => !foreign.includes(name)).sort();
+    const retained = present.filter(name => !isSidecar(name));
+    const written = retained.at(-1);
+    assert.ok(written);
+    assert.match(written, /^pre-migrations-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.db$/);
+    assert.ok(!backups.includes(written));
+    assert.deepEqual(retained, [...backups.slice(-4), written]);
+    for (const name of sidecars) assert.equal(fs.existsSync(path.join(ops, name)), false);
+    assert.deepEqual(present.filter(name => isSidecar(name) && !name.startsWith(written)), []);
+    for (const name of foreign) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
+    assert.equal(fs.readFileSync(outside, "utf8"), "OUTSIDE");
+  });
+}
 
 test("boot warns and applies pending migrations without a backup when disk is low", async t => {
   const { dir, file, db } = fixture(t);
