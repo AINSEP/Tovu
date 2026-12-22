@@ -10,9 +10,10 @@
    values sit in exactly the cascade position they always had; another theme just stops matching. */
 :root:where(:not([data-admin-theme]), [data-admin-theme="classic"]) {
   --jini-density: 1;
-  --jini-font-body: system-ui, sans-serif;
-  --jini-font-heading: system-ui, sans-serif;
-  --jini-font-mono: ui-monospace, monospace;
+  /* Jini's screens and ours share one set of faces; see --font-* below. */
+  --jini-font-body: var(--font-ui);
+  --jini-font-heading: var(--font-display);
+  --jini-font-mono: var(--font-mono);
   --jini-radius: 8px;
   /* Warm off-white (#FAF9F7), not the cool blue-grey the rest of this ramp
      uses. Hue 84.6 is the deliberate odd one out here — every other neutral

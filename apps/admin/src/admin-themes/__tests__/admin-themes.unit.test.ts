@@ -122,6 +122,13 @@ describe("admin theme cascade", () => {
     expect(chatImports.slice(0, 2)).toEqual(["../admin-themes/classic/chat.css", "../admin-themes/glass/chat.css"]);
   });
 
+  it("gives Jini's screens the same faces as the host's", () => {
+    const classic = read(resolve(THEME_DIRS.classic!, "admin.css"));
+    for (const [jini, host] of [["body", "ui"], ["heading", "display"], ["mono", "mono"]]) {
+      expect(valueFor(classic, CLASSIC_ROOT, `--jini-font-${jini}`)).toBe(`var(--font-${host})`);
+    }
+  });
+
   it.each([false, true])("preserves all inherited root token values (dark=%s)", (dark) => {
     const classic = read(resolve(THEME_DIRS.classic!, "admin.css"));
     const chat = read(resolve(THEME_DIRS.classic!, "chat.css"));
