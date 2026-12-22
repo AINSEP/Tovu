@@ -435,8 +435,9 @@ describe("SourceControl — scope boundary copy", () => {
   it("states this is a connection page, not git integration, in the page header", () => {
     renderPage();
     expect(
-      screen.getByText(/doesn't turn your content into git-versioned files — that's a separate feature, not built yet\./)
+      screen.getByText(/doesn't turn your content into git-versioned files\./)
     ).toBeInTheDocument();
+    expect(screen.queryByText(/not built yet/)).not.toBeInTheDocument();
   });
 });
 
