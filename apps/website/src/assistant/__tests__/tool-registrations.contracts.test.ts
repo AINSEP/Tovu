@@ -144,7 +144,8 @@ import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-t
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
 import { withVisitorAssistantSettings } from "../../features/settings/visitor-assistant-settings-tools.js";
-import { visitorToolsAgentCatalog } from "../../features/settings/visitor-tools-agent-tools.js";
+import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-registrations";
+import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
@@ -293,7 +294,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   commerce: [...commerceStatusCatalog, ...commerceCatalogToolCatalog, ...commerceResolutionToolCatalog] as unknown as AgentToolDefinition[],
   "system-mail": mailStatusAgentToolCatalog as unknown as AgentToolDefinition[],
   "system-mail-providers": mailProviderAgentToolCatalog as unknown as AgentToolDefinition[],
-  "visitor-tools": visitorToolsAgentCatalog,
+  // The package writes the list and configure descriptions over this catalog: the same real helper.
+  "visitor-tools": VISITOR_TOOLS_TOOL_HOST_POLICY.catalog.map((tool) => describeVisitorTool({ tool, metadata: VISITOR_TOOLS_TOOL_HOST_POLICY.toolMetadata })),
   "system-mail-delivery": mailDeliveryAgentToolCatalog as unknown as AgentToolDefinition[],
   "post-preview": postPreviewAgentToolCatalog,
   "identity-policy-list-permissions": identityPolicyPermissionsCatalog as unknown as AgentToolDefinition[],
