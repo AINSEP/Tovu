@@ -21,13 +21,13 @@ export { createRotatingLogFileSink, readLogFileTail } from "./log-file.js";
  * readable, per that helper's 2026-09-16 owner ruling).
  *
  * Two processes, two files, one log (L2): the main server (`index.ts`, `cli serve`) writes
- * `<site>/ops/logs/server.log`; the agent daemon (`agent-daemon-server.ts`, where the daemon-path
- * chat tool runs) writes `<site>/ops/logs/daemon.log`. One writer per file, so rotation never races.
- * Readers in either process merge both files by time, so each sees the whole picture, including
- * lines from before a crash/restart. Each process tees its OWN console because that is the only
- * place the real level is known: the daemon logs routine breadcrumbs with `console.error`, and its
- * piped stderr alone cannot tell those apart from real errors. The in-memory buffer is the fallback
- * when no file is attached (memory-DB runs, tests).
+ * `<site>/ops/logs/server.log`; the agent daemon writes each hosted site's own
+ * `<site>/ops/logs/daemon.log` (`site-log.ts`), never one file for all sites. One writer per file, so
+ * rotation never races. The server merges both files by time, so it sees the whole picture, including
+ * lines from before a crash/restart. Each process captures at the console call because that is the
+ * only place the real level is known: the daemon logs routine breadcrumbs with `console.error`, and
+ * its piped stderr alone cannot tell those apart from real errors. The in-memory buffer is the
+ * fallback when no file is attached (memory-DB runs, tests).
  */
 
 let processBuffer: ServerLogBuffer | null = null;

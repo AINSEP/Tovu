@@ -34,6 +34,7 @@ import { createEarlySessionCapture } from "./early-run-session.js";
 import { readProcessStart } from "./attempt-process-identity.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
+import { createSiteLog } from "#src/platform/server-logs/site-log";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createTovuErrorReporter } from "../../runtime/composition/error-reporter.js";
 import { processBuildConstants, type BuildVersions } from "../../runtime/composition/build-constants.js";
@@ -134,7 +135,7 @@ function scopeConfiguration({ siteId, env: suppliedEnv, token }: { siteId: strin
   const daemonUrl = env.JINI_AGENT_DAEMON_URL;
   if (!daemonUrl || !authEnv[AGENT_DAEMON_TOKEN_ENV_VAR]) throw new Error("site daemon endpoint and credential are required");
   const port = Number(new URL(daemonUrl).port);
-  return { env, authEnv, daemonUrl, port };
+  return { env, authEnv, daemonUrl, port, siteDir: suppliedEnv.TOVU_SITE_DIR };
 }
 
 /** Instantiate the existing lean composition with private site configuration and authority.
@@ -145,7 +146,9 @@ function scopeConfiguration({ siteId, env: suppliedEnv, token }: { siteId: strin
  * @complexity One configured leaf client and bounded lifecycle/catalog/attachment owners per site.
  */
 export async function createSiteScope({ siteId, env: suppliedEnv, token, idlePark: processActivity }: { siteId: string; env: NodeJS.ProcessEnv; token: string; idlePark: ReturnType<typeof createAgentDaemonIdlePark> }, optional: SiteScopeOptions = {}): Promise<SiteScope> {
-  const { env, authEnv, daemonUrl, port } = scopeConfiguration({ siteId, env: suppliedEnv, token });
+  const { env, authEnv, daemonUrl, port, siteDir } = scopeConfiguration({ siteId, env: suppliedEnv, token });
+  // Run failures and this site's warnings must outlive the daemon, in this site's own log only.
+  const siteLog = createSiteLog({ siteDir });
   const toolExecTokenHolder: NodeJS.ProcessEnv = {};
   let daemonStore: AgentDaemonResource | undefined; let disposeAiTracing: () => void = () => {};
 const { DEFAULT_AGENT_ID, siteToolToken, assistantRuntime, assistantInventory, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, probeAssistantChrome, resolvePermissionMode } = createScopeRuntime({ env, toolExecTokenHolder });
@@ -176,7 +179,7 @@ const routeDeps = await createAgentDaemonCoreDeps({ env, token: siteToolToken },
 const ATTACHMENT_UPLOAD_DIRECTORY = routeDeps.siteStoragePaths.chatAttachmentsDir;
 // Built once, only after the authenticated bootstrap bound this scope to its site's deps: the same
 // instance reaches the tool executor and the HTTP disclosure, so both name one incident by one id.
-const logger = createConsoleLogger({ prefix: `[agent-daemon site=${siteId}]` });
+const logger = createConsoleLogger({ prefix: `[agent-daemon site=${siteId}]` }, { diagnostics: siteLog.diagnostics });
 const reporter = (optional.createErrorReporter ?? createScopeReporter)({ siteId, tracker: routeDeps.tracker, logger });
 
 // One correlation shared by the lifecycle, the executor and the delegated routes: a result the bridge marks
@@ -189,7 +192,7 @@ const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation, tool
 disposeAiTracing = tracing.dispose;
 const lifecycle = tracing.lifecycle;
 await lifecycle.rehydrate({}).catch((error: unknown) => {
-  console.error("[agent-daemon] lifecycle.rehydrate() failed", error);
+  siteLog.console.error("[agent-daemon] lifecycle.rehydrate() failed", error);
 });
 
 /**
@@ -208,7 +211,7 @@ const { responses, ownerRetentionTimers, idlePark } = lifetime;
 // server's BYOK composition. Only browser-tab capabilities have executable registrations here.
 const chatSettingsByRunId = new Map<string, ChatSettingsSnapshot>(); const toolAccessRuns = new Map<string, ToolAccessRun>();
 const revokedToolRuns = new Set<string>(); const cleanupFailures = new Set<string>(); const noToolsNotices = new Set<string>();
-const { registry, siteTools, visibleRegistry, frontendControl } = createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot: ({ runId, principalId }) => !revokedToolRuns.has(runId) && principalByRunId.get(runId)?.id === principalId ? chatSettingsByRunId.get(runId) : undefined, contextFor: ({ runId }) => ({ conversationId: liveRunTracker.conversationIdForRun({ runId }, {}), attachmentRefs: messageAttachmentRefsByRunId.get(runId) ?? [] }), execute: (...args) => toolExecutor.execute(...args) });
+const { registry, siteTools, visibleRegistry, frontendControl } = createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot: ({ runId, principalId }) => !revokedToolRuns.has(runId) && principalByRunId.get(runId)?.id === principalId ? chatSettingsByRunId.get(runId) : undefined, contextFor: ({ runId }) => ({ conversationId: liveRunTracker.conversationIdForRun({ runId }, {}), attachmentRefs: messageAttachmentRefsByRunId.get(runId) ?? [] }), execute: (...args) => toolExecutor.execute(...args) }, { console: siteLog.console });
 const toolExecutor = createScopeToolExecutor({ routeDeps, registry, surfaceExchanges, siteTools, idlePark, reporter });
 
 /**
@@ -219,7 +222,7 @@ const toolExecutor = createScopeToolExecutor({ routeDeps, registry, surfaceExcha
  * first read. `onStarted` calls `.refresh()` before every run; `assistantPromptAugmenter.
  * systemOverlay()` reads the result synchronously.
  */
-const customInstructionsCache = createCustomInstructionsCache( { settingsRepo: routeDeps.settingsRepo, settingsReady: routeDeps.settingsUiTabsReady, getEffective: routeDeps.getEffective, instructionsNamespace: routeDeps.instructionsNamespace, warn: (message: string, error: unknown) => console.error(`[assistant] ${message}`, error), workspaceId: routeDeps.workspaceId, reporter, });
+const customInstructionsCache = createCustomInstructionsCache( { settingsRepo: routeDeps.settingsRepo, settingsReady: routeDeps.settingsUiTabsReady, getEffective: routeDeps.getEffective, instructionsNamespace: routeDeps.instructionsNamespace, warn: (message: string, error: unknown) => siteLog.console.error(`[assistant] ${message}`, error), workspaceId: routeDeps.workspaceId, reporter, });
 
 // Scope the fresh site setting to its launch, rather than sharing the last chat's grant across
 // concurrent runs. The synchronous Jini prompt seam reads the same value as the CLI deny list.
@@ -232,7 +235,7 @@ const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashP
 
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
-  lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation,
+  lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console: siteLog.console,
   ...(warmClaudeEnabled({ env }) ? { warmClaude: {
     pool: warmPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
     revoke: ({ runId }) => runCredentials.revoke({ runId }, {}),
@@ -253,11 +256,11 @@ let attachmentStore: AttachmentStore | undefined;
 const state = createScopeRunState({ isDisposed: lifetime.isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers });
 const { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, liveRunTracker } = state;
 
-const resolveAttachmentRunFields = createAttachmentRunFieldsResolver({ getAttachmentStore: () => attachmentStore, routeDeps, stagedAttachmentCleanupByRunId, defaultAgentId: DEFAULT_AGENT_ID, getAgentDef });
+const resolveAttachmentRunFields = createAttachmentRunFieldsResolver({ getAttachmentStore: () => attachmentStore, routeDeps, stagedAttachmentCleanupByRunId, defaultAgentId: DEFAULT_AGENT_ID, getAgentDef, console: siteLog.console });
 
 const captureEarlySession = createEarlySessionCapture({ sessions: routeDeps.agentSessions, durable: routeDeps.chatRunLedger.durable, readStart: readProcessStart }, {});
 
-const onStarted = createRunStartHandler({ state, env, routeDeps, reporter, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed, resolveAttachmentRunFields, files: daemonRuntime }, { browserLease: optional.browserLease });
+const onStarted = createRunStartHandler({ state, env, routeDeps, reporter, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed, resolveAttachmentRunFields, files: daemonRuntime }, { browserLease: optional.browserLease, console: siteLog.console });
 
 const deliverRunUserMessage = createRunUserMessageDelivery({ principalByRunId, ATTACHMENT_UPLOAD_DIRECTORY, agentExecutor });
 const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger, delegatedResultCorrelation, toolResultMediaStore });
@@ -266,7 +269,7 @@ const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: life
   mountScopeAttachments({ app, attachmentStore, routeHost, authEnv, idlePark });
 
   if (optional.probeBridge) await optional.probeBridge();
-  else startBridgeProbe({ bridgeInjection, spawn: daemonRuntime.spawn, hostEnv: assistantRuntime.hostEnv });
+  else startBridgeProbe({ bridgeInjection, spawn: daemonRuntime.spawn, hostEnv: assistantRuntime.hostEnv }, { console: siteLog.console });
   return { app, lifecycle, hasExchanges: () => surfaceExchanges.size() > 0, dispose: lifetime.dispose };
 } catch (error) {
   return unwindScope({ error, disposeAiTracing, assistantInventory, daemonStore });
