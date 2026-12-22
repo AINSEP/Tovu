@@ -573,7 +573,8 @@ test(`${BYOK_TURN_PATH} refuses a workspace mutation by a content.read-only sess
   assert.ok(before);
   const providerUrl = await stubProvider(t, (callCount) => callCount === 1
     ? sseBody(messageStart(), toolUseBlock(0, "denied-call", "execute_delegated_tool", {
-      toolId: "workspace_update", input: { name: "Unauthorized rename" },
+      // expectedVersion is required input; without it the call stops at validation, not at permission.
+      toolId: "workspace_update", input: { expectedVersion: 1, name: "Unauthorized rename" },
     }), messageDelta("tool_use"), messageStop())
     : sseBody(messageStart("msg_2"), textBlock(0, "Refused."), messageDelta("end_turn"), messageStop()));
 
