@@ -46,11 +46,16 @@ test("the list is bounded", () => {
 });
 
 test("entry shape errors are collected, not first-failure", () => {
-  assert.deepEqual(messages([null, { key: "a", label: "A", fields: [], extra: 1 }]), [
+  assert.deepEqual(messages([null, { key: "a", label: "A", fields: [] }]), [
     "contentTypes[0] must be an object",
-    "contentTypes[1] has an unknown key 'extra'",
     "content type 'a' must declare 1-50 fields",
   ]);
+});
+
+test("unknown keys on a type or a field are ignored, and the known ones still load", () => {
+  const fields = FAQ.fields.map((field) => ({ ...field, label: "ignored" }));
+  assert.deepEqual(declarativeContentTypes.parse({ value: [{ ...FAQ, fields, extra: 1 }] }), declarativeContentTypes.parse({ value: [FAQ] }));
+  assert.deepEqual(messages([{ ...FAQ, fields, extra: 1 }]), []);
 });
 
 test("key: must be a string, pass the identifier grammar and not be reserved", () => {
@@ -80,10 +85,9 @@ test("queryable fields: at most core's per-type cap, so registration cannot refu
   assert.deepEqual(messages([{ ...FAQ, fields: queryable(21) }]), ["content type 'faq' declares 21 queryable fields; at most 20 are allowed"]);
 });
 
-test("field errors: shape, unknown key, name, kind, flags, storage-only queryable", () => {
+test("field errors: shape, name, kind, flags, storage-only queryable", () => {
   const fields = [
     "x",
-    { name: "a", kind: "text", label: "A" },
     { name: 5, kind: "text" },
     { name: "Bad", kind: "text" },
     { name: "b", kind: "media" },
@@ -93,7 +97,6 @@ test("field errors: shape, unknown key, name, kind, flags, storage-only queryabl
   ];
   assert.deepEqual(messages([{ ...FAQ, fields }]), [
     "content type 'faq' field 0 must be an object",
-    "content type 'faq' field 'a' has an unknown key 'label'",
     "content type 'faq' field name '5' must match ^[a-z][a-z0-9_]{0,63}$",
     "content type 'faq' field name 'Bad' must match ^[a-z][a-z0-9_]{0,63}$",
     "content type 'faq' field 'b' has kind 'media'; allowed: text|integer|real|boolean|datetime|relation|json",
