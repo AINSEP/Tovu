@@ -7,11 +7,12 @@ import type { MediaRepoPort } from "@jini-ai/core/contracts/site/cms-media";
 import { PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
 
 interface ContentTarget { key: string; entityType: "post" | "media"; authorizationEntityType: string; slugAlias: boolean }
+interface PostLookupOptions { pageRead?: "html" | "content"; checkPageWrite?: boolean }
 export interface ContentTargetDeps {
   workspaceId: string;
   authorize: AuthorizeFn;
   mediaRepo: MediaRepoPort;
-  resolvePost(input: { selector: string }, options?: Record<string, never>): Promise<string>;
+  resolvePost(input: { selector: string }, options?: PostLookupOptions): Promise<string>;
   permissionFor(input: { toolId: string }, options?: Record<string, never>): string;
   beforeLookup?: (input: { toolId: string; principalId: string }) => Promise<void>;
 }
@@ -81,13 +82,20 @@ function validateVideoSlug({ input }: { input: Readonly<Record<string, unknown>>
   if (input.attachmentRef !== undefined) throw new ToolInputError({ message: "media_view_video: pass a mediaId or slug, OR attachmentRef." });
 }
 
+/** Only page reads consume editor handles. Writes check whether a literal target is a page. */
+function postLookupOptions({ toolId, kind, sideEffects }: { toolId: string; kind: unknown; sideEffects: ToolRegistration["descriptor"]["sideEffects"] }, _options = {}): PostLookupOptions {
+  if (toolId === "pages_read_html") return { pageRead: "html" };
+  if (kind === "page" && (toolId === "content_read.content_post" || toolId === "content_post_get")) return { pageRead: "content" };
+  return { checkPageWrite: sideEffects === "mutates-durable-state" || sideEffects === "deletes-durable-state" };
+}
+
 /** Resolve one owned target. Repositories retain historical slug aliases; post lookup is injected
  * from its existing domain owner, including '/' and its trash/kind policy.
  * @returns Canonical id, or the original media selector so the domain retains its not-found reply.
  * @complexity At most two indexed reads per target; O(1) result space, no list scans.
  */
-async function resolveTarget({ deps, target, selector }: { deps: ContentTargetDeps; target: ContentTarget; selector: string }, _options = {}) {
-  if (target.entityType === "post") return deps.resolvePost({ selector });
+async function resolveTarget({ deps, target, selector }: { deps: ContentTargetDeps; target: ContentTarget; selector: string }, options: PostLookupOptions = {}) {
+  if (target.entityType === "post") return deps.resolvePost({ selector }, options);
   // Jini owns id-first ordering: a legacy slug collision must not redirect a canonical media id.
   const asset = await findMediaByIdOrSlug({ deps: { mediaRepo: deps.mediaRepo }, input: { workspaceId: deps.workspaceId, idOrSlug: selector } });
   return asset?.workspaceId === deps.workspaceId ? asset.id : selector;
@@ -97,8 +105,8 @@ async function resolveTarget({ deps, target, selector }: { deps: ContentTargetDe
  * keep their record-specific gates; no approval or mutation is executed here.
  * @complexity At most four indexed reads for video's consistency pair; O(k) input copy.
  */
-async function prepareTargetInput({ input, target, toolId, deps, principalId }: {
-  input: Record<string, unknown>; target: ContentTarget; toolId: string; deps: ContentTargetDeps; principalId: string;
+async function prepareTargetInput({ input, target, toolId, deps, principalId, sideEffects }: {
+  input: Record<string, unknown>; target: ContentTarget; toolId: string; deps: ContentTargetDeps; principalId: string; sideEffects: ToolRegistration["descriptor"]["sideEffects"];
 }, _options = {}): Promise<Record<string, unknown>> {
   const normalized = normalizeTarget({ input, target, toolId }).input;
   if (normalized[target.key] === undefined) return { ...normalized };
@@ -107,7 +115,7 @@ async function prepareTargetInput({ input, target, toolId, deps, principalId }: 
   // Floor check only: the selector may still be a slug, so it is not an entity id to authorize or audit.
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
     principalId, permission: deps.permissionFor({ toolId }) }, { entityType: target.authorizationEntityType });
-  const id = await resolveTarget({ deps, target, selector });
+  const id = await resolveTarget({ deps, target, selector }, postLookupOptions({ toolId, kind: normalized.kind, sideEffects }));
   const { slug, ...rest } = normalized;
   if (toolId === "media_view_video" && slug !== undefined) {
     const slugId = await resolveTarget({ deps, target, selector: requireString({ input: normalized, key: "slug" }) });
@@ -142,14 +150,18 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
     const target = contentTarget({ registration });
     if (!target) return registration;
     const toolId = registration.descriptor.id;
-    return { ...registration,
+    const read = postLookupOptions({ toolId, kind: "page", sideEffects: registration.descriptor.sideEffects }).pageRead;
+    const descriptor = read ? { ...registration.descriptor,
+      description: `Use the returned page id for follow-up edits. ${registration.descriptor.description ?? ""}`,
+    } : registration.descriptor;
+    return { ...registration, descriptor,
       normalizeInput: async ({ input }, options) => {
         const normalized = normalizeTarget({ input, target, toolId });
         const next = registration.normalizeInput ? await registration.normalizeInput({ input: normalized.input }, options) : { input: normalized.input, notes: [] };
         return { input: next.input, notes: [...normalized.notes, ...next.notes] };
       },
       handler: withModelFacingErrors({ handlers: { target: async (ctx, options) => {
-        const input = await prepareTargetInputs({ input: requireInputRecord({ input: ctx.input }), target, toolId, deps, principalId: ctx.principal.id });
+        const input = await prepareTargetInputs({ input: requireInputRecord({ input: ctx.input }), target, toolId, deps, principalId: ctx.principal.id, sideEffects: descriptor.sideEffects });
         return registration.handler({ ...ctx, input }, options);
       } }, rules: toolId.startsWith("pages_") ? [forbiddenRule({ domainPrefix: "PAGES", error: ForbiddenError })] : [] }).target!,
     };

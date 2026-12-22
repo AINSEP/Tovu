@@ -4,6 +4,7 @@ import { applyContentTargetInputs } from "#src/assistant/content-target-inputs";
 import { currentToolIdFor } from "#src/assistant/content-read-tool";
 import type { AssistantToolContributions } from "#src/assistant/tool-registrations";
 import { getAdminPostByIdOrSlug } from "#src/features/post/index";
+import { getAdminPageByHandle, HomePageNotFoundError, isAdminHomeHandle } from "#src/features/pages/admin-page-lookup";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { postPreviewAgentToolCatalog } from "#src/features/post/preview-tool";
@@ -32,11 +33,19 @@ export function bindContentTargetInputs(
       if (!permission) throw new ToolInputError({ message: `${toolId}: target permission is unavailable.` });
       return permission;
     },
-    resolvePost: async ({ selector }) => {
+    resolvePost: async ({ selector }, { pageRead, checkPageWrite } = {}) => {
+      const lookup = pageRead ? getAdminPageByHandle : getAdminPostByIdOrSlug;
       try {
-        const { post } = await getAdminPostByIdOrSlug({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
+        const { post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
+        if (checkPageWrite && post.kind === "page" && isAdminHomeHandle({ selector })) {
+          throw new ToolInputError({ message: "Use the page id from the read result to edit this page. For the root page, you can also use '/'." });
+        }
         return post.id;
       } catch (error) {
+        if (error instanceof HomePageNotFoundError) {
+          const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
+          throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` });
+        }
         // Preserve the domain's own not-found reply, including Pages' stable error code.
         if (error instanceof PostNotFoundError) return selector;
         throw error;
