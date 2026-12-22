@@ -341,9 +341,13 @@ describe("PostEditor DOM — preview tab", () => {
 });
 
 describe("PostEditor — loading / error contract", () => {
-  it("renders the error notice, with nothing else, when there is an error and no post", () => {
+  it("renders a titled load failure with Try again, not the editor, when there is an error and no post", () => {
     const { container } = render(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p1" usePostEditorHook={() => stub({ post: null, error: "Failed to load" })} />);
-    expect(normalizedHtml(container)).toBe('<div class="notice error">Failed to load</div>');
+    expect(screen.getByRole("heading", { level: 1, name: "Posts" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this post.");
+    expect(screen.getByText("Show details").closest("details")).toHaveTextContent("Failed to load");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(container.querySelector(".content-editor-header")).toBeNull();
   });
 
   it("renders the loading notice when there is no post and no error", () => {

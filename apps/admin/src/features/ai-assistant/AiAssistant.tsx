@@ -1,4 +1,5 @@
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -642,7 +643,18 @@ export function AiAssistant(props: AiAssistantProps) {
   const locale = props.useWiredAdminLocaleHook();
   const t = createAiAssistantTranslator({ locale });
 
-  if (loadError) return <div className="notice error">{loadError}</div>;
+  if (loadError) {
+    return (
+      <div className="page ai-assistant-page">
+        <div className="page-header">
+          <div className="page-header-text">
+            <h1 className="page-title">{translateAdminNavLabel({ locale: document.documentElement.lang || "en", key: "AI Assistant" })}</h1>
+          </div>
+        </div>
+        <LoadFailed message="Couldn't load these settings." detail={loadError} requestPath="/assistant/settings" />
+      </div>
+    );
+  }
   if (!settings) return <div className="notice">{t("Loading AI assistant settings…")}</div>;
 
   // Visitor and admin credentials stay on separate tabs; planned controls have their own disclosure.

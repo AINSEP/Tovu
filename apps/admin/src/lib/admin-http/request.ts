@@ -5,7 +5,7 @@ import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
-import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
+import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
@@ -220,7 +220,9 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
       if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
-      publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      const report = () => publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      if ((method ?? "GET") === "GET") reportReadFailure({ path, report });
+      else report();
     },
   },
 });
