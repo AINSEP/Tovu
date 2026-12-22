@@ -115,7 +115,7 @@ test("T-2b.3 failed erase writes no record", async (t) => {
   const failing = fixture({ removeSiteTree: async () => { throw Object.assign(new Error("busy"), { code: "EBUSY" }); } });
   const siteDir = failing.site("busy", "created");
   await assert.rejects(handleDelete({ id: siteDir, deps: failing.deps }), {
-    message: "Could not delete this website. The folder could not be removed. Its card has been kept so you can try again.",
+    message: "Could not delete this website. A file in it is in use. Close anything using the folder. Its card has been kept so you can try again.",
   });
   assert.deepEqual(failing.calls, ["capture"]);
   assert.deepEqual(failing.ledger.readStrict({}), { state: "ok", records: [] });

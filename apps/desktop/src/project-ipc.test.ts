@@ -2379,14 +2379,20 @@ test("Locate and Add Site share the folder into the shared catalog when shared s
   assert.ok(workspace.registry({}).list({}).some((row) => row.path === added), "the added folder is in the shared catalog");
 });
 
-test("an erase that fails for a reason other than permissions says the folder could not be removed", async () => {
-  const siteDir = writeSite(path.join(tempDir(), "busy-site"), "busy-site");
-  const deps = baseDeps({ removeSiteTree: async () => { throw Object.assign(new Error("resource busy"), { code: "EBUSY" }); } });
-  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "busy-site" });
-  await assert.rejects(handleDelete({ id: siteDir, deps: deps as ProjectIpcDeps }), {
-    message: "Could not delete this website. The folder could not be removed. Its card has been kept so you can try again.",
-  });
-  assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).length, 1);
+test("an erase that fails for a reason other than permissions names the cause", async () => {
+  for (const [code, reason] of [
+    ["EBUSY", "A file in it is in use. Close anything using the folder."],
+    ["ENOTEMPTY", "The folder could not be removed (ENOTEMPTY)."],
+    [undefined, "The folder could not be removed."],
+  ] as const) {
+    const siteDir = writeSite(path.join(tempDir(), "busy-site"), "busy-site");
+    const deps = baseDeps({ removeSiteTree: async () => { throw Object.assign(new Error("erase failed"), { code }); } });
+    trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "busy-site" });
+    await assert.rejects(handleDelete({ id: siteDir, deps: deps as ProjectIpcDeps }), {
+      message: `Could not delete this website. ${reason} Its card has been kept so you can try again.`,
+    });
+    assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).length, 1);
+  }
 });
 
 test("D-10: Rename also refuses the remembered name of a tracked site whose folder is missing", () => {
