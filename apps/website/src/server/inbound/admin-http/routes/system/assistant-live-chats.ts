@@ -2,12 +2,13 @@ import { defineJsonRoute, ok, type RouteErrorPorts } from "@jini-ai/core/contrac
 import type { Express } from "express";
 
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { warmClaudeEnabled } from "#src/server/inbound/assistant/agent-daemon-scope-runtime";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /** `GET .../system/assistant-live-chats`: whether this host keeps live chats off whatever the saved
  * Always on setting says (a hosted site, or `TOVU_WARM_CLAUDE=0`), so the admin can lock that switch. */
-const assistantLiveChatsRoute = defineJsonRoute({
+const assistantLiveChatsRoute = defineJsonRoute<object, { locked: boolean }, unknown, OperatorPrincipalRecord>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats",
   parse: () => ok({ value: {} }),

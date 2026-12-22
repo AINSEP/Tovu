@@ -785,7 +785,8 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
     } }), catalog: webScreenshotAgentToolCatalog, permission: WEB_SCREENSHOT_PERMISSION, readInput: readWebScreenshotInput },
     {
       // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app.
-      openOwnSiteFor: (routeDeps) => createDraftCaptureOpener(routeDeps as Parameters<typeof createDraftCaptureOpener>[0]),
+      // The registry deps type omits some route deps the draft renderer reads; the object is the full `RouteDeps`.
+      openOwnSiteFor: (routeDeps) => createDraftCaptureOpener(routeDeps as unknown as Parameters<typeof createDraftCaptureOpener>[0]),
       // Resolved per call, not at build time: `siteBinding` is read only when a capture is saved,
       // so building the registry never depends on it (same rule as `features/sites/tool-registrations.ts`).
       saveCaptureFilesFor: (routeDeps) => (request) => createCaptureFileWriter({ rootDir: captureRootFor({ siteDir: routeDeps.siteBinding.dir }), lock: captureWriterFence })(request),

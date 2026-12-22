@@ -1,6 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
+import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 
 export interface PageHtmlConversionDeps extends AdminJsonRoutePortDeps {
@@ -36,7 +37,7 @@ async function readConversion({ pageId, deps }: { pageId: string; deps: PageHtml
  * the conversion itself is the existing `PUT /pages/:pageId/html` with the returned `version`, so an
  * edit made in between is a conflict. Gated like that write (`pages.edit_html`).
  */
-export const pageHtmlConversionRoute = defineJsonRoute<{ pageId: string }, PageHtmlConversion, PageHtmlConversionDeps>({
+export const pageHtmlConversionRoute = defineJsonRoute<{ pageId: string }, PageHtmlConversion, PageHtmlConversionDeps, OperatorPrincipalRecord>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/pages/:pageId/html-conversion",
   parse: (raw) => ok({ value: { pageId: String(raw.params.pageId ?? "") } }),
