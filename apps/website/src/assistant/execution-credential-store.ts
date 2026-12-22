@@ -62,7 +62,8 @@ function executionMetadata({ input, meta }: { input: Pick<SetExecutionCredential
   return { protocol: input.protocol ?? meta.protocol as string ?? "anthropic",
     baseUrl: input.baseUrl ?? meta.baseUrl as string | null ?? null,
     model: input.model ?? meta.model as string | null ?? null,
-    maxTokens: input.maxTokens ?? meta.maxTokens as number | null ?? null };
+    // Not `??`: `null` is a deliberate "remove the limit"; only an omitted field keeps the stored one.
+    maxTokens: input.maxTokens !== undefined ? input.maxTokens : meta.maxTokens as number | null ?? null };
 }
 
 interface ExecutionCredentialReadDeps { repo: AdminExecutionCredentialRepoPort; sealer?: SecretSealerPort; }
@@ -96,7 +97,8 @@ interface SetExecutionCredentialInput {
   providerId?: string | null;
   baseUrl?: string;
   model?: string;
-  maxTokens?: number;
+  /** Omitted = keep the stored limit; `null` = remove it. */
+  maxTokens?: number | null;
 }
 
 function assertValidExecutionCredentialApiKey({ apiKey }: { apiKey: string | undefined }, _optional = {}): void {
@@ -129,8 +131,8 @@ function assertValidExecutionCredentialProviderId({ providerId }: { providerId: 
 
 /** {@link setExecutionCredential}'s `maxTokens` check, split out purely to keep that function's
  *  validation under the shop complexity ceiling. */
-function assertValidExecutionCredentialMaxTokens({ maxTokens }: { maxTokens: number | undefined }, _optional = {}): void {
-  if (maxTokens !== undefined && !(typeof maxTokens === "number" && maxTokens > 0)) {
+function assertValidExecutionCredentialMaxTokens({ maxTokens }: { maxTokens: number | null | undefined }, _optional = {}): void {
+  if (maxTokens !== undefined && maxTokens !== null && !(typeof maxTokens === "number" && maxTokens > 0)) {
     throw new ExecutionCredentialValidationError("maxTokens must be a positive number");
   }
 }
