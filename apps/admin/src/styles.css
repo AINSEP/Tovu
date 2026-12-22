@@ -371,6 +371,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    the bundler puts this file. */
 .form-measure, .jini-roles-form-measure { max-width: var(--form-measure); }
 .form-measure.integrations-form label, .jini-roles-form-measure.jini-roles-integrations-form label { max-width: none; }
+/* A password field arrives as a `div` of label + box, which the form's `flex-start` shrank to its
+   content, so it sat much narrower than the other fields. */
+.form-measure.integrations-form > div:has(> .jini-secret) { align-self: stretch; display: flex; flex-direction: column; gap: 0.25rem; }
 /* Workspace's ID/Created chips (`.settings-layer-grid` inside the form) span the measured box so
    the `auto-fit` grid has a width to fit into — see the Workspace bullet above. */
 .form-measure.integrations-form > .settings-layer-grid, .form-measure.integrations-form > .jini-settings-layer-grid { align-self: stretch; }

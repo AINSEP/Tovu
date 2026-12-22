@@ -71,6 +71,12 @@ describe("admin spacing and heading rules", () => {
     expect(code).toContain("overflow-wrap: anywhere;");
   });
 
+  it("stretches the password field of a measured form like its other fields", () => {
+    const wrapper = rule("styles.css", ".form-measure.integrations-form > div:has(> .jini-secret)");
+    expect(wrapper).toContain("align-self: stretch;");
+    expect(wrapper).toContain("flex-direction: column;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
