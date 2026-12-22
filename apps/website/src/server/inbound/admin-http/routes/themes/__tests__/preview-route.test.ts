@@ -74,10 +74,10 @@ function response() {
   return { res, capture };
 }
 
-function route({ themes = [theme("editorial-rose")], service, allowed = true, contentVersion = 1_000, shipped = null as string | null }: {
+function route({ themes = [theme("editorial-rose")], service, allowed = true, contentVersion = 1_000, shipped = null as string | null, routeErrors = createRouteIncidentReporter().errors }: {
   themes?: ReturnType<typeof theme>[]; service?: SitePreviewService; allowed?: boolean; contentVersion?: number; shipped?: string | null;
+  routeErrors?: ReturnType<typeof createRouteIncidentReporter>["errors"];
 } = {}) {
-  const routeErrors = createRouteIncidentReporter().errors;
   const app = express();
   registerAdminThemePreviewRoute(
     { errors: routeErrors, app, deps: { workspaceId: "ws", authorize: async () => ({ allowed, reason: "test" }), themes: themes as never, themePreviews: service ?? null } },
@@ -254,4 +254,16 @@ test("with no explicit preview service, the queue is resolved from the host's si
   assert.deepEqual(resolvedFor, [binding]);
   assert.equal(String(capture.body), "jpeg:editorial-rose:2000");
   assert.deepEqual(enqueued, []);
+});
+
+test("a failed wait for the capture queue is recorded as an incident", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const incidents = createRouteIncidentReporter();
+  const { service } = fakeService();
+  service.idle = async () => { throw new Error("capture queue broke"); };
+
+  await route({ service, routeErrors: incidents.errors })("editorial-rose");
+
+  assert.equal(incidents.entries.length, 1);
+  assert.match((incidents.entries[0]!.meta as { diagnostic: string }).diagnostic, /capture queue broke/);
 });
