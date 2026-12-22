@@ -49,35 +49,43 @@ export const STATIC_SITE_TAB_PROPS = createStaticSiteTabProps({
 type TabProps = typeof STATIC_SITE_TAB_PROPS;
 type ExportRun = ReturnType<TabProps["hooks"]["useStaticExportHook"]>["run"];
 
-/** Pages whose form lost its server route in the export, as one comma-separated line. O(n) references. */
-function serverFormPages({ run }: { run: ExportRun }, _options = {}): string {
+const SERVER_WARNINGS = [
+  { attribute: "action", key: "Forms on these pages will not send on a static host: {pages}" },
+  { attribute: "href", key: "Sign-in links on these pages will not work on a static host: {pages}" },
+];
+
+/** Pages with a form or link that needs a server, as one comma-separated line. O(n) references. */
+function serverPages({ run, attribute }: { run: ExportRun | undefined; attribute: string }, _options = {}): string {
   const dropped = run?.droppedReferences ?? [];
-  const forms = dropped.filter(reference => reference.reason === "needs-server" && reference.attribute === "action");
-  return [...new Set(forms.map(reference => reference.page))].join(", ");
+  const found = dropped.filter(reference => reference.reason === "needs-server" && reference.attribute === attribute);
+  return [...new Set(found.map(reference => reference.page))].join(", ");
 }
 
-/** The engine's export card shows counts and failures only, so the tab adds the server-form warning itself.
+/** The engine's export card shows counts and failures only, so the tab adds the needs-a-server warnings itself.
  * It reads the run by observing the tab's own controller rather than polling a second time. */
 export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps }, _options = {}) {
   return function StaticSiteTabWithFormWarning() {
-    const [pages, setPages] = useState("");
+    const [run, setRun] = useState<ExportRun | undefined>();
     const locale = props.hooks.useAdminLocale();
     // Built once: a new hook or component identity on each render would remount the tab.
     const [Tab] = useState(() => {
       function useReportingExport() {
         const controller = props.hooks.useStaticExportHook();
-        useEffect(() => setPages(serverFormPages({ run: controller.run })), [controller.run]);
+        useEffect(() => setRun(controller.run), [controller.run]);
         return controller;
       }
       return bindStaticSiteTab({ ...props, hooks: { ...props.hooks, useStaticExportHook: useReportingExport } });
     });
     return (
       <>
-        {pages ? (
-          <div className="notice warning" role="status">
-            {t({ locale, key: "Forms on these pages will not send on a static host: {pages}" }).replace("{pages}", () => pages)}
-          </div>
-        ) : null}
+        {SERVER_WARNINGS.map(({ attribute, key }) => {
+          const pages = serverPages({ run, attribute });
+          return pages ? (
+            <div key={attribute} className="notice warning" role="status">
+              {t({ locale, key }).replace("{pages}", () => pages)}
+            </div>
+          ) : null;
+        })}
         <Tab />
       </>
     );

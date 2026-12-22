@@ -210,6 +210,20 @@ describe("StaticSiteTab — server form warning", () => {
     render(<Tab />, { wrapper: FetchQueryProvider });
     expect(screen.getByText("Forms on these pages will not send on a static host: /contact")).toBeInTheDocument();
   });
+
+  it("names the pages whose sign-in links will not work", () => {
+    const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
+      droppedReferences: [{ page: "/about", url: "/signin", attribute: "href", reason: "needs-server" }] };
+    const controller = exportControllerFixture({ run: run as unknown as StaticExportController["run"] });
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => controller,
+      useStaticPublishHook: () => publishControllerFixture(),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    render(<Tab />, { wrapper: FetchQueryProvider });
+    expect(screen.getByText("Sign-in links on these pages will not work on a static host: /about")).toBeInTheDocument();
+  });
 });
 
 describe("StaticSiteTab — card 1, unchanged", () => {
