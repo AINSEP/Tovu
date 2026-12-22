@@ -28,7 +28,9 @@ for (const backupCount of [7, 26]) {
     const backups = Array.from({ length: backupCount }, (_, index) =>
       `pre-migrations-2000-01-${String(index + 1).padStart(2, "0")}T00-00-00-000Z.db`);
     for (const name of backups) fs.writeFileSync(path.join(ops, name), "COPY");
-    const foreign = ["pre-migrations-personal.db", `${backups[0]}.notes`, `${backups[0]}-wal`, `${backups[0]}-shm`, "other.db"];
+    const foreign = ["pre-migrations-personal.db", `${backups[0]}.notes`, "other.db"];
+    const sidecars = [`${backups[0]}-wal`, `${backups[0]}-shm`];
+    for (const name of sidecars) fs.writeFileSync(path.join(ops, name), "SIDECAR");
     for (const name of foreign) fs.writeFileSync(path.join(ops, name), "FOREIGN");
     const outside = path.join(dir, backups[0]);
     fs.writeFileSync(outside, "OUTSIDE");
@@ -41,6 +43,7 @@ for (const backupCount of [7, 26]) {
     assert.match(written, /^pre-migrations-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.db$/);
     assert.ok(!backups.includes(written));
     assert.deepEqual(retained, [...backups.slice(-4), written]);
+    for (const name of sidecars) assert.equal(fs.existsSync(path.join(ops, name)), false);
     for (const name of foreign) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
     assert.equal(fs.readFileSync(outside, "utf8"), "OUTSIDE");
   });
@@ -80,16 +83,16 @@ test("a successful backup is pruned even if the following migration fails", asyn
   assert.equal(fs.readdirSync(ops).filter(n => n.endsWith(".db")).length, 5);
 });
 
-test("backup pruning failure logs a path-free warning and still completes migrations", async t => {
-  const { dir, file, db } = fixture(t);
+test("backup pruning failure logs redacted cause and does not refuse completed migrations", async t => {
+  const { file, db } = fixture(t);
   // The pruner reads protection from the recovery journal; an unreadable journal fails the prune, not the boot.
-  const failingJournal = async () => { throw new Error(`Unable to read ${path.join(dir, "ops", "database-journal.db")}`); };
+  const failingJournal = async () => { throw new Error("retention context password=PRUNE_CANARY"); };
   const warnings = t.mock.method(console, "warn", () => {});
   const report = await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }), listProtected: failingJournal });
   assert.ok(report.applied.includes("0037_media_source_metadata"));
-  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [
-    ["[migrations] Could not prune older pre-migration backups."],
-  ]);
+  const text = warnings.mock.calls.map(call => call.arguments.join(" ")).join(" ");
+  assert.match(text, /Could not prune older pre-migration backups.*retention context/);
+  assert.doesNotMatch(text, /PRUNE_CANARY/);
 });
 
 test("protection reads every nonempty artifact ref across sites and closes the read-only journal", async t => {
