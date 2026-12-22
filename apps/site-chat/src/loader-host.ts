@@ -22,7 +22,9 @@ export function startSiteChatLoader({ install, loadAssets }: {
   if (!root || !button) return;
   const { widget, resume, deepLink } = prepareSiteChatLoadIntent({ document, root, button, location }, options);
   const loader = install({ button, resume, deepLink,
-    loadingLabel: 'Loading chat…', retryLabel: 'Chat could not load. Activate to retry.',
+    // The server writes these in the page's language; the English fallback covers markup cached before it did.
+    loadingLabel: button.dataset.loadingLabel ?? 'Loading chat…',
+    retryLabel: button.dataset.retryLabel ?? 'Chat could not load. Activate to retry.',
     load: () => loadAssets({ document, scriptUrl: `/site-chat/${widget}.js`, styleUrl: `/site-chat/${widget}.css`, mount: root }),
     open: ({ focus = false } = {}) => {
       root.dataset.chatOpen = 'true';
