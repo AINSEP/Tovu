@@ -5,11 +5,14 @@
  * `installed-plugin-id-upgrade.unit.test.ts`.
  */
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import type { BundledIdUpgradePort, InstalledRevision } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
 import { MEASURED_RENAMES_0_7_2 } from "../../../plugins/__tests__/fixtures/measured-renames-0-7-2.js";
-import { RENAMED_BUNDLED_PLUGIN_IDS, seedWithTovuRenamedBundledPlugins } from "../../bundled-id-upgrade.js";
+import { readRenamedBundledIds, renamedBundledPlugins, seedWithTovuRenamedBundledPlugins } from "../../bundled-id-upgrade.js";
 
 const REVISION: InstalledRevision = { pluginId: "cloudflare", id: "tovu/cloudflare", archiveDigest: "a".repeat(64), packageRoot: "/ws/cloudflare/package/sha256/aaa" };
 
@@ -46,9 +49,10 @@ test("a revision the ledger does not name is held with Tovu's wording, never mov
 });
 
 test("the rename map covers every bundled package 0.7.2 shipped as tovu/<id>", () => {
-  const missing = MEASURED_RENAMES_0_7_2.filter(id => RENAMED_BUNDLED_PLUGIN_IDS.get(id)?.from !== `tovu/${id}` || RENAMED_BUNDLED_PLUGIN_IDS.get(id)?.to !== `jini/${id}`);
+  const renamed = renamedBundledPlugins({});
+  const missing = MEASURED_RENAMES_0_7_2.filter(id => renamed.get(id)?.from !== `tovu/${id}` || renamed.get(id)?.to !== `jini/${id}`);
   assert.deepEqual(missing, [], "a site holding one of these pre-rename copies would keep it and log a seed conflict on every boot");
-  assert.deepEqual([...RENAMED_BUNDLED_PLUGIN_IDS.keys()].sort(), [...MEASURED_RENAMES_0_7_2].sort(), "upgrades must not move packages outside the measured rename cohort");
+  assert.deepEqual([...renamed.keys()].sort(), [...MEASURED_RENAMES_0_7_2].sort(), "upgrades must not move packages outside the measured rename cohort");
 });
 
 test("startup seeding receives the blocked legacy ID and reason inside the workspace lock", async () => {
@@ -77,4 +81,40 @@ test("startup seeding receives the blocked legacy ID and reason inside the works
   assert.deepEqual(result, { seeded, idUpgrades: [{ status: "held", pluginId: "cloudflare", to: "jini/cloudflare", reason }] });
   assert.deepEqual(renames, []);
   assert.deepEqual(events, ["lock", "seed", "unlock"]);
+});
+
+function renameListFile(t: test.TestContext): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tovu-renamed-ids-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, "renamed-bundled-ids.json");
+}
+
+test("a missing or damaged rename list is reported by name and plugins still seed", async (t) => {
+  const file = renameListFile(t);
+  const seeded = { outcomes: [{ pluginId: "another-plugin", status: "seeded" }] };
+  for (const content of [undefined, "{", JSON.stringify({ schemaVersion: 1, ids: [] })]) {
+    if (content !== undefined) writeFileSync(file, content);
+    const { port, renames } = mismatchedLedger();
+    const reports: string[] = [];
+    const result = await seedWithTovuRenamedBundledPlugins({
+      workspaceRoot: "/ws", port,
+      withWorkspaceLock: async ({ run }) => run({ ownership: { workspaceRoot: "/ws", lockPath: "/ws/lock", isHeld: () => true } }),
+      seed: async () => seeded,
+    }, { file, console: { error: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")); } } });
+    assert.deepEqual(result, { seeded, idUpgrades: [] });
+    assert.deepEqual(renames, []);
+    assert.equal(reports.length, 1);
+    assert.match(reports[0]!, /renamed plugin list .*renamed-bundled-ids\.json could not be read/);
+  }
+});
+
+test("a damaged rename list is refused by name instead of upgrading nothing", (t) => {
+  const file = renameListFile(t);
+  const damaged = [null, { ids: ["fly"] }, { schemaVersion: 1, ids: [] }, { schemaVersion: 1, ids: ["fly", "fly"] }, { schemaVersion: 1, ids: ["fly", " "] }, { schemaVersion: 1, ids: "fly" }];
+  for (const content of damaged) {
+    writeFileSync(file, JSON.stringify(content));
+    assert.throws(() => readRenamedBundledIds({ file }), /Renamed plugin id list .*renamed-bundled-ids\.json/, JSON.stringify(content));
+  }
+  writeFileSync(file, JSON.stringify({ schemaVersion: 1, ids: ["fly"] }));
+  assert.deepEqual(readRenamedBundledIds({ file }), ["fly"]);
 });

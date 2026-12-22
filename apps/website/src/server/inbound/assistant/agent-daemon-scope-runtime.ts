@@ -20,9 +20,9 @@ import { resolveAgentPermissionMode } from "#src/contracts/core/agent-permission
 import { createAssistantAgentInventory } from "#src/assistant/agents";
 import { createCustomInstructionsCache } from "@jini-ai/agent-runtime/custom-instructions";
 import { resolveMcpJsonInjection } from "#src/assistant/mcp-injection";
+import { DEFAULT_AGENT_ID } from "./default-agent-id.js";
 
 export function createScopeRuntime({ env, toolExecTokenHolder }: { env: NodeJS.ProcessEnv; toolExecTokenHolder: NodeJS.ProcessEnv }, _optional = {}) {
-const DEFAULT_AGENT_ID = "claude";
 // Adopt the supervisor's private RPC credential before CLI probes or plugin hosts can spawn.
 const siteToolToken = ensureToolExecToken({ env, holder: toolExecTokenHolder }, {});
 const assistantRuntime = createNativeAgentRuntime({ env: env });
