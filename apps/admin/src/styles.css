@@ -1434,6 +1434,19 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   --jini-scroll-jump-right: 16px;
   --jini-scroll-jump-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
+/* A list ends each row with its ⋮ button, right where the closed chat's FAB rests, so a list page
+   keeps a gutter for the FAB and stacks the jump pair inside it. Phones have no width to give up:
+   there the FAB can be dragged away. With the chat open the column is too narrow for a gutter. */
+@media (width > 640px) {
+  .jini-admin-layout:not(:has(.admin-chat-dock.is-open)) .jini-admin-content:has(.list-table, .jini-roles-list-table) {
+    padding-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + var(--space-1));
+  }
+  .jini-admin-layout:not(:has(.admin-chat-dock.is-open)) .admin-main-col:has(.list-table, .jini-roles-list-table) {
+    --jini-scroll-jump-direction: column;
+    --jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 32px) / 2);
+    --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + 10px + env(safe-area-inset-bottom, 0px));
+  }
+}
 /* Dark: Jini paints the pair `--jini-bg-elevated` (#171717 here, the page's own fill) with a muted
    glyph at 0.85 opacity, so the buttons all but vanished. One surface step up, the strong hairline
    and the secondary text colour make them read as raised controls, as in light. */
