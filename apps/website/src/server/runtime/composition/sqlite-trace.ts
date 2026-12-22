@@ -32,8 +32,9 @@ function checkFile(path: string) {
   const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
   try {
     const tables = db.prepare<[], { name: string }>("SELECT name FROM sqlite_schema WHERE type='table'").all();
-    const trace = new Set(["runs", "turns", "tool_calls", "spans", "errors"]);
-    if (tables.length !== trace.size || tables.some(row => !trace.has(row.name))) throw new Error(SEPARATE_FILE);
+    const present = new Set(tables.map(row => row.name));
+    // Later trace schemas add tables, and both providers open this file, so the second one sees them.
+    if (!["runs", "turns", "tool_calls", "spans", "errors"].every(name => present.has(name))) throw new Error(SEPARATE_FILE);
   } finally { db.close(); }
 }
 
