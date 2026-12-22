@@ -48,6 +48,12 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", '.field-group > label[for="form-provider"]')).toContain("text-transform: uppercase;");
   });
 
+  it("lets the memory card's controls wrap so the switch stays inside the card", () => {
+    const controls = rule("styles.css", ".jini-ui-memory-panel-head-card > .jini-ui-memory-panel-head-controls");
+    expect(controls).toContain("flex: 0 1 auto;");
+    expect(controls).toContain("flex-wrap: wrap;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

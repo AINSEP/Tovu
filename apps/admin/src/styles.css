@@ -6965,3 +6965,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 .jini-assistant-permanent-deletes .jini-permanent-delete-option { display: grid; gap: .25rem; margin: .75rem 0; overflow-wrap: anywhere; }
 .jini-assistant-permanent-deletes .jini-permanent-delete-option label { display: flex; align-items: start; gap: .5rem; }
 .jini-assistant-permanent-deletes input { flex-shrink: 0; }
+
+/* Settings > Memory on a phone: the package pins the head controls at their full width, which
+   pushed the on/off switch past the card's edge. */
+.jini-ui-memory-panel-head-card > .jini-ui-memory-panel-head-controls { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
