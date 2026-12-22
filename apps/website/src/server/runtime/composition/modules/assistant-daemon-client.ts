@@ -24,6 +24,7 @@ import { Readable } from "node:stream";
 import type { Request, Response } from "express";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
+import { refusalDetail } from "#src/assistant/daemon-core-protocol";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { fetchWithDaemonParkRecovery, isDaemonParkRefusal } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
@@ -59,7 +60,7 @@ export async function closeAssistantChat({ conversationId, principalId }: { conv
     method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
     body: JSON.stringify({ conversationId }), signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error("Claude is still connected to this chat. Try closing it again.");
+  if (!response.ok) throw new Error(`The assistant could not close this chat ${refusalDetail({ status: response.status, text: await response.text() })}. Try again.`);
 }
 
 /** Identity for a current-daemon call, from a server-verified owner and this process's live token.

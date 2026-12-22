@@ -38,7 +38,7 @@ export function checkShareLimits(required: { files: readonly { path: string; byt
   const total = required.files.reduce((sum, file) => sum + file.bytes, 0);
   if (Math.max(total, required.totalBytes ?? 0) > SHARE_LIMITS.maxExpandedBytes) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: "Share exceeds the 300 MiB expanded cap. Reduce the site or wait for streaming exports." });
   const large = required.files.find(file => file.path !== "database/content.db" && file.path !== "content.db" && file.bytes > SHARE_LIMITS.maxFileBytes);
-  if (large) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: `Share file '${archiveRefusalName({ name: large.path })}' exceeds the 64 MiB ordinary-file cap.` });
+  if (large) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: `Share file '${archiveRefusalName({ name: large.path })}' exceeds the 100 MiB ordinary-file cap.` });
 }
 
 export type ArchiveMediaSource = import("@jini-ai/devops/backup/site/archive-media").ArchiveMediaSource<TransformParams>;

@@ -117,6 +117,8 @@ describe("styles/external-mcp-tool-picker.css", () => {
     expect(row.border).toBeDefined();
     expect(declarations(findRule(blocks, ".external-mcp-source-row .jini-ui-source-config-item-card")!)).toMatchObject({ border: "0", background: "transparent" });
     expect(findRule(blocks, ".external-mcp-source-row .source-config-item-card")).toBeUndefined();
+    // Built-in rows have no Remove button, so their head needs the height set on the published class.
+    expect(declarations(findRule(blocks, ".external-mcp-builtin-card .jini-ui-source-config-item-card-head")!)).toMatchObject({ "min-height": "calc(26px + 20px)" });
     // The shared-choice row sits under the box with its own gap, not jammed against it.
     expect(declarations(findRule(blocks, ".jini-external-mcp-shared-choice")!)).toMatchObject({ display: "flex", "margin-top": "0.75rem" });
   });
