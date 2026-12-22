@@ -205,7 +205,7 @@ test("reply length reaches each run's actual overlay without leaking into the ne
     assert.equal((await launchOverlay({ ...input, replyLength: "short" })).overlay, short);
     assert.equal((await launchOverlay({ ...input, replyLength: "detailed" })).overlay, `${beforeFacts}${DETAILED_REPLY_GUIDANCE} ${factsAndNotices}`);
     // Short is the default: an unset or unknown stored value launches exactly like it.
-    assert.equal((await launchOverlay(input)).overlay, short);
+    assert.equal((await launchOverlay({ ...input, replyLength: null })).overlay, short);
     assert.equal((await launchOverlay({ ...input, replyLength: "invalid" })).overlay, short);
   }
 });
