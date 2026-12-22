@@ -2977,7 +2977,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   color: var(--muted); cursor: pointer; transition: color 0.14s, border-color 0.14s; flex-shrink: 0;
 }
 .tab-bar-item:hover { background: none; color: var(--fg); opacity: 1; }
-.tab-bar-item[aria-selected="true"] { color: var(--selected-text); border-bottom-color: var(--selected-ring); }
+.tab-bar-item[aria-selected="true"], .jini-ui-tab-bar-item[aria-selected="true"] { color: var(--selected-text); border-bottom-color: var(--selected-ring); }
+.jini-ui-tab-bar-item[aria-selected="true"] :is(.jini-ui-tab-bar-count, .jini-tab-bar-tag) { color: var(--selected-text); opacity: 1; }
 .tab-bar-count { margin-left: 0.4rem; font-size: var(--text-2xs); color: var(--faint); font-variant-numeric: tabular-nums; }
 .tab-bar-item[aria-selected="true"] .tab-bar-count { color: var(--accent-text); opacity: 0.75; }
 /* `TabBarTab.tag`'s pill — same shape as the admin sidebar's own `.cms-item .soon` badge (uppercase,

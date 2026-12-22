@@ -67,6 +67,8 @@ describe("admin selection ring", () => {
 
   it.each([
     ["styles.css", '.tab-bar-item[aria-selected="true"]', "color"],
+    ["styles.css", '.jini-ui-tab-bar-item[aria-selected="true"]', "color"],
+    ["styles.css", '.jini-ui-tab-bar-item[aria-selected="true"] :is(.jini-ui-tab-bar-count, .jini-tab-bar-tag)', "color"],
     ["styles.css", ".settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-nav-item.active", "color"],
     ["styles/forms.css", '.form-tab[aria-selected="true"]', "color"],
   ])("%s: %s draws its active-tab %s in the selected-text token", (path, selector, property) => {
