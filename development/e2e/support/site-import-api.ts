@@ -11,6 +11,7 @@ import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/l
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
 import { ensureAgentDaemonToken, ensureToolExecToken } from "../../../apps/website/src/assistant/index.js";
+import { bindSiteListener } from "../../../apps/website/src/server/runtime/boot/site-listener-origin.js";
 import { startAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 
 /**
@@ -35,6 +36,8 @@ export async function startSiteImportApi(
   let handler: import("node:http").RequestListener = (_req, res) => { res.writeHead(503, { "Retry-After": "1" }); res.end("Server is starting"); };
   const server = createServer((req, res) => handler(req, res));
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
+  // Pinned before composition, as the real entrypoints do; the daemon calls back to this origin.
+  const siteApiOrigin = bindSiteListener({ server, host: "127.0.0.1", scheme: "http" }).origin;
   const deps = await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(), overrides: { outboundTestOrigins } });
   const boot = await runBootLifecycle({ modules: buildBootModules(deps, { useMemory: false, defaultContentDbPath }) });
   setReadinessSnapshot(boot);
@@ -44,5 +47,5 @@ export async function startSiteImportApi(
   handler = app;
   console.log(`site-import journey API on http://127.0.0.1:${port}; fixture origins: ${outboundTestOrigins.join(", ")}`);
   await awaitSiteBootReadiness({ deps });
-  if (await agentDaemonWanted(deps)) startAssistantDaemon({ workspaceId: deps.workspaceId, siteDir: siteDir() }, { registerProcessSignalHandlers: true });
+  if (await agentDaemonWanted(deps)) startAssistantDaemon({ workspaceId: deps.workspaceId, siteDir: siteDir(), siteApiOrigin }, { registerProcessSignalHandlers: true });
 }
