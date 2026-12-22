@@ -1657,7 +1657,10 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
-      "chatless": "intentional:display state for the Always on switch; in chat, chat_settings_get reports the same host lock (alwaysOn source host_locked)"
+      "tools": [
+        "chat_settings_get"
+      ],
+      "note": "chat_settings_get reports the same host lock as alwaysOn source host_locked"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
       "chatless": "human-act",
@@ -3778,6 +3781,7 @@
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
+    "apps/admin/src/components/LoadFailed/LoadFailed.tsx#button:3cfbf73e4ee0": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#button:b6d1e7e998d2": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:062b6a8caca3": "tool:page.click",
