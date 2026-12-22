@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createBundledComposerCapabilitySource, resolveTovuComposerDiscoveryRoute } from "../composer-capabilities";
 import { projectComposerCapabilities } from "@jini-ai/admin/screens/plugins/composer-capabilities";
+import { listAdminAgentScreens } from "../../../lib/agent-pages";
 
 /**
  * @file Regression coverage for debate 2's Tovu-side projection contract — the async
@@ -72,6 +73,13 @@ describe("resolveTovuComposerDiscoveryRoute", () => {
   it("routes only the mcp:settings id, unchanged from before the async projection", () => {
     expect(resolveTovuComposerDiscoveryRoute({ itemId: "mcp:settings" })).toBe("/addons/integrations?tab=external-mcp");
     expect(resolveTovuComposerDiscoveryRoute({ itemId: "agent-plugin:ui-ux-design" })).toBeNull();
+  });
+
+  it("points mcp:settings at the address a real admin panel serves, so a moved panel is caught", () => {
+    const [pathname] = (resolveTovuComposerDiscoveryRoute({ itemId: "mcp:settings" }) ?? "").split("?");
+    const panel = listAdminAgentScreens().find((screen) => screen.id === "providers");
+
+    expect(panel?.path).toBe(pathname);
   });
 });
 

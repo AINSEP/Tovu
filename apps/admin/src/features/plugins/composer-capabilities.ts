@@ -1,4 +1,5 @@
 import type { ComposerCapability as TovuComposerCapability, ComposerCapabilitySource } from "@jini-ai/admin/screens/plugins/composer-capabilities";
+import { ADDONS_PANEL_PATHS } from "../../lib/addons-routes";
 
 /**
  * @file The Tovu (host) half of debate 2's projection
@@ -143,7 +144,7 @@ const BUNDLED_CAPABILITIES: readonly TovuComposerCapability[] = [
 /** Resolves only actions backed by an existing Tovu route; inventory rows never carry functions. */
 export function resolveTovuComposerDiscoveryRoute({ itemId }: { itemId: string }, _optional = {}): string | null {
   // External MCP is a tab of Integrations; Settings has no such tab and would open its first one.
-  return itemId === "mcp:settings" ? "/addons/integrations?tab=external-mcp" : null;
+  return itemId === "mcp:settings" ? `${ADDONS_PANEL_PATHS.providers}?tab=external-mcp` : null;
 }
 
 export function createBundledComposerCapabilitySource(): ComposerCapabilitySource {
