@@ -100,6 +100,19 @@ describe("new entry — title and slug fields", () => {
     expect(await screen.findByRole("toolbar", { name: "Formato" })).toBeInTheDocument();
   });
 
+  it("draws the rich-text toolbar and body inside one bordered editor box", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
+    render(
+      <FetchQueryProvider>
+        <CollectionEntryEditor {...requiredCollectionEntryEditorHooks} contentTypeKey="articles" entryId={null} />
+      </FetchQueryProvider>,
+    );
+    const toolbar = await screen.findByRole("toolbar", { name: "Formatting" });
+    const shell = toolbar.closest(".editor-shell");
+    expect(shell).not.toBeNull();
+    expect(shell?.querySelector(".editor-body")).not.toBeNull();
+  });
+
   it("names the rich-text body, and leaves no form control without an accessible name", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
 
