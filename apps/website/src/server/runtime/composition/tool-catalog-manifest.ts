@@ -85,6 +85,7 @@ import { processServerLogSource } from "#src/features/server-logs/process-source
 import { contributeObservabilityTools } from "@jini-ai/diagnostics/observability/tool-registrations";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
+import { createDraftCaptureOpener } from "#src/server/runtime/composition/draft-capture";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";
@@ -115,7 +116,6 @@ import { contributeWebScreenshotTools } from "@jini-ai/diagnostics/web-evidence/
 import { importPlaywrightChromium, playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 import { createPageCaptureForHost } from "@jini-ai/integrations/web-screenshot/desktop-page-capture";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
-import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
 import { captureRootFor, createCaptureFileWriter } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { captureWriterFence } from "./modules/screenshot-storage.js";
 import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
@@ -199,7 +199,6 @@ import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "#src/features/settings/visitor-t
 import { contributeSiteBackupTools } from "#src/features/site-backup/tool-registrations";
 import { contributeSiteEvidenceTools } from "#src/features/site-evidence/tool-registrations";
 import { contributeSiteInspectionTools } from "#src/features/site-inspection/index";
-import { openLoopbackSiteServer } from "@jini-ai/diagnostics/web-evidence/published-page";
 import { contributeSitesTools } from "#src/features/sites/index";
 import { buildSourceControlCredentialHandler, contributeSourceControlTools } from "#src/features/source-control/tool-registrations";
 import { contributeTrashTools } from "#src/features/trash/tool-registrations";
@@ -785,7 +784,7 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
     } }), catalog: webScreenshotAgentToolCatalog, permission: WEB_SCREENSHOT_PERMISSION, readInput: readWebScreenshotInput },
     {
       // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app.
-      openOwnSiteFor: (routeDeps) => createOwnSiteOpener({ themes: routeDeps.themes, openLoopback: (_required, optional) => openLoopbackSiteServer({ deps: routeDeps }, optional) }),
+      openOwnSiteFor: (routeDeps) => createDraftCaptureOpener(routeDeps as Parameters<typeof createDraftCaptureOpener>[0]),
       // Resolved per call, not at build time: `siteBinding` is read only when a capture is saved,
       // so building the registry never depends on it (same rule as `features/sites/tool-registrations.ts`).
       saveCaptureFilesFor: (routeDeps) => (request) => createCaptureFileWriter({ rootDir: captureRootFor({ siteDir: routeDeps.siteBinding.dir }), lock: captureWriterFence })(request),
