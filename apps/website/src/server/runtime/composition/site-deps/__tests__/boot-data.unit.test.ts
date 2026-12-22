@@ -35,7 +35,12 @@ test("every boot data step that fails is logged with its own name and the chains
   const settled = await Promise.all([ready.menuBindingsReady, ready.newsletterReady, ready.commentsReady, ready.mediaTransformReady, ready.blobHydrationReady]);
   assert.deepEqual(settled, [undefined, undefined, undefined, undefined, undefined]);
   const steps = ["rebuildNavLocationBindings", "installNewsletterDataModule", "installCommentsDataModule", "ensureCoreMediaTransform", "hydrateBlobStoreFromSeed"];
-  assert.deepEqual(logged.map(m => m.split(" failed at boot: ")[0]).sort(), [...steps].sort());
-  for (const message of logged) assert.match(message, / failed at boot: \S/);
+  // A failed table install is also logged by its recorder, which names the plugin.
+  const installs = logged.filter(m => m.startsWith("[data-module] "));
+  assert.deepEqual(installs.sort(), ["comments", "newsletter"].map(plugin =>
+    `[data-module] The existing tables for plugin ${plugin} could not be read, so nothing was changed.`));
+  const failures = logged.filter(m => !installs.includes(m));
+  assert.deepEqual(failures.map(m => m.split(" failed at boot: ")[0]).sort(), [...steps].sort());
+  for (const message of failures) assert.match(message, / failed at boot: \S/);
   assert.ok(logged.some(m => m.startsWith("hydrateBlobStoreFromSeed failed at boot: ") && m.includes("ENOTDIR")), logged.join("\n"));
 });

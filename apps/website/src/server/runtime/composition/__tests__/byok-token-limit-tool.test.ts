@@ -21,7 +21,8 @@ import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
 
 test("the assistant's settings tools carry a token limit change to the saved key, never creating one", async () => {
   const deps = createRouteDeps();
-  await Promise.all([deps.identityReady, deps.executionSettingsReady]);
+  // Finish all boot-time settings writes first: the in-memory store refuses a second overlapping transaction.
+  await Promise.all([deps.identityReady, deps.siteTitleReady, deps.siteConsentReady]);
   const principalId = await deps.ownerPrincipalId;
   const contributions = {
     contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
