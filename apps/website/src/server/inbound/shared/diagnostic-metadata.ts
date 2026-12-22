@@ -29,7 +29,7 @@ const OPERATIONS = new Set([
   "desktop.chat.inventory", "desktop.chat.conversation", "desktop.chat.directory", "desktop.chat.answer",
   "desktop-chat.boot", "desktop-chat.bridge", "desktop.sites-tool", "desktop.site-power", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
-  "agent-plugins:write-note", "forms.submission-ip-expiry", "mail.retention", "trash.purge", "post.go_live.sweep", "storage.retention", "forms.automatic-pull", "forms-pull", "agent-plugin.install", "site.import.verify", "site.import.restore", "site.import.tidy", "site.import.start", "forms.submit", "commerce.settlement", "theme.watch.refresh", "routine.wake",
+  "agent-plugins:write-note", "forms.submission-ip-expiry", "mail.retention", "trash.purge", "post.go_live.sweep", "storage.retention", "forms.automatic-pull", "forms-pull", "agent-plugin.install", "data-module.install", "site.import.verify", "site.import.restore", "site.import.tidy", "site.import.start", "forms.submit", "commerce.settlement", "theme.watch.refresh", "routine.wake",
   "site.search.maintenance", "site.search.maintenance.boot-rebuild", "site.search.maintenance.reconcile", "site.search.maintenance.backfill",
   "routes/agent-plugins/admin-surfaces", "routes/agent-plugins/files", "routes/agent-plugins/install-response",
   "routes/agent-plugins/list", "routes/agent-plugins/memory", "routes/agent-plugins/set-enabled",
