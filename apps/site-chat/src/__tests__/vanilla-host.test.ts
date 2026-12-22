@@ -40,3 +40,13 @@ test('encoded executable links and GFM footnotes cannot introduce active links o
   assert.equal(element.querySelector('[id]'), null);
   dom.window.close();
 });
+
+test('the replying line follows the page language and falls back to English', () => {
+  const dom = new JSDOM('<html lang="es"><div id="root"></div></html>');
+  const document = dom.window.document;
+  const element = document.getElementById('root')!;
+  assert.equal(createSiteVanillaArgs({ element }, { document }).copy.thinking, 'Respondiendo…');
+  document.documentElement.lang = 'sv';
+  assert.equal(createSiteVanillaArgs({ element }, { document }).copy.thinking, 'Replying…');
+  dom.window.close();
+});
