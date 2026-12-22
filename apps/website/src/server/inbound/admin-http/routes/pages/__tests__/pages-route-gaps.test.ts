@@ -77,7 +77,7 @@ test("bug#976: a create that sends bodyHtml is refused with the way to save HTML
     body: JSON.stringify({ title: "Html create", bodyHtml: "<p>hello</p>" }),
   });
   assert.equal(res.status, 400);
-  assert.match(((await res.json()) as { error: string }).error, /nothing was created\. Create the page without it, then save the HTML with PUT .*\/html/);
+  assert.match(((await res.json()) as { error: string }).error, /not stored on create: create the page without it, then PUT its HTML to \/pages\/:pageId\/html/);
   assert.equal((await deps.postRepo.list({ workspaceId: WS })).length, before);
 });
 
