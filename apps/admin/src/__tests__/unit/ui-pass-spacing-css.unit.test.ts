@@ -32,6 +32,10 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", ".status-neutral")).toContain("color: var(--fg-2);");
   });
 
+  it("pads the closed password recovery card evenly above and below its summary", () => {
+    expect(rule("styles.css", "details.login-card:not([open])")).toContain("gap: 0;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

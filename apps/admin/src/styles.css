@@ -1393,6 +1393,9 @@ input[type="file"][data-jini-part^="media."]::file-selector-button:hover { backg
 /* The recovery card is a <details>: its body does not take the card's flex gap, so the paragraph touched the first label. */
 details.login-card > p,
 details.jini-login-card > p { margin-block: 0.9rem; }
+/* Closed, the hidden body still counts as a flex item, so the card's gap added space under the summary. */
+details.login-card:not([open]),
+details.jini-login-card:not([open]) { gap: 0; }
 details.login-card > form,
 details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9rem; }
 /* Unified onto `.field-label`'s metrics (uppercase/letterspaced/muted/11px) — was its own
