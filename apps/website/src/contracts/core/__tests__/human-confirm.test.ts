@@ -29,6 +29,7 @@ for (const scenario of [
     const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => 'confirmation-7' }, defaultChannel: "mcp-ui" });
     const ctx = {
       executionId: 'execution-7',
+      run: { id: 'run-7' },
       principal: { id: 'operator-7' },
       signal: controller.signal,
     } as ToolExecutionContext;
@@ -51,7 +52,7 @@ test('the card carries the exchange deadline, so the chat can count it down and 
   t.after(() => controller.abort());
   const emitted: SurfaceEmission[] = [];
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => 1_000_000 }, idGenerator: { newId: () => 'confirmation-8' }, defaultChannel: "mcp-ui" });
-  const ctx = { executionId: 'execution-8', principal: { id: 'operator-8' }, signal: controller.signal } as ToolExecutionContext;
+  const ctx = { executionId: 'execution-8', run: { id: 'run-8' }, principal: { id: 'operator-8' }, signal: controller.signal } as ToolExecutionContext;
   const pending = requireHumanConfirm({ ctx, surfaces: { surfaceExchanges: store }, spec: {
     toolId: 'fixture_confirm', errorCode: 'FIXTURE', title: 'Approve this call?', details: [], confirmLabel: 'Allow',
   } }, { emitSurface: async (surface: SurfaceEmission) => { emitted.push(surface); } });

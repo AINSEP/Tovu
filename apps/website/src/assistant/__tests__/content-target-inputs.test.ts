@@ -80,7 +80,7 @@ test("shared lookup follows authorization for reads and writes", async () => {
   } }) })[0]!;
   const result = await executeRegisteredTool({ registration, input: { slug: "/" } });
   assert.notEqual(result.status, "completed");
-  assert.match(result.error!, /not authorized/);
+  assert.match(result.error!, /^You are not allowed to do this\. Required permission: content\.read\.$/);
   let input: unknown;
   const [write] = withContentTargets({ deps: { ...denied, mediaRepo: {
     findById: async () => assert.fail("denied media writes must not look up an id"),

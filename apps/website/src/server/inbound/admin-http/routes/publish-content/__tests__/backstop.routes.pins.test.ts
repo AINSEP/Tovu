@@ -301,9 +301,9 @@ test("plan to a live site that refuses the connection answers the actionable 502
   const refused: HttpClientPort = { send: async () => { throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }); } };
   const app = routeApp(registerPublishBackstopRoutes, await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: refused }));
   assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/backstop`, PLAN_BODY), { status: 502, body: {
-    // Jini 0.7.43's peer refusal is a fixed sentence that never echoes the destination address; the
+    // Jini's peer refusal is a fixed sentence that never echoes the destination address; the
     // transport cause is recorded through the route's reporter, and the sentence names that incident.
-    error: "Could not complete the request to the destination. Check the destination and connection. (error ERR-7E57-0000-0000-0000)", code: "PEER_UNREACHABLE",
+    error: "Could not reach the publishing destination. Check that it is online and reachable. (error ERR-7E57-0000-0000-0000)", code: "PEER_UNREACHABLE",
   } });
 });
 
