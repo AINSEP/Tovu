@@ -12,7 +12,7 @@ import { SITE_CONSENT_DEFAULTS, SITE_CONSENT_NAMESPACE } from '@jini-ai/cookie-c
 import type { RouteDeps } from '#src/server/routes/types';
 import { dispatchJsonRequest, dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
 
-async function fixture(enabled: boolean, scriptDeclarations?: import('@jini-ai/core/contracts/headless/site-cookie-consent').SiteCookieConsentDeps['scriptDeclarations']) {
+async function fixture(enabled: boolean, scriptDeclarations?: import('@jini-ai/core/contracts/headless/site-cookie-consent').SiteCookieConsentDeps['scriptDeclarations'], { config = {} }: { config?: { heldWhenConsentOff?: boolean } } = {}) {
   let reads = 0;
   let regionReads = 0;
   let draftReads = 0;
@@ -22,7 +22,7 @@ async function fixture(enabled: boolean, scriptDeclarations?: import('@jini-ai/c
     siteBinding: { dir: '/tmp/consent-declare-fixture' }, clock: { nowMs: Date.now },
     consentStore: {
       read: async () => { draftReads++; throw new Error('Public traffic must never read drafts'); },
-      readPublished: async () => { reads++; return { id: 'published', actorId: 'fixture', createdAt: '2026-11-05', config: { ...SITE_CONSENT_DEFAULTS, enabled, privacyPolicyUrl: '/privacy' } }; },
+      readPublished: async () => { reads++; return { id: 'published', actorId: 'fixture', createdAt: '2026-11-05', config: { ...SITE_CONSENT_DEFAULTS, enabled, privacyPolicyUrl: '/privacy', ...config } }; },
     },
   } as unknown as RouteDeps;
   const app = express();
@@ -94,20 +94,27 @@ test('disabled server permission/proof/delivery checks add no consent I/O or coo
 });
 
 
-test('disabled sites deliver ordinary plugin scripts from activation data without page-time manifest reads', async () => {
-  let reads = 0;
-  const f = await fixture(false, async () => { reads++; return { scripts: [{ src: '/plugin-menu.js', consent: ['functional'] }], problems: [] }; });
-  reads = 0;
-  try {
-    const response = await fetch(`${f.url}/assets`);
-    const assets = await response.json() as { head: string; body: string };
-    assert.match(assets.head, /data-jini-declared-script src="\/plugin-menu.js"/);
-    assert.doesNotMatch(assets.head, /_consent/);
-    assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/plugin-menu.js']);
-    assert.equal(reads, 0);
-    assert.deepEqual(f.counts(), { reads: 0, regionReads: 0, draftReads: 0 });
-  } finally { await f.close(); }
-});
+// Owner decision 2026-12-09: with the banner off, a script that declares a non-necessary consent category
+// stays held unless the owner sets heldWhenConsentOff: false; either way delivery reads activation data only.
+for (const { heldWhenConsentOff, delivered } of [{ heldWhenConsentOff: undefined, delivered: false }, { heldWhenConsentOff: false, delivered: true }]) {
+  test(`disabled sites ${delivered ? 'deliver' : 'hold'} consent-declared plugin scripts (heldWhenConsentOff ${String(heldWhenConsentOff)}) without page-time manifest reads`, async () => {
+    let reads = 0;
+    const declarations = async () => { reads++; return { scripts: [{ src: '/plugin-menu.js', consent: ['functional'] }, { src: '/plugin-plain.js' }], problems: [] }; };
+    const f = await fixture(false, declarations, { config: heldWhenConsentOff === undefined ? {} : { heldWhenConsentOff } });
+    reads = 0;
+    try {
+      const response = await fetch(`${f.url}/assets`);
+      const assets = await response.json() as { head: string; body: string };
+      assert.match(assets.head, /data-jini-declared-script src="\/plugin-plain.js"/);
+      if (delivered) assert.match(assets.head, /data-jini-declared-script src="\/plugin-menu.js"/);
+      else assert.doesNotMatch(assets.head, /plugin-menu\.js/);
+      assert.doesNotMatch(assets.head, /_consent/);
+      assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), delivered ? ['/plugin-menu.js', '/plugin-plain.js'] : ['/plugin-plain.js']);
+      assert.equal(reads, 0);
+      assert.deepEqual(f.counts(), { reads: 0, regionReads: 0, draftReads: 0 });
+    } finally { await f.close(); }
+  });
+}
 
 test('automatic declarations use ordinary delivery before context; only optional scripts stay JSON', async () => {
   const f = await fixture(true, async () => ({ scripts: [
@@ -552,11 +559,16 @@ test('an older authored consent loader remains harmless when consent is disabled
 });
 
 
-test('static documents with consent off deliver declared scripts directly and export their local assets', async () => {
+// Banner off holds the theme's and the plugins' consent-declared scripts by default (owner decision 2026-12-09);
+// heldWhenConsentOff: false delivers every declared script directly. Neither case adds consent runtime.
+for (const { heldWhenConsentOff, delivered, exported } of [
+  { heldWhenConsentOff: undefined, delivered: ['/theme-menu.js', '/plugin-menu.js', 'https://example.com/plugin.js'], exported: ['/plugin-menu.js'] },
+  { heldWhenConsentOff: false, delivered: ['/theme-menu.js', '/theme-optional.js', '/plugin-menu.js', '/plugin-optional.js', 'https://example.com/plugin.js'], exported: ['/plugin-menu.js', '/plugin-optional.js'] },
+]) test(`static documents with consent off (heldWhenConsentOff ${String(heldWhenConsentOff)}) deliver ${delivered.length} declared scripts directly and export their local assets`, async () => {
   const f = await fixture(false, async () => ({ scripts: [
     { src: '/plugin-menu.js' }, { src: '/plugin-optional.js', consent: ['analytics'] },
     { src: 'https://example.com/plugin.js' },
-  ], problems: [] }));
+  ], problems: [] }), { config: heldWhenConsentOff === undefined ? {} : { heldWhenConsentOff } });
   f.app.get('/static-assets', async (req, res) => res.json(await siteConsentDocumentAssets({
     deps: f.deps, request: req, static: true,
     scripts: [{ src: '/theme-menu.js' }, { src: '/theme-optional.js', consent: ['functional'] }],
@@ -566,11 +578,10 @@ test('static documents with consent off deliver declared scripts directly and ex
     const { JSDOM } = await import('jsdom');
     const dom = new JSDOM(`<html><head>${assets.head}</head><body>${assets.body}</body></html>`);
     try {
-      assert.deepEqual([...dom.window.document.querySelectorAll('script')].map(script => script.getAttribute('src')),
-        ['/theme-menu.js', '/theme-optional.js', '/plugin-menu.js', '/plugin-optional.js', 'https://example.com/plugin.js']);
+      assert.deepEqual([...dom.window.document.querySelectorAll('script')].map(script => script.getAttribute('src')), delivered);
       assert.equal(assets.body, '');
       assert.doesNotMatch(assets.head, /_consent|jini-consent/);
-      assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/plugin-menu.js', '/plugin-optional.js']);
+      assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), exported);
     } finally { dom.window.close(); }
   } finally { await f.close(); }
 });
