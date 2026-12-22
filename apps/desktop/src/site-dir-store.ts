@@ -75,7 +75,7 @@ interface InitChildLike {
   stdin?: Writable | null;
   stdout: Readable;
   stderr: Readable;
-  once(event: "exit", listener: (code: number | null) => void): void;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): void;
   once(event: "error", listener: (error: Error) => void): void;
 }
 
@@ -265,12 +265,12 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
     child.once("error", reject);
-    child.once("exit", (code) => {
+    child.once("exit", (code, signal) => {
       // Without a pipe, init's own complaint ("expects a JSON object on stdin") hides the real cause.
       if (code !== 0 && child.stdin) {
         const cliError = parseCliErrorLine({ text: output });
         const detail = cliError === null ? output.trim() : `${cliError.code}: ${cliError.message}`;
-        reject(new Error(`tovu init failed for ${input.dir}: ${detail}`));
+        reject(new Error(`tovu init failed for ${input.dir}: ${withExitStatus({ detail, code, signal })}`));
         return;
       }
       void tokenDelivery.then((deliveryError) => {
@@ -284,6 +284,14 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
       });
     });
   });
+}
+
+/** A killed or silent child leaves no words of its own, so say how it ended.
+ * @complexity O(n) in the detail length. */
+function withExitStatus({ detail, code, signal }: { detail: string; code: number | null; signal: NodeJS.Signals | null }, _options: Record<string, never> = {}): string {
+  if (!signal && detail) return detail;
+  const status = signal ? `stopped by signal ${signal}` : `exit code ${code}`;
+  return detail ? `${detail} (${status})` : `it printed nothing before it ended with ${status}`;
 }
 
 function buildInitInvocation({ input, generateAdminPassword }: { input: InitSiteDirInput; generateAdminPassword: () => string }, _optional = {}) {

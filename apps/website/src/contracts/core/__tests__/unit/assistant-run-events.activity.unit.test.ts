@@ -37,7 +37,7 @@ test("terminal notices use Tovu's actionable copy and keep failures distinct fro
   assert.deepEqual(readTerminalOutcome({ raw: raw }), { status: "failed", code: "2", signal: "none", resumable: "yes" });
   assert.deepEqual(terminalOutcomeNotice({ raw: raw }), {
     kind: "status", label: "Run failed — the agent process exited without answering",
-    detail: "Check what finished before asking the assistant to continue.",
+    detail: "Check what finished before asking the assistant to continue. Details: exit code 2, resumable yes.",
   });
   assert.deepEqual(terminalOutcomeNotice({ raw: JSON.stringify({ payload: { status: "canceled", signal: "SIGTERM" } }) }), {
     kind: "status", label: "Run canceled", detail: "Any changes already made are still in place.",

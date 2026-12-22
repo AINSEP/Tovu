@@ -45,14 +45,14 @@ interface FakeInitChild extends EventEmitter {
   stderr: PassThrough;
 }
 
-function fakeInitChild(code: number, output = ""): FakeInitChild {
+function fakeInitChild(code: number | null, output = "", signal: NodeJS.Signals | null = null): FakeInitChild {
   const child = new EventEmitter() as FakeInitChild;
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   queueMicrotask(() => {
     if (output) child.stderr.write(output);
-    child.emit("exit", code, null);
+    child.emit("exit", code, signal);
   });
   return child;
 }
@@ -250,6 +250,14 @@ test("initSiteDir reports the raw trimmed output when a failed init prints no `t
     }),
     { message: "tovu init failed for /somewhere: Segmentation fault" },
   );
+});
+
+test("initSiteDir says how a silent failed init ended, by signal or by exit code", async () => {
+  const attempt = (code: number | null, signal: NodeJS.Signals | null) =>
+    initSiteDir({ repoRoot: fakeRepoRoot(), dir: "/somewhere", baseEnv: {}, spawnFn: () => fakeInitChild(code, "", signal) });
+
+  await assert.rejects(attempt(null, "SIGKILL"), /tovu init failed for \/somewhere: .*signal SIGKILL/);
+  await assert.rejects(attempt(3, null), /tovu init failed for \/somewhere: .*exit code 3/);
 });
 
 test("initSiteDir hands the successful init's output to onInitOutput before resolving the dir", async () => {
