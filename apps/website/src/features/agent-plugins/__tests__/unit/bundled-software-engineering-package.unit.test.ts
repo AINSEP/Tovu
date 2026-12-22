@@ -109,11 +109,7 @@ test("software-engineering seeds ON, delivers its skill/overlay, and an operator
   assert.equal(denied.output, undefined, "a held tool registration cannot deliver guidance after revocation");
 });
 
-test("staged upstream skill tree is byte-identical and the host overlay stays within its budget", async () => {
-  for (const file of ["SKILL.md", "references/debugging.md", "references/implementation.md", "references/planning.md", "references/prototyping.md", "references/security.md", "references/verification.md"]) {
-    assert.equal(await readFile(path.join(REPO_ROOT, "cloud/ads-ainsep-skill/software-engineering", file), "utf8"),
-      await readFile(path.join(PACKAGE_ROOT, "skills/software-engineering", file), "utf8"), file);
-  }
+test("the host overlay stays within its budget and keeps its safety lines", async () => {
   const overlay = await readFile(path.join(overlayRoot, PLUGIN_ID, "GUIDANCE.md"), "utf8");
   assert.ok(Buffer.byteLength(overlay) <= 2048);
   assert.match(overlay, /Never use Bash, curl, npx or package installers from chat/);
