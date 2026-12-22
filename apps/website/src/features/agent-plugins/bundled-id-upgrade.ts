@@ -40,8 +40,7 @@ function asIdList({ ids }: { ids: unknown }): string[] | null {
   return named && new Set(ids).size === ids.length ? ids : null;
 }
 
-/** Reads the shipped rename list. A damaged file throws: silently upgrading nothing would leave
- * every old site keeping its pre-rename copies with no explanation.
+/** Reads the shipped rename list; a missing or damaged file throws.
  * @complexity O(file size). */
 export function readRenamedBundledIds({ file }: { file: string }, _optional: Record<string, never> = {}): string[] {
   const parsed = JSON.parse(readFileSync(file, "utf8")) as { schemaVersion?: unknown; ids?: unknown } | null;
@@ -50,10 +49,23 @@ export function readRenamedBundledIds({ file }: { file: string }, _optional: Rec
   throw new Error(`Renamed plugin id list ${file} must be {"schemaVersion": 1, "ids": [distinct plugin ids]}.`);
 }
 
-/** Local id -> the pre-rename and canonical publisher-qualified ids. The exact map stays in Tovu. */
-export const RENAMED_BUNDLED_PLUGIN_IDS: BundledPluginRenames = new Map(
-  readRenamedBundledIds({ file: RENAMED_IDS_FILE }).map(id => [id, { from: `tovu/${id}`, to: `jini/${id}` }]),
-);
+/** Local id -> the pre-rename and canonical publisher-qualified ids. The exact map stays in Tovu.
+ * Read when seeding, never on import: the server imports this module, and a bad file must not stop it.
+ * @throws when the list is missing or damaged. @complexity O(file size). */
+export function renamedBundledPlugins(_required: Record<string, never> = {}, { file = RENAMED_IDS_FILE }: { file?: string } = {}): BundledPluginRenames {
+  return new Map(readRenamedBundledIds({ file }).map(id => [id, { from: `tovu/${id}`, to: `jini/${id}` }]));
+}
+
+/** The rename map, or an empty one with the reason reported. Seeding then still installs every
+ * plugin it can and names each old copy it cannot replace. */
+function renamesOrNone({ file, console }: { file: string; console: Pick<Console, "error"> }): BundledPluginRenames {
+  try {
+    return renamedBundledPlugins({}, { file });
+  } catch (error) {
+    console.error(`[bundled-agent-plugins] the renamed plugin list ${file} could not be read, so older copies keep their previous publisher ID:`, error);
+    return new Map();
+  }
+}
 
 /** Held-reason wording for a copy the bundled-digest ledger does not name (not one Tovu's own build installed). */
 const LEDGER_MISMATCH_REASON = "its installed copy is not the one Tovu installed from its own build";
@@ -61,10 +73,11 @@ const LEDGER_MISMATCH_REASON = "its installed copy is not the one Tovu installed
 /** Jini's locked move/seed/put-back window with Tovu's rename map and wording; the host injects the
  * lock effect and the seed. If the installed-package listing fails, nothing is moved and seeding still
  * runs. Listing failed before anything moved: seeding below reports each affected plugin itself.
+ * An unreadable rename list is reported and also moves nothing.
  * @complexity as `seedWithBundledIdUpgrade`. */
 export function seedWithTovuRenamedBundledPlugins<R extends { readonly outcomes: readonly { readonly pluginId: string; readonly status: string }[] }>(
   required: Omit<Parameters<typeof seedWithBundledIdUpgrade<R>>[0], "renamed" | "ledgerMismatchReason">,
-  _optional: Record<string, never> = {},
+  { file = RENAMED_IDS_FILE, console = globalThis.console }: { file?: string; console?: Pick<Console, "error"> } = {},
 ) {
-  return seedWithBundledIdUpgrade<R>({ ...required, renamed: RENAMED_BUNDLED_PLUGIN_IDS, ledgerMismatchReason: LEDGER_MISMATCH_REASON });
+  return seedWithBundledIdUpgrade<R>({ ...required, renamed: renamesOrNone({ file, console }), ledgerMismatchReason: LEDGER_MISMATCH_REASON });
 }
