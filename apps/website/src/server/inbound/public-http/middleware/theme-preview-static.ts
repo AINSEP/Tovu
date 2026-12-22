@@ -11,9 +11,9 @@ import { themeAssetSecurityHeaders } from "./theme-content-security-headers.js";
  * opened in a real browser against the running Tovu server instead of only a standalone
  * `python3 -m http.server`.
  *
- * This is NOT the real theme loader. The `static` tier is not wired into
- * `src/features/theme/theme.ts` or `apps/website/src/server/inbound/public-http/http/site/render-site.ts` — there is no active-theme
- * selection here, no `data-tovu-slot` resolution happening server-side, nothing DB-backed. Each
+ * This is NOT how a site renders: the active `static` theme is rendered by
+ * `src/features/theme/static-render.ts`, which resolves slots and site data. Here there is no
+ * active-theme selection, no server-side `data-tovu-slot` resolution, nothing DB-backed. Each
  * theme's own `build-preview.mjs` already does the slot/token stitching ahead of time; this
  * middleware only serves the resulting static files. Mirrors `site-chat-static.ts`'s
  * existence-gated, no-SPA-fallback convention: if a theme's `preview/` directory hasn't been built

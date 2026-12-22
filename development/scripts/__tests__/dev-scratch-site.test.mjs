@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { prepareDevSitesHome } from "../dev-sites-home.mjs";
-import { buildDevChildEnv } from "../dev.mjs";
+import { applyScratchStackEnv, buildDevChildEnv } from "../dev.mjs";
 
 function initialized(dir, id) {
   fs.mkdirSync(dir, { recursive: true });
@@ -90,4 +90,10 @@ test("explicit development site selections retain their site and announce the DB
     assert.equal(selected.env.TOVU_SITE_DIR, dir);
     assert.ok(messages.some(line => line.includes("content.db")));
   }
+});
+
+test("a scratch stack drops the inherited site and public URL, so dev selects its scratch site", () => {
+  const env = { TOVU_SITE: "owner", TOVU_SITE_DIR: "/owner", TOVU_PUBLIC_URL: "https://localhost:3000", PORT: "3200" };
+  applyScratchStackEnv({ env });
+  assert.deepEqual(env, { PORT: "3200", TOVU_ADMIN_DEV_PORT: "5373", JINI_AGENT_DAEMON_PORT: "4419" });
 });

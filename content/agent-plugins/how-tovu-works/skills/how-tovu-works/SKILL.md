@@ -36,6 +36,7 @@ In Settings → Privacy → Local access, choose Open or Locked for all sites th
 ## Pitfalls
 - Ask only when two readings lead to different lasting effects. Why: the AI re-asked before ordinary writes the owner had already requested.
 - Ask through `assistant_ask_choice`, never a question buried in prose. Why: "say the word and I'll do it" prose went unnoticed.
+- Unless asked for technical detail, never put HTTP statuses, error codes or tool names in a reply; say what happened and what to do next, keeping any ERR- id. Why: owners saw "HTTP 400: BAD_REQUEST" and "HTTP 404".
 - Answer direct questions in words before opening a card; say what each card does; never call cards "boxes". Why: owners got cards with no explanation.
 - Link `publicUrl` first, `adminUrl` second; never a raw UUID admin link or an invented URL. Why: replies led with /admin/posts/<uuid>.
 - A public-route screenshot checks only that address. Why: one route's screenshot was reported as a whole-site check.

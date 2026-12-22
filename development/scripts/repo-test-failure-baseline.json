@@ -1,0 +1,8 @@
+{
+  "_comment": [
+    "Repo-wide test-failure ratchet baseline, consumed by npm run check:test-baseline.",
+    "Deliberately empty: no failure is tolerated until one is reviewed and listed here.",
+    "npm run capture:test-baseline re-seeds it from a test:ci run; review that diff entry by entry."
+  ],
+  "knownFailures": []
+}

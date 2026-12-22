@@ -18,6 +18,7 @@ import type { IntegrationsRouteDeps } from "#src/server/runtime/composition/modu
 import { registerAdminIntegrationsListRoute } from "#src/server/runtime/composition/modules/integrations-admin";
 import { registerAdminIntegrationsPauseRoute } from "#src/server/runtime/composition/modules/integrations-admin";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
 
 /**
  * @file Route-level tests for the integrations admin HTTP API (ADR-036 admin wiring).
@@ -39,20 +40,6 @@ import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests
  *  number: it genuinely executes the fallback assignment and proves what the response becomes
  *  when it fires, the same way a malformed upstream proxy or a future refactor that loosens the
  *  route pattern could. */
-interface ExpressHandlerLayer {
-  route?: { path: string; stack: { handle: (req: unknown, res: unknown) => unknown }[] };
-}
-interface ExpressAppWithRouter {
-  _router: { stack: ExpressHandlerLayer[] };
-}
-
-function extractHandler(app: express.Express, path: string): (req: unknown, res: unknown) => unknown {
-  const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
-  const layer = stack.find((l) => l.route?.path === path);
-  if (!layer?.route) throw new Error(`route '${path}' was not found in the router stack`);
-  return layer.route.stack[0].handle;
-}
-
 /** Minimal fake `res` capturing `status()`/`json()` — enough for any of this file's route
  *  handlers, none of which call other response methods before one of these two. */
 function fakeRes(): { res: unknown; getStatus: () => number | undefined; getBody: () => unknown } {
@@ -409,6 +396,7 @@ test("integrations routes: delete's `req.params.workspaceId ?? \"\"` fallback --
   const { app } = buildTestApp();
   const handler = extractHandler(
     app,
+    "delete",
     "/api/admin/v1/workspaces/:workspaceId/integrations/subscriptions/:subscriptionId"
   );
   const { res, getStatus, getBody } = fakeRes();
@@ -430,6 +418,7 @@ test("integrations routes: delete's `req.params.subscriptionId ?? \"\"` fallback
   registerAdminIntegrationsDeleteRoute({ errors: createRouteIncidentReporter().errors, app, deps });
   const handler = extractHandler(
     app,
+    "delete",
     "/api/admin/v1/workspaces/:workspaceId/integrations/subscriptions/:subscriptionId"
   );
   const { res, getStatus, getBody } = fakeRes();
