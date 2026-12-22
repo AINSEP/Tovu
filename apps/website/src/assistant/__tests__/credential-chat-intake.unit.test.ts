@@ -20,6 +20,16 @@ test("durable context keeps the remainder and contains no raw credential", () =>
   assert.equal(redactAdminRunContextRef({ contextRef }, {}), contextRef);
 });
 
+test("the user message object the chat client sends beside the prompt holds no raw credential", () => {
+  const secret = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const userMessage = { id: "m1", role: "user", content: `Connect ${secret} please`, createdAt: 1 };
+  const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: "Connect [token removed] please", principalId: "owner", userMessage }) }, {});
+  assert.equal(contextRef.includes(secret), false);
+  assert.deepEqual(JSON.parse(contextRef).userMessage, { ...userMessage, content: "Connect [token removed] please" });
+  assert.equal(JSON.parse(contextRef).secretRedacted, true);
+  assert.equal(redactAdminRunContextRef({ contextRef }, {}), contextRef);
+});
+
 test("malformed context never echoes the failed input", () => {
   for (const contextRef of ["invalid", "null", "[]"]) assert.throws(() => redactAdminRunContextRef({ contextRef }, {}), { message: "The run context must be a JSON object." });
 });
