@@ -22,6 +22,7 @@ import { resolveExternalMcpAuthMode } from "@jini-ai/mcp/federation/hosted";
 import { resolveExternalMcpOAuthStatus } from "@jini-ai/mcp/federation/hosted";
 import { type ExternalMcpOAuthStatus } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /**
  * @file The in-chat re-auth NOTICE for one external MCP connection — the surface half of the flow
@@ -110,7 +111,7 @@ export const externalMcpReauthAgentToolCatalog: AgentToolDefinition[] = [
         "notice. Do not call this for any other kind of failure, and do not keep retrying the original " +
         "failing tool call while waiting.",
       "This tool cannot complete the sign-in itself — an OAuth sign-in cannot safely run inside this " +
-        "chat's sandboxed dialog — so the notice points the administrator at Settings → External MCP, " +
+        `chat's sandboxed dialog — so the notice points the administrator at ${EXTERNAL_MCP_SCREEN}, ` +
         "the one place that already can. After they say they have reconnected it, retry the ORIGINAL " +
         "failed call exactly once and report its real outcome truthfully.",
       "Returns { promptShown, acknowledged, serverId, label, currentStatus, note } once answered, or " +
@@ -200,7 +201,7 @@ async function requireReauthableExternalMcpServer(
   if (resolveExternalMcpAuthMode(record) !== "oauth") {
     throw new Error(
       `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: '${record.label ?? serverId}' does not use OAuth ` +
-        `authorization, so there is nothing to reconnect. Check its configuration in Settings → External MCP.`,
+        `authorization, so there is nothing to reconnect. Check its configuration in ${EXTERNAL_MCP_SCREEN}.`,
     );
   }
   if (!record.oauthProviderId && !record.oauthClientId) {
@@ -218,7 +219,7 @@ function buildReauthNoSurfaceResult(input: { serverId: string; label: string }) 
     label: input.label,
     note:
       `This execution context cannot show an interactive dialog. Tell the administrator directly: ` +
-      `"${input.label}" needs to be reconnected — open Settings → External MCP and click Reconnect on ${input.label}.`,
+      `"${input.label}" needs to be reconnected — open ${EXTERNAL_MCP_SCREEN} and click Reconnect on ${input.label}.`,
   };
 }
 
@@ -263,7 +264,7 @@ function buildReauthOutcome(input: {
       currentStatus === "connected"
         ? `"${label}" is reconnected. Retry the original failed call now.`
         : `The administrator acknowledged the reconnect notice for "${label}". Its status is still ` +
-          `'${currentStatus}' — ask them to confirm they finished in Settings → External MCP before ` +
+          `'${currentStatus}' — ask them to confirm they finished in ${EXTERNAL_MCP_SCREEN} before ` +
           `retrying, or call this tool again once they say they have.`,
   };
 }

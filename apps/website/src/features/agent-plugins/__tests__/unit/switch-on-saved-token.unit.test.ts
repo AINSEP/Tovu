@@ -21,7 +21,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { createBundledSourceArchiveReader, installAgentPlugin, packAgentPluginDirectory, seedBundledAgentPlugins } from "../../lifecycle.js";
-import { AGENT_PLUGINS_SCREEN, describeSavedTokenSwitch, EXTERNAL_MCP_SCREEN, switchOnSavedTokenConnection } from "../../switch-on-saved-token.js";
+import { AGENT_PLUGINS_SCREEN, describeSavedTokenSwitch, EXTERNAL_MCP_ADDONS_PATH, switchOnSavedTokenConnection } from "../../switch-on-saved-token.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 // Supabase ships as `@jini-ai/agent-plugins/supabase` since D-W6; the one test that seeds it copies
 // just that package (below) rather than composing the whole shipped bundle.
@@ -235,5 +235,5 @@ test("describeSavedTokenSwitch names the screen that turns each kind of 'off' ba
   assert.equal(describeSavedTokenSwitch({ outcome: { state: "plugin-off-by-operator" }, ...names }),
     `Token saved. Some Plugin stays off because an operator turned it off. To use it, switch 'Some Plugin' on in ${AGENT_PLUGINS_SCREEN}.`);
   assert.equal(describeSavedTokenSwitch({ outcome: { state: "connection-off-by-operator" }, ...names }),
-    `Token saved. The 'remote' connection stays off because an operator changed its settings. To use it, switch it on in ${EXTERNAL_MCP_SCREEN}.`);
+    `Token saved. The 'remote' connection stays off because an operator changed its settings. To use it, switch it on in ${EXTERNAL_MCP_ADDONS_PATH}.`);
 });

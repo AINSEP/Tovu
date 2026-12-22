@@ -38,7 +38,7 @@ import type { FederatedCallTarget } from "@jini-ai/mcp/federation";
 
 const WORKSPACE = "workspace-1";
 const SERVER = "higgs";
-const REAUTH_ERROR = { constructor: ExternalMcpReauthRequiredError, name: "ExternalMcpReauthRequiredError", message: '"Higgs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.' };
+const REAUTH_ERROR = { constructor: ExternalMcpReauthRequiredError, name: "ExternalMcpReauthRequiredError", message: '"Higgs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.' };
 const REDIRECT_URI = "https://tovu.example.com/api/mcp-servers/oauth/callback/higgs";
 
 test("reauthorization errors with a null label identify the server and remain terminal", () => {
@@ -50,13 +50,13 @@ test("reauthorization errors with a null label identify the server and remain te
     retryable: false,
     serverId: "unlabelled-server",
     settingsLink: "/addons/integrations?tab=external-mcp&server=unlabelled-server",
-    message: '"unlabelled-server" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.',
+    message: '"unlabelled-server" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.',
   });
 });
 
 test("reauthorization errors preserve an explicitly empty label", () => {
   const error = createExternalMcpReauthRequiredError({ serverId: "fallback-server", label: "" });
-  assert.equal(error.message, '"" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+  assert.equal(error.message, '"" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.');
   assert.equal(error.serverId, "fallback-server");
   assert.equal(error.settingsLink, "/addons/integrations?tab=external-mcp&server=fallback-server");
 });
@@ -66,7 +66,7 @@ test("reauthorization errors omit cause when it is absent or undefined", () => {
     const error = createExternalMcpReauthRequiredError(input);
     assert.equal(Object.hasOwn(error, "cause"), false);
     assert.equal(error.cause, undefined);
-    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.');
   }
 });
 
@@ -75,7 +75,7 @@ test("reauthorization errors retain the original write failure without exposing 
   const error = createExternalMcpReauthRequiredError({ serverId: "docs", label: "Documentation", cause });
   assert.equal(error.cause, cause);
   assert.equal(Object.hasOwn(error, "cause"), true);
-  assert.equal(error.message, '"Documentation" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+  assert.equal(error.message, '"Documentation" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.');
   assert.equal(error.code, "EXTERNAL_MCP_REAUTH_REQUIRED");
   assert.equal(error.retryable, false);
 });
@@ -85,7 +85,7 @@ test("reauthorization errors retain non-Error causes including falsy values", ()
     const error = createExternalMcpReauthRequiredError({ serverId: "docs", cause });
     assert.equal(error.cause, cause);
     assert.equal(Object.hasOwn(error, "cause"), true);
-    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.');
     assert.equal(error.retryable, false);
   }
 });
@@ -455,7 +455,7 @@ test("a provider answering invalid_grant transitions to needs_reauth, clears the
   assert.equal(caught.code, "EXTERNAL_MCP_REAUTH_REQUIRED");
   assert.equal(
     caught.message,
-    '"Higgs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.',
+    '"Higgs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.',
   );
   assert.equal(caught.settingsLink, "/addons/integrations?tab=external-mcp&server=higgs");
 
@@ -565,7 +565,7 @@ test("a needs_reauth connection is REPORTED at boot, not silently dropped", asyn
 
   assert.deepEqual(configs, []);
   assert.deepEqual(failures, [
-    { serverId: SERVER, reason: "its authorization expired or was revoked — reconnect it in Settings → External MCP", category: "reauth_required" },
+    { serverId: SERVER, reason: "its authorization expired or was revoked — reconnect it in Integrations → External MCP", category: "reauth_required" },
   ]);
 });
 
@@ -576,7 +576,7 @@ test("an OAuth row read by a process with no token resolver is reported rather t
 
   assert.deepEqual(configs, []);
   assert.equal(failures.length, 1);
-  assert.equal(failures[0]?.reason, "it has not been authorized yet (status 'disconnected') — connect it in Settings → External MCP");
+  assert.equal(failures[0]?.reason, "it has not been authorized yet (status 'disconnected') — connect it in Integrations → External MCP");
 });
 
 // ---------------------------------------------------------------------------
@@ -594,7 +594,7 @@ test("reportAuthFailure marks needs_reauth, preserves the client secret, and sur
   // What `adapter.http.ts` actually throws when the remote rejects a live call — the token was
   // valid at boot, so `tokenResolver` never ran again; there is no periodic refresh (see 4c).
   const liveAuthFailure = new Error(
-    "mcp-federation: the server refused 'tools/call' with 401 — its authorization has expired or been revoked, reconnect it in Settings → External MCP",
+    "mcp-federation: the server refused 'tools/call' with 401 — its authorization has expired or been revoked, reconnect it in Integrations → External MCP",
   );
 
   let caught: unknown;

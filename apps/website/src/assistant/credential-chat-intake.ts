@@ -1,6 +1,19 @@
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
 
+/** The chat client sends the whole message object beside the prompt, with its text as typed. */
+function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unknown> }, _options = {}): void {
+  const message = envelope.userMessage;
+  if (!message || typeof message !== "object") return;
+  const { content, folders } = message as { content?: unknown; folders?: unknown };
+  readPickedFolders({ value: folders }, {});
+  if (typeof content !== "string") return;
+  const redaction = redactUserText({ text: content }, {});
+  envelope.userMessage = { ...message, content: redaction.text };
+  // This message is the current turn, so its redaction is a paste signal like the prompt's.
+  if (redaction.secretRedacted) envelope.secretRedacted = true;
+}
+
 /** Parse Tovu's durable envelope without echoing malformed input. @complexity O(contextRef length). */
 function parseAdminRunEnvelope({ contextRef }: { contextRef: string }, _options = {}): Record<string, unknown> {
   let envelope: unknown;
@@ -11,18 +24,16 @@ function parseAdminRunEnvelope({ contextRef }: { contextRef: string }, _options 
 
 /** Tovu's prompt envelope is durable before daemon parsing; sanitize it before lifecycle acceptance.
  * Only the current user text contributes a new paste signal; prior ingress signals survive retries.
+ * The verbatim `userMessage` object is redacted too.
  * @returns A sanitized JSON envelope without mutating the input.
  * @throws When contextRef is not a JSON object.
- * @complexity Redaction cost across the three text fields; no I/O.
+ * @complexity Redaction cost across the text fields; no I/O.
  */
 export function redactAdminRunContextRef({ contextRef }: { contextRef: string }, _optional = {}): string {
   const safe = parseAdminRunEnvelope({ contextRef }, {});
   // Validate before durable acceptance; preserve the supplied spelling for chips and model data.
   readPickedFolders({ value: safe.folders }, {});
-  const userMessage = safe.userMessage;
-  if (userMessage && typeof userMessage === "object") {
-    readPickedFolders({ value: (userMessage as { folders?: unknown }).folders }, {});
-  }
+  redactEnvelopeUserMessage({ envelope: safe }, {});
   // Stateless CLI prompts include history; userPrompt identifies what the human sent THIS turn.
   const currentField = typeof safe.userPrompt === "string" ? "userPrompt" : "prompt";
   for (const field of ['prompt', 'coldStartContext', 'userPrompt'] as const) {

@@ -1095,7 +1095,7 @@ test("a hosted row whose authorization expired is REPORTED, not silently dropped
   assert.equal(configs.length, 0);
   // The operator whose tools vanished needs the reason, and this string is the only thing carrying
   // it at boot.
-  assert.match(failures[0]?.reason ?? "", /its authorization expired or was revoked — reconnect it in Settings → External MCP/);
+  assert.match(failures[0]?.reason ?? "", /its authorization expired or was revoked — reconnect it in Integrations → External MCP/);
 });
 
 test("a hosted row with no URL fails with a reason naming the URL, not a missing command", async () => {

@@ -12,6 +12,7 @@ import { isOAuthError, OAuthError, oauthFlowOperations } from "@jini-ai/oauth";
 import { createHostedMcpSignInService, type HostedMcpSignInPorts } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import { openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload } from "./external-mcp-store.js";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /**
  * The terminal, non-retryable failure a federated tool returns once its connection needs
@@ -41,7 +42,7 @@ export class ExternalMcpReauthRequiredError extends Error {
     const name = input.label ?? input.serverId;
     super(
       `"${name}" is disconnected: its authorization expired or was revoked. ` +
-        `Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.`,
+        `Ask the operator to reconnect it in ${EXTERNAL_MCP_SCREEN}. Do not retry this tool.`,
       input.cause === undefined ? undefined : { cause: input.cause },
     );
     this.name = "ExternalMcpReauthRequiredError";
@@ -139,22 +140,22 @@ const tovuSignInPortsBase: Omit<HostedMcpSignInPorts, "signInLink"> = {
   withCopy: withTovuOAuthCopy,
   copy: {
     actions: {
-      noProvider: "Pick a provider, or type this connection's own OAuth endpoints, in Settings → External MCP.",
-      noClientId: "Add this connection's OAuth client id in Settings → External MCP.",
-      chooseGrant: "Set this connection's sign-in method by hand in Settings → External MCP.",
-      noRegistration: "Add this connection's OAuth client id in Settings → External MCP — this server does not mint them automatically.",
-      restartDevice: "Start the connection again from Settings → External MCP.",
-      restartShared: 'Start sign-in again in Settings → External MCP.',
+      noProvider: `Pick a provider, or type this connection's own OAuth endpoints, in ${EXTERNAL_MCP_SCREEN}.`,
+      noClientId: `Add this connection's OAuth client id in ${EXTERNAL_MCP_SCREEN}.`,
+      chooseGrant: `Set this connection's sign-in method by hand in ${EXTERNAL_MCP_SCREEN}.`,
+      noRegistration: `Add this connection's OAuth client id in ${EXTERNAL_MCP_SCREEN} — this server does not mint them automatically.`,
+      restartDevice: `Start the connection again from ${EXTERNAL_MCP_SCREEN}.`,
+      restartShared: `Start sign-in again in ${EXTERNAL_MCP_SCREEN}.`,
     },
     noSupportedGrant: ({ serverId, offered }) => `the authorization server for external MCP server '${serverId}' advertises no grant Tovu supports (it offers: ${offered.join(", ") || "none"})`,
     noPublicOrigin: ({ serverId }) =>
       `external MCP server '${serverId}' uses the authorization_code grant, which needs an absolute callback URL ` +
       `Tovu can be reached at, and none could be found: TOVU_PUBLIC_URL is not set, and this execution context has no ` +
       `derived origin either. Set TOVU_PUBLIC_URL to this instance's public origin (for example ` +
-      `https://your-site.example.com) and try again, or start this connection from Settings → External MCP, which derives ` +
+      `https://your-site.example.com) and try again, or start this connection from ${EXTERNAL_MCP_SCREEN}, which derives ` +
       `the origin from the browser's own request. Nothing was changed.`,
     sharedLocalOnly: 'Shared sign-in is available only in this Mac owner profile. Use local sign-in here.',
-    sharedUnavailable: 'This shared MCP connection is unavailable here. Choose a saved connection or sign in explicitly in Settings → External MCP.',
+    sharedUnavailable: `This shared MCP connection is unavailable here. Choose a saved connection or sign in explicitly in ${EXTERNAL_MCP_SCREEN}.`,
     sharedOwnerOnly: 'Use the installation owner’s signed-in session on this Mac to manage saved connections.',
   },
   log: {

@@ -12,7 +12,7 @@ const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</b
 const REFERENCE = { page: "/about", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" };
 
 /** Real composed deps; only the rendered site is a stand-in that serves a page with a server form. */
-async function fixture({ t }: { t: TestContext }, _options = {}) {
+async function fixture({ t }: { t: TestContext }, { links = '' }: { links?: string } = {}) {
   const outputDir = await mkdtemp(path.join(tmpdir(), "folder-export-forms-"));
   t.after(() => rm(outputDir, { recursive: true, force: true }));
   const deps = createRouteDeps();
@@ -21,7 +21,7 @@ async function fixture({ t }: { t: TestContext }, _options = {}) {
     app.use((req, res) => {
       res.statusCode = req.url.includes("tovu-export-404-check") ? 404 : 200;
       res.setHeader("content-type", "text/html");
-      res.end(`<!doctype html><html><head></head><body><a href="/about">About</a>${FORM}</body></html>`);
+      res.end(`<!doctype html><html><head></head><body><a href="/about">About</a>${links}${FORM}</body></html>`);
     });
     return app;
   };
@@ -45,4 +45,14 @@ test("the assistant's export diagnostic reports the pages whose server forms the
   const result = await tool.handler({ principal: { id: "admin-1", kind: "user" }, signal: new AbortController().signal, input: {} } as never) as { droppedReferences: unknown[] };
 
   assert.ok(result.droppedReferences.some(entry => JSON.stringify(entry) === JSON.stringify(REFERENCE)));
+});
+
+test("the folder export also reports a sign-in link that will not work, without removing it", async t => {
+  const { deps, outputDir } = await fixture({ t }, { links: '<a href="/signin">Sign in</a><a href="/signin">Sign in</a>' });
+  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true });
+
+  const found = report.droppedReferences.filter(entry => entry.page === "/about" && entry.url === "/signin");
+  assert.deepEqual(found, [{ page: "/about", url: "/signin", attribute: "href", reason: "needs-server" }]);
+  assert.match(await readFile(path.join(outputDir, "about/index.html"), "utf8"), />Sign in<\/a>/);
+  assert.equal(report.routes.failed.length, 0);
 });

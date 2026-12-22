@@ -16,6 +16,7 @@
  */
 import { renderOAuthCallbackPage as renderPopupPage, type OAuthCallbackPageCopy } from "@jini-ai/oauth/callback-page";
 import type { OAuthCallbackFailureReason, OAuthCallbackPageArgs } from "@jini-ai/core/contracts/site/oauth-callback-page";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /** Posted by the external-MCP OAuth callback. Distinct from the connectors one on purpose. */
 export const EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE = "tovu:external-mcp-connected";
@@ -36,7 +37,7 @@ const FAILURE_BODY: Record<OAuthCallbackFailureReason, string> = {
   browser_mismatch: "This sign-in did not return to the browser that started it, or its cookie is missing. Close this window, return to Tovu in the same browser with cookies enabled, and start connecting again. Details: MCP_OAUTH_BROWSER_BINDING.",
   provider_denied: "The request was declined on the provider’s side. Approve the request on their consent screen, then try again from Tovu.",
   exchange_failed: "Something went wrong finishing the connection. Close this window and try again from Tovu.",
-  server_unknown: "This connection could not be found. Close this window and check Settings → External MCP.",
+  server_unknown: `This connection could not be found. Close this window and check ${EXTERNAL_MCP_SCREEN}.`,
   account_unchanged: "This account is already connected to Tovu, so there is nothing to switch. Close this window and use Reconnect in Tovu instead.",
 };
 

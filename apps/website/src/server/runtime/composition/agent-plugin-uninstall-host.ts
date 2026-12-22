@@ -11,6 +11,7 @@ import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-conf
 import { PLUGIN_HOST_COPY } from "../../../features/plugin-runtime/plugin-host-copy.js";
 import { previewAgentPluginUninstall, uninstallAgentPlugin } from "../../../features/agent-plugins/lifecycle.js";
 import { describeAgentPluginUninstallApproval } from "../../../features/agent-plugins/uninstall-confirmation-ui.js";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /** Tovu's lifecycle, approval and dialog owners plus the names its notes give the model. */
 export const agentPluginUninstallHost: AgentPluginUninstallHost = {
@@ -19,7 +20,7 @@ export const agentPluginUninstallHost: AgentPluginUninstallHost = {
   approvalToolHandler,
   notConfirmedResult,
   describeApproval: describeAgentPluginUninstallApproval,
-  copy: { productName: PLUGIN_HOST_COPY.productName, uninstallToolName: PLUGINS_UNINSTALL_TOOL_ID, externalMcpSettingsPath: "Integrations → External MCP" },
+  copy: { productName: PLUGIN_HOST_COPY.productName, uninstallToolName: PLUGINS_UNINSTALL_TOOL_ID, externalMcpSettingsPath: EXTERNAL_MCP_SCREEN },
   // The error's message names the lock file or activations.json, so it goes to the server log only.
   reportRefusal: ({ pluginId, error }) =>
     console.warn(`[agent-plugins] '${pluginId}': ${PLUGINS_UNINSTALL_TOOL_ID} (family agent-plugin) refused — ${error.message}`),

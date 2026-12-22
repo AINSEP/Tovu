@@ -24,6 +24,7 @@ import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/sit
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { excludedSharePath, validateSharePath } from "./share-file-policy.js";
 import { checkShareLimits } from "./share-policy.js";
+import { isBundledPluginTestPath } from "./bundled-test-files.js";
 
 /**
  * @file Tovu's binding of the site-backup source reads (`@jini-ai/devops/backup/site/sources`): the
@@ -47,8 +48,12 @@ export interface SiteBackupSources extends JiniSiteBackupSources {
   readonly tovuVersion: string;
 }
 
+/** The generic exclusions plus this host's own: its bundled plugins' test folders never travel. */
+const excludedFromShare: typeof excludedSharePath = (required, optional) =>
+  isBundledPluginTestPath(required) || excludedSharePath(required, optional);
+
 const SOURCE_DEPS: SiteBackupSourceDeps = {
-  sharePolicy: { excludedSharePath, validateSharePath, checkShareLimits },
+  sharePolicy: { excludedSharePath: excludedFromShare, validateSharePath, checkShareLimits },
   // Bound to the host manifest policy so a backup lists the legacy-named manifest the install accepted.
   listSitePluginPackage: (required) => listSitePluginPackage(required, TOVU_SITE_PLUGIN_MANIFEST_READ),
   isPluginPackagePathError: (error) => error instanceof PluginPackagePathError,

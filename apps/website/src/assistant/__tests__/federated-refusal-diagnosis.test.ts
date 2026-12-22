@@ -69,7 +69,7 @@ test("an attempted call to a not-in-operator-allowlist federated tool comes back
   assert.equal(result.errorKind, "validation");
   assert.equal(
     result.error,
-    'tool "tiktok_publish" on external server "higgsfield" was refused: the administrator has not allowed this tool for this connection. Fix: in Settings → External MCP, add it to "Allowed tools", then restart the assistant.',
+    'tool "tiktok_publish" on external server "higgsfield" was refused: the administrator has not allowed this tool for this connection. Fix: in Integrations → External MCP, add it to "Allowed tools", then restart the assistant.',
   );
   // The exact string this whole file exists to stop the caller from seeing in its place.
   assert.doesNotMatch(result.error ?? "", /^ToolExecutor: unknown tool/);

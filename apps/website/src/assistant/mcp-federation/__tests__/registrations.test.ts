@@ -1254,7 +1254,7 @@ test("a hosted server that rejects the token is reported as a failed connection,
     // Fail-open per connection, and the reason must name reconnection — a 401 here means the stored
     // authorization stopped working, which is an operator action, not a transient network fault.
     assert.ok(
-      messages.some((message) => message.includes("401") && message.includes("reconnect it in Settings → External MCP")),
+      messages.some((message) => message.includes("401") && message.includes("reconnect it in Integrations → External MCP")),
       `expected a reported 401 naming the fix; got: ${JSON.stringify(messages)}`,
     );
   } finally {
