@@ -43,7 +43,7 @@ function refusalReason({ text }: { text: string }, _options = {}): string {
 }
 
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
-type LiveRun = { principalId: string; revision: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
+type LiveRun = { principalId: string; revision: number; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
 type SiteToolsRequired = {
   baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
@@ -164,8 +164,14 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function refreshComponents(state: DaemonSiteToolsState, { runId }: { runId: string }, _options = {}): Promise<void> {
     const entry = live(state, { runId });
     entry.components = undefined;
+    // Refreshes of one run can overlap and answer out of order, so each takes a number.
+    const asked = (entry.componentsAsked ?? 0) + 1;
+    entry.componentsAsked = asked;
     const { snapshot } = componentResponse.parse(await read(state, { path: "/internal/component-catalog", query: { runId }, maxResponseBytes: 1024 * 1024 }));
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
+    // An answer older than the one already shown is dropped.
+    if (asked < (entry.componentsShown ?? 0)) return;
+    entry.componentsShown = asked;
     const manifests = chartCatalogManifests({ snapshot });
     entry.components = buildComponentCatalogQuery({ getManifests: () => manifests });
   }

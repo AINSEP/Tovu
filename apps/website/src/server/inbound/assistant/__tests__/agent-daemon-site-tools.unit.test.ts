@@ -212,3 +212,27 @@ test("a refused site tool catalog reports the site's code and message beside the
     (error: Error) => error.message.startsWith("site catalog refused (404): RUN_UNKNOWN: no run for ") && !error.message.includes(secret));
   await assert.rejects(host.start({ runId: "two", principalId: "alice" }), { message: "site catalog refused (502)" });
 });
+
+test("an older component refresh answering after a newer one does not overwrite the newer snapshot", { timeout: 4_000 }, async () => {
+  const held: Array<(response: Response) => void> = [];
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    fetch: async (input) => new URL(String(input)).pathname === "/internal/component-catalog"
+      ? new Promise<Response>(resolve => { held.push(resolve); })
+      : Response.json({ tools: [] }),
+  });
+  const snapshot = (provider: string) => Response.json({ snapshot: {
+    generation: provider, siteProvider: provider, providers: [{ id: provider, kinds: ["bar"], javascript: "/chart.js" }],
+  } });
+  await host.start({ runId: "run", principalId: "alice" });
+  const older = host.refreshComponents({ runId: "run" });
+  const newer = host.refreshComponents({ runId: "run" });
+  while (held.length < 2) await new Promise(resolve => setImmediate(resolve));
+
+  held[1]!(snapshot("newer"));
+  await newer;
+  held[0]!(snapshot("older"));
+  await older;
+
+  assert.equal(host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.bar-chart" }) })?.provider, "newer");
+  host.finish({ runId: "run" });
+});
