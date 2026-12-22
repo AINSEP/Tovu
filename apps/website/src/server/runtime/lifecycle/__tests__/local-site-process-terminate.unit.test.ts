@@ -221,14 +221,14 @@ test("readiness probes /readyz first and only then /admin/, logging which one fa
 
   answers.set("/readyz", false);
   assert.equal(await launched.ready(), false);
-  assert.deepEqual(probed, ["http://127.0.0.1:4761/readyz"], "the admin is never probed while the API is not ready");
+  assert.deepEqual(probed, ["http://localhost:4761/readyz"], "the admin is never probed while the API is not ready");
   assert.match(log(), /pid=4545 readiness failed: readyz=false, admin=not probed/);
 
   probed.length = 0;
   answers.set("/readyz", true);
   answers.set("/admin/", false);
   assert.equal(await launched.ready(), false);
-  assert.deepEqual(probed, ["http://127.0.0.1:4761/readyz", "http://127.0.0.1:4761/admin/"]);
+  assert.deepEqual(probed, ["http://localhost:4761/readyz", "http://localhost:4761/admin/"]);
   assert.match(log(), /pid=4545 readiness failed: readyz=true, admin=false/);
 });
 
