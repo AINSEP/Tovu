@@ -64,6 +64,8 @@ test("a site import's ZIP upload and owner form reach the registered routes thro
   const calls: string[] = [];
   const backend = {
     upload: async () => { calls.push("upload"); return { uploadId: "u1" }; },
+    // The owner route looks the import up before it reads the form.
+    get: () => ({ importId: "00000000-0000-4000-8000-000000000001", state: "needs-owner" }),
     completeOwner: async () => { calls.push("owner"); return { state: "ready" }; },
   } as unknown as SiteImportBackend;
   const app = admittingApp();
