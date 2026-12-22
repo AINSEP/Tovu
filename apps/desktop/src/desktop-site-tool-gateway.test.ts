@@ -171,6 +171,25 @@ test("approval replies preserve upstream references and handle malformed failure
   assert.equal(result.status, "confirmation-denied");
 });
 
+test("a refused approval keeps the site's code and message beside the status, with secrets masked", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const secret = "sk-ant-api03-" + "a".repeat(40);
+  const replies = [
+    Response.json({ code: "SURFACE_CLOSED", message: "This card was already answered" }, { status: 409 }),
+    Response.json({ error: { code: "BAD_ANSWER", message: `rejected ${secret}` } }, { status: 400 }),
+  ];
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : replies.shift()!);
+  await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 409): SURFACE_CLOSED: This card was already answered" });
+    await assert.rejects(h.gateway.answerSurface(approval), (error: Error) => error.message.includes("(HTTP 400): BAD_ANSWER: rejected ") && !error.message.includes(secret));
+  } });
+});
+
 test("server errors retain their machine code rather than becoming an uncertain transport failure", async () => {
   const h = harness();
   const view = (await h.prepare())!;
