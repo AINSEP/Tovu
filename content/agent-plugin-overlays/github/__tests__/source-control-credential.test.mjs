@@ -53,17 +53,17 @@ test('GitHub credential admission needs only the token and probes through the in
     clock: { nowIso: () => '2026-10-22T00:00:00.000Z', nowMs: () => 0 },
     idGen: { newId: () => 'github-credential' },
     loadSourceControlProviders: () => loadSourceControlProviderRegistryFromSource({ pluginId: 'github', packageRoot }),
-    fetchFn: async (url, init) => {
+    httpClient: { send: async (request) => {
       assert.equal((await repo.listByWorkspace({ workspaceId: 'example-workspace' })).length, 1);
-      calls.push({ url, init });
-      return Response.json({ login: 'octo', email: 'private@example.test' });
-    },
+      calls.push(request);
+      return { status: 200, headers: {}, bodyText: JSON.stringify({ login: 'octo', email: 'private@example.test' }) };
+    } },
   };
   const saved = await createSourceControlCredential({ deps: deps, input: { workspaceId: 'example-workspace', label: 'default', connection: { providerId: 'github', token: 'fixture-token-a9F2' } } });
   assert.equal(saved.accountLabel, 'octo');
   assert.equal(saved.connection, 'connected');
   assert.equal(calls[0].url, 'https://api.github.com/user');
-  assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer fixture-token-a9F2');
+  assert.equal(new Headers(calls[0].headers).get('authorization'), 'Bearer fixture-token-a9F2');
   assert.equal(JSON.stringify(saved).includes('fixture-token-a9F2'), false);
   assert.equal(JSON.stringify(saved).includes('private@example.test'), false);
   assert.deepEqual((await resolveDefaultForSourceControl({ ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'example-workspace', providerId: 'github' })).connection, { providerId: 'github', token: 'fixture-token-a9F2' });
