@@ -169,6 +169,13 @@ type AdminApiBasePath = "/api/admin/v1" | "/api/admin/storage" | "/api/assistant
 /** Per-call options for {@link request}, {@link requestOnce} and {@link authenticatedAdminRequest}. */
 export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminApiBasePath, "page">;
 
+/** A host that makes no sites answers the import history read this way. The Import tab says so
+ * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * @complexity O(path length). */
+function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
+  return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
+}
+
 /**
  * The one composed session client (`createAdminHttp`, `@jini-ai/admin`). Every behaviour rule lives
  * there; this host binds Tovu's error class, copy, reconnect policy, failure channel and session
@@ -185,13 +192,6 @@ export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminA
  * Session invalidation resets the failure channel BEFORE notifying listeners, so a stale notice
  * from the old session is never shown on the login screen.
  */
-/** A host that makes no sites answers the import history read this way. The Import tab says so
- * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
- * @complexity O(path length). */
-function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
-  return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
-}
-
 const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiBasePath, "page">({
   timeoutMs,
   ports: {
