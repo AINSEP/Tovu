@@ -33,15 +33,32 @@ function socketListener(req: IncomingMessage): SiteListener {
   return { origin: `${"encrypted" in req.socket ? "https" : "http"}://${host}:${req.socket.localPort}`, address };
 }
 
+// Routes that read their own non-JSON body; each enforces its content type itself. One table, so a
+// new upload route has one place to be declared. `:x` is one path segment.
+const WORKSPACE = "/api/admin/v1/workspaces/:workspaceId";
+const OWN_BODY_ROUTES = [
+  "POST /api/attachments",
+  `POST ${WORKSPACE}/posts/:postId/template-preview`,
+  `POST ${WORKSPACE}/site-imports/uploads`,
+  `POST ${WORKSPACE}/site-imports/:importId/owner`,
+  `POST ${WORKSPACE}/plugins/install/zip`,
+  `POST ${WORKSPACE}/plugins/install/zip/preview`,
+  `POST ${WORKSPACE}/agent-plugins/install/zip`,
+  `POST ${WORKSPACE}/agent-plugins/:pluginId/update/zip`,
+  `PUT ${WORKSPACE}/site-shares/artifacts/:token/:file`,
+].map(route => {
+  const [method, path = ""] = route.split(" ");
+  return { method, path: new RegExp(`^${path.replace(/:\w+/g, "[^/]+")}/?$`, "i") };
+});
+
 function expectsJson(req: IncomingMessage, path: string): boolean {
   if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) return false;
   if (CALLBACK.test(path) || HANDOFF.test(path) || /^\/api\/admin\/v1\/auth\/boot-session\/?$/i.test(path)) return true;
   if (!req.headers["transfer-encoding"] && !Number(req.headers["content-length"])) return false;
-  // Vite streams, plugin-defined formats, preview form submissions and raw file uploads
-  // retain their own body readers. Base64 media and publish bundles are ordinary JSON.
+  // Vite streams and plugin-defined formats own their whole prefix. Base64 media and publish
+  // bundles are ordinary JSON.
   if (SHELL.test(path) || /^\/api\/p(?:\/|$)/i.test(path)) return false;
-  if (req.method === "POST" && /^\/api\/(?:attachments|admin\/v1\/workspaces\/[^/]+\/posts\/[^/]+\/template-preview)\/?$/i.test(path)) return false;
-  return !(req.method === "PUT" && /^\/api\/admin\/v1\/workspaces\/[^/]+\/site-shares\/artifacts\/[^/]+\/[^/]+\/?$/i.test(path));
+  return !OWN_BODY_ROUTES.some(route => route.method === req.method && route.path.test(path));
 }
 
 type Refusal = { status: number; code: string };

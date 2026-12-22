@@ -241,3 +241,21 @@ test("an empty map clears everything over the wire", async (t) => {
   assert.deepEqual(await (await put(baseUrl, PROVIDERS_PATH, cookie, {})).json(), {});
   assert.deepEqual(await (await get(baseUrl, PROVIDERS_PATH, cookie)).json(), {});
 });
+
+// Settings saves and clears keys with this batch PATCH; `PATCH /media/:mediaId` shares its shape.
+test("the batch PATCH reaches the provider route, not the media update route: a key saves and clears", async (t) => {
+  const { app } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const patch = (body: unknown) => fetch(`${baseUrl}${PROVIDERS_PATH}`, {
+    method: "PATCH", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const storedProviders = async () => Object.keys(await (await get(baseUrl, PROVIDERS_PATH, cookie)).json() as Record<string, unknown>);
+
+  const saved = await patch({ removes: [], patches: [{ providerId: "openai", fields: { apiKey: "sk-batch-4242" } }] });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.deepEqual(await storedProviders(), ["openai"]);
+
+  const cleared = await patch({ removes: ["openai"], patches: [] });
+  assert.equal(cleared.status, 200, await cleared.clone().text());
+  assert.deepEqual(await storedProviders(), []);
+});
