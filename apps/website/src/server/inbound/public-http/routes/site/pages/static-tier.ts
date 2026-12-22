@@ -23,6 +23,7 @@ import { warnCollectionLists } from "#src/server/runtime/composition/collection-
 import { ENTRY_LIST_ATTRIBUTE } from "#src/features/theme/entry-list-markup";
 import { resolvePerVisitorResponse, sendPublicPage } from "./response.js";
 import { finishStaticTierDocument as finishStaticDocument, serveStaticThemeIndex as serveIndex, staticThemeScripts } from "@jini-ai/cms/public-http/routes/site/pages/static-tier";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 /** The CMS domain functions collection-marker resolution is injected with, bound once from their public subpaths. */
 const COLLECTION_LIST_COLLABORATORS: CollectionListsCollaborators = {
@@ -45,7 +46,7 @@ export const finishStaticTierDocument = (
     renderHtmlPageBody,
     resolveStaticMenusForRender: ({ currentPath }, optional) => resolveStaticMenusForRender({ deps, theme, currentPath }, optional),
     resolvePostPreviewsForRender: ({ pageHtml, pagePath, postPreviewsAccess }) => resolvePostPreviewsForRender({ deps, memberAccessResolver: postPreviewsAccess.resolver, memberContext: postPreviewsAccess.context, pageHtml, pagePath }),
-    resolveCollectionListsForRender: ({ html, pagePath }) => resolveCollectionListsForRender({ deps: { ...deps, entryListAttribute: ENTRY_LIST_ATTRIBUTE, collaborators: COLLECTION_LIST_COLLABORATORS, warn: warnCollectionLists }, html, pagePath }),
+    resolveCollectionListsForRender: ({ html, pagePath }) => resolveCollectionListsForRender({ deps: { ...deps, entryListAttribute: ENTRY_LIST_ATTRIBUTE, collaborators: COLLECTION_LIST_COLLABORATORS, warn: warnCollectionLists, reporter: processIncidentReporter }, html, pagePath }),
     renderStaticPage: (required) => renderStaticPage({ theme, ...required }),
     staticThemeScripts: () => staticThemeScripts({ theme }),
     get documentAssets() { return deps.documentAssets; },

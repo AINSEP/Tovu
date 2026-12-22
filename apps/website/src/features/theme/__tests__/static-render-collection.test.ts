@@ -6,6 +6,9 @@ import { collectionMarkerKey, splitCollectionMarkerInner } from "@jini-ai/cms/li
 import { renderStaticPage } from "../static-render.js";
 import { markersOfType, COLLECTION_MARKER_TYPE } from "@jini-ai/cms/widgets/markers";
 import type { DiscoveredTheme } from "../theme.js";
+import { bindRecordingProcessReporter } from "#src/server/__tests__/helpers/process-reporter-probe";
+import { createRouteDeps } from "#src/server/runtime/composition/app";
+import { finishStaticTierDocument } from "#src/server/inbound/public-http/routes/site/pages/static-tier";
 
 /**
  * @file Certifies the collection marker (2026-09-23) — `renderStaticPage`'s own
@@ -207,4 +210,18 @@ test("renderStaticPage: same-config markers with different templates each receiv
   });
   assert.ok(rendered?.includes("<b>Chili</b>"), "the bold-template marker gets the bold rendering");
   assert.ok(rendered?.includes("<i>Chili</i>"), "the italic-template marker gets the italic rendering");
+});
+
+test("finishStaticTierDocument: a rejected collection list config is recorded as an incident", async (t) => {
+  const { recorded } = bindRecordingProcessReporter({ t });
+  t.mock.method(console, "warn", () => {});
+  const routeDeps = createRouteDeps();
+  const retired = { key: "recipe", tombstonedAt: "2026-01-01T00:00:00.000Z", fields: [] };
+  const deps = { ...routeDeps, contentTypeRepo: { findByKey: async () => retired } } as unknown as typeof routeDeps;
+  const theme = minimalTheme({ recipes: "" });
+  const html = '<!doctype html><body><div data-embed-config=\'{"type":"collection","id":"recipe"}\'></div></body>';
+
+  await finishStaticTierDocument({ deps, input: { theme, pageId: "recipes", html, currentPath: "/", staticMenus: undefined } });
+
+  assert.deepEqual(recorded, ['content type is tombstoned: "recipe"']);
 });
