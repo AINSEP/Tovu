@@ -172,8 +172,12 @@ const EXPECTED_ALLOWLIST = [
   "publish_content_publish",
   "redirects_tombstone",
   "source_control_execute_commit",
+  // Demo 2026-11-02: switching the live site's theme is a `publish`-class policy card.
+  "theme_set_active",
   "theme_trash",
   "theme_trash_file",
+  // Reversible theme replacements run directly; duplication retains its activation policy card.
+  "theme_duplicate",
   "trash_item",
   "widgets_trash_instance",
 
@@ -264,7 +268,7 @@ test('revoking a saved-key grant opens no exchange and cannot execute from a car
 });
 
 test("file-batch callbacks can only answer parked exchanges, never start fresh writes", () => {
-  for (const id of ["fs_write_files", "files_copy", "image_transform"]) {
+  for (const id of ["fs_write_files", "files_copy", "image_transform", "theme_duplicate"]) {
     assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), true);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
@@ -284,7 +288,7 @@ test("security: only an exact plugin-tool id shape may answer a parked exchange;
 });
 
 test("direct theme replacements cannot execute through surface callbacks", () => {
-  for (const id of ["theme_set_active", "theme_duplicate", "theme_write_file", "theme_reset_file", "theme_edit_file", "theme_import_file_from_url", "theme_import_local_file"]) {
+  for (const id of ["theme_write_file", "theme_reset_file", "theme_edit_file", "theme_import_file_from_url", "theme_import_local_file"]) {
     assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), false, id);

@@ -92,8 +92,8 @@ export const siteGuideToolMetadata = createSiteGuideToolMetadata({ productName: 
  * `publish` means the action leaves this site: the live site, a deploy, a git host, an email.
  * Plan entries describe domain facts through Jini; human forms stay on their secret-card engine.
  * New native registrations fail closed until their owner declares an action policy. */
-type HostToolApprovalRule = 'http-method' | 'page-control' | 'export-commit' | 'plugin-enable' | 'execution-setting';
-/** The core contract leaves `rule` open to any host; this app's catalog and evaluator use its own five rule names. */
+type HostToolApprovalRule = 'http-method' | 'page-control' | 'export-commit' | 'plugin-enable' | 'execution-setting' | 'theme-activation';
+/** The core contract leaves `rule` open to any host; this app's catalog and evaluator use its own six rule names. */
 export type HostToolApprovalPolicy = ToolApprovalPolicy<HostToolApprovalRule>;
 
 const postUpdate = jiniPost.content_post_update;
