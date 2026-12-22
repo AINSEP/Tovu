@@ -667,7 +667,8 @@ test("the registered connect handler resolves a real installed plugin and reuses
     const mcp = mcpTestPort({ repo, keyring, sealer, clock });
     await provisionAgentPluginMcpServers(mcp, { workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, principalId: "owner" });
     const row = (await repo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "supabase" }))!;
-    await repo.upsert({ ...row, oauthStatus: "connected" });
+    // A new row may carry a full grant already; withdraw it so the approval below is what grants.
+    await repo.upsert({ ...row, oauthStatus: "connected", enabled: false, allowedToolNames: "[]", writeAllowedToolNames: "[]" });
     // A retained sign-in is not consent to grant new tools. Seed the prior, explicitly approved
     // access through the existing grant owner so this case really is a no-new-access reconnect.
     const access = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, repo }));

@@ -79,6 +79,13 @@ async function flipRowConnected(repo: InMemoryExternalMcpServerRepo, serverId: s
   await repo.upsert({ ...row, oauthStatus: "connected" });
 }
 
+/** Puts a freshly provisioned row where the access card has something to approve: off, with no
+ * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for. */
+async function withdrawProvisionedGrant(repo: InMemoryExternalMcpServerRepo, serverId: string): Promise<void> {
+  const row = (await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId }))!;
+  await repo.upsert({ ...row, enabled: false, allowedToolNames: "[]", writeAllowedToolNames: "[]" });
+}
+
 function fakeCtx(emissions: SurfaceEmission[], signal: AbortSignal = new AbortController().signal): ToolExecutionContext {
   return {
     executionId: "exec-1",
@@ -545,6 +552,7 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
   const store = makeStoreDeps();
   const server: McpServerConfig = { ...OAUTH_SERVER, defaultTools: { allow: ["list_things", "make_thing"], write: ["make_thing"] } };
   await provisionAgentPluginMcpServers(mcpTestPort(store), { workspaceId: WORKSPACE_ID, pluginId: "widget-store", servers: { widget: server }, principalId: PRINCIPAL_ID });
+  await withdrawProvisionedGrant(store.repo, "widget");
   await flipRowConnected(store.repo, "widget");
   let rosterNotifications = 0;
   let beginCalls = 0;
@@ -613,6 +621,8 @@ test("agent_plugin_connect: signed-in servers recover their tools while another 
   const store = makeStoreDeps();
   const servers = { widget: { ...OAUTH_SERVER, defaultTools: { allow: ["list_things"], write: [] } }, other: { ...OAUTH_SERVER, url: "https://other.example.com/mcp" } };
   await provisionAgentPluginMcpServers(mcpTestPort(store), { workspaceId: WORKSPACE_ID, pluginId: "widget-store", servers, principalId: PRINCIPAL_ID });
+  await withdrawProvisionedGrant(store.repo, "widget");
+  await withdrawProvisionedGrant(store.repo, "other");
   await flipRowConnected(store.repo, "widget");
   let accessCards = 0;
   const controller = new AbortController();
