@@ -83,6 +83,10 @@ describe("admin spacing and heading rules", () => {
     expect(cancel).toContain("color: var(--fg-2);");
   });
 
+  it("lets a media card's date wrap so the file size stays readable", () => {
+    expect(rule("styles/media.css", ".media-card-size")).toContain("flex-wrap: wrap;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

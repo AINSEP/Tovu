@@ -332,6 +332,8 @@
 .media-card-size time { flex: none; white-space: nowrap; margin-inline-start: auto; }
 .media-card-size {
   display: flex;
+  /* On a narrow card the date drops to its own line, or the file size is never readable. */
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   margin: 0;
