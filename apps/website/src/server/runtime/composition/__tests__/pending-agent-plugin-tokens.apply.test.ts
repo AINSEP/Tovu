@@ -139,6 +139,16 @@ test("a file that is not valid JSON is removed with a warning", async () => {
   assert.match(logs.warn[0] ?? "", /is not valid JSON; removing it/);
 });
 
+test("a file that cannot be read is kept for the next start, with a warning that says so", async () => {
+  // A directory at the file's path makes the real read fail with something other than "not found".
+  fs.mkdirSync(target());
+  const { logs, log } = recorder();
+  await applyPendingAgentPluginTokens({ siteDir, sealer, importToken: async () => "saved", log });
+  assert.equal(fs.existsSync(target()), true);
+  assert.equal(logs.warn.length, 1);
+  assert.match(logs.warn[0] ?? "", /could not read .* \(EISDIR\); it was kept/);
+});
+
 test("listPendingAgentPluginTokenIds: the plugin ids in the file, without opening a token; none for a missing or unreadable file", async () => {
   assert.deepEqual([...listPendingAgentPluginTokenIds({ siteDir })], []);
   await writePending({ supabase: TOKEN, other: "tok-other" });

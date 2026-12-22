@@ -98,8 +98,9 @@ export interface PendingTokenLog {
 /**
  * Boot: opens `siteDir`'s pending tokens with this site's sealer and passes each to `importToken`.
  * The file is deleted once every token was handled (saved, or the row already had a credential); a
- * token whose import threw stays for the next boot. A file that will not open is removed with a
- * warning, since no later boot could open it either. Never throws.
+ * token whose import threw stays for the next boot. A file that is not valid JSON, or a token that
+ * will not open, is removed with a warning, since no later boot could use it either. A file that
+ * cannot be read is kept. Never throws.
  *
  * @complexity One open and one import per pending token.
  */
@@ -113,15 +114,8 @@ export async function applyPendingAgentPluginTokens(
   _optional: Record<string, never> = {},
 ): Promise<void> {
   const target = path.join(required.siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME);
-  let file: PendingTokensFile;
-  try {
-    file = JSON.parse(fs.readFileSync(target, "utf8")) as PendingTokensFile;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-    required.log.warn(`[agent-plugins] ${target} is not valid JSON; removing it. Connect the plugin from chat instead.`);
-    fs.rmSync(target, { force: true });
-    return;
-  }
+  const file = readPendingTokensForBoot({ target, log: required.log });
+  if (file === undefined) return;
   const remaining: Record<string, SealedSecret> = {};
   for (const [pluginId, sealed] of Object.entries(file?.tokens ?? {})) {
     if (await applyPendingToken({ required, log: required.log, pluginId, sealed })) remaining[pluginId] = sealed;
@@ -131,6 +125,26 @@ export async function applyPendingAgentPluginTokens(
     return;
   }
   writePendingTokensFile({ siteDir: required.siteDir, file: { version: 1, tokens: remaining } });
+}
+
+/** The pending file's contents, or undefined when there is nothing to import this boot. A failed read
+ *  keeps the file, because a later boot may read it; only contents that can never parse are removed. */
+function readPendingTokensForBoot({ target, log }: { target: string; log: PendingTokenLog }, _optional = {}): PendingTokensFile | undefined {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(target, "utf8");
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if (code !== "ENOENT") log.warn(`[agent-plugins] could not read ${target} (${code}); it was kept and will be tried again next start.`);
+    return undefined;
+  }
+  try {
+    return JSON.parse(raw) as PendingTokensFile;
+  } catch {
+    log.warn(`[agent-plugins] ${target} is not valid JSON; removing it. Connect the plugin from chat instead.`);
+    fs.rmSync(target, { force: true });
+    return undefined;
+  }
 }
 
 /** Handle one sealed credential; true retains it for retry, false consumes it. O(1) plus import I/O. */
