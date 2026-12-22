@@ -487,12 +487,11 @@ test("plugin schema failures keep kernel diagnostics private and log them with s
     assert.doesNotMatch(error.message, /SQLITE_ERROR|private_column/);
     return true;
   });
-  // Why: the log carries only fixed sentences. The declaration's own report is recorded first and holds the
-  // kernel diagnostic (Jini 0.7.46; earlier releases recorded the nested error as `{}`), then the refusal.
+  // Why: Jini 0.7.43 logs the fixed sentence and keeps the kernel diagnostic in the incident record; both stay free of the credential.
   const logged = JSON.stringify([logs, records]);
   assert.match(JSON.stringify(logs), /Cannot build portable plugin schema/);
   assert.doesNotMatch(JSON.stringify(logs), /SQLITE_ERROR|private_column/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/SQLITE_ERROR[\s\S]*private_column/, /could not be read/] });
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/could not be read/, /SQLITE_ERROR[\s\S]*private_column/] });
   assert.ok(!logged.includes(secret), "credential-shaped text must never enter logs");
   assert.match(JSON.stringify(records), /REDACTED/);
 });
