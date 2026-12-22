@@ -37,13 +37,17 @@ for (const backupCount of [7, 26]) {
 
     await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
 
-    const retained = fs.readdirSync(ops).filter(name => !foreign.includes(name)).sort();
+    // Checking the new copy opens it, and SQLite may leave that copy's own -wal and -shm files beside it.
+    const isSidecar = (name: string) => /\.db-(?:wal|shm)$/.test(name);
+    const present = fs.readdirSync(ops).filter(name => !foreign.includes(name)).sort();
+    const retained = present.filter(name => !isSidecar(name));
     const written = retained.at(-1);
     assert.ok(written);
     assert.match(written, /^pre-migrations-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.db$/);
     assert.ok(!backups.includes(written));
     assert.deepEqual(retained, [...backups.slice(-4), written]);
     for (const name of sidecars) assert.equal(fs.existsSync(path.join(ops, name)), false);
+    assert.deepEqual(present.filter(name => isSidecar(name) && !name.startsWith(written)), []);
     for (const name of foreign) assert.equal(fs.readFileSync(path.join(ops, name), "utf8"), "FOREIGN");
     assert.equal(fs.readFileSync(outside, "utf8"), "OUTSIDE");
   });
