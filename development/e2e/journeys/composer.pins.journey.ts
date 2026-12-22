@@ -417,9 +417,6 @@ async function runMatrixCase(
     await expect(chat.ui.errors).toHaveCount(0);
   });
 }
-/** The first upload starts the assistant's background process, which the server allows 30 s
- * (`ensureAssistantDaemonReady`). The driver's usual 15 s gave up on a slow runner before that. */
-const COLD_DAEMON_UPLOAD_MS = 45_000;
 function registerAttachmentTypeMatrix() {
   // With no usable assistant the chat disables its composer, picker included, and a CI runner has no
   // assistant CLI. A ready API-key setup keeps the composer live; uploads still hit the real daemon.
@@ -447,7 +444,7 @@ function registerAttachmentTypeMatrix() {
   test("the composer's file input carries no accept filter, so the OS dialog cannot exclude any file", async ({
     page,
   }) => {
-    const chat = createAdminChatDriver({ page }, { actionTimeoutMs: COLD_DAEMON_UPLOAD_MS });
+    const chat = createAdminChatDriver({ page });
     await chat.open();
 
     const accept = await chat.ui.fileInput.getAttribute("accept");
@@ -460,7 +457,7 @@ function registerAttachmentTypeMatrix() {
   });
 
   test("text, code, and config files all upload through the picker and classify as 'file'", async ({ page }) => {
-    const chat = createAdminChatDriver({ page }, { actionTimeoutMs: COLD_DAEMON_UPLOAD_MS });
+    const chat = createAdminChatDriver({ page });
     await chat.open();
     // One upload must start at the visible action: setting the hidden input alone cannot catch
     // a menu item whose input.click() wiring was removed.
@@ -478,7 +475,7 @@ function registerAttachmentTypeMatrix() {
   test("real images classify as 'image', a binary non-image and odd filenames still classify as 'file'", async ({
     page,
   }) => {
-    const chat = createAdminChatDriver({ page }, { actionTimeoutMs: COLD_DAEMON_UPLOAD_MS });
+    const chat = createAdminChatDriver({ page });
     await chat.open();
     for (const matrixCase of IMAGE_BINARY_AND_NAME_MATRIX) await runMatrixCase({ chat, matrixCase });
 
@@ -505,13 +502,15 @@ function registerAttachmentTypeMatrix() {
   });
 }
 
-test.describe("Bug pin: admin-composer-attachment-picker", () => {
+// Uploads leave the assistant process holding state about this site's folders, which a warm reset
+// deletes underneath it: the next test's first upload then fails with a 500.
+test.describe("Bug pin: admin-composer-attachment-picker", { tag: "@isolated-site" }, () => {
 
 test.describe("admin composer — attachment file picker excludes no file type", () => {
   registerAttachmentTypeMatrix();
 
   test("a zero-byte attachment is rejected by the daemon, with no chip added", async ({ page }) => {
-    const chat = createAdminChatDriver({ page }, { actionTimeoutMs: COLD_DAEMON_UPLOAD_MS });
+    const chat = createAdminChatDriver({ page });
     await chat.open();
 
     // Passes the client-side size pre-check (0 bytes is never `> maxAttachmentBytes`), so this is
