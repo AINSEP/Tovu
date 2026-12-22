@@ -8,10 +8,11 @@ import type { AdminExecutionCredentialPort } from "@jini-ai/admin/shell/hooks/ad
  * fake live beside it in Jini; this host file keeps only the live binding.
  */
 
-/** A settings save (it names a protocol; a key-only save does not) leaves a blank Max tokens field
- *  out of the patch, which the server reads as "keep". `0` is how it is told to remove the limit. */
+/** A settings save always names a model; a key save does not, even when it names the endpoint. A
+ *  settings save leaves a blank Max tokens field out of the patch, which the server reads as "keep",
+ *  so `0` is how it is told to remove the limit. */
 function withExplicitMaxTokens({ patch }: { patch: AdminExecutionCredentialPatch }): AdminExecutionCredentialPatch {
-  return patch.protocol !== undefined && patch.maxTokens === undefined ? { ...patch, maxTokens: 0 } : patch;
+  return patch.model !== undefined && patch.maxTokens === undefined ? { ...patch, maxTokens: 0 } : patch;
 }
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */
