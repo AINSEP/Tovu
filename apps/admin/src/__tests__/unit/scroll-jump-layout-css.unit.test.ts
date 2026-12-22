@@ -70,4 +70,23 @@ describe("admin scroll jump host layout", () => {
     expect(effectiveDeclarationsFor(phone, `${closedLayout} .jini-admin-content::after`))
       .toContain("display: none;");
   });
+
+  it("keeps the floating buttons off a list's row menus while the chat is closed", () => {
+    const blocks: string[] = [];
+    parse(stylesheet).walkAtRules("media", (rule) => {
+      if (rule.params === "(width > 640px)") blocks.push(rule.toString());
+    });
+    const wide = blocks.join("\n");
+    const list = ":has(.list-table, .jini-roles-list-table)";
+    expect(effectiveDeclarationsFor(wide, `${closedLayout} .jini-admin-content${list}`))
+      .toContain("padding-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + var(--space-1));");
+    const column = effectiveDeclarationsFor(wide, `${closedLayout} .admin-main-col${list}`);
+    expect(column).toContain("--jini-scroll-jump-direction: column;");
+    expect(column).toContain("--jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 32px) / 2);");
+  });
+
+  it("drops the FAB under every row menu popup, the taxonomy one included", () => {
+    const menuOpen = "body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-popup) .chat-fab";
+    expect(effectiveDeclarationsFor(assistantStyles, menuOpen)).toContain("z-index: 69;");
+  });
 });

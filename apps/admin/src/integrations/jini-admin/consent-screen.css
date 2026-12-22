@@ -3,12 +3,12 @@
    not `.jini-page`, so jini-media.css's `:is(.jini-page, .jini-dialog)` rules never reach it (they
    would also restyle the consent engine's fields and links). Each rule below carries the SAME
    declarations as the app's own `.page-*`, `.card*`, `.notice`, `.btn-*` and `.status` rule in
-   styles.css, scoped so it keeps that rule's specificity (the page root and its `> .tab-bar` rule
+   styles.css, scoped so it keeps that rule's specificity (the page root and its `> .jini-ui-tab-bar` rule
    name the root class itself, like `.page`; every other rule scopes through `:where()`): the Jini sheet's
    `.jini-consent-page .jini-card` flattening (0,2,0) still wins over `.jini-card` (0,1,0), and
    `button:disabled` (0,1,1) still beats `.jini-btn-primary`, exactly as before the rename. */
 .jini-consent-page { display: flex; flex-direction: column; gap: var(--space-6); }
-.jini-consent-page > .tab-bar { margin-bottom: 0; }
+.jini-consent-page > .jini-ui-tab-bar { margin-bottom: 0; }
 :where(.jini-consent-page) .jini-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 :where(.jini-consent-page) .jini-page-header-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 :where(.jini-consent-page) .jini-page-header .jini-page-kicker { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
