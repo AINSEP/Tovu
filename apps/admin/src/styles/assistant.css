@@ -1633,8 +1633,9 @@ button.jini-composer-leading,
   border-radius: 8px;
 }
 
+/* `--surface-3`, not `-2`: in the dark theme the panel is `--surface`, and `-2` is too close to see. */
 .jini-conv-item:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
 }
 
 .jini-conv-item-active {
