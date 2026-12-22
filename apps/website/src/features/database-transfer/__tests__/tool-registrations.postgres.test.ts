@@ -12,7 +12,7 @@ import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import type { DbOpsPort, RestoreCapability } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { ContentDb } from "#src/platform/db/sqlite/content-db";
-import { connectionFor, dropDatabase, recreateDatabase, sql } from "./pg-test-db.js";
+import { connectionFor, dropDatabase, dropRole, recreateDatabase, recreateLoginRole, sql } from "./pg-test-db.js";
 import { InMemoryDatabaseDestinationStore } from "../destination-store-host.js";
 import { DatabaseTransferPlanStore } from "@jini-ai/db/tools";
 import { buildDatabaseTransferRegistrations, type DatabaseTransferToolDeps } from "../tool-registrations.js";

@@ -106,6 +106,7 @@ test("the launch reads preferSubagents fresh for the launching person", async ()
   const { reads } = await launchOverlay({ enabled: true, agentId: "claude", preferSubagents: true });
   const scopeContext = { workspaceId: "ws", principalId: "daemon-test-principal" };
   assert.deepEqual(reads, [
+    { namespace: "core.assistant-live-chats", key: "always_on", scopeContext: { workspaceId: "ws" } },
     { namespace: "core.interface", key: "preferSubagents", scopeContext },
     { namespace: "core.interface", key: "useClaudeInChrome", scopeContext },
     { namespace: "core.interface", key: "replyLength", scopeContext },

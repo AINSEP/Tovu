@@ -219,7 +219,8 @@ net.Server.prototype.listen = function (...args) {
 
   try {
     const exitCode = await new Promise<number | null>((resolve, reject) => {
-      const scaled = 20000 * loadFactor();
+      // Reaching the failing module takes about 20 s on a busy CI runner; only a hang should time out.
+      const scaled = 60000 * loadFactor();
       const timer = setTimeout(() => reject(new Error(`server did not exit on its own within ${Math.round(scaled / 1000)}s of a corrupted settings table`)), scaled);
       child.on("exit", (code) => {
         clearTimeout(timer);
