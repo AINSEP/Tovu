@@ -646,8 +646,8 @@ test("a disabled plugin's call is denied before the overlay is read, and no over
 test("the registered connect handler resolves a real installed plugin and reuses its saved sign-in and approved access", async () => {
   await withAgentPluginsDir(async () => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() });
-    // Supabase is a "Soon" plugin, locked off (`soon-lock.ts`); this test is about reconnect mechanics,
-    // so it seeds a copy without the flag. `soon-lock.unit.test.ts` covers the lock itself.
+    // Supabase carries the "Soon" label; this test is about reconnect mechanics, so it seeds a copy
+    // without the flag and stays independent of the label.
     const source = await selectedPluginSourceRoot({ pluginIds: ["supabase"] });
     try {
       const manifestPath = path.join(source.root, "supabase", "plugin.json");

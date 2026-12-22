@@ -25,7 +25,7 @@ import { carryPluginRenameActivation } from "@jini-ai/agent-plugins/site/deploy-
 import type { BundledIdUpgradeOutcome, BundledIdUpgradePort } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
 import { seedWithTovuRenamedBundledPlugins } from "./bundled-id-upgrade.js";
 import { UNTESTED_PLUGIN_GUIDANCE } from "@jini-ai/agent-plugins/lifecycle/host-tools";
-import { assertAgentPluginReady, findSoonAgentPlugin, readHostPluginMaturity, type SoonCatalogPort } from "@jini-ai/agent-plugins/site/soon-lock";
+import { readHostPluginMaturity } from "@jini-ai/agent-plugins/site/soon-lock";
 import { readHostPluginRefOverlays, removeChatRefusedToolPermissions, splitHostPluginRefRequest, type HostPluginRefOptions } from "@jini-ai/agent-plugins/site/host-plugin-guidance";
 import { TOVU_LEGACY_MCP_ALIASES } from "./mcp-host-bindings.js";
 import { agentPluginOverlaysDir } from "./host-overlays-dir.js";
@@ -37,7 +37,6 @@ import {
 import type {
   AgentPluginArchiveEntry as JiniArchiveEntry,
   AgentPluginLayoutPort, UninstallAgentPluginRequired as JiniUninstallRequired,
-  InstalledAgentPlugin as JiniInstalledAgentPlugin,
 } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 export {
@@ -153,18 +152,9 @@ async function resolveHostPluginRefs({ owner, optional }: { owner: LifecycleOwne
   return { ...result, promptPrefix: removeChatRefusedToolPermissions({ text: promptPrefix }) };
 }
 
-/** Soon-lock and supersession policy wrapped around the owner's activation and contribution writers. */
-function buildPolicyGuardedMethods({ owner, soonCatalog, manifests, required, optional }: { owner: LifecycleOwner; soonCatalog: SoonCatalogPort<JiniInstalledAgentPlugin>; manifests: SupersessionManifestsPort; required: { layout: AgentPluginLayout }; optional: TovuLifecycleOptional }) {
+/** Supersession policy wrapped around the owner's contribution loader. */
+function buildPolicyGuardedMethods({ owner, manifests, optional }: { owner: LifecycleOwner; manifests: SupersessionManifestsPort; optional: TovuLifecycleOptional }) {
   return {
-    setAgentPluginEnabled: async (input: Parameters<typeof owner.setAgentPluginEnabled>[0], options: Parameters<typeof owner.setAgentPluginEnabled>[1] = {}) => {
-      if (input.enabled) await assertAgentPluginReady({ catalog: soonCatalog, workspaceRoot: required.layout.forWorkspace({ workspaceId: input.workspaceId }).root, pluginId: input.pluginId, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-      return owner.setAgentPluginEnabled(input, options);
-    },
-    // A Soon face never follows its provider plugin on; one that is on is switched off.
-    reconcileAgentPluginActivation: async (input: Parameters<typeof owner.reconcileAgentPluginActivation>[0], options: Parameters<typeof owner.reconcileAgentPluginActivation>[1] = {}) => {
-      const soon = await findSoonAgentPlugin({ catalog: soonCatalog, workspaceRoot: input.workspaceRoot, pluginId: input.pluginId, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-      return owner.reconcileAgentPluginActivation(soon ? { ...input, resolveEnabled: async () => false } : input, options);
-    },
     // Select the trusted replacement at the contribution owner BEFORE duplicate-id validation.
     // A failed retirement may leave both packages on disk; a disabled successor must stay disabled.
     // What a replacement supersedes is declared by that plugin (`supersession.ts`), never named here.
@@ -253,20 +243,11 @@ export function createTovuAgentPluginLifecycle(required: { layout: AgentPluginLa
     readInstalled: ({ plugin }) => owner.readTrustedPluginFile({ plugin, filename: "plugin.json" }),
     readBundledSource: optional.bundledSourceRoot === undefined ? unbound : createBundledSourceManifestReader({ bundledSourceRoot: optional.bundledSourceRoot }),
   };
-  // Soon plugins are locked off (`soon-lock.ts`, owner 2026-11-10). Product policy, so it wraps the
-  // owner's enable writers here: the admin switch, plugins_set_enabled and connect defaults
-  // (`setAgentPluginEnabled`) and the provider-face mirror (`reconcileAgentPluginActivation`). The raw
-  // `setAgentPluginActivation` stays unwrapped: tests use it as a fixture and a backup import writes a
-  // Soon plugin off itself (`site-backup/import-plugin-state.ts`); boot's lock catches anything else.
-  // Turning OFF is never refused.
-  const soonCatalog: SoonCatalogPort<JiniInstalledAgentPlugin> = {
-    list: owner.listInstalledPlugins,
-    readManifest: ({ plugin }) => owner.readTrustedPluginFile({ plugin, filename: "plugin.json" }),
-  };
   return {
     ...owner,
-    soonCatalog,
-    ...buildPolicyGuardedMethods({ owner, soonCatalog, manifests, required, optional }),
+    // Jini's import restore still types this slot; nothing reads it ("Soon" is only a label).
+    soonCatalog: undefined,
+    ...buildPolicyGuardedMethods({ owner, manifests, optional }),
     ...buildLayoutAdaptedMethods({ owner, filesystem: optional.filesystem ?? nodeFs }),
     ...buildPassthroughMethods({ owner }),
   };
@@ -299,9 +280,6 @@ export const mcpServerTrustClassifier = (server: Parameters<typeof classifyAgent
 /** This boot's lifecycle owner; installed contributions always use its fixed site layout. */
 export type TovuAgentPluginLifecycle = ReturnType<typeof createTovuAgentPluginLifecycle>;
 export type LoadPluginContributions = TovuAgentPluginLifecycle["loadPluginContributions"];
-
-/** Installed packages and manifests by explicit workspace root, for the Soon lock (`soon-lock.ts`). */
-export const explicitRootSoonCatalog = explicitRootLifecycle.soonCatalog;
 
 /** Compatibility activation effects take explicit workspace roots and cannot discover a site. */
 export const explicitRootAgentPluginActivations = {

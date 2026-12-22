@@ -86,8 +86,8 @@ take `AgentPluginConnectResult`, `ResolvedAgentPluginForConnect`, `InstalledAgen
 keeps its two error re-exports (`AgentPluginLinkedError`, `AgentPluginNotInstalledError`) only because
 the route registration
 `server/inbound/admin-http/routes/agent-plugins/set-enabled.ts` still imports them from here.
-`AgentPluginNotReadyError` is no longer re-exported: its owner is `@jini-ai/agent-plugins/site/soon-lock`
-(the Soon gate, fed Tovu's `HOST_SOON_AGENT_PLUGINS` as `hostSoonPluginIds`), and readers import it there.
+"Soon" is only a label: a manifest flag or Tovu's `HOST_SOON_AGENT_PLUGINS` shows it in the plugin list and
+search, and nothing refuses or switches off such a plugin.
 
 ## Wiring (uninstall branch)
 
