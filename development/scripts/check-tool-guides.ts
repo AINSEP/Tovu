@@ -45,8 +45,8 @@ const args = new Set(process.argv.slice(2));
 
 /** The 64-tool and 256 KiB limits the exposure policy applies to the descriptors it publishes (`core/src/tool-exposure.ts`). */
 const PINNED_LIMITS = { limitTools: 64, limitBytes: 262144 } as const;
-const LOCAL_TOOLS_DIR = "packages/mcp/src/server/tools";
-const RUN_TOOL_HOST = "packages/mcp/src/server/run-tool-host.ts";
+const LOCAL_TOOLS_DIR = "../Jini/packages/mcp/src/server/tools";
+const RUN_TOOL_HOST = "../Jini/packages/mcp/src/server/run-tool-host.ts";
 const CANDIDATE_ROOTS = ["apps/website/src", "apps/admin/src", "content/agent-plugins", "../Jini/packages/core/src", "../Jini/packages/daemon/src", "../Jini/packages/mcp/src", "@jini-ai/cms", "@jini-ai/integrations"] as const;
 
 interface SourceEntry { readonly path: string; readonly kind: "guide" | "not-guide"; readonly reason: string }
@@ -81,9 +81,9 @@ async function liveDescriptors(): Promise<DescriptorText[]> {
 
 /** B: the MCP-local tool files, and the local tool names read from them. */
 function localSources(): { texts: GuideSource[]; names: string[] } {
-  const dir = path.join(jiniRoot, LOCAL_TOOLS_DIR);
-  const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `../Jini/${LOCAL_TOOLS_DIR}/${f}`);
-  const parts = [...files, `../Jini/${RUN_TOOL_HOST}`].map((rel) => localToolTexts({ path: rel, text: readFileSync(absoluteOf(rel), "utf8") }));
+  const dir = absoluteOf(LOCAL_TOOLS_DIR);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `${LOCAL_TOOLS_DIR}/${f}`);
+  const parts = [...files, RUN_TOOL_HOST].map((rel) => localToolTexts({ path: rel, text: readFileSync(absoluteOf(rel), "utf8") }));
   return { texts: parts.flatMap((p) => p.texts), names: [...new Set(parts.flatMap((p) => p.names))] };
 }
 
@@ -157,7 +157,7 @@ async function main(): Promise<void> {
 
 /** B's files are claimed: they are scanned as MCP-local text, not as candidates. */
 function candidateFilesOfLocal(): string[] {
-  return readdirSync(path.join(jiniRoot, LOCAL_TOOLS_DIR)).map((f) => `../Jini/${LOCAL_TOOLS_DIR}/${f}`).concat(`../Jini/${RUN_TOOL_HOST}`);
+  return readdirSync(absoluteOf(LOCAL_TOOLS_DIR)).map((f) => `${LOCAL_TOOLS_DIR}/${f}`).concat(RUN_TOOL_HOST);
 }
 
 function printSummary({ report, byKind, guideCount }: { report: { tools: number; local: string[]; named: Record<string, string[]>; unknownCalls: string[]; candidates: { unclassified: unknown[] }; sourceProblems: string[]; pinnedFit: ReturnType<typeof pinnedFit> }; byKind: Record<string, number>; guideCount: number }): void {
