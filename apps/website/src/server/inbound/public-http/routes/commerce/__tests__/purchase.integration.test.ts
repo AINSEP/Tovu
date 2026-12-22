@@ -88,12 +88,15 @@ test("anonymous, operator, duplicate-cookie, disabled, revoked and expired sessi
   }
   await f.memberRepo.save({ ...f.member, status: "disabled", version: 2 });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
-  await f.memberRepo.save({ ...f.member, credentialsRevokedAt: "2026-11-05T18:00:01.000Z", version: 3 });
-  assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
-  await f.memberRepo.save({ ...f.member, version: 4 });
+  await f.memberRepo.save({ ...f.member, version: 3 });
   await f.memberSessionRepo.save({ ...f.session, revokedAt: now });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
   await f.memberSessionRepo.save({ ...f.session, expiresAt: now });
+  assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
+  // The member repo refuses to move a credentials cutoff back (as the durable adapter does), so the
+  // cutoff is the last state this test sets, over an otherwise live session.
+  await f.memberSessionRepo.save(f.session);
+  await f.memberRepo.save({ ...f.member, credentialsRevokedAt: "2026-11-05T18:00:01.000Z", version: 4 });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
   assert.deepEqual(f.calls, []);
 });
