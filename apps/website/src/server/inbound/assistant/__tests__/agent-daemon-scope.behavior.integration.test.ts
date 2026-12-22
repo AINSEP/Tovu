@@ -408,7 +408,7 @@ test("how a run ended and the scope's incident lines are kept in the site's ops/
     for (let turn = 0; turn < 100 && !logged().includes(`run ${runId} ended`); turn++) await h.flush();
     assert.ok(logged().includes(`[agent-daemon] run ${runId} ended: failed (code=3, signal=none`), "the exit code outlives the daemon");
 
-    controls.execution = undefined; controls.dispatchError = new Error("dispatch sentinel");
+    controls.execution.release(); controls.execution = undefined; controls.dispatchError = new Error("dispatch sentinel");
     const failedRunId = await h.start("site-log-incident");
     await h.scope.lifecycle.waitForTerminal({ runId: failedRunId }, { signal: AbortSignal.timeout(2_000) });
     for (let turn = 0; turn < 100 && !logged().includes("[agent-daemon site=behavior]"); turn++) await h.flush();
