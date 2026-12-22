@@ -33,13 +33,22 @@ test("a peer turn is saved in the shape chat history stores", async () => {
   assert.deepEqual(persisted, [{ uuid: "m1", sender: "other", text: "hello", runId: "r1", reply: "hi" }]);
 });
 
-test("only an owner's saved chat message gets a live chat identity", () => {
-  const run = { isOwner: true, durableMessageId: "m", conversationId: "c", routine: undefined,
-    workspaceId: "w", principalId: "o", siteName: "Site", alwaysOn: true };
-  assert.deepEqual(liveChatIdentity(run), { workspaceId: "w", principalId: "o", chatId: "c", label: "Site", alwaysOn: true });
-  assert.equal(liveChatIdentity({ ...run, alwaysOn: false })?.alwaysOn, false);
-  for (const other of [{ isOwner: false }, { durableMessageId: undefined }, { conversationId: undefined }, { routine: {} }]) {
-    assert.equal(liveChatIdentity({ ...run, ...other }), undefined);
+const ownerChat = { isOwner: true, runId: "r1", durableMessageId: "m", conversationId: "c", routine: undefined,
+  workspaceId: "w", principalId: "o", siteName: "Site", alwaysOn: true };
+
+test("only an owner's saved chat message may stay live", () => {
+  assert.deepEqual(liveChatIdentity(ownerChat), { workspaceId: "w", principalId: "o", chatId: "c", label: "Site", alwaysOn: true });
+  assert.equal(liveChatIdentity({ ...ownerChat, alwaysOn: false })?.alwaysOn, false);
+  assert.equal(liveChatIdentity({ ...ownerChat, isOwner: false }), undefined);
+});
+
+test("an owner routine after an owner chat keeps the same principal and its own chat", () => {
+  const chat = liveChatIdentity(ownerChat);
+  for (const other of [{ routine: {} }, { durableMessageId: undefined }, { conversationId: undefined }]) {
+    const run = liveChatIdentity({ ...ownerChat, runId: "r2", ...other });
+    assert.equal(run?.principalId, chat?.principalId);
+    assert.equal(run?.chatId, "run:r2");
+    assert.equal(run?.alwaysOn, false);
   }
 });
 
@@ -73,4 +82,16 @@ test("a failed login shell read is not kept", async () => {
   const read = createChatEnvCache({ ttlMs: 100, now: () => 0 });
   await assert.rejects(read({ key: "a", load: async () => { throw new Error("no shell"); } }));
   assert.deepEqual(await read({ key: "a", load: async () => ({ N: "1" }) }), { N: "1" });
+});
+
+test("a late failed read does not drop a newer entry", async () => {
+  let at = 0;
+  const read = createChatEnvCache({ ttlMs: 100, now: () => at });
+  let fail!: (error: Error) => void;
+  const stale = read({ key: "a", load: () => new Promise((_resolve, reject) => { fail = reject; }) });
+  at = 200;
+  await read({ key: "a", load: async () => ({ N: "new" }) });
+  fail(new Error("no shell"));
+  await assert.rejects(stale);
+  assert.deepEqual(await read({ key: "a", load: async () => ({ N: "again" }) }), { N: "new" });
 });

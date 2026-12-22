@@ -40,7 +40,7 @@ export async function launchAgentRun(ports: RunPorts & {
   const alwaysOn = await readChatAlwaysOn({ env, settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
     settingsReady: routeDeps.settingsUiTabsReady, workspaceId: routeDeps.workspaceId });
   const chatSettings = recordRunToolSnapshot(ports, { snapshot, plan, agentId: sessionBinding.agentId, alwaysOn });
-  const liveChat = liveChatIdentity({ isOwner, durableMessageId: ports.durableMessageId, conversationId: ports.conversationId, routine: ports.routine,
+  const liveChat = liveChatIdentity({ isOwner, runId: run.id, durableMessageId: ports.durableMessageId, conversationId: ports.conversationId, routine: ports.routine,
     workspaceId: routeDeps.workspaceId, principalId: principal.id, siteName: routeDeps.siteBinding.name, alwaysOn: alwaysOn.value });
   await emitNoToolsNotice(ports, { agentId: sessionBinding.agentId, snapshot, bridged: plan.bridged });
   const nativeToolAccess = Object.values(nativeCapabilities).some(Boolean);

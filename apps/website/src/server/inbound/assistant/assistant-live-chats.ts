@@ -19,14 +19,17 @@ export function scopeLiveChats({ env, pool, hold, revoke, persist }: {
   };
 }
 
-/** A live chat is only for an owner's own saved chat message, never a routine.
- * @complexity O(1). */
+/** Every owner run names itself: Jini counts a run with no identity as a second person, which closes
+ * every live chat on the site. Only a saved chat message may stay live; a routine or unsaved run gets a
+ * chat id of its own, so it never closes the conversation's idle process. */
 export function liveChatIdentity(run: {
-  isOwner: boolean; durableMessageId: string | undefined; conversationId: string | undefined; routine: unknown;
+  isOwner: boolean; runId: string; durableMessageId: string | undefined; conversationId: string | undefined; routine: unknown;
   workspaceId: string; principalId: string; siteName: string; alwaysOn: boolean;
 }): LiveChatRunInput | undefined {
-  if (!run.isOwner || !run.durableMessageId || !run.conversationId || run.routine) return undefined;
-  return { workspaceId: run.workspaceId, principalId: run.principalId, chatId: run.conversationId, label: run.siteName, alwaysOn: run.alwaysOn };
+  if (!run.isOwner) return undefined;
+  const savedChat = run.durableMessageId && !run.routine ? run.conversationId : undefined;
+  return { workspaceId: run.workspaceId, principalId: run.principalId, chatId: savedChat || `run:${run.runId}`, label: run.siteName,
+    alwaysOn: Boolean(savedChat) && run.alwaysOn };
 }
 
 export type ChatAlwaysOn = { value: boolean; source: "host_locked" | "person" | "default" };
@@ -64,7 +67,7 @@ export function chatCloseRequests({ principalId, body }: {
 }
 
 /** A live process restarts when its environment changes, and a shell profile can set a new value on
- * every read, so one chat reuses its first read until it has been idle for `ttlMs`.
+ * every read, so one chat reuses its first read until `ttlMs` passes with no new message starting.
  * @complexity O(n) per call for n cached chats, to drop the expired ones. */
 export function createChatEnvCache({ ttlMs, now = Date.now }: { ttlMs: number; now?: () => number }) {
   const entries = new Map<string, { env: Promise<NodeJS.ProcessEnv>; until: number }>();
@@ -73,7 +76,8 @@ export function createChatEnvCache({ ttlMs, now = Date.now }: { ttlMs: number; n
     for (const [cached, entry] of entries) if (entry.until <= at) entries.delete(cached);
     const env = entries.get(key)?.env ?? load();
     entries.set(key, { env, until: at + ttlMs });
-    env.catch(() => entries.delete(key));
+    // A later message may have replaced an expired entry before this read failed.
+    env.catch(() => { if (entries.get(key)?.env === env) entries.delete(key); });
     return env;
   };
 }
