@@ -60,14 +60,25 @@ export const API_UNREACHABLE_CODE = "API_UNREACHABLE";
 export const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
 
 /** How long a request may go unanswered before {@link fetchOrThrowUnreachable} gives up on it.
- *  Most real calls through `request()` are CRUD round trips measured in low tens of milliseconds
- *  locally, and the few genuinely long-running operations (static export/publish) are start/poll,
- *  never a single blocking call — EXCEPT `uploadMedia`, which sends a whole file as base64 JSON
- *  through this same seam and can legitimately run long: `server/runtime/composition/app.ts` accepts request bodies up
- *  to 15mb (`express.json({ limit: "15mb" })`), which a slow/mobile upload could take the better
- *  part of a minute to send. 60s comfortably covers that worst real case while staying far short of
- *  "hangs forever" — the failure this timeout exists to convert into something visible. */
+ *  Ordinary calls are CRUD round trips of tens of milliseconds locally, and static export/publish is
+ *  start/poll, so 60s is far beyond any healthy answer while still short of "hangs forever".
+ *  Uploads are the exception: see {@link UPLOAD_BODY_BYTES}. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
+/** A body over this is an upload and gets no deadline: `fetch` reports no upload progress, so a
+ *  fixed one cuts off a large file on a slow link while its bytes are still moving. Sized by the
+ *  body rather than by caller so uploads bound inside `@jini-ai` screens are covered too. */
+const UPLOAD_BODY_BYTES = 1024 * 1024;
+
+/** Deadlines this client made itself: an upload drops ours, never a caller's own signal. */
+const ownDeadlines = new WeakSet<AbortSignal>();
+
+/** @complexity O(1): a Blob's size or a string's length, neither copied. */
+function withoutUploadDeadline({ init }: { init: RequestInit }, _optional: Record<string, never> = {}): RequestInit {
+  const { body, signal } = init;
+  const bytes = body instanceof Blob ? body.size : typeof body === "string" ? body.length : 0;
+  return bytes > UPLOAD_BODY_BYTES && signal && ownDeadlines.has(signal) ? { ...init, signal: null } : init;
+}
 
 function timeoutApiMessage({ ms }: { ms: number }): string {
   return `The Tovu API did not respond within ${ms / 1000}s — the browser may be out of free connections for this origin (try closing other admin tabs) or the server is unresponsive`;
@@ -196,8 +207,12 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
   timeoutMs,
   ports: {
     // Resolved at call time, so a test's stubbed global fetch/AbortSignal is the one used.
-    fetch: ({ url, init }) => fetch(url, init),
-    timeoutSignal: ({ ms }) => AbortSignal.timeout(ms),
+    fetch: ({ url, init }) => fetch(url, withoutUploadDeadline({ init })),
+    timeoutSignal: ({ ms }) => {
+      const signal = AbortSignal.timeout(ms);
+      ownDeadlines.add(signal);
+      return signal;
+    },
     isPageUnloading: () => isPageUnloading(),
     resolveBasePath: ({ basePath }) => basePath ?? BASE,
     isUpstreamRefused: ({ response }) => response.headers.get(UPSTREAM_REFUSED_HEADER) === UPSTREAM_REFUSED_VALUE,
