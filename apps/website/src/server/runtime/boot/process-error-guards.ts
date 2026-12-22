@@ -4,7 +4,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
-import { bindProcessIncidentReporter } from "../../../platform/observability/process-incident-reporter.js";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 /**
  * @file Process-level safety net for an unhandled promise rejection escaping every route/middleware

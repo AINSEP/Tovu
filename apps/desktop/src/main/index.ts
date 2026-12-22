@@ -714,9 +714,8 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
 /** Every app window, as it is created. Capture windows do not come through here. */
 function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): void {
   selftestTracker?.add(window);
-  if (SELFTEST) return;
-  lastWindowQuit.watch({ window });
-  reportUpdateOnWindow({ window, history: updateHistory, offerRetry: offerFailedUpdateAgain });
+  if (!SELFTEST) lastWindowQuit.watch({ window });
+  if (!SELFTEST) reportUpdateOnWindow({ window, history: updateHistory, offerRetry: offerFailedUpdateAgain });
 }
 
 /** "Try again" runs the same check as Settings › Check for updates…. */
