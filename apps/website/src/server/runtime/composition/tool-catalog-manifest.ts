@@ -131,7 +131,7 @@ import { contributeEntriesTools } from "@jini-ai/cms/entries/site/tool-registrat
 import { contributeExternalMcpTools } from "#src/features/external-mcp/tool-registrations";
 import { contributeExternalMcpOperationsTools } from "@jini-ai/mcp/external/operations-tools";
 import { externalMcpOperationsHost, readServerAdmissions } from "#src/features/external-mcp/external-mcp-host-copy";
-import { probeExternalMcpServer } from "#src/server/runtime/composition/external-mcp-probe";
+import { createAssistantExternalMcpProbe } from "#src/server/runtime/composition/external-mcp-probe";
 import type { ExternalMcpOperations } from "@jini-ai/mcp/external/operations-tools";
 import { contributeFilesCopyTools, buildFilesCopyAgentToolCatalog } from "@jini-ai/cms/asset-transfer/copy-tool";
 import { bindAssetHost, bindFilesCopyToolDeps, bindAssetDestinationDeps } from "./asset-tool-host.js";
@@ -626,8 +626,9 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
     createChecks: bindDomainDnsChecks({ resolver: publicDnsResolver, probeTls: createTlsProbe(domainDnsHttpClient, domainDnsDiagnostics), listExpectedHosts: () => listSavedHostingHosts(routeDeps) }),
   }) }) });
   contributions.contributors.register({ contribution: contributeEntriesTools() });
-  contributions.contributors.register({ contribution: contributeExternalMcpTools({ probe: probeExternalMcpServer, knownToolNames: readExternalMcpToolNames }) });
-  contributions.contributors.register({ contribution: contributeExternalMcpOperationsTools<import("@jini-ai/core/contracts/site/external-mcp-tool-ports").ExternalMcpToolDeps>({ ...externalMcpOperationsHost, probe: probeExternalMcpServer, admissions: readAdmissions }) });
+  const externalMcp = createAssistantExternalMcpProbe({ frozenToolNames: readExternalMcpToolNames });
+  contributions.contributors.register({ contribution: contributeExternalMcpTools({ probe: externalMcp.probe, knownToolNames: externalMcp.knownToolNames }) });
+  contributions.contributors.register({ contribution: contributeExternalMcpOperationsTools<import("@jini-ai/core/contracts/site/external-mcp-tool-ports").ExternalMcpToolDeps>({ ...externalMcpOperationsHost, probe: externalMcp.probe, admissions: readAdmissions }) });
   contributions.contributors.register({ contribution: contributeFsFilesTools() });
   contributions.contributors.register({ contribution: contributeFilesCopyTools({
     catalog: buildFilesCopyAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
