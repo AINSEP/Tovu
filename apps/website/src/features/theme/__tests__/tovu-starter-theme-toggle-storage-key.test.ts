@@ -33,3 +33,15 @@ test('tovu-starter shipped script and its __original-themes__ copy are byte-iden
   const original = themeToggleScriptPath({ tree: '__original-themes__/static', themeId: THEME_ID });
   assert.ok(readFileSync(shipped).equals(readFileSync(original)));
 });
+
+test('an unchosen mode flips at the next 6 am or 6 pm without polling', () => {
+  const at = (hour: number, day = 1) => new Date(2026, 0, day, hour).getTime();
+  const clock = { now: at(17) };
+  const page = runThemeToggle({ scriptPath: shipped, scriptSrc: undefined, seeded: {} }, { clock, click: false });
+  assert.equal(page.attrs.get('data-theme'), 'light');
+  assert.deepEqual(page.timers.map(({ ms }) => ms), [at(18) - at(17)]);
+  clock.now = at(18);
+  page.timers[0]!.run();
+  assert.equal(page.attrs.get('data-theme'), undefined);
+  assert.deepEqual(page.timers.slice(1).map(({ ms }) => ms), [at(6, 2) - at(18)]);
+});
