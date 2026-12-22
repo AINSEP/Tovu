@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { bindPageEditorHost } from "@jini-ai/admin/pages/page-editor-host";
 import { DevicePreviewFrame } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewFrame";
 import { DevicePreviewToggle } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewToggle";
@@ -21,9 +22,10 @@ import { useWiredPageEditor } from "./hooks/use-page-editor.hooks";
 import { useLivePreviewEmbedIds } from "./hooks/page-editor-dependencies.hooks";
 import { TemplateSourceModal } from "../../components/TemplateSource/TemplateSourceModal";
 import { useWiredTermPicker } from "../taxonomy/taxonomy-wired.hooks";
-import { pagePickerValue } from "./rules";
+import { PAGE_BODY_READ_ONLY_MESSAGE } from "./page-editor-i18n";
+import { pageBodyIsReadOnly, pagePickerValue } from "./rules";
 
-export const PageEditor = bindPageEditorHost({
+const BoundPageEditor = bindPageEditorHost({
   hooks: {
     usePageEditorHook: useWiredPageEditor, useTabBarKeyboardHook: useTabBarKeyboard,
     useThemePreviewFrameHook: useThemePreviewFrame, usePreviewEmbedIds: useLivePreviewEmbedIds, useWiredTermPicker, useTermListReveal,
@@ -34,3 +36,21 @@ export const PageEditor = bindPageEditorHost({
     pageExternalChangeBindings, pageEditorSurface, videoLink: ({ id }) => `https://www.youtube.com/watch?v=${id}`, isDevMode: import.meta.env.DEV,
   },
 });
+
+function ignoreViewChange() {}
+
+export function PageEditor({ usePageEditorHook = useWiredPageEditor, ...props }: ComponentProps<typeof BoundPageEditor>) {
+  // Called here, not inside the bound screen, because the screen has no seam for a page whose body
+  // it cannot edit: it would show empty editors that discard what is typed into them.
+  const controller = usePageEditorHook({ routeSlug: props.slug });
+  const readOnly = pageBodyIsReadOnly({ page: controller.page });
+  const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
+  return (
+    <>
+      {readOnly ? (
+        <div className="notice warning page-body-read-only" role="status">{controller.t(PAGE_BODY_READ_ONLY_MESSAGE)}</div>
+      ) : null}
+      <BoundPageEditor {...props} usePageEditorHook={() => shown} />
+    </>
+  );
+}

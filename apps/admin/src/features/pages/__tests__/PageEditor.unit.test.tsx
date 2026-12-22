@@ -1178,3 +1178,32 @@ describe("doc-format pages and production logging", () => {
     }
   });
 });
+
+// bug#4617: the HTML and Interactive editors showed an empty body for such a page, and whatever was
+// typed there was thrown away by Save.
+describe("PageEditor: a page stored as a document (body format doc)", () => {
+  const NOTICE =
+    "This page was saved in the older document format, so its text can't be edited here yet. The content is safe: Save changes only the title, URL and status.";
+  const DOC_PAGE: AdminPost = {
+    ...BASE_PAGE,
+    bodyFormat: "doc",
+    bodyHtml: null,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Have a question?" }] }] },
+  };
+
+  it.each(["html", "interactive"] as const)("says why and offers no %s editor", (view) => {
+    renderEditor({ view, html: "", page: DOC_PAGE });
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Page HTML" })).toBeNull();
+    expect(screen.queryByTestId("interactive-editor")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("leaves a new page, whose document is still empty, editable", () => {
+    renderEditor({ view: "html", html: "", page: { ...DOC_PAGE, bodyJson: { type: "doc", content: [] } } });
+
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Page HTML" })).toBeInTheDocument();
+  });
+});

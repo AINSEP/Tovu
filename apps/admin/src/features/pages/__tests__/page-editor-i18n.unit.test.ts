@@ -185,3 +185,14 @@ describe("t: per-branch routing is unchanged by the dictionary move", () => {
     }
   });
 });
+
+describe("the read-only page body notice", () => {
+  const KEY =
+    "This page was saved in the older document format, so its text can't be edited here yet. The content is safe: Save changes only the title, URL and status.";
+
+  it("is translated in every locale the editor ships", () => {
+    for (const locale of Object.keys(PAGE_EDITOR_DICT)) {
+      expect(t({ locale, key: KEY }), locale).not.toBe(KEY);
+    }
+  });
+});
