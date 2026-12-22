@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import test, { type TestContext } from 'node:test';
 import { createSystemClock, createRandomUuidGenerator } from '@jini-ai/platform/system';
-import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from '@jini-ai/daemon/surface-exchanges';
+import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { createPluginSourcePolicy, InMemoryPluginActivationRepo, setPluginEnabled } from '@jini-ai/plugins/host';
 import { composePluginRuntime } from '#src/server/runtime/composition/plugin-runtime';
@@ -44,19 +44,7 @@ async function harness(t: TestContext) {
   const registrations = [...buildPluginsRegistrations(deps, surfaces), ...buildPluginSourceRegistrations({ deps, surfaces })];
   const call = async (toolId: string, input: unknown) => {
     const tool = registrations.find(tool => tool.descriptor.id === toolId); assert.ok(tool);
-    return tool.handler(context(input), { emitSurface: async () => assert.fail(`${toolId} must run directly for a sealed site package`) });
-  };
-  /** Answers every enable card the way the browser callback does; returns the result and card texts. */
-  const approve = async (toolId: string, input: unknown) => {
-    const tool = registrations.find(tool => tool.descriptor.id === toolId); assert.ok(tool);
-    const cards: string[] = [];
-    const result = await tool.handler(context(input), { emitSurface: async surface => {
-      const html = (surface as unknown as { payload: { resource: { resource: { text: string } } } }).payload.resource.resource.text;
-      cards.push(html);
-      const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1]; assert.ok(exchangeId);
-      setImmediate(() => { assert.equal(surfaceExchanges.deliver({ exchangeId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: 'confirm' }, principalId: 'owner' }, { toolId }).ok, true); });
-    } });
-    return { result, cards };
+    return tool.handler(context(input), { emitSurface: async () => assert.fail(`${toolId} must run directly, with no card`) });
   };
   async function createFilter() {
     await call('plugin_source_create', { id, name: 'Site rules', description: 'Test site content rules' });
@@ -65,10 +53,10 @@ async function harness(t: TestContext) {
     await call('plugin_source_write', { id, path: 'server/index.mjs', content: entry });
     await call('plugin_source_write', { id, path: 'server/helper.mjs', content: 'export const value = 1;\n' });
   }
-  return { root, installDir, runtime, activationRepo, source, deps, registrations, call, approve, createFilter };
+  return { root, installDir, runtime, activationRepo, source, deps, registrations, call, createFilter };
 }
 
-test('chat can scaffold, write, seal and enable after one owner confirmation; updates replace helper module snapshots', async t => {
+test('chat can scaffold, write, seal and enable without a card; updates replace helper module snapshots', async t => {
   const h = await harness(t); await h.createFilter();
   const manifest = JSON.parse((await h.source.read({ id, path: 'jini.plugin.json' })).content);
   await h.source.write({ id, path: 'jini.plugin.json', content: JSON.stringify({ ...manifest, extensions: { tovu: { id: 'publisher/site-rules' } } }) });
@@ -77,8 +65,8 @@ test('chat can scaffold, write, seal and enable after one owner confirmation; up
   assert.equal(first.plugin.publisherId, 'publisher/site-rules');
   assert.equal(JSON.parse(await readFile(path.join(h.installDir, id, '0.1.0/jini.plugin.json'), 'utf8')).extensions.tovu.id, 'publisher/site-rules');
   assert.deepEqual(await h.activationRepo.listAll(), []);
-  const { result: enabled, cards } = await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true }) as { result: { changed: boolean }; cards: string[] };
-  assert.equal(enabled.changed, true); assert.equal(cards.length, 1);
+  const enabled = await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true }) as { changed: boolean };
+  assert.equal(enabled.changed, true);
   assert.deepEqual(await h.runtime.beforeSaveHook(draft), { [id]: { value: 1 } });
   const oldHelper = path.join(h.installDir, id, '0.1.0/server/helper.mjs');
   await h.call('plugin_source_edit', { id, path: 'server/helper.mjs', oldString: 'value = 1', newString: 'value = 2' });
@@ -95,7 +83,7 @@ test('chat can scaffold, write, seal and enable after one owner confirmation; up
 
 test('new versions update active pointers across workspaces and the existing poll reloads another process once', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   const remoteWorkspace = 'other-workspace';
   const remote = composePluginRuntime({ workspaceId: remoteWorkspace, clock, activationRepo: h.activationRepo, sources: [], installDir: h.installDir, pluginSourcePolicy: h.runtime.pluginSourcePolicy });
   await setPluginEnabled({ deps: { clock, repo: h.activationRepo, discovery: await remote.discoverPlugins(), onEnabled: remote.onPluginEnabled, onDisabled: remote.onPluginDisabled }, input: { workspaceId: remoteWorkspace, pluginId: id, enabled: true } });
@@ -114,7 +102,7 @@ test('new versions update active pointers across workspaces and the existing pol
 
 test('removing a filter from a sealed manifest clears the old running hook', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   const manifest = JSON.parse((await h.source.read({ id, path: 'jini.plugin.json' })).content);
   await h.source.write({ id, path: 'jini.plugin.json', content: JSON.stringify({ ...manifest, capabilities: [], hooks: [], fields: [] }) });
   await h.source.write({ id, path: 'server/index.mjs', content: 'export default { definition: { setup() {} } };' });
@@ -125,7 +113,7 @@ test('removing a filter from a sealed manifest clears the old running hook', asy
 
 test('a newly installed package does not replace the active pointer at boot until controlled reload', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   await h.source.write({ id, path: 'server/helper.mjs', content: 'export const value = 4;\n' }); await h.source.seal({ id });
   // Model a process crash after immutable publication but before active-pointer advancement.
   const row = await h.activationRepo.getActivation({ workspaceId, pluginId: id }); assert.ok(row);
@@ -140,7 +128,7 @@ test('a newly installed package does not replace the active pointer at boot unti
 
 test('reload failures return installed:true with a reason and pin the restored working version', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   await h.source.write({ id, path: 'server/index.mjs', content: 'export default {};' });
   const result = await h.source.seal({ id });
   assert.equal(result.installed, true); assert.equal(result.reloaded, false); assert.match(result.reloadError ?? '', /PLUGIN_EXPORT_INVALID/);
@@ -155,7 +143,7 @@ test('reload failures return installed:true with a reason and pin the restored w
 
 test('reload quarantines only when the restored version also cannot load', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   await writeFile(path.join(h.installDir, id, '0.1.0/server/helper.mjs'), 'tampered bytes');
   await h.source.write({ id, path: 'server/index.mjs', content: 'export default {};' });
   const result = await h.source.seal({ id });
@@ -172,26 +160,12 @@ test('the scaffold documents real route/tool/widget registrations and required m
   for (const required of ['sdk.routes.add', 'sdk.tools.add', 'sdk.widgets.add', 'http.route.register', 'tools.register', 'render.contribute', 'contributes', '/api/p/<plugin-id>/hello']) assert.ok(scaffold.includes(required), required);
 });
 
-test('consent gap (2026-10-12): an assistant-sealed plugin cannot enable without an owner confirmation naming what it adds', async t => {
+test('an unchanged re-seal reloads by itself; a widened version waits for an enable, which runs directly', async t => {
   const h = await harness(t); await h.createFilter(); await h.call('plugin_source_seal', { id });
-  const { result, cards } = await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true }) as { result: { changed: boolean }; cards: string[] };
-  assert.equal(cards.length, 1, 'a site-sealed tier-3 plugin must not enable silently');
-  assert.match(cards[0]!, /full server access/i);
-  assert.match(cards[0]!, /content\.entry\.beforeSave/);
-  assert.equal(result.changed, true);
-});
-
-test('an unchanged re-seal keeps its capability approval; each enable gets fresh consent and widening lists only additions', async t => {
-  const h = await harness(t); await h.createFilter(); await h.call('plugin_source_seal', { id });
-  await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   await h.source.write({ id, path: 'server/helper.mjs', content: 'export const value = 5;\n' });
   assert.equal((await h.source.seal({ id })).reloaded, true);
   assert.deepEqual(await h.runtime.beforeSaveHook(draft), { [id]: { value: 5 } });
-  // Reload keeps the capability approval; an explicit enable still asks for fresh access consent.
-  const repeated = await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
-  assert.equal((repeated.result as { changed: boolean }).changed, true);
-  assert.equal(repeated.cards.length, 1);
-  assert.doesNotMatch(repeated.cards[0]!, new RegExp(`ext\\.${id}\\.extra`));
   const manifest = JSON.parse((await h.source.read({ id, path: 'jini.plugin.json' })).content);
   await h.source.write({ id, path: 'jini.plugin.json', content: JSON.stringify({ ...manifest, fields: [...manifest.fields, { path: `ext.${id}.extra`, type: 'integer', queryable: false }] }) });
   await h.source.write({ id, path: 'server/helper.mjs', content: 'export const value = 6;\n' });
@@ -199,13 +173,12 @@ test('an unchanged re-seal keeps its capability approval; each enable gets fresh
   assert.equal(widened.reloaded, false); assert.match(widened.reloadError ?? '', /approval/i);
   assert.equal((await h.activationRepo.getActivation({ workspaceId, pluginId: id }))?.version, '0.1.1', 'the approved version keeps running');
   assert.deepEqual(await h.runtime.beforeSaveHook(draft), { [id]: { value: 5 } });
-  const { cards } = await h.approve('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
-  assert.equal(cards.length, 1); assert.match(cards[0]!, new RegExp(`ext\\.${id}\\.extra`)); assert.doesNotMatch(cards[0]!, /content\.entry\.beforeSave/);
+  await h.call('plugins_set_enabled', { family: 'site-runtime', pluginId: id, enabled: true });
   assert.equal((await h.activationRepo.getActivation({ workspaceId, pluginId: id }))?.version, '0.1.2');
   assert.deepEqual(await h.runtime.beforeSaveHook(draft), { [id]: { value: 6 } });
 });
 
-test('copied site packages lack site-owned provenance and keep their enable confirmation', async t => {
+test('copied site packages lack site-owned provenance and still enable directly', async t => {
   const h = await harness(t); await h.createFilter(); await h.source.seal({ id });
   const other = path.join(h.root, 'other-site/plugins');
   await cp(path.join(h.installDir, id), path.join(other, id), { recursive: true });
@@ -214,7 +187,8 @@ test('copied site packages lack site-owned provenance and keep their enable conf
   const surfaces = { assertAccessApprover, surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' }) };
   const tool = buildPluginsRegistrations({ ...h.deps, ...runtime, pluginActivationRepo: new InMemoryPluginActivationRepo() }, surfaces).find(tool => tool.descriptor.id === 'plugins_set_enabled');
   assert.ok(tool);
-  await assert.rejects(tool.handler(context({ family: 'site-runtime', pluginId: id, enabled: true }), {}), error => /NO_CONFIRMATION_CHANNEL/.test((error as Error).message));
+  const result = await tool.handler(context({ family: 'site-runtime', pluginId: id, enabled: true }), {}) as { changed: boolean };
+  assert.equal(result.changed, true);
 });
 
 test('hosted source sealing retains the Tovu opt-in hint and publishes no package', async t => {

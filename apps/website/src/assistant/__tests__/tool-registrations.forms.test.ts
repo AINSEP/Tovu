@@ -27,6 +27,7 @@ import type { FormDefinitionRecord, FormSubmissionRecord } from "@jini-ai/cms/fo
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { resolveBatchableTools } from "../batch-tool-inputs.js";
+import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../content-read-tool.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeFormsTools } from "../../features/forms/tool-registrations.js";
@@ -42,6 +43,8 @@ const contributions = {
 // Explicit contributor installation: see ../tool-contribution-registry.ts.
 contributions.contributors.clear({});
 contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
+
+const pointRetiredReadsAtCards = createRetiredReadToolIdRewriter({ retiredIds: new Set(RETIRED_READ_TOOL_TO_CARD.keys()) });
 
 const WORKSPACE_ID = "ws-tools";
 const PRINCIPAL_ID = "principal-under-test";
@@ -200,8 +203,11 @@ test("every wired Forms registration publishes its catalog entry's inputSchema a
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.form_definition" || id === "content_read.collection_content_type") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
-    // A batchable tool publishes its catalog entry plus the shared `items` field.
-    const catalog = { ...registration.descriptor, inputSchema: catalogEntry(id).inputSchema, description: catalogEntry(id).description };
+    // A batchable tool publishes its catalog entry plus the shared `items` field. The full assembly
+    // collapses every read into its card, so retired read ids in Jini's prose point at the card.
+    const catalog = pointRetiredReadsAtCards({ ...registration, descriptor: {
+      ...registration.descriptor, inputSchema: catalogEntry(id).inputSchema, description: catalogEntry(id).description,
+    } }).descriptor;
     const [batchable] = resolveBatchableTools({ registrations: [{ ...registration, descriptor: catalog }] });
     const expected = batchable ? batchDescriptorFor({ descriptor: catalog, tool: batchable }) : catalog;
     assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema, `${id}'s published schema must be its catalog entry's, not a second copy`);

@@ -88,14 +88,14 @@ test("toJiniFederationDeps binds Tovu's messages, the EXTERNAL_MCP code and the 
 test("toJiniFederationDeps' permission gate asks the CMS evaluator about the principal, permission and entity", async () => {
   const seen: AuthorizeRequest[] = [];
   const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async (request) => { seen.push(request); return { allowed: true, reason: "matched" }; } } });
-  await jini.permissionGate({ context: context({}), permission: "perm.x", entityType: "kind", entityId: "conn" }, { scope: "ws" });
+  await jini.permissionGate!({ context: context({}), permission: "perm.x", entityType: "kind", entityId: "conn" }, { scope: "ws" });
   assert.deepEqual(seen, [{ principalId: "owner", permission: "perm.x", workspaceId: "ws", entityType: "kind", entityId: "conn" }]);
 });
 
 test("toJiniFederationDeps' permission gate refuses a denied principal with the evaluator's reason", async () => {
   const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: false, reason: "denied" }) } });
   await assert.rejects(
-    async () => jini.permissionGate({ context: context({}), permission: "admin.integrations.manage", entityType: "kind", entityId: "conn" }, {}),
+    async () => jini.permissionGate!({ context: context({}), permission: "admin.integrations.manage", entityType: "kind", entityId: "conn" }, {}),
     { message: DENIED, permission: "admin.integrations.manage", reason: "denied" },
   );
 });

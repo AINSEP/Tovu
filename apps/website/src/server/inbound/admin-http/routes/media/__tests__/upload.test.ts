@@ -10,7 +10,7 @@ import type { NextFunction, Request, Response } from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@jini-ai/cms/media";
+import { MAX_UPLOAD_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { registerAdminMediaUpdateRoute } from "#src/server/runtime/composition/modules/media";
 import { registerAdminMediaUploadRoute } from "#src/server/runtime/composition/modules/media";
 import type { MediaRouteDeps } from "../deps.js";
@@ -157,21 +157,34 @@ test("upload: a normal alt string value is stored trimmed", async (t) => {
   assert.equal(json.media.alt, "A single pixel");
 });
 
-// Owner-directed 2026-09-21: the Tovu media-upload cap is 50 MiB. The bytes start with an MP4
-// `ftyp` box so they pass the route's content sniff and reach uploadMedia's own size check.
+// Owner-directed 2026-09-21: the Tovu media-upload cap is 50 MiB. The bytes start with a real PNG
+// so they pass the route's content sniff and reach uploadMedia's own size check.
 test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (50 MiB) is rejected with the new cap in the message", async (t) => {
   const app = buildApp();
   assert.equal(TOVU_MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
   const oversized = Buffer.alloc(50 * 1024 * 1024 + 1);
-  MP4_FTYP_HEADER.copy(oversized);
+  Buffer.from(ONE_PIXEL_PNG_BASE64, "base64").copy(oversized);
   const { status, json } = await upload(t, app, {
-    filename: "clip.mp4",
-    contentType: "video/mp4",
+    filename: "photo.png",
+    contentType: "image/png",
     dataBase64: oversized.toString("base64"),
   });
   assert.equal(status, 400);
   // Jini's uploadMedia names both sizes in plain words (describeUploadOverLimit), rounding the file up to a tenth.
   assert.equal(json.error, "That file is 50.1 MB; the limit is 50 MB.");
+});
+
+test("upload: a video one byte over 50 MiB is accepted, because video has its own larger limit", async (t) => {
+  const app = buildApp();
+  const video = Buffer.alloc(TOVU_MAX_UPLOAD_BYTES + 1);
+  MP4_FTYP_HEADER.copy(video);
+  const { status, json } = await upload(t, app, {
+    filename: "clip.mp4",
+    contentType: "video/mp4",
+    dataBase64: video.toString("base64"),
+  });
+  assert.equal(status, 201);
+  assert.equal(json.media.contentType, "video/mp4");
 });
 
 test("upload: SVG declared as image/png is sanitized before hashing and storing", async (t) => {

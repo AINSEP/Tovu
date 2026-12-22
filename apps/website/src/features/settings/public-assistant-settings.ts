@@ -1,7 +1,7 @@
 import type { PublicAssistantSettings as PublicAssistantSettingsWire } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { EnsureSettingDefinitionsDeps, SettingsPrincipalLookupPort, SettingDefinitionSpec } from "@jini-ai/core/settings";
-import { type SettingsRepoPort, type AuthorizeFn } from "../features/settings/index.js";
+import { type SettingsRepoPort, type AuthorizeFn } from "./index.js";
 
 /**
  * @file The master on/off switch for the VISITOR-FACING assistant, on the ADR-028 Settings Layered
@@ -40,12 +40,6 @@ import { type SettingsRepoPort, type AuthorizeFn } from "../features/settings/in
  * site.
  */
 
-/**
- * Engine values are injected to avoid an `assistant -> features/settings` runtime edge:
- * settings tool contributions already depend on assistant, so importing the host barrel's
- * values would close a module cycle. Type-only references reuse the package contracts without
- * that edge. Composition supplies the real engine; no parallel registration lifecycle lives here.
- */
 type EnsureSettingDefinitions = typeof import("@jini-ai/core/settings").ensureSettingDefinitions;
 type GetEffective = typeof import("@jini-ai/core/settings").getEffective;
 type SetSettingValue = typeof import("@jini-ai/core/settings").set;

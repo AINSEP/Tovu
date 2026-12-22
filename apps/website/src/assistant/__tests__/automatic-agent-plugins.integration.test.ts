@@ -1,3 +1,4 @@
+import { omitPlaybook } from "../playbook.js";
 import { getEffective } from "#src/features/settings/index";
 import { composeAgentPluginPreferences } from "#src/server/runtime/composition/agent-plugin-service-ports";
 import '../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js';
@@ -67,7 +68,7 @@ async function fixture(t: TestContext, { pluginId = 'synthetic-author', count = 
     principals: createSettingsPrincipalLookup({ repo: principalRepo }), authorize: async () => ({ allowed: true, reason: 'test' }) } });
   const runs = createAutomaticPluginRuns({ askAgentPluginChoice, deps: { workspaceId, agentPluginLayout: layout, siteTitleReady: settingsUiTabsReady,
     preferences,
-  }, surfaces: { surfaceExchanges, assertAccessApprover: createAccessApprover({ principalRepo, workspaceId }) } });
+  }, surfaces: { surfaceExchanges, assertAccessApprover: createAccessApprover({ principalRepo, workspaceId }) } }, { rank: (input, optional) => omitPlaybook({ items: rankInstalledAgentPlugins(input, optional) }) });
   const published: Parameters<AutomaticPluginRun['publish']>[0][] = [];
   const context: AutomaticPluginRun = { principal: { id: 'alice' }, conversationId: 'chat', state: { decision: null, excluded: [] }, query: 'Design holography', pinned: [], signal: new AbortController().signal, emitSurface: async () => { assert.fail('Auto must not ask'); }, publish: async value => { published.push(value); } };
   await settingsUiTabsReady;
@@ -164,7 +165,7 @@ for (const action of ['use', 'skip'] as const) {
       if (checkpointed) {
         assert.deepEqual(launches, []);
         assert.equal(settlements.length, 1);
-        assert.deepEqual(settlements[0]?.events.at(-1), { kind: 'status', label: AWAITING_ANSWER_NOTICE });
+        assert.deepEqual(settlements[0]?.events.at(-1), { kind: 'status', label: AWAITING_ANSWER_NOTICE, code: 'run_terminal_answer_interrupted' });
       } else {
         assert.deepEqual(launches, ['next']);
         assert.equal(current.runId, 'next', 'exercise recover.ts minting a replacement attempt');
@@ -620,7 +621,7 @@ test('a failing guidance preparation is logged without detail and yields no guid
   const context = { ...f.context, emitSurface: async () => { throw new Error('surface closed: secret detail'); } };
   await assert.rejects(f.runs.start({ runId: 'broken', context }), { message: 'surface closed: secret detail' });
   assert.equal(await f.runs.prepareGuidance({ principal: f.context.principal, run: { id: 'broken' }, tool: { id: 'theme_reset_file', metadata: themeMetadata.theme_reset_file }, signal: f.context.signal }), '');
-  assert.deepEqual(warn.mock.calls.map(call => call.arguments).filter(args => args[0] === '[agent-plugins] automatic tool guidance unavailable'), [['[agent-plugins] automatic tool guidance unavailable', 'Error']]);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments).filter(args => args[0] === '[agent-plugins] automatic tool guidance unavailable'), [['[agent-plugins] automatic tool guidance unavailable', 'Could not prepare plugin guidance. The tool call can proceed.']]);
   f.runs.forget({ runId: 'broken' });
 });
 

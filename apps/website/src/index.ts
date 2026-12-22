@@ -1,4 +1,5 @@
 import { bindProcessIncidents } from "./server/runtime/composition/error-reporter.js";
+import { bindProcessIncidentReporter } from "./platform/observability/process-incident-reporter.js";
 import { processBuildConstants } from "./server/runtime/composition/build-constants.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { reportSitesSyncWarning } from "./platform/site-dir/sites-home.js";
@@ -288,6 +289,7 @@ async function runBootModulesOrExit(deps: Awaited<ReturnType<typeof openSiteDeps
 async function main(): Promise<void> {
   const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
   installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
+  bindProcessIncidentReporter({ reporter: incidents.reporter });
   const runningLease = await prepareSiteBoot({ useMemory }, {});
   if (runningLease?.attached) return;
 

@@ -53,7 +53,7 @@ test("an actual executor failure remains failed through Tovu recovery, chat.db a
       .where("id", "=", "answer").executeTakeFirstOrThrow());
     assert.equal(stored.run_status, "failed");
     const events = JSON.parse(stored.events_json!);
-    assert.ok(events.some((event: { label?: string }) => event.label === "Run failed before the agent started"));
+    assert.ok(events.some((event: { label?: string }) => event.label?.includes("unknown agentId")));
     assert.ok(events.some((event: { label?: string }) => event.label === EXHAUSTED_NOTICE));
     const message = (await history.messages({ conversationId: "chat" })).at(-1)!;
     assert.equal(message.runStatus, "failed");

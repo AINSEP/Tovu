@@ -230,7 +230,7 @@ test("both model-facing import descriptions advertise sanitized SVG and need no 
     const registration = wired(name, fakeRouteDeps().deps);
     assert.equal(registration.descriptor.requiresConfirmation, undefined);
     assert.equal(entry.authorization.permission, "media.upload");
-    assert.match(entry.description, /SVG is sanitized before storage/);
+    assert.match(entry.description, /It cleans SVGs before saving them\.|SVGs are cleaned before storage\./);
   }
 });
 

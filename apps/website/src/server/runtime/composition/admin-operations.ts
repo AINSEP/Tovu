@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission,
-  ToolInputError, type DerivedRiskByToolId, type ToolRegistration } from "@jini-ai/core";
+  ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolRegistration } from "@jini-ai/core";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import { isNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { resolveExternalMcpOAuthStatus } from "@jini-ai/mcp/federation/hosted";
@@ -62,8 +62,20 @@ async function revoke(deps: Access, input: Record<string, unknown>) {
   return { removed: true };
 }
 
+const authorization = { permission: manage };
+/** The grant tools' catalog, exported so contract tests compare registrations with it. */
+export const externalMcpGrantsCatalog: AgentToolDefinition[] = [
+  { name: "external_mcp_list_grants", sideEffects: "none", authorization,
+    description: "List this site's OAuth server IDs and statuses and per-tool Always allow grants with revisions for external_mcp_revoke.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} } },
+  { name: "external_mcp_revoke", sideEffects: "mutates-durable-state", authorization,
+    inputExample: { action: "revoke", serverId: "docs", toolName: "list", revision: "revision-from-grants" },
+    description: "Disconnect OAuth without removing a server (action disconnect, omit toolName), or revoke one Always allow approval (action revoke, supply toolName). Copy the corresponding revision from external_mcp_list_grants.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["action", "serverId", "revision"],
+      properties: { action: { type: "string", enum: ["disconnect", "revoke"] }, serverId: text, revision: text, toolName: text } } },
+];
+
 export function buildAccessTools(deps: Access, _options = {}): ToolRegistration[] {
-  const authorization = { permission: manage };
   const execute = async (principalId: string, input?: Record<string, unknown>) => {
     await requireToolPermission({ authorize: adaptLegacyAuthorize(deps), principalId, workspaceId: deps.workspaceId, permission: manage },
       { entityType: "integration", ...(typeof input?.serverId === "string" ? { entityId: input.serverId } : {}) });
@@ -75,20 +87,22 @@ export function buildAccessTools(deps: Access, _options = {}): ToolRegistration[
     }
   };
   return buildDomainRegistrations({ domain: "external-mcp-grants", catalogModule, metadata: operationsMetadata,
-    derivedRisk: accessRisk, catalog: indexCatalogById({ catalog: [
-      { name: "external_mcp_list_grants", sideEffects: "none", authorization,
-        description: "List this site's OAuth server IDs and statuses and per-tool Always allow grants with revisions for external_mcp_revoke.",
-        inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-      { name: "external_mcp_revoke", sideEffects: "mutates-durable-state", authorization,
-        inputExample: { action: "revoke", serverId: "docs", toolName: "list", revision: "revision-from-grants" },
-        description: "Disconnect OAuth without removing a server (action disconnect, omit toolName), or revoke one Always allow approval (action revoke, supply toolName). Copy the corresponding revision from external_mcp_list_grants.",
-        inputSchema: { type: "object", additionalProperties: false, required: ["action", "serverId", "revision"],
-          properties: { action: { type: "string", enum: ["disconnect", "revoke"] }, serverId: text, revision: text, toolName: text } } },
-    ] }), handlers: {
+    derivedRisk: accessRisk, catalog: indexCatalogById({ catalog: externalMcpGrantsCatalog }), handlers: {
       external_mcp_list_grants: ctx => execute(ctx.principal.id),
       external_mcp_revoke: ctx => execute(ctx.principal.id, requireInputRecord({ input: ctx.input })),
     } });
 }
+
+/** The restart tool's catalog, exported so contract tests compare its registration with it. */
+export const assistantDaemonRestartCatalog: AgentToolDefinition[] = [{
+  name: "system_restart_assistant_daemon", sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
+  inputExample: { revision: "revision-from-status", pid: 123 },
+  description: "Restart the locally supervised assistant. Interrupts active runs. Copy revision and pid (if running) from system_read_server_logs with includeStatus true. Recheck status after reconnecting.",
+  inputSchema: { type: "object", additionalProperties: false, required: ["revision"], properties: { revision: text, pid: { type: "integer" } } },
+}];
+
+/** What system_read_server_logs adds to Jini's entry so the restart tool can read pid and revision. */
+export const SERVER_LOGS_STATUS_SUFFIX = " Set includeStatus to true for module health, telemetry export status and supervised daemon restart readiness, pid and revision.";
 
 type Diagnostics = Base & Pick<AssistantToolRegistryDeps, "observabilityEnabled" | "observability" | "telemetryStatus"> & { serverLogs: ServerLogSourcePort };
 async function status(deps: Diagnostics, principalId: string) {
@@ -119,7 +133,7 @@ export function buildDiagnostics(deps: Diagnostics, _options = {}): ToolRegistra
   const logs = buildServerLogsRegistrations(deps).map((tool): ToolRegistration => {
     const schema = tool.descriptor.inputSchema as { properties: Record<string, unknown> };
     return { ...tool, descriptor: { ...tool.descriptor,
-      description: tool.descriptor.description + " Set includeStatus to true for module health, telemetry export status and supervised daemon restart readiness, pid and revision.",
+      description: tool.descriptor.description + SERVER_LOGS_STATUS_SUFFIX,
       inputSchema: { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } } },
       handler: async (ctx, options) => {
         const { includeStatus, ...input } = requireInputRecord({ input: ctx.input });
@@ -128,12 +142,7 @@ export function buildDiagnostics(deps: Diagnostics, _options = {}): ToolRegistra
       } };
   });
   return [...logs, ...buildDomainRegistrations({ domain: "system-server-logs", catalogModule, metadata: operationsMetadata,
-    derivedRisk: restartRisk, catalog: indexCatalogById({ catalog: [{
-      name: "system_restart_assistant_daemon", sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
-      inputExample: { revision: "revision-from-status", pid: 123 },
-      description: "Restart the locally supervised assistant. Interrupts active runs. Copy revision and pid (if running) from system_read_server_logs with includeStatus true. Recheck status after reconnecting.",
-      inputSchema: { type: "object", additionalProperties: false, required: ["revision"], properties: { revision: text, pid: { type: "integer" } } },
-    }] }), handlers: {
+    derivedRisk: restartRisk, catalog: indexCatalogById({ catalog: assistantDaemonRestartCatalog }), handlers: {
       system_restart_assistant_daemon: async ctx => {
         await requireToolPermission({ authorize: adaptLegacyAuthorize(deps), principalId: ctx.principal.id, workspaceId: deps.workspaceId, permission: "system.write" }, { entityType: "assistant-daemon" });
         const { revision, pid } = requireInputRecord({ input: ctx.input });

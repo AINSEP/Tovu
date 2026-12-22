@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createAssistantRunFinalizer } from "../runtime/composition/modules/run-finalizer/entry.js";
+import { createAssistantRunFinalizer, type AssistantRunFinalizerOptions } from "../runtime/composition/modules/run-finalizer/entry.js";
 import type { RunDaemonClient } from "../runtime/composition/modules/run-daemon-http-client.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import {
@@ -17,21 +17,26 @@ import {
 const RUN = "run-1";
 const watchInput = () => ({ principalId: "owner", conversationId: "chat", message: runningMessage(RUN) });
 
-test("a rejected checkpoint is logged once, with the run id in the line and the storage error as given", async (t) => {
+test("a rejected checkpoint is logged once with its reference, and the storage error is recorded as given", async (t) => {
   const errors = t.mock.method(console, "error", () => undefined);
   const storageError = new Error("storage temporarily unavailable");
   const recording = recordingLedger();
   recording.hooks.onCheckpoint = (call) => call === 1 ? Promise.reject(storageError) : undefined;
   const stream = liveStream();
   const daemon: RunDaemonClient = { openEvents: async () => stream.response, runStatus: async () => 200 };
-  const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon, scheduler: manualScheduler().scheduler });
+  const recorded: unknown[] = [];
+  const reporter: AssistantRunFinalizerOptions["reporter"] = { record: ({ error }) => { recorded.push(error); return { errorId: "ERR-0000-0000-0000-0001" }; } };
+  const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon, scheduler: manualScheduler().scheduler, reporter });
   finalizer.watch(watchInput());
   stream.push(text(RUN, "partial"));
   await until(() => errors.mock.callCount() === 1, "the failed checkpoint is logged");
   await flush();
   assert.equal(errors.mock.callCount(), 1);
-  assert.deepEqual(errors.mock.calls[0]!.arguments, ["[assistant-run-finalizer] checkpoint of run run-1 failed", storageError]);
-  assert.equal(errors.mock.calls[0]!.arguments[1], storageError);
+  const [line, detail] = errors.mock.calls[0]!.arguments;
+  assert.equal(line, "[assistant-run-finalizer] checkpoint of run run-1 failed");
+  assert.match(String(detail), /ERR-0000-0000-0000-0001/);
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0], storageError);
   stream.push(end(RUN));
   await until(() => finalizer.activeCount() === 0, "the watch ends");
   assert.deepEqual(recording.calls.at(-1), { op: "settle", runId: RUN, content: "partial", status: "succeeded" });

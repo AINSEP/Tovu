@@ -88,7 +88,8 @@ test("parity: sign-in provider redaction survives domain verdicts, ToolInputErro
   assert.equal(safeMailProviderText({ text: DIAGNOSTIC }, { secrets: ["saved-value"] }), SAFE_DIAGNOSTIC);
   assert.equal(safeMailProviderText({ text: `saved-value ${"x".repeat(1100)}` }, { secrets: ["saved-value"] }), `[REDACTED:exact_secret] ${"x".repeat(976)}`);
   const resolved = await resolver({ rejected: true, send: async () => { throw new Error(DIAGNOSTIC); } });
-  assert.deepEqual(await resolved.senderDomainVerification(), { state: "unknown", domain: "example.com", providerId: "parity", reason: `unauthorized: ${SAFE_DIAGNOSTIC}` });
+  assert.deepEqual(await resolved.senderDomainVerification(), { state: "unknown", domain: "example.com", providerId: "parity", reason: `unauthorized: ${SAFE_DIAGNOSTIC}`,
+    failure: { code: "unauthorized", vendorMessage: SAFE_DIAGNOSTIC } });
   await assert.rejects(resolved.domainRequirements({ workspaceId: "ws" }), error => {
     assert.ok(error instanceof ToolInputError);
     assert.equal(error.message, `unauthorized: ${SAFE_DIAGNOSTIC}`);

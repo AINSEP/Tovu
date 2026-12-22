@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
+import { buildExternalMcpSaveForm, EXTERNAL_MCP_SAVE_TOOL_ID } from "@jini-ai/mcp/external/save-form";
 
 import { SECRET_FORM_CARD_DEFINITIONS } from "../../contracts/headless/index.js";
 import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
@@ -108,6 +109,14 @@ test("all production secret forms use the card definitions that drive the exchan
       assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: false }), false, toolId);
     }
   }
+  // The External MCP form moved into Jini, outside the host source scan.
+  const externalMcpForm = buildExternalMcpSaveForm({
+    save: { id: "test-server", transport: "stdio", authMode: "static_env" },
+    isUpdate: false,
+    appName: "tovu-external-mcp-save",
+  });
+  assert.deepEqual(externalMcpForm.fields.filter(field => "secret" in field && field.secret).map(field => field.name).sort(), ["accessToken", "env"]);
+  used.add(EXTERNAL_MCP_SAVE_TOOL_ID);
   assert.deepEqual(violations, []);
   assert.deepEqual([...used].sort(), [...nativeToolMetadata.secretFormIds].sort(), "every registered secret marker must belong to a rendered card");
 });

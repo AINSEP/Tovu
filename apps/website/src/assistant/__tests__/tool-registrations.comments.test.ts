@@ -157,7 +157,7 @@ function seedComment(overrides: Partial<CommentRecord> = {}): CommentRecord {
 // 1. The catalog is complete and honest about what Comments can do
 // ---------------------------------------------------------------------------
 
-test("exactly the 8 designed Comments tools plus the provider pair are wired — no invented purge tool", async () => {
+test("exactly the 9 designed Comments tools plus the provider pair are wired — no invented purge tool", async () => {
   const { deps } = await fakeRouteDeps();
   assert.deepEqual(
     [...commentsRegistrations(deps).keys()].sort(),
@@ -166,6 +166,8 @@ test("exactly the 8 designed Comments tools plus the provider pair are wired —
       "comments_get_provider",
       "comments_get_settings",
       "comments_mark_comment_spam",
+      // Jini 0.7.4x: one action-variant moderation tool; approve/spam/restore stay as its aliases.
+      "comments_moderate_comment",
       "comments_restore_comment",
       "comments_set_provider",
       "comments_trash_comment",

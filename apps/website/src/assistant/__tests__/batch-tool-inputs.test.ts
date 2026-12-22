@@ -20,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createContributionRegistry, ToolInputError, type ToolExecutionContext, type ToolHandler, type ToolRegistration, batchDescriptorFor, batchEligibilityFor, DEFAULT_MAX_BATCH_ITEMS, withBatchInput, type BatchResult } from "@jini-ai/core";
+import { createContributionRegistry, ToolInputError, type ApprovalPreconditionPort, type ToolExecutionContext, type ToolHandler, type ToolRegistration, batchDescriptorFor, batchEligibilityFor, DEFAULT_MAX_BATCH_ITEMS, withBatchInput, type BatchResult } from "@jini-ai/core";
 import { invokeRegisteredTool as invokeRegistration } from "./fixtures/execute-registered-tool.js";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
@@ -273,6 +273,11 @@ test("approval runs per item, inside the batch: an item whose class asks is refu
   const contributions = {
     contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+    // Each asking item is bound to the revision of the resource its method targets, as a domain reader would.
+    approvalPreconditions: (): Record<string, ApprovalPreconditionPort> => ({ tool_batch_probe: {
+      capturePrecondition: ({ input }) => ({ resourceKey: "probe", targetId: String((input as { method?: unknown }).method), token: "1" }),
+      execute: ({ ctx, run }, options) => run(ctx, options),
+    } }),
   };
   const ran: unknown[] = [];
   // The 'http-method' rule classifies by each input's own method: DELETE is a 'delete' (asks), anything else an edit.
@@ -338,7 +343,7 @@ test("local theme asset plans report a refused item in its own result, keep the 
     items: [{ path: "assets/font.woff2" }, { sourcePath: ".env", path: "assets/denied.woff2" }, { root: "site", sourcePath: "icon.ico", path: "assets/icon.ico" }],
   })) as { batch: boolean; total: number; results: { index: number; ok: boolean; error?: string }[] };
   assert.deepEqual(partial.results.map(item => [item.index, item.ok]), [[0, true], [1, false], [2, true]]);
-  assert.match(partial.results[1]!.error!, /matches a denied filename pattern/);
+  assert.equal(partial.results[1]!.error, "This change could not be applied. Check the file and try again.");
   assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "assets/font.woff2"))), font);
   assert.equal(fs.existsSync(path.join(dir, "assets/denied.woff2")), false);
   assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "assets/icon.ico"))), icon);

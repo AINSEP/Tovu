@@ -292,7 +292,7 @@ components:
     NewsletterListResponse: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/NewsletterList' } } }
     NewsletterListListResponse: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/NewsletterList' } } } }
     SubscriptionResponse: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Subscription' } } }
-    SubscriptionListResponse: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Subscription' } } } }
+    SubscriptionListResponse: { type: object, required: [data, nextCursor], properties: { data: { type: array, items: { $ref: '#/components/schemas/Subscription' } }, nextCursor: { type: string, nullable: true } } }
     SubscriptionImportResponse: { type: object, required: [created, failed], properties: { created: { type: array, items: { $ref: '#/components/schemas/Subscription' } }, failed: { type: array, items: { type: object, required: [index, code, message], properties: { index: { type: integer }, code: { type: string }, message: { type: string } } } } } }
     SendTestResponse: { type: object, required: [data], properties: { data: { type: object, required: [results], properties: { results: { type: array, items: { type: object, required: [address, ok, errorCode], properties: { address: { type: string }, ok: { type: boolean }, errorCode: { type: string, nullable: true } } } } } } } }
     SendLogListResponse: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/SendLogRow' } } } }

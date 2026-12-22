@@ -68,8 +68,10 @@ test('video slugs are offered only as single calls and all eight calls retain fr
   const input = { slug: asset.slug, at: [0] };
   const before = structuredClone(input);
   for (let index = 0; index < 8; index++) {
-    const result = await invokeRegisteredTool(registration, { executionId: `single-${index}`, principal: { id: owner }, run: { id: 'run' }, input, signal: new AbortController().signal }) as Envelope & { normalizationNotes: string[] };
-    assert.ok(result.normalizationNotes.includes('slug→mediaId'));
+    const execution = await executeRegisteredTool({ registration, input }, { principalId: owner });
+    assert.equal(execution.status, 'completed', `call ${index}`);
+    assert.ok(execution.normalizationNotes?.includes('slug→mediaId'));
+    const result = execution.output as Envelope;
     assert.deepEqual(result.content.filter(block => block.type === 'image').map(block => block.data), Array(2).fill(h.jpeg.toString('base64')));
   }
   assert.equal(h.extractions, 8);
@@ -137,12 +139,11 @@ test('video schema and description advertise gap, start, sixty-four frames and t
   assert.equal('default' in schema.properties.frames, false);
   assert.match(schema.properties.frames.description, /default 16 without every/);
   assert.match(schema.properties.every.description, /every: 0\.5/);
-  assert.match(h.tool.descriptor.description!, /64/);
-  assert.match(h.tool.descriptor.description!, /8 MiB total/);
-  assert.match(h.tool.descriptor.description!, /Default 16/);
-  assert.match(h.tool.descriptor.description!, /shrink automatically beyond 16/);
-  assert.match(h.tool.descriptor.description!, /layout: sheet/);
-  assert.match(h.tool.descriptor.description!, /start\/every.*zoom in/);
+  // Jini 0.7.43 rewrote this into sectioned prose; the same budget facts are pinned in its words.
+  assert.match(h.tool.descriptor.description!, /The default is 16 evenly spaced frames, with up to 64 samples\./);
+  assert.match(h.tool.descriptor.description!, /The total output is capped at 8 MiB and frames may shrink for larger samples\./);
+  assert.match(h.tool.descriptor.description!, /Start with a contact sheet for a long clip\./);
+  assert.match(h.tool.descriptor.description!, /Use separate frames and timestamps to inspect a smaller section\./);
   for (const word of ['motion', 'interval', 'gap', 'every', 'seconds', 'count', 'sheet', 'skim', 'zoom']) assert.ok(toolSearchKeywords({})[MEDIA_VIEW_VIDEO_TOOL_ID]!.split(' ').includes(word));
 });
 

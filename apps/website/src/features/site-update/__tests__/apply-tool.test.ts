@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -233,9 +234,10 @@ test("the live version changing while the card is open voids the approval: nothi
   const { ui, pending } = await raiseCard(tool, { toVersion: "1.3.0" });
   fake.state.liveVersion = "1.2.5"; // someone updated or rolled the site by hand after the card was drawn
   answer(surfaceExchanges, ui!, "confirm");
-  const result = (await pending) as { applied: boolean; outcome: string; message: string };
+  const result = (await pending) as { applied: boolean; outcome: string; code: string; message: string };
   assert.equal(result.applied, false);
   assert.equal(result.outcome, "refused");
+  assert.equal(result.code, "CHANGED");
   assert.match(result.message, /now on 1\.2\.5.*approved the update from 1\.2\.0.*Nothing was changed\./s);
   assert.deepEqual(fake.calls.filter((c) => c.startsWith("createBackup") || c.startsWith("applyUpdate")), []);
 });
@@ -280,8 +282,8 @@ test("a second approved update cannot capture another backup while the first own
   const runtime = deps.runtime;
   const inner = runtime.backup;
   let captures = 0;
-  const { promise: firstHeld, resolve: releaseFirst } = Promise.withResolvers<void>();
-  const { promise: firstEntered, resolve: enterFirst } = Promise.withResolvers<void>();
+  const { promise: firstHeld, resolve: releaseFirst } = deferred<void>();
+  const { promise: firstEntered, resolve: enterFirst } = deferred<void>();
   runtime.backup = { createBackup: async (required, optional) => {
     if (++captures === 1) { enterFirst(); await firstHeld; }
     return inner.createBackup(required, optional);

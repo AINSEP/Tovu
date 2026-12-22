@@ -16,7 +16,7 @@ import {
   InMemoryTransformDefinitionRepo,
 } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
-import { MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@jini-ai/cms/media";
+import { MAX_UPLOAD_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { FS_ROOT_IDS } from "../../fs-files/layout.js";
 import { buildMediaImportAgentToolCatalog } from "@jini-ai/cms/media/site-import/agent-tools";
 import { FS_FOLDER_READ_RECOVERY } from "@tovu/contracts/fs-folder-recovery";
@@ -240,7 +240,7 @@ test("catalog schema, domain registration and derived risk declare a permission-
   // b-g5b added the searchable media description; its help text keeps the generation prompt out of it.
   assert.deepEqual(Object.keys(schema.properties).sort(), ["alt", "caption", "description", "path", "root", "title"]);
   assert.match((schema.properties.description as { description?: string }).description ?? "", /never the generation prompt/);
-  assert.match(definition.description, /saved in this site or the owner-picked folder/);
+  assert.match(definition.description, /in the site folder or a folder selected by the user/);
   assert.ok(definition.description.includes(RECOVERY));
   assert.doesNotMatch(definition.description, /retry with root 'custom'/);
   assert.equal(f.registration().descriptor.readOnly, false);

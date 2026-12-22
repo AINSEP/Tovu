@@ -9,13 +9,24 @@ import { adminFrontendOwner, adminFrontendRunOwner } from "#src/assistant/admin-
 import { nodeSessionTimer } from "../../../platform/express/jini-routes.js";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
-import { pageApprovalOptions } from "@jini-ai/daemon";
+import { createPageApprovalContext, pageApprovalOptions } from "@jini-ai/daemon";
 import { FRONTEND_CONTROL_CAPABILITIES, withReadOnlyFrontendCapabilities } from "#src/assistant/frontend-control-capabilities";
 import { withReadOnlyToolConstraint } from "#src/assistant/read-only-tool-constraint";
 import { createAssistantToolExecutor } from "#src/assistant/tool-recovery-preset";
 import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-binding";
 import { withPageNavigateErrorRewrap } from "@jini-ai/agentic";
 import { describeAdminScreenRefusal } from "#src/assistant/rewrap-page-navigate-error";
+
+const NAVIGATION_QUERY = "__tovu_navigation_context__";
+
+/** Jini's page approval context covers `page.click`; `page.drag` asks under the same `page-control`
+ *  rule and the browser bridge checks the same view revision for it, so it gets the same context.
+ *  @complexity O(1); the context reads the tab only when an asking call captures. */
+function pageViewApprovalOptions({ toolId, execute }: { toolId: string; execute: Parameters<typeof pageApprovalOptions>[0]["execute"] }, _optional = {}) {
+  return toolId === "page.drag"
+    ? { context: createPageApprovalContext({ execute, navigationQuery: NAVIGATION_QUERY }) }
+    : pageApprovalOptions({ toolId, execute, navigationQuery: NAVIGATION_QUERY });
+}
 
 export function createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot, contextFor, execute }: {
   env: NodeJS.ProcessEnv; siteToolToken: string; routeDeps: Pick<AgentDaemonCoreDeps, 'toolAttemptAuditSink' | 'workspaceId'>;
@@ -117,7 +128,7 @@ for (const registration of withDefaultApprovalForUnclassified({ registrations: w
   // bridge has no second dialog gate, so an opaque click asks exactly once, including on AG-UI.
   const bound = lostFrontendBindings.wrap({ registration });
   registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
-    pageApprovalOptions({ toolId: registration.descriptor.id, execute, navigationQuery: "__tovu_navigation_context__" })));
+    pageViewApprovalOptions({ toolId: registration.descriptor.id, execute })));
 }
   return { registry, siteTools, visibleRegistry, frontendControl };
 }

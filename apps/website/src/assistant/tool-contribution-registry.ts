@@ -1,4 +1,4 @@
-import type { ToolRegistration, ToolContributions } from "@jini-ai/core";
+import type { ApprovalPreconditionPort, ToolRegistration, ToolContributions } from "@jini-ai/core";
 
 /**
  * @file The boot-installed registry a first-party (or, eventually, policy-checked third-party)
@@ -33,4 +33,7 @@ export interface AssistantToolContributions<TDeps, TSurfaces> extends ToolContri
   /** Host binds CMS target lookup to its existing domain services; assistant has no feature value edge. */
   contentTargetInputs?: (input: { registrations: readonly ToolRegistration[]; routeDeps: TDeps;
     beforeLookup?: import("./content-target-inputs.js").ContentTargetDeps["beforeLookup"] }, options?: Record<string, never>) => ToolRegistration[];
+  /** Host binds each asking action's revision reader, by tool id, to the domain state it changes,
+   *  so the approval card is checked against that state again before the action runs. */
+  approvalPreconditions?: (input: { routeDeps: TDeps }, options?: Record<string, never>) => Readonly<Record<string, ApprovalPreconditionPort>>;
 }

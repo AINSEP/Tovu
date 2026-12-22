@@ -89,7 +89,8 @@ async function startTestApp(overrides: { definitionRepo?: FormDefinitionRepoPort
   } });
 
   const server = createServer(app);
-  server.listen(0);
+  // One address family, so the route sees 127.0.0.1 and not ::ffff:127.0.0.1 on a dual-stack host.
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, app, baseUrl: `http://127.0.0.1:${address.port}`, definitionRepo, submissionRepo, outbox, bus, formSubmissionAttempts, submitFormDeps };
@@ -302,7 +303,6 @@ test("POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal((await limited.json()).code, "FORMS_RATE_LIMIT_EXCEEDED");
-  // Why: the route resolves the client IP normalized (no IPv4-mapped ::ffff: prefix), so the direct call must use the same key.
   // Reach the same domain limiter directly after network admission is exhausted. The bot
   // consumed no per-form allowance: the fifth human succeeds and only the sixth is refused.
   const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: "127.0.0.1", body: { name: "Fifth visitor" } };
@@ -993,7 +993,8 @@ test("POST /forms/:slug/submit: a DB failure in the flash-cookie's own second fi
   assert.equal(res.headers.get("set-cookie"), null, "the flash cookie itself could not be built, so none should be set");
   assert.deepEqual(unhandled, [], "the repo rejection must be caught, not leak out as a process-wide unhandled rejection");
   assert.equal(logged.length, 1);
-  assert.equal(logged[0]?.[0], "[site/forms-submit] failed to set validation flash cookie (slug=contact)");
+  // Jini 0.7.43's form handler writes this fixed line (no slug) through the host logger.
+  assert.equal(logged[0]?.[0], "site/forms-submit Failed to set form validation flash cookie.");
   // Why: Jini's describeErrorForLog names the error class only; the caught message (which can carry SQL or paths) is never logged.
   assert.equal(String(logged[0]?.[1]), "Error");
   assert.doesNotMatch(String(logged[0]?.[1]), /simulated repo failure/);

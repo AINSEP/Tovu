@@ -26,7 +26,8 @@ for (const absent of [false, true]) test(`post read preserves ${absent ? "404 ab
   assert.match(res.headers.get("content-type") ?? "", /^application\/json/);
   assert.equal(recorded.records.length, absent ? 0 : 1);
   assert.equal(recorded.reports.length, absent ? 0 : 1);
-  if (absent) assert.deepEqual(body, { error: cause.message });
+  // Jini 0.7.43 answers absence with a fixed sentence; the error's own text (the slug) stays out of the answer.
+  if (absent) assert.deepEqual(body, { error: "Could not find the published post." });
   else { assert.ok(body.errorId); assert.ok(JSON.stringify(recorded.reports).includes(body.errorId)); }
   assert.doesNotMatch(JSON.stringify(body) + JSON.stringify(recorded.records) + JSON.stringify(recorded.reports), /POST_CANARY/);
 });

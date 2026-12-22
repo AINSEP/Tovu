@@ -16,6 +16,8 @@ import {
 } from "@jini-ai/devops/backup/site/sources";
 import { readReviewedFile, reviewedFileIdentity } from "@jini-ai/platform/fs";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
 import { listSitePluginPackage, PluginPackagePathError } from "@jini-ai/plugins/host/node";
 import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
@@ -52,6 +54,7 @@ const SOURCE_DEPS: SiteBackupSourceDeps = {
   isPluginPackagePathError: (error) => error instanceof PluginPackagePathError,
   readReviewedFile,
   reviewedFileIdentity,
+  reporter: processIncidentReporter,
   /** The one media note a backup can carry, and why: the bytes are not on this machine. */
   mediaInObjectStorageNote:
     "Media is stored in object storage (TOVU_MEDIA_BLOB_STORE=s3 or the site's media storage setting), not in a folder on this server, so media files are not in this backup. The database still lists every media item.",
@@ -68,10 +71,10 @@ export function readPlannedFile(file: PlannedDiskFile, optional: Omit<Parameters
 }
 
 /** A consistent in-memory copy of the site database; a site export's temp folder is `tovu-snapshot-*`. */
-export function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId: string }, optional: { maxBytes?: number; snapshotRoot?: string; tempRoot?: OwnedTempRootScope } = {}): Promise<DatabaseSnapshotResult> {
+export function captureDatabaseSnapshot(input: { dbOps: DbOpsPort; scopeId: string }, optional: { maxBytes?: number; snapshotRoot?: string; tempRoot?: OwnedTempRootScope; reporter?: Pick<ErrorReporter, "record"> } = {}): Promise<DatabaseSnapshotResult> {
   // P11: the snapshot stages in an owned, locked temp root (under `snapshotRoot` when given) that the temp-root tidy recognises.
   const tempRoot = optional.tempRoot ?? siteTempRoot({ prefix: SITE_TEMP_PREFIXES.snapshot, ...(optional.snapshotRoot === undefined ? {} : { parent: optional.snapshotRoot }) });
-  return captureSnapshot({ ...input, snapshotDirPrefix: SITE_TEMP_PREFIXES.snapshot }, { ...optional, tempRoot });
+  return captureSnapshot({ ...input, snapshotDirPrefix: SITE_TEMP_PREFIXES.snapshot }, { reporter: processIncidentReporter, ...optional, tempRoot });
 }
 
 /** Checks a backup against {@link SITE_BACKUP_LIMITS} (or the caps a test injects) and the host's per-file limit. */

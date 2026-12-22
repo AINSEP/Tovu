@@ -80,6 +80,7 @@ test("registration is read-only with derived risk none and an empty closed schem
   assert.deepEqual(tool.descriptor.metadata, toolMetadata.settings_list_ui_locales);
   const { description } = tool.descriptor;
   assert.ok(description, "the tool must describe itself");
-  assert.match(description, /public.*content/i);
-  assert.match(description, /coverage/i);
+  // Jini 0.7.4x sectioned wording: not for public-site translation, and coverage may be partial.
+  assert.match(description, /\nDon't use when: You want to translate the public site\b/);
+  assert.match(description, /\nReturns: [^\n]*An offered language may not translate every label\./);
 });

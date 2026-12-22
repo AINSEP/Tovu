@@ -49,7 +49,8 @@ test("a live preflight refusal fails the daemon run and emits the explanation be
     if (event.kind === "error") errors.push(event.payload);
   } });
   assert.deepEqual(kinds.slice(-2), ["error", "end"]);
-  assert.deepEqual(errors, [{ message: "The assistant could not start: a selected Agent Plugin could not be loaded." }]);
+  assert.deepEqual(errors, [{ message: "The assistant could not start: a selected Agent Plugin could not be loaded.",
+    failure: { code: "AGENT_EXECUTION_FAILED", runId: run.id, vendorMessage: "The assistant could not start: a selected Agent Plugin could not be loaded." } }]);
 });
 
 for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carries plugin guidance exactly once through its declared carrier`, async () => {

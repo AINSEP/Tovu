@@ -51,9 +51,12 @@ function fixture() {
 }
 const input = { providerId: null, expectedRevision: 0 };
 
-test('provider tools preserve the ten tools, publish confirmation metadata and disclose pending count', async () => {
+test('provider tools preserve the ten tools plus the grouped moderation tool, publish confirmation metadata and disclose pending count', async () => {
   const f = fixture();
-  assert.equal(f.registrations.length, 10);
+  // Jini 0.7.43 added comments_moderate_comment (one tool with an action) and kept the old ids for
+  // callers that still send the old input, so the ten original tools stay and one is added.
+  assert.equal(f.registrations.length, 11);
+  assert.ok(f.registrations.some(item => item.descriptor.id === 'comments_moderate_comment'));
   assert.deepEqual(await f.call('comments_get_provider'), { providerId: 'built-in', revision: 0, ready: true, pendingCount: 3 });
   assert.equal(commentsDerivedRisk.get('comments_set_provider'), 'mutates-durable-state');
   assert.ok(nativeToolMetadata.redeemableIds.has('comments_set_provider'));

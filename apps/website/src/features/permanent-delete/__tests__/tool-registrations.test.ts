@@ -39,7 +39,9 @@ function harness(id: string, input: unknown, permission: string) {
       };
     },
   };
-  const registration = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
+  const registration = buildPermanentDeleteRegistrations({
+    ...deps, authorize: (...args) => deps.authorize(...args), prepare: (...args) => deps.prepare(...args),
+  }, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
   const controller = new AbortController();
   const ctx: ToolExecutionContext = { executionId: "e-1", principal: { id: "owner" }, run: { id: "r-1" }, input, signal: controller.signal };
   // Mutable here so each case can install its own emitter; `ToolExecutionOptions` itself is readonly.
@@ -183,13 +185,12 @@ test("a prepared delete's specific warning is shown before its effect", async ()
     warning: "Both saved items will be lost.",
     execute: async () => { h.writes.push("trash_empty"); return { removed: true }; },
   });
-  let card = "";
   h.options.emitSurface = async emission => {
-    card = JSON.stringify(emission.payload);
+    assert.deepEqual(h.writes, []);
+    assert.match(JSON.stringify(emission.payload), /Both saved items will be lost\./);
     h.store.deliver({ exchangeId: h.store.findTypedAnswerTarget({ principalId: "owner", toolId: "trash_empty" })!, principalId: "owner", params: { decision: "confirm" } }, { toolId: "trash_empty" });
   };
-  assert.deepEqual(await h.registration.handler(h.ctx, h.options), { removed: true, id: "id-1" });
-  assert.match(card, /Both saved items will be lost\./);
+  assert.deepEqual(await h.registration.handler(h.ctx, h.options), { removed: true });
   assert.deepEqual(h.writes, ["trash_empty"]);
 });
 

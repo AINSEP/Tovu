@@ -57,12 +57,12 @@ describe("usePluginPackageFiles", () => {
     expect(result.current.selectedFile?.relativePath).toBe("tovu.plugin.json");
   });
 
-  it("turns a refusal into an alert using the screen's own error text", async () => {
+  it("turns a refusal into an alert with safe copy when no reporter is wired", async () => {
     const port = createFakePluginsPort();
     port.getPluginFiles = () => Promise.reject(new ApiError({ message: "plugin id or version is not a safe path", status: 400 }, { code: "PLUGIN_ID_INVALID" }));
     const { result } = renderHook(() => usePluginPackageFiles({ rules: pluginRules, pluginId: "../escape", port, t: identity }));
 
-    await waitFor(() => expect(result.current.status).toEqual({ text: "This plugin's id is invalid.", role: "alert" }));
+    await waitFor(() => expect(result.current.status).toEqual({ text: "failed to load package files", role: "alert" }));
     expect(result.current.files).toEqual([]);
     expect(result.current.selectedFile).toBeNull();
   });

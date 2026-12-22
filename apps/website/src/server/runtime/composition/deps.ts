@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { registerSiteStoreHooks } from "./site-deps/store-close-hooks.js";
 import { composeStoragePhase, composeSiteServicesPhase, composeProviderLifecyclePhase, composeInstrumentedContentPhase, composePublishingPhase } from "./site-deps/boot-phases.js";
@@ -56,6 +57,7 @@ import { type StoreCloseRegistration, openCompositionStore, resolveChatDbPath } 
 import { providerPluginBoot, composeProviderConfig, siteIdentityFor } from "./site-deps/provider-identity.js";
 import { admitChatHistoryCompaction, readChatHistoryCompactionEnabled } from "#src/assistant/persistence/chat-history-compaction";
 import { getEffective } from "@jini-ai/core/settings";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
@@ -121,7 +123,7 @@ async function composeSiteRouteDeps(
   const workspaceId = await resolveWorkspaceIdOverride(kernel, overrides);
   // Proves the deny store is readable before anything else is built: a missing or inaccessible
   // table stops boot rather than making every disconnected publisher silently look connected.
-  const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel });
+  const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel }, { reporter: processIncidentReporter });
   // ADS-memory/reports/2026-09-05-db-split-scoping.md §6 — chat data lives in its own file,
   // sibling to content.db, for the same "a whole-file restore/duplicate must never carry (or
   // erase) chat history" reason `databaseJournalDb` below is separate. Opened with the content
@@ -138,7 +140,8 @@ async function composeSiteRouteDeps(
     filename: "tovu-media-providers.json", contract: MEDIA_PROVIDER_CONTRACT, createRegistry: createHostMediaProviderRegistry,
     registryId: hostMediaProviderRegistryId, contributeProviders,
     defineProviderContribution: defineProviderContribution<ProviderContributionDescriptor, MediaProviderContribution> });
-  const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo, pluginRuntime, identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady, menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady, outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo, trashRegistry, trashRepo, formDeliveryRepo, trashAdapters, trashTransaction, trash, removePlugin, removeUser, isInTrash, redirectsWriteDeps, databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection, entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo, formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability, runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, siteAssistantSecretKeyring, siteAssistantSecretSealer } = composeSiteServicesPhase({ observability: () => observability, mediaAccessEvidence, dbPath, overrides, onStoreClose, lifecycleTracker: () => lifecycleTracker, routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost, formCollectionProviders: () => formCollectionProviders, agentPluginLayout, resolvedSiteBinding, kernel, blobStore, storeBound, workspaceId, mediaProviders, assetBlobRepo: () => assetBlobRepo, mediaRepo: () => mediaRepo, postRepo: () => postRepo, mediaContentTypeStore: () => mediaContentTypeStore, routeDeps: () => routeDeps, consoleLogger });
+  const mediaStorage = deferred<void>();
+  const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo, pluginRuntime, identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady, menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady, outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo, trashRegistry, trashRepo, formDeliveryRepo, trashAdapters, trashTransaction, trash, removePlugin, removeUser, isInTrash, redirectsWriteDeps, databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection, entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo, formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability, runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, siteAssistantSecretKeyring, siteAssistantSecretSealer } = composeSiteServicesPhase({ observability: () => observability, mediaAccessEvidence, dbPath, overrides, onStoreClose, lifecycleTracker: () => lifecycleTracker, routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost, formCollectionProviders: () => formCollectionProviders, agentPluginLayout, resolvedSiteBinding, kernel, blobStore, storeBound, workspaceId, mediaProviders, assetBlobRepo: () => assetBlobRepo, mediaRepo: () => mediaRepo, postRepo: () => postRepo, mediaContentTypeStore: () => mediaContentTypeStore, routeDeps: () => routeDeps, consoleLogger }, { mediaStorageReady: mediaStorage.promise, ...(opened.backgroundReporter ? { reporter: opened.backgroundReporter } : {}) });
   // 0012 retains legacy AAD until this fenced pass; no credential consumer may start first.
   // Safe alongside the settings-ledger chain: SqlSettingsRepo.transaction delegates to this SAME
   // kernel. Jini packages/db/src/kernel/kernel-core.ts takes an exclusive TurnLock through the awaited body;
@@ -171,6 +174,7 @@ async function composeSiteRouteDeps(
   // Start re-attachment only after its SDK's host getter is safe. Earlier composition awaits
   // (including vault normalization) must never race this pass. Boot awaits this before serving.
   finishRouteDepsPhase({ dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThemesDir, skillLayout, blobStore, mediaStorePorts, provideMediaCredentials, resolvedUploadsDir, workspaceId, postSearchBackfillReady, pluginRuntime, adminPasswordResetReady, identity, settingsRepo, blobHydrationReady, originReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, observability, tracker, publishContentPeerHttpClient, guardedOutboundHttpClient, adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady }, { reporter: opened.backgroundReporter });
+  mediaStorage.resolve();
   // The serving routine host (P3-T1a.T) closes its sidecar through these hooks, after this store drains.
   // Owner only, the one place the web server and the desktop app share: the sweep waits for this setting
   // reader before Jini compacts finished chats (once per boot).

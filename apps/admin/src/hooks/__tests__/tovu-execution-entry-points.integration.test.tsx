@@ -114,8 +114,8 @@ it('deployed composer hides the portaled Local CLI row and code-agent list, even
     useAttachmentUploader={() => async () => []} useAttachmentValidator={() => async () => []}
   />);
   await screen.findByText(DEPLOYED_LOCAL_CLI_NOTE);
-  fireEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Choose AI runtime' });
+  fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Choose agent' });
   // The kit portals every dialog into its own overlay root, which is itself a direct child of <body>:
   // still entirely outside the composer, so a clipped dock can never hide it.
   expect(dialog.parentElement).toHaveAttribute('data-jini-part', 'kit.overlay');

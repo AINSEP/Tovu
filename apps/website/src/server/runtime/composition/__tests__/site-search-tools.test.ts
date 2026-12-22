@@ -12,6 +12,7 @@ import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/search";
 import type { HttpResponse } from "#src/platform/http/index";
+import { withDeclaredToolMetadata } from "#src/assistant/assistant-tool-approval-policy";
 import { createSiteSearchRuntime, type SiteSearchRuntime } from "../modules/site-search.js";
 import {
   buildSiteSearchToolRegistrations, contributeSiteSearchTools, SEARCH_REINDEX_TOOL_ID, SEARCH_SET_PROVIDER_TOOL_ID, searchApprovalDialog,
@@ -80,8 +81,12 @@ test("the contributor is the 'search' domain with Jini's derived risk; every reg
   const h = harness();
   assert.deepEqual([...h.tools.keys()].sort(), ["search_query", "search_reindex", "search_set_provider", "search_status"]);
   for (const [id, registration] of h.tools) {
-    assert.deepEqual(registration.descriptor.metadata, toolMetadata[id as keyof typeof toolMetadata], id);
-    assert.deepEqual(registration.descriptor.metadata, nativeToolMetadata.byId[id], id);
+    const declared = nativeToolMetadata.byId[id];
+    assert.deepEqual(declared, toolMetadata[id as keyof typeof toolMetadata], id);
+    // The package ships its own search words, so the assistant registry adds the declared fields.
+    const registered = withDeclaredToolMetadata({ registration }).descriptor.metadata;
+    assert.deepEqual(registered, { ...registration.descriptor.metadata, ...declared }, id);
+    assert.ok(registered?.approval, `${id} keeps its approval`);
   }
   // The writes park on their own handler's card, so the MCP-UI route must admit their clicks.
   assert.equal(nativeToolMetadata.redeemableIds.has(SEARCH_REINDEX_TOOL_ID), true);

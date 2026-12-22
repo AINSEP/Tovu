@@ -64,7 +64,7 @@ test("trash list parses string and repeated type filters, preserves cursors, and
       userRepo: { async list() { userReads++; return []; } },
     }, "", undefined, query);
     assert.deepEqual(calls, [[{ workspaceId: WS, now: AT, limit }, { entityTypes, cursor }]]);
-    assert.deepEqual(capture, { statusCode: 200, jsonBody: { items: [], nextCursor: "server-next" } });
+    assert.deepEqual(capture, { statusCode: 200, jsonBody: { items: [], nextCursor: "server-next", retentionDays: 30 } });
     assert.equal(userReads, 0, "an empty page must not query user records");
   }
 });
@@ -81,7 +81,7 @@ test("trash list projects snapshot values and rounds remaining partial days upwa
     id: "trash-row-7", entityType: "redirect", entityId: "redirect-7", title: "Old destination", subtitle: "/old-path",
     trashedAt: "2026-10-01T10:00:00.000Z", purgeAfter: "2026-10-06T13:00:00.000Z", daysRemaining: 3,
     actorPrincipalId: "deleter-7", actorPluginId: "plugin-7", actorUsername: "curator", actorIsSystem: false,
-  }], nextCursor: "next-page" } });
+  }], nextCursor: "next-page", retentionDays: 30 } });
 });
 
 test("trash list returns a generic error when the page or username lookup fails", async () => {

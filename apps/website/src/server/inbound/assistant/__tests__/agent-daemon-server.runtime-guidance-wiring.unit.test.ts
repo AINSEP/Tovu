@@ -193,7 +193,7 @@ test("Chrome ON for the owner on a CLI whose --help lacks --chrome: no flag, no 
 test("reply length reaches each run's actual overlay without leaking into the next run", async () => {
   for (const agentId of ["claude", "codex"]) {
     const input = { enabled: false, agentId, preferSubagents: false };
-    const normal = (await launchOverlay(input)).overlay;
+    const normal = (await launchOverlay({ ...input, replyLength: "normal" })).overlay;
     // Reply guidance precedes the new run-facts block; filesystem notices still come last.
     const notices = buildAssistantFilesystemNotices({ agentId, capabilities: assistantCliPermissions({ enabled: false }).capabilities }, {});
     assert.ok(normal.endsWith(notices));
@@ -201,10 +201,12 @@ test("reply length reaches each run's actual overlay without leaking into the ne
     assert.ok(factsIndex > 0, "the launch includes its run-bound facts before filesystem notices");
     const beforeFacts = normal.slice(0, factsIndex);
     const factsAndNotices = normal.slice(factsIndex);
-    assert.equal((await launchOverlay({ ...input, replyLength: "short" })).overlay, `${beforeFacts}${SHORT_REPLY_GUIDANCE} ${factsAndNotices}`);
+    const short = `${beforeFacts}${SHORT_REPLY_GUIDANCE} ${factsAndNotices}`;
+    assert.equal((await launchOverlay({ ...input, replyLength: "short" })).overlay, short);
     assert.equal((await launchOverlay({ ...input, replyLength: "detailed" })).overlay, `${beforeFacts}${DETAILED_REPLY_GUIDANCE} ${factsAndNotices}`);
-    assert.equal((await launchOverlay({ ...input, replyLength: "normal" })).overlay, normal);
-    assert.equal((await launchOverlay({ ...input, replyLength: "invalid" })).overlay, normal);
+    // Short is the default: an unset or unknown stored value launches exactly like it.
+    assert.equal((await launchOverlay({ ...input, replyLength: null })).overlay, short);
+    assert.equal((await launchOverlay({ ...input, replyLength: "invalid" })).overlay, short);
   }
 });
 

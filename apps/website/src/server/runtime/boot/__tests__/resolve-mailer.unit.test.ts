@@ -554,19 +554,25 @@ test("the default SMTP transport and console log are used when none is injected"
   await smtp.ready;
   assert.equal(smtp.mailer.capabilities().driver, "smtp", "the real nodemailer transport is built (no connection until a send)");
 
-  const consoleLog = t.mock.method(console, "log", () => {});
+  const consoleLog = t.mock.method(console, "info", () => {});
   const local = makeResolveDeps({ mode: "local", loadMailAdapters: async () => EMPTY_REGISTRY, providerSetting: memorySetting({ transactional: null, bulk: null }) });
   delete (local as Partial<ResolveMailerDeps>).log;
   await createResolvedMailer(local).mailer.send(MESSAGE, OPTIONS);
   assert.equal(consoleLog.mock.callCount(), 1);
 });
 
-test("status: an unknown lane provider has no credential; with no provider the sender still warns only when unset", async () => {
+test("status: an unknown lane provider has no credential; with no provider the sender warns only when unset, and a failed sender read is an unknown check", async () => {
   const unknown = await createResolvedMailer(makeResolveDeps({ providerSetting: memorySetting({ transactional: "postal", bulk: null }), loadMailAdapters: async () => EMPTY_REGISTRY, readSenderEmail: async () => "news@example.com" })).status();
   assert.deepEqual(unknown.lanes.map((lane) => lane.state), ["unknown_provider", "unconfigured"]);
   assert.deepEqual(unknown.warnings, []);
+  const unsetSender = await createResolvedMailer(makeResolveDeps({ providerSetting: memorySetting({ transactional: null, bulk: null }), readSenderEmail: async () => undefined })).status();
+  assert.deepEqual(unsetSender.warnings, ["sender_unknown"]);
+  // Jini 0.7.43 (3c7bb75540): a sender settings read that throws is a failed check, not a missing
+  // sender, so it raises no sender warning and is recorded as the last check error instead.
   const failingSender = await createResolvedMailer(makeResolveDeps({ providerSetting: memorySetting({ transactional: null, bulk: null }), readSenderEmail: async () => { throw new Error("db"); } })).status();
-  assert.deepEqual(failingSender.warnings, ["sender_unknown"]);
+  assert.deepEqual(failingSender.warnings, []);
+  assert.equal(failingSender.senderDomainVerification?.state, "unknown");
+  assert.equal(failingSender.lastError?.source, "check");
 });
 
 test("status: a failed or rejected domain check never claims the sender is missing; a provider without a saved key is not asked", async () => {

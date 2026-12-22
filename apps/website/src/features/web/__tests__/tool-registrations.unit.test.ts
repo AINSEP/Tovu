@@ -171,8 +171,8 @@ test("render filtering schema and guidance flow through single and batch registr
   const properties = (registration!.descriptor.inputSchema as { properties: Record<string, unknown> }).properties;
   assert.deepEqual(properties.textMode, { type: "string", enum: ["full", "none", "summary"], description: (webAgentToolCatalog[0]!.inputSchema!.properties as Record<string, { description: string }>).textMode!.description });
   assert.ok(properties.captureDataMatch);
-  assert.match(registration!.descriptor.description!, /first call without a filter/i);
-  assert.match(registration!.descriptor.description!, /batch.*captureDataMatch/i);
+  assert.match(registration!.descriptor.description!, /captureDataMatch \([^)]*listing non-matches in dataUnmatched\)/);
+  assert.match(registration!.descriptor.description!, /shared top-level fields are normalized into each item; item values win/);
   const result = await registration!.handler(ctx({ url: "https://a.example/", render: true, captureDataMatch: "/rows", textMode: "none" })) as Record<string, unknown>;
   assert.equal(result.content, "");
   assert.deepEqual(result.dataUnmatched, [{ url: "https://noise.example/data", status: 201, size: 20000 }]);
@@ -215,7 +215,7 @@ test("find returns literal case-insensitive snippets and offsets beyond the defa
   assert.deepEqual([result.finalUrl, result.untrusted, sent.length], ["https://a.example/", true, 1]);
   const properties = (registration!.descriptor.inputSchema as { properties: Record<string, unknown> }).properties;
   assert.deepEqual(properties.find, { type: "string", minLength: 1, maxLength: 200, description: (properties.find as { description: string }).description });
-  assert.match(registration!.descriptor.description!, /use find for large pages/i);
+  assert.match(registration!.descriptor.description!, /find \([^)]*returning up to 20 snippets instead of content\)/);
 });
 
 test("find validates the shared contract before authorization or network access", async () => {

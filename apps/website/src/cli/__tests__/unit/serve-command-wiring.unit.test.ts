@@ -383,8 +383,9 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
       if (scenario.identityFails === true) await assert.rejects(startOptions.beforeStart(), readinessFailure);
       else if (scenario.daemonWanted === true) await startOptions.beforeStart();
       else await assert.rejects(startOptions.beforeStart(), /the assistant daemon is disabled for this site/);
-      // A failed seeder no longer logs at boot: the refusal surfaces on the demand that awaited it.
-      assert.deepEqual(errors, []);
+      // A failed seeder is logged once at boot, naming the seed; every other boot stays quiet.
+      assert.equal(errors.length, scenario.identityFails === true ? 1 : 0);
+      if (scenario.identityFails === true) assert.match(errors[0].map(String).join(" "), /^\[boot\] identityReady failed; continuing to serve public content: Error: identity seeding failed/);
       assert.equal(process.env.TOVU_SITE_DIR, target);
       assert.ok(signals.has("SIGTERM"));
       assert.ok(signals.has("SIGINT"));

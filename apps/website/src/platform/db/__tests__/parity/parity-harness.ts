@@ -1,4 +1,5 @@
 import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { createHostMediaProviderRegistry } from "#src/features/media-generation/host-media-providers";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
 import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
@@ -10,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import type { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import type { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
+import { deleteExternalMcpServer } from "@jini-ai/mcp/federation/hosted";
 import { sqliteConnectionOf } from "../../kernel/drivers/sqlite.js";
 import { CONTENT_MIGRATIONS } from "../../migrations/index.js";
 import { runMigrations } from "../../migrations/runner.js";
@@ -52,13 +54,14 @@ export const GOLDEN_PATH = join(import.meta.dirname, "__fixtures__/vault-parity.
 
 // The archived host store uses positional arguments. Keep that transcript callable unchanged,
 // while exercising today's shared store with the same credential policy as the live media routes.
+const currentMediaDeps = { ...MEDIA_CREDENTIAL_BINDINGS, providerCatalog: createHostMediaProviderRegistry() };
 const currentMediaStore = {
   getMediaProviderCredentials: (deps: Omit<Parameters<typeof getMediaProviderCredentials>[0]["deps"], "vaultPolicy">, { workspaceId }: { workspaceId: string }) =>
     getMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, workspaceId }),
-  resolveMediaProviderCredential: (deps: Omit<Parameters<typeof resolveMediaProviderCredential>[0]["deps"], keyof typeof MEDIA_CREDENTIAL_BINDINGS>, input: Omit<Parameters<typeof resolveMediaProviderCredential>[0], "deps">) =>
-    resolveMediaProviderCredential({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, ...input }),
-  saveMediaProviderCredentials: (deps: Omit<Parameters<typeof saveMediaProviderCredentials>[0]["deps"], keyof typeof MEDIA_CREDENTIAL_BINDINGS>, input: Parameters<typeof saveMediaProviderCredentials>[0]["input"]) =>
-    saveMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, input }),
+  resolveMediaProviderCredential: (deps: Omit<Parameters<typeof resolveMediaProviderCredential>[0]["deps"], keyof typeof currentMediaDeps>, input: Omit<Parameters<typeof resolveMediaProviderCredential>[0], "deps">) =>
+    resolveMediaProviderCredential({ deps: { ...currentMediaDeps, ...deps }, ...input }),
+  saveMediaProviderCredentials: (deps: Omit<Parameters<typeof saveMediaProviderCredentials>[0]["deps"], keyof typeof currentMediaDeps>, input: Parameters<typeof saveMediaProviderCredentials>[0]["input"]) =>
+    saveMediaProviderCredentials({ deps: { ...currentMediaDeps, ...deps }, input }),
 };
 
 export async function loadParityMedia({ root }: { root: string }, _optional = {}): Promise<typeof currentMediaStore> {
@@ -100,7 +103,9 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     destinationRepo: root === CURRENT_SRC ? await import("@jini-ai/db/secrets-vault") : await load("features/database-transfer/destination-repo.ts"),
     source: root === CURRENT_SRC ? { ...currentSourceStore, ...source } : source,
     publish: root === CURRENT_SRC ? { ...currentPublishStore, ...publish } : publish,
-    mcp: await load("features/external-mcp/external-mcp-store.ts"),
+    mcp: root === CURRENT_SRC
+      ? { deleteExternalMcpServer, ...await load("features/external-mcp/external-mcp-store.ts") }
+      : await load("features/external-mcp/external-mcp-store.ts"),
     siteRepo: await loadRepo("assistant/site-credential-repo.ts"),
     execRepo: await loadRepo("assistant/execution-credential-repo.ts"),
     mediaRepo: await loadRepo("features/media/media-provider-credential-repo.ts"),
@@ -310,7 +315,7 @@ export async function memoryParityDeps(mods: ParityModules, ctx: ParityContext):
     media: { ...base, repo: new MediaProviderCredentialVaultRepo({ vault, policy: MEDIA_CREDENTIAL_POLICY, idGen: base.idGen }) },
     custom: { ...base, repo: new CustomCredentialVaultRepo({ vault }) },
     vendor: { ...base, repo: new InMemoryVendorCredentialSetRepo({ vault }) },
-    source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new InMemorySourceControlCredentialSetRepo({ vault }) },
+    source: { ...base, deps: mods.source.SOURCE_CONTROL_CREDENTIAL_DEPS, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new InMemorySourceControlCredentialSetRepo({ vault }) },
     peer: { ...base, repo: new VaultPublishContentPeerRepo({ vault }) },
     destination: new SealedDatabaseDestinationStore({ sealer: base.sealer, keyring: base.keyring as never, repo: vault as never }),
   } as ParityDeps;

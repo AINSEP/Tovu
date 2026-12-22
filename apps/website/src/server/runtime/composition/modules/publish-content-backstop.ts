@@ -6,6 +6,7 @@ import { CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash"
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
 import type { BackstopAuditPort, BackstopAuditRecord, BackstopInverse, BackstopPorts, RawFilePort, PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { nowIso } from "@jini-ai/core/primitives";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { BackstopRefusal } from "@jini-ai/cms/publish/content/backstop-refusal";
 import { BACKSTOP_FORBIDDEN, mayUseBackstop } from "@jini-ai/cms/publish/content/backstop-service";
@@ -182,9 +183,12 @@ async function openUndo({ deps }: { deps: PublishContentRouteDeps }, _options: R
   return { audit: backstop.audit, undoAll: ({ log }) => undoAllInverses({ log, projection, backstop }) };
 }
 
-/** A manual-send failure the owner can act on: the refusal's 409, else a peer action's own answer. */
-const backstopRefusal: BackstopRefusalFn = ({ error }) =>
-  error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error });
+/** A manual-send failure the owner can act on: the refusal's 409, else a peer action's own answer. The
+ * peer answer is Jini's fixed sentence, so the transport cause is recorded through `reporter` and the
+ * sentence carries that incident's reference; without it the cause would be recorded nowhere. */
+function backstopRefusalFor({ reporter }: { reporter: ErrorReporter }, _options: Record<string, never> = {}): BackstopRefusalFn {
+  return ({ error }) => error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error }, { reporter });
+}
 
 /** The ports, the actor gate and the audit storage every backstop spec reads; `authorize` read per request. */
 function backstopDeps({ deps }: { deps: PublishContentRouteDeps }, _options: Record<string, never> = {}): BackstopActorDeps & AdminJsonRoutePortDeps & { readyAudit(): Promise<BackstopAuditPort | null> } {
@@ -209,6 +213,7 @@ const SEND_FAILURE = { operation: "routes/publish-content/route-helpers" } as co
 /** Session-only: neither an API key nor an assistant can perform the manual confirmation. */
 export const registerPublishBackstopRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const base = backstopDeps({ deps });
+  const backstopRefusal = backstopRefusalFor({ reporter: errors.reporter });
   mountAdminJsonRoute({ app, errors, spec: backstopStatusRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "Manual publishing availability could not be read." } }));
   mountAdminJsonRoute({ app, errors, spec: backstopRunRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "This send could not be read." } }));
   const sendDeps = {

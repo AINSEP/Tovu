@@ -41,7 +41,9 @@ test('every first-party registration has a reviewed action classification before
   const f=fixture();
   const registrations=buildAssistantToolRegistrations(f.deps,{ surfaces: undefined,options: {contributions:f.contributions,includeContentReadCollapse:false} });
   assert.ok(registrations.length>200);
-  for(const registration of registrations)assert.ok(Object.hasOwn(TOOL_APPROVAL_POLICY,registration.descriptor.id),registration.descriptor.id);
+  const unclassified = registrations.map(({ descriptor }) => descriptor.id)
+    .filter(id => !Object.hasOwn(TOOL_APPROVAL_POLICY, id));
+  assert.deepEqual(unclassified, [], "every registered action must have a reviewed classification");
 });
 test('registering a new tool without classification fails construction',()=>{
   const f=fixture();
@@ -64,7 +66,9 @@ test('a target adapter cannot add an unclassified tool to either catalog', () =>
 test('the final registered read cards and every frontend capability have classifications',async()=>{
   const f=fixture();
   const registrations=buildAssistantToolRegistrations(f.deps,{ surfaces: undefined,options: {contributions:f.contributions} });
-  for(const registration of registrations)assert.ok(Object.hasOwn(TOOL_APPROVAL_POLICY,registration.descriptor.id),registration.descriptor.id);
+  const unclassified = registrations.map(({ descriptor }) => descriptor.id)
+    .filter(id => !Object.hasOwn(TOOL_APPROVAL_POLICY, id));
+  assert.deepEqual(unclassified, [], "every registered action must have a reviewed classification");
   const {FRONTEND_CONTROL_CAPABILITIES}=await import('../frontend-control-capabilities.js');
   for(const capability of FRONTEND_CONTROL_CAPABILITIES)assert.ok(Object.hasOwn(TOOL_APPROVAL_POLICY,capability.id),capability.id);
 });

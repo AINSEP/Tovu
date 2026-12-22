@@ -177,8 +177,12 @@ export function createCapturingResponse(): { res: express.Response; capture: Dir
   const capture: DirectInvokeCapture = { statusCode: 200, jsonBody: undefined };
   const res = {
     locals: {} as Record<string, unknown>,
+    // Express keeps the status on `res.statusCode`; Jini 0.7.43's error policy reads the answer's
+    // verdict from it (an absent status is treated as a 5xx), so a stand-in must carry it too.
+    statusCode: 200,
     status(code: number) {
       capture.statusCode = code;
+      res.statusCode = code;
       return res;
     },
     json(body: unknown) {

@@ -1,6 +1,7 @@
 import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginHostIncompatibleError, AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
 import { AgentPluginInstallError } from "../../../../../features/agent-plugins/lifecycle.js";
 import { AgentPluginUploadError } from "@jini-ai/agent-plugins/site/install-upload";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import {
   knownInstallRefusal as knownInstallRefusalFor, type InstallHostErrorClass, type InstallLifecycleErrorPredicates, type InstallRefusal,
 } from "@jini-ai/cms/admin-http/routes/agent-plugins/install-response";
@@ -29,9 +30,11 @@ export const INSTALL_LIFECYCLE_ERRORS: InstallLifecycleErrorPredicates = {
 
 /**
  * The refusal for a recognised install error, or `undefined` for anything else (the caller's redacted
- * 500; the Jini install spec's mount answers that with this same operation).
+ * 500; the Jini install spec's mount answers that with this same operation). The activation-record faults
+ * and a failed publish may name host paths, so Jini answers them with fixed copy and records the real cause
+ * through `reporter`; without one the cause is lost and a publish failure loses its refusal body too.
  * @complexity O(1).
  */
-export function knownInstallRefusal({ error }: { error: unknown }, _optional: Record<string, never> = {}): InstallRefusal | undefined {
-  return knownInstallRefusalFor({ error, classifyHostError: classifyInstallHostError, lifecycleErrors: INSTALL_LIFECYCLE_ERRORS });
+export function knownInstallRefusal({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): InstallRefusal | undefined {
+  return knownInstallRefusalFor({ error, classifyHostError: classifyInstallHostError, lifecycleErrors: INSTALL_LIFECYCLE_ERRORS }, { reporter });
 }

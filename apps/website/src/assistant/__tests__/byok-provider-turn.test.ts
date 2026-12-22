@@ -434,6 +434,10 @@ async function captureOutboundRequest(t: import("node:test").TestContext): Promi
   };
 }
 
+const OUTBOUND_SYSTEM = "be terse\nCurrent date: Tuesday, 2026-09-15 (time zone: UTC).";
+/** Jini appends the day's date to system; a fixed clock and zone (a turn option) keep the outbound text exact. */
+const FIXED_DATE_PROMPT = { now: () => new Date("2026-09-15T12:00:00.000Z"), timeZone: "UTC" };
+
 function baseInput(protocol: ProviderToolTurnInput["protocol"]): ProviderToolTurnInput {
   return {
     protocol,
@@ -463,7 +467,7 @@ function assertOutboundIdentity(protocol: "google" | "anthropic" | "openai", cap
   if (protocol === "google") {
     assert.equal(request.url, "/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse");
     assert.equal(request.headers["x-goog-api-key"], "test-key-not-real");
-    assert.deepEqual(body.systemInstruction, { parts: [{ text: "be terse" }] });
+    assert.deepEqual(body.systemInstruction, { parts: [{ text: OUTBOUND_SYSTEM }] });
     assert.deepEqual(body.contents, [
       { role: "user", parts: [{ text: "earlier question" }] },
       { role: "model", parts: [{ text: "earlier answer" }] },
@@ -474,19 +478,19 @@ function assertOutboundIdentity(protocol: "google" | "anthropic" | "openai", cap
     if (protocol === "anthropic") {
       assert.equal(request.url, "/v1/messages");
       assert.equal(request.headers["x-api-key"], "test-key-not-real");
-      assert.equal(body.system, "be terse");
+      assert.equal(body.system, OUTBOUND_SYSTEM);
       assert.deepEqual(body.messages, expectedMessages);
     } else {
       assert.equal(request.url, "/v1/chat/completions");
       assert.equal(request.headers.authorization, "Bearer test-key-not-real");
-      assert.deepEqual(body.messages, [{ role: "system", content: "be terse" }, ...expectedMessages]);
+      assert.deepEqual(body.messages, [{ role: "system", content: OUTBOUND_SYSTEM }, ...expectedMessages]);
     }
   }
 }
 
 test("runByokProviderTurn(google): the outbound Gemini request has additionalProperties/$schema stripped, top-level and nested", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("google"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("google"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("google", capture);
 
   const body = capture.body();
@@ -512,7 +516,7 @@ test("runByokProviderTurn(google): the outbound Gemini request has additionalPro
 
 test("runByokProviderTurn(anthropic): strict projection closes nested fields and preserves the authoritative schema", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("anthropic"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("anthropic"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("anthropic", capture);
 
   const body = capture.body();
@@ -649,7 +653,7 @@ test("runByokProviderTurn(azure): refuses with stopReason 'error' when no baseUr
 
 test("runByokProviderTurn(openai): strict projection closes nested fields and retains required nullable omission guidance", async (t) => {
   const capture = await captureOutboundRequest(t);
-  await runProviderToolTurn(baseInput("openai"), { baseUrl: capture.baseUrl });
+  await runProviderToolTurn(baseInput("openai"), { baseUrl: capture.baseUrl, datePrompt: FIXED_DATE_PROMPT });
   assertOutboundIdentity("openai", capture);
 
   const body = capture.body();

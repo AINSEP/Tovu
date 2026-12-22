@@ -16,7 +16,9 @@ const { registerAdminMemberRequestMagicLinkRoute } = await import('#src/server/r
 const PATH = '/api/admin/v1/workspaces/:workspaceId/members/request-magic-link';
 
 for (const [error, status, body] of [
-  [new MemberSignInUnavailableError('Site mail is disabled'), 503, { error: 'Site mail is disabled', code: 'MEMBER_SIGN_IN_UNAVAILABLE' }],
+  // Jini 0.7.43 answers its own unavailable-sign-in error with a fixed sentence and the incident's reference; the
+  // error's own text ('Site mail is disabled') goes to the host record only.
+  [new MemberSignInUnavailableError('Site mail is disabled'), 503, { error: 'The site could not send the sign-in link. Check the mail configuration. (error ERR-7E57-0000-0000-0000)', code: 'MEMBER_SIGN_IN_UNAVAILABLE' }],
   [new SenderIdentityNotConfiguredError({ workspaceId: 'ws', driver: 'smtp' }), 503, { error: 'Member sign-in is unavailable: email is not set up for this site.', code: 'MEMBER_SIGN_IN_UNAVAILABLE' }],
   [new MemberValidationError('invalid address'), 400, { error: 'invalid address' }],
   [new Error('private mailer detail'), 500, { error: 'internal error' }],

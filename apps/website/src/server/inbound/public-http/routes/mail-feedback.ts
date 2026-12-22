@@ -1,4 +1,4 @@
-import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { markRouteErrorAnswer, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import type { MailFeedbackRoute } from "@jini-ai/platform/mail";
 import { mailFeedbackRoute } from "@jini-ai/user-management/public-http/routes/mail/feedback";
@@ -30,8 +30,11 @@ function rawBody(route: MailFeedbackRoute) {
 /** The redacted 500 of an ingest failure. */
 function writeMailFeedbackFailure({ res, error, reporter }: { res: Response; error: unknown; reporter: RouteErrorPorts["reporter"] }): void {
   // Never echo internals to an unauthenticated caller; the provider retries a 5xx.
-  const { errorId } = reportServerFailure({ error, operation: "mail-feedback:record" }, { reporter });
-  res.status(500).json({ ok: false, error: "The mail provider's delivery report could not be recorded. The provider retries it.", errorId });
+  const { errorId, receipt } = reportServerFailure({ error, operation: "mail-feedback:record" }, { reporter });
+  const message = "The mail provider's delivery report could not be recorded. The provider retries it.";
+  // Why: Jini records any 500 that carries no receipt, so an unmarked answer logs the same fault twice.
+  markRouteErrorAnswer({ answer: res, failure: { kind: "incident", status: 500, receipt, error: { code: "INTERNAL_ERROR", message, requestId: errorId } } });
+  res.status(500).json({ ok: false, error: message, errorId });
 }
 
 /** @example registerMailFeedbackRoute({ app, errors, route: createMailFeedbackRoute(deps) }) */

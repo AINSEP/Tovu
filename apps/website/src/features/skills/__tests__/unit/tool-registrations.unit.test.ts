@@ -2,6 +2,7 @@ import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
+import { skillAuthorText } from "../helpers/skill-description.js";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -122,7 +123,9 @@ test("an installed skill folder produces exactly one tool with id 'skill_<name>'
     const registry = createToolRegistry({});
     for (const registration of buildSkillToolRegistrations({ sources: sources, withExtensionApprovalPolicy })) registry.register(registration);
     assert.deepEqual(registry.list({}).map((d) => d.id), ["skill_incident_response"]);
-    assert.equal(registry.list({})[0]?.description, source.description);
+    // Jini 0.7.4x wraps the frontmatter text in a sectioned description: it is quoted verbatim at the
+    // end of the "Use when:" line, after the fixed lead-in.
+    assert.equal(skillAuthorText(registry.list({})[0]?.description, "incident-response"), source.description);
   });
 });
 
@@ -337,7 +340,7 @@ for (const [name, scalar, expected] of [
       const sources = await loadInstalledSkillToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
       const registry = createToolRegistry({});
       for (const registration of buildSkillToolRegistrations({ sources: sources, withExtensionApprovalPolicy })) registry.register(registration);
-      assert.deepEqual(registry.list({}).map(({ id, description }) => ({ id, description })), [{ id: `skill_${name}`, description: expected }]);
+      assert.deepEqual(registry.list({}).map(({ id, description }) => ({ id, author: skillAuthorText(description, name) })), [{ id: `skill_${name}`, author: expected }]);
     });
   });
 }

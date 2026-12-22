@@ -9,7 +9,7 @@ import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import { createHttpClient, EgressRefusedError } from "@jini-ai/platform/http/guarded";
+import { createHttpClient } from "@jini-ai/platform/http/guarded";
 import type { HttpResponse } from "#src/platform/http/index";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributions } from "@jini-ai/core";
@@ -322,9 +322,10 @@ test("media_generate_asset publishes its catalog entry's inputSchema and descrip
   const published = publishedCatalogDescriptor({ registration, entry: catalogEntry("media_generate_asset") });
   assert.deepEqual(registration.descriptor.inputSchema, withHostPluginModels(published.inputSchema));
   assert.equal(registration.descriptor.description, published.description);
-  // Jini 0.7.5 routes setup copy-first (credential_copy_from_project), keeping credential_save as the fallback.
-  assert.equal(registration.descriptor.description?.includes("Call credential_copy_from_project FIRST"), true);
-  assert.equal(registration.descriptor.description?.includes("If the picker tool is unavailable, use kind media-provider with credential_save. Then retry the original generation exactly once after the key is saved."), true);
+  // Jini routes setup copy-first (credential_copy_from_project), keeping credential_save as the fallback,
+  // then exactly one retry after the key is saved.
+  assert.equal(registration.descriptor.description?.includes("Open credential_copy_from_project first so the user can select a saved key or enter a new one."), true);
+  assert.equal(registration.descriptor.description?.includes("If the picker is unavailable, use credential_save with kind media-provider. After saving the key, retry the original request once."), true);
   assert.equal(registration.descriptor.description?.includes("Do not retry"), false);
 });
 
@@ -497,9 +498,8 @@ test("a placeholder says so: the result names what was asked for, and the librar
 
 test("the tool description tells the assistant to name the model and vendor it used", () => {
   const { description } = catalogEntry("media_generate_asset");
-  assert.match(description, /`model`/);
-  assert.match(description, /`provider`/);
-  assert.match(description, /tell the user which model and vendor/i);
+  // Jini 0.7.4x names the returned fields in plain words (no backticks) in its Returns section.
+  assert.match(description, /\nReturns: [^\n]*Tell the user the returned model and provider, or identify the image as a stand-in when placeholder is true\./);
 });
 
 // ---------------------------------------------------------------------------
@@ -814,7 +814,12 @@ for (const scenario of ["private", "redirect", "public"] as const) {
       assert.ok(result && typeof result === "object" && "media" in result);
       assert.deepEqual(transported, ["https://api.openai.com/v1/images/generations", assetUrl]);
     } else {
-      await assert.rejects(pending, EgressRefusedError);
+      // Jini's vendor dispatch re-throws a secret-redacted plain Error, so the guard's refusal is
+      // pinned by its own wording rather than its class; the transport check below still proves it.
+      const refusal = scenario === "private"
+        ? /image download failed: EgressRefusedError: egress to '127\.0\.0\.1' \(127\.0\.0\.1\) rejected: resolved address is loopback/
+        : /image download failed: EgressRefusedError: redirect response refused by the request's redirect policy/;
+      await assert.rejects(pending, refusal);
       assert.equal(transported.some(url => url.includes("127.0.0.1")), false, "a refused peer must never reach the transport");
       assert.equal(transported.length, scenario === "private" ? 1 : 2);
     }

@@ -124,9 +124,12 @@ const NEWSLETTER_FAILURE_COPY = describeRequestFailure({ operation: "http/newsle
 /** Every newsletter mount answers an unexpected failure with that copy (operation `http/newsletter`, code
  *  `INTERNAL_ERROR`), and authorizes `"direct"`: `requireNewsletterPermissionOrRespond` called
  *  `authorizeDirectOrRespond`, so a publishing credential's grant was never consulted. Switching that is
- *  an authorization change. */
+ *  an authorization change. `deferMissingPrincipal` keeps the hand-written order: each route refused a
+ *  bad body with its 400 before reading the session, and every spec's handle calls `authorize` first,
+ *  where a missing principal still fails closed. */
 const NEWSLETTER_MOUNT = {
   authorization: "direct",
+  deferMissingPrincipal: true,
   failure: { operation: "http/newsletter", message: NEWSLETTER_FAILURE_COPY.message, failure: NEWSLETTER_FAILURE_COPY },
 } as const;
 

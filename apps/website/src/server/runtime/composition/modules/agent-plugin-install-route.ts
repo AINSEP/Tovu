@@ -46,9 +46,10 @@ function installRouteDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optional: 
     installedRow: async ({ pluginId }) => installedAgentPluginRow({ candidate: (await loadAgentPluginSearchCandidates(deps)).find((entry) => entry.pluginId === pluginId) }),
     // The same two refusals the raw parser's errors mapped to: over the cap is the 413, anything else unreadable.
     bodyRefusal: ({ refusal }) => bodyParseRefusal({ parseError: { type: refusal.reason === "too-large" ? "entity.too.large" : refusal.reason } }),
-    installRefusal: ({ error }) => {
-      const refusal = knownInstallRefusal({ error });
-      // Operator-side log line, only for refusals whose real cause must not reach the client.
+    installRefusal: ({ error }, optional) => {
+      // The route's reporter records the real cause of a refusal that must not name it to the client.
+      const refusal = knownInstallRefusal({ error }, { reporter: optional?.reporter });
+      // Operator-side log line carrying that refusal's incident reference.
       if (refusal?.warning) console.warn(refusal.warning);
       return refusal;
     },

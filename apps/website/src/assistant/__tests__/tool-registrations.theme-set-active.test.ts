@@ -141,7 +141,7 @@ test("switching a theme accepts activeThemeId through the shared execution gate"
     toolId: "theme_set_active", input: { activeThemeId: "aurora" } });
   assert.equal(result.status, "completed", JSON.stringify(result));
   assert.equal(await resolveActiveThemeId(deps), "aurora");
-  assert.deepEqual((result.output as { normalizationNotes: string[] }).normalizationNotes, ["activeThemeId→themeId"]);
+  assert.deepEqual(result.normalizationNotes, ["activeThemeId→themeId"]);
 });
 
 test("theme_set_active: the contributor registers under its own domain key, distinct from the themes file-op domain", () => {

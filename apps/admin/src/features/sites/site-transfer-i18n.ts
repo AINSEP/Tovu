@@ -203,16 +203,16 @@ const STATIC_EXPORT_PICKER_DICT: Record<string, readonly string[]> = {
 };
 const STATIC_EXPORT_PICKER_KEYS = ["Choose sites to export", "Sites to export", "Select all", "Loading sites…", "Couldn't load sites to export.", "No sites available to export."];
 /** Adds this feature's packed copy, retaining the missing-value and base-locale guards. */
-function addTransferCopy({ rows, keys }: { rows: Record<string, readonly string[]>; keys: readonly string[] }, _optional: Record<string, never> = {}): void {
+function addTransferCopy({ dictionary, rows, keys }: { dictionary: Record<string, Record<string, string>>; rows: Record<string, readonly string[]>; keys: readonly string[] }, _optional: Record<string, never> = {}): void {
   for (const [locale, values] of Object.entries(rows)) {
-    Object.assign(SITE_TRANSFER_DICT[locale], Object.fromEntries(keys.map((key, index) => {
+    Object.assign(dictionary[locale], Object.fromEntries(keys.map((key, index) => {
       const value = values[index];
       if (value === undefined) throw new Error(`site transfer dictionary ${locale} is missing ${key}`);
       return [key, value];
     })));
   }
 }
-addTransferCopy({ rows: STATIC_EXPORT_PICKER_DICT, keys: STATIC_EXPORT_PICKER_KEYS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: STATIC_EXPORT_PICKER_DICT, keys: STATIC_EXPORT_PICKER_KEYS });
 
 // Saved-keys export/import copy, merged the same way as the static export picker copy above.
 const SAVED_KEYS_LABELS = ["Saved keys password", "Export password", "Reveal password", "Revealing…", "Send this password separately", "Hide password", "Couldn't reveal the password.", "Couldn't copy the password. Copy it manually."] as const;
@@ -241,7 +241,7 @@ const SAVED_KEYS_COPY: Record<string, readonly string[]> = {
   "zh-TW": ["已儲存金鑰的密碼", "匯出密碼", "顯示密碼", "正在顯示…", "請另外傳送此密碼", "隱藏密碼", "無法顯示密碼。", "無法複製密碼。請手動複製。"],
 };
 
-addTransferCopy({ rows: SAVED_KEYS_COPY, keys: SAVED_KEYS_LABELS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: SAVED_KEYS_COPY, keys: SAVED_KEYS_LABELS });
 
 // Credential warning copy (owner, 2026-11-03), merged the same way as the saved-keys copy above.
 const CREDENTIAL_LABELS = [
@@ -280,7 +280,7 @@ const CREDENTIAL_COPY: Record<string, readonly string[]> = {
   "zh-TW": ["此匯出可能包含憑證。", "此匯出可能有 1 個檔案包含憑證。", "此匯出可能有 {count} 個檔案包含憑證。", "我了解此匯出可能包含憑證", "顯示檔案", "無法儲存你的回答。請再試一次。", "下載失敗。", "此匯入可能有 1 個檔案包含憑證。", "此匯入可能有 {count} 個檔案包含憑證。"],
 };
 
-addTransferCopy({ rows: CREDENTIAL_COPY, keys: CREDENTIAL_LABELS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: CREDENTIAL_COPY, keys: CREDENTIAL_LABELS });
 
 // The notices' warning sign (owner, 2026-11-05).
 const WARNING_LABEL: Record<string, string> = {
@@ -335,7 +335,7 @@ const LIVE_NEW_SITE_COPY: Record<string, string[]> = {
   "zh-TW": ["選擇檔案…", "從 .tovu.zip 或分享連結", "匯入到這個新網站。", "新網站會開啟並寫好請求。在那裡按「傳送」開始。", "此主機無法建立新網站，因此無法在這裡匯入線上網站。", "已建立 {name}，但它沒有啟動。請在「所有網站」中啟動它，然後在那裡匯入。", "無法建立新網站。", "建立一個新網站，助理會把公開網站的頁面複製到其中。你先閱讀它的請求，再按「傳送」。"],
 };
 
-addTransferCopy({ rows: LIVE_NEW_SITE_COPY, keys: LIVE_NEW_SITE_LABELS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: LIVE_NEW_SITE_COPY, keys: LIVE_NEW_SITE_LABELS });
 
 // Inside the desktop app, a live website hands off to the app's own Import tab (owner, 2026-11-10).
 const DESKTOP_IMPORT_LABELS = ["Open Import in Tovu", "Tovu's Import tab makes a new site from it.", "Couldn't open Tovu's Import tab. Open Tovu's home window, then try again.", "Couldn't open Tovu's Import tab: {reason}"];
@@ -363,7 +363,7 @@ const DESKTOP_IMPORT_COPY: Record<string, string[]> = {
   "zh-TW": ["在 Tovu 中開啟匯入", "Tovu 的「匯入」分頁會用它建立一個新網站。", "無法開啟 Tovu 的「匯入」分頁。請開啟 Tovu 主視窗，然後再試一次。", "無法開啟 Tovu 的「匯入」分頁：{reason}"],
 };
 
-addTransferCopy({ rows: DESKTOP_IMPORT_COPY, keys: DESKTOP_IMPORT_LABELS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: DESKTOP_IMPORT_COPY, keys: DESKTOP_IMPORT_LABELS });
 
 /** P11 ST-12b.T share expiry copy: the status label, the owner's Never/7/30/90 choice, the list filter and the notice. */
 const SHARE_EXPIRY_LABELS = ["Expired", "Never expires", "Expires after {days} days", "Show expired exports", "Dismiss", "This export's link has expired."] as const;
@@ -391,4 +391,4 @@ const SHARE_EXPIRY_COPY: Record<string, readonly string[]> = {
   "zh-TW": ["已過期", "永不過期", "{days} 天後過期", "顯示已過期的匯出", "關閉", "此匯出的連結已過期。"],
 };
 
-addTransferCopy({ rows: SHARE_EXPIRY_COPY, keys: SHARE_EXPIRY_LABELS });
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: SHARE_EXPIRY_COPY, keys: SHARE_EXPIRY_LABELS });

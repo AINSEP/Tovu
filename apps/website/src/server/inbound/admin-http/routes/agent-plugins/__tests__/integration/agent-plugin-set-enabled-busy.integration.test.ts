@@ -161,7 +161,7 @@ test("AGENT_PLUGIN_SET_ENABLED: another process holding the write lock is 409 AG
     assert.equal(
       body.error,
       "Another Tovu process was changing this workspace's Agent Plugin activation record at the same moment, so " +
-        "nothing was changed. Try again; if this keeps happening, the server log names the lock file.",
+        "nothing was changed. Try again; if this keeps happening, the server log names the lock file. (error ERR-7E57-0000-0000-0000)",
     );
     assert.equal(JSON.stringify(body).includes(workspaceRoot), false, "the 409 body must carry no host path");
     assert.equal(JSON.stringify(body).includes("activations.json.lock"), false, "the 409 body must not name the lock file");

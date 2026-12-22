@@ -106,8 +106,8 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
     assert.equal(capture.statusCode, 503);
     assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action: "Retry your message. If it keeps failing, restart the site." });
     assert.equal(log.mock.calls.length, 0);
-    await assert.rejects(prepareAssistantPageBinding({}, {
-      activate: (input: { signal?: AbortSignal | undefined }) => activateAssistantDaemon(input, {
+    await assert.rejects(prepareAssistantPageBinding({
+      activate: (input: { signal?: AbortSignal | undefined }) => activateAssistantDaemon({ ...input, endpoint: "/api/frontend-sessions/activate" }, {
         request: async (url: string, init: RequestInit) => {
           assert.equal(url, "/api/frontend-sessions/activate");
           assert.equal(init.method, "POST");
@@ -123,7 +123,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
 });
 
 test("an activation failure without JSON reports its HTTP status and a recovery action", async () => {
-  await assert.rejects(activateAssistantDaemon({}, {
+  await assert.rejects(activateAssistantDaemon({ endpoint: "/api/frontend-sessions/activate" }, {
     request: async () => new globalThis.Response("upstream stopped", { status: 502 }),
   }), { message: "The assistant service returned HTTP 502. Restart the site or the app." });
 });
@@ -218,7 +218,7 @@ test("inherited stopIfIdle calls the serving hook on the existing channel", asyn
   resetAssistantDaemonSingletonForTests();
 });
 
-test('unexpected readiness failures expose plain recovery steps with redacted diagnostic detail', async t => {
+test('unexpected readiness failures expose plain recovery steps and an incident reference, never the raw error', async t => {
   const { awaitDaemonForResponse } = await import('../../composition/modules/assistant-daemon-client.js');
   t.mock.method(console, 'error', () => {});
   const { createCapturingResponse } = await import('#src/server/__tests__/helpers/http-test-server');
@@ -228,10 +228,10 @@ test('unexpected readiness failures expose plain recovery steps with redacted di
     ensureReady: async () => { throw new Error(`Connection failed: api_key=${secret} /Users/private/.credentials`); },
   });
   const body = capture.jsonBody;
-  assert.ok(body && typeof body === 'object' && 'error' in body && 'detail' in body && typeof body.error === 'string' && typeof body.detail === 'string',
-    'the readiness failure answers { error, detail } strings');
+  assert.ok(body && typeof body === 'object' && 'error' in body && 'errorId' in body && typeof body.error === 'string' && typeof body.errorId === 'string',
+    'the readiness failure answers { error, errorId } strings');
   assert.match(body.error, /could not connect.*Retry/);
   assert.doesNotMatch(body.error, /Connection failed|api_key|Users/);
-  assert.doesNotMatch(body.detail, new RegExp(secret));
-  assert.doesNotMatch(body.detail, /\/Users\/private/);
+  assert.match(body.errorId, /^ERR-/);
+  assert.doesNotMatch(JSON.stringify(body), new RegExp(`${secret}|/Users/private|Connection failed`));
 });

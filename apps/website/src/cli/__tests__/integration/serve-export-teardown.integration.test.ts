@@ -20,6 +20,9 @@ import { claimSiteRunning } from "#src/platform/site-dir/site-running";
 
 // `registerPluginSdkResolver` refuses a second call per process, and every case here runs a command
 // in this one process: the resolver itself is `*-plugin-sdk-resolver.integration.test.ts`'s subject.
+// Jini 0.7.43 words the boot refusal in plain language and records the table-level cause with the host
+// reporter instead of putting the table name in the message, so the failure is told apart by this text.
+const PUBLISH_TRUST_UNREADABLE = /Publish trust revocations could not be read during startup/;
 const workerStops: { name: string; stopped: boolean }[] = [];
 const commandEffects: RunServeCommandOptional = {
   registerPluginSdkResolver: () => {},
@@ -123,7 +126,7 @@ async function freePort(): Promise<number> {
 
 test("export: a composition failure after the boot closes the store", async () => {
   const dir = await pgliteSite({ brokenComposition: true });
-  await assert.rejects(runExportCommand({ dir, out: path.join(parent, "export-out") }, commandEffects), /publish_trust_revocations/);
+  await assert.rejects(runExportCommand({ dir, out: path.join(parent, "export-out") }, commandEffects), PUBLISH_TRUST_UNREADABLE);
   await assertOwnerReleased(dir);
 });
 
@@ -135,7 +138,7 @@ test("serve: an invalid --host after the boot closes the store", async () => {
 
 test("serve: a composition failure after the boot closes the store", async () => {
   const dir = await pgliteSite({ brokenComposition: true });
-  await assert.rejects(runServeCommand({ dir, port: String(await freePort()), host: "127.0.0.1" }, commandEffects), /publish_trust_revocations/);
+  await assert.rejects(runServeCommand({ dir, port: String(await freePort()), host: "127.0.0.1" }, commandEffects), PUBLISH_TRUST_UNREADABLE);
   await assertOwnerReleased(dir);
 });
 

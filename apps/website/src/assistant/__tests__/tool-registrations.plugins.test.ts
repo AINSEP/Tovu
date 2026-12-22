@@ -5,16 +5,9 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
-import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
-import { MCP_UI_EXPIRES_AT_META_KEY } from "@jini-ai/protocol/mcp-ui";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import {
-  SURFACE_EXCHANGE_ID_PARAM,
-  createSurfaceExchangeStore,
-  type SurfaceExchangeStore,
-} from "@jini-ai/daemon/surface-exchanges";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import { type AgentToolDefinition as PluginsAgentToolDefinition } from "@jini-ai/core";
 import { pluginAgentToolCatalog } from "../../features/plugin-runtime/plugin-host-copy.js";
@@ -23,9 +16,7 @@ import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
-import { buildPluginsRegistrations, contributePluginsTools, type PluginsToolDeps } from "../../__tests__/support/plugin-tool-host.js";
-import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { contributePluginsTools } from "../../__tests__/support/plugin-tool-host.js";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
 
@@ -218,21 +209,16 @@ test("the ToolPolicy layer is a pass-through 'allow' for both plugins registrati
 
 const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   "content_read.plugin": {},
-  // `enabled: false`, not `true`: since 2026-09-09 an ENABLE parks on a human confirmation
-  // (`set-enabled-confirmation-ui.ts`), and this shared loop asserts on the authorization gate, not
-  // on the dialog. The enable direction has its own tests below, driven through a real exchange
-  // store. `family` is required and never inferred — see that section's own header.
+  // The enable direction has its own tests below. `family` is required and never inferred.
   plugins_set_enabled: { pluginId: VALID_PLUGIN.id, enabled: false, family: "site-runtime" },
   // `plugins_uninstall` is deliberately ABSENT here (2026-09-16): since it now always parks on a
   // human confirmation (`uninstall-confirmation-ui.ts`), a bare `.handler()` call with no
-  // `emitSurface` fails closed rather than completing — unlike `plugins_set_enabled`, which dodges
-  // its own confirmation via `enabled: false` above, uninstall has no non-destructive direction to
-  // dodge into. Its own authorize-ordering and denied-principal coverage lives in the dedicated
-  // `tool-registrations.plugins-uninstall.test.ts`, driven through a real exchange store the way
-  // `enableWithDecision` below drives `plugins_set_enabled`'s enable direction.
+  // `emitSurface` fails closed rather than completing. Its own authorize-ordering and
+  // denied-principal coverage lives in the dedicated `tool-registrations.plugins-uninstall.test.ts`,
+  // driven through a real exchange store.
 };
 
-test("every wired plugins tool except plugins_uninstall has a known input fixture — uninstall cannot be dodged into a non-confirming input the way set-enabled can", () => {
+test("every wired plugins tool except plugins_uninstall has a known input fixture — uninstall always asks, so it has none", () => {
   const { deps } = fakeRouteDeps();
   const wiredExceptUninstall = [...pluginsRegistrations(deps).keys()].filter((id) => id !== "plugins_uninstall");
   assert.deepEqual(wiredExceptUninstall.sort(), Object.keys(TOOL_INPUTS).sort());
@@ -274,54 +260,16 @@ for (const toolId of Object.keys(TOOL_INPUTS)) {
   });
 }
 
-/**
- * Drives `plugins_set_enabled`'s ENABLE direction end to end, answering its confirmation dialog the
- * way `mcp-ui-tool-calls-route.ts` does for a real human click.
- *
- * Built through `buildPluginsRegistrations` directly rather than `buildAssistantToolRegistrations`
- * because the exchange store has to be one this test can `deliver` into; the assistant-level builder
- * owns its own store internally. The registration is otherwise identical — same builder, same deps.
- */
-async function enableWithDecision(
-  deps: RegistryDepsWithoutLimiter,
-  input: Record<string, unknown>,
-  decision: "confirm" | "cancel",
-): Promise<unknown> {
-  const surfaceExchanges: SurfaceExchangeStore = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const registration = buildPluginsRegistrations(deps as unknown as PluginsToolDeps, { surfaceExchanges }).find(
-    (r) => r.descriptor.id === "plugins_set_enabled",
-  );
-  assert.ok(registration, "expected 'plugins_set_enabled' to be wired");
-
-  const emitted: unknown[] = [];
-  const emitSurface: SurfaceEmitter = async (surface) => void emitted.push(surface);
-  const pending = registration.handler({
-    executionId: "exec-1",
-    principal: { id: PRINCIPAL_ID },
-    run: { id: "run-1" },
-    input,
-    signal: new AbortController().signal,
-  } as ToolExecutionContext, { emitSurface });
-
-  // Observe preparation failures immediately, before yielding to the card emission turn.
-  await Promise.race([pending, new Promise((resolve) => setImmediate(resolve))]);
-  if (emitted.length === 0) return pending; // refused before the dialog — let the caller assert on it
-
-  const resource = (emitted[0] as { payload: { resource: UIResource } }).payload.resource.resource;
-  // Like every requireHumanConfirm card: the exchange deadline, so the chat can count it down.
-  assert.ok(Number(resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the dialog must carry its countdown deadline");
-  const html = resource.text ?? "";
-  const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
-  assert.ok(match, "the dialog must carry its exchange id");
-  surfaceExchanges.deliver({ exchangeId: match[1] ?? "", params: { decision }, principalId: PRINCIPAL_ID }, { toolId: "plugins_set_enabled" });
-  return pending;
+/** Drives `plugins_set_enabled`'s ENABLE direction. Turning a plugin on never asks, so any card fails the test. */
+async function enable(deps: RegistryDepsWithoutLimiter, input: Record<string, unknown>): Promise<unknown> {
+  return await wired(deps, "plugins_set_enabled").handler(executionContext(input), { emitSurface: async () => assert.fail("enabling must not show a card") });
 }
 
 test("plugins_set_enabled: authorize() runs before any write", async () => {
   const { deps, order } = fakeRouteDeps();
   order.length = 0;
 
-  await enableWithDecision(deps, { pluginId: VALID_PLUGIN.id, enabled: true, family: "site-runtime" }, "confirm");
+  await enable(deps, { pluginId: VALID_PLUGIN.id, enabled: true, family: "site-runtime" });
 
   assert.ok(order.includes("activation.save"), "the authorized enable must persist its activation");
   assert.ok(order.indexOf("authorize") < order.indexOf("activation.save"));
@@ -331,7 +279,7 @@ test("plugins_set_enabled: authorize() runs before any write", async () => {
 test("plugins_set_enabled: refuses to enable a plugin whose discovery status is 'invalid'", async () => {
   const { deps } = fakeRouteDeps();
   await assert.rejects(
-    () => enableWithDecision(deps, { pluginId: INVALID_PLUGIN.id, enabled: true, family: "site-runtime" }, "confirm"),
+    () => enable(deps, { pluginId: INVALID_PLUGIN.id, enabled: true, family: "site-runtime" }),
     /failed validation/,
   );
 });
@@ -339,7 +287,7 @@ test("plugins_set_enabled: refuses to enable a plugin whose discovery status is 
 test("plugins_set_enabled: refuses to enable an unknown plugin id", async () => {
   const { deps } = fakeRouteDeps();
   await assert.rejects(
-    () => enableWithDecision(deps, { pluginId: "does-not-exist", enabled: true, family: "site-runtime" }, "confirm"),
+    () => enable(deps, { pluginId: "does-not-exist", enabled: true, family: "site-runtime" }),
     { name: "ToolInputError", message: "plugin 'does-not-exist' was not found in the current discovery snapshot" },
   );
 });
@@ -375,9 +323,8 @@ test("workflow: list plugins, enable one the list returned, list again to confir
   assert.equal((broken as unknown as { status: string }).status, 'invalid');
   assert.deepEqual(Object.keys(broken!).sort(), ['description', 'enabled', 'id', 'status']);
 
-  // Step 2: enable — using the id step 1 returned, not a hardcoded literal. Enabling now parks on a
-  // human confirmation, so the workflow answers it the way a real click does.
-  await enableWithDecision(deps, { pluginId: target.id, enabled: true, family: "site-runtime" }, "confirm");
+  // Step 2: enable — using the id step 1 returned, not a hardcoded literal.
+  await enable(deps, { pluginId: target.id, enabled: true, family: "site-runtime" });
 
   // Step 3: list again — the enable in step 2 must be visible in a FRESH read, proving state
   // actually persisted rather than the tool merely reporting success.

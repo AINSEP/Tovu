@@ -1039,7 +1039,8 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
   };
   collect(extensions);
   const context: Record<string, unknown> = {
-    ...core, TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
+    ...Object.fromEntries(Object.entries(core).filter(([name]) => /^[\w$]+$/.test(name) && name !== "default")),
+    TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
     lowlight: lowlight.createLowlight(lowlight.common), t: (value: string) => value,
   };
   const evaluate = (expression: ts.Expression, file: ts.SourceFile): unknown => {
@@ -1074,11 +1075,12 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
       // Evaluate the actual extension declaration without its React node views or UI imports.
       for (const binding of bindings) context[binding.local] = evaluate(initializer(customSource, binding.exported), customSource);
     } else {
-      const module = await loadPackage(specifier);
+      const module = specifier.startsWith(".")
+        ? await import(pathToFileURL(createRequire(source.fileName).resolve(specifier)).href)
+        : await loadPackage(specifier);
       for (const binding of bindings) context[binding.local] = module[binding.exported];
     }
   }
-  context.FILE_HANDLER_ALLOWED_MIME_TYPES = evaluate(initializer(source, "FILE_HANDLER_ALLOWED_MIME_TYPES"), source);
   const schema = core.getSchema(evaluate(extensions, source));
   const covered = new Set(CONTRACT_TABLE.flatMap((row) => row.types));
   const missing = [...Object.keys(schema.nodes), ...Object.keys(schema.marks)].filter((type) => !covered.has(type));

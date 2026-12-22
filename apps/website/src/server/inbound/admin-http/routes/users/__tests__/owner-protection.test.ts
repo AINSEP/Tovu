@@ -142,6 +142,7 @@ test("owners may edit owner email; delegated user.manage may edit ordinary opera
     assert.equal(user.username, before.username);
     assert.equal(Object.hasOwn(user, "passwordHash"), false);
     assert.equal(Object.hasOwn(user, "password"), false);
-    assert.deepEqual(await f.deps.userRepo.findByPrincipalId({ workspaceId, principalId }), { ...before, email: "allowed@example.com" });
+    // Jini 0.7.43 versions user rows for optimistic concurrency: each saved edit bumps the version by one.
+    assert.deepEqual(await f.deps.userRepo.findByPrincipalId({ workspaceId, principalId }), { ...before, email: "allowed@example.com", version: before.version + 1 });
   }
 });

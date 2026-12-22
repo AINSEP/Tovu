@@ -20,6 +20,8 @@ import { previewAgentPluginUninstall, uninstallAgentPlugin } from "../../lifecyc
 import { assertContainedOnDisk } from "../../lifecycle.js";
 
 import { forceRemove } from "../fixtures/force-remove.js";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { seedBundledAgentPlugins } from "../../lifecycle.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 
@@ -296,9 +298,12 @@ test("site boot migrates every existing workspace before seeding the active one"
   } finally { await forceRemove(f.temporary); }
 });
 
-test("a failed sibling migration logs its workspace, redacts the cause and continues with healthy siblings", async t => {
+test("a failed sibling migration logs a fixed sentence, records the redacted cause and continues with healthy siblings", async t => {
   const f = await fixture();
   t.after(() => forceRemove(f.temporary));
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const warnings: string[] = [];
   t.mock.method(console, "warn", (message: string) => { warnings.push(message); });
   const broken = f.layout.forWorkspace({ workspaceId: "broken" });
@@ -319,10 +324,12 @@ test("a failed sibling migration logs its workspace, redacts the cause and conti
   await migrateSiblingAgentPluginLayouts({ contain: containAgentPluginStatePath, layout, workspaceId });
 
   assert.equal(brokenLookups, 2);
-  const failures = warnings.filter(message => message.startsWith("[agent-plugins:migration-failed] workspace broken "));
+  // Why: Jini 0.7.43 logs the fixed sentence plus an error id, with the workspace and cause only in the incident record (which carries no workspace id: a loss of detail against the old log line).
+  const failures = warnings.filter(message => message.startsWith("[agent-plugins:migration-failed] "));
   assert.equal(failures.length, 1);
-  assert.match(failures[0]!, /cannot open plugin storage/);
-  assert.doesNotMatch(failures[0]!, /SIBLING_CANARY/);
+  assert.match(failures[0]!, /^\[agent-plugins:migration-failed\] Plugin memory could not be migrated for a neighboring workspace\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/cannot open plugin storage/] });
+  assert.doesNotMatch(JSON.stringify([warnings, records]), /SIBLING_CANARY/);
   assert.deepEqual((await listInstalledPlugins({ workspaceRoot: healthy.root })).map(plugin => plugin.pluginId), ["example"]);
   await assert.rejects(fs.stat(path.join(broken.root, ".agent-plugin-layout-migrated")), { code: "ENOENT" });
 });
@@ -355,6 +362,9 @@ test("a crash after rename but before permission restoration never leaves the mi
 
 test("invalid legacy workspace diagnostics are redacted without blocking active migration", async t => {
   const f = await fixture();
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const warnings: string[] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
   try {
@@ -365,7 +375,8 @@ test("invalid legacy workspace diagnostics are redacted without blocking active 
     } };
     const result = await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout, workspaceId });
     assert.equal(typeof result.complete, "boolean");
-    assert.match(warnings.join(" "), /invalid legacy workspace folder legacy-bad.*workspace context/);
-    assert.doesNotMatch(warnings.join(" "), /WORKSPACE_CANARY/);
+    assert.match(warnings.join(" "), /\[agent-plugins:migration-failed\] A legacy workspace folder could not be opened\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)/);
+    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/workspace context/] });
+    assert.doesNotMatch(JSON.stringify([warnings, records]), /WORKSPACE_CANARY/);
   } finally { await forceRemove(f.temporary); }
 });

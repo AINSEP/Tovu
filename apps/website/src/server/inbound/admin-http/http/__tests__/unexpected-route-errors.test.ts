@@ -124,9 +124,15 @@ test("the recorded duplicate-skill-name refusal remains actionable while unexpec
   const body = response.body as Record<string, string>;
   assert.equal(response.status, 500);
   assert.equal(body.code, "INTERNAL_ERROR");
-  const prefix = "skills: 'duplicate' is declared by more than one installed skill folder ";
-  const suffix = " — both would register the same tool id 'skill_duplicate'; rename one skill's frontmatter 'name' to disambiguate";
-  assert.ok(["('first' and 'second')", "('second' and 'first')"].some(order => body.error === prefix + order + suffix));
+  // Jini 0.7.43 answers with a fixed actionable sentence plus the incident's reference; the folder names
+  // and the clashing tool id go to that one host record, never the answer.
+  const answer = /^Could not list skills\. Check for duplicate names in the installed skills\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/.exec(body.error ?? "");
+  assert.ok(answer, body.error);
+  assert.doesNotMatch(body.error ?? "", /first|second|skill_duplicate/);
+  assert.equal(recorded.records.length, 1);
+  const record = JSON.stringify(recorded.records);
+  assert.ok(record.includes(answer[1] ?? "-"), "the answer's reference names the recorded incident");
+  assert.match(record, /'duplicate' is declared by more than one installed skill folder/);
   assert.deepEqual(logs, []);
 });
 

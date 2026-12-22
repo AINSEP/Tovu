@@ -92,20 +92,22 @@ test("resolveUserLayerReadTarget: another principal's layer requires settings.us
 class FirstError extends Error {}
 class SecondError extends Error {}
 
-test("respondToSettingsError: the first matching mapping wins and carries the error's own message", () => {
+// Jini 0.7.43: a mapping answers with its own fixed `message`, or a fixed refusal sentence when it names
+// none; the error's own text never reaches the caller.
+test("respondToSettingsError: the first matching mapping wins and answers with its fixed message, never the error's", () => {
   const { res, capture } = createCapturingResponse();
   const mappings = [
-    { matches: (e: unknown) => e instanceof FirstError, status: 404, code: "FIRST" },
-    { matches: (e: unknown) => e instanceof SecondError, status: 409, code: "SECOND" },
+    { matches: (e: unknown) => e instanceof FirstError, status: 404, code: "FIRST", message: "The first thing is missing." },
+    { matches: (e: unknown) => e instanceof SecondError, status: 409, code: "SECOND", message: "The second thing is gone." },
     { matches: () => true, status: 400, code: "CATCH_ALL" },
   ];
   respondToSettingsError({ response: res, error: new SecondError("definition 'x' is gone"), mappings });
   assert.equal(capture.statusCode, 409);
-  assert.deepEqual(capture.jsonBody, { error: "definition 'x' is gone", code: "SECOND" });
+  assert.deepEqual(capture.jsonBody, { error: "The second thing is gone.", code: "SECOND" });
   const fallback = createCapturingResponse();
   respondToSettingsError({ response: fallback.res, error: new Error("unsupported setting operation"), mappings });
   assert.equal(fallback.capture.statusCode, 400);
-  assert.deepEqual(fallback.capture.jsonBody, { error: "unsupported setting operation", code: "CATCH_ALL" });
+  assert.deepEqual(fallback.capture.jsonBody, { error: "The settings request was refused. Check the requested setting and try again.", code: "CATCH_ALL" });
 });
 
 test("the settings mount answers an unmapped error with a fixed 500 that never echoes its message", async () => {

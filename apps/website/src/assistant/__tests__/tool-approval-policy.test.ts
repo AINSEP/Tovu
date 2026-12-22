@@ -99,7 +99,8 @@ test('one principal-bound confirmation approves one frozen call; cancel changes 
       const html=(emission.payload as {resource:{resource:{text:string}}}).resource.resource.text;
       exchangeId=html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1]; emittedResolve();
     }});
-    await emitted; assert.equal(f.calls(),0); input.id='changed-after-proposal';
+    // A refused call shows no card: stop waiting when it settles, so it fails here instead of hanging.
+    await Promise.race([emitted,pending]); assert.notEqual(exchangeId,'','the call asked with a card'); assert.equal(f.calls(),0); input.id='changed-after-proposal';
     assert.equal(f.surfaces.surfaceExchanges.deliver({ exchangeId, principalId:'intruder', params:{decision} }, { toolId:'publish_content_publish' }).ok,false);
     f.surfaces.surfaceExchanges.deliver({ exchangeId, principalId:'owner', params:{decision} }, { toolId:'publish_content_publish' });
     const result=await pending; assert.equal(result.status,'completed');
@@ -329,9 +330,9 @@ test('http-method rule: only a DELETE (any case) is a delete', () => {
   }
 });
 
-test('plugin-enable rule: only an explicit enabled:false is a plain edit', () => {
-  assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input: { enabled: false } }), 'edit');
-  for (const input of [{ enabled: true }, { enabled: 'false' }, { enabled: 0 }, {}]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'escalation', JSON.stringify(input));
+// Turning a plugin on is reversible, so it runs like turning one off; the rule itself is pinned in tool-approval-policy.tw3.test.ts.
+test('plugins_set_enabled runs directly whether it turns a plugin on or off', () => {
+  for (const input of [{ enabled: true }, { enabled: false }]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'edit', JSON.stringify(input));
 });
 
 test('export-commit rule: only dryRun:true is an edit', () => {

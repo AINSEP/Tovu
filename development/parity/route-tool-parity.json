@@ -4060,9 +4060,9 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
     "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
     "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:c87f0c22e8b9": "tool:settings.local_access.set",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:92f94909198d": "tool:settings.local_access.set",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:eb8acf47a3b3": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3c407ec66361": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
     "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value"
   },
   "knownGaps": {
@@ -4223,7 +4223,7 @@
     "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#button:f6ad8a37cdef": "A06",
     "apps/admin/src/features/voice-input/hooks/use-space-hold-to-talk.hooks.ts#textarea.addEventListener:880ce527e682": "A06",
     "apps/admin/src/hooks/use-tovu-execution-adapters.hooks.ts#onConfigChange:fadb5e5734e4": "A12",
-    "apps/admin/src/integrations/jini-kits.ts#createElement:939162a6a5cb": "A94",
+    "apps/admin/src/integrations/jini-kits.ts#createElement:fcfe4162dfb5": "A94",
     "apps/admin/src/integrations/jini-kits.ts#onChange:9d653dd4b02c": "A94",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#a:85951a3f46d9": "A95",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#button:7a4e45fdd79f": "A95",

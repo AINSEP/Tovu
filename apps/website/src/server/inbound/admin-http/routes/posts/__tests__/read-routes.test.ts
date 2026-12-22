@@ -87,5 +87,6 @@ test("post read routes (direct invoke): missing :workspaceId 404s both routes; a
   res.locals.principal = principal;
   await extractRouteHandler(app, "get", GET_PATH)({ params: { workspaceId: WS } }, res);
   assert.equal(capture.statusCode, 404);
-  assert.deepEqual(capture.jsonBody, { error: "post '' was not found" });
+  // Jini 0.7.43 answers a missing id with a fixed sentence instead of the not-found error's own text.
+  assert.deepEqual(capture.jsonBody, { error: "No page or post id or slug was given. List pages to get their ids." });
 });

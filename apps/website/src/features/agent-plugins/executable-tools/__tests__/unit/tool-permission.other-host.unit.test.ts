@@ -1,7 +1,7 @@
 /**
- * @file EXTRACT-S4 Main F1: the executable registrar authorizes plugin tools with the permission the
- * host supplies (`toolPermission`), not a hard-coded Tovu RBAC name. Runs the real Jini registrar
- * with the real plugin contribution builder; Tovu's binder still supplies exactly `admin.assistant.use`.
+ * @file Any signed-in user may run an ordinary plugin tool: the executable registrar looks up no
+ * permission for one, whatever `toolPermission` the host supplies. Runs the real Jini registrar with
+ * the real plugin contribution builder. Tovu's binder still passes `admin.assistant.use`, which Jini ignores.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -47,20 +47,11 @@ async function registerWith({ toolPermission, authorize }: { toolPermission: str
   return { authorizeRead: async () => tool.policy.authorize({ principal: { id: 'operator' }, run: { id: 'r' }, tool: tool.descriptor, input: {} }), registered };
 }
 
-test('another host authorizes plugin tools with its own RBAC permission name', async () => {
-  const { authorize, asked } = grantOnly('reports.tools.run');
+test("a host's toolPermission is not required to run a plugin tool", async () => {
+  const { authorize, asked } = grantOnly('some.other.permission');
   const { authorizeRead, registered } = await registerWith({ toolPermission: 'reports.tools.run', authorize });
   assert.equal(await authorizeRead(), 'allow');
-  assert.ok(asked.includes('reports.tools.run'));
-  assert.ok(!asked.includes('admin.assistant.use'), 'no Tovu permission name is consulted');
-  registered.dispose();
-});
-
-test('the host permission still denies a principal who lacks it', async () => {
-  const { authorize } = grantOnly('admin.assistant.use');
-  const { authorizeRead, registered } = await registerWith({ toolPermission: 'reports.tools.run', authorize });
-  // Same refusal shape as before: the core permission check rejects, naming the permission it needed.
-  await assert.rejects(authorizeRead(), { permission: 'reports.tools.run', reason: 'no_grant' });
+  assert.deepEqual(asked, [], 'no permission is looked up for an ordinary plugin tool');
   registered.dispose();
 });
 

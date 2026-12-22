@@ -1,4 +1,4 @@
-import { requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type ToolRegistration } from '@jini-ai/core';
+import { requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type BatchItemResult, type ToolRegistration } from '@jini-ai/core';
 import { createChainedBatchHandler } from '@jini-ai/core/approval-batch-chain';
 import { adaptLegacyAuthorize, requireToolPermission } from '@jini-ai/cms/core';
 import { assertThemeFileWritable, findThemeOrThrow, isShapeRejection, type ThemeToolDeps } from './asset-operations.js';
@@ -6,7 +6,7 @@ import { readThemeFileVersion } from "@jini-ai/cms/themes/files/atomic-write";
 import { themeFileWritePorts } from "./theme-file-write-ports.js";
 import { validateThemeFileWrite } from "./theme-file-writing.js";
 import { assertNoRawExternalEmbeds } from './raw-embed-policy.js';
-import { ThemeFileChangedError } from './theme-file-errors.js';
+import { THEME_FILE_CHANGED_MESSAGE, ThemeFileChangedError } from './theme-file-errors.js';
 import { runReviewedThemeFileWrite } from '@jini-ai/cms/themes/files/reviewed-write';
 import { THEME_WRITE_PERMISSION } from './agent-tools.js';
 import { syncThemeRoster } from '@jini-ai/cms/themes/preview/roster';
@@ -17,7 +17,7 @@ const CONTENT_TOOLS: ReadonlySet<string> = new Set(THEME_CONTENT_REPLACEMENT_TOO
 
 type PreparedThemeFile = {
   file: { themeDir: string; themesRoot: string; relativePath: string };
-  target: string; version: string | null;
+  target: string; version: string | null; index: number;
 };
 
 /** Theme replacements reuse Jini's prepare/run lifecycle for single calls and complete batches; items of one batch that
@@ -37,7 +37,10 @@ export function protectThemeFileTools(
   return registrations.map(registration => {
     const toolId = registration.descriptor.id;
     if (!CONTENT_TOOLS.has(toolId)) return registration;
-    return { ...registration, handler: createChainedBatchHandler<PreparedThemeFile, string>({
+    return { ...registration, handler: async (ctx, options) => {
+      let nextIndex = 0;
+      const staleItems = new Set<number>();
+      const handle = createChainedBatchHandler<PreparedThemeFile, string>({
         prepare: async ({ ctx }) => {
           const input = requireInputRecord({ input: ctx.input });
           // These five catalog contracts require string fields. Reuse their declared requirements
@@ -59,22 +62,39 @@ export function protectThemeFileTools(
               // Check every complete replacement before the batch writes its first file.
               assertNoRawExternalEmbeds({ relativePath, content });
             }
-            return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }) };
+            return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }), index: nextIndex++ };
           } });
         },
         // Revisions keep the old bytes; owner rule: only permanent deletes confirm.
         // The version pin still matters without a review gap: batch preparation and asynchronous
         // import downloads can yield before persistence. Never overwrite an intervening change.
         run: async ({ ctx, prepared }, options) => {
-          const current = readThemeFileVersion({ ...prepared.file, ports: themeFileWritePorts });
-          if (current.target !== prepared.target || current.version !== prepared.version) throw new ThemeFileChangedError();
-          const { result, committedVersion } = await runReviewedThemeFileWrite({ prepared, run: async () => registration.handler(ctx, options) });
-          return { output: result, committed: committedVersion };
+          try {
+            const current = readThemeFileVersion({ ...prepared.file, ports: themeFileWritePorts });
+            if (current.target !== prepared.target || current.version !== prepared.version) throw new ThemeFileChangedError();
+            const { result, committedVersion } = await runReviewedThemeFileWrite({ prepared, run: async () => registration.handler(ctx, options) });
+            return { output: result, committed: committedVersion };
+          } catch (error) {
+            if (error instanceof ThemeFileChangedError) staleItems.add(prepared.index);
+            throw error;
+          }
         },
         // Items that write the same real file chain: the next one is pinned to what this one's own write committed,
         // so an earlier edit of the same call is never taken for a foreign change, and a real foreign change still is.
         targetKey: ({ prepared }) => prepared.target,
         successor: ({ prepared, committed, previous }) => ({ ...prepared, version: committed ?? previous.version }),
-    }, { targetNoun: 'file' }) };
+      }, { targetNoun: 'file' });
+      const output = await handle(ctx, options);
+      if (staleItems.size === 0) return output;
+      // A stale single write rejects above. A batch needs the theme-owned recovery instruction
+      // because Jini presents fixed generic copy for every caught item failure.
+      const batch = output as { batch: true; total: number; results: BatchItemResult[] };
+      return {
+        ...batch,
+        results: batch.results.map(item => staleItems.has(item.index)
+          ? { ...item, error: THEME_FILE_CHANGED_MESSAGE }
+          : item),
+      };
+    } };
   });
 }

@@ -34,6 +34,9 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
+import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
+import { PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
+import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
@@ -328,8 +331,8 @@ function isDelegatedGateway(name: string): boolean {
   return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
 }
 
-function admitsAdminCommand({ toolId, command, context, visibleRegistry }: Parameters<NonNullable<CommandSurfaceHost<CallContext>["admit"]>>[0] & {
-  visibleRegistry: ToolRegistry;
+function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
+  toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
   return visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
     && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command }));
@@ -417,6 +420,20 @@ function normalizeProviderCall({ name, input }: { name: string; input: unknown }
   return { ok: true as const, call: { name, input: envelope } };
 }
 
+/** A permanent delete the site switch has turned off is left out of the command list, so Jini alone
+ * would answer a generic "Command not found". Give the same refusal as the handler gate instead: it
+ * names the switch and the admin screen where a human can delete, and nothing runs or asks. */
+function disabledDeleteRefusal({ call, registry, policy }: {
+  call: { name: string; input: unknown }; registry: ToolRegistry; policy: AssistantPermanentDeletesPolicy;
+}): { content: string; isError: true } | undefined {
+  const args = { value: call.input };
+  if (!isDelegatedGateway(call.name) || !isNonArrayRecord(args)) return undefined;
+  const { toolId } = args.value;
+  if (typeof toolId !== "string" || !PERMANENT_DELETE_TOOL_IDS.some(id => id === toolId)) return undefined;
+  if (!registry.has({ toolId }) || isChatToolAllowed({ toolId, policy })) return undefined;
+  return { content: chatDeleteRefusal({ toolId }).message, isError: true };
+}
+
 function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallContext>["dispatch"] {
   return async ({ toolId, input, signal, requireReadOnly }, context) => {
     const { principal, run, emitSurface } = context;
@@ -458,29 +475,49 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
 }, options: DiscoveryOptions & Pick<AdminCommandSurfaceOptions, "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
   const discovery = createSurfaceDiscovery({ registry, skillRevision });
-  const surface = createCommandSurface<CallContext>({
-    // The executor prepares these descriptors (schema, example and quarantine reason).
-    commands: {
-      revision: discovery.revision,
-      list: () => registry.list({}).map(descriptor => ({
-        ...descriptor,
-        description: stripSearchKeywords({ indexed: descriptor.description ?? descriptor.id }),
-      })),
-    },
-    catalog: discovery.catalog,
-    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry }),
-    dispatch: dispatchAdminCommand(executor),
-    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry }),
-  });
+  const dispatch = dispatchAdminCommand(executor);
+  const observe = discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry });
+  const surfaces = new Map<string, JiniSurface>();
+  function surfaceFor({ hidden, readOnly }: { hidden: ReadonlySet<string>; readOnly: boolean }): JiniSurface {
+    const policy = deleteScope.policy();
+    const key = JSON.stringify([readOnly, [...hidden].sort(), policy.enabled, [...policy.allowedToolIds].sort()]);
+    const cached = surfaces.get(key);
+    if (cached) return cached;
+    // Jini retains the last valid index if a new revision cannot be prepared.
+    // Only callers with the same visibility rules may share that fallback.
+    const surface = createCommandSurface<CallContext>({
+      commands: {
+        revision: discovery.revision,
+        list: () => registry.list({}).filter(descriptor =>
+          !hidden.has(descriptor.id) && isChatToolAllowed({ toolId: descriptor.id, policy })
+          && (!readOnly || isReadOnlyTool({ descriptor })),
+        ).map(descriptor => ({
+          ...descriptor,
+          description: stripSearchKeywords({ indexed: descriptor.description ?? descriptor.id }),
+        })),
+      },
+      catalog: discovery.catalog,
+      dispatch,
+      observe,
+    });
+    if (surfaces.size >= 8) {
+      const oldest = surfaces.keys().next();
+      if (!oldest.done) surfaces.delete(oldest.value);
+    }
+    surfaces.set(key, surface);
+    return surface;
+  }
   return {
-    providerTools: surface.providerTools,
+    providerTools: surfaceFor({ hidden: new Set(), readOnly: false }).providerTools,
     async executeTool({ principal, run, call }, { signal, emitSurface } = {}) {
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
+        disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() })
+        ?? surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
+          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };
 }

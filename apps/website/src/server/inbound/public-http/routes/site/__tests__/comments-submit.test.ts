@@ -1,3 +1,4 @@
+import { deferred } from "../../../../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -9,7 +10,7 @@ import type { ProductEvent } from "@jini-ai/core/contracts/observability";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import { registerCommentsSubmitRoute, isSameOriginCommentPost } from "../comments-submit.js";
 import { commentFormReturnTo } from "@jini-ai/cms/public-http/routes/site/comments-submit";
-import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 
 
 /**
@@ -38,7 +39,7 @@ for (const { status, moderationState } of [
   const app = express();
   app.use(express.json());
   const events: ProductEvent[] = [];
-  const delivered = Promise.withResolvers<void>();
+  const delivered = deferred<void>();
   const proofs: { receiptId: string; policyVersion: string }[] = [];
   const requestPaths: string[] = [];
   const submissions: [string, string][] = [];
@@ -265,13 +266,27 @@ test("comments-submit: authorIpHash uses the injected salt, never COMMENTS_IP_SA
   assert.notEqual(injected, await hashFor("dev-only-insecure-salt"), "the injected salt, not the old public constant, decides the hash");
 });
 
-test("comments-submit: a salt that never resolves to a usable value fails the request through next(error), not at registration", async () => {
+// Jini 0.7.43 settles the salt at registration: the failure is logged once with an error ID and
+// every request answers that same ID in a fixed 500, instead of rethrowing into the host's next().
+test("comments-submit: a salt that never resolves to a usable value answers a 500 naming the one logged error ID, not next(error)", async (t) => {
+  const logged = t.mock.method(console, "error", () => undefined);
   const { app } = buildApp(async () => { throw new Error("unreachable"); }, Promise.reject(new Error("salt resolution failed")));
   const handler = extractHandler(app, "/api/site/comments") as (req: unknown, res: unknown, next: (error?: unknown) => void) => Promise<unknown>;
-  let forwarded: unknown;
-  await handler({ body: {} }, {}, (error) => { forwarded = error; });
-  assert.ok(forwarded instanceof Error);
-  assert.equal((forwarded as Error).message, "salt resolution failed");
+  let forwarded = false;
+  const answers: ReturnType<typeof createCapturingResponse>["capture"][] = [];
+  for (let i = 0; i < 2; i++) {
+    const { res, capture } = createCapturingResponse();
+    await handler({ body: {} }, res, () => { forwarded = true; });
+    answers.push(capture);
+  }
+  assert.equal(forwarded, false);
+  const requestId = String((answers[0].jsonBody as { requestId?: unknown }).requestId);
+  assert.match(requestId, /^ERR-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+  for (const answer of answers) {
+    assert.deepEqual(answer, { statusCode: 500, jsonBody: { error: "Comments could not be submitted right now. Try again.", code: "INTERNAL_ERROR", requestId } });
+  }
+  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(logged.mock.calls[0].arguments[0], `[comments] Prepare comment submission (error ${requestId})`);
 });
 
 // REGRESSION (2026-10-08 dev-server boot): a caller missing ipHashSalt crashed boot with an opaque

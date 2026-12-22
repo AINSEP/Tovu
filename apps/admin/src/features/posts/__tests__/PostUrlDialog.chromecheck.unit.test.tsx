@@ -88,7 +88,7 @@ it("binds the real YouTube parser and defers cleanup before final editor focus",
     expect(order).toEqual(["editor"]);
     act(() => { const frame = frames.shift(); expect(frame).toBeDefined(); frame?.(0); });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(order).toEqual(["editor", "opener", "editor"]);
+    expect(order).toEqual(["editor", "editor", "opener", "editor"]);
     expect(document.activeElement).toBe(editorElement);
   } finally {
     view.unmount();

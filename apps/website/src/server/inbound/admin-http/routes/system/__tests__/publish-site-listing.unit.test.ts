@@ -1,6 +1,6 @@
 import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-list-limit';
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { assertAdminDiagnostics, assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -160,10 +160,11 @@ test("publish-targets and destinations: a registry load failure is a fixed 500 t
   for (const path of ["/publish-targets", "/publish/destinations"]) {
     assertAdminResponse({ actual: await direct(app, path, { params: { workspaceId: deps.workspaceId } }), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { message: path, failure: {"message": "The system setting operation could not be completed.", "action": "Check the result before repeating this operation. Copy details and report this problem.", "step": "system setting operation"} });
   }
-  // `/publish/destinations` is still hand-written (registerAdminPublishDestinationsRoute) and answers through the
-  // legacy sink; `/publish-targets` is bound to the site reporter. Each failure is recorded exactly once, on its own sink.
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(c => c.arguments), operation: "[routes/system/publish-site]", diagnostics: [/plugin directory unreadable at \/private\/plugins/] });
-  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-site", diagnostics: [/plugin directory unreadable at \/private\/plugins/] });
+  // Both routes answer through the site reporter (the destinations route's failure writer records via `errors.reporter`),
+  // so each path leaves exactly one incident record under the route's operation and nothing reaches the console.
+  const privateCause = /plugin directory unreadable at \/private\/plugins/;
+  assert.equal(logged.mock.callCount(), 0);
+  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-site", diagnostics: [privateCause, privateCause] });
 });
 
 test("publish destinations: a publishing-grant request reads peers through its grant, not the session authorizer", async () => {
@@ -196,7 +197,9 @@ test("publish preview: refusals are logged; with a configured credential an inva
   const url = `${await startTestServer(express().use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); }).use(app), t)}/api/admin/v1/workspaces/${deps.workspaceId}/system/publish/preview`;
   const invalid = await fetch(`${url}?target=fixture&credentialId=%20`);
   assert.equal(invalid.status, 400);
-  assert.deepEqual(await invalid.json(), { error: "credentialId must be a non-empty string naming the selected connection. Reload and choose it again.", code: "PROVIDER_INSPECTION_FAILED" });
+  // Jini answers every ToolInputError from the inspection with its one fixed provider-inspection sentence, because
+  // inspection can quote a provider response; the 400 and the code stay, the credentialId detail no longer does.
+  assert.deepEqual(await invalid.json(), { error: "Could not inspect the hosting provider. Check its configuration and try again.", code: "PROVIDER_INSPECTION_FAILED" });
   const inspected = await fetch(`${url}?target=fixture&projectName=site`);
   assert.equal(inspected.status, 200);
   const body = await inspected.json() as { target: string; valid: boolean; credentialsConfigured: boolean; credentialGuidance: unknown };

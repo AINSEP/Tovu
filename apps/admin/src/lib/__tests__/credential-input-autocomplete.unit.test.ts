@@ -266,11 +266,49 @@ describe("findCredentialInputs: the detector", () => {
   });
 });
 
+function renderLoginPasswordFields(): HTMLInputElement[] {
+  const useLoginHook = () => ({ username: "", setUsername: vi.fn(), password: "", setPassword: vi.fn(), error: null, busy: false, submit: vi.fn() });
+  const { container } = renderWithFetchQuery(createElement(Login, { onLogin: vi.fn(), useAdminLocaleHook: () => "en", useLoginHook }));
+  // Only the sign-in form itself (the owner-recovery form beside it chooses a NEW password).
+  const form = container.querySelector('input[autocomplete="username"]')?.closest("form");
+  expect(form).toBeTruthy();
+  const passwords = [...form!.querySelectorAll<HTMLInputElement>('input[type="password"]')];
+  return passwords;
+}
+
+async function renderOwnPasswordReset() {
+  const port = createFakeUsersPort({}, { users: [{
+    principalId: "credential-guard-user", workspaceId: "credential-guard",
+    username: "autofill-guard", status: "active", createdAt: "2026-10-07T00:00:00.000Z",
+    roleIds: [], policyIds: [],
+  }] });
+  const view = render(createElement(FetchQueryProvider, null,
+    createElement(JiniUsers, { port, translate: (key: string) => key, queryScope: "credential-guard", openOwnPasswordReset: true }),
+  ));
+  await waitFor(() => expect(view.container.querySelectorAll('input[type="password"]')).toHaveLength(2));
+  return view;
+}
+
 describe("admin credential inputs", () => {
   const findings = scanAdmin();
 
-  it("scans a non-trivial set (a detector that finds nothing proves nothing)", () => {
-    expect(findings.length).toBeGreaterThanOrEqual(8);
+  it("scans a non-trivial set (a detector that finds nothing proves nothing)", async () => {
+    expect(findings.map(({ id }) => id)).toEqual(expect.arrayContaining([
+      "site-key-supabase",
+      "site-admin-password",
+      "sites-import-owner-password",
+      "sites-import-owner-confirm",
+      "sites-import-saved-keys-password",
+    ]));
+
+    // Login and password reset moved to Jini. Count the actual shipped inputs and
+    // check their policy before including them in the same eight-field floor.
+    const login = renderLoginPasswordFields();
+    expect(login.map((field) => field.autocomplete)).toEqual(["current-password"]);
+    const reset = await renderOwnPasswordReset();
+    const resetFields = [...reset.container.querySelectorAll<HTMLInputElement>('input[type="password"]')];
+    expect(resetFields.map((field) => field.autocomplete)).toEqual(["new-password", "new-password"]);
+    expect(findings.length + login.length + resetFields.length).toBeGreaterThanOrEqual(8);
   });
 
   it("every credential-shaped input has an explicit, honored autoComplete", () => {
@@ -280,27 +318,13 @@ describe("admin credential inputs", () => {
   it("the login form keeps username + current-password", () => {
     // The Login markup moved to `@jini-ai/admin/screens/auth/Login` (w3-users-sec), so it is no longer
     // in this source scan: render the host-bound screen and read the attributes it actually emits.
-    const useLoginHook = () => ({ username: "", setUsername: vi.fn(), password: "", setPassword: vi.fn(), error: null, busy: false, submit: vi.fn() });
-    const { container } = renderWithFetchQuery(createElement(Login, { onLogin: vi.fn(), useAdminLocaleHook: () => "en", useLoginHook }));
-    // Only the sign-in form itself (the owner-recovery form beside it chooses a NEW password).
-    const form = container.querySelector('input[autocomplete="username"]')?.closest("form");
-    expect(form).toBeTruthy();
-    const passwords = [...form!.querySelectorAll<HTMLInputElement>('input[type="password"]')];
-    expect(passwords.map((input) => input.getAttribute("autocomplete"))).toEqual(["current-password"]);
+    expect(renderLoginPasswordFields().map((input) => input.getAttribute("autocomplete"))).toEqual(["current-password"]);
   });
 
   it("the installed Jini reset-password fields use new-password, hidden and revealed", async () => {
     // UsersPanel renders this package entry after extraction. Rendering it covers linked source
     // and published dist alike; scanning the removed Tovu Users.tsx would guard no actual field.
-    const port = createFakeUsersPort({}, { users: [{
-      principalId: "credential-guard-user", workspaceId: "credential-guard",
-      username: "autofill-guard", status: "active", createdAt: "2026-10-07T00:00:00.000Z",
-      roleIds: [], policyIds: [],
-    }] });
-    const view = render(createElement(FetchQueryProvider, null,
-      createElement(JiniUsers, { port, translate: (key: string) => key, queryScope: "credential-guard", openOwnPasswordReset: true }),
-    ));
-    await waitFor(() => expect(view.container.querySelectorAll('input[type="password"]')).toHaveLength(2));
+    const view = await renderOwnPasswordReset();
     for (const label of ["New password", "Confirm new password"]) {
       expect(view.getByLabelText(label).getAttribute("autocomplete")).toBe("new-password");
     }

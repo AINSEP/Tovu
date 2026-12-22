@@ -44,3 +44,12 @@ condition = "AND"
 paths = ['''^development/parity/route-tool-parity\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"apps/(?:admin|site-chat|desktop)/src/[^"#]+#[\w.]+:[0-9a-f]{12}(?:\.\d+)?": "(?:tool:[\w.]+|chatless:[^"]+|[ASD]\d+)",?\s*$''']
+
+# Migration source digests: keys are migration ids, values are SHA-256 of the step's source
+# (`checksums.test.ts` recomputes them). An id such as `0012_secrets_vault` makes the generic rule fire.
+[[allowlists]]
+description = "Migration id to source SHA-256 lines, exact file and line shape only"
+condition = "AND"
+paths = ['''^apps/website/src/platform/db/migrations/__tests__/source-digests\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*"(?:chat/|project/|commerce/)?\d{4}_[a-z0-9_]+": "[0-9a-f]{64}",?\s*$''']

@@ -91,7 +91,8 @@ test("a publish-host connection saved from site A deploys from site B only after
     assert.equal(await resolveDefaultForPublish(publishDeps(b.deps), { workspaceId: b.deps.workspaceId, providerId: "vercel" }), null);
     await b.deps.projectKeys!.use({ keyId: id!, use: true });
     const resolved = await resolveDefaultForPublish(publishDeps(b.deps), { workspaceId: b.deps.workspaceId, providerId: "vercel" });
-    assert.deepEqual(resolved, { id, label: "default", connection: { providerId: "vercel", token } });
+    // Jini 0.7.43 returns the stored revision so a later rotate can compare-and-swap; a fresh save is revision 1.
+    assert.deepEqual(resolved, { id, revision: 1, label: "default", connection: { providerId: "vercel", token } });
   } finally { await b.close(); }
 });
 

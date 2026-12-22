@@ -19,7 +19,7 @@ import { verifyAttemptChildDead } from "#src/server/inbound/assistant/attempt-pr
 
 import { createHttpRunDaemonClient, type RunDaemonClient } from "../run-daemon-http-client.js";
 import { createFollower, delay, probeRun, type Follower } from "./bounded-follow.js";
-import { createCheckpointer } from "./checkpointer.js";
+import { createCheckpointer, type CheckpointerPorts } from "./checkpointer.js";
 import { createRecoveryBinding, type RecoveryBinding } from "./recovery-binding.js";
 import { reportSafely, type RunLogPort, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 import { createStreamReader } from "./stream.js";
@@ -92,6 +92,8 @@ export interface AssistantRunFinalizerOptions {
    * Default: the no-op port.
    */
   readonly observability?: ObservabilityPort;
+  /** Records why a checkpoint write failed. Read at each failure, so a host may install it later. */
+  readonly reporter?: CheckpointerPorts["reporter"];
   /** Agent-run spans use the facade; the raw port above only decorates the default HTTP client. */
   readonly tracker?: Tracker;
   readonly verifyChildDead?: (required: { pid: number; startedAt: string }, optional: {}) => Promise<boolean>;
@@ -268,6 +270,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   const durable = options.ledger.durable;
   const checkpointer = createCheckpointer({
     ledger: options.ledger, now, checkpointTimers: unrefTimers, log: consoleRunLog, checkpointIntervalMs: options.checkpointIntervalMs,
+    get reporter() { return options.reporter; },
   });
   const { recovery, attemptEnded } = createRecoveryBinding({
     ledger: options.ledger, durable, now, mintRunId: randomUUID, daemon,

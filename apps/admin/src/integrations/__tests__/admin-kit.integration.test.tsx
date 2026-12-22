@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Icon as UiIcon, useT as useUiT, SETTINGS_DIALOG_DICTIONARIES, DEFAULT_NOTIFICATIONS_PREFERENCES } from "@jini-ai/ui";
 import { UNREACHABLE_RETRY_DELAYS_MS, LOCAL_BACKUP_PRINCIPAL_ID } from "@jini-ai/ui/panel-kit";
 import { defaultConversationListHooks, useT as useChatT } from "@jini-ai/chat/react";
-import { Icon, SettingsDialogShell, useAdminKitValues, type SettingsDialogTab as KitSettingsDialogTab } from "@jini-ai/admin/react/kit";
+import { Icon, IconButton, SettingsDialogShell, useAdminKitValues, type SettingsDialogTab as KitSettingsDialogTab } from "@jini-ai/admin/react/kit";
 import { SettingsDialogShell as UiSettingsDialogShell, type SettingsDialogTab as UiSettingsDialogTab, type TabbedDialogTab } from "@jini-ai/ui";
-import { render, renderHook, screen } from "@/__tests__/render-with-jini-kits";
+import { fireEvent, render, renderHook, screen } from "@/__tests__/render-with-jini-kits";
 import { adminKit } from "../jini-kits";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 
@@ -15,6 +15,15 @@ describe("Tovu's admin kit: Icon, UI translator and values", () => {
     expect(adminKit.components.Icon).toBe(UiIcon);
     const { container } = render(<Icon name="settings" aria-label="Settings glyph" />);
     expect(container.querySelector('svg[aria-label="Settings glyph"]')).not.toBeNull();
+  });
+
+  it("passes the admin action its input when the kit icon button is clicked", () => {
+    const onPress = vi.fn();
+    render(<IconButton label="Dismiss" onPress={onPress} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(onPress).toHaveBeenCalledExactlyOnceWith({});
   });
 
   it("supplies the UI translator, never chat's", () => {

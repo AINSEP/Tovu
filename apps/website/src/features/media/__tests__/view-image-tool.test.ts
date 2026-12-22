@@ -374,7 +374,7 @@ test("the catalog contributor installs this tool's own builder and risk map unde
   const direct = buildMediaViewImageRegistrations({ deps: harness.deps, mediaAssetReadToolId: "host_read.asset", mediaMetadataWriteToolId: "host_write.asset_metadata" });
   assert.deepEqual(built.map((r) => r.descriptor), direct.map((r) => r.descriptor));
   assert.deepEqual(built.map((r) => r.descriptor.id), [MEDIA_VIEW_IMAGE_TOOL_ID]);
-  assert.match(String(built[0]!.descriptor.description), /find them with host_read\.asset\)/);
+  assert.match(String(built[0]!.descriptor.description), /Use a media id or URL name from host_read\.asset\./);
   assert.equal(contributor.risk, mediaViewImageDerivedRisk);
 });
 

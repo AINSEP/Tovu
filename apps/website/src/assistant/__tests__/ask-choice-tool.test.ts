@@ -430,7 +430,7 @@ test('normalization: real flat mingjie choice succeeds and mixed select shapes f
   const result = await executeRegisteredTool({ registration, input });
   assert.equal(result.status, 'completed');
   assert.match(JSON.stringify(result.output), /Switch to mingjie now/);
-  assert.match(JSON.stringify(result.output), /options→singleSelect.options/);
+  assert.ok(result.normalizationNotes?.includes("options→singleSelect.options"));
   const ambiguous = await executeRegisteredTool({ registration, input: { ...input, singleSelect: { label: 'Which?', options: input.options } } });
   assert.equal(ambiguous.errorKind, 'validation');
   assert.match(ambiguous.error!, /Send either flat options or explicit select fields/);
@@ -493,8 +493,16 @@ test('normalization: fallback answer tickets survive the closed input schema and
   assert.match(replay.error!, /does not match a form/);
 });
 
-test('delegated normalization: human fallback tickets survive transport and remain single use', async () => {
+test('human fallback tickets survive MCP-UI callback transport and remain single use', async (t) => {
   const { executeRegisteredTool, executeDelegatedRegisteredTool, delegatedText } = await import('./fixtures/execute-registered-tool.js');
+  const { createToolRegistry } = await import('@jini-ai/core');
+  const { createToolExecutor } = await import('@jini-ai/daemon');
+  const { default: express } = await import('express');
+  const { startTestServer } = await import('../../server/__tests__/helpers/http-test-server.js');
+  const { RUN_PRINCIPAL_HEADER } = await import('../daemon-access.js');
+  const { MCP_UI_TOOL_CALLS_PATH, registerMcpUiToolCallsRoute } = await import('../mcp-ui-tool-calls-route.js');
+  const { nodeIntervalScheduler } = await import('#src/platform/express/jini-routes');
+  const { createRouteIncidentReporter } = await import('#src/server/__tests__/helpers/route-incident-reporter');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
   const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   // A headless renderer minted the ticket; its actual human callback enters through MCP.
@@ -504,15 +512,36 @@ test('delegated normalization: human fallback tickets survive transport and rema
     ],
   } });
   const ticket = answerTicketFromResult(pending.output);
-  const input = { choice: 'stay', [ASK_CHOICE_ANSWER_TICKET_PARAM]: ticket };
-  const reply = await executeDelegatedRegisteredTool({ registration, input });
-  assert.equal(reply.isError, undefined, delegatedText(reply));
-  const output = JSON.parse(delegatedText(reply)).output as { submitted: boolean; choice: string };
-  assert.equal(output.submitted, true);
-  assert.equal(output.choice, 'stay');
-  const replay = await executeDelegatedRegisteredTool({ registration, input });
-  assert.equal(replay.isError, true);
-  assert.match(delegatedText(replay), /does not match a form/);
+  const params = { choice: 'stay', [ASK_CHOICE_ANSWER_TICKET_PARAM]: ticket };
+  const modelReply = await executeDelegatedRegisteredTool({ registration, input: params });
+  assert.equal(modelReply.isError, true);
+  assert.match(delegatedText(modelReply), /invalid_command_arguments/);
+  const registry = createToolRegistry({});
+  registry.register(registration);
+  const app = express();
+  app.use(express.json());
+  registerMcpUiToolCallsRoute({
+    app,
+    deps: { scheduler: nodeIntervalScheduler, toolExecutor: createToolExecutor({ registry }), surfaceExchanges },
+    errors: createRouteIncidentReporter().errors,
+  });
+  const baseUrl = await startTestServer(app, t);
+  const submit = () => fetch(`${baseUrl}${MCP_UI_TOOL_CALLS_PATH}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [RUN_PRINCIPAL_HEADER]: 'caller' },
+    body: JSON.stringify({ toolName: ASK_CHOICE_TOOL_ID, params }),
+  });
+  const reply = await submit();
+  const body = await reply.text();
+  assert.equal(reply.status, 200, body);
+  assert.deepEqual(JSON.parse(body), {
+    submitted: true,
+    choice: 'stay',
+    note: 'Tell the administrator what you understood from their answer, in plain language, before proceeding.',
+  });
+  const replay = await submit();
+  assert.equal(replay.status, 400);
+  assert.match(await replay.text(), /does not match a form/);
 });
 
 test('delegated normalization: flat choice travels through the bridge, waits for a real exchange answer and returns it to the model', { timeout: 5000 }, async () => {

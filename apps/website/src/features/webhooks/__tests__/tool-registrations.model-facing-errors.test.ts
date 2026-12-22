@@ -193,14 +193,18 @@ test("webhook update uses existing egress validation, preserves lifecycle and re
 
 test("webhook update rejects a missing row and malformed topics with real reasons", async () => {
   const harness = await buildHarness(makeRouteDeps());
-  for (const [input, message] of [
-    [{ subscriptionId: "gone", expectedVersion: 1, label: "Hook", targetUrl: "https://example.com/hook", topics: ["post.published"] }, "WEBHOOKS_SUBSCRIPTION_NOT_FOUND: webhook subscription 'gone' was not found"],
-    [{ subscriptionId: "gone", expectedVersion: 1, label: "Hook", targetUrl: "https://example.com/hook", topics: [7] }, "WEBHOOKS_VALIDATION_FAILED: topics must be an array of strings"],
-  ] as const) {
-    const result = await call(harness, "webhooks_update_subscription", input);
-    assert.equal(result.ok, false);
-    if (!result.ok) assert.deepEqual(result.error, { code: "BAD_REQUEST", message });
-  }
+  const input = { subscriptionId: "gone", expectedVersion: 1, label: "Hook", targetUrl: "https://example.com/hook" };
+  const missing = await call(harness, "webhooks_update_subscription", { ...input, topics: ["post.published"] });
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.deepEqual(missing.error, { code: "BAD_REQUEST", message: "WEBHOOKS_SUBSCRIPTION_NOT_FOUND: webhook subscription 'gone' was not found" });
+
+  const malformed = await call(harness, "webhooks_update_subscription", { ...input, topics: [7] });
+  assert.equal(malformed.ok, false);
+  if (malformed.ok) return;
+  assert.deepEqual({ code: malformed.error.code, message: malformed.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  const { command, ...perField } = (malformed.error as unknown as { details: { command: { id: string } } }).details;
+  assert.equal(command.id, "webhooks_update_subscription");
+  assert.match(JSON.stringify(perField), /"path":"\/topics/, "the refusal names the bad field");
 });
 
 test("webhook update refuses a soft-deleted subscription with its domain reason and preserves the row", async () => {
