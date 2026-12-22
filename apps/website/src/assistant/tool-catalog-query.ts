@@ -1,11 +1,11 @@
 import { openNativeSqlite } from "../platform/db/kernel/drivers/sqlite.js";
-import { withoutBatchGuidance, type ToolRegistry } from "@jini-ai/core";
+import { withoutBatchGuidance, type ToolDescriptor, type ToolRegistry } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import type { ToolCatalogEntry as DescribedEntry, ToolCatalogQuery } from "@jini-ai/daemon/http";
 import { buildToolCatalogQuery as buildCatalogSnapshot, createRefreshingToolCatalogQuery, listToolCatalogEntries as listCatalogEntries, type SearchEnricher } from "@jini-ai/registry/tool-catalog-builder";
 import { createSqliteCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-builder/sqlite";
 
-import { indexedDescriptionFor, stripSearchKeywords } from "./tool-search-keywords.js";
+import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords } from "./tool-search-keywords.js";
 import { PAGE_HTML_CONTRACT } from "../contracts/core/page-html.js";
 import { currentToolIdFor } from "./content-read-tool.js";
 
@@ -44,8 +44,8 @@ const enricher: SearchEnricher = {
   // Static publish's input/confirmation/result contract likewise diluted "publish the site" to rank 6.
   // Navigation's observation guidance describes clicks and discovery; rank its opening action
   // paragraph so that verification prose does not bury requests to open a screen or entity.
-  indexedDescription: ({ id, description, metadata }, optional) => indexedDescriptionFor({ toolId: id,
-    description: indexableDescription({ id, description }) }, { ...optional, ...(metadata ? { metadata } : {}) }),
+  // Vocabulary is not folded in here: withSearchVocabulary gives it to the ranker as its own field.
+  indexedDescription: ({ id, description }) => indexableDescription({ id, description }),
   authoredDescription: ({ description }) => stripSearchKeywords({ indexed: description }),
 };
 /** The authored text BM25 indexes. The batch guidance most tools append (`items: [...]`) is the
@@ -55,6 +55,17 @@ function indexableDescription({ id, description }: { id: string; description: st
   const authored = withoutBatchGuidance({ description });
   const actionParagraphOnly = id === "sites_create_site" || id === "pages_read_html" || id === "deployment_execute_static_publish" || id === "page.navigate" || authored.includes(PAGE_HTML_CONTRACT);
   return actionParagraphOnly ? authored.split("\n\n", 1)[0]! : authored;
+}
+/** Move a tool's search words out of its description and into the ranker's `keywords` field. The ranker
+ * indexes only a sectioned description's opening, so words folded behind the marker (every content_read
+ * card) were never indexed, and in an unsectioned one they carried only prose weight. */
+function withSearchVocabulary(descriptor: ToolDescriptor, optional: { readonly includeDoc2query?: boolean } = {}): ToolDescriptor {
+  const { id, description = "", metadata, keywords } = descriptor;
+  const markerAt = description.indexOf(KEYWORD_MARKER);
+  const folded = markerAt < 0 ? undefined : description.slice(markerAt + KEYWORD_MARKER.length);
+  const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...optional, ...(metadata ? { metadata } : {}) });
+  const vocabulary = [keywords, folded, declared].filter(Boolean).join(" ");
+  return vocabulary ? { ...descriptor, description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : descriptor;
 }
 const classifier = { classify: ({ id }: { id: string }) => sourceForToolId({ id: id }) };
 
@@ -110,13 +121,15 @@ export function buildToolCatalogQuery(
   // version: BM25 can only rank words that are in the index, and this catalog's descriptions
   // are written in the codebase's nouns while operators search in theirs.
   const seed = () => {
+    const { includeSearchKeywords = true, includeDoc2query = true } = options;
     const descriptors = registry.list({});
     const source = { list: () => descriptors };
+    const indexed = includeSearchKeywords ? descriptors.map(descriptor => withSearchVocabulary(descriptor, { includeDoc2query })) : descriptors;
     // MOVE: derive the family from the same snapshot, so reloads cannot advertise retired cards.
     return {
       entries: listCatalogEntries({ source, enricher, classifier }),
       query: buildCatalogSnapshot({
-        source,
+        source: { list: () => indexed },
         storeFactory: createSqliteCatalogStoreFactory({ db }),
         enricher,
         classifier,
@@ -140,7 +153,10 @@ export function buildToolCatalogQuery(
     describe({ id }, { visibleToolIds } = {}) {
       const snapshot = catalog.current();
       const entry = snapshot.query.describe({ id });
-      if (entry) return entry;
+      if (entry) {
+        const { keywords: _searchOnly, ...visible } = entry;
+        return visible;
+      }
       const currentId = currentToolIdFor({ toolId: id });
       // A retired id is guidance only: never publish a schema/callable for an unregistered alias.
       if (currentId !== id && snapshot.query.describe({ id: currentId })) {

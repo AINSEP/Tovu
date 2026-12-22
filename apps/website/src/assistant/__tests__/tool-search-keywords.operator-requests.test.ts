@@ -41,7 +41,10 @@ const TOP_N = 3;
 
 async function buildCatalog() {
   const { registry, catalog } = await realToolCatalog();
-  return { catalog, ids: new Set(registry.list({}).map((d) => d.id)) };
+  const descriptors = registry.list({});
+  // Search folds a superseded tool into the tool that replaced it, so a hit carries the new id.
+  const replacedBy = new Map(descriptors.flatMap((d) => (d.metadata?.search?.aliases ?? []).map((alias) => [alias, d.id] as const)));
+  return { catalog, ids: new Set(descriptors.map((d) => d.id)), listedAs: (id: string) => replacedBy.get(id) ?? id };
 }
 
 test("the fixture names only tools that exist, and every known gap is a scored request", async () => {
@@ -53,10 +56,10 @@ test("the fixture names only tools that exist, and every known gap is a scored r
 });
 
 test("every operator request with a tool finds it in the top 3 of search_tools", async () => {
-  const { catalog } = await buildCatalog();
+  const { catalog, listedAs } = await buildCatalog();
   const misses = REQUESTS.filter((r) => r.expect.length > 0 && !KNOWN_GAPS.has(r.id)).flatMap((r) => {
     const hits = catalog.search({ query: r.query }, { limit: SEARCH_LIMIT }).map((hit) => hit.id);
-    const ranks = r.expect.map((id) => hits.indexOf(id)).filter((i) => i >= 0);
+    const ranks = r.expect.map((id) => hits.indexOf(listedAs(id))).filter((i) => i >= 0);
     const best = ranks.length > 0 ? Math.min(...ranks) + 1 : null;
     return best !== null && best <= TOP_N
       ? []
