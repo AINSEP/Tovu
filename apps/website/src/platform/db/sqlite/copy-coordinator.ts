@@ -67,7 +67,7 @@ export async function listMigrationCopies({ opsDir, fs }: { opsDir: string; fs: 
   const copies: ListedCopy[] = [];
   for (const name of entries) {
     const match = MIGRATION_COPY_NAME.exec(name);
-    if (!match) continue;
+    if (!match || match[0] !== name) continue;
     const filePath = path.join(path.resolve(opsDir), name);
     const stat = await fs.lstat(filePath).catch(() => undefined);
     if (!stat?.isFile()) continue;

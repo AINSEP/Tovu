@@ -73,6 +73,7 @@ test("listing skips non-files, unreadable entries, impossible stamps and foreign
   const { fs } = fakeFs({
     [A]: { size: 100 },
     [`${A}-wal`]: { size: 7 },
+    [`${A}\n`]: { size: 8 },
     [B]: { size: 50, file: false },
     "pre-migrations-2026-01-03T00-00-00-000Z.db": "lstat-fails",
     "pre-migrations-2026-13-45T00-00-00-000Z.db": { size: 9 },
