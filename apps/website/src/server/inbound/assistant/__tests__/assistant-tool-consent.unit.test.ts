@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAssistantToolConsentSpec, requestAssistantToolAlternative } from '../assistant-tool-consent.js';
+import { isMcpUiToolCallPermitted } from '../../../../assistant/mcp-ui-tool-calls.js';
 
 const scope = { personId: 'owner', siteId: 'site-one' };
 const snapshot = { permissions: { enabled: true, capabilities: { userMcp: false } }, revisionSeq: 3, allowed: true };
 
 test('personal MCP consent discloses the project list, inherited run key and external settings write', () => {
   const card = buildAssistantToolConsentSpec({ def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' }, keys: ['userMcp'], snapshot, scope, stale: false });
-  assert.equal(card.toolId, 'settings_set_value');
+  assert.equal(card.toolId, 'assistant_tool_access');
   assert.deepEqual(card.access, { resources: [{ id: 'antigravity:userMcp', label: 'Personal MCP servers', scope,
     revision: '3', previous: false, proposed: true }] });
   assert.equal(card.confirmLabel, 'Allow for Antigravity');
@@ -19,6 +20,11 @@ test('personal MCP consent discloses the project list, inherited run key and ext
   assert.match(card.warning!, /other chats on this site/);
   assert.equal(card.details[0]?.label, 'Tools provided here');
   assert.deepEqual(card.alternatives, undefined);
+});
+
+test('the access card has its own tool id, which can only answer the open card', () => {
+  assert.equal(isMcpUiToolCallPermitted({ toolName: 'assistant_tool_access', answersAnExchange: true }), true);
+  assert.equal(isMcpUiToolCallPermitted({ toolName: 'assistant_tool_access', answersAnExchange: false }), false);
 });
 
 test('stale cards say so and only the supplied qualified alternatives are offered', () => {
@@ -45,16 +51,16 @@ test('the real exchange rejects another principal, ignores altered grant fields 
   }, { emitSurface: async () => {} });
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.deepEqual(store.deliver({ exchangeId: 'consent-one', principalId: 'different-owner', params: { decision: 'confirm' } },
-    { toolId: 'settings_set_value' }), { ok: false, reason: 'binding-mismatch' });
+    { toolId: 'assistant_tool_access' }), { ok: false, reason: 'binding-mismatch' });
   assert.equal(writes.length, 0);
   assert.deepEqual(store.deliver({ exchangeId: 'consent-one', principalId: 'owner',
     params: { decision: 'confirm', agentId: 'other-agent', site: 'other-site', keys: ['shell'], expectedRevisionSeq: 999 } },
-  { toolId: 'settings_set_value' }), { ok: true });
+  { toolId: 'assistant_tool_access' }), { ok: true });
   assert.deepEqual(await pending, { status: 'allowed' });
   assert.equal(humanChecks, 2, 'active person checked before disclosure and after the click');
   assert.deepEqual(writes, [{ agentId: 'antigravity', keys: ['userMcp'], expectedRevisionSeq: 3 }]);
   assert.deepEqual(store.deliver({ exchangeId: 'consent-one', principalId: 'owner', params: { decision: 'confirm' } },
-    { toolId: 'settings_set_value' }), { ok: false, reason: 'unknown-or-closed' });
+    { toolId: 'assistant_tool_access' }), { ok: false, reason: 'unknown-or-closed' });
 });
 
 test('ending the originating run closes its pending card and never writes', async t => {
@@ -148,6 +154,6 @@ test('SETUP without an injected asker opens the real principal-bound card and re
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(store.size(), 1);
   assert.deepEqual(store.deliver({ exchangeId: 'setup-one', principalId: 'owner', params: { decision: 'confirm', choice: 'pi' } },
-    { toolId: 'settings_set_value' }), { ok: true });
+    { toolId: 'assistant_tool_access' }), { ok: true });
   assert.equal(await pending, 'pi');
 });

@@ -4,6 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions } from '@jini-ai/core';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { requireHumanConfirm } from '#src/contracts/core/human-confirm';
+import { ASSISTANT_TOOL_ACCESS_ID } from '#src/contracts/core/tool-metadata/assistant-tool-access';
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
 const CAPABILITY_NAMES: Readonly<Record<string, string>> = {
@@ -24,7 +25,7 @@ export function buildAssistantToolConsentSpec(required: {
 }, optional: { alternatives?: readonly AssistantToolConsentAlternative[] } = {}): HumanConfirmSpec {
   const personal = required.keys.includes('userMcp');
   return {
-    toolId: 'settings_set_value', errorCode: 'ASSISTANT_TOOL_CONSENT',
+    toolId: ASSISTANT_TOOL_ACCESS_ID, errorCode: 'ASSISTANT_TOOL_CONSENT',
     title: personal ? `${required.def.name} can't hide its own tools.` : `${required.def.name} needs these tools turned on.`,
     description: required.stale ? 'This changed since I asked. Review the fresh settings before allowing.' : 'Only the owner can allow this additional access.',
     access: { resources: required.keys.map(key => ({ id: `${required.def.id}:${key}`, label: CAPABILITY_NAMES[key] ?? key,
@@ -77,7 +78,7 @@ export async function requestAssistantToolAlternative(required: {
   const first = alternatives[0];
   if (!first || !(await required.isLive())) return null;
   const outcome = await (optional.askHuman ?? requireHumanConfirm)({ ctx: required.ctx, surfaces: required.surfaces, spec: {
-    toolId: 'settings_set_value', errorCode: 'ASSISTANT_TOOL_ALTERNATIVE', title: `${required.name} needs setup.`,
+    toolId: ASSISTANT_TOOL_ACCESS_ID, errorCode: 'ASSISTANT_TOOL_ALTERNATIVE', title: `${required.name} needs setup.`,
     description: required.message, details: [], confirmLabel: `Use ${first.name}`, cancelLabel: 'Cancel',
     alternatives: alternatives.slice(1).map((agent, index) => ({ id: `agent-${index}`, label: `Use ${agent.name}`, choice: agent.agentId })),
   } }, optional);
