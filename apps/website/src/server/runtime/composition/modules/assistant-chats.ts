@@ -41,7 +41,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
-import { closeAssistantChat } from "./assistant-daemon-client.js";
+import { closeAssistantChat, closeAssistantLiveChats } from "./assistant-daemon-client.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -351,7 +351,19 @@ function ownerStoresFrom({ deps }: { deps: RouteDeps }, _optional = {}): MountCh
     const history = deps.chatHistory({ kind: "user", workspaceId: scope.scopeId, userId: principal }) as Partial<ChatStore>;
     if (typeof history.updateConversation !== "function") throw new Error("chat history store cannot update conversations");
     const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
-    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion };
+    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal }) };
+  };
+}
+
+/** A bulk delete closes each deleted chat's process, as deleting one chat does. */
+function closingDeletedChats({ bulkDeletion, principalId }: { bulkDeletion: ChatBulkDeletion; principalId: string }): ChatBulkDeletion {
+  return {
+    preview: (...args) => bulkDeletion.preview(...args),
+    apply: async (...args) => {
+      const result = await bulkDeletion.apply(...args);
+      if (result.deleted.length > 0) await closeAssistantLiveChats({ principalId, body: { conversationIds: result.deleted } });
+      return result;
+    },
   };
 }
 
