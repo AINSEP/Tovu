@@ -96,7 +96,8 @@ jobs:
             fi
           done
           # Match the PGlite/V8 workaround in the sharded root tests (nodejs/node#67556).
-          node --no-wasm-code-gc --import tsx --import ./development/test-support/composed-bundle-env.ts \
+          # The timeout names a hung test; without it the job limit cancels the run with no result.
+          node --no-wasm-code-gc --test-timeout=240000 --import tsx --import ./development/test-support/composed-bundle-env.ts \
             --test --experimental-test-module-mocks \
             ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \
             -- "${test_files[@]}"
