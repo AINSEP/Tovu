@@ -55,6 +55,7 @@ jobs:
         run: >-
           node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
           development/e2e/__tests__/journey-site-cleanup-reporter.unit.test.ts
+          development/e2e/__tests__/bug-pin-site-plan.unit.test.ts
       # Warm the exact build once before the shards start. Never cache a passing verdict.
       - &sdk-cache
         uses: actions/cache@v4
