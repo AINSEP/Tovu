@@ -3447,8 +3447,8 @@
       "confirmation": "direct"
     },
     "theme_set_active": {
-      "class": "publish",
-      "confirmation": "policy"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "theme_set_page_published": {
       "class": "edit",
@@ -3572,8 +3572,7 @@
     },
     "theme_duplicate": {
       "class": "edit",
-      "confirmation": "policy",
-      "rule": "theme-activation"
+      "confirmation": "direct"
     },
     "comments_get_comment": {
       "class": "read",
@@ -4091,7 +4090,6 @@
     "taxonomy_execute_merge_term",
     "theme_trash",
     "theme_trash_file",
-    "theme_set_active",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
@@ -4112,7 +4110,6 @@
     "fs_write_files",
     "image_transform",
     "files_copy",
-    "theme_duplicate",
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
@@ -4193,7 +4190,6 @@
     "taxonomy_execute_merge_term",
     "theme_trash",
     "theme_trash_file",
-    "theme_set_active",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
@@ -4221,7 +4217,6 @@
     "fs_write_files",
     "image_transform",
     "files_copy",
-    "theme_duplicate",
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
@@ -4276,7 +4271,6 @@
     "taxonomy_execute_merge_term",
     "theme_trash",
     "theme_trash_file",
-    "theme_set_active",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
@@ -4298,7 +4292,6 @@
     "fs_write_files",
     "image_transform",
     "files_copy",
-    "theme_duplicate",
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",

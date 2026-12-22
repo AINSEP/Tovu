@@ -79,7 +79,7 @@ import { devRestartPortFromEnv } from "../platform/dev-supervisor/dev-restart.js
 import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js";
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";
-import { themeSelectionApproval, type SetActiveThemeToolDeps } from "../features/theme/set-active-theme-tool.js";
+import type { SetActiveThemeToolDeps } from "../features/theme/set-active-theme-tool.js";
 import { changeSetRevertApproval } from "../features/change-sets/revert-approval.js";
 import type { ChangeSetToolDeps } from "@jini-ai/cms/change-sets/tool-registrations";
 import type { WorkspaceToolDeps } from "@jini-ai/cms/workspace";
@@ -440,8 +440,6 @@ function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[],
   const preconditions: Readonly<Record<string, ApprovalPreconditionPort | undefined>> = {
     ...hostPreconditions,
     change_sets_revert: changeSetRevertApproval(routeDeps),
-    theme_set_active: themeSelectionApproval(routeDeps),
-    theme_duplicate: themeSelectionApproval(routeDeps, { targetKey: "sourceThemeId" }),
   };
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
     precondition: Object.hasOwn(preconditions, registration.descriptor.id) ? preconditions[registration.descriptor.id] : undefined,

@@ -61,8 +61,8 @@ export const toolMetadata = {
         "Start a redesign without touching the live theme.",
       ],
     },
-    // A private copy is reversible authoring; activating it changes the live site's appearance.
-    approval: { class: 'edit', confirmation: 'policy', rule: 'theme-activation' },
+    // A copy, with or without activation, is undone by switching back, so no card.
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   "theme_edit_file": {
     guidanceCapabilities: [THEME_AUTHORING, "ui-design"],
@@ -178,9 +178,8 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   // Switching the rendered theme is distinct from editing one theme's files (F7a).
-  // Owner decision 2026-11-02 (YC demo): the chat switched the LIVE site to a theme it had just
-  // rebuilt without asking. Activation changes what every visitor sees, so it is `publish` (the
-  // action leaves this site's draft state) and goes through the confirmation card.
+  // Visitors see the switch at once, but switching back undoes it: cards are only for what
+  // spends, posts, sends or deletes.
   "theme_set_active": {
     title: 'Switch the live site theme',
     summary: 'This changes the theme every visitor of the live site sees.',
@@ -194,7 +193,7 @@ export const toolMetadata = {
         "Turn off the theme on my site.",
       ],
     },
-    approval: { class: 'publish', confirmation: 'policy' },
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   "theme_set_page_published": {
     search: {

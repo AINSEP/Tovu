@@ -3,7 +3,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { toolMetadata } from '../../contracts/core/tool-metadata/theme.js';
 import { type Clock } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
-import { ApprovalChangedError, ToolInputError, type ApprovalPreconditionPort } from "@jini-ai/core";
+import { ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -13,7 +13,6 @@ import {
   setActiveTheme,
   PresentationSettingsValidationError,
   type PresentationSettingsRepoPort,
-  type SqlitePresentationSettingsRepo,
 } from "#src/features/presentation/index";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
 
@@ -36,12 +35,8 @@ import { verifyActiveThemeResolves } from "./verify-active-theme.js";
  * unrelated write surfaces for no shared code. See `agent-tools.ts`'s own header, "Nothing here
  * touches the ACTIVE theme selection", for the boundary this keeps.
  *
- * Reversible (switching back is calling this again with the id this call returns as
- * `previousThemeId`), which under the owner's standing rule once meant no confirm — the posture
- * `patch-active-theme.ts`'s own PATCH route still has for a human. Superseded for the AGENT by the
- * owner decision of 2026-11-02: a demo chat switched the live site to a theme it had just rebuilt
- * without asking, so the tool's approval metadata (`contracts/core/tool-metadata/theme.ts`) is now
- * `publish`/`policy` and the shared approval wrapper shows the confirmation card first.
+ * No approval card: switching back is calling this again with the id this call returns as
+ * `previousThemeId`, the same posture `patch-active-theme.ts`'s own PATCH route has for a human.
  *
  * `writableThemeIds` (moved to `features/theme/active-theme.ts` this same slice) is the ONE
  * allowlist this tool and the admin PATCH route both validate against — see that function's own doc
@@ -62,39 +57,10 @@ export interface SetActiveThemeToolDeps {
   themesDir?: string;
 }
 
-/** The persisted site selection is the target of theme_set_active. The writer rechecks the
- * reviewed row under the same transaction that runs the activation. */
-export function themeSelectionApproval(
-  { workspaceId, presentationRepo }: Pick<SetActiveThemeToolDeps, "workspaceId" | "presentationRepo">,
-  { targetKey = "themeId" }: { targetKey?: "themeId" | "sourceThemeId" } = {},
-): ApprovalPreconditionPort | undefined {
-  const repo: PresentationSettingsRepoPort & Partial<Pick<SqlitePresentationSettingsRepo, "withCurrentSelection">> = presentationRepo;
-  const withCurrentSelection = repo?.withCurrentSelection?.bind(repo);
-  if (!withCurrentSelection) return undefined;
-  return {
-    async capturePrecondition({ input }) {
-      const targetId = requireString({ input: requireInputRecord({ input }), key: targetKey });
-      const current = await repo.findByWorkspaceId({ workspaceId });
-      if (!current) throw new ToolInputError({ message: "The current theme selection could not be verified." });
-      return { resourceKey: workspaceId, targetId, token: JSON.stringify([current.activeThemeId, current.updatedAt]) };
-    },
-    async execute({ ctx, precondition, run }, options) {
-      const current = await repo.findByWorkspaceId({ workspaceId });
-      if (!current || JSON.stringify([current.activeThemeId, current.updatedAt]) !== precondition.token) {
-        throw new ApprovalChangedError();
-      }
-      return withCurrentSelection({ expected: current, run: () => {
-        ctx.signal.throwIfAborted();
-        return run(ctx, options);
-      } });
-    },
-  };
-}
-
 const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_set_active",
   description:
-    "Switches which theme the live site uses. Pass 'none' to turn the theme off. The person confirms the switch on a card first. Returns the " +
+    "Switches which theme the live site uses. Pass 'none' to turn the theme off. Switch only when the owner asked for it. Returns the " +
     "previous theme id, so the switch can be undone by calling this again with it. " +
     "Send only 'themeId' with the discovered theme id; do not also send id or activeThemeId. " +
     "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused.",

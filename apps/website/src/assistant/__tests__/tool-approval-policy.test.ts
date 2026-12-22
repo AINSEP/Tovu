@@ -61,6 +61,8 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     ['content_post_delete',{id:'p1'}], ['trash_item',{entityType:'form',entityId:'f1'}], ['media_trash_asset',{id:'m1'}],
     ['theme_set_page_published',{themeId:'t',page:'about',published:true}],
     ['collections_entry_publish',{id:'e1'}], ['comments_approve_comment',{id:'c1'}],
+    // Switching the live theme is undone by switching back, directly or through a copy.
+    ['theme_set_active',{themeId:'ground'}], ['theme_duplicate',{sourceThemeId:'ground',newName:'Copy',activate:true}],
   ];
   for (const [id,input] of calls) {
     const f=fixture(id); const result=await f.executor.execute({toolId:id,principal:{id:'owner'},run:{id:'run'},input});
@@ -76,8 +78,6 @@ test('permanent deletes and actions that leave this site refuse without a human 
   const calls:[string,unknown][]=[
     ['page.click',{handle:'trash-purge-confirm'}], ['change_sets_revert',{}],
     ['publish_content_publish',{}], ['deployment_execute_static_publish',{}], ['deployment_ops_deploy',{}], ['source_control_execute_commit',{}],
-    // Demo 2026-11-02: the chat switched the live site to a rebuilt theme without asking.
-    ['theme_set_active',{themeId:'ground'}],
   ];
   for (const [id,input] of calls) {
     // Static publishing now owns its prepared plan; exercise policy transport here with an explicit policy fixture.
