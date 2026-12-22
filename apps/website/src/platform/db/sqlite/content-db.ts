@@ -15,7 +15,8 @@ import { closeSqliteConnection, sqliteKernel, openNativeSqlite } from "../kernel
 import { migrateContentDatabase, type MigrationReport } from "../migrations/index.js";
 import * as schema from "../schema.sqlite.js";
 import { bootstrapFreshContentDb } from "./fresh-content-db.js";
-import { processCopyCoordinator, pruneMigrationCopies, sqliteCopyPorts, type CopyCoordinator, type PruneMigrationCopiesRequired, type ReadonlySqliteOpener } from "./copy-coordinator.js";
+import type { CopyCoordinator } from "@jini-ai/db/sqlite";
+import { processCopyCoordinator, pruneMigrationCopies, sqliteCopyPorts, type PruneMigrationCopiesRequired, type ReadonlySqliteOpener } from "./copy-coordinator.js";
 
 /**
  * @file Per-site content.db bootstrap (Drizzle over better-sqlite3).

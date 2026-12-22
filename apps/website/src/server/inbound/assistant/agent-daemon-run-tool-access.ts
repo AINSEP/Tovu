@@ -1,10 +1,9 @@
 import type { RunPorts } from './agent-daemon-run-start.js';
-import { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage } from './assistant-run-tool-policy.js';
+import { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage, resolveRunPermissions } from './assistant-run-tool-policy.js';
 import { requestAssistantToolAlternative } from './assistant-tool-consent.js';
 import { ASSISTANT_TOOL_ACCESS_ID } from '#src/contracts/core/tool-metadata/assistant-tool-access';
 import { grantReadOnlyRunAccess } from './run-has-write-access.js';
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
-import { resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { type ToolExecutionContext, type SurfaceEmitter } from "@jini-ai/core";
 import { isTerminalRunState, type RunAgentPayload } from '@jini-ai/protocol';
 
@@ -187,9 +186,9 @@ function runToolSetupMessage({ name, plan, snapshot }: { name: string; plan: Ret
 function qualifyRunAlternative(ports: RunPorts, { agent, snapshot }: {
   agent: Awaited<ReturnType<RunPorts['assistantInventory']['listAssistantAgents']>>[number]; snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>;
 }) {
-  const { getAgentDef, env, resolveHostSignals } = ports;
+  const { getAgentDef, env } = ports;
     const def = getAgentDef({ id: agent.id });
-    const effective = resolveAssistantCliPermissions({ isOwner: snapshot.isOwner, env, settings: snapshot.settings, agentId: agent.id }, { hostSignals: resolveHostSignals({ env }) });
+    const effective = resolveRunPermissions({ isOwner: snapshot.isOwner, env, settings: snapshot.settings, def, agentId: agent.id });
     const policy = resolveNativeToolPolicy({ def: def ?? {}, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
     const candidate = { ...snapshot, def, effective, policy, nativeCapabilities: effective.capabilities };
   return candidate;

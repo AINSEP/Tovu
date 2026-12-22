@@ -250,6 +250,16 @@ for (const publicUrl of [undefined, "https://download.example"]) {
 }
 
 
+test("a static export with a server form names the page in the row's stored notices", async t => {
+  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, registry: await registryIn(t), site: "ws", prepare: async () => { throw new Error("static only"); }, delivery: async () => undefined, zip: zipFolderFiles,
+    staticSite: { now: () => new Date("2026-10-31T00:00:00Z"), context: async () => ({ name: "Site", slug: "site", theme: "none" }),
+      render: async input => ({ outputDir: input.outputDir,
+        routes: { succeeded: [{ path: "/", kind: "home", outputFile: "index.html", data: '<form method="post" action="/forms/contact/submit"></form>' }], failed: [] },
+        assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] }) } });
+  const result = await backend.create({ principalId: "owner", signal: new AbortController().signal, format: "static" }, { waitMs: 60_000 }) as { notices?: string[] };
+  assert.ok(result.notices?.includes("Needs a server (does not work in this copy): Contact form on /."));
+});
+
 test("static options show installed display titles while keeping theme IDs", async () => {
   const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy,  registry: {} as SiteShareRegistry, site: "site",
     prepare: async () => content(), zip: zipFolderFiles, delivery: async () => undefined,

@@ -2,7 +2,7 @@ import path from "node:path";
 import type files from "node:fs/promises";
 import type { convertToIncrementalVacuum } from "@jini-ai/db/sqlite";
 import type { SqliteCompactionFs, SqliteConversionOutcome } from "@jini-ai/core/contracts/storage";
-import type { CopyCoordinator } from "#src/platform/db/sqlite/copy-coordinator";
+import type { CopyCoordinator } from "@jini-ai/db/sqlite";
 import type { SiteStorage } from "#src/platform/site-dir/types";
 import type { compactionMarkerStore } from "./compaction-marker.js";
 

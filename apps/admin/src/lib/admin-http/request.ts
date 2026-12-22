@@ -5,7 +5,7 @@ import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
-import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
+import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
@@ -169,6 +169,13 @@ type AdminApiBasePath = "/api/admin/v1" | "/api/admin/storage" | "/api/assistant
 /** Per-call options for {@link request}, {@link requestOnce} and {@link authenticatedAdminRequest}. */
 export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminApiBasePath, "page">;
 
+/** A host that makes no sites answers the import history read this way. The Import tab says so
+ * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * @complexity O(path length). */
+function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
+  return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
+}
+
 /**
  * The one composed session client (`createAdminHttp`, `@jini-ai/admin`). Every behaviour rule lives
  * there; this host binds Tovu's error class, copy, reconnect policy, failure channel and session
@@ -211,8 +218,11 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     getFailureGeneration: () => adminFailureChannel.getGeneration(),
     reportFailure: ({ error, path, method, generation, basePath, failureEntry }) => {
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
+      if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
-      publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      const report = () => publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      if ((method ?? "GET") === "GET") reportReadFailure({ path, report });
+      else report();
     },
   },
 });

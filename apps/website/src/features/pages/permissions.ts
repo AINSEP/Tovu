@@ -5,14 +5,12 @@ import type { PermissionGrantRegistry } from "@jini-ai/user-management/identity/
  * Pages store unsanitized markup rendered on the public site. Ordinary `content.write`
  * (held by editor) must not grant it; `pages.edit_html` belongs beside raw theme editing.
  *
- * Both additive, idempotent grants below are needed:
- * - The built-in admin role receives `pages.edit_html` directly. Old workspaces may lack
- *   `theme.edit`, because seedIdentity returns early once an owner exists; a seed change
- *   or a fan-out from a missing permission cannot backfill those stores.
+ * Two additive, idempotent grants reach it:
+ * - The built-in admin role receives it directly (`server/runtime/composition/admin-role-backfill.ts`),
+ *   because an old workspace may lack `theme.edit` when the fan-out below runs.
  * - Existing `theme.edit` holders, including custom policies, inherit page authoring as
  *   operators already trusted with public source. The source permission stays untouched.
  * Editor/viewer receive neither grant; owner's wildcard already clears the gate.
- * Backfilling `theme.edit` itself would expand admin's reach beyond this page-only fix.
  *
  * `server/runtime/composition/app-permission-grants.ts` explicitly calls
  * `registerPagesPermissionGrants` on the identity registry before
@@ -41,7 +39,7 @@ export const PAGES_EDIT_HTML_PERMISSION = "pages.edit_html";
 const DERIVED_FROM_PERMISSION = "theme.edit";
 
 /**
- * Register `pages.edit_html`'s two boot-time grants (see this file's header) on `required.registry`.
+ * Register the `theme.edit` -> `pages.edit_html` fan-out (see this file's header) on `required.registry`.
  *
  * @complexity O(1).
  */
@@ -60,18 +58,5 @@ export function registerPagesPermissionGrants(
       "this mechanism's rename pairs, `from` is not deprecated — theme.edit stays live and untouched " +
       "(the fan-out is additive-only); it is used here as the trust anchor, following the " +
       "settings.user.write -> settings.user.read precedent.",
-  });
-
-  required.registry.roleGrants.register({
-    role: "admin",
-    permission: PAGES_EDIT_HTML_PERMISSION,
-    reason:
-      "SPEC-047 REQ-9: the built-in admin role authors raw page HTML; editor and viewer do not. " +
-      "Stated against the role rather than derived from another permission because the theme.edit " +
-      "-> pages.edit_html pair above only reaches a workspace that HOLDS theme.edit, and a workspace " +
-      "seeded before theme.edit joined BUILTIN_ADMIN_PERMISSIONS never will (seedIdentity " +
-      "early-returns once an owner user exists). Without this, every already-deployed workspace " +
-      "gates raw-page-HTML authoring on a permission no principal holds, which refuses admin rather " +
-      "than only editor.",
   });
 }

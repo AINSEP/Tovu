@@ -107,7 +107,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
     createAgentExecutor: (_required: unknown, optional: unknown) => optional,
     // The initializer reads the runtime ports and the bound agent runtime only by reference; this fixture checks the bridge handoff.
     lifecycle: {}, daemonRuntime: {}, agentRuntime: {}, assistantRuntime: {},
-    bridgeInjection, assistantPromptAugmenter: {}, delegatedResultCorrelation: {}, warmClaude: undefined,
+    bridgeInjection, assistantPromptAugmenter: {}, delegatedResultCorrelation: {}, liveChats: { allow: false },
   });
   assert.equal(executorOptions.mcpJsonInjection, bridgeInjection);
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });

@@ -32,6 +32,7 @@ import { registerCredentialRunIntake, registerDurableRunStartRoute, registerDura
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import type { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js"; import type { createAssistantAgentInventory } from "#src/assistant/agents"; import type { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { chatCloseRequests } from "./assistant-live-chats.js";
 
 type ScopeAppPorts = {
   delegatedResultCorrelation: DelegatedResultCorrelation;
@@ -95,12 +96,12 @@ export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: 
   mountGuards({ ...required, app, resolveDiscoveryCaller: req => resolveDiscoveryCaller(required, req) });
   app.post("/api/chat-session/close", asyncRoute({ handler: async (req, res) => {
     const principalId = req.get(RUN_PRINCIPAL_HEADER);
-    const conversationId = req.body?.conversationId;
-    if (!principalId || typeof conversationId !== "string" || !conversationId) {
+    const closes = chatCloseRequests({ principalId, body: req.body });
+    if (!closes) {
       res.status(400).json({ error: "Choose a conversation and sign in again to close this chat." });
       return;
     }
-    await required.agentExecutor.closeWarmSessions?.({ principalId, chatId: conversationId });
+    await Promise.all(closes.map((close) => required.agentExecutor.closeLiveChats?.(close)));
     res.status(204).end();
   } }));
 // The resolved website listener port is injected here; see `daemon-origin-policy.ts`.
@@ -179,7 +180,7 @@ app.post(DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken({ env: authEnv, runS
 
 function mountToolAccessLowering({ app, agentExecutor, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter }: Pick<MountPorts, "agentExecutor" | "app" | "toolAccessRuns" | "revokedToolRuns" | "runCredentials" | "lifecycle" | "cleanupFailures" | "reporter">, _optional = {}) {
 registerToolAccessLoweringRoute({ app, reporter, lower: async change => {
-  const idle = agentExecutor.closeWarmSessions?.({ idleOnly: true });
+  const idle = agentExecutor.closeLiveChats?.({ idleOnly: true });
   const result = await stopRunsForToolAccessChange({ runs: [...toolAccessRuns.values()], change,
     revoke: ({ runId }) => { revokedToolRuns.add(runId); runCredentials.revoke({ runId }); },
     cancel: async ({ runId }) => { await lifecycle.cancel({ runId }); },

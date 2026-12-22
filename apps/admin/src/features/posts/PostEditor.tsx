@@ -1,4 +1,6 @@
 import { PostAutosaveRecoveryBanner } from "@jini-ai/admin/posts/editor/notices/PostAutosaveRecoveryBanner";
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
+import { translateAdminNavLabel } from "../../lib/admin-nav-i18n";
 import { PostAutosaveStaleBanner } from "@jini-ai/admin/posts/editor/notices/PostAutosaveStaleBanner";
 import { PostVersionConflictBanner } from "@jini-ai/admin/posts/editor/notices/PostVersionConflictBanner";
 import { PageExternalChangeBanner } from "@jini-ai/cms/react/pages/PageExternalChangeBanner";
@@ -98,10 +100,24 @@ interface PostEditorProps {
   usePostEditorScreenHook?: typeof usePostEditorScreen;
 }
 
+/** The editor never mounted, so this keeps a page title over the failure. */
+function PostLoadFailed({ error }: { error: string }) {
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h1 className="page-title">{translateAdminNavLabel({ locale: document.documentElement.lang || "en", key: "Posts" })}</h1>
+        </div>
+      </div>
+      <LoadFailed message="Couldn't load this post." detail={error} requestPath="/posts/" />
+    </div>
+  );
+}
+
 export function PostEditor({ postId, routeKeys, usePostEditorHook = useWiredPostEditor, usePostEditorScreenHook = usePostEditorScreen }: PostEditorProps) {
   const boundEditorHook = useCallback((input: { postId: string }, options: Record<string, never> = {}) => usePostEditorHook({ ...input, routeKeys }, options), [usePostEditorHook, routeKeys]);
   const screen = usePostEditorScreenHook({ postId, usePostEditorHook: boundEditorHook });
-  if (screen.status === "error") return <div className="notice error">{screen.error}</div>;
+  if (screen.status === "error") return <PostLoadFailed error={screen.error} />;
   if (screen.status === "loading") return <div className="notice">{screen.t("Loading editor…")}</div>;
   const { view, t } = screen;
 

@@ -1,3 +1,5 @@
+import { statfs } from "node:fs/promises";
+import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { bytesMatchSha256 } from "@jini-ai/cms/publish/transfer/blob-staging";
@@ -35,11 +37,26 @@ export const registerPublishContentExportRoute: (required: Parameters<PublishCon
   mountAdminRawRoute({ errors, app, spec: exportRoute, deps: routeDeps }, { authorization: "guarded", failure: { operation: "routes/publish-content/export", code: "INTERNAL_ERROR" } });
 };
 
+type BlobWrite = Pick<BlobPutRouteDeps["blobStore"], "putIfAbsent">;
+
+/** Without this a full volume reaches the publisher as a bare 500. It refuses only a write that already
+ *  failed, so a blob that fits is never turned away. */
+async function putBlobOrSayVolumeFull({ store, uploadsDir, input }: { store: BlobWrite; uploadsDir: string; input: Parameters<BlobWrite["putIfAbsent"]>[0] }) {
+  try {
+    return await store.putIfAbsent(input);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
+    // An unreadable volume must not replace the disk refusal with a second, unrelated failure.
+    const volume = await statfs(uploadsDir).catch(() => undefined);
+    throw new DatabaseDiskSpaceError({ freeBytes: volume ? volume.bavail * volume.bsize : 0, requiredBytes: input.bytes.byteLength });
+  }
+}
+
 /** `PUT …/publish-content/blobs/:sha` — one blob upload, refused unless the bytes hash to the claimed sha. */
 export const registerPublishContentBlobPutRoute: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const routeDeps: BlobPutRouteDeps & AdminJsonRoutePortDeps = {
     ...adminRoutePortDeps({ deps }),
-    blobStore: { putIfAbsent: (input) => deps.blobStore.putIfAbsent(input) },
+    blobStore: { putIfAbsent: (input) => putBlobOrSayVolumeFull({ store: deps.blobStore, uploadsDir: deps.siteStoragePaths.mediaUploadsDir, input }) },
     ...createHostBlobWriteBindings({ blobStore: deps.blobStore, bytesMatchSha256 }),
     maxUploadBytes: MAX_UPLOAD_BYTES,
   };

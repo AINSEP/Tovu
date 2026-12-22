@@ -1,8 +1,9 @@
 import { planRun, resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import { type RunConsentKey } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { AssistantCliPermissions } from '@tovu/contracts/assistant-subagents-policy';
 import { resolveAssistantCliPermissions, resolveFullCliAccess, fullCliEnvLock, isHostedAssistantRuntime, assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
-import { resolveHostSignals } from '#src/server/runtime/composition/host-signals';
+import { resolveHostSignals } from '#src/features/agent-plugins/host-signals';
 import { readAssistantCliPermissions } from '#src/assistant/subagent-settings';
 import type { AssistantOwnerGrantDeps as Deps } from '#src/server/runtime/composition/modules/system-assistant';
 
@@ -19,11 +20,23 @@ export async function readAssistantRunToolPolicy(required: AssistantRunToolPolic
   const unlocked = resolveFullCliAccess({ isOwner, env }, { hostSignals });
   let settingsSource: "site" | "default" = "default";
   const settings = unlocked ? await readAssistantCliPermissions({ ...deps, principalId, settingsReady: deps.settingsUiTabsReady }, { onSource: ({ source }, _optional = {}) => { settingsSource = source; } }) : assistantCliPermissions({ enabled: false });
-  const effective = resolveAssistantCliPermissions({ isOwner, env, settings, agentId }, { hostSignals });
   const def = required.getDef({ id: agentId });
+  const effective = resolveRunPermissions({ isOwner, env, settings, def, agentId });
   const policy = resolveNativeToolPolicy({ def: def ?? {}, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
   const lock = runHostLock({ isOwner, env });
   return { isOwner, def, settings, effective, policy, nativeCapabilities: effective.capabilities, lock, settingsSource: settingsSource as "site" | "default" };
+}
+
+/** Owner 2026-10-29: everybody gets Gemini. A full-access-only CLI has no smaller mode to switch on,
+ * and the switches are the owner's alone, so another admin's run of such a CLI gets every capability.
+ * Hosted and env locks still apply, and every other CLI stays behind the owner gate. */
+export function resolveRunPermissions(required: {
+  isOwner: boolean; env: NodeJS.ProcessEnv; settings: AssistantCliPermissions; agentId: string;
+  def: Pick<RuntimeAgentDef, 'fullCliAccessOnly'> | null;
+}, _optional = {}): AssistantCliPermissions {
+  const { isOwner, env, settings, agentId, def } = required;
+  if (!isOwner && def?.fullCliAccessOnly && runHostLock({ isOwner: true, env }) === undefined) return assistantCliPermissions({ enabled: true });
+  return resolveAssistantCliPermissions({ isOwner, env, settings, agentId }, { hostSignals: resolveHostSignals({ env }) });
 }
 
 /** Lock reason comes from the same local host inputs used by the launch projection. */

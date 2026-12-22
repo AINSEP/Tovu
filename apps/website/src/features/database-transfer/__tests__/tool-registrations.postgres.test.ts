@@ -35,10 +35,13 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
  */
 
 const FIXTURE_DB = `tovu_transfer_tools_${process.pid}`;
+// Why: a server that checks passwords (CI) refuses a sentinel on the admin role, and a server that trusts
+// local logins hides that. The fixture database gets its own role whose password is the sentinel.
+const FIXTURE_ROLE = `tovu_transfer_role_${process.pid}`;
 const PASSWORD = "PW-SENTINEL-4f1c";
-const CONNECTION = connectionFor(FIXTURE_DB, PASSWORD);
+const CONNECTION = connectionFor(FIXTURE_DB, PASSWORD, FIXTURE_ROLE);
 // Match the fixture's explicit CI socket/port overrides without changing production redaction.
-const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: process.env.PGUSER ?? "la" };
+const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: FIXTURE_ROLE };
 const WORKSPACE_ID = "ws-transfer";
 const OWNER = "principal-owner";
 
@@ -146,8 +149,15 @@ async function tovuExists(): Promise<boolean> {
   return (await sql(FIXTURE_DB, "SELECT to_regnamespace('tovu') IS NOT NULL")) === "t";
 }
 
-test.before(() => recreateDatabase(FIXTURE_DB));
-test.after(() => dropDatabase(FIXTURE_DB));
+test.before(async () => {
+  await dropDatabase(FIXTURE_DB);
+  await recreateLoginRole(FIXTURE_ROLE, PASSWORD);
+  await recreateDatabase(FIXTURE_DB, FIXTURE_ROLE);
+});
+test.after(async () => {
+  await dropDatabase(FIXTURE_DB);
+  await dropRole(FIXTURE_ROLE);
+});
 
 test("first copy runs headlessly; replacement waits for Copy; the password never shows", async (t) => {
   const h = harness(t);

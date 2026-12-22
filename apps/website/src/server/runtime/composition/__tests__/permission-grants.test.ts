@@ -25,6 +25,7 @@ function counterIdGen() {
 /** Grants only a registered host grant can deliver; none is in the library's admin seed list. */
 const HOST_ADMIN_GRANTS = [
   "pages.edit_html",
+  "admin.assistant.use",
   "admin.security.site-key.manage",
   "publish_content.read",
   "publish_content.apply",

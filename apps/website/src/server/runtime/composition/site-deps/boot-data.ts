@@ -13,7 +13,7 @@ import { createHostBlobWriteBindings } from "@jini-ai/cms/media/site/blob-write-
 import { hydrateBlobStoreFromSeed } from "@jini-ai/cms/media/site/hydrate-blob-store-from-seed";
 import { installCommentsDataModule } from "@jini-ai/cms/comments/site/data-module-install";
 import { installNewsletterDataModule } from "@jini-ai/user-management/newsletter/data-module-manifest";
-import { declareDataModule } from "@jini-ai/db/data-modules";
+import { recordedDataModuleInstaller } from "./data-module-report.js";
 import { FIRST_PARTY_PUBLISHER, COMMENTS_DATA_MODULE_PROVENANCE } from "../data-modules.js";
 import { rebuildNavLocationBindings } from "@jini-ai/cms/navigation";
 import type { SiteStore } from "../open-site-store.js";
@@ -61,6 +61,7 @@ export function startBootData(required: StartBootDataRequired, { mediaStorageRea
   // failure/rollback path separately). Fire-and-forget, mirroring `menuBindingsReady`'s shape: logged
   // and swallowed rather than aborting boot on failure — a failed install leaves Newsletter's admin
   // routes 404/500ing against missing tables, but never bricks the rest of the server.
+  const declareDataModule = recordedDataModuleInstaller({ logger: consoleLogger });
   const newsletterListRepo = new SqlNewsletterListRepo(newsletterSqlDeps({ store: kernel }));
   // T030: seed the workspace's default "all subscribers" list right after the tables exist —
   // idempotent (`ensureDefaultList` is itself a find-or-create), matching `declareDataModule()`'s own

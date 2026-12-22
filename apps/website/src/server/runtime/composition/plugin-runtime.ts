@@ -1,4 +1,4 @@
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { type PluginBeforeSavePreview, pluginHostBinding } from "#src/features/plugin-runtime/host-binding";

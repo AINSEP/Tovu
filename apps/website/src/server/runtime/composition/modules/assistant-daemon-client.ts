@@ -52,14 +52,30 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
-// Deleting a chat must not wake a parked daemon. A browser disconnect never calls this.
-export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
-  if (!isAssistantDaemonReady()) return;
+// Closing a chat must not wake a parked daemon. A browser disconnect never calls this.
+async function postChatClose({ principalId, body }: { principalId: string; body: ChatCloseBody }): Promise<boolean> {
+  if (!isAssistantDaemonReady()) return true;
   const response = await daemonFetch()(`${getAgentDaemonUrl()}/api/chat-session/close`, {
     method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
-    body: JSON.stringify({ conversationId }), signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error("The assistant is still connected to this chat. Try closing it again.");
+  return response.ok;
+}
+
+export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
+  if (!(await postChatClose({ principalId, body: { conversationId } }))) throw new Error("The assistant is still connected to this chat. Try closing it again.");
+}
+
+type ChatCloseBody = { conversationId: string } | { conversationIds: readonly string[] } | { allMine: true } | { everyone: true };
+
+/** Best effort, for work already done (a bulk delete, a sign-out, Always on switched off): a failure
+ * is logged, and the idle time still closes the process. */
+export async function closeAssistantLiveChats({ principalId, body }: { principalId: string; body: ChatCloseBody }): Promise<void> {
+  try {
+    if (!(await postChatClose({ principalId, body }))) console.warn("[assistant] live chats were not closed; the idle time will close them");
+  } catch (error) {
+    console.warn("[assistant] live chats were not closed; the idle time will close them", describeErrorForLog({ err: error }));
+  }
 }
 
 /** Identity for a current-daemon call, from a server-verified owner and this process's live token.

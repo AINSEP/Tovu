@@ -21,7 +21,6 @@ import express from "express";
 
 import { saveExternalMcpServer } from "../../../../../../../features/external-mcp/external-mcp-store.js";
 import { AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
-import { AgentPluginNotReadyError } from "@jini-ai/agent-plugins/site/soon-lock";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -716,29 +715,19 @@ test("AGENT_PLUGIN_SET_ENABLED: enabling a plugin this host cannot run is 409 PL
   });
 });
 
-test("AGENT_PLUGIN_SET_ENABLED: a lifecycle not-ready refusal is actionable and changes no activation or MCP row", async t => {
+test("AGENT_PLUGIN_SET_ENABLED: a Soon plugin is turned on like any other", async t => {
   await withAgentPluginsDir(async () => {
-    const pluginId = "soon-fixture";
-    await installReal(pluginId, "seed-not-ready-refusal");
+    // On Tovu's host Soon list, so it carries the label without a manifest flag.
+    const pluginId = "posthog";
+    await installReal(pluginId, "seed-soon");
     const workspaceRoot = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_A }).root;
     await setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: "operator" });
-    const before = await readAgentPluginActivations({ workspaceRoot });
-    const calls: unknown[] = [];
-    const { app, baseDeps } = buildTestApp({ setAgentPluginEnabled: async required => {
-      calls.push(required);
-      throw new AgentPluginNotReadyError({ pluginId, name: "Soon Fixture" });
-    } });
-    const mcpBefore = await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A);
+    const { app } = buildTestApp();
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const response = await patch(baseUrl, cookie, pluginId, { enabled: true });
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { code: "AGENT_PLUGIN_NOT_READY", error: "Soon Fixture isn't ready yet, so it can't be turned on. You can still view its files." });
-    assert.equal(calls.length, 1);
-    const { agentPluginLayout, ...input } = calls[0] as Parameters<NonNullable<AgentPluginsRouteDeps["setAgentPluginEnabled"]>>[0];
-    assert.deepEqual(input, { workspaceId: WORKSPACE_A, pluginId, enabled: true, actor: await baseDeps.ownerPrincipalId });
-    assert.equal(agentPluginLayout.forWorkspace({ workspaceId: WORKSPACE_A }).root, workspaceRoot);
-    assert.deepEqual(await readAgentPluginActivations({ workspaceRoot }), before);
-    assert.deepEqual(await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A), mcpBefore);
+    assert.equal(response.status, 200);
+    assert.equal(((await response.json()) as { agentPlugin: { enabled: boolean } }).agentPlugin.enabled, true);
+    assert.equal((await readAgentPluginActivations({ workspaceRoot })).plugins[pluginId]?.enabled, true);
   });
 });
 

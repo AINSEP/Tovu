@@ -4,7 +4,7 @@ import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode
 import { resolveAgentPermissionMode, type AgentPermissionMode } from "#src/contracts/core/agent-permission-mode";
 import { COMMENTS_IP_SALT_ENV_VAR } from "@jini-ai/cms/comments/site/ip-hash-salt";
 import { LEGACY_DEPLOYMENT_ADVICE, type HostSignalOptions } from "@tovu/contracts/host-signals";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 
 /**
  * @file Boot-readiness WARNINGS (2026-10-08 hardwiring audit #4 and #5): conditions worth saying

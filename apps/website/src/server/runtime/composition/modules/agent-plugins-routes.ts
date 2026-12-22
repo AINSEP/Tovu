@@ -15,7 +15,6 @@ import { listInstalledPlugins, preferBundledAgentPluginDigests, readBundledAgent
 import { agentPluginMcpPortsOf } from "#src/features/agent-plugins/mcp-host-bindings";
 import { setAgentPluginEnabled } from "#src/features/agent-plugins/set-enabled";
 import { AgentPluginLinkedError } from "#src/features/agent-plugins/provider-plugin-link";
-import { AgentPluginNotReadyError } from "@jini-ai/agent-plugins/site/soon-lock";
 import { loadAgentPluginSearchCandidates } from "#src/features/agent-plugins/tool-registrations";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
@@ -46,7 +45,8 @@ import { expressSendResponse, mountJiniRouteInPlace, type InPlaceResponseWriter 
 const AGENT_PLUGIN_SET_ENABLED_ERRORS = {
   ...INSTALL_LIFECYCLE_ERRORS,
   toolAccessLowering: (error: unknown): error is ToolAccessLoweringError => error instanceof ToolAccessLoweringError,
-  notReady: (error: unknown): error is AgentPluginNotReadyError => error instanceof AgentPluginNotReadyError,
+  // Jini's route still types this slot; no Agent Plugin is refused as not ready ("Soon" is only a label).
+  notReady: (_error: unknown): _error is never => false,
   linked: (error: unknown): error is AgentPluginLinkedError => error instanceof AgentPluginLinkedError,
   notInstalled: (error: unknown): error is AgentPluginNotInstalledError => error instanceof AgentPluginNotInstalledError,
 };

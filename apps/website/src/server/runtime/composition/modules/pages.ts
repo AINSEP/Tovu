@@ -6,6 +6,8 @@ import { pageDeleteRoute } from "@jini-ai/cms/admin-http/routes/pages/delete";
 import { pageGetRoute } from "@jini-ai/cms/admin-http/routes/pages/get-by-id";
 import { pageListRoute } from "@jini-ai/cms/admin-http/routes/pages/list";
 import { pageUpdateHtmlRoute } from "@jini-ai/cms/admin-http/routes/pages/update-html";
+import { pageHtmlConversionRoute } from "#src/server/inbound/admin-http/routes/pages/html-conversion";
+import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { getAdminPostByIdOrSlug, listAdminPages } from "#src/features/post/index";
@@ -90,6 +92,20 @@ export const registerAdminPageUpdateHtmlRoute: ContentRouteRegistrar = ({ errors
   mountAdminJsonRoute(
     { errors, app, spec: pageUpdateHtmlRoute, deps: updateHtmlDeps },
     { bodyParsers: [rejectOversizedJsonBody({ maxBytes: CONTENT_ENTRY_MAX_BODY_BYTES })], authorization: "guarded", failure: { operation: "routes/pages/update-html", code: "INTERNAL_ERROR" } },
+  );
+};
+
+/** A doc-format Page's body as HTML, read before the admin converts it (spec doc: `pageHtmlConversionRoute`). */
+export const registerAdminPageHtmlConversionRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const conversionDeps = {
+    ...adminRoutePortsWithoutEntityType({ deps }),
+    editHtmlPermission: PAGES_EDIT_HTML_PERMISSION,
+    findPostById: (input: { workspaceId: string; id: string }) => deps.postRepo.findById(input),
+    docBodyAsPageHtml: renderDocBodyAsPageHtml,
+  };
+  mountAdminJsonRoute(
+    { errors, app, spec: pageHtmlConversionRoute, deps: conversionDeps },
+    { authorization: "guarded", failure: { operation: "routes/pages/html-conversion", code: "INTERNAL_ERROR" } },
   );
 };
 

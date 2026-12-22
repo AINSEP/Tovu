@@ -604,7 +604,7 @@
   margin-left: 0.4rem; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--faint); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px;
 }
-:is(.jini-page, .jini-dialog) :is(.tab-bar-item, .jini-tab-bar-item)[aria-selected="true"] .jini-tab-bar-tag { color: var(--accent-text); opacity: 0.75; }
+:is(.jini-page, .jini-dialog) .jini-tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--accent-text); opacity: 0.75; }
 /* The "this one has something configured" signifier (`TabBarTab.dot`'s own doc) — a small filled
    circle, not a colored ring or outline, so it reads clearly at 6px. `--ok` (the same green
    `.status-ok` uses) rather than `--primary`: this is a fact about STATE ("connected"), not a

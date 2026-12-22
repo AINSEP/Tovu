@@ -1,13 +1,14 @@
 import { createRunStartHandler, type RunStartRequired } from "./agent-daemon-run-start.js";
 import { createScopeApp } from "./agent-daemon-scope-http.js";
 import { createAttachmentRunFieldsResolver, createRunUserMessageDelivery, openScopeAttachments, mountScopeAttachments } from "./agent-daemon-scope-attachments.js";
-import { warmClaudeEnabled, createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
+import { createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
+import { scopeLiveChats } from "./assistant-live-chats.js";
 import { createScopeToolRegistry, createScopeToolExecutor } from "./agent-daemon-scope-tools.js";
 import { createScopeLifetime } from "./agent-daemon-scope-lifetime.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
-import { createWarmClaudePool, type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, createDelegatedResultCorrelation, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
+import { createLiveChatPool, type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, createDelegatedResultCorrelation, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -104,7 +105,7 @@ export interface SiteScopeOptions {
 export type ScopeReporterFactory = (required: { readonly siteId: string; readonly tracker: AgentDaemonCoreDeps["tracker"]; readonly logger: Logger }) => ErrorReporter;
 /** Resolved once per daemon process (two manifest reads), never per site, run or request. */
 // A desktop daemon can host multiple independently authorized sites.
-const warmPool = createWarmClaudePool();
+const liveChatPool = createLiveChatPool();
 let processVersions: BuildVersions | undefined;
 /**
  * The production factory. A daemon process hosts several sites, so the site scope — not the OS
@@ -204,7 +205,7 @@ await lifecycle.rehydrate({}).catch((error: unknown) => {
  * not fail loudly — every delivery would 409 while the agent sat blocked until its TTL expired.
  */
 const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-const lifetime = createScopeLifetime({ processActivity, closeSessions: (): Promise<void> | undefined => agentExecutor.closeWarmSessions?.({ shutdown: true }), lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
+const lifetime = createScopeLifetime({ processActivity, closeSessions: (): Promise<void> | undefined => agentExecutor.closeLiveChats?.({ shutdown: true }), lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
 const { responses, ownerRetentionTimers, idlePark } = lifetime;
 
 // Site registrations, attachment tools, plugin guidance and federation have one owner: the
@@ -236,10 +237,8 @@ const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashP
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
   lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console: siteLog.console,
-  ...(warmClaudeEnabled({ env }) ? { warmClaude: {
-    pool: warmPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
-    revoke: ({ runId }) => runCredentials.revoke({ runId }, {}),
-  } } : {}),
+  liveChats: scopeLiveChats({ env, pool: liveChatPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
+    revoke: ({ runId }) => runCredentials.revoke({ runId }, {}) }),
 });
 
 // Initialize needs no callback credential; probe the real launch without minting a run token.

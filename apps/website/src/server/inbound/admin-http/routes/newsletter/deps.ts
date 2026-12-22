@@ -13,8 +13,7 @@
  * the construction site — once `RouteDeps` is amended upstream to declare these fields directly,
  * that widened annotation becomes provably redundant and can be deleted with no behavior change.
  */
-import { setTimeout as delay } from "node:timers/promises";
-import { buildSendPipelineDeps, buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
+import { buildSendPipelineDeps } from "#src/features/newsletter/deps-builders";
 import type {
   MembersConsentCapability,
   NewsletterCampaignRepoPort,
@@ -103,5 +102,5 @@ export function toUnsubscribeSubscriptionDeps(deps: NewsletterRouteDeps): Unsubs
  * exists for both drivers.
  */
 export function toSendPipelineDeps(deps: NewsletterRouteDeps): SendPipelineDeps {
-  return buildSendPipelineDeps({ deps, isSendingEnabled: async () => false }, { unsubscribe: buildUnsubscribeDeps({ deps }), sleep: ({ ms }) => delay(ms) });
+  return buildSendPipelineDeps({ deps, isSendingEnabled: async () => false });
 }

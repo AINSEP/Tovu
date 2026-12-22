@@ -2,6 +2,7 @@ import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps } from "../deps-builders.js";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import assert from "node:assert/strict";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import test from "node:test";
@@ -39,6 +40,8 @@ async function fixture(driver = "smtp", status = "draft") {
     newsletterConfirmationTokenRepo: new InMemoryNewsletterConfirmationTokenRepo(),
     newsletterSubscriberDirectory: { getContact: async () => null, getContacts: async () => [] },
     newsletterHooks: createHookRegistry(), membersConsentCapability: null,
+    // Real route deps carry this key; campaign mail signs its unsubscribe link with it.
+    ...{ newsletterKeyring: new InMemoryKeyring() },
     // A delivering driver needs the site's configured sender (`platform/mail/sender-identity.ts`).
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
     ownerPrincipalId: Promise.resolve("owner"), userRepo: { findByPrincipalId: async (input) => { assert.deepEqual(input, { workspaceId: "ws", principalId: "owner" }); return { workspaceId: "ws", principalId: "owner", username: "owner", passwordHash: "hash", version: 1, email: "owner@example.com" }; } },
@@ -288,6 +291,9 @@ test("confirmed send freezes an audience and uses the existing outbox pipeline o
   raised.answer({ decision: "confirm" });
   assert.deepEqual(await raised.pending, { confirmed: true, started: true, campaignId: "campaign", status: "sending", delivered: false, mailDeliveryAvailable: true });
   assert.equal(h.messages.length, 1);
+  const { headers } = h.messages[0] as { headers?: Record<string, string> };
+  assert.match(headers?.["List-Unsubscribe"] ?? "", /^<https:\/\/example\.com\/.+>$/);
+  assert.equal(headers?.["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.equal((await h.deps.newsletterCampaignRepo.findById({ workspaceId: "ws", id: "campaign" }))?.status, "sent");
   await assert.rejects(h.call("newsletter_send_campaign"), { message: "NEWSLETTER_NO_CONFIRMATION_CHANNEL: newsletter_send_campaign: this execution context has no interactive confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });
   assert.equal(h.messages.length, 1);

@@ -15,7 +15,7 @@ import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";

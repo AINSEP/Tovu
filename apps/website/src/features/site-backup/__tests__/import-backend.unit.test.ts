@@ -102,7 +102,7 @@ test("a consumed upload is refused, and its failed row keeps Jini's fixed senten
   const rows = (await backend.list({ principalId: "owner" })).filter(row => row.state === "failed");
   assert.equal(rows.length, 1);
   assert.match(String(rows[0]?.error), /^Archive verification failed\. No site was created\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/This upload was already imported/] });
+  assertReporterDiagnostics({ records, operation: "Verify import archive", diagnostics: [/This upload was already imported/] });
 });
 test("an import stopped before its uploaded file was read still removes that file", async t => {
   const h = await importFixture(t), upload = await h.backend.upload({ principalId: "owner", archive: h.archive });
@@ -305,7 +305,7 @@ for (const [mode, startSite, error] of [
       const warning = warnings.mock.calls.find(call => String(call.arguments[0]).includes("Site created with its owner. Start it from Sites to open admin."));
       assert.ok(warning, "the start failure is logged as fixed words");
       assert.doesNotMatch(JSON.stringify(warning.arguments), /boom|SECRETSECRETSECRETSECRET/);
-      assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/boom/] });
+      assertReporterDiagnostics({ records, operation: "Start imported site", diagnostics: [/boom/] });
       assert.doesNotMatch(JSON.stringify(records), /SECRETSECRETSECRETSECRET/);
     } else assert.deepEqual(records, []);
   });

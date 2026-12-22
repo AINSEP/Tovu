@@ -118,7 +118,7 @@ describe('host CSS for the Jini screens keeps the generic look', () => {
     expectParity('src/integrations/jini-admin/consent-screen.css', [
       ...shared(scope),
       [['.page'], ['.jini-consent-page']],
-      [['.page > .tab-bar'], ['.jini-consent-page > .tab-bar']],
+      [['.page > .jini-ui-tab-bar'], ['.jini-consent-page > .jini-ui-tab-bar']],
       [['.page-header'], [`${scope} .jini-page-header`]],
       [['.page-header-text'], [`${scope} .jini-page-header-text`]],
       [['.page-header .page-kicker'], [`${scope} .jini-page-header .jini-page-kicker`]],

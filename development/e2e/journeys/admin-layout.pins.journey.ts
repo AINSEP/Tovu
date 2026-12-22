@@ -427,7 +427,7 @@ function registerSettingsSelectionPins({ test, viewport, SETTINGS }: { test: Ret
 
     test("admin tab bar: active tab underline and text", async ({ settingsPage: page }) => {
       await page.goto("/admin/addons/plugins");
-      const active = '.tab-bar-item[aria-selected="true"]';
+      const active = '.jini-ui-tab-bar-item[aria-selected="true"]';
       await expect(page.locator(active).first()).toBeVisible();
       expectPrimary(await swatch(page, { label: "admin tab bar underline", selector: active, property: "border-bottom-color" }));
       expectPrimary(await swatch(page, { label: "admin tab bar text", selector: active, property: "color" }));

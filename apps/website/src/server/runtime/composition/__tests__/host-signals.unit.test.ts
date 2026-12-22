@@ -8,7 +8,7 @@ import { createContributionRegistry, type ToolContributor, type DerivedToolContr
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { AssistantToolRegistryDeps } from '#src/assistant/tool-registrations';
 import { portFake } from '#src/server/__tests__/helpers/port-fake';
-import { resolveHostSignals } from '../host-signals.js';
+import { resolveHostSignals } from '#src/features/agent-plugins/host-signals';
 import { installFirstPartyToolContributors } from '../tool-catalog-manifest.js';
 
 test('composition resolves process.env at call time when no env is injected', async t => {

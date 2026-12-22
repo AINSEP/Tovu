@@ -132,3 +132,30 @@ test('Full CLI asks Jini for local-full only for the Claude CLI; other agents ge
   }
   assert.equal(runFilesystemAccess({ snapshot: { ...base, def: null } }), 'restricted');
 });
+
+// Owner 2026-10-29: everybody gets Gemini. Antigravity has only a full-access mode.
+test('another admin can run a full-access-only CLI, and only that kind, unless the host locks tools', async () => {
+  const deps = {
+    settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+    workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'), getEffective: async () => null,
+  } as AssistantRunToolPolicyInput['deps'];
+  const read = (agentId: string, env: NodeJS.ProcessEnv = {}) => readAssistantRunToolPolicy({
+    deps, principalId: 'other-admin', agentId, env, getDef: ({ id }) => getAgentDef({ id }) ?? null });
+
+  const gemini = await read('antigravity');
+  assert.deepEqual(assistantRunPlan({ snapshot: gemini, installed: true }).verdict, 'RUN');
+  assert.equal(gemini.policy.nativeToolAccess, true);
+  assert.equal(gemini.lock, 'not_owner', 'the switches stay owner-only');
+  assert.equal(runFilesystemAccess({ snapshot: gemini }), 'restricted');
+
+  for (const agentId of ['claude', 'codex']) {
+    const other = await read(agentId);
+    assert.equal(other.effective.enabled, false, agentId);
+    assert.ok(Object.values(other.nativeCapabilities).every(value => !value), agentId);
+  }
+  for (const env of [{ TOVU_HOSTED: '1' }, { TOVU_AGENT_FORBID_BASH: '1' }]) {
+    const locked = await read('antigravity', env);
+    assert.equal(locked.effective.enabled, false);
+    assert.equal(assistantRunPlan({ snapshot: locked, installed: true }).verdict, 'SETUP');
+  }
+});

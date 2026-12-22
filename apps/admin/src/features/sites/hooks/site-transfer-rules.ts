@@ -52,6 +52,11 @@ export function unavailableReason({ error }: { error: unknown }, _optional = {})
   return error instanceof ApiError && error.status === 503 && error.message ? error.message : null;
 }
 
+/** The known "this host makes no sites" answer. A busy or damaged history also answers 503, with its own code. */
+export function importUnsupported({ error }: { error: unknown }, _optional = {}): boolean {
+  return error instanceof ApiError && error.status === 503 && error.code === "UNAVAILABLE";
+}
+
 /**
  * Uploads the zip; when the connection drops, asks the server why. A route that refuses before
  * reading the body (busy, unavailable, signed out) closes the socket mid-upload, so the browser

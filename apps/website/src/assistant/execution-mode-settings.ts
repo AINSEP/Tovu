@@ -3,6 +3,7 @@ import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/cata
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
 import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY } from "@tovu/contracts/assistant-live-chat-policy";
 import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
@@ -199,6 +200,12 @@ export async function ensureExecutionSettingDefinitions(
   await deps.ensureSettingDefinitions(deps, {
     namespace: CHAT_HISTORY_COMPACTION_NAMESPACE,
     definitions: [{ key: CHAT_HISTORY_COMPACTION_KEY, schema: { type: "boolean" }, defaultValue: true }],
+    systemPrincipalId: input.systemPrincipalId,
+  });
+  // "Always on" keeps a chat's agent process up between messages. Default ON.
+  await deps.ensureSettingDefinitions(deps, {
+    namespace: ASSISTANT_LIVE_CHATS_NAMESPACE,
+    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true }],
     systemPrincipalId: input.systemPrincipalId,
   });
   await deps.ensureSettingDefinitions(deps, {

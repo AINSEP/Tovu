@@ -14,7 +14,7 @@ import { createTemplatePreviewEmbedsRoute, type PreviewEmbedsInput } from "@jini
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { registerAdminPostAutosaveRoute, registerAdminPostCreateRoute, registerAdminPostDeleteRoute, registerAdminPostUpdateRoute } from "./posts.js";
 import {
-  registerAdminPageListRoute, registerAdminPageGetRoute, registerAdminPageUpdateHtmlRoute, registerAdminPageCreateRoute, registerAdminPageUpdateRoute, registerAdminPageDeleteRoute,
+  registerAdminPageListRoute, registerAdminPageGetRoute, registerAdminPageUpdateHtmlRoute, registerAdminPageHtmlConversionRoute, registerAdminPageCreateRoute, registerAdminPageUpdateRoute, registerAdminPageDeleteRoute,
 } from "./pages.js";
 import { registerAdminEmailTemplateRoutes } from "./email-templates.js";
 import { registerAdminChangeSetListRoute, registerAdminChangeSetGetRoute, registerAdminChangeSetRevertRoute } from "./change-sets.js";
@@ -296,6 +296,7 @@ export function createContentModule(deps: ContentRouteDeps): ServerModuleHandle<
       // reach this one. (It would not today, since that route has no trailing segment, but the
       // ordering is the guarantee, not the current path shapes.)
       registerAdminPageUpdateHtmlRoute({ errors, app, deps });
+      registerAdminPageHtmlConversionRoute({ errors, app, deps });
       registerAdminPageDeleteRoute({ errors, app, deps });
       // HTML email templates: Pages storage (kind "email-template"), same HTML store and gates.
       registerAdminEmailTemplateRoutes({ errors, app, deps });

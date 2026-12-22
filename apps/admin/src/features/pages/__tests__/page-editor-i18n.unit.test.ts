@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { t } from "../page-editor-i18n";
+import { PAGE_BODY_MESSAGES, t } from "../page-editor-i18n";
 import { PAGE_EDITOR_DICT } from "@jini-ai/admin/pages/page-editor-i18n";
 import { PAGE_EXTERNAL_CHANGE_MESSAGE } from "@jini-ai/admin/pages/page-editor-rules";
 import { COMMON_I18N } from "../../../lib/i18n-common";
@@ -182,6 +182,14 @@ describe("t: per-branch routing is unchanged by the dictionary move", () => {
   it.each(Object.keys(EXPECTED))("resolves the representative keys in %s exactly as before", (locale) => {
     for (const [key, value] of Object.entries(EXPECTED[locale])) {
       expect(t({ locale, key }), `${locale}:${key}`).toBe(value);
+    }
+  });
+});
+
+describe("the read-only page body notice and its HTML conversion", () => {
+  it.each(Object.values(PAGE_BODY_MESSAGES))("translates %j in every locale the editor ships", (key) => {
+    for (const locale of Object.keys(PAGE_EDITOR_DICT)) {
+      expect(t({ locale, key }), locale).not.toBe(key);
     }
   });
 });
