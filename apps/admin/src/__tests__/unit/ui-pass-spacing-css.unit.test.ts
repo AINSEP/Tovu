@@ -77,6 +77,12 @@ describe("admin spacing and heading rules", () => {
     expect(wrapper).toContain("flex-direction: column;");
   });
 
+  it("draws the media picker's Cancel as a secondary button", () => {
+    const cancel = rule("integrations/jini-admin/jini-media.css", ".jini-media-picker-dialog .jini-media-picker-footer > button:not(.jini-media-picker-back)");
+    expect(cancel).toContain("background: var(--jini-control-bg);");
+    expect(cancel).toContain("color: var(--fg-2);");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
