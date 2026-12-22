@@ -216,6 +216,7 @@ import type { SelftestTracker } from "@jini-ai/desktop-host/electron/selftest";
 // (site spawn, previews, boot steps and failures), updates/ (updater, Settings menu, notices, telemetry).
 import { promptForSiteDir as promptForSiteFolder } from "./windows/site-folder-prompt.ts";
 import { createAppWindow } from "./windows/app-window.ts";
+import { handSitePagesToBrowser } from "./windows/admin-link-handoff.ts";
 import { desktopCopy } from "../desktop-i18n.ts";
 import { registerShellRecoveryIpc } from "../product-telemetry-ipc.ts";
 import { openSignInInBrowser } from "./windows/sign-in-browser-handoff.ts";
@@ -920,9 +921,11 @@ function isShellPage({ raw }: { raw: string }, _optional = {}): boolean {
 /** Every project tab's `<webview>` guest: same-origin navigation stays, the rest is denied or handed to
  *  the OS browser — see `guest-navigation.ts`. A same-site sign-in link goes to the default browser
  *  too, through a one-use handoff (`sign-in-browser-handoff.ts`): never an app window on the site's
- *  session (owner rule 2026-12-07). Registered once, globally, from the sites-home branch. */
+ *  session (owner rule 2026-12-07). A link from the admin to one of the site's own pages goes to the
+ *  default browser as well (`admin-link-handoff.ts`). Registered once, globally, from the sites-home branch. */
 function registerGuestNavigationPolicy(): void {
-  app.on("web-contents-created", (_event, contents) =>
+  app.on("web-contents-created", (_event, contents) => {
+    if (contents.getType() === "webview") handSitePagesToBrowser({ contents, openExternal: ({ url }) => void shell.openExternal(url) });
     installWebviewGuestPolicy({ contents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }), openExternal: ({ url }) => {
       const target = new URL(url);
       if (!isSupervisedGuestUrl({ raw: url }) || !isSameOrigin({ candidate: url, reference: contents.getURL() }) ||
@@ -937,7 +940,8 @@ function registerGuestNavigationPolicy(): void {
             detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
           });
         } });
-    } }));
+    } });
+  });
 }
 
 /** "Open Site…" / "Open Recent" effects, bound to one launch's `ctx` — see `site-open-actions.ts`. */
