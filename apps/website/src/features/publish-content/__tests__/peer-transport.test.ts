@@ -20,6 +20,7 @@ import type { PeerCallDeps } from "@jini-ai/cms/publish/content/peer-transport";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { ResolvedPeerCredential } from "@jini-ai/cms/publish/content/peer-registry";
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
+import { bindRecordingProcessReporter } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 /**
  * @file Task 10 of the publish-content (Publish Content) feature —
@@ -808,4 +809,17 @@ test("the Tovu binding redacts a Tovu API key shape out of a peer error (Jini kn
     assert.equal(err.message.includes("SECRETSECRET"), false, err.message);
     return true;
   });
+});
+
+test("a destination history save that fails records the original error", async (t) => {
+  const { recorded } = bindRecordingProcessReporter({ t });
+  t.mock.method(console, "warn", () => {});
+  const failure = new Error("history database is locked");
+  const http = new FakeHttpClient([{ match: /\/import\/execute$/, json: { restorePointId: "rp-1", runId: "run-1", changeSetIds: [] } }]);
+  const publishHistory = { workspaceId: "ws", clock: { nowMs: () => 0, nowIso: () => "2026-01-01T00:00:00.000Z" },
+    store: { recordSuccess: async () => { throw failure; } } } as unknown as NonNullable<PeerCallDeps["publishHistory"]>;
+
+  await executePeerImport({ deps: { httpClient: http, credential: CREDENTIAL, publishHistory }, required: { bundleId: "b1", confirmationToken: "tok-1" } });
+
+  assert.deepEqual(recorded, [failure]);
 });

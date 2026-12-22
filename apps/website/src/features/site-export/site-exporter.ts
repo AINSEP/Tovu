@@ -24,8 +24,12 @@ export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHo
 /** Export option policy and its why-comments live with Jini's exporter; only the host deps differ. */
 export type ExportSiteOptions = Omit<EngineExportSiteOptions, "routeDeps"> & { routeDeps: ExportSiteRouteDeps };
 
-export function exportSite({ routeDeps, ...options }: ExportSiteOptions, _options = {}): Promise<ExportReport> {
-  return runExport({ ...options, routeDeps: { ...routeDeps, fetch: globalThis.fetch, trackFetch, preflightCopy: EXPORT_PREFLIGHT_COPY,
+export function exportSite(
+  { routeDeps, ...options }: ExportSiteOptions,
+  /** Absent in the CLI, where Jini reports through `observability` instead. */
+  { reporter }: { reporter?: Parameters<typeof runExport>[0]["routeDeps"]["reporter"] } = {},
+): Promise<ExportReport> {
+  return runExport({ ...options, routeDeps: { ...routeDeps, fetch: globalThis.fetch, trackFetch, ...(reporter ? { reporter } : {}), preflightCopy: EXPORT_PREFLIGHT_COPY,
     buildPreviewExportManifest: ({ routeDeps: supplied }, optional) => buildPreviewExportManifest({ routeDeps: supplied as EngineRouteDeps & ExportSiteRouteDeps }, optional),
     bindExportMediaUrls: () => bindExportMediaUrls({ deps: routeDeps }),
     themeLayout: { resolve: ({ theme }) => ({ pagesDir: resolveThemeLayout({}, { apiVersion: theme.apiVersion as 2 | undefined }).pagesDir, assetUrlPrefix: `/theme-assets/${theme.id}/` }) },

@@ -179,7 +179,8 @@ import { contributeMediaGenerationTools } from "#src/features/media-generation/t
 import { bindMediaProviderDelete, mediaProviderHost } from "#src/features/media-generation/provider-card-host";
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
-import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
+import { operatorVideoNote } from "#src/features/media/import-video-conversion";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { createMembersToolContributor } from "@jini-ai/user-management/members/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { membersMailTransport } from "#src/features/members/mail-transport";
@@ -634,7 +635,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
     catalog: buildFilesCopyAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
     bindDeps: ({ deps }) => bindFilesCopyToolDeps({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) },
-      videoImport: { ports: mediaConversionPorts, reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }) } }),
+      videoImport: { ports: mediaConversionPorts, reportNote: operatorVideoNote({ reporter: processIncidentReporter }) } }),
   }) });
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
@@ -655,7 +656,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMediaViewVideoTools({ ports: mediaVideoPorts, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" }) }, {}) });
   contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });
   contributions.contributors.register({ contribution: contributeMediaProviderTools({ host: mediaProviderHost }) });
-  contributions.contributors.register({ contribution: contributeMediaImportTools({ resolvePublicUrls: resolveMediaPublicUrls, videoImport: { ports: mediaConversionPorts, reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }) } }, {}) });
+  contributions.contributors.register({ contribution: contributeMediaImportTools({ resolvePublicUrls: resolveMediaPublicUrls, videoImport: { ports: mediaConversionPorts, reportNote: operatorVideoNote({ reporter: processIncidentReporter }) } }, {}) });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
@@ -774,7 +775,7 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
     { service: createWebScreenshotService({ ports: {
       capture: createPageCaptureForHost({
         playwright: createPlaywrightPageCapture({ httpClient: createHttpClient({ policy: WEB_SCREENSHOT_EGRESS_POLICY }, { observability }), limits: CAPTURE_LIMITS, importPlaywrightChromium,
-          createCaptureError: fields => new PageCaptureError(fields), isCaptureTimeout: ({ error }) => error instanceof PageCaptureError && error.kind === "timeout" }, { browserPool: publicBrowserPool, allowUnsandboxed: true }),
+          createCaptureError: fields => new PageCaptureError(fields), isCaptureTimeout: ({ error }) => error instanceof PageCaptureError && error.kind === "timeout" }, { browserPool: publicBrowserPool, allowUnsandboxed: true, reporter: processIncidentReporter }),
         nativeCapture: desktopRenderForHost({ env: process.env }),
         isRenderServiceError: (error): error is RenderServiceError => error instanceof RenderServiceError,
       }),

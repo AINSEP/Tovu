@@ -7,6 +7,8 @@ import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, I
 import { createDerivedMediaLink } from "@jini-ai/cms/media/site/derived-media-link";
 import { withVideoConversionOnImport, type ImportVideoConversion } from "@jini-ai/cms/media/site/import-video-conversion";
 import { createConvertingUploader } from "../import-video-conversion.js";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
+import { operatorVideoNote } from "../import-video-conversion.js";
 
 /**
  * Owner rule 2026-10-31: a .mov/.m4v up to 50 MB is kept as it came; over 50 MB it is converted to a
@@ -263,4 +265,14 @@ test("Tovu's uploader links the converted copy using the original title and the 
   const blob = await h.deps.blobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: copy.source.sha256 });
   assert.ok(blob);
   assert.deepEqual(await h.deps.blobStore.get({ storageKey: blob.storageKey }), CONVERTED);
+});
+
+test("a skipped import conversion records the original cause", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { reporter, recorded } = recordingIncidents();
+  const cause = new Error("converter crashed");
+
+  operatorVideoNote({ reporter })({ note: "The video was kept as uploaded.", cause });
+
+  assert.deepEqual(recorded, [cause]);
 });
