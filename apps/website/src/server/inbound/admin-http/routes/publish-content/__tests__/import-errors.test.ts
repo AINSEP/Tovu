@@ -21,7 +21,7 @@ import { PublishContentBundleNotFoundError } from "@jini-ai/cms/publish/content/
 import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
-import { createCopyCoordinator } from "../../../../../../platform/db/sqlite/copy-coordinator.js";
+import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 
 type Reply = { status: number; body: Record<string, unknown> };
 function capturingResponse(): { res: { status(status: number): { json(body: unknown): void } }; replies: Reply[] } {

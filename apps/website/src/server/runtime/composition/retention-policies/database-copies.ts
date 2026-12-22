@@ -1,5 +1,6 @@
 import type { RetentionPolicy } from "@jini-ai/platform/retention";
-import { listMigrationCopies, pruneMigrationCopies, type CopyCoordinator, type PruneMigrationCopiesRequired } from "#src/platform/db/sqlite/copy-coordinator";
+import type { CopyCoordinator } from "@jini-ai/db/sqlite";
+import { listMigrationCopies, pruneMigrationCopies, type PruneMigrationCopiesRequired } from "#src/platform/db/sqlite/copy-coordinator";
 
 export interface DatabaseCopyPolicyRequired extends Pick<PruneMigrationCopiesRequired, "verify" | "listProtected" | "fs" | "selectCopies"> {
   /** Each site's `ops/` folder; only `pre-migrations-<ISO>.db` copies (and their sidecars) in it are managed. */

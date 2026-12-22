@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { selectDatabaseCopiesToPrune } from "@jini-ai/db/sqlite";
-import { createCopyCoordinator } from "#src/platform/db/sqlite/copy-coordinator";
+import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
 import { createDatabaseCopyPolicy } from "./database-copies.js";
 

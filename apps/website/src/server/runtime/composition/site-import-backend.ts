@@ -5,7 +5,7 @@ import type { ImportHistoryPolicy } from "@jini-ai/core/contracts/site/site-impo
 import type { SqliteSyncClient } from "@jini-ai/core/contracts/storage";
 import { createImportIndexIntegrityMemo, openImportIndex } from "@jini-ai/devops/backup/site/import-index/open";
 import { ImportHistoryUnavailable } from "@jini-ai/devops/backup/site/import-index/errors";
-import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
+import { openNativeSqlite, sqliteQuickCheckPasses } from "#src/platform/db/kernel/drivers/sqlite";
 import { bindSiteImportBackfill } from "./site-import-backfill.js";
 import { bindSiteImportIndexState } from "./site-import-index-state.js";
 import { createDurableJsonFile, createNodeDurableJsonPorts, withFileLock } from "@jini-ai/platform/fs";
@@ -127,7 +127,7 @@ function bindImportHistory({ directory, clock, payloadFs }: {
   const policy: ImportHistoryPolicy = { cutoverPolicy: "rollback", historyVisibleMs: 2_592_000_000, replayFenceMs: 31_536_000_000, legacyRetireMs: 2_592_000_000, sweepOnClockRollback: false };
   const open = ({ file, options }: { file: string; options: { readonly?: boolean; fileMustExist?: boolean } }, _optional: Record<string, never> = {}) => openNativeSqlite(file, options);
   const checkIntegrity = ({ db }: { db: SqliteSyncClient; file: string }, _optional: Record<string, never> = {}) => {
-    if (db.pragma("quick_check(1)", { simple: true }) !== "ok") throw new ImportHistoryUnavailable({ code: "IMPORT_HISTORY_DAMAGED", status: 503, message: "Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID." });
+    if (!sqliteQuickCheckPasses({ db })) throw new ImportHistoryUnavailable({ code: "IMPORT_HISTORY_DAMAGED", status: 503, message: "Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID." });
   };
   // One memo per composed backend: the integrity check runs once per file+db_id for this backend's lifetime, not per open.
   const integrityMemo = createImportIndexIntegrityMemo({});
