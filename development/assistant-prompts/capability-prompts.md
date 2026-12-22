@@ -67,9 +67,9 @@ propose newsletter work.
 | P-07 | Make a copy of the coffee tips post as a new draft. | `content_duplicate` | A second post shows as Draft with the same body | LOCAL | OK |
 | P-08 | Delete the coffee tips post. | `content_post_delete` | Post is in Trash, not on the Posts list | LOCAL | OK |
 | P-09 | Undo my last change to that post. | `change_sets_list` → `change_sets_revert` | The post goes back to the earlier title/body | LOCAL | OK |
-| P-10 | Schedule the coffee tips post to go live next Monday at 9am. | **NONE**. `status` only allows draft/published | Post publishes on its own at that time | LOCAL | GAP |
+| P-10 | Schedule the coffee tips post to go live next Monday at 9am. | `content_post_update` (`publishAt`) | Post publishes on its own at that time | LOCAL | OK |
 | P-11 | Tag the post "brewing" and put it in the "Guides" category. | `taxonomy_create_term`, `taxonomy_assign_terms`, `taxonomy_get_assigned_terms` | Terms show on the post in the admin and on the public page | LOCAL | OK |
-| P-12 | Set this image as the post's featured image. | **NONE** found (no featured-image field in `content_post_create`/`update` input) | Post card or header shows the image | LOCAL | GAP (EXPECTED, no tool found) |
+| P-12 | Set this image as the post's featured image. | `content_post_update` (`featuredImage`) | Post card or header shows the image | LOCAL | OK |
 | P-13 | Put the image "coffee-hero" at the top of the post. | `content_read.media_asset` → `content_post_update` (bodyJson image node using `publicUrl`) | Image shows at the top in the editor and on the public page | LOCAL | ? |
 
 ## 2. Pages (HTML pages)
@@ -99,8 +99,8 @@ propose newsletter work.
 | F-03 | Put the contact form on the Contact page. | `pages_write_html`/`pages_write_region` with `data-embed-config='{"type":"form",...}'` (HTML page). On a rich-text page: `widgets_insert_embed` | Local `/contact` shows a working form | LOCAL | ? |
 | F-04 | Show me the latest contact form submissions. | `forms_list_submissions`, `forms_get_submission` | Matches Forms → Submissions in the admin | RO | OK |
 | F-05 | Take the old signup form offline. | `forms_set_definition_status` (disabled) | Form says Disabled. The public page no longer accepts it | LOCAL | OK |
-| F-06 | Delete the "html-form-demo" test form. | **NONE**. `trash_item` entityType is only post/comment/media/redirect/widget | Form is in Trash | LOCAL | GAP |
-| F-07 | Delete that spam submission. | `trash_item` with `form_submission`, but the schema enum does not allow it (the `forms_list_submissions` description says it does) | Submission is in Trash | LOCAL | GAP (description and schema disagree) |
+| F-06 | Delete the "html-form-demo" test form. | `trash_item` (`form`) | Form is in Trash | LOCAL | OK |
+| F-07 | Delete that spam submission. | `trash_item` (`form_submission`) | Submission is in Trash | LOCAL | OK |
 | F-08 | Will I actually get an email when someone fills in the form? | `system_get_mail_status` | Honest answer about the mail driver, with a setup note if mail is off | RO | OK |
 | F-09 | Copy the contact form so I can make a quote-request version. | `content_duplicate` (form) | A second form shows with the same fields | LOCAL | OK |
 | J-01 | Make a local “Request a quote” page with a form requiring email and message, plus optional phone. Publish it locally. After I submit it, find my request. | `forms_create_definition`, `pages_write_html`, `content_post_create`, `content_post_update`, `forms_list_submissions`, `forms_get_submission` | Browser rejects missing required fields; one valid submission appears with exact values. Notifications stay in the local mail sink. | LOCAL | ? |
@@ -113,7 +113,7 @@ propose newsletter work.
 | N-02 | Put that menu in the site header. | `menus_assign_location` | The local public header shows the 4 links | LOCAL | OK |
 | N-03 | Add the Contact page to the header menu. | `content_read.menu` → `menus_update_menu_tree` | Header shows Contact. No other item was lost | LOCAL | OK |
 | N-04 | Rename "Blog" to "Journal" in the menu and move it to the end. | `menus_update_menu_tree` | Header order and label updated | LOCAL | OK |
-| N-05 | Delete the old footer menu. | **NONE**. `trash_item` has no `menu` | Menu is in Trash | LOCAL | GAP |
+| N-05 | Delete the old footer menu. | `trash_item` (`menu`) | Menu is in Trash | LOCAL | OK |
 | J-03 | Add a Resources dropdown containing About and Contact to the header. Keep every existing menu item and make sure both links work. | `content_read.menu`, `menus_update_menu_tree`, `menus_assign_location`, `fetch_published_page` | Public header has working nested navigation by mouse and keyboard; previous items remain; any necessary theme edits are reported separately. | LOCAL | ? |
 
 ## 5. Widgets and regions
@@ -241,10 +241,10 @@ owner's OK. Leave out the 4 test pages/forms (owner decision 2026-10-04).
 | U-03 | Make a "Writer" role that can only edit posts, and give it to Jane. | `identity_role_create`, `identity_policy_create`, `identity_policy_attach`/role wiring, `identity_role_assign` | Jane can edit posts and is refused on pages | LOCAL | ? (policy permissions add path) |
 | U-04 | Change Jane's email to jane@coffee.test. | `identity_user_update_email` | Users shows the new email | LOCAL | OK |
 | U-05 | Turn off Jane's access. Then turn it back on. | `identity_user_disable`, `identity_user_enable` | Status Disabled, then Active | LOCAL | OK |
-| U-06 | Delete Jane's account. | `identity_user_delete` needs the user in Trash first, but `trash_item` has no `user` type | Jane removed after the confirm card | LOCAL | GAP (unreachable prerequisite) |
+| U-06 | Delete Jane's account. | `trash_item` (`user`), then `identity_user_delete` | Jane removed after the confirm card | LOCAL | OK |
 | U-07 | Reset Jane's password. | **NONE** | Jane can sign in with a new password | LOCAL | GAP (EXPECTED, no tool found; may be on purpose) |
 | U-08 | List my members and resend a sign-in link to sam@example.com. | `content_read.member`, `members_request_magic_link` | Email sent, or honest "mail is off" | EXT (email) | OK |
-| U-09 | Add sam@example.com as a member. | **NONE** (no member create/invite tool) | Sam in Members | LOCAL | GAP (EXPECTED, no tool found) |
+| U-09 | Add sam@example.com as a member. | `members_create` (pending member; sends no mail) | Sam in Members | LOCAL | OK |
 | U-10 | Turn off member sam's access. | `members_disable` | Member Disabled, sessions ended | LOCAL | OK |
 | U-11 | Set the site time zone to Europe/Tirane. | `settings_set_value` (`settings_get_effective` to check) | Settings shows the zone | LOCAL | OK |
 | U-12 | Rename my site to "Ashgrove Coffee". | `workspace_update` | New name in the admin header and settings | LOCAL | OK |
@@ -283,7 +283,7 @@ owner's OK. Leave out the 4 test pages/forms (owner decision 2026-10-04).
 | Y-01 | Make a "Topics" category list with Brewing and Beans. | `taxonomy_create_taxonomy`, `taxonomy_create_term` | Shows in Categories & Tags | LOCAL | OK |
 | Y-02 | Rename "Beans" to "Coffee beans". | `taxonomy_rename_term` | New name everywhere | LOCAL | OK |
 | Y-03 | Merge the "brew" tag into "brewing". | `taxonomy_plan_merge_term` → `taxonomy_execute_merge_term` (confirm) | Posts tagged "brew" now show "brewing" | LOCAL | OK |
-| Y-04 | Delete the "misc" tag. | **NONE** (merge/deprecate only; `trash_item` has no term type) | Tag gone | LOCAL | GAP |
+| Y-04 | Delete the "misc" tag. | `trash_item` (`term`) | Tag gone | LOCAL | OK |
 | J-13 | Merge brew into brewing on the fixture posts, keeping each post’s other tags. Show me the merge plan first. | `taxonomy_plan_merge_term`, `taxonomy_execute_merge_term`, `taxonomy_get_assigned_terms` | No assignments change before confirmation; afterward brewing replaces brew once per post and unrelated tags survive. | LOCAL | ? |
 
 ## 17. Trash, undo, restore points, database
@@ -411,23 +411,23 @@ K-02, then K-04 (unknown). LOCAL. Status: ?.
 ## Known gaps (summary)
 
 1. P-05: editor doesn't reflect assistant edits / stale slug (todos).
-2. P-10: no scheduled publishing.
-3. P-12: no featured-image field/tool.
+2. P-10: DONE (tool exists, see row P-10); not yet run as a prompt.
+3. P-12: DONE (tool exists, see row P-12); not yet run as a prompt.
 4. G-07 / W-05: no third-party embeds (Calendly/iframe): `<script src>` banned, no embed widget type.
-5. F-06: can't delete a form from chat (`trash_item` lacks `form`).
-6. F-07: can't trash a submission. The tool description says `form_submission` works, the schema refuses it.
-7. N-05: can't delete a menu (`trash_item` lacks `menu`).
+5. F-06: DONE (tool exists, see row F-06); not yet run as a prompt.
+6. F-07: DONE (tool exists, see row F-07); not yet run as a prompt.
+7. N-05: DONE (tool exists, see row N-05); not yet run as a prompt.
 8. T-06: no theme catalog to install from (deleted 2026-10-04, owner).
 9. L-10: plugins/skills/agent-plugin files don't publish live (theme files only).
 10. B-06: no restore from a GitHub backup.
 11. D-10: no full-site deploy (Fly) trigger.
 12. X-07: DONE 2026-10-05 (`plugins_install`).
 13. X-08: DONE 2026-10-05 (`skills_install`, GitHub URL).
-14. U-06: user delete can't be reached (`trash_item` lacks `user`, but `identity_user_delete` needs it trashed).
+14. U-06: DONE (tool exists, see row U-06); not yet run as a prompt.
 15. U-07: no user password reset (may be on purpose).
-16. U-09: no member create/invite.
+16. U-09: DONE (tool exists, see row U-09); not yet run as a prompt.
 17. U-13: no own-password / two-step change (likely on purpose).
-18. Y-04: can't delete a tag/term.
+18. Y-04: DONE (tool exists, see row Y-04); not yet run as a prompt.
 19. A-02: analytics is only the recent buffer, no longer history.
 20. A-04: no server-errors/logs tool for the local site.
 21. A-07: can't create a new site. (BUILT 2026-10-05: `sites_create_site`)
