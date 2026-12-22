@@ -89,7 +89,12 @@ export function useThemeExploreFullscreen(): ThemeExploreFullscreenController {
   }
 
   function handleFullscreenBackdropClick(e: MouseEvent<HTMLDialogElement>) {
-    if (e.target === dialogRef.current) closeFullscreen();
+    const dialog = dialogRef.current;
+    if (!dialog || e.target !== dialog) return;
+    // The dialog's own padding and the space beside a narrow preview also report the dialog as the
+    // target, so only a pointer outside its box is a backdrop click.
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) closeFullscreen();
   }
 
   return {
