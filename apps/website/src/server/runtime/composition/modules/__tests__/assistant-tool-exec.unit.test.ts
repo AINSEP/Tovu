@@ -106,7 +106,7 @@ test("plugin events: no daemon token or an oversized payload never send; a refus
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
-    req.on("end", () => { seen.push({ url: req.url, auth: req.headers.authorization, body }); res.statusCode = status; res.end("{}"); });
+    req.on("end", () => { seen.push({ url: req.url, auth: req.headers.authorization, body }); res.statusCode = status; res.end(JSON.stringify({ error: "the run has ended", code: "RUN_CLOSED" })); });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -119,7 +119,7 @@ test("plugin events: no daemon token or an oversized payload never send; a refus
   await assert.rejects(publishDaemonPluginEvent(event), { message: "daemon plugin event delivery is unavailable" });
   await assert.rejects(publishDaemonPluginEvent({ ...event, payload: { blob: "x".repeat(1024 * 1024) } }, { connection: { url, token: "tok-a" } }), { message: "plugin event is too large" });
   assert.deepEqual(seen, []);
-  await assert.rejects(publishDaemonPluginEvent(event, { connection: { url, token: "tok-a" } }), { message: "daemon plugin event delivery was refused" });
+  await assert.rejects(publishDaemonPluginEvent(event, { connection: { url, token: "tok-a" } }), { message: "daemon plugin event delivery was refused (500 RUN_CLOSED: the run has ended)" });
   status = 202;
   assert.equal(await publishDaemonPluginEvent(event, { connection: { url, token: "tok-a" } }), undefined);
   const expected = { url: "/s/site/internal/agent-plugin-events", auth: "Bearer tok-a", body: JSON.stringify(event) };

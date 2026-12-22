@@ -120,6 +120,14 @@ test("launch surfaces a daemon refusal as an error naming the status; no token m
   assert.equal("Authorization" in calls[0]!.headers, false);
 });
 
+test("launch keeps the daemon's own reason and error id when it refuses", async (t) => {
+  withToken(t, "tok-launch");
+  const { fetch } = recordingFetch(() => Response.json({ error: { code: "RUN_CONFLICT", message: "run-9 is already running" }, requestId: "ERR-1111-2222-3333-4444" }, { status: 409 }));
+  const client = createHttpRunDaemonClient({ observability }, { ensureReady: async () => {}, currentUrl: () => "http://127.0.0.1:4200", fetch });
+  await assert.rejects(client.launch!({ run: { runId: "run-9", principalId: "owner" } as never, request: { contextRef: "ctx-1" } }, {}),
+    { message: "continuation rejected (409 RUN_CONFLICT: run-9 is already running, ERR-1111-2222-3333-4444)" });
+});
+
 test("launch without an injected readiness gate waits on the shared daemon demand gate and sends nothing when it refuses", async (t) => {
   withToken(t, "tok-launch");
   const { resetAssistantDaemonSingletonForTests } = await import("../../../lifecycle/daemon-supervisor.js");

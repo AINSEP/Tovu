@@ -32,6 +32,7 @@ import type { AdminChartProviderSnapshot } from "@jini-ai/core/contracts/headles
 import type { AdminCommandSurface } from "#src/assistant/index";
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
+import { refusalDetail } from "#src/assistant/daemon-core-protocol";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
 import { parseDaemonCallContext, readDaemonCallContext, runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
@@ -67,9 +68,9 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   if (!token) throw new Error("daemon plugin event delivery is unavailable");
   const body = JSON.stringify(required);
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
-  const { response } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
-    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 1024 });
-  if (!response.ok) throw new Error("daemon plugin event delivery was refused");
+  const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
+    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 64 * 1024 });
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused ${refusalDetail({ status: response.status, text })}`);
 }
 
 type PluginPreflightPorts = {

@@ -3,6 +3,7 @@ import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
+import { refusalDetail } from "#src/assistant/daemon-core-protocol";
 
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
@@ -84,7 +85,7 @@ async function launch({ context, run, request }: { context: ClientContext; run: 
       body: JSON.stringify({ ...request, runId: run.runId, idempotencyKey: run.runId }), signal: AbortSignal.timeout(10_000),
     });
   } }, optional);
-  if (!response.ok) throw new Error(`continuation rejected (${response.status})`);
+  if (!response.ok) throw new Error(`continuation rejected ${refusalDetail({ status: response.status, text: await response.text() })}`);
   await response.body?.cancel();
 }
 

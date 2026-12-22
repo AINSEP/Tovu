@@ -2,6 +2,7 @@
  * this protocol exposes neither acceptance/recovery writes nor a provider settings secret. */
 import { z } from "zod/v3";
 import { ASSISTANT_CLI_CAPABILITIES } from "@tovu/contracts/assistant-subagents-policy";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { DurableRunStore, DurableRunHead } from "@jini-ai/chat/server/durable-runs";
 import { createDaemonCoreRequestSchema } from "@jini-ai/daemon/core-rpc-schema";
 
@@ -46,4 +47,25 @@ export class DaemonCoreError extends Error {
   constructor({ reason }: { reason: string }, _options: Record<string, never> = {}) {
     super(reason); this.name = "DaemonCoreError";
   }
+}
+
+const refusalBody = z.object({
+  error: z.union([z.string(), z.object({ code: z.string().optional(), message: z.string().optional() })]).optional(),
+  code: z.string().optional(), message: z.string().optional(), requestId: z.string().optional(),
+});
+
+/** What the other process said when it refused a loopback call: `(409 RUN_CLOSED: the run ended)`.
+ * Reads only the error fields of a JSON body, never the rest of it, and redacts secret shapes; a body
+ * that is empty, not JSON or without those fields leaves the status alone. O(body bytes). */
+export function refusalDetail({ status, text }: { status: number; text: string }, _options = {}): string {
+  const body = parseRefusal(text);
+  const nested = typeof body.error === "string" ? { message: body.error } : body.error;
+  const head = [status, nested?.code ?? body.code].filter(part => part !== undefined).join(" ");
+  const said = [nested?.message ?? body.message, body.requestId].filter(Boolean).join(", ");
+  return `(${said ? `${head}: ${redactSecretShapes({ text: said }).text.slice(0, 500)}` : head})`;
+}
+
+function parseRefusal(text: string): z.infer<typeof refusalBody> {
+  try { return refusalBody.safeParse(JSON.parse(text)).data ?? {}; }
+  catch { return {}; } // A proxy or crash page is not JSON; the status is still reported.
 }

@@ -10,7 +10,7 @@ import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AiTraceEvent, AiTraceSink, AiContentCapture } from "@jini-ai/core/contracts/ai-trace";
 import type { getEffective } from "@jini-ai/core/settings";
-import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreSnapshot, refusalDetail, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
 import { daemonToolConsentSnapshot } from "@jini-ai/daemon/core-rpc-schema";
 import type { DaemonCoreRequest, DaemonToolConsentSnapshot, DaemonCliConsentTarget, DaemonCliConsentAllow } from "@jini-ai/core/contracts/site/daemon-core-rpc";
 
@@ -77,7 +77,7 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
     const { response, text } = await fetchTextWithTimeout({ url: endpoint, timeoutMs: 5_000, init: {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error", cache: "no-store", ...(signal ? { signal } : {}),
     } }, { ...options, maxResponseBytes: 16 * 1024 * 1024, strictUtf8: true });
-    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})` });
+    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused ${refusalDetail({ status: response.status, text })}` });
     const envelope = z.object({ value: z.unknown(), traceCapture: z.enum(["off", "metadata", "full"]).optional() }).parse(JSON.parse(text) as unknown);
     // Durable intake reads before lifecycle.start, so the next recorder sees live provider policy.
     // The server's existing fan-out still enforces each destination's current consent on delivery.
