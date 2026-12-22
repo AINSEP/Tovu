@@ -1,4 +1,5 @@
 import { CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
 import { screen, waitFor, within } from "@testing-library/react";
 import { render as renderWithoutProvider } from "@/__tests__/chat-surfaces-render";
 import userEvent from "@testing-library/user-event";
@@ -110,7 +111,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
     const request = String(url);
     if (request.includes("assistant-full-cli")) return Response.json(fullCliBody);
-    if (request.endsWith(`/settings/effective?namespace=${CHAT_HISTORY_COMPACTION_NAMESPACE}`)) {
+    if ([CHAT_HISTORY_COMPACTION_NAMESPACE, ASSISTANT_LIVE_CHATS_NAMESPACE].some((namespace) => request.endsWith(`/settings/effective?namespace=${namespace}`))) {
       return Response.json({ data: [] });
     }
     return Response.json({});
