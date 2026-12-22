@@ -63,11 +63,45 @@ export function composeBundledAgentPluginRoot(
     // A fresh destination per run: the staging helper rejects any existing output that differs.
     addSelectedPackages({ repoRoot, selection, composed, packagesRoot: path.join(work, 'packages') }, { npmCli, listPackageFiles });
     assertContributionPaths({ root: composed });
-    rmSync(outputRoot, { recursive: true, force: true });
-    renameSync(composed, outputRoot);
+    swapInFolder({ from: composed, to: outputRoot, asideRoot: work });
     return { outputRoot, pluginIds: listPluginIds({ root: outputRoot }) };
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** What a rename onto a folder another run has just put back fails with (`EPERM` on Windows). */
+const TARGET_EXISTS = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM']);
+
+/**
+ * Put `from` at `to`, moving any old folder into `asideRoot` rather than deleting it in place: dev and
+ * test stacks share one output folder, so it must be missing for two renames, not for a whole delete.
+ * A parallel run may put its own copy back in between; then this one moves that aside and tries again.
+ * @throws The last rename failure, after putting the old folder back. @complexity O(a) renames for a attempts.
+ */
+export function swapInFolder({ from, to, asideRoot }, { rename = renameSync, attempts = 5 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const aside = path.join(asideRoot, `previous-${attempt}`);
+    const movedAside = moveIfPresent({ from: to, to: aside }, { rename });
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      if (attempt < attempts && TARGET_EXISTS.has(error.code)) continue;
+      if (movedAside && !existsSync(to)) rename(aside, to);
+      throw error;
+    }
+  }
+}
+
+/** @returns Whether there was a folder to move. @throws Any failure but a missing source. @complexity O(1) I/O. */
+function moveIfPresent({ from, to }, { rename }) {
+  try {
+    rename(from, to);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
   }
 }
 
