@@ -89,7 +89,8 @@ async function startTestApp(overrides: { definitionRepo?: FormDefinitionRepoPort
   } });
 
   const server = createServer(app);
-  server.listen(0);
+  // One address family, so the route sees 127.0.0.1 and not ::ffff:127.0.0.1 on a dual-stack host.
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, app, baseUrl: `http://127.0.0.1:${address.port}`, definitionRepo, submissionRepo, outbox, bus, formSubmissionAttempts, submitFormDeps };
@@ -302,7 +303,6 @@ test("POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal((await limited.json()).code, "FORMS_RATE_LIMIT_EXCEEDED");
-  // Why: the route resolves the client IP normalized (no IPv4-mapped ::ffff: prefix), so the direct call must use the same key.
   // Reach the same domain limiter directly after network admission is exhausted. The bot
   // consumed no per-form allowance: the fifth human succeeds and only the sixth is refused.
   const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: "127.0.0.1", body: { name: "Fifth visitor" } };

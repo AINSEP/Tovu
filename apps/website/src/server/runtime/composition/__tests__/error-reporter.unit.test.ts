@@ -4,6 +4,7 @@ import { createNoopObservabilityPort, type ErrorReport, type OperationTracker } 
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import { createTovuErrorReporter, trackerReportPort } from "../error-reporter.js";
+import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 
 // Public key ID stays visible by policy; only the tail after the dot is the secret the Tovu shape blanks.
 const TOVU_KEY_SECRET = "Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2";
@@ -118,6 +119,26 @@ test("one incident writes one host record and one tracker report with the same E
   assert.equal((host.calls[0] as [string, unknown, { meta: { errorId: string } }])[2].meta.errorId, id);
   assert.equal(provider.reports.length, 1);
   assert.equal(provider.reports[0]!.context.attributes?.incidentId, id);
+});
+
+test("two layers of one request reporting the same error share one incident; other requests and work outside a request do not", async () => {
+  const host = recordingLogger();
+  const reporter = createTovuErrorReporter({ logger: host.logger, tracker: recordingTracker().tracker, clock: CLOCK, versions: VERSIONS });
+  const error = new Error("boom");
+  const report = () => reporter.record({ error, step: "Handle HTTP route error", operation: "http.route" }).errorId;
+  const request = () => runWithRequestOccurrence({ occurrence: {}, work: async () => {
+    const first = report();
+    await Promise.resolve();
+    return [first, report()];
+  } });
+
+  const [first, again] = await request();
+  assert.equal(again, first, "the second layer reuses the first layer's incident");
+  assert.equal(host.calls.length, 1);
+  const [later] = await request();
+  assert.notEqual(later, first, "a later request with the same error object is a new incident");
+  assert.notEqual(report(), report(), "outside a request nothing is merged");
+  assert.equal(host.calls.length, 4);
 });
 
 test("a throwing tracker never replaces the failure: record still returns the id", () => {

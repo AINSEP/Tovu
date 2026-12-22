@@ -259,6 +259,7 @@ test("missing-index verification rolls back index, column and migration writes a
   assert.equal((await declareDataModule({ db: contentKernel({ store: db }), dbPath, decl: v1 })).ok, true);
   const migrations = db.prepare("SELECT * FROM _plugin_migrations ORDER BY id").all();
   let indexReads = 0;
+  const reported: unknown[] = [];
   const proxied = new Proxy(db, { get(target, prop) {
     if (prop !== "prepare") {
       const value = Reflect.get(target, prop);
@@ -277,11 +278,14 @@ test("missing-index verification rolls back index, column and migration writes a
       } });
     };
   } });
-  const result = await declareDataModule({ db: contentKernel({ store: proxied }), dbPath, decl: { ...v1, tables: [{ ...v1.tables[0]!, columns: [...v1.tables[0]!.columns, { name: "sku", type: "TEXT" }], indexes: [{ name: "by_sku", columns: ["sku"] }] }] } });
+  const result = await declareDataModule({ db: contentKernel({ store: proxied }), dbPath, decl: { ...v1, tables: [{ ...v1.tables[0]!, columns: [...v1.tables[0]!.columns, { name: "sku", type: "TEXT" }], indexes: [{ name: "by_sku", columns: ["sku"] }] }] } }, { report: { error: (_message, facts) => { reported.push(facts?.error); }, warn: () => {} } });
   assert.equal(indexReads, 2, "the fault must reach post-DDL index verification");
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, "DDL_FAILED");
-  assert.match(result.error?.message ?? "", /post-DDL verification failed: index idx_p_idxtest__widgets__by_sku/);
+  // Jini 0.7.43: the result carries fixed copy; the native cause goes to the injected report only.
+  assert.equal(result.error?.message, "The tables for plugin idxtest could not be created or altered; the change was rolled back.");
+  assert.equal(reported.length, 1);
+  assert.match(String(reported[0]), /post-DDL verification failed: index idx_p_idxtest__widgets__by_sku/);
   assert.equal(liveIndex(db, "idx_p_idxtest__widgets__by_sku"), undefined);
   assert.deepEqual((db.prepare('PRAGMA table_info("p_idxtest__widgets")').all() as Array<{ name: string }>).map((row) => row.name), ["id"]);
   assert.deepEqual(db.prepare("SELECT * FROM _plugin_migrations ORDER BY id").all(), migrations);

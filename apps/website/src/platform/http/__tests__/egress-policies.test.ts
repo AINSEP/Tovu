@@ -54,8 +54,9 @@ for (const [name, policy, expected] of POLICY_PINS) {
   });
 }
 
-test("PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES is 96 MiB", () => {
-  assert.equal(PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES, 100_663_296);
+test("PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES clears a 100 MiB document sent as base64", () => {
+  assert.equal(PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES, 201_326_592);
+  assert.ok(PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES > Math.ceil(100 * 1024 * 1024 / 3) * 4);
 });
 
 /** A hermetic resolver: `internal.example` answers with a private address, everything else public. */

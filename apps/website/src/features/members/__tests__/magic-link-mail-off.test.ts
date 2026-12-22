@@ -22,7 +22,7 @@ function harness(driver = "console", allowed = true) {
     originRegistry: { canonicalOrigin: async () => ({ scheme: "https", host: "localhost", port: 3000, verifiedAt: NOW, source: "dev-capability" }), isAllowedRedirectTarget: async () => false, isAllowedEgressTarget: async () => false },
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
   };
-  const tool = buildMembersRegistrations({ ...deps, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }).find((r) => r.descriptor.id === "members_request_magic_link")!;
+  const tool = buildMembersRegistrations({ ...deps, settleMailer: async () => { await deps.settleMailer?.(); }, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }).find((r) => r.descriptor.id === "members_request_magic_link")!;
   const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext);
   return { deps, sent, call };
 }

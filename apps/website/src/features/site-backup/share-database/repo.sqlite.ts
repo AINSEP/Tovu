@@ -23,7 +23,8 @@ const host: ShareProjectionHost = {
   deps: {
     listTables: required => listTables(required as unknown as Parameters<typeof listTables>[0]),
     listColumns: required => listColumns(required as unknown as Parameters<typeof listColumns>[0]),
-    declareDataModule: required => declareDataModule(required as unknown as Parameters<typeof declareDataModule>[0]),
+    // Forward the optional ports: `report` is the only place the database's own error text reaches the incident record.
+    declareDataModule: (required, optional?: Parameters<typeof declareDataModule>[1]) => declareDataModule(required as unknown as Parameters<typeof declareDataModule>[0], optional),
     sqliteKernel: required => sqliteKernel(required) as unknown as ReturnType<ShareProjectionHost["deps"]["sqliteKernel"]>,
     sqliteClientOf: required => sqliteClientOf(required) as unknown as ReturnType<ShareProjectionHost["deps"]["sqliteClientOf"]>,
     sqliteConnectionOf: required => sqliteConnectionOf(required as unknown as Parameters<typeof sqliteConnectionOf>[0]) as ReturnType<ShareProjectionHost["deps"]["sqliteConnectionOf"]>,

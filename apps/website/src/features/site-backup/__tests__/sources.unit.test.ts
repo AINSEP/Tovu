@@ -356,7 +356,7 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     assert.equal(cleanupFailure.ok, false);
     if (cleanupFailure.ok) assert.fail("directory read must fail");
     assert.match(cleanupFailure.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-/);
-    assertReporterDiagnostics({ records: second.records, operation: "application.error", diagnostics: [/EISDIR/] });
+    assertReporterDiagnostics({ records: second.records, operation: "application.error", diagnostics: [/EISDIR/, /EPERM|EISDIR/] });
     assert.equal(lstatSync(directoryArtifact).isDirectory(), true);
   } finally { site.cleanup(); }
 });

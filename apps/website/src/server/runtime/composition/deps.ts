@@ -57,6 +57,7 @@ import { type StoreCloseRegistration, openCompositionStore, resolveChatDbPath } 
 import { providerPluginBoot, composeProviderConfig, siteIdentityFor } from "./site-deps/provider-identity.js";
 import { admitChatHistoryCompaction, readChatHistoryCompactionEnabled } from "#src/assistant/persistence/chat-history-compaction";
 import { getEffective } from "@jini-ai/core/settings";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
@@ -122,7 +123,7 @@ async function composeSiteRouteDeps(
   const workspaceId = await resolveWorkspaceIdOverride(kernel, overrides);
   // Proves the deny store is readable before anything else is built: a missing or inaccessible
   // table stops boot rather than making every disconnected publisher silently look connected.
-  const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel });
+  const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel }, { reporter: processIncidentReporter });
   // ADS-memory/reports/2026-09-05-db-split-scoping.md §6 — chat data lives in its own file,
   // sibling to content.db, for the same "a whole-file restore/duplicate must never carry (or
   // erase) chat history" reason `databaseJournalDb` below is separate. Opened with the content

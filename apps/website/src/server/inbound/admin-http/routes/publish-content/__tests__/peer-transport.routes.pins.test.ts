@@ -52,7 +52,9 @@ for (const [route, body] of Object.entries(SEND_BODIES)) {
   for (const [error, status, code, message] of TYPED_ERRORS) {
     test(`${route} maps ${error.name} to ${status} ${code} with its public message`, async () => {
       const app = routeApp(registerPublishContentPeerTransportRoutes, routeDeps({ publishContentPeerRepo: new FailingPeerRepo(error) }));
-      assert.deepEqual(await dispatchJsonRequest(app, "POST", `${PEER}/${route}`, body), { status, body: { error: message, code } });
+      assert.deepEqual(await dispatchJsonRequest(app, "POST", `${PEER}/${route}`, body), {
+        status, body: { error: route === "pull" && status >= 500 ? `${message} (error ERR-7E57-0000-0000-0000)` : message, code },
+      });
     });
   }
 

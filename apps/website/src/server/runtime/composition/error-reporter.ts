@@ -9,6 +9,7 @@
  * process: it consumes the exact secrets, redacts, and forwards a clean, bounded view only.
  */
 import { admittedDiagnosticAttributes, admittedOperation } from "#src/server/inbound/shared/diagnostic-metadata";
+import { currentRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { randomBytes } from "node:crypto";
 import type { ErrorReport, ObservabilityPort, OperationAttributes } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -134,16 +135,22 @@ export function createTovuErrorReporter(
     record(input, options = {}) {
       const operation = admittedOperation(input);
       return reporter.record({ ...input, operation, step: operation === input.operation ? input.step : operation }, {
-        ...options, attributes: admittedDiagnosticAttributes(options),
+        ...options, ...requestOccurrence({ options }), attributes: admittedDiagnosticAttributes(options),
       });
     },
     describe(input, options = {}) {
       const operation = admittedOperation(input);
       return reporter.describe({ ...input, operation, step: operation === input.operation ? input.step : operation }, {
-        ...options, attributes: admittedDiagnosticAttributes(options),
+        ...options, ...requestOccurrence({ options }), attributes: admittedDiagnosticAttributes(options),
       });
     },
   };
+}
+
+/** Two reports of one error object inside one request share an incident; an explicit token wins. */
+function requestOccurrence({ options }: { options: { readonly occurrence?: object } }): { occurrence?: object } {
+  const occurrence = options.occurrence ?? currentRequestOccurrence();
+  return occurrence === undefined ? {} : { occurrence };
 }
 
 /** A process has a local incident owner before a serving tracker is available. */

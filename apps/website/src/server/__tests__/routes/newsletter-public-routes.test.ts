@@ -24,15 +24,8 @@ import { buildUnsubscribeLink } from "@jini-ai/user-management/newsletter/unsubs
  * object is wired into the test app — `requireAdminSession`/`registerAuthRoutes` are never even
  * registered, so there is no session machinery in this app instance at all to accidentally rely on.
  *
- * DISCLOSED (found while testing, not fixed): `CONFIRM_SUBSCRIPTION`'s real success path
- * (`consumeConfirmationToken` flipping a subscription to `subscribed`) is structurally unreachable
- * in either composition root today — `MembersConsentCapability` is always unbound (`null`,
- * ADR-PIPE-011 Risks item 3; same disclosed-by-design gap class as the Launch Gate's mailer-adapter
- * block), and `consumeConfirmationToken` throws a plain (non-`NewsletterConfirmTokenInvalidError`)
- * `Error` the instant it reaches that check — surfacing here as a 500, not the 400 "invalid token"
- * page. The test below exercises exactly that real, current behavior (a well-formed, unexpired,
- * unconsumed token still fails, honestly reported) rather than asserting a 200 this composition
- * cannot produce.
+ * `CONFIRM_SUBSCRIPTION`'s success path runs end to end here: a valid token flips the subscription
+ * to `subscribed` and answers the confirmation page.
  */
 
 function buildPublicApp(consentCapability?: MembersConsentCapability): { app: express.Express; deps: NewsletterRouteDeps } {
@@ -227,7 +220,7 @@ test("CONFIRM_SUBSCRIPTION: an invalid/unknown token is rejected 400 (HTML), nev
   assert.match(body, /invalid/i);
 });
 
-test("CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token still fails today (MembersConsentCapability is unbound, disclosed gap) — but never touches a cookie either way", async (t) => {
+test("CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token confirms the subscription and never touches a cookie", async (t) => {
   const { app, deps } = buildPublicApp();
   const baseUrl = await startTestServer(app, t);
   await deps.newsletterReady;
@@ -283,9 +276,8 @@ test("CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token still fai
   });
 
   const res = await fetch(`${baseUrl}/newsletter/confirm?token=${rawToken}`);
-  // Real, current, disclosed behavior: 500, not the 400 "invalid" page — see file header.
-  assert.equal(res.status, 500, await res.clone().text());
-  assert.equal(res.headers.get("set-cookie"), null, "even a 500 must never set a session cookie");
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal(res.headers.get("set-cookie"), null, "a confirmation must never set a session cookie");
   assert.match(res.headers.get("content-type") ?? "", /html/);
 });
 
@@ -414,7 +406,8 @@ test("UNSUBSCRIBE: an unexpected storage failure behind a validly signed token r
   assert.equal(res.status, 500);
   assert.match(res.headers.get("content-type") ?? "", /html/);
   const body = await res.text();
-  assert.match(body, /Unexpected server error/);
+  assert.match(body, /Unsubscription unavailable/);
+  assert.match(body, /Error ID: ERR-/);
   assert.doesNotMatch(body, /storage offline/);
 });
 

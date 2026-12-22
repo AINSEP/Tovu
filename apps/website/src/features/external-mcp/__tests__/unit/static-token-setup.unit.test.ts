@@ -213,7 +213,7 @@ test("the submitted stdio token and env reach runtime while optional non-string 
   const resolved = await readEnabledExternalMcpConfigs({ deps: { repo: f.repo, sealer: f.sealer }, workspaceId: f.deps.workspaceId });
   assert.deepEqual(resolved.failures, []);
   assert.equal(resolved.configs.length, 1);
-  assert.deepEqual(resolved.configs[0]!.target, { kind: "stdio", command: "node", args: [], env: { EXTRA_TOKEN: "env-secret", SERVICE_TOKEN: "human-static-token" } });
+  assert.deepEqual(resolved.configs[0]!.target, { kind: "stdio", command: "node", args: [], cwd: undefined, env: { EXTRA_TOKEN: "env-secret", SERVICE_TOKEN: "human-static-token" } });
   assert.deepEqual(resolved.configs[0]!.allowedToolNames, []);
   assert.deepEqual(resolved.configs[0]!.writeAllowedToolNames, []);
   assert.doesNotMatch(JSON.stringify({ result, emissions: f.emissions }), /human-static-token|env-secret/);

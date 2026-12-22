@@ -302,10 +302,9 @@ test("unhideIfRemoveThrows reports the rollback error once and preserves the rem
 
   await assert.rejects(remove({ workspaceId: WS, id: ID, at: AT }), (error) => error === removeError);
   assert.equal(log.mock.callCount(), 1);
-  assert.deepEqual(log.mock.calls[0]?.arguments, [
-    "[trash] Could not unhide the directory after a failed removal",
-    describeErrorForLog({ err: rollbackError }),
-  ]);
+  const [line, cause] = log.mock.calls[0]!.arguments;
+  assert.match(String(line), /^\[trash\] Could not unhide the directory after a failed removal( \(error ERR-[0-9A-F-]+\))?$/);
+  assert.equal(cause, describeErrorForLog({ err: rollbackError }));
 });
 
 test("hide refuses a parking root that resolves inside the live parent through a symlink", async (t) => {
@@ -436,6 +435,7 @@ test("cross-filesystem refusal retains cause and restores the original directory
   await assert.rejects(adapter.hide(markerArgs()), error => error instanceof Error && error.cause === cause && /across filesystems/.test(error.message));
   assert.equal((await stat(liveDir)).mode & 0o777, 0o500);
   assert.equal(await pathExists(liveDir), true);
+  await chmod(liveDir, 0o700); // so the harness can delete it
 });
 
 // Mutation: bind the host reporter's sink to `console.error(message, error)` (raw error) -> the secret assertion is RED.
@@ -445,6 +445,6 @@ test("the host rollback reporter logs the unhide failure with the error redacted
   console.error = (...args: unknown[]) => { lines.push(args); };
   try { reportDirectoryRollbackFailure({ error: new TypeError("EACCES token=fixture_secret") }); } finally { console.error = original; }
   assert.equal(lines.length, 1);
-  assert.equal(lines[0][0], "[trash] Could not unhide the directory after a failed removal");
+  assert.match(String(lines[0][0]), /^\[trash\] Could not unhide the directory after a failed removal( \(error ERR-[0-9A-F-]+\))?$/);
   assert.equal(JSON.stringify(lines[0]).includes("fixture_secret"), false);
 });

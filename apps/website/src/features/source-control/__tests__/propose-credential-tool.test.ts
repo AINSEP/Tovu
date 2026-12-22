@@ -186,7 +186,7 @@ test('t10 source failed outcome emission still returns the persisted safe result
 test('t10 source rejects unexpected model fields and unavailable hosts with exact actionable refusals', async () => {
   const f = fixture();
   await assert.rejects(f.call({ provider: 'github', token: SECRET }),
-    { message: 'source_control_propose_credential accepts only provider and label; enter secrets in the human form.' });
+    { message: 'credential_save rejects field "token" for source-control. Allowed fields: target, label. Enter secrets in the human form.' });
   await assert.rejects(f.call({ provider: 'unknown' }),
     { message: 'No enabled source control provider declares this credential form. Call source_control_get_capabilities for available hosts.' });
 });

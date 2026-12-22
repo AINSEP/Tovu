@@ -37,7 +37,11 @@ const LATER_COPIED = ["form_delivery_jobs", "form_delivery_plans", "form_submiss
   // why: 0028 adds replaced search generations awaiting their index drop; derived, copied the same way.
   "search_index_retired",
   // 8bfa8b040 (0035): external identity associations hold no provider tokens.
-  "member_external_identities"];
+  "member_external_identities",
+  // 0044: which workspaces hold their agent runs; a paused site must stay paused after a transfer.
+  "agent_pause_holds",
+  // 0048: files still waiting to be deleted from storage; without the rows the copy would never remove them.
+  "blob_gc_journal"];
 // why: 0023's capture-mode sink holds whole messages (raw sign-in links), so it joins the exclusion list.
 const LATER_EXCLUDED = ["form_receiver_pulls", "mail_capture", "members",
   // 0039–0041: owner recovery proofs, MFA secrets/pending tokens and passkeys are login state.

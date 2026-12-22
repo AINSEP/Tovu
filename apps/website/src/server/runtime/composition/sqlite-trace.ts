@@ -4,6 +4,7 @@ import { lstatSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLease } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
@@ -118,10 +119,10 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
   const leases: PluginProviderLease[] = [];
   const dispose = async () => { await Promise.all(leases.map(lease => lease.dispose({}))); };
   let warned = false;
-  const onFailure = () => {
+  const onFailure = ({ error }: { error: unknown }) => {
     if (warned) return;
     warned = true;
-    warn("Tovu could not write the AI trace. Check that TOVU_AI_TRACE_PATH points to a writable, separate trace file.");
+    warn("Tovu could not write the AI trace. Check that TOVU_AI_TRACE_PATH points to a writable, separate trace file. Cause: " + describeErrorForLog({ err: error }));
   };
   try {
     if (!(await register(registry))) {
@@ -145,9 +146,9 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     const ai = await initialize("ai_trace");
     const observability = await initialize("observability");
     return { ai, observability, dispose };
-  } catch {
+  } catch (error) {
     await dispose();
-    onFailure();
+    onFailure({ error });
     return;
   }
 }

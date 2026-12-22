@@ -549,7 +549,7 @@ for (const failureAt of ["subscription", "contact", "send"] as const) {
     const tool = buildNewsletterRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
     assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }), { delivered: true, mailDeliveryAvailable: true });
-    assert.equal(log.mock.calls[0]?.arguments[0], "[newsletter] confirmation request could not be processed; inspect mail configuration");
+    assert.equal(log.mock.calls[0]?.arguments[0], "[newsletter] Could not process the confirmation request. Check mail configuration.");
     assert.match(String(log.mock.calls[0]?.arguments[1]), /Error/);
     assert.match(String(log.mock.calls[0]?.arguments[1]), /EIO/);
     assert.doesNotMatch(JSON.stringify(log.mock.calls.map(call => call.arguments)), /boom|SECRETSECRETSECRETSECRET|reader@example\.com/);

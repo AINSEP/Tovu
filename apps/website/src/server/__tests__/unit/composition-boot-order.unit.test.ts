@@ -96,6 +96,7 @@ test("index.ts main(): a refusing schema guard stops a disk boot before site-key
     attachServerLogFile: () => {},
     consoleLogger: {},
     bindProcessIncidents: () => ({}),
+    bindProcessIncidentReporter: () => {},
     processBuildConstants: () => ({}),
     installProcessErrorReporting: () => {},
     ensureAgentDaemonToken: () => {},

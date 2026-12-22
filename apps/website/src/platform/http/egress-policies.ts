@@ -188,16 +188,16 @@ export const SITE_IMPORT_EGRESS_POLICY: EgressPolicy = {
  * {@link SINGLE_HOP_HTTPS_EGRESS_POLICY}'s 1 MB: an export envelope is the workspace's whole
  * transportable corpus in one JSON body (54 live posts ≈ 115 KB of body text locally, per the
  * feature plan's own measurement), so a 1 MB cap would silently truncate a real site's export into
- * a body that no longer parses. 96 MiB is the same order as this install's own upload ceiling and
+ * a body that no longer parses. 192 MiB is the same order as this install's own upload ceiling and
  * still bounded — a peer cannot stream an unbounded response into this process's memory.
  *
  * Also the cap this server (acting as the PULLING side) applies to a peer's `blob-get.ts` response
  * for one blob: that route sends the blob's raw bytes as base64 JSON, which inflates them ~1.33x, so
- * this must clear `TOVU_MAX_UPLOAD_BYTES`'s (`@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES`, 50 MiB as of
- * 2026-09-21) base64-inflated size (~66.7 MiB) with headroom — raised from 64 MiB alongside that
- * cap's own 2026-09-21 increase to 50 MiB, which the old 64 MiB value no longer cleared.
+ * this must clear `TOVU_MAX_UPLOAD_BYTES`'s (`@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES`, 100 MiB since
+ * Jini 0.7.43) base64-inflated size (~133.4 MiB) with headroom — raised from 96 MiB with that cap,
+ * because a document over ~72 MiB could be uploaded here but never pulled by a peer.
  */
-export const PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES = 96 * 1024 * 1024;
+export const PUBLISH_CONTENT_PEER_MAX_RESPONSE_BYTES = 192 * 1024 * 1024;
 
 /**
  * `features/publish-content`'s own policy (2026-09-18, plan §1.6 / §4 task 10) for the outbound
