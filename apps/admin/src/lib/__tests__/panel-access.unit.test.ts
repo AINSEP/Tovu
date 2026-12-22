@@ -135,6 +135,7 @@ const USER_ROUTES = "../../../node_modules/@jini-ai/user-management/dist/admin-h
 const requireFromHere = createRequire(import.meta.url);
 const cmsRoute = (spec: string, file: string): string =>
   join(dirname(requireFromHere.resolve(`@jini-ai/cms/admin-http/routes/${spec}`)), file);
+const PLUGIN_PERMISSION_ALIASES = "../../../../website/src/features/identity/permission-aliases.ts";
 const SERVER_EVIDENCE: Record<string, string> = {
   sites: `${ROUTES}/system/sites.ts`,
   // `pages/list` authorizes through `authorizePageRead`; the literal lives in its shared module.
@@ -157,8 +158,9 @@ const SERVER_EVIDENCE: Record<string, string> = {
   comments: cmsRoute("comments/moderation-queue", "moderation-queue.js"),
   themes: `${CMS_ROUTES}/themes/list.js`,
   appearance: `${CMS_ROUTES}/themes/list.js`,
-  plugins: `${CMS_ROUTES}/plugins/list.js`,
-  "agent-plugins": `${CMS_ROUTES}/agent-plugins/list.js`,
+  // These two routes ask for `admin.plugins.read`; the server answers it from the `plugin.read` grant.
+  plugins: PLUGIN_PERMISSION_ALIASES,
+  "agent-plugins": PLUGIN_PERMISSION_ALIASES,
   skills: `${CMS_ROUTES}/skills/list.js`,
   database: `${CMS_ROUTES}/database/timeline.js`,
   recovery: `${CMS_ROUTES}/recovery/status.js`,
@@ -202,4 +204,20 @@ describe("panel permission ids match the server's checks", () => {
       for (const permission of permissions) expect(source).toMatch(new RegExp(`["']${permission.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`));
     },
   );
+});
+
+describe("the plugin panels and the permission a role can hold", () => {
+  /** Jini `user-management/src/server/seed.ts`, `BUILTIN_VIEWER_PERMISSIONS`. */
+  const VIEWER = ["content.read", "changeset.read", "plugin.read"];
+
+  it.each(["plugins", "agent-plugins"])("opens %s for a viewer and not for an editor", (panelId) => {
+    expect(gate({ panelId, permissions: VIEWER })).toBe("allowed");
+    expect(gate({ panelId, permissions: EDITOR })).toBe("denied");
+  });
+
+  it.each(["plugins", "agent-plugins"])("%s is answered from the grant the panel declares", (panelId) => {
+    const route = readFileSync(resolve(here, `${CMS_ROUTES}/${panelId}/list.js`), "utf8");
+    expect(route).toMatch(/["']admin\.plugins\.read["']/);
+    expect(readFileSync(resolve(here, PLUGIN_PERMISSION_ALIASES), "utf8")).toMatch(/\["admin\.plugins\.read", "plugin\.read"\]/);
+  });
 });
