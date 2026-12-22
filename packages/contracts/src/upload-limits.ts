@@ -7,7 +7,7 @@
  */
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 
-/** The largest single non-video file any surface accepts (Library, Media, chat attachments, assistant imports): 100 MiB. */
+/** The largest single non-video file any surface accepts (Library, Media, chat attachments, assistant imports): 50 MiB. */
 // Bound to the engine's one media policy value so staging, final import and the copy can never name different limits.
 export const MAX_UPLOAD_BYTES = MEDIA_MAX_UPLOAD_BYTES;
 
@@ -19,7 +19,7 @@ export const MEDIA_JSON_UPLOAD_MAX_BYTES = 192 * 1024 * 1024;
 /** The two caps in the shape Jini's `uploadMedia`/`replaceMediaFile` take, so every call site passes both with one spread. */
 export const UPLOAD_CAPS = { maxUploadBytes: MAX_UPLOAD_BYTES, maxVideoUploadBytes: VIDEO_UPLOAD_LIMIT_BYTES } as const;
 
-/** The limit for one file of this content type: the video limit for `video/*`, 100 MiB otherwise.
+/** The limit for one file of this content type: the video limit for `video/*`, 50 MiB otherwise.
  *  @complexity O(1). */
 export function uploadLimitFor({ contentType }: { contentType: string }, _optional = {}): number {
   return contentType.toLowerCase().startsWith("video/") ? VIDEO_UPLOAD_LIMIT_BYTES : MAX_UPLOAD_BYTES;
@@ -32,7 +32,7 @@ const VIDEO_EXTENSIONS: ReadonlySet<string> = new Set(["mp4", "webm", "mov", "m4
  * The limit for a file known only by name and (browser-declared, possibly empty) type — a chat attachment
  * uploads as a fixed octet-stream, so its extension is the only type signal the server has before the bytes
  * are read. A video by either signal gets the video limit; the later media step sniffs the real bytes and
- * enforces 100 MiB on anything that is not actually a video.
+ * enforces 50 MiB on anything that is not actually a video.
  *
  * @complexity O(name length).
  */

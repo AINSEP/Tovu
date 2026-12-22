@@ -157,12 +157,12 @@ test("upload: a normal alt string value is stored trimmed", async (t) => {
   assert.equal(json.media.alt, "A single pixel");
 });
 
-// The media-upload cap is Jini's one engine value: 100 MiB since 0.7.43. The bytes start with an MP4
+// Owner-directed 2026-09-21: the Tovu media-upload cap is 50 MiB. The bytes start with an MP4
 // `ftyp` box so they pass the route's content sniff and reach uploadMedia's own size check.
-test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (100 MiB) is rejected with the new cap in the message", async (t) => {
+test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (50 MiB) is rejected with the new cap in the message", async (t) => {
   const app = buildApp();
-  assert.equal(TOVU_MAX_UPLOAD_BYTES, 100 * 1024 * 1024);
-  const oversized = Buffer.alloc(100 * 1024 * 1024 + 1);
+  assert.equal(TOVU_MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+  const oversized = Buffer.alloc(50 * 1024 * 1024 + 1);
   MP4_FTYP_HEADER.copy(oversized);
   const { status, json } = await upload(t, app, {
     filename: "clip.mp4",
@@ -171,7 +171,7 @@ test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (100 MiB) is rejected w
   });
   assert.equal(status, 400);
   // Jini's uploadMedia names both sizes in plain words (describeUploadOverLimit), rounding the file up to a tenth.
-  assert.equal(json.error, "That file is 100.1 MB; the limit is 100 MB.");
+  assert.equal(json.error, "That file is 50.1 MB; the limit is 50 MB.");
 });
 
 test("upload: SVG declared as image/png is sanitized before hashing and storing", async (t) => {
@@ -240,11 +240,11 @@ test("upload: a real PNG mislabeled image/jpeg is stored as what its bytes are (
 });
 
 
-test("upload: exactly 100 MiB is accepted and persisted", async (t) => {
+test("upload: exactly 50 MiB is accepted and persisted", async (t) => {
   const deps = createRouteDeps();
   const mediaDeps = { ...deps, authorize: async () => ({ allowed: true, reason: "matched" }) };
   const app = buildApp(mediaDeps);
-  const bytes = Buffer.alloc(100 * 1024 * 1024);
+  const bytes = Buffer.alloc(50 * 1024 * 1024);
   MP4_FTYP_HEADER.copy(bytes);
   const { status, json } = await upload(t, app, {
     filename: "boundary.mp4", contentType: "video/mp4", dataBase64: bytes.toString("base64"),
