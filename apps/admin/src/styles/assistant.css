@@ -1633,12 +1633,16 @@ button.jini-composer-leading,
   border-radius: 8px;
 }
 
+/* Tints of the ink, not surface steps: in Classic dark `--surface-2` is too close to the panel to see, and
+   in Glass `--surface-3` is the panel's own colour. */
 .jini-conv-item:hover {
-  background: var(--surface-2);
+  background: color-mix(in oklab, var(--fg) 8%, transparent);
 }
 
-.jini-conv-item-active {
-  background: var(--accent-soft, var(--surface-2));
+/* The `:hover` selector keeps the selected colour when the selected row is hovered. */
+.jini-conv-item-active,
+.jini-conv-item-active:hover {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
 }
 
 .jini-conv-item-select {
