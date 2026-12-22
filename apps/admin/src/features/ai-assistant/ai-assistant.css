@@ -86,8 +86,6 @@
   width: auto; max-width: 100%;
 }
 .visitor-inline-field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-/* Same face as the form's own field labels (`.jini-field-label`), so Provider reads as a field. */
-.visitor-inline-field > label { font-size: 12px; font-weight: 500; color: var(--jini-text-muted); }
 
 /* The credential form inside step 1. The select names the provider, so the form's own provider
    heading would only repeat it; the key/model inputs are capped so nothing stretches full width. */

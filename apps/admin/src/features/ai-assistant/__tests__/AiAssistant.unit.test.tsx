@@ -93,6 +93,12 @@ function theSwitch(): HTMLInputElement {
   return screen.getByRole("switch", { name: "Enable the AI assistant on the public site" }) as HTMLInputElement;
 }
 
+it("labels Provider with the same face as the key and model fields under it", async () => {
+  serveSettings({ publicEnabled: false, widget: "react" });
+  render(<AiAssistant {...requiredAiAssistantHooks} />);
+  expect(await screen.findByText("Provider", { selector: "label" })).toHaveClass("field-label");
+});
+
 it("wcmp: the visitor Widget selector defaults to React and saves Lightweight without enabling visitors", async () => {
   const state = serveSettings({ publicEnabled: false, widget: "react" });
   const user = userEvent.setup();
