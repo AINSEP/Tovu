@@ -200,3 +200,13 @@ test('browser telemetry still reaches the tracker', async (t) => {
   assert.equal((ports.errors[0]!.error as Error).name, 'AdminBrowserError');
   assert.deepEqual([logged.mock.callCount(), hostRecords.length, ports.errors.length], [0, 1, 1]);
 });
+
+// bug#7884: with analytics off, the reference shown on screen was recorded nowhere.
+test('an admin screen error leaves one server log line with its reference, without any vendor', async (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => { lines.push(line); });
+  const out = await post({ type: 'error', message: 'admin.panel.render failed.\nReference ERR-abc123.', stack: '', route: '/admin/posts/42' });
+  assert.equal(out.status, 204);
+  assert.deepEqual(lines, ['[admin] screen error on /admin/posts/:id: admin.panel.render failed. Reference ERR-abc123.']);
+  assert.equal(out.errors.length, 1, 'the tracker still receives the event');
+});
