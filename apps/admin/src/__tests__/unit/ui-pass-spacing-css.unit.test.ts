@@ -28,6 +28,10 @@ describe("admin spacing and heading rules", () => {
     expect(tip).toContain("margin-left: 0;");
   });
 
+  it("writes a neutral status pill in the darker text, which passes contrast on its grey fill", () => {
+    expect(rule("styles.css", ".status-neutral")).toContain("color: var(--fg-2);");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

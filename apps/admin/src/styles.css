@@ -2097,7 +2097,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    existing published/active/trashed vocabulary above. */
 .status-ok, .jini-content-analysis-status-ok { background: var(--ok-bg); color: var(--ok); }
 .status-warning, .sites-page .jini-status-warning, .jini-content-analysis-status-warning { background: var(--warning-bg); color: var(--warning); }
-.status-neutral, .sites-page .jini-status-neutral, .jini-content-analysis-status-neutral { background: var(--surface-3); color: var(--muted); }
+.status-neutral, .sites-page .jini-status-neutral, .jini-content-analysis-status-neutral { background: var(--surface-3); color: var(--fg-2); }
 /* `.jini-menu-page-link-unavailable`: `@jini-ai/admin` `MenuPageLinkFields`'s "Page not published" hint. */
 .muted-cell, .jini-roles-muted-cell, .jini-muted-cell, .jini-menu-page-link-unavailable { color: var(--faint); font-size: 0.85rem; }
 .integrations-form, .jini-roles-integrations-form { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; }
