@@ -70,7 +70,7 @@ describe("bundled catalog label uniqueness", () => {
 
 describe("resolveTovuComposerDiscoveryRoute", () => {
   it("routes only the mcp:settings id, unchanged from before the async projection", () => {
-    expect(resolveTovuComposerDiscoveryRoute({ itemId: "mcp:settings" })).toBe("/settings?tab=external-mcp");
+    expect(resolveTovuComposerDiscoveryRoute({ itemId: "mcp:settings" })).toBe("/addons/integrations?tab=external-mcp");
     expect(resolveTovuComposerDiscoveryRoute({ itemId: "agent-plugin:ui-ux-design" })).toBeNull();
   });
 });

@@ -142,7 +142,8 @@ const BUNDLED_CAPABILITIES: readonly TovuComposerCapability[] = [
 
 /** Resolves only actions backed by an existing Tovu route; inventory rows never carry functions. */
 export function resolveTovuComposerDiscoveryRoute({ itemId }: { itemId: string }, _optional = {}): string | null {
-  return itemId === "mcp:settings" ? "/settings?tab=external-mcp" : null;
+  // External MCP is a tab of Integrations; Settings has no such tab and would open its first one.
+  return itemId === "mcp:settings" ? "/addons/integrations?tab=external-mcp" : null;
 }
 
 export function createBundledComposerCapabilitySource(): ComposerCapabilitySource {
