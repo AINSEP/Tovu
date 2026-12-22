@@ -16,7 +16,7 @@ import { adminFailureResponse, failureReporterOf, reportServerFailure, sendAdmin
 import type { Request, Response } from "express";
 import { captureRouteError } from "../observability-middleware.js";
 import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
-import { admittedDiagnosticAttributes } from "../diagnostic-metadata.js";
+import { admittedDiagnosticAttributes, admittedOperation } from "../diagnostic-metadata.js";
 
 const ERR_ID = /^ERR-[0-9a-f]{4}(?:-[0-9a-f]{4}){3}$/i;
 const UNAVAILABLE = "ERR-0000-0000-0000-0000";
@@ -53,6 +53,12 @@ function fakeResponse({ locals }: { locals: Record<string, unknown> }): { sent: 
     return { json: (body: unknown) => { sent.body = body; } };
   } } };
 }
+
+test("the site import, site backup and plugin guidance operations keep their own names", () => {
+  for (const operation of ["site.import", "site.import.database", "site.import.registry", "site.backup", "plugin.guidance"]) {
+    assert.equal(admittedOperation({ operation }), operation);
+  }
+});
 
 test("one admin failure writes one host record and one tracker report with the same ERR- id as the reply", t => {
   const consoleLines = t.mock.method(console, "error", () => {});

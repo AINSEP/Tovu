@@ -129,7 +129,7 @@ test("an empty blob that is not a document is shared", async t => {
 });
 test("a blob over the ordinary-file cap is refused from its reported size", async t => {
   const h = harness(t, withMedia([{ storageKey: "big" }]), { sizeOf: async () => SHARE_LIMITS.maxFileBytes + 1, get: async () => assert.fail("must not fetch") });
-  await assert.rejects(prepareShareContent(h.ports), { code: "LIMIT_EXCEEDED", message: "Share file 'media/blob' exceeds the 64 MiB ordinary-file cap." });
+  await assert.rejects(prepareShareContent(h.ports), { code: "LIMIT_EXCEEDED", message: "Share file 'media/blob' exceeds the 100 MiB ordinary-file cap." });
 });
 test("a blob whose bytes differ in length from its reported size is refused", async t => {
   const h = harness(t, withMedia([{ storageKey: "blob" }]), { sizeOf: async () => BLOB.length + 1, get: async () => BLOB });

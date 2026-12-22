@@ -179,7 +179,7 @@ test("persisted widget and redirect table names stay compatible with existing si
 test("share import and export keep the approved independent resource budgets", () => {
   assert.deepEqual(SHARE_LIMITS, {
     maxArchiveBytes: 314_572_800, maxExpandedBytes: 314_572_800, maxFiles: 2000,
-    maxFileBytes: 67_108_864, maxManifestBytes: 2_097_152, maxPathSegments: 32,
+    maxFileBytes: 104_857_600, maxManifestBytes: 2_097_152, maxPathSegments: 32,
   });
 });
 

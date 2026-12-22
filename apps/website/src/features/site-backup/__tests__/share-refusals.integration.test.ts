@@ -24,6 +24,7 @@ import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { createSiteShareBackend } from "../share-backend.js";
 import { resolveShareDelivery, createRuntimeShareDelivery } from "../share-hosting.js";
 import { buildShareZip } from "../share-zip.js";
+import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { checkShareLimits } from "../share-policy.js";
 import type { SiteSharePlanContent } from "../plan-content.js";
@@ -400,8 +401,11 @@ test("runtime adapter rejects key/URL tampering and verifies every anonymous dow
   assert.equal(await r.findToken({ token: "a".repeat(16), file: "site.tovu.zip" }), null);
 });
 
+test("the largest document the Library accepts can be shared", () => {
+  assert.doesNotThrow(() => checkShareLimits({ files: [{ path: "media/manual.pdf", bytes: MAX_DOCUMENT_BYTES }] }));
+});
 test("ordinary file cap applies independently of total expanded bytes", () => {
-  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*64 MiB/ });
+  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*100 MiB/ });
   assert.doesNotThrow(() => checkShareLimits({ files: [{ path: "database/content.db", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }));
 });
 test("zip surfaces encoding failures, translates size refusals, detects stale files and increments progress", async t => {

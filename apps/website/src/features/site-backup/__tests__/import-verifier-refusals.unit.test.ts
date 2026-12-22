@@ -158,7 +158,7 @@ test("private paths, path traversal, aliases and file/directory collisions refus
 test("declared and expanded sizes are bounded before buffering", { timeout: 120000 }, async () => {
   for (const item of [{ ...file("manifest.json", Buffer.from("{}")), declaredSize: undefined }, file("manifest.json", Buffer.from("short"), 10), file("manifest.json", Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1), 1)]) await refuses([item], INVALID(/^(?:ZIP declared and actual size differ|Expanded ZIP bytes exceed)/));
   const tooLarge = [...entries(), file("themes/site/large.txt", Buffer.alloc(0), SHARE_LIMITS.maxFileBytes + 1)];
-  await refuses(tooLarge, { code: "LIMIT_EXCEEDED", message: "Share file 'themes/site/large.txt' exceeds the 64 MiB ordinary-file cap." });
+  await refuses(tooLarge, { code: "LIMIT_EXCEEDED", message: "Share file 'themes/site/large.txt' exceeds the 100 MiB ordinary-file cap." });
   await refuses(Array.from({ length: 2001 }, (_, n) => file("themes/site/" + n, Buffer.alloc(0))), INVALID("Import exceeds the 2,000-entry cap."));
   await assert.rejects(verify(entries(), { archive: Buffer.allocUnsafeSlow(SHARE_LIMITS.maxArchiveBytes + 1) }), INVALID("Import exceeds the 300 MiB archive cap."));
 });
@@ -289,8 +289,8 @@ for (const [label, declared] of [["absent", undefined], ["negative", -1], ["frac
     await refuses([...entries(), { ...file("themes/a", Buffer.alloc(0)), declaredSize: declared }], INVALID("ZIP has an invalid declared size."));
   });
 }
-test("a declared file over 64 MiB is refused from metadata alone", { timeout: 120000 }, async () => {
-  await refuses([...entries(), file("themes/big", Buffer.alloc(0), SHARE_LIMITS.maxFileBytes + 1)], { code: "LIMIT_EXCEEDED", message: "Share file 'themes/big' exceeds the 64 MiB ordinary-file cap." });
+test("a declared file over 100 MiB is refused from metadata alone", { timeout: 120000 }, async () => {
+  await refuses([...entries(), file("themes/big", Buffer.alloc(0), SHARE_LIMITS.maxFileBytes + 1)], { code: "LIMIT_EXCEEDED", message: "Share file 'themes/big' exceeds the 100 MiB ordinary-file cap." });
 });
 test("a manifest stream longer than the 2 MiB manifest cap is refused as a possible ZIP bomb", { timeout: 120000 }, async () => {
   await refuses([file("manifest.json", Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1), 1), ...entries().slice(1)], INVALID("Expanded ZIP bytes exceed the manifest or archive cap (possible ZIP bomb)."));
