@@ -13,12 +13,14 @@ import { resolveAssistantRuntimeLaunch, type AssistantRuntimeGuidanceInput } fro
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
+import { chatEnvCache, liveChatIdentity, readChatAlwaysOn } from "./assistant-live-chats.js";
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
   isOwner: boolean; nativeToolAccess: boolean; nativeCapabilities: AssistantCliPermissions['capabilities']; subagentsEnabled: boolean;
   parityEnv: NodeJS.ProcessEnv | undefined; pickedFolder: ReturnType<typeof getCustomFsRoot>; filesystemAccess: ReturnType<typeof runFilesystemAccess>;
   runtimeLaunch: Awaited<ReturnType<typeof resolveAssistantRuntimeLaunch>>; runGuidance: AssistantRuntimeGuidanceInput;
+  liveChat: ReturnType<typeof liveChatIdentity>;
 };
 /** Resolves this run's native-tool grant from one launch snapshot and dispatches the agent CLI.
  * Declared after the continuation that calls it so the session binding above stays textually
@@ -27,7 +29,7 @@ export async function launchAgentRun(ports: RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
 }, _optional = {}): Promise<void> {
   const { sessionBinding, attachmentRunFields, pluginIds } = ports;
-  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, readLoginShellEnvironment, getCustomFsRoot } = ports;
+  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, getCustomFsRoot } = ports;
 
   ports.runState.startupStage = 'native tool policy';
   const access = await verifyLaunchToolPolicy(ports, { agentId: sessionBinding.agentId });
@@ -35,7 +37,11 @@ export async function launchAgentRun(ports: RunPorts & {
   const { snapshot, plan } = access;
   const { isOwner, def, policy, nativeCapabilities } = snapshot;
   warnRunFilesystemLimit(ports, { agentId: sessionBinding.agentId, shell: nativeCapabilities.shell });
-  const chatSettings = recordRunToolSnapshot(ports, { snapshot, plan, agentId: sessionBinding.agentId });
+  const alwaysOn = await readChatAlwaysOn({ env, settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
+    settingsReady: routeDeps.settingsUiTabsReady, workspaceId: routeDeps.workspaceId });
+  const chatSettings = recordRunToolSnapshot(ports, { snapshot, plan, agentId: sessionBinding.agentId, alwaysOn });
+  const liveChat = liveChatIdentity({ isOwner, durableMessageId: ports.durableMessageId, conversationId: ports.conversationId, routine: ports.routine,
+    workspaceId: routeDeps.workspaceId, principalId: principal.id, siteName: routeDeps.siteBinding.name, alwaysOn: alwaysOn.value });
   await emitNoToolsNotice(ports, { agentId: sessionBinding.agentId, snapshot, bridged: plan.bridged });
   const nativeToolAccess = Object.values(nativeCapabilities).some(Boolean);
   ports.runState.startupStage = 'tool-gap audit subscription';
@@ -47,16 +53,22 @@ export async function launchAgentRun(ports: RunPorts & {
   const runtimeLaunch = await resolveAssistantRuntimeLaunch({ deps: { settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
     settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId }, principalId: principal.id, agentId: sessionBinding.agentId, subagentsEnabled, isOwner }, { getDef: getAgentDef, probeChrome: probeAssistantChrome, claimBrowser: () => claimBrowserForRun({ lease: ports.browserLease, runId: run.id }), readPlaybook: routeDeps.readPlaybook });
   ports.runState.startupStage = 'shell environment';
-  const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
-    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
-    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
+  const parityEnv = nativeCapabilities.loginEnvironment ? await readRunEnvironment(ports, { liveChat }) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };
   ports.runState.startupStage = 'CLI bridge preparation';
   if (!(await prepareCliLaunch(ports, { def, allowed: nativeCapabilities.userMcp }, {}))) return;
   if (!(await runToolAccessIsLive(ports))) return;
-  await dispatchRun({ ...ports, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
+  await dispatchRun({ ...ports, liveChat, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
+}
+/** The owner's login shell environment, held steady for a chat that keeps its process up. */
+function readRunEnvironment(ports: RunPorts, { liveChat }: { liveChat: ReturnType<typeof liveChatIdentity> }): Promise<NodeJS.ProcessEnv> {
+  const load = () => ports.readLoginShellEnvironment({ baseEnv: ports.env,
+    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
+    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" }));
+  if (!liveChat?.alwaysOn) return load();
+  return chatEnvCache({ key: JSON.stringify([liveChat.workspaceId, liveChat.principalId, liveChat.chatId]), load });
 }
 function executeRun(ports: LaunchPorts, _optional = {}) {
   const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
@@ -72,10 +84,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
-    ...(ports.isOwner && ports.durableMessageId && ports.conversationId && !ports.routine ? {
-      warmChat: { workspaceId: routeDeps.workspaceId, principalId: ports.principal.id,
-        chatId: ports.conversationId, siteName: routeDeps.siteBinding.name },
-    } : {}),
+    ...(ports.liveChat ? { liveChat: ports.liveChat } : {}),
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
@@ -143,15 +152,15 @@ async function verifyLaunchToolPolicy(ports: RunPorts, { agentId }: { agentId: s
   return { snapshot, plan };
 }
 
-function recordRunToolSnapshot(ports: RunPorts, { snapshot, plan, agentId }: {
-  snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; plan: Extract<ReturnType<typeof assistantRunPlan>, { verdict: 'RUN' }>; agentId: string;
+function recordRunToolSnapshot(ports: RunPorts, { snapshot, plan, agentId, alwaysOn }: {
+  snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; plan: Extract<ReturnType<typeof assistantRunPlan>, { verdict: 'RUN' }>; agentId: string; alwaysOn: Awaited<ReturnType<typeof readChatAlwaysOn>>;
 }) {
   const { siteTools, run, visibleRegistry, pluginRefIds, model, reasoning } = ports;
   const { toolAccessRuns, chatSettingsByRunId } = ports.state;
   const tools = siteTools.withRun({ runId: run.id, fn: () => visibleRegistry.list({}) });
   const sources = admittedToolSources({ tools });
   toolAccessRuns.set(run.id, { runId: run.id, agentId, ...sources, pluginIds: [...new Set([...pluginRefIds, ...sources.pluginIds])] });
-  const facts = assistantRunToolFacts({ agentId, snapshot, plan, tools, ...(model ? { model } : {}), ...(reasoning ? { effort: reasoning } : {}) });
+  const facts = assistantRunToolFacts({ agentId, snapshot, plan, tools, alwaysOn, ...(model ? { model } : {}), ...(reasoning ? { effort: reasoning } : {}) });
   chatSettingsByRunId.set(run.id, facts);
   return facts;
 }
