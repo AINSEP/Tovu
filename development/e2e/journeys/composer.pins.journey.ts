@@ -502,9 +502,7 @@ function registerAttachmentTypeMatrix() {
   });
 }
 
-// Uploads leave the assistant process holding state about this site's folders, which a warm reset
-// deletes underneath it: the next test's first upload then fails with a 500.
-test.describe("Bug pin: admin-composer-attachment-picker", { tag: "@isolated-site" }, () => {
+test.describe("Bug pin: admin-composer-attachment-picker", () => {
 
 test.describe("admin composer — attachment file picker excludes no file type", () => {
   registerAttachmentTypeMatrix();
