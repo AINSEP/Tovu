@@ -33,10 +33,11 @@ import { seedWithBundledIdUpgrade, type BundledPluginRenames } from "@jini-ai/ag
  * override swaps host guidance and must not change which installed copies an upgrade may move. */
 const RENAMED_IDS_FILE = path.join(resolveProductRoot({}), "content", "agent-plugin-overlays", "renamed-bundled-ids.json");
 
-/** True for a non-empty list of distinct, non-blank strings. */
-function isIdList({ ids }: { ids: unknown }): ids is string[] {
-  if (!Array.isArray(ids) || ids.length === 0) return false;
-  return ids.every(id => typeof id === "string" && id.trim() !== "") && new Set(ids).size === ids.length;
+/** The value as a non-empty list of distinct, non-blank strings, or null. */
+function asIdList({ ids }: { ids: unknown }): string[] | null {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  const named = ids.every(id => typeof id === "string" && id.trim() !== "");
+  return named && new Set(ids).size === ids.length ? ids : null;
 }
 
 /** Reads the shipped rename list. A damaged file throws: silently upgrading nothing would leave
@@ -44,7 +45,8 @@ function isIdList({ ids }: { ids: unknown }): ids is string[] {
  * @complexity O(file size). */
 export function readRenamedBundledIds({ file }: { file: string }, _optional: Record<string, never> = {}): string[] {
   const parsed = JSON.parse(readFileSync(file, "utf8")) as { schemaVersion?: unknown; ids?: unknown } | null;
-  if (parsed?.schemaVersion === 1 && isIdList({ ids: parsed.ids })) return parsed.ids;
+  const ids = parsed?.schemaVersion === 1 ? asIdList({ ids: parsed.ids }) : null;
+  if (ids) return ids;
   throw new Error(`Renamed plugin id list ${file} must be {"schemaVersion": 1, "ids": [distinct plugin ids]}.`);
 }
 
