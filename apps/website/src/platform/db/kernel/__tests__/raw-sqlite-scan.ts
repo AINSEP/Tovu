@@ -32,6 +32,10 @@ const ALLOWED: ReadonlyMap<string, string> = new Map([
     "checksum-pinned project vault DDL (owner 2026-10-25), frozen like 0012; preserve recorded checksums"],
   ["apps/website/src/platform/db/migrations/project/0001_project_credential_kinds.ts",
     "checksum-pinned project vault CHECK rebuild (owner 2026-10-25), frozen like 0020; preserve recorded checksums"],
+  // Its checksum is pinned in migrations/checksums.ts, so it can't be edited: moving its raw SQL onto
+  // the kernel would change the bytes and databases that recorded them would refuse to boot.
+  ["apps/website/src/platform/db/migrations/chat/0004_chat_pinned.ts",
+    "checksum-pinned shipped chat migration step; frozen like 0006"],
 ]);
 
 const RULES: ReadonlyArray<{ id: string; pattern: RegExp }> = [
@@ -188,6 +192,22 @@ function prepareReceiver(call: ts.CallExpression): ts.Expression | undefined {
   return (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) && key.text === "prepare" ? member.expression : undefined;
 }
 
+/** A synchronous SQL terminal returns a plain value, so a call whose result is `.then`ed is some other
+ * API's async `run()`: chaining a real statement's result would throw. */
+function isPromiseChainedTerminal(call: ts.CallExpression): boolean {
+  if (!/\.(?:all|get|run)\(\)$/.test(call.getText())) return false;
+  const next = call.parent;
+  return ts.isPropertyAccessExpression(next) && ["then", "catch", "finally"].includes(next.name.text);
+}
+
+/** Takes the calls the AST proved are not SQL back out of a text rule's count. */
+function discount({ counts, rule, by }: { counts: Record<string, number>; rule: string; by: number }): void {
+  if (by === 0) return;
+  const left = (counts[rule] ?? 0) - by;
+  if (left > 0) counts[rule] = left;
+  else delete counts[rule];
+}
+
 export function countRawSqlite(text: string): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const rule of RULES) {
@@ -196,7 +216,9 @@ export function countRawSqlite(text: string): Record<string, number> {
     if (hits > 0) counts[rule.id] = hits;
   }
   const source = ts.createSourceFile("probe.ts", text, ts.ScriptTarget.Latest, true);
+  let asyncTerminals = 0;
   const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && isPromiseChainedTerminal(node)) asyncTerminals += 1;
     if (ts.isCallExpression(node) && node.arguments.length > 0 && !ts.isObjectLiteralExpression(node.arguments[0]!)) {
       const receiver = prepareReceiver(node);
       if (receiver && !isArtifactWriterReceiver(receiver)) counts.prepare = (counts.prepare ?? 0) + 1;
@@ -204,6 +226,7 @@ export function countRawSqlite(text: string): Record<string, number> {
     ts.forEachChild(node, visit);
   };
   visit(source);
+  discount({ counts, rule: "sync-terminal", by: asyncTerminals });
   return counts;
 }
 
