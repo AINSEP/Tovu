@@ -61,6 +61,11 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles/email.css", ".email-list")).toContain("list-style: none;");
   });
 
+  it("keeps the observability buttons at their own width", () => {
+    const button = rule("styles.css", ".jini-observability-section .jini-settings-section > .jini-button");
+    expect(button).toContain("align-self: flex-start;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

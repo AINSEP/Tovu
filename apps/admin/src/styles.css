@@ -6591,6 +6591,9 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 
 .observability-section .jini-tabbed-dialog-content { max-width: 46rem; }
 
+/* The section is a stretching column, which drew Refresh and Send test error as full-width bars. */
+.jini-observability-section .jini-settings-section > .jini-button { align-self: flex-start; }
+
 .observability-section .jini-tabbed-dialog {
   background: transparent;
   border: none;
