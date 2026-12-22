@@ -25,7 +25,7 @@ import type { Request, Response } from "express";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
-import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
+import { fetchWithDaemonParkRecovery, isDaemonParkRefusal } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getReadinessSnapshot } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
@@ -298,6 +298,8 @@ async function fetchDaemonWithRetries(
       // Each attempt is its own span: a boot-window refusal shows up as the failed attempts it was.
       const upstream = await fetchWithDaemonParkRecovery({ send: () => send(resolveDaemonRequest(req, options).target, buildDaemonFetchInit(req, res, method, options.body)) }, options);
       markDaemonReachable();
+      // A passive page stream meeting a parked assistant is normal; a woken send that is still refused is not.
+      if (options.passive && isDaemonParkRefusal({ response: upstream })) markTerminalResponse({ res });
       return upstream;
     } catch (error) {
       const attempt = { code: connectionErrorCode({ error }), method, deadline };
@@ -480,6 +482,8 @@ export function parkColdFrontendStream(
   _optional: Record<string, never> = {},
 ): boolean {
   if (isReady()) return false;
+  // Parked is a normal state, so this 503 must not become an incident.
+  markTerminalResponse({ res });
   res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
   return true;
 }
