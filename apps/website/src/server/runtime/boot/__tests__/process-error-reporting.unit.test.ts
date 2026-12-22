@@ -1,6 +1,7 @@
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -9,6 +10,7 @@ import {
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 
+import { processIncidentReporter } from "../../../../platform/observability/process-incident-reporter.js";
 import { installProcessErrorReporting } from "../process-error-guards.js";
 
 /**
@@ -24,6 +26,22 @@ function recording(): { port: ObservabilityPort; reports: ErrorReport[] } {
 
 // Built at runtime so no secret-shaped literal sits in the repo.
 const secret = ["sk", "live", "P".repeat(12) + "w".repeat(12)].join("_");
+
+test("installing with a reporter also binds the process incident reporter, so no entry point can leave it unbound", () => {
+  const operations: string[] = [];
+  const reporter = { record(input: { operation: string }) { operations.push(input.operation); return { errorId: "ERR-0001-0002-0003-0004" as const }; } };
+  const record = () => processIncidentReporter.record({ error: new Error("disk full"), operation: "site.backup", step: "Read the backup" });
+  const uninstall = installProcessErrorReporting({ tracker: createTracker({}), processRole: "server" }, { target: new EventEmitter(), reporter });
+  assert.equal(record().errorId, "ERR-0001-0002-0003-0004");
+  assert.deepEqual(operations, ["site.backup"]);
+  uninstall();
+  assert.throws(record, /No incident reporter is bound/);
+});
+
+test("tovu serve hands its reporter to the process guards", () => {
+  const source = readFileSync(new URL("../../../../cli/commands/serve.ts", import.meta.url), "utf8");
+  assert.match(source, /installProcessErrorReporting\(\{[^}]*\}, \{ reporter: incidents\.reporter/);
+});
 
 test("separate rejection occurrences remain reportable; fatal reports flush before exiting", async () => {
   const { port, reports } = recording();

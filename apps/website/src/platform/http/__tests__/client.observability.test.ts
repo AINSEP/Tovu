@@ -69,3 +69,29 @@ test("the default native client records a refused literal target without contact
   assert.equal(calls[0]!.url, "https://127.0.0.1/private");
   assert.ok(calls[0]!.outcome!.error instanceof EgressRefusedError);
 });
+
+// bug#7887: a failed or throttled outgoing call left nothing in the log.
+test("failed, throttled and slow sends log one line with host, outcome and duration only", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const lines: string[] = [];
+  t.mock.method(console, "warn", (line: string) => { lines.push(line); });
+  const send = async (status: number, tookMs: number) => {
+    const client = createHttpClient({ policy, transport: { requestPinned: async () => {
+      now += tookMs;
+      return { status, headers: {}, bodyText: "" };
+    } } }, { dns });
+    await client.send(request("https://api.example.com/v1/private-path?key=k"));
+  };
+  await send(200, 10);
+  await send(429, 12);
+  await send(500, 7);
+  await send(200, 3_000);
+  await assert.rejects(createHttpClient({ transport: transport(200), policy }, { dns }).send(request("https://internal.example/x?key=k")));
+  assert.deepEqual(lines.slice(0, 3), [
+    "[outbound] api.example.com 429 12ms", "[outbound] api.example.com 500 7ms", "[outbound] api.example.com 200 3000ms",
+  ]);
+  assert.equal(lines.length, 4);
+  assert.match(lines[3]!, /^\[outbound\] internal\.example failed \(.+\) 0ms$/);
+  assert.ok(!lines.join(" ").includes("key="), "no query may reach the log");
+});

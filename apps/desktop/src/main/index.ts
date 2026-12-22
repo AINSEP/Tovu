@@ -240,6 +240,7 @@ import { createSiteBackend } from "./boot/site-backend.ts";
 import { createDesktopLocalAccess } from "../local-access.ts";
 import { DESKTOP_MCP_URL_ENV, DESKTOP_MCP_TOKEN_ENV } from "../sites-mcp-identity.ts";
 import { createDesktopAgentService } from "../desktop-agent-service.ts";
+import { installDesktopLogFile } from "../desktop-log-file.ts";
 import { createSitePreviewCapture, createPreviewTargetResolver, sweepSitePreviewsOnBoot as sweepSitePreviewsOnBootIn, PREVIEW_CAPTURE_DEBOUNCE_MS, type PreviewTarget } from "./boot/site-preview.ts";
 import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as buildSelftestTrackerIn } from "./boot/boot-failure.ts";
 import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn } from "./boot/own-server-boot.ts";
@@ -338,6 +339,9 @@ const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop" })
 // Must run before `app.whenReady()`; see `applyUserDataDir`'s doc (src/main/boot/boot-steps.ts) for why.
 const userDataProfile = applyUserDataDir({ env: process.env, defaultUserDataDir: DESKTOP_ROOTS.userDataDir, resolvePath: ({ dir }) => path.resolve(dir),
   setUserDataDir: ({ dir }) => app.setPath("userData", dir), getUserDataDir: () => app.getPath("userData") });
+// Installed once the profile folder is settled, so every later line has somewhere durable to go.
+const desktopLog = installDesktopLogFile({ filePath: path.join(app.getPath("userData"), "logs", "main.log") });
+desktopLog.watchWindows({ app });
 
 // The profile partition interlock, bound to the canonical `userData`/`sessionData` just resolved
 // above and registered synchronously here, before `ready` and before any window, guest or session
@@ -799,7 +803,7 @@ const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
 const desktopAgentService = createDesktopAgentService({
   repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(),
   registryPath: agentServiceRegistryPath({ registryDir: registryDirPath({ userDataDir: app.getPath("userData") }) }, {}),
-}, { reporter: desktopReporter, localAccess, getMcpConnection: async () => {
+}, { reporter: desktopReporter, localAccess, ...desktopLog.mirror({ source: "daemon" }), getMcpConnection: async () => {
   const env = await desktopMcpHttp.environment({});
   const url = env[DESKTOP_MCP_URL_ENV];
   const token = env[DESKTOP_MCP_TOKEN_ENV];
@@ -816,7 +820,7 @@ const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   startCaptureBridge: () => startDesktopCaptureBridge({ createWindow: (options) => new BrowserWindow(options), capturePool }),
   desktopMcpEnv: () => desktopMcpHttp.environment({}),
   connectDesktopMcp: ({ server }) => desktopMcpHttp.connectSite({ adminUrl: server.adminUrl, onExit: ({ listener }) => server.onExit({ listener }) }),
-  startServer: (input) => startTovuServer({ ...input,
+  startServer: (input) => startTovuServer({ ...input, mirror: desktopLog.mirror({ source: "site" }),
     isPackaged: app.isPackaged, productTelemetry: productState.product.launch, repoRoot: PAYLOAD_ROOT }),
   baseToolchainEnv: NODE_TOOLCHAIN_ENV,
   recordSiteOpened: ({ registryPath, row }) => siteChildRegistry.recordOpened({ registryDir: registryPath, row }),

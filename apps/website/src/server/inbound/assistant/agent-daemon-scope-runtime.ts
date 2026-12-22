@@ -133,9 +133,10 @@ export function warmClaudeEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean 
   return env.TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
 }
 
-export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation }: {
+export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console = globalThis.console }: {
   lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>;
   warmClaude?: WarmClaudeOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
+  console?: Pick<Console, 'error'>;
 }, _optional = {}) {
 const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostEnv });
 // The executor takes its agent runtime as one port bound to the same runtime `assistant/agents.ts` lists the Local CLI picker from:
@@ -174,7 +175,7 @@ const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, h
 
 export function startBridgeProbe({ bridgeInjection, spawn, hostEnv }: {
   bridgeInjection: ReturnType<typeof createScopeBridge>; spawn: AgentExecutorRuntimePorts['spawn']; hostEnv: NodeJS.ProcessEnv;
-}, _optional = {}) {
+}, { console = globalThis.console }: { console?: Pick<Console, 'log' | 'error'> } = {}) {
 void probeMcpBridge({ entry: bridgePreflightEntry({ injection: bridgeInjection }), spawn, hostEnv }, {}).then((result) => {
   const line = formatBridgePreflightLogLine({ result });
   if (result.ok) console.log(line);
