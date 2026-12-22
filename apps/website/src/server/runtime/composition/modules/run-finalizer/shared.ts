@@ -13,8 +13,8 @@ import { createAssistantRunFinalizer, type AssistantRunFinalizer, type Assistant
 // avoids a browser-triggered recovery creating an independent boot/finalization engine.
 type SharedFinalizer = {
   readonly finalizer: AssistantRunFinalizer;
-  readonly options: Omit<AssistantRunFinalizerOptions, "recoveryDaemon" | "onBecameIdle" | "onAttemptEnded" | "admit"> & { admit?: AssistantRunFinalizerOptions["admit"];
-    onBecameIdle?: () => void;
+  readonly options: Omit<AssistantRunFinalizerOptions, "recoveryDaemon" | "onBecameIdle" | "onAttemptEnded" | "admit" | "reporter"> & { admit?: AssistantRunFinalizerOptions["admit"];
+    onBecameIdle?: () => void; reporter?: AssistantRunFinalizerOptions["reporter"];
     recoveryDaemon?: RunDaemonClient; onAttemptEnded?: AssistantRunFinalizerOptions["onAttemptEnded"];
   };
 };
@@ -28,6 +28,7 @@ export function assistantRunFinalizerFor(required: AssistantRunFinalizerOptions,
     if (required.recoveryDaemon) existing.options.recoveryDaemon = required.recoveryDaemon;
     if (required.onBecameIdle) existing.options.onBecameIdle = required.onBecameIdle;
     if (required.onAttemptEnded) existing.options.onAttemptEnded = required.onAttemptEnded;
+    if (required.reporter) existing.options.reporter = required.reporter;
     if (required.admit) existing.options.admit = required.admit;
     return existing.finalizer;
   }
