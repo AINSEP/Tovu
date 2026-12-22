@@ -1,6 +1,7 @@
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createPeerTransport } from "@jini-ai/cms/publish/content/peer-transport";
 import { EgressRefusedError } from "#src/platform/http/index";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 /**
  * Tovu's outbound peer transport: Jini's driver bound to Tovu's host values. `redactSecretShapes`
@@ -23,5 +24,7 @@ export const {
     devHostsSetting: "TOVU_PUBLISH_CONTENT_DEV_HOSTS",
     productName: "Tovu",
     history: { kind: "tovu-peer" },
+    // A failed history save is shown only as a fixed sentence; the incident record keeps the cause.
+    reporter: processIncidentReporter,
   },
 });
