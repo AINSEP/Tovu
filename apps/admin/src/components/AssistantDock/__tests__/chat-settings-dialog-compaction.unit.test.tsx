@@ -10,6 +10,11 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 const dialogProps = { open: true, onClose: () => {}, displaySections: [], permissions: { enabled: true, canEdit: true, capabilities: [], onChange: () => {} } };
 const toggle = () => screen.findByRole("switch", { name: /Compact chat history/i }).catch(() => screen.findByRole("checkbox", { name: /Compact chat history/i }));
+// Always on sits on the dialog's second tab; it opens on Display.
+const alwaysOnSwitch = () => {
+  fireEvent.click(screen.getByRole("tab", { name: "Agent permissions" }));
+  return screen.findByRole("switch", { name: /Always on/i }).catch(() => screen.findByRole("checkbox", { name: /Always on/i }));
+};
 
 it("shows Compact chat history on by default with Jini's warning and writes the change at workspace scope", async () => {
   vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
@@ -34,7 +39,7 @@ it("shows Always on as on by default and writes it off at workspace scope", asyn
   vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
   const write = vi.spyOn(settingsApi, "setSetting").mockResolvedValue({} as never);
   render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
-  const box = await screen.findByRole("switch", { name: /Always on/i }).catch(() => screen.findByRole("checkbox", { name: /Always on/i }));
+  const box = await alwaysOnSwitch();
   expect(box).toBeChecked();
   fireEvent.click(box);
   await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({ namespace: "core.assistant-live-chats", key: "always_on", scope: "workspace", valueJson: false }));
@@ -44,7 +49,7 @@ it("shows Always on as off and locked when the host has turned it off", async ()
   vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
   vi.spyOn(assistantLiveChatsApi, "status").mockResolvedValue({ locked: true });
   render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
-  const box = await screen.findByRole("switch", { name: /Always on/i }).catch(() => screen.findByRole("checkbox", { name: /Always on/i }));
+  const box = await alwaysOnSwitch();
   await waitFor(() => expect(box).not.toBeChecked());
   expect(box).toBeDisabled();
 });

@@ -371,7 +371,9 @@ describe("PostEditor — loading / error contract", () => {
     expect(container.querySelector(".content-editor-header")).not.toBeNull();
     current = { post: null, error: "gone" };
     rerender(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p1" usePostEditorHook={() => stub(current)} />);
-    expect(container.textContent).toBe("gone");
+    expect(screen.getByRole("alert")).toHaveClass("notice", "error");
+    expect(container.textContent).toBe("PostsCouldn't load this post.goneTry again");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
   });
 
