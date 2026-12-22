@@ -42,3 +42,14 @@ it("a key save that also names the endpoint but no model leaves the limit alone"
   await defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch: keySave });
   expect(bodies).toEqual([keySave]);
 });
+
+it("moving an old browser key, which also names the model, leaves the limit alone", async () => {
+  const bodies: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ data: UNSET_ADMIN_EXECUTION_CREDENTIAL }));
+  }));
+  const move = { apiKey: "test-key-tail", protocol: "anthropic", providerId: "anthropic", baseUrl: "https://example.test", model: "m" };
+  await defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch: move });
+  expect(bodies).toEqual([move]);
+});
