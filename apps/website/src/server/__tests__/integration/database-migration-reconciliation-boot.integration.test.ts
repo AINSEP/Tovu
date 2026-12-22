@@ -14,6 +14,9 @@ import { createApp } from "../../runtime/composition/app.js";
 import { openDatabaseJournalDb } from "#src/platform/db/sqlite/database-journal-db";
 import { SqliteMigrationRunsRepo } from "@jini-ai/db/recovery/journal-repo.sql";
 import { loginAsOwner, startTestServer } from "../helpers/http-test-server.js";
+// The real boot seeds the bundled Agent Plugins into the temp site dir and freezes each package tree
+// read-only (Jini install `freezeTree`), so a plain recursive rm fails EACCES; forceRemove thaws first.
+import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
 
 /**
  * @file ADR-041/043/044/045 re-audit (2026-07-16, TM-adr041-043-044-045-audit-001, Finding 2 —
@@ -71,7 +74,7 @@ test("a non-terminal migration_runs row (simulated crash mid-migration) is recon
     assert.equal(ledgerPage.items.length, 1);
     assert.equal(ledgerPage.items[0].outcome, "blocked_pending_recovery");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await forceRemove(dir);
   }
 });
 
@@ -161,7 +164,7 @@ test("ADR-041/043/044/045 re-audit round 2 (codex finding R2-F2-BLOCK-NOT-ENFORC
     else process.env.TOVU_ADMIN_DIST = previousDist;
     if (previousProxy === undefined) delete process.env.TOVU_ADMIN_DEV_PROXY_URL;
     else process.env.TOVU_ADMIN_DEV_PROXY_URL = previousProxy;
-    fs.rmSync(dir, { recursive: true, force: true });
+    await forceRemove(dir);
   }
 });
 
@@ -211,7 +214,7 @@ test("round-5 re-audit (codex R5-F1-BLOCKED-RECOVERY-NOT-RESTART-SAFE / Fable R5
     const ledgerPage = await deps2.databaseLedgerRepo.query({ kind: "migration.interrupted", limit: 10 });
     assert.equal(ledgerPage.items.length, 1, "the ledger row is idempotent too -- one row, not one per boot");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await forceRemove(dir);
   }
 });
 
@@ -329,7 +332,7 @@ test("round-5/6 re-audit (codex R5-F1 / Fable R5-F2-BLOCK-HAS-NO-EXIT, then code
     const normalAdminRouteAfterReboot = await fetch(`${rebootBaseUrl}/api/admin/v1/database/timeline`, { headers: { cookie: rebootCookie } });
     assert.equal(normalAdminRouteAfterReboot.status, 200, "normal traffic must actually succeed over real HTTP after the reboot, not just report SERVING internally");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await forceRemove(dir);
   }
 });
 
@@ -346,6 +349,6 @@ test("a clean sidecar (no non-terminal migration_runs row) boots normally: siteS
     const siteStatus = await deps.siteStatusRepo.get(deps.workspaceId);
     assert.equal(siteStatus, "SERVING");
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await forceRemove(dir);
   }
 });
