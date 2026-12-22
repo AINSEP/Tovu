@@ -208,7 +208,11 @@ async function revokeRequestSessions({ deps, req }: { deps: SessionAuthDeps; req
 /** Signing out also tells the composition who left, so it can close what it keeps running for them.
  * A passkey sign-in replaces the session through `revokeRequestSessions` and reports nothing. */
 async function signOutRequestSessions({ deps, req, port }: { deps: SessionAuthDeps; req: Request; port: AdminSignOutPort | undefined }, _optional = {}): Promise<void> {
-  const leaving = port && req.path.endsWith("/logout") ? await sessionPrincipalIds({ deps, req }) : [];
+  // A failed lookup only skips the cleanup; the sessions are revoked either way.
+  const leaving = port && req.path.endsWith("/logout") ? await sessionPrincipalIds({ deps, req }).catch((err: unknown) => {
+    console.warn("[admin-auth] could not tell who is signing out; their live chats were left open", describeErrorForLog({ err }));
+    return [];
+  }) : [];
   await revokeRequestSessions({ deps, req });
   // Not awaited: signing out never waits for, or fails with, the cleanup behind the port.
   for (const principalId of leaving) void Promise.resolve(port?.signedOut({ principalId }))
