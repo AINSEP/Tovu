@@ -8,6 +8,7 @@ import { githubFromSource } from "#src/features/source-control/__tests__/fixture
 import { resolveDefaultForSourceControl } from "@jini-ai/devops/source-control/site/store";
 import { loadBundledDeployTargets } from "#src/features/deployments/deploy-targets/__tests__/bundled-deploy-targets.fixture";
 import { bootSite, expectJson, send, SITE_DIALECTS, type BootedSite } from "../helpers/unrun-site-boot.js";
+import type { HttpClientPort } from "#src/platform/http/index";
 
 /**
  * @file Gap #11 of ADS-memory/reports/2026-10-04-integration-test-gaps.md — the sealed credential
@@ -68,6 +69,18 @@ function captureProviderCalls(t: TestContext, site: BootedSite): Array<{ url: st
   return calls;
 }
 
+/** A stand-in for the guarded HTTP client that records each request's URL and Authorization header,
+ *  answering 401. The source-control save probe carries the token, so production sends it through this
+ *  client (`customCredentialsHttpClient`), never `globalThis.fetch`. */
+function capturingGuardedClient({ calls }: { calls: Array<{ url: string; authorization: string | null }> }): HttpClientPort {
+  return {
+    send: async (request) => {
+      calls.push({ url: request.url, authorization: new Headers(request.headers).get("authorization") });
+      return { status: 401, headers: {}, bodyText: "" };
+    },
+  };
+}
+
 // b6c11b876 moved default saves to the project; f05250f80 attaches them after a non-default create.
 // These dialect tests select the site vault, isolated even when an assertion interrupts cleanup.
 for (const dialect of SITE_DIALECTS) {
@@ -122,8 +135,14 @@ for (const dialect of SITE_DIALECTS) {
     useSiteKey(t);
     // 4d8a35a03 moved providers to plugins; load the real bundled module at its existing port.
     // This case targets named vault entries, rather than GitHub's canonical shared-key owner.
-    const site = await bootSite(t, dialect, { configureDeps: (deps) => { deps.loadSourceControlProviders = namedProviderFromSource; } });
-    const calls = captureProviderCalls(t, site);
+    const calls: Array<{ url: string; authorization: string | null }> = [];
+    const site = await bootSite(t, dialect, {
+      configureDeps: (deps) => {
+        deps.loadSourceControlProviders = namedProviderFromSource;
+        deps.customCredentialsHttpClient = capturingGuardedClient({ calls });
+      },
+    });
+    const nativeCalls = captureProviderCalls(t, site);
     const base = `${site.ws}/system/source-control/credentials`;
     const resolveNamedProvider = () =>
       resolveDefaultForSourceControl(
@@ -141,6 +160,7 @@ for (const dialect of SITE_DIALECTS) {
     );
     assert.equal(JSON.stringify(created).includes("ghp_unrun_secret"), false);
     assert.deepEqual(calls, [{ url: "https://api.github.com/user", authorization: "Bearer ghp_unrun_secret" }], "the real module probes only through the captured HTTP edge");
+    assert.deepEqual(nativeCalls, [], "the token-bearing probe never goes through native fetch");
     assert.deepEqual((await resolveNamedProvider())?.connection, { providerId: NAMED_PROVIDER_ID, token: "ghp_unrun_secret" });
 
     const renamed = await expectJson<{ credential: { id: string; label: string } }>(await send(site, "PUT", `${base}/${created.credential.id}`, { label: "renamed" }), 200);
