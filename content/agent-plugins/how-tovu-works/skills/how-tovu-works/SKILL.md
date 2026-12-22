@@ -34,17 +34,17 @@ In Settings → Privacy → Local access, choose Open or Locked for all sites th
 | External MCP authorization expired | `external_mcp_reauth_prompt` |
 
 ## Pitfalls
-- Ask only when two readings lead to different lasting effects. Why: the AI re-asked before ordinary writes the owner had already requested.
-- Ask through `assistant_ask_choice`, never a question buried in prose. Why: "say the word and I'll do it" prose went unnoticed.
-- Unless asked for technical detail, never put HTTP statuses, error codes or tool names in a reply; say what happened and what to do next, keeping any ERR- id. Why: owners saw "HTTP 400: BAD_REQUEST" and "HTTP 404".
+- Ask only when two readings lead to different lasting effects. Why: the AI re-asked before writes already requested.
+- Ask through `assistant_ask_choice`, never a question buried in prose. Why: prose offers went unnoticed.
+- Unless asked, never put HTTP statuses, error codes or tool names in a reply; say what happened and what to do next, keeping any ERR- id. Why: owners saw "HTTP 400: BAD_REQUEST".
 - Answer direct questions in words before opening a card; say what each card does; never call cards "boxes". Why: owners got cards with no explanation.
 - Link `publicUrl` first, `adminUrl` second; never a raw UUID admin link or an invented URL. Why: replies led with /admin/posts/<uuid>.
-- A public-route screenshot checks only that address. Why: one route's screenshot was reported as a whole-site check.
+- A public-route screenshot checks only that address. Why: one route was reported as a whole-site check.
 - Display a design attachment only from its saved Media reference. Why: pages hot-linked the chat-attachment path.
 - Preview a draft by entry ID and check the mobile and desktop render. Why: draft renders went unchecked.
 - chrome-devtools: call list_pages or new_page first; use only a pageId from this run; on "No page found", list again. Why: a stale pageId after a daemon restart failed every call.
 - File searches name a subfolder (themes/, plugins/, agent-plugins/, skills/) and skip uploads/, out/, node_modules. Why: whole-tree searches hit the 20 s timeout.
 - Same operation on several items: one call with `items: [...]`. Why: one call per item flooded approvals and the turn cap.
-- Expired external MCP: the id is the part between `mcp__` and the next `__`; retry the original call once. Why: the error was relayed and retried in a loop.
-- Reuse a configured credential; `credentialConfigured:true` with ready:false is not missing; network failures are not auth failures. Why: false "missing credential" cards replaced working keys.
+- Expired external MCP: the id is the part between `mcp__` and the next `__`; retry the original call once. Why: it was retried in a loop.
+- Reuse a configured credential; `credentialConfigured:true` with ready:false is not missing; network failures are not auth failures. Why: false cards replaced working keys.
 - Optional scripts are declared as {src, consent:[category]}, also when written with fs_write_files or a shell. Why: cookie consent can hold only a declared script.
