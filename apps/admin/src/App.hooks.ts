@@ -492,6 +492,25 @@ export interface UseChatDockLayout {
   publishDropCapture: (handler: (event: DragEvent<HTMLElement>) => void) => void;
 }
 
+/** Per browser tab, so a reload brings the dock back as it was while a new tab starts closed. */
+const CHAT_DOCK_SESSION_KEY = "tovu.admin.chatDockOpen";
+
+function readChatDockOpen(): boolean {
+  return orFallbackSync({
+    work: () => window.sessionStorage.getItem(CHAT_DOCK_SESSION_KEY) === "1",
+    fallback: false,
+    step: "Read whether the chat dock is open",
+  });
+}
+
+function rememberChatDockOpen({ open }: { open: boolean }): void {
+  orFallbackSync({
+    work: () => window.sessionStorage.setItem(CHAT_DOCK_SESSION_KEY, open ? "1" : "0"),
+    fallback: undefined,
+    step: "Remember whether the chat dock is open",
+  });
+}
+
 /**
  * Owns every piece of state behind the assistant dock's chrome (MSG-06/MSG-09): open/closed,
  * mobile-sheet vs. desktop-docked mode, the sheet's expand/collapse toggle, the measured
@@ -505,7 +524,8 @@ export interface UseChatDockLayout {
  *   dockWidthPx, chatDockRef, chatFabRef } = useChatDockLayout();
  */
 export function useChatDockLayout(): UseChatDockLayout {
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(readChatDockOpen);
+  useEffect(() => rememberChatDockOpen({ open: chatOpen }), [chatOpen]);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const chatDockRef = useRef<HTMLElement | null>(null);
   const chatFabRef = useRef<HTMLButtonElement | null>(null);
@@ -581,7 +601,8 @@ export function useChatDockLayout(): UseChatDockLayout {
   // `<aside>` makes it a valid programmatic focus target without adding it to the normal Tab
   // sequence. Keyed off the open/closed *transition*, not `chatOpen` alone, so this does not fight
   // the user's own focus once the dock has been open for a while.
-  const chatWasOpen = useRef(false);
+  // Starts from the restored state: a dock reopened by a reload does not take the keyboard focus.
+  const chatWasOpen = useRef(chatOpen);
   useEffect(() => {
     // Only an open/closed transition moves focus: into the dock on open, back to the FAB on close.
     if (chatOpen !== chatWasOpen.current) (chatOpen ? chatDockRef : chatFabRef).current?.focus();

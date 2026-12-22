@@ -181,3 +181,21 @@ it("opening the dock does not itself wake the agent daemon: the dock decides by 
   await act(async () => { await Promise.resolve(); });
   expect(fetchSpy.mock.calls.map(([url]) => String(url))).not.toContain("/api/frontend-sessions/activate");
 });
+
+it("brings the assistant dock back as it was after the tab reloads, without taking focus", () => {
+  const first = renderHook(() => useChatDockLayout());
+  expect(first.result.current.chatOpen).toBe(false);
+  act(() => first.result.current.setChatOpen(true));
+  first.unmount();
+
+  const elsewhere = document.body.appendChild(document.createElement("button"));
+  elsewhere.focus();
+  const reloaded = renderHook(() => useChatDockLayout());
+  expect(reloaded.result.current.chatOpen).toBe(true);
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
+  act(() => reloaded.result.current.setChatOpen(false));
+  reloaded.unmount();
+
+  expect(renderHook(() => useChatDockLayout()).result.current.chatOpen).toBe(false);
+});
