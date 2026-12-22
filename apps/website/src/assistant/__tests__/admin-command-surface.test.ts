@@ -259,7 +259,7 @@ test("execute_delegated_tool maps a real tool's own thrown ForbiddenError (from 
 test("a tool refusing for a missing permission says which one on the daemon's executor, not an internal fault", async () => {
   const deniedDeps = { ...fakeRouteDeps(), authorize: async () => ({ allowed: false, reason: "no grant" }) };
   const s = createAdminCommandSurface(Object.assign(deniedDeps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
-  const result = await s.executor.execute({ principal: PRINCIPAL, run: RUN, toolId: "content_read.workspace", input: {} });
+  const result = await s.executor.execute({ principal: PRINCIPAL, run: RUN, toolId: "content_read.site", input: {} });
   assert.equal(result.status, "failed");
   assert.match(String(result.error), /TOOL_FORBIDDEN: .*is not authorized for '[\w.:-]+' \(no grant\)/);
 });
