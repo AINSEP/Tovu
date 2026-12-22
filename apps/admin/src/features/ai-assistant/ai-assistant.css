@@ -71,7 +71,7 @@
   width: 1px; background: var(--jini-border);
 }
 .jini-visitor-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-height: 1.5rem; }
-.jini-visitor-step-head > .jini-ui-info-tip { margin-left: -0.25rem; }
+.jini-visitor-step-head > .jini-ui-info-tip { margin-left: 0; }
 /* Negative block margin keeps a select-bearing head as tall as a plain one, so the disc stays centred. */
 .jini-visitor-step-head > select { margin: -0.4rem 0 -0.4rem 0.5rem; }
 .jini-visitor-step-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--jini-text-strong); }

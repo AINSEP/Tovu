@@ -23,6 +23,11 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", ".empty-state > p")).toContain("margin: 0;");
   });
 
+  it("keeps a step heading's info icon clear of its label and focus ring", () => {
+    const tip = rule("features/ai-assistant/ai-assistant.css", ".jini-visitor-step-head > .jini-ui-info-tip");
+    expect(tip).toContain("margin-left: 0;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
