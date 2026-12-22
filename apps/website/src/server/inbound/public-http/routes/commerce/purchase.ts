@@ -12,6 +12,7 @@ import { uniqueMemberCookie } from "../members/oidc-deps.js";
 import { isSameOriginCommentPost } from "../site/comments-submit.js";
 import { resolveProtocol } from "../../../../../platform/express/public-origin.js";
 import { asyncRoute } from "../../../../../platform/express/async-route.js";
+import { failureReporterOf } from "../../../shared/failure-recording.js";
 
 /** Narrow structural port; no credential, provider or ledger mutation capability crosses HTTP. */
 interface CommerceHttpPort {
@@ -42,6 +43,7 @@ function requestCommerce({ req, res, deps, limiter }: RequestContext) {
   let commerce: CommerceHttpPort | undefined;
   return {
     get workspaceId() { return deps.workspaceId; },
+    failureReporter: failureReporterOf({ res }),
     markNoStore: () => { res.set("Cache-Control", "no-store"); },
     resolveCommerce: () => Boolean(commerce = req.method === "POST" ? (deps.commerce?.forRequest?.() ?? deps.commerce) : deps.commerce),
     checkLimit: () => limiter.check({ key: resolveClientIp(req) }),
@@ -77,6 +79,17 @@ function withoutCorePorts<TSpec extends { ports?: unknown }>({ spec }: { spec: T
   return portless;
 }
 
+/** Jini takes the reporter as the handler's second argument, and http-kit's own only logs the error class;
+ *  hand it the request's site reporter so a checkout failure becomes an incident. */
+function withSiteReporter<TArgs extends { deps: object }, TCtx, TResult>(
+  { spec }: { spec: { handle: (args: TArgs, ctx?: TCtx) => TResult } }, _optional = {},
+): (args: TArgs, ctx?: TCtx) => TResult {
+  return (args, ctx) => {
+    const { failureReporter } = args.deps as ReturnType<typeof requestCommerce>;
+    return spec.handle(args, { ...ctx, reporter: failureReporter } as TCtx);
+  };
+}
+
 /** Purchase/resume and read-only return routes. One limiter per mounted app, never per request.
  * @complexity O(1) setup and bounded point I/O per request; domain effects are delegated to Jini.
  */
@@ -84,12 +97,12 @@ export function registerCommerceRoutes({ app, deps }: { app: IRouter; deps: Comm
   const limiter = createRateLimiter({ profile: OUTBOUND_CALL_PER_IP, clock: deps.clock });
   const mounted = { app: app as Express, deps: {} as ReturnType<typeof requestCommerce> };
   const options = { requestDeps: ({ req, res }: Pick<RequestContext, "req" | "res">) => requestCommerce({ req, res, deps, limiter }) };
-  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: createOrderRoute }) }, options);
-  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: payOrderRoute }) }, options);
-  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: readOrderRoute }) }, options);
+  mountJsonRoute({ ...mounted, spec: { ...withoutCorePorts({ spec: createOrderRoute }), handle: withSiteReporter({ spec: createOrderRoute }) } }, options);
+  mountJsonRoute({ ...mounted, spec: { ...withoutCorePorts({ spec: payOrderRoute }), handle: withSiteReporter({ spec: payOrderRoute }) } }, options);
+  mountJsonRoute({ ...mounted, spec: { ...withoutCorePorts({ spec: readOrderRoute }), handle: withSiteReporter({ spec: readOrderRoute }) } }, options);
   for (const route of [commerceReturnRoute, commerceCancelRoute]) {
     app.get(route.path, asyncRoute({ handler: async (req, res) => {
-      const reply = await route.handle({ query: req.query, deps: requestCommerce({ req, res, deps, limiter }) });
+      const reply = await withSiteReporter({ spec: route })({ query: req.query, deps: requestCommerce({ req, res, deps, limiter }) });
       res.status(reply.status).set("Cache-Control", "no-store").type("html").send(reply.html);
     } }));
   }
