@@ -1,6 +1,7 @@
 /** Site RPC adapter for the daemon. Remote descriptors never acquire executable registrations. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod/v3";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
@@ -26,6 +27,20 @@ const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.arr
   fullPrefix: z.string(), catalogPrefix: z.string() }).strict();
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
 const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
+const refusalFields = z.object({ code: z.string().optional(), message: z.string().optional() });
+const refusalResponse = refusalFields.extend({ error: z.union([z.string(), refusalFields]).optional() });
+
+/** The site's own code and message for a refused read, secrets masked; empty when it sent neither.
+ * @complexity O(b) in the body size. */
+function refusalReason({ text }: { text: string }, _options = {}): string {
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { return ""; }
+  const { data } = refusalResponse.safeParse(body);
+  if (!data) return "";
+  const nested: z.infer<typeof refusalFields> = typeof data.error === "object" ? data.error : { message: data.error };
+  const said = [data.code ?? nested.code, data.message ?? nested.message].filter(Boolean).join(": ");
+  return said ? `: ${redactSecretShapes({ text: said }).text}` : "";
+}
 
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
 type LiveRun = { principalId: string; revision: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
@@ -102,7 +117,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
         init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
       { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
-      if (!response.ok) throw new Error(`site catalog refused (${response.status})`);
+      if (!response.ok) throw new Error(`site catalog refused (${response.status})${refusalReason({ text })}`);
       return JSON.parse(text) as unknown;
     } catch (error) {
       (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`);

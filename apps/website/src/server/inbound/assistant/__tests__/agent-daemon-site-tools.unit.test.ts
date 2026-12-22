@@ -198,3 +198,17 @@ test("the agent launches only after site catalog and plugin preparation finish",
   assert.match(input.prompt, /site guidance/);
   assert.match(input.prompt, /withheld connection/);
 });
+
+test("a refused site tool catalog reports the site's code and message beside the status, with secrets masked", async () => {
+  const secret = "sk-ant-api03-" + "a".repeat(95);
+  const bodies = [
+    Response.json({ error: { code: "RUN_UNKNOWN", message: `no run for ${secret}` } }, { status: 404 }),
+    new Response("<html>bad gateway</html>", { status: 502 }),
+  ];
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
+    { fetch: async () => bodies.shift()!, console: { warn: () => {} } });
+
+  await assert.rejects(host.start({ runId: "one", principalId: "alice" }),
+    (error: Error) => error.message.startsWith("site catalog refused (404): RUN_UNKNOWN: no run for ") && !error.message.includes(secret));
+  await assert.rejects(host.start({ runId: "two", principalId: "alice" }), { message: "site catalog refused (502)" });
+});
