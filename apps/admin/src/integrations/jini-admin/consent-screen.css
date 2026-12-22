@@ -72,3 +72,6 @@
   --jini-admin-surface: var(--surface); --jini-admin-surface-2: var(--surface-2);
   --jini-admin-accent-text: var(--accent-text, var(--accent));
 }
+
+/* Script paths have no spaces to break at and ran off a phone's right edge. */
+.jini-consent-page .jini-card code { overflow-wrap: anywhere; }

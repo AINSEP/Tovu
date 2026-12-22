@@ -66,6 +66,11 @@ describe("admin spacing and heading rules", () => {
     expect(button).toContain("align-self: flex-start;");
   });
 
+  it("breaks a long script path inside the consent cards", () => {
+    const code = rule("integrations/jini-admin/consent-screen.css", ".jini-consent-page .jini-card code");
+    expect(code).toContain("overflow-wrap: anywhere;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
