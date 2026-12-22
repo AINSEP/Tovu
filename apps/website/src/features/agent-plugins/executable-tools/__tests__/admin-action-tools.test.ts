@@ -130,14 +130,15 @@ test('a switched-off plugin denies its read admin action before the admin permis
     assert.equal(permissions.includes('admin.plugins.enable'), false);
   } finally { f.registered.dispose(); }
 });
-test('without assistant permission the admin gate is never consulted', async () => {
+test('a person without the admin permission is refused by the admin gate, and the handler never runs', async () => {
   const permissions: string[] = [];
   const f = await fixture(async request => { permissions.push(request.permission); return { allowed: false, reason: 'test' }; });
   try {
     const status = f.registry.list({}).find(row => row.id.endsWith('account_status'))!;
     const result = await f.executor.execute({ toolId: status.id, principal: { id: 'owner' }, run: { id: 'denied-base' }, input: { payload: {} } });
     assert.notEqual(result.status, 'completed');
-    assert.equal(permissions.includes('admin.plugins.enable'), false, 'the base policy denied first');
+    assert.equal(permissions.includes('admin.plugins.enable'), true);
+    assert.equal(f.calls(), 0);
   } finally { f.registered.dispose(); }
 });
 test('refresh keeps still-listed admin tools; a disposed registration refuses to refresh', async () => {

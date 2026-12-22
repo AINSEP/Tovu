@@ -89,9 +89,16 @@ function trashEntryGate({ deps }: { deps: TrashRouteDeps }, _optional: Record<st
   };
 }
 
+/** Only the three fields Jini's visibility gate reads, picked fresh per call. Jini's bound gate
+ *  spreads the `deps` it is handed on every call, so handing it the whole route bag would read
+ *  every field of it (and every getter) for each row of a 200-row restore. */
+function visibilityDeps({ deps }: { deps: TrashRouteDeps }, _optional: Record<string, never> = {}) {
+  return { authorize: deps.authorize, workspaceId: deps.workspaceId, registry: deps.registry };
+}
+
 /** The per-kind gate the restore/purge specs ask per row. */
 function trashKindGate({ deps }: { deps: TrashRouteDeps }, _optional: Record<string, never> = {}): TrashKindGateFn {
-  return (input) => mayActOnEntityType({ deps, ...input });
+  return (input) => mayActOnEntityType({ deps: visibilityDeps({ deps }), ...input });
 }
 
 export const registerAdminTrashListRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -100,7 +107,7 @@ export const registerAdminTrashListRoute: TrashRouteRegistrar = ({ errors, app, 
     loadPostDisplayKinds: ({ items }: { items: readonly TrashItem[] }) => loadTrashPostDisplayKinds({ db: deps.db, workspaceId: deps.workspaceId, items }),
     // The same host value `createTrashService` stamps with, echoed so the admin header states it.
     retentionDays: TRASH_RETENTION_DAYS,
-    filterVisible: ({ principalId, items }: { principalId: string; items: readonly TrashItem[] }) => filterVisibleTrashItems({ deps, principalId, items }),
+    filterVisible: ({ principalId, items }: { principalId: string; items: readonly TrashItem[] }) => filterVisibleTrashItems({ deps: visibilityDeps({ deps }), principalId, items }),
     userRepo: { list: (required: { workspaceId: string }) => deps.userRepo.list(required) },
   } }) }, adminRouteMountOptions({ operation: "routes/trash/list", authorization: "direct" }));
 };

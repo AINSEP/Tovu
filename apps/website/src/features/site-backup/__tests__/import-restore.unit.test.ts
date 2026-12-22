@@ -13,6 +13,7 @@ import test, { type TestContext } from "node:test";
 import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { readTemplate } from "../../../platform/site-dir/read-template.js";
+import { FIELD_TYPE_REGISTRY, escapeFormHtml } from "@jini-ai/cms/forms";
 import { stageVerifiedImport, stagedImportWarnings } from "../import-restore.js";
 import { restoreStagedImport } from "#src/server/runtime/composition/site-portability";
 import { inspectThemeManifests, writeExclusive } from "../import-restore-placement.js";
@@ -377,7 +378,7 @@ test("import keeps starter radio and URL form markup active while authored behav
   const starter = formHtmlStarter({ fields: [
     { id: "choice", type: "radio", label: "Choice", required: true, options: [{ value: "one", label: "One" }] },
     { id: "website", type: "url", label: "Website", required: false },
-  ] });
+  ], catalog: { fieldKinds: FIELD_TYPE_REGISTRY, escapeHtml: escapeFormHtml } });
   assert.match(starter, /<fieldset>/);
   assert.match(starter, /inputmode="url"/);
   const html = starter + '<select><optgroup label="Group"><option>One</option></optgroup></select><input maxlength="20" pattern="\\d+" accept="image/*" readonly spellcheck="false" autocapitalize="none">';

@@ -306,10 +306,9 @@ test("a malformed expectedVersion reaches the model as a DIFFERENT, shape-flavou
   assert.equal(res.ok, false, JSON.stringify(res));
   if (res.ok) return;
   assert.equal(res.error.code, "BAD_REQUEST");
-  assert.ok(
-    res.error.message.startsWith("'expectedVersion' must be a non-negative integer when present"),
-    `unexpected message: ${res.error.message}`
-  );
+  assert.equal(res.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+  const { command: _command, ...perField } = (res.error as unknown as { details: { command: unknown } }).details;
+  assert.match(JSON.stringify(perField), /expectedVersion/);
   // NOT a bare `!includes("VERSION_CONFLICT")` — the schema this rejection is decorated with quotes
   // the field's own description, which names the code. What must not appear is the CONFLICT's
   // message: its `VERSION_CONFLICT: post '…'` prefix and its "re-read the row" guidance, which

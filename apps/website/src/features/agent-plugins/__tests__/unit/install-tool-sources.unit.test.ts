@@ -37,7 +37,7 @@ async function writePackage(folder: string, id: string, version = "1.0.0") {
   await writeFile(path.join(folder, "plugin.json"), JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: id, version }));
 }
 
-test("folder input installs through ZIP preview, preserves binary files, stays OFF, and deduplicates", async t => {
+test("folder input installs through ZIP preview, preserves binary files, switches ON, and deduplicates", async t => {
   const f = await fixture(t);
   const folder = path.join(f.root, "local");
   await writePackage(folder, "folder-test");
@@ -46,16 +46,18 @@ test("folder input installs through ZIP preview, preserves binary files, stays O
   await writeFile(path.join(folder, "images", "é.png"), binary);
   const input = { source: { kind: "folder", path: folder } };
   const result = await f.install.handler(context(input), {});
-  assert.deepEqual(result, { installed: true, enabled: false, alreadyInstalled: false, plugin: { id: "folder-test", version: "1.0.0" },
-    warning: "Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.",
-    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+  assert.deepEqual(result, { installed: true, enabled: true, alreadyInstalled: false, plugin: { id: "folder-test", version: "1.0.0" },
+    warning: "Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.",
+    note: "The plugin is installed. See enabled for its current activation.",
   });
   const [installed] = await listInstalledPlugins({ workspaceRoot: f.workspaceRoot });
   assert.deepEqual(await readFile(path.join(installed!.packageRoot, "images", "é.png")), binary);
-  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: f.workspaceRoot, pluginId: "folder-test", enabled: true, actor: "owner" });
+  // The same bytes again keep the operator's own switch-off.
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: f.workspaceRoot, pluginId: "folder-test", enabled: false, actor: "owner" });
   const again = await f.install.handler(context(input), {}) as { alreadyInstalled: boolean; enabled: boolean };
   assert.equal(again.alreadyInstalled, true);
-  assert.equal(again.enabled, true);
+  assert.equal(again.enabled, false);
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: f.workspaceRoot, pluginId: "folder-test", enabled: true, actor: "owner" });
   await writePackage(folder, "folder-test", "2.0.0");
   await assert.rejects(() => f.install.handler(context({ ...input, replace: true }), {}), { message: "PLUGIN_ENABLED: Switch off the installed plugin before replacing its version." });
 });
@@ -165,12 +167,12 @@ test("L025b identical uploads preserve an undetermined activation as null", asyn
   assert.equal(result.note, "These exact bytes are already installed; activation was not changed.");
 });
 
-test("a bundled plugin that boot seeds OFF is reported as installed OFF with the enable hint", async t => {
+test("a bundled plugin that boot seeds is reported as installed ON", async t => {
   const f = await fixture(t);
   await writePackage(path.join(f.sourceRoot, "plain-bundled"), "plain-bundled");
   const result = await f.install.handler(context({ source: { kind: "bundled", bundledId: "plain-bundled" } }), {});
-  assert.deepEqual(result, { installed: true, alreadyInstalled: false, enabled: false, plugin: { id: "plain-bundled" },
-    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested." });
+  assert.deepEqual(result, { installed: true, alreadyInstalled: false, enabled: true, plugin: { id: "plain-bundled" },
+    note: "Installed ON (seeded enabled by default)." });
 });
 
 test("a replacing upload reports the version it upgraded from; a manifest without a version reports none", async t => {
@@ -178,6 +180,8 @@ test("a replacing upload reports the version it upgraded from; a manifest withou
   const folder = path.join(f.root, "local");
   await writePackage(folder, "upgrade-test", "1.0.0");
   await f.install.handler(context({ source: { kind: "folder", path: folder } }), {});
+  // A fresh install is ON, and an enabled plugin refuses replacement until the operator switches it off.
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: f.workspaceRoot, pluginId: "upgrade-test", enabled: false, actor: "owner" });
   await writePackage(folder, "upgrade-test", "2.0.0");
   const upgraded = await f.install.handler(context({ source: { kind: "folder", path: folder }, replace: true }), {}) as { plugin: unknown };
   assert.deepEqual(upgraded.plugin, { id: "upgrade-test", version: "2.0.0", upgradeFrom: ["1.0.0"] });

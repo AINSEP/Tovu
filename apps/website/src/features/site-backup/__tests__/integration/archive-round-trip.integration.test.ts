@@ -117,7 +117,8 @@ test(`repository backup plan and fake-provider push preserve every portable scop
   assert.ok(pushSources);
   const pushed = await pushSiteBackup({ deps: { ...f.deps, siteBackupSources: { ...pushSources, tovuVersion: "push-version" } }, call: { ...call, input: { planId: planned.planId } } });
   if (warned) {
-    assert.deepEqual(pushed, { pushed: false, cancelled: false, code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." }, "warned backups are refused before upload");
+    assert.deepEqual(pushed, { pushed: false, cancelled: false, code: "UNSAFE_FILE", message: "The backup contains files with possible credentials: themes/static/site/credential.js (provider key shape); themes/static/site/credential.js (credential filename). Nothing was written. " +
+      "Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository." }, "warned backups are refused before upload");
     assert.deepEqual(f.github.writeRoutes(), [], "warned backups make no provider writes");
     assert.deepEqual(f.github.blobContents, [], "warned backups upload no blobs");
     assert.equal(f.github.state.tip, tip, "warned backups leave the branch unchanged");

@@ -29,7 +29,7 @@ export {
   isPublicAssistantEnabled,
   ADMIN_ASSISTANT_PERMISSION,
   PublicAssistantSettingsValidationError,
-} from "./public-assistant-settings.js";
+} from "../features/settings/public-assistant-settings.js";
 export { resolvePublicAssistantAvailability } from "./public-assistant-availability.js";
 
 export {

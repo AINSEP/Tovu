@@ -77,8 +77,9 @@ for (const failingLog of failingLogs) {
     checkpointer.onFrame({ watch });
     await flush();
 
-    assert.deepEqual(reported, [{ operation: "checkpoint", runId: RUN, error: storageError }]);
-    assert.equal(reported[0]!.error, storageError);
+    // Jini 0.7.43 hands the log its fixed sentence, never the storage error itself.
+    assert.deepEqual(reported, [{ operation: "checkpoint", runId: RUN, error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress." }]);
+    assert.doesNotMatch(JSON.stringify(reported), /storage temporarily unavailable/);
     assert.deepEqual(contents, ["partial"]);
     // The retry is armed although the log failed: never sooner than one second, and exactly one.
     assert.deepEqual(armed().map((entry) => entry.delayMs), [1_000]);

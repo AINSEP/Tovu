@@ -357,7 +357,7 @@ test("migrate-forward and restore are the only execute tools here, and each says
   for (const id of executeIds) {
     const { description } = wired(combinedRegistrations(deps), id).descriptor;
     assert.ok(description, `'${id}' must carry a description`);
-    assert.match(description, /Shows the user a confirm dialog first and only runs if they confirm\./);
+    assert.match(description, /\bperson (?:must confirm|confirms) in chat\./);
   }
 });
 

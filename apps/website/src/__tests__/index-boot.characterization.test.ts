@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { deriveDevScheme } from "../platform/dev-host/dev-tls.js";
 
 // Run the real entrypoint functions with boot ports replaced; never import the
 // self-starting module, arm its watchdog, open a database, or bind a socket.
@@ -35,7 +37,9 @@ function bootHarness(required: {
     bootEnv: {},
     useMemory: required.memory,
     devTls: { active: required.tls === true, credentials: required.tls ? { cert: "certificate" } : undefined },
-    port: 4321, bindHost: "localhost", autoStartPort: true,
+    devScheme: deriveDevScheme({ tlsActive: required.tls === true }),
+    port: 4321, bindHost: "127.0.0.1", advertisedHost: "localhost", autoStartPort: true,
+    sleep,
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
     console: { error: (message: string) => { messages.push(message); } },
     consoleLogger: {},
@@ -90,7 +94,7 @@ function bootHarness(required: {
     reserveBootListener: async (input: { server: unknown; port: number; bindHost: string }, options: { autoStartPort: boolean }) => {
       assert.equal(input.server, server);
       assert.equal(input.port, 4321);
-      assert.equal(input.bindHost, "localhost");
+      assert.equal(input.bindHost, "127.0.0.1");
       assert.equal(options.autoStartPort, true);
       calls.push("reserve");
       if (required.bindError) throw required.bindError;

@@ -219,6 +219,11 @@ test("admin redirects create route: a body-less request (no req.body at all, dir
   const { app, deps } = buildTestApp();
   const handler = extractRouteHandler(app, "post", "/api/admin/v1/workspaces/:workspaceId/redirects");
   const { res, capture } = createCapturingResponse();
+  // Jini 0.7.43 authenticates before it parses, so the direct call carries the principal the
+  // session gate (`requireAdminSession`, mounted ahead of this route) always sets on a real request.
+  await deps.identityReady;
+  res.locals.principal = await deps.principalRepo.findById({ workspaceId: deps.workspaceId, id: await deps.ownerPrincipalId });
+  assert.ok(res.locals.principal, "expected the seeded owner principal");
 
   await handler({ params: { workspaceId: deps.workspaceId } }, res);
 

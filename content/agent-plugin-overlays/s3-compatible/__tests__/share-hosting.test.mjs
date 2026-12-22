@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeployHostKit } from "../../../../apps/website/src/features/deployments/deploy-targets/host-kit-binding.ts";
-import { SHARE_DOWNLOAD_HEADERS } from "../../../../apps/website/src/features/site-backup/share-service.ts";
+import { isShareArtifactKey } from "../../../../apps/website/src/features/site-backup/share-registry.ts";
+import { SHARE_DOWNLOAD_HEADERS } from "@jini-ai/devops/backup/site/share-service";
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { agentPluginSourceDir } from '../../../../development/test-support/agent-plugin-source.mjs';
@@ -30,7 +31,7 @@ async function s3() {
     headers.set("etag", '"written"');
     return new Response(init.method === "HEAD" ? null : new Uint8Array(object.bytes), { status: 200, headers });
   };
-  const kit = { ...createDeployHostKit({ fetchFn: fetchObject }),
+  const kit = { ...createDeployHostKit({ fetchFn: fetchObject }), isShareArtifactKey,
     checkDeploymentUrl: async () => ({ reachable: true, status: "ready" }),
     createSigV4Client: () => ({ fetch: fetchObject, sign: async () => { throw new Error("No signing is needed by this fixture"); } }),
   };

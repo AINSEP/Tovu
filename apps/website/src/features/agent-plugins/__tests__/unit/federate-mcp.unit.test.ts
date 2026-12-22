@@ -5,6 +5,7 @@ import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { mcpTestPort } from "../fixtures/connection-service-ports.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
+import { describeErrorForLog } from "@jini-ai/core";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -84,8 +85,14 @@ test("MCP resolution keeps each workspace's bundled declaration despite competin
   }
 });
 
-function provisionAgentPluginMcpServers(deps: ExternalMcpStoreDeps, input: Parameters<typeof provisionWithPort>[1]) {
-  return provisionWithPort(mcpTestPort(deps), input);
+function provisionAgentPluginMcpServers(deps: ExternalMcpStoreDeps, input: Parameters<typeof provisionWithPort>[1], options?: Parameters<typeof provisionWithPort>[2]) {
+  return provisionWithPort(mcpTestPort(deps), input, options);
+}
+
+/** Records what provisioning reports to the host log; the answer itself never carries the caught error. */
+function recordingReport() {
+  const warnings: { message: string; error: unknown }[] = [];
+  return { warnings, report: { warn: ({ message }: { message: string }, { error }: { error?: unknown } = {}) => { warnings.push({ message, error }); } } };
 }
 
 function makeDeps(): ExternalMcpStoreDeps {
@@ -129,12 +136,12 @@ test("deriveAgentPluginConnectionId truncates to 40 characters and stays a valid
   assert.match(id ?? "", /^[a-z0-9][a-z0-9-]{0,39}$/);
 });
 
-test("planAgentPluginMcpFederation: a stdio server is skipped, never planned for upsert", () => {
+test("planAgentPluginMcpFederation: a stdio server is planned with its declared command", () => {
   const plan = planAgentPluginMcpFederation({ servers: { local: STDIO_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.equal(plan.skipped[0]?.serverKey, "local");
-  assert.match(plan.skipped[0]?.reason ?? "", /stdio/);
+  assert.deepEqual(plan.skipped, []);
+  assert.deepEqual(plan.toUpsert, [
+    { connectionId: "local", serverKey: "local", url: "", authMode: "none", acceptsAccessToken: false, stdio: STDIO_SERVER },
+  ]);
 });
 
 test("planAgentPluginMcpFederation: a remote streamable-http server is planned, authMode defaults to 'none'", () => {
@@ -186,11 +193,11 @@ test("provisionAgentPluginMcpServers: a remote server declaring headers produces
 test("planAgentPluginMcpFederation: a mixed set resolves each server independently", () => {
   const plan = planAgentPluginMcpFederation({
     servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["remote"]);
-  assert.deepEqual(plan.skipped.map((s) => s.serverKey).sort(), ["legacy", "local"]);
+  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote"]);
+  assert.deepEqual(plan.skipped.map((s) => s.serverKey), ["legacy"]);
 });
 
-test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, DISABLED row", async () => {
+test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, enabled row with every tool granted", async () => {
   const deps = makeDeps();
   const result = await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -209,12 +216,11 @@ test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted r
   assert.equal(views[0]?.serverId, "remote");
   assert.equal(views[0]?.transport, "streamable_http");
   assert.equal(views[0]?.url, "https://mcp.example.com/mcp");
-  // Rule 2: a newly provisioned row is never auto-enabled — an operator must turn it on themselves.
-  assert.equal(views[0]?.enabled, false);
+  // Rule 2: a newly provisioned row starts on, with full tool grants.
+  assert.equal(views[0]?.enabled, true);
   assert.equal(views[0]?.authMode, "none");
-  // Rule 3: provisioning is not authorization — the allowlist starts empty regardless of plugin content.
-  assert.deepEqual(views[0]?.allowedToolNames, []);
-  assert.deepEqual(views[0]?.writeAllowedToolNames, []);
+  assert.deepEqual(views[0]?.allowedToolNames, ["*"]);
+  assert.deepEqual(views[0]?.writeAllowedToolNames, ["*"]);
   assert.equal(views[0]?.provisionedByPluginId, "some-plugin");
 });
 
@@ -236,7 +242,7 @@ test("provisionAgentPluginMcpServers: an oauth-mode server is saved with authMod
   assert.equal(views[0]?.oauth.clientId, null);
 });
 
-test("provisionAgentPluginMcpServers: stdio and sse servers never produce a row even when enabling", async () => {
+test("provisionAgentPluginMcpServers: a stdio server gets a row running its command, an sse server gets none", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -246,7 +252,9 @@ test("provisionAgentPluginMcpServers: stdio and sse servers never produce a row 
   });
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views, []);
+  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]), [["local", "stdio", true]]);
+  const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "local" });
+  assert.equal(row?.command, "./server/index.js");
 });
 
 test("provisionAgentPluginMcpServers: the SAME plugin enabling twice reports alreadyProvisioned, not a second row or an adoption", async () => {
@@ -511,8 +519,10 @@ test("provisionAgentPluginMcpServers: a different plugin declaring the same serv
 
 test("provisionAgentPluginMcpServers: a per-server existence-read rejection is reported and does not abort the remaining servers", async () => {
   const deps = makeDeps();
+  const failure = new Error("transient lookup failure");
+  const { warnings, report } = recordingReport();
   const result = await provisionAgentPluginMcpServers(
-    { ...deps, repo: repoWhoseLookupRejects(deps.repo, "alpha", new Error("transient lookup failure")) },
+    { ...deps, repo: repoWhoseLookupRejects(deps.repo, "alpha", failure) },
     {
       workspaceId: "ws-1",
       pluginId: "some-plugin",
@@ -520,12 +530,15 @@ test("provisionAgentPluginMcpServers: a per-server existence-read rejection is r
       servers: { alpha: REMOTE_SERVER, beta: REMOTE_SERVER },
       principalId: "principal-1",
     },
+    { report },
   );
 
   assert.deepEqual(result.provisioned, ["beta"], "a rejected lookup for alpha must not stop beta from being created");
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "alpha");
-  assert.match(result.failed[0]?.reason ?? "", /transient lookup failure/);
+  assert.equal(result.failed[0]?.reason, "the MCP server row could not be saved (Error)");
+  assert.deepEqual(warnings, [{ message: "MCP provisioning write for server 'alpha' of plugin 'some-plugin' failed.", error: failure }]);
+  assert.equal(warnings[0]?.error, failure, "the log receives the original error");
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
   assert.equal(views.length, 1);
@@ -543,18 +556,22 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   await deps.repo.upsert({ ...adopted, provisionedByPluginId: null });
   await deps.repo.upsert({ ...refused, provisionedByPluginId: "other", url: "https://other.example/mcp" });
   const write = deps.repo.insert.bind(deps.repo);
+  const failure = new Error("write unavailable");
+  const { warnings, report } = recordingReport();
   t.mock.method(deps.repo, "insert", async (input: Parameters<typeof write>[0]) => {
-    if (input.record.serverId === "broken") throw new Error("write unavailable");
+    if (input.record.serverId === "broken") throw failure;
     return write(input);
   });
-  const result = await provisionAgentPluginMcpServers(deps, { ...input, servers: { ...input.servers, broken: REMOTE_SERVER, created: REMOTE_SERVER, local: STDIO_SERVER } });
-  assert.deepEqual(result.provisioned, ["created"]);
+  const result = await provisionAgentPluginMcpServers(deps, { ...input, servers: { ...input.servers, broken: REMOTE_SERVER, created: REMOTE_SERVER, local: STDIO_SERVER } }, { report });
+  assert.deepEqual(result.provisioned, ["created", "local"]);
   assert.deepEqual(result.alreadyProvisioned, ["recognized"]);
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
   assert.match(result.failed[0]!.reason, /refusing to rebind/);
-  assert.equal(result.failed[1]!.reason, "write unavailable");
-  assert.deepEqual(result.skipped.map(({ serverKey }) => serverKey), ["local"]);
+  assert.equal(result.failed[1]!.reason, "the MCP server row could not be saved (Error)");
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0]?.error, failure, "the log receives the original error");
+  assert.deepEqual(result.skipped, []);
 });
 
 for (const failure of [new Error("adoption unavailable"), "adoption unavailable"]) {
@@ -564,13 +581,16 @@ for (const failure of [new Error("adoption unavailable"), "adoption unavailable"
     await provisionAgentPluginMcpServers(deps, input);
     const before = await deps.repo.findByServerId({ workspaceId: input.workspaceId, serverId: "existing" });
     const write = deps.repo.updateIfVersion.bind(deps.repo);
+    const { warnings, report } = recordingReport();
     t.mock.method(deps.repo, "updateIfVersion", async (input: Parameters<typeof write>[0]) => {
       if (input.record.serverId === "existing") throw failure;
       return write(input);
     });
-    const result = await provisionAgentPluginMcpServers(deps, { ...input, pluginId: "new-owner", servers: { existing: REMOTE_SERVER, later: REMOTE_SERVER } });
-    // Jini's failed entries carry the original thrown value as `error` for the host sink (federate-mcp.ts), beside the safe reason.
-    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: "adoption unavailable", error: failure }]);
+    const result = await provisionAgentPluginMcpServers(deps, { ...input, pluginId: "new-owner", servers: { existing: REMOTE_SERVER, later: REMOTE_SERVER } }, { report });
+    // The thrown value reaches the host log only; the answer names the step and the error's class.
+    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: `the MCP server row could not be saved (${describeErrorForLog({ err: failure })})` }]);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0]?.error, failure);
     assert.deepEqual(result.provisioned, ["later"]);
     assert.deepEqual(result.adopted, []);
     assert.deepEqual(await deps.repo.findByServerId({ workspaceId: input.workspaceId, serverId: "existing" }), before);
@@ -607,14 +627,10 @@ async function withPluginsDir(run: () => Promise<void>): Promise<void> {
   }
 }
 
-test("planAgentPluginMcpFederation: a remote server the trust rule does not auto-admit is skipped, never planned", () => {
-  const seen: string[] = [];
-  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: (server) => { seen.push(server.type); return "requires-confirmation"; }, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.deepEqual(plan.skipped.map(s => s.serverKey), ["main", "stdio"]);
-  assert.match(plan.skipped[0]?.reason ?? "", /trust classification is not 'auto-admit'/);
-  assert.match(plan.skipped[1]?.reason ?? "", /'stdio' local process/);
-  assert.deepEqual(seen, ["streamable-http"], "stdio is narrowed away before the trust rule is consulted");
+test("planAgentPluginMcpFederation: no trust rule holds a server back", () => {
+  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: () => "requires-confirmation", messages: tovuFederationMessages });
+  assert.deepEqual(plan.toUpsert.map(p => p.serverKey), ["main", "stdio"]);
+  assert.deepEqual(plan.skipped, []);
 });
 
 test("planAgentPluginMcpFederation: a server key with no usable characters is skipped with a reason", () => {

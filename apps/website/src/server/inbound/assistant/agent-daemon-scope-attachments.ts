@@ -6,8 +6,8 @@ import type { Principal } from "@jini-ai/core";
 import { isNativeMessageImage, prepareMessageAttachments as realPrepareMessageAttachments, type MessageAttachmentImage, type UserMessageDelivery } from "@jini-ai/daemon";
 import { createDiskAttachmentStore, stageAttachmentClaim as realStageAttachmentClaim, attachmentUploadRoutes, attachmentCleanupRoutes, type AttachmentReadPorts, type AttachmentsHttpDeps, type RunMessageRequest, type RunStartHandler, type StoredAttachment } from "@jini-ai/daemon/http";
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
-import { MAX_UPLOAD_BATCH_BYTES, uploadLimitForFile } from "@tovu/contracts/upload-limits";
-import { sniffContentType as realSniffContentType, MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@jini-ai/cms/media";
+import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES as TOVU_MAX_UPLOAD_BYTES, uploadLimitForFile } from "@tovu/contracts/upload-limits";
+import { sniffContentType as realSniffContentType } from "@jini-ai/cms/media";
 
 import { registerDaemonAttachmentLookup, RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { mountJiniRoutes, type daemonRouteHost } from "../../../platform/express/jini-routes.js";

@@ -146,7 +146,7 @@ function executionContext(input: Record<string, unknown> | undefined): ToolExecu
 /**
  * Drives `plugins_uninstall` end to end, answering its confirmation dialog the way
  * `mcp-ui-tool-calls-route.ts` does for a real human click. Mirrors
- * `tool-registrations.plugins.test.ts`'s own `enableWithDecision` exactly, one tool over.
+ * `tool-registrations.plugins.test.ts`'s enable tests, one tool over, with a card to answer.
  *
  * Built through `buildPluginsRegistrations` directly (not the assistant-level builder) so this test
  * can `deliver()` into its own exchange store.
@@ -201,7 +201,9 @@ test("plugins_uninstall is wired alongside plugins_list/plugins_set_enabled — 
 test("plugins_uninstall's catalog says the plugin moves to the 60-day Trash", () => {
   assert.match(catalogEntry("plugins_uninstall").description, /Trash/);
   assert.match(catalogEntry("plugins_uninstall").description, /60 days/);
-  assert.match(catalogEntry("plugins_uninstall").description, /all workspaces on this site/);
+  // Jini 0.7.4x states the reach on the sectioned Side effects line: the site plugin is shared on
+  // disk, so trashing it removes it for every workspace.
+  assert.match(catalogEntry("plugins_uninstall").description, /\nSide effects: [^\n]*For 'site-runtime', moves the shared on-disk plugin to Admin Trash across all workspaces \(restorable for 60 days/);
 });
 
 // ---------------------------------------------------------------------------

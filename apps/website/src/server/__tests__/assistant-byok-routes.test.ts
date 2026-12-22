@@ -338,6 +338,19 @@ async function playbookRouteDeps(t: import("node:test").TestContext): Promise<Re
   return deps;
 }
 
+/**
+ * @jini-ai/agent-runtime appends one "Current date: <weekday>, <yyyy-mm-dd> (time zone: <zone>)." line
+ * to every provider turn's system text, so the model knows today. Everything before it stays exact.
+ */
+function assertSystemWithDateLine(actual: unknown, expectedPrefix: string): void {
+  assert.equal(typeof actual, "string");
+  const text = actual as string;
+  const cut = text.lastIndexOf("\nCurrent date: ");
+  assert.ok(cut > 0, "the system text ends with the current date line");
+  assert.equal(text.slice(0, cut), expectedPrefix);
+  assert.match(text.slice(cut + 1), /^Current date: [A-Z][a-z]+day, \d{4}-\d{2}-\d{2} \(time zone: [^()\n]+\)\.$/);
+}
+
 /** The playbook the site resolves for these deps. It must be the real body: comparing the pointer
  * with itself would pass even when the playbook never resolves. */
 async function sitePlaybook(deps: ReturnType<typeof createRouteDeps>): Promise<string> {
@@ -618,7 +631,7 @@ test(`${BYOK_TURN_PATH} composes 'system' from SYSTEM_PREAMBLE, the playbook and
   await res.text(); // drain the stream so the request completes
 
   const expectedOverlay = formatCustomInstructionsOverlay({ customInstructions: "Always respond in pirate slang." });
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\n${expectedOverlay}`);
+  assertSystemWithDateLine(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\n${expectedOverlay}`);
 });
 
 // Demo V3 2026-10-05 / owner 2026-10-05: the per-message screen block (which page is open, where
@@ -665,7 +678,7 @@ test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook as 'system' when
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
+  assertSystemWithDateLine(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
 });
 
 /**
@@ -731,7 +744,7 @@ test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\nPREFIX\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
+  assertSystemWithDateLine(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\nPREFIX\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
 });
 
 test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook when the surface has no federation drift and awaitFederation settles`, async (t) => {
@@ -751,7 +764,7 @@ test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook when the surface
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
+  assertSystemWithDateLine(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
 });
 
 /**

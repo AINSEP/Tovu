@@ -257,11 +257,10 @@ test("custom_credential_set_username refuses a smuggled token field by NAME, and
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.deepEqual(result.error, {
-    code: "BAD_REQUEST",
-    message:
-      "Unknown input 'token'. Declared inputs: label (required), username (required). Resend with the declared name.",
-  });
+  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  const { command, ...perField } = (result.error as unknown as { details: { command: { id: string } } }).details;
+  assert.equal(command.id, "custom_credential_set_username");
+  assert.match(JSON.stringify(perField), /"path":"\/token"/, "the refusal names the unknown field");
   assert.ok(!JSON.stringify(result).includes("smuggled-token-value-123"), "the smuggled VALUE must never be echoed");
 });
 
@@ -273,11 +272,10 @@ test("custom_credential_set_token refuses a smuggled token field by NAME, and ne
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.deepEqual(result.error, {
-    code: "BAD_REQUEST",
-    message:
-      "Unknown input 'token'. Declared inputs: kind (required), target (optional), label (optional), baseUrl (optional), worksFor (optional), category (optional), reason (optional), prefill (optional). Resend with the declared name.",
-  });
+  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  const { command, ...perField } = (result.error as unknown as { details: { command: { id: string } } }).details;
+  assert.equal(command.id, "credential_save");
+  assert.match(JSON.stringify(perField), /"path":"\/token"/, "the refusal names the unknown field");
   const wire = JSON.stringify(result);
   assert.ok(!wire.includes("smuggled-token-value-456"), "the smuggled VALUE must never be echoed");
   assert.ok(!wire.includes(SEEDED_TOKEN), "the saved token must never be echoed");

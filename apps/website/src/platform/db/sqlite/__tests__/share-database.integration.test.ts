@@ -18,6 +18,8 @@ import { openContentDb } from "../content-db.js";
 import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 import { type StagingSpacePort } from "@jini-ai/devops/backup/site/share-database/projection";
 import { prepareSharePluginTables } from "#src/features/site-backup/share-database/repo.sqlite";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 const NEWSLETTER_DATA_MODULE = createNewsletterDataModule({ publisher: FIRST_PARTY_PUBLISHER });
 
@@ -452,10 +454,20 @@ test("plugin tables: a portable policy naming an undeclared column refuses with 
   await assert.rejects(prepareSharePluginTables({ target, present: new Set(["p_fixture__notes"]), modules }), refusal("UNSUPPORTED_SCHEMA", "Invalid portable columns for 'p_fixture__notes': its portability policy names a column the table does not declare."));
 });
 
-test("plugin tables: a rejected declaration keeps a specific refusal without echoing its inner error", async t => {
+test("plugin tables: a rejected declaration keeps a fixed refusal without echoing its inner error", async t => {
   const target = await pluginTarget(t);
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const modules = [fixtureModule([{ name: "notes", columns: [{ name: "bad name", type: "TEXT" }], portability: { kind: "portable", columns: ["bad name"] } }])];
-  await assert.rejects(prepareSharePluginTables({ target, present: new Set(["p_fixture__notes"]), modules }), refusal("UNSUPPORTED_SCHEMA", "Cannot build portable plugin schema for 'fixture': the bundled portable-data declaration could not be installed."));
+  // Why: Jini 0.7.43 no longer names the plugin in this refusal; it carries the fixed sentence plus an error id, and the declaration's own failure goes to the incident record.
+  await assert.rejects(prepareSharePluginTables({ target, present: new Set(["p_fixture__notes"]), modules }), (error: unknown) => {
+    assert.ok(error instanceof SiteShareRefusal, String(error));
+    assert.equal(error.code, "UNSUPPORTED_SCHEMA");
+    assert.match(error.message, /^Cannot build portable plugin schema\. The bundled portable-data declaration could not be installed\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    return true;
+  });
+  assert.equal(records.length, 1);
 });
 
 test("plugin schema failures keep kernel diagnostics private and log them with secrets redacted", async t => {
@@ -465,11 +477,21 @@ test("plugin schema failures keep kernel diagnostics private and log them with s
   t.mock.method(target, "query", async () => { throw new Error(diagnostic); });
   const logs: unknown[][] = [];
   const logger = { error: (...args: unknown[]) => { logs.push(args); } };
+  const { reporter, records } = recordingComposedReporter();
+  t.after(() => { bindProcessIncidentReporter({ reporter: undefined }); });
+  bindProcessIncidentReporter({ reporter });
   const modules = [fixtureModule([{ name: "notes", columns: NOTES_COLUMNS, portability: { kind: "portable", columns: ["id", "body"] } }])];
-  await assert.rejects(prepareSharePluginTables({ target, present: new Set(["p_fixture__notes"]), modules }, { logger }), refusal("UNSUPPORTED_SCHEMA", "Cannot build portable plugin schema for 'fixture': the bundled portable-data declaration could not be installed."));
-  const logged = JSON.stringify(logs);
-  assert.match(logged, /SQLITE_ERROR/);
-  assert.match(logged, /private_column/);
+  await assert.rejects(prepareSharePluginTables({ target, present: new Set(["p_fixture__notes"]), modules }, { logger }), (error: unknown) => {
+    assert.ok(error instanceof SiteShareRefusal, String(error));
+    assert.match(error.message, /^Cannot build portable plugin schema\. The bundled portable-data declaration could not be installed\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    assert.doesNotMatch(error.message, /SQLITE_ERROR|private_column/);
+    return true;
+  });
+  // Why: Jini 0.7.43 logs the fixed sentence and keeps the kernel diagnostic in the incident record; both stay free of the credential.
+  const logged = JSON.stringify([logs, records]);
+  assert.match(JSON.stringify(logs), /Cannot build portable plugin schema/);
+  assert.doesNotMatch(JSON.stringify(logs), /SQLITE_ERROR|private_column/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/could not be read/, /SQLITE_ERROR[\s\S]*private_column/] });
   assert.ok(!logged.includes(secret), "credential-shaped text must never enter logs");
-  assert.match(logged, /REDACTED/);
+  assert.match(JSON.stringify(records), /REDACTED/);
 });

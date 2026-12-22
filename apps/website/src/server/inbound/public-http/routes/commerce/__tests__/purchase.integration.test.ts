@@ -82,15 +82,17 @@ test("foreign workspace, forged member/scope/return URL, bad input and cross-ori
 });
 
 test("anonymous, operator, duplicate-cookie, disabled, revoked and expired sessions cannot purchase", async t => {
-  const f = await fixture(t);
+  const REVOKED_AT = "2026-11-05T18:00:01.000Z";
+  let f = await fixture(t);
   for (const cookie of ["", "tovu_session=operator", "tovu_member_session=buyer-token; tovu_member_session=buyer-token"]) {
     assert.equal((await f.request(orders, { priceId: "p" }, cookie)).status, 401);
   }
   await f.memberRepo.save({ ...f.member, status: "disabled", version: 2 });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
-  await f.memberRepo.save({ ...f.member, credentialsRevokedAt: "2026-11-05T18:00:01.000Z", version: 3 });
+  await f.memberRepo.save({ ...f.member, credentialsRevokedAt: REVOKED_AT, version: 3 });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
-  await f.memberRepo.save({ ...f.member, version: 4 });
+  // A revocation cutoff never moves back, so the later cases start from a fresh member and session.
+  f = await fixture(t);
   await f.memberSessionRepo.save({ ...f.session, revokedAt: now });
   assert.equal((await f.request(orders, { priceId: "p" })).status, 401);
   await f.memberSessionRepo.save({ ...f.session, expiresAt: now });

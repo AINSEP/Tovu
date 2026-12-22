@@ -27,7 +27,8 @@ test('note validation is a refusal while filesystem errors report a redacted inc
   async function attempt(error: Error) {
     writeFailure = error;
     let status = 200; let body: unknown;
-    const res = { locals: { principal: { id: 'owner' } }, status(code: number) { status = code; return res; }, json(value: unknown) { body = value; return res; } };
+    // `statusCode` mirrors Express: the admin error policy reads the answer's status from it.
+    const res = { locals: { principal: { id: 'owner' } }, statusCode: 200, status(code: number) { status = code; res.statusCode = code; return res; }, json(value: unknown) { body = value; return res; } };
     await handler(req, res as unknown as Response);
     return { status, body };
   }

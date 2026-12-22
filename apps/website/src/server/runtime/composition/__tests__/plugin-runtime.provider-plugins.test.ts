@@ -11,6 +11,7 @@ import { WORD_COUNT_MANIFEST } from "#src/features/plugin-runtime/built-ins/word
 
 import { composePluginRuntime, type PluginRuntimeSource } from "../plugin-runtime.js";
 import { bootProviderPlugins } from "../provider-plugins.js";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 /**
  * @file Provider plugins through Tovu's REAL plugin runtime and Jini's real loader + provider host:
@@ -23,7 +24,7 @@ const clock = { nowMs: () => 0 };
 const PROVIDER_MANIFEST = { ...WORD_COUNT_MANIFEST, id: "obs-fake", tier: "tier-3" as const, extensions: { tovu: { id: "tovu/obs-fake", provides: [] } },
   hooks: [], fields: [], capabilities: ["providers.register"], contributes: { providers: [{ contract: "observability", id: "fake", contractVersion: 1 as const, settings: [{ name: "endpoint", label: "Endpoint", required: true }] }] } };
 
-function fixture({ enabled = true, setupThrows = false, setupGate }: { enabled?: boolean; setupThrows?: boolean; setupGate?: Promise<void> } = {}) {
+function fixture({ enabled = true, setupThrows = false, setupGate, reporter }: { enabled?: boolean; setupThrows?: boolean; setupGate?: Promise<void>; reporter?: Parameters<typeof composePluginRuntime>[0]["reporter"] } = {}) {
   const events: string[] = [];
   let markSetupStarted!: () => void;
   const setupStarted = new Promise<void>(resolve => { markSetupStarted = resolve; });
@@ -39,7 +40,7 @@ function fixture({ enabled = true, setupThrows = false, setupGate }: { enabled?:
         return { port: { ...createNoopObservabilityPort({}) }, dispose: () => { events.push("dispose"); } };
       } });
     } }) }) };
-  const runtime = composePluginRuntime({ workspaceId: "ws", clock, activationRepo: repo, sources: [source] });
+  const runtime = composePluginRuntime({ workspaceId: "ws", clock, activationRepo: repo, sources: [source], ...(reporter ? { reporter } : {}) });
   const ready = repo.save({ workspaceId: "ws", pluginId: "obs-fake", version: PROVIDER_MANIFEST.version, enabled, updatedAt: "2026-10-25" });
   return { events, repo, runtime, ready, setupStarted };
 }
@@ -56,14 +57,17 @@ test("installed + enabled + configured: loaded once at boot, initialized, then r
   const ports = await boot(runtime);
   assert.equal(isNoopObservabilityPort(ports.observability), false);
   assert.deepEqual(events, ["setup", "factory:https://collector.example.test"]);
-  // Neither boot re-attach nor an enable reloads a provider plugin (its port is wired into kernels).
   await runtime.attachEnabledPluginsAtBoot();
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test"], "boot re-attach leaves the loaded provider alone");
+  // An explicit enable attaches the plugin again and retires the old instance; the site
+  // composition then calls `reapply`, which builds the port from the new one.
   await runtime.onPluginEnabled("obs-fake");
-  assert.deepEqual(events, ["setup", "factory:https://collector.example.test"]);
+  for (let i = 0; i < 20 && !events.includes("dispose"); i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "setup", "dispose"]);
   assert.equal(runtime.pluginLoadedVersion({ id: "obs-fake" }), PROVIDER_MANIFEST.version);
   runtime.onPluginDisabled("obs-fake");
-  for (let i = 0; i < 20 && !events.includes("dispose"); i += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "dispose"]);
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "setup", "dispose"]);
   await ports.dispose({});
   assert.equal(events.filter((event) => event === "dispose").length, 1);
 });
@@ -94,7 +98,10 @@ test("runtime disposal drains an in-flight plugin setup and rejects later attach
   release();
   await Promise.all([loading, disposal]);
   assert.equal(disposed, true);
-  assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }), []);
+  // The generation that finished before shutdown stays reported as loaded (Jini 0.7.43 skips a re-attach when the
+  // version is already live); what must never happen again is another setup or a new attachment.
+  assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }), ["obs-fake"]);
+  await assert.rejects(runtime.onPluginEnabled("obs-fake"), { name: "PluginSnapshotLifecycleError", message: "SNAPSHOTS_CLOSED" });
   assert.equal(events.filter(event => event === "setup").length, 1);
 });
 
@@ -108,11 +115,14 @@ test("configured but disabled: never imported; the noop stays", async () => {
 
 test("a provider plugin whose setup fails is logged and left on the noop; boot continues", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
-  const { events, runtime, ready } = fixture({ setupThrows: true });
+  const { reporter, records } = recordingComposedReporter();
+  const { events, runtime, ready } = fixture({ setupThrows: true, reporter });
   await ready;
   assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }), []);
   assert.deepEqual(events, ["setup"]);
-  assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load; its contract stays on the noop: /);
+  // Why: Jini 0.7.43 logs fixed words only; the cause (Jini's own load reason; the setup callback's message stays inside Jini) goes to the reporter's incident record, with its error id on the line. The composed reporter files an unlisted operation under application.error.
+  assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load\. Its provider remains unavailable\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/plugin 'obs-fake' failed to load \(PLUGIN_SETUP_FAILED\)/] });
   assert.deepEqual(runtime.providerContributions.list({}), []);
 });
 
@@ -126,12 +136,14 @@ test("loadProviderPlugins ignores ids it was not asked for and plugins that decl
 
 test("a provider plugin whose import/setup stalls is bounded: boot continues, and its late setup can never publish a provider", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
+  const { reporter, records } = recordingComposedReporter();
   let release!: () => void;
-  const { events, runtime, ready } = fixture({ setupGate: new Promise<void>((resolve) => { release = resolve; }) });
+  const { events, runtime, ready } = fixture({ setupGate: new Promise<void>((resolve) => { release = resolve; }), reporter });
   await ready;
   assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }, { timeoutMs: 20 }), []);
-  assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load; its contract stays on the noop: Error$/);
-  // Why: the warning names only the error class now (log lines carry fixed words), so the timeout wording no longer reaches it.
+  assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load\. Its provider remains unavailable\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
+  // Why: the log line carries fixed words; the timeout wording reaches the operator through the incident record.
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/provider plugin load timed out after 20 ms/] });
   release();
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(events, ["setup"]);

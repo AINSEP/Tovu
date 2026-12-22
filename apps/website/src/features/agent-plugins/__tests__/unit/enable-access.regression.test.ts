@@ -87,10 +87,23 @@ test('a newly provisioned source cannot receive an approval issued for a differe
   assert.equal((await f.repo.findByServerId({ workspaceId: 'ws', serverId: 'fresh' }))?.enabled, false);
 });
 
-test('a combined grant cannot exceed the existing external-MCP tool-list limit', async () => {
+// The store bounds a grant list by its 64 KiB size, not by a tool count (Jini J31 / I888-grants), so a
+// large verified catalog fits and only an oversized combined list is refused.
+test('a combined grant cannot exceed the existing external-MCP grant-list size limit', async () => {
   const f = await fixture();
-  await f.repo.upsert({ ...await f.row(), allowedToolNames: JSON.stringify(Array.from({ length: 64 }, (_, i) => `existing_${i}`)) });
-  await assert.rejects(previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })), /64 tools/);
+  const longName = (i: number) => `existing_${String(i).padStart(4, '0')}_`.padEnd(64, 'x');
+  await f.repo.upsert({ ...await f.row(), allowedToolNames: JSON.stringify(Array.from({ length: 1000 }, (_, i) => longName(i))) });
+  await assert.rejects(previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })),
+    { message: "The plugin's combined tool grant cannot be saved: tool grants may be at most 65536 bytes. Review its tool selection with external_mcp_save before enabling it." });
+  assert.equal((await f.row()).enabled, false);
+});
+
+test('a combined grant above the old 64-tool count is accepted', async () => {
+  const f = await fixture();
+  const existing = Array.from({ length: 64 }, (_, i) => `existing_${i}`);
+  await f.repo.upsert({ ...await f.row(), allowedToolNames: JSON.stringify(existing) });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
+  assert.deepEqual(preview.resources[0]!.proposed, { enabled: true, allow: [...existing, 'models', 'generate'], write: ['generate'] });
   assert.equal((await f.row()).enabled, false);
 });
 

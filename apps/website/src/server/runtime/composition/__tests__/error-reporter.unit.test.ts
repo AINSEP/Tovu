@@ -4,6 +4,7 @@ import { createNoopObservabilityPort, type ErrorReport, type OperationTracker } 
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import { createTovuErrorReporter, trackerReportPort } from "../error-reporter.js";
+import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 
 // Public key ID stays visible by policy; only the tail after the dot is the secret the Tovu shape blanks.
 const TOVU_KEY_SECRET = "Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2";
@@ -27,8 +28,8 @@ function recordingProvider(): { reports: ErrorReport[]; tracker: Tracker; dump: 
   return { reports, tracker, dump: () => JSON.stringify(reports.map(report => ({ ...report, error: errorDump(report.error) }))) };
 }
 
-function recordingLogger(): { calls: unknown[]; logger: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void } } {
-  const calls: unknown[] = [];
+function recordingLogger(): { calls: unknown[][]; logger: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void } } {
+  const calls: unknown[][] = [];
   return { calls, logger: { warn: (...args) => { calls.push(["warn", ...args]); }, error: (...args) => { calls.push(["error", ...args]); } } };
 }
 
@@ -120,6 +121,26 @@ test("one incident writes one host record and one tracker report with the same E
   assert.equal(provider.reports[0]!.context.attributes?.incidentId, id);
 });
 
+test("two layers of one request reporting the same error share one incident; other requests and work outside a request do not", async () => {
+  const host = recordingLogger();
+  const reporter = createTovuErrorReporter({ logger: host.logger, tracker: recordingTracker().tracker, clock: CLOCK, versions: VERSIONS });
+  const error = new Error("boom");
+  const report = () => reporter.record({ error, step: "Handle HTTP route error", operation: "http.route" }).errorId;
+  const request = () => runWithRequestOccurrence({ occurrence: {}, work: async () => {
+    const first = report();
+    await Promise.resolve();
+    return [first, report()];
+  } });
+
+  const [first, again] = await request();
+  assert.equal(again, first, "the second layer reuses the first layer's incident");
+  assert.equal(host.calls.length, 1);
+  const [later] = await request();
+  assert.notEqual(later, first, "a later request with the same error object is a new incident");
+  assert.notEqual(report(), report(), "outside a request nothing is merged");
+  assert.equal(host.calls.length, 4);
+});
+
 test("a throwing tracker never replaces the failure: record still returns the id", () => {
   const host = recordingLogger();
   const tracker: Pick<Tracker, "error"> = { error: () => { throw new Error("provider down"); } };
@@ -127,7 +148,13 @@ test("a throwing tracker never replaces the failure: record still returns the id
   const reporter = createTovuErrorReporter({ logger: host.logger, tracker, clock: CLOCK, versions: VERSIONS });
   const { errorId } = reporter.record({ error: new Error("job failed"), step: "Run job", operation: "http.route" });
   assert.match(errorId, /^ERR-/);
-  assert.equal(host.calls.length, 1, "the host record is still written");
+  // Jini 0.7.43 also tells the operator the report was lost (a warn naming the same id), so the
+  // dropped tracker report is visible instead of silent: the incident record plus that notice.
+  assert.equal(host.calls.length, 2, "the host record is still written, followed by the lost-report notice");
+  const [record, lost] = host.calls as [[string, { message?: string }], ["warn", { message?: string }]];
+  assert.equal(record[1].message, `[incident] Run job failed (error ${errorId})`, "the incident record comes first");
+  assert.equal(lost[0], "warn");
+  assert.equal(lost[1].message, `[incident] the tracker did not accept the report for error ${errorId}`);
 });
 
 test("unrecognized tracker dimensions cannot override the incident identity", () => {

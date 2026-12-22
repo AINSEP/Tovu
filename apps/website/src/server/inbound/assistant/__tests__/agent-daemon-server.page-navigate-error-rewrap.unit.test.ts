@@ -95,13 +95,17 @@ test("the daemon loop registers every frontend tool and preserves navigation suc
   const { ADMIN_TAB_LOST_FRONTEND_MESSAGES } = await import("#src/assistant/lost-frontend-binding");
   const { applyToolApprovalPolicy } = await import("#src/assistant/tool-approval-policy");
   const { withDefaultApprovalForUnclassified } = await import("#src/assistant/assistant-tool-approval-policy");
-  const { pageApprovalOptions } = await import("@jini-ai/daemon");
+  const { createPageApprovalContext, pageApprovalOptions } = await import("@jini-ai/daemon");
   const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
   const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
   const { createSystemClock, createRandomUuidGenerator } = await import("@jini-ai/platform/system");
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const loop = statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry").find((statement) => ts.isForOfStatement(statement) && statement.expression.getText(statement.getSourceFile()).includes("frontendControl.toolRegistrations"));
   assert.ok(loop, "the module-level frontend registration loop must exist");
+  // The loop calls this file-level helper, so its real source runs too.
+  const helpers = loop.getSourceFile().statements.filter((statement) => (ts.isFunctionDeclaration(statement) && statement.name?.text === "pageViewApprovalOptions")
+    || (ts.isVariableStatement(statement) && statement.getText().startsWith("const NAVIGATION_QUERY =")));
+  assert.equal(helpers.length, 2);
   const registry = createToolRegistry({});
   const lostFrontendBindings = createLostFrontendBindings({ messages: ADMIN_TAB_LOST_FRONTEND_MESSAGES });
   lostFrontendBindings.noteBindError({ runId: "lost-run", error: new Error("unknown or expired bind token") });
@@ -114,7 +118,7 @@ test("the daemon loop registers every frontend tool and preserves navigation suc
     { descriptor: { id: "chat.send_message" }, policy: { authorize: () => "allow" }, handler: async () => ({ sent: true }) },
     { descriptor: { id: "admin.capture_screenshot" }, policy: { authorize: () => "allow" }, handler: async (ctx) => { throw new Error(`no frontend is bound to run "${ctx.run.id}"`); } },
   ];
-  await evaluateDaemonStatements([loop], { execute: () => { throw new Error("unexpected approval execution"); }, registry, lostFrontendBindings, withPageNavigateErrorRewrap, describeAdminScreenRefusal, withReadOnlyFrontendCapabilities, applyToolApprovalPolicy, pageApprovalOptions, withDefaultApprovalForUnclassified, surfaceExchanges, frontendControl: { toolRegistrations: registrations } });
+  await evaluateDaemonStatements([...helpers, loop], { execute: () => { throw new Error("unexpected approval execution"); }, registry, lostFrontendBindings, withPageNavigateErrorRewrap, describeAdminScreenRefusal, withReadOnlyFrontendCapabilities, applyToolApprovalPolicy, createPageApprovalContext, pageApprovalOptions, withDefaultApprovalForUnclassified, surfaceExchanges, frontendControl: { toolRegistrations: registrations } });
   assert.deepEqual(registry.list({}).map(({ id }) => id).sort(), ["admin.capture_screenshot", "chat.send_message", "page.navigate"]);
   const executor = createToolExecutor({ registry });
   const request = { principal: { id: "principal" }, run: { id: "bound-run" }, toolId: "page.navigate", input: { page: "posts" } };

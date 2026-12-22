@@ -168,7 +168,7 @@ const resolutionCases = [
   ] })] }) }],
   ["ambiguous cross-package ownership", { sourceRoot, readDeclaration: declarationReader({ texts: [shippedManifest, manifestText({ hostSignals: [extension.hostSignals[1]] })] }) }],
   ["ambiguous ownership within package", { sourceRoot, readDeclaration: declarationReader({ texts: [manifestText({ hostSignals: [...extension.hostSignals, extension.hostSignals[2]] })] }) }],
-  ["conflicting advice", { sourceRoot, readDeclaration: declarationReader({ texts: [shippedManifest, manifestText({ hostSignals: [], deploymentAdvice: "Other advice." })] }) }],
+  ["conflicting advice", { sourceRoot, readDeclaration: declarationReader({ texts: [manifestText({ hostSignals: extension.hostSignals, deploymentAdvice: "One advice." }), manifestText({ hostSignals: [], deploymentAdvice: "Other advice." })] }) }],
   ["unresolved product root", { productRoot: () => { throw new Error("no product root"); } }],
   ["absent source root", { sourceRoot: "/absent", readDeclaration: required => readBundledHostSignalDeclaration({
     ...required, sources: () => { throw new Error("no source root"); },

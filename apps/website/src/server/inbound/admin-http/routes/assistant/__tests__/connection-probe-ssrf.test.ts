@@ -25,7 +25,7 @@ const deps: AssistantExecutionRouteDeps = {
   // A broken guard must fail locally rather than opening a private network connection.
   probeRequestInit: { dispatcher: {
     dispatch() { transportCalls++; throw new Error("blocked DNS answers must never reach HTTP"); },
-  } } as NonNullable<AssistantExecutionRouteDeps["probeRequestInit"]>,
+  } } as unknown as NonNullable<AssistantExecutionRouteDeps["probeRequestInit"]>,
   probeDnsLookup: async ({ hostname }) => {
     assert.equal(hostname, "provider.invalid");
     lookups.push(hostname);
@@ -146,7 +146,7 @@ for (const registrar of registrars) {
         },
       };
       const body = await probe(registrar, "http://127.0.0.1:4321", {
-        probeRequestInit: { dispatcher } as NonNullable<AssistantExecutionRouteDeps["probeRequestInit"]>,
+        probeRequestInit: { dispatcher } as unknown as NonNullable<AssistantExecutionRouteDeps["probeRequestInit"]>,
       });
       assert.equal(requests.length, 1, `redirect to ${target} must never dispatch a second request`);
       assert.equal(body.ok, false);

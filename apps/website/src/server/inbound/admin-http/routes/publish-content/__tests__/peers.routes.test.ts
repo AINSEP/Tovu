@@ -246,7 +246,7 @@ test("push/pull address a peer by peerId only — an unknown one is 404 PEER_NOT
   assert.equal(((await res.json()) as { code: string }).code, "PEER_NOT_FOUND");
 });
 
-test("a private-address peer answers 502 with the devHostAllowlist diagnosis intact, never a generic 500", async (t) => {
+test("a private-address peer answers 502 with the allowed-development-hosts diagnosis intact, never a generic 500", async (t) => {
   const refusing: HttpClientPort = {
     send: async () => {
       throw new EgressRefusedError({ message: "egress to 'peer.internal' (10.1.2.3) rejected: resolved address is private" }, {
@@ -262,9 +262,7 @@ test("a private-address peer answers 502 with the devHostAllowlist diagnosis int
   assert.equal(res.status, 502);
   const body = (await res.json()) as { error: string; code: string };
   assert.equal(body.code, "EGRESS_REFUSED");
-  assert.match(body.error, /devHostAllowlist/);
-  assert.match(body.error, /TOVU_PUBLISH_CONTENT_DEV_HOSTS/);
-  assert.match(body.error, /add 'peer\.internal'/);
+  assert.match(body.error, /allowed development hosts/);
   assert.equal(body.error.includes("10.1.2.3"), false, "the resolved address must not be echoed to a caller");
   assert.equal(body.error.includes(API_KEY), false);
 });

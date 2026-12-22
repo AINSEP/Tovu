@@ -46,6 +46,21 @@ describeEachDialect("presentation settings repo", { tables: ["presentation_setti
     );
   });
 
+  test("a reviewed selection runs only while the exact row is current", async () => {
+    const { repo } = makeRepos();
+    const original = settings("ws-1", "paper");
+    const changed = settings("ws-1", "ink", T1);
+    await repo.save(original);
+    await repo.withCurrentSelection({ expected: original, run: () => repo.save(changed) });
+    let staleRan = false;
+    await assert.rejects(repo.withCurrentSelection({
+      expected: original,
+      run: async () => { staleRan = true; await repo.save(original); },
+    }), { code: "CHANGED" });
+    assert.equal(staleRan, false);
+    assert.deepEqual(await repo.findByWorkspaceId({ workspaceId: "ws-1" }), changed);
+  });
+
   test("listAll is empty on a fresh database", async () => {
     const { repo } = makeRepos();
     assert.deepEqual(await repo.listAll(), []);

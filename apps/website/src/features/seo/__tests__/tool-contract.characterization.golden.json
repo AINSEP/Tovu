@@ -307,10 +307,12 @@
           "description": "Site-wide default robots directive, used when an entry has no per-entry noindex/nofollow override.",
           "properties": {
             "noindex": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "Ask search engines to leave pages out of their index by default."
             },
             "nofollow": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "Ask search engines not to follow links on pages by default."
             }
           }
         },
@@ -338,7 +340,8 @@
                 "type": "array",
                 "maxItems": 100,
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "One allowed path prefix."
                 },
                 "description": "Allowed path prefixes. At most 100 entries."
               },
@@ -346,7 +349,8 @@
                 "type": "array",
                 "maxItems": 100,
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "One blocked path prefix."
                 },
                 "description": "Disallowed path prefixes. At most 100 entries."
               }

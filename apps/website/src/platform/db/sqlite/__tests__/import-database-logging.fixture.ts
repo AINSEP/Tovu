@@ -6,6 +6,8 @@ import { rebuildImportDatabase } from "#src/features/site-backup/import-database
 import { IMPORT_REFUSAL_EXIT_CODE } from "#src/features/site-backup/share-policy";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { bindProcessIncidents } from "#src/server/runtime/composition/error-reporter";
 
 if (process.argv[2] === "worker") {
   const secret = "sk-proj-" + "a".repeat(64);
@@ -25,6 +27,8 @@ if (process.argv[2] === "worker") {
   await writeFile(path.join(process.argv[3]!, "refusal.txt"), "Cannot build portable plugin schema.");
   process.exit(IMPORT_REFUSAL_EXIT_CODE);
 } else {
+  // The server process binds its incident owner at startup (`index.ts`); this stand-in process binds the same composition so the helper's redacted diagnostics have somewhere to go.
+  bindProcessIncidentReporter({ reporter: bindProcessIncidents({ logger: createConsoleLogger({ prefix: "[incident]" }), clock: { nowMs: Date.now }, versions: { app: "test", jini: "test" } }).reporter });
   try {
     await rebuildImportDatabase({ snapshot: Buffer.from("input"), moduleUrl: import.meta.url }, {
       statfs: async () => ({ bavail: 1024 * 1024, bsize: 4096 }),

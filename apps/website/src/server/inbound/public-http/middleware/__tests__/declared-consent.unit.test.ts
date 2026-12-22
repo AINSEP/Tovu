@@ -96,12 +96,14 @@ test('disabled server permission/proof/delivery checks add no consent I/O or coo
 
 test('disabled sites deliver ordinary plugin scripts from activation data without page-time manifest reads', async () => {
   let reads = 0;
-  const f = await fixture(false, async () => { reads++; return { scripts: [{ src: '/plugin-menu.js', consent: ['functional'] }], problems: [] }; });
+  const f = await fixture(false, async () => { reads++; return { scripts: [{ src: '/plugin-menu.js' }, { src: '/plugin-optional.js', consent: ['functional'] }], problems: [] }; });
   reads = 0;
   try {
     const response = await fetch(`${f.url}/assets`);
     const assets = await response.json() as { head: string; body: string };
     assert.match(assets.head, /data-jini-declared-script src="\/plugin-menu.js"/);
+    // Jini a3f7c03cc2: with the banner off nobody can be asked, so optional categories are held.
+    assert.doesNotMatch(assets.head, /plugin-optional/);
     assert.doesNotMatch(assets.head, /_consent/);
     assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/plugin-menu.js']);
     assert.equal(reads, 0);
@@ -552,7 +554,7 @@ test('an older authored consent loader remains harmless when consent is disabled
 });
 
 
-test('static documents with consent off deliver declared scripts directly and export their local assets', async () => {
+test('static documents with consent off deliver uncategorised scripts directly, hold optional ones and export the same set', async () => {
   const f = await fixture(false, async () => ({ scripts: [
     { src: '/plugin-menu.js' }, { src: '/plugin-optional.js', consent: ['analytics'] },
     { src: 'https://example.com/plugin.js' },
@@ -567,10 +569,10 @@ test('static documents with consent off deliver declared scripts directly and ex
     const dom = new JSDOM(`<html><head>${assets.head}</head><body>${assets.body}</body></html>`);
     try {
       assert.deepEqual([...dom.window.document.querySelectorAll('script')].map(script => script.getAttribute('src')),
-        ['/theme-menu.js', '/theme-optional.js', '/plugin-menu.js', '/plugin-optional.js', 'https://example.com/plugin.js']);
+        ['/theme-menu.js', '/plugin-menu.js', 'https://example.com/plugin.js']);
       assert.equal(assets.body, '');
       assert.doesNotMatch(assets.head, /_consent|jini-consent/);
-      assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/plugin-menu.js', '/plugin-optional.js']);
+      assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/plugin-menu.js']);
     } finally { dom.window.close(); }
   } finally { await f.close(); }
 });

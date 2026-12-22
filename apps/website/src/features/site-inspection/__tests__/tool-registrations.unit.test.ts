@@ -87,7 +87,8 @@ test("site inspection: the catalog wires in full, with a published schema and a 
     assert.equal(schema.additionalProperties, false);
     assert.deepEqual(Object.keys(schema.properties).sort(), expected.properties);
     assert.deepEqual(schema.required ?? [], expected.required);
-    assert.match(registration.descriptor.description ?? "", /Do NOT call/);
+    // Jini 0.7.4x states when not to call a tool on its own sectioned line, naming the alternative.
+    assert.match(registration.descriptor.description ?? "", /\nDon't use when: [^\n]*\. Use [a-z_]+\.\n/);
     assert.ok(siteInspectionDerivedRisk.has(registration.descriptor.id));
   }
 });

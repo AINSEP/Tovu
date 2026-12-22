@@ -182,7 +182,7 @@ test("conflictError builds the CAS conflict and the mapped conflict class's conf
   await assert.rejects(handler.apply(applyInput("w1", { expectedVersion: 9 })), (err: unknown) =>
     err instanceof Custom && err.message === changedSincePlan({ entityType: "widget", id: "w1", detail: "expected version 9, found version 3" }));
   await assert.rejects(handler.apply(applyInput("w1", { expectedVersion: 3 })), (err: unknown) =>
-    err instanceof Custom && err.message === changedSincePlan({ entityType: "widget", id: "w1", detail: "clash" }));
+    err instanceof Custom && err.message === changedSincePlan({ entityType: "widget", id: "w1", detail: "refresh the plan before applying again" }));
   assert.equal(made.length, 2);
 });
 

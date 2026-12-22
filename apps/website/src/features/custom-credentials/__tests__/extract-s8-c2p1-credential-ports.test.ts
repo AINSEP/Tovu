@@ -123,8 +123,13 @@ test("request forwards headers/body and the adapter's bounds exactly like the di
 });
 
 test("verify and probe keep their tri-state results and diagnostics", async () => {
-  const valid = await seeded(new ScriptedHttpClient({ status: 200, headers: {}, bodyText: "" }));
+  // Jini confirms a 2xx with an anonymous GET that must be refused; script that refusal second.
+  const confirmed = [{ status: 200, headers: {}, bodyText: "" }, { status: 401, headers: {}, bodyText: "" }];
+  const validClient: HttpClientPort & { calls: HttpRequest[] } = { calls: [], async send(request) { this.calls.push(request); return confirmed[this.calls.length - 1]!; } };
+  const valid = await seeded(validClient);
   assert.equal((await valid.port.verify({ workspaceId: WORKSPACE, label: "api" })).status, "valid");
+  assert.equal(validClient.calls.length, 2);
+  assert.deepEqual(validClient.calls[1]?.headers, {});
   const invalid = await seeded(new ScriptedHttpClient({ status: 401, headers: {}, bodyText: "" }));
   const rejected = await invalid.port.verify({ workspaceId: WORKSPACE, label: "api" });
   assert.equal(rejected.status, "invalid");

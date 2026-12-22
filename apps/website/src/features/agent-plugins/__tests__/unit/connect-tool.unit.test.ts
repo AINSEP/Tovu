@@ -358,7 +358,7 @@ test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is
   assert.equal(emissions.length, 0);
 });
 
-test("agent_plugin_connect: a skipped stdio helper does not block its OAuth server", async () => {
+test("agent_plugin_connect: a stdio helper is provisioned beside its OAuth server and does not block the sign-in", async () => {
   const store = makeStoreDeps();
   const starts: string[] = [];
   const oauth = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
@@ -374,7 +374,8 @@ test("agent_plugin_connect: a skipped stdio helper does not block its OAuth serv
   assert.deepEqual(await runAgentPluginConnect(deps, surfaces, fakeCtx(emissions), "widget-store"), { status: "waiting-for-sign-in" });
   assert.deepEqual(starts, ["widget"]);
   assert.equal(emissions.length, 1);
-  assert.equal(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "helper" }), null);
+  const helper = await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "helper" });
+  assert.deepEqual({ enabled: helper?.enabled, command: helper?.command, allowedToolNames: helper?.allowedToolNames }, { enabled: true, command: "node", allowedToolNames: '["*"]' });
   assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))?.provisionedByPluginId, "widget-store");
   assert.equal(surfaces.surfaceExchanges.size(), 0);
 });

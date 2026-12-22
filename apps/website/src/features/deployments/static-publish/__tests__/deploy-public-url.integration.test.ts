@@ -3,66 +3,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test, { mock } from "node:test";
-import type { Express } from "express";
+import test from "node:test";
 import type { DeployFile } from "@jini-ai/devops/deploy";
-import * as exportEngine from "@jini-ai/devops/static-export";
-import * as exportNode from "@jini-ai/devops/static-export/node";
 import type { LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import { OriginNotVerifiedError } from "@jini-ai/core/contracts/server/verified-origin";
 
-// Replace only the export engine's socket/disk transport. The CMS page handler, SEO,
-// export response transforms, publish adapter and uploaded bytes all remain real.
-mock.module("@jini-ai/devops/static-export/node", { namedExports: {
-  ...exportNode,
-  createNodeAppFactory: (input: { createApp(): Express }) => input,
-} });
-mock.module("@jini-ai/devops/static-export", { namedExports: {
-  ...exportEngine,
-  exportSite: async (input: {
-    outputDir: string; app: { createApp(): Express };
-    fetch(input: { url: string }): Promise<Response>;
-    security: { transformHtml(input: { html: string }): string };
-  }) => {
-    const app = input.app.createApp();
-    const routes = [];
-    for (const routePath of ["/", "/sitemap.xml", "/feed.xml", "/robots.txt"]) {
-      const body = await homeHtml(app, routePath);
-      const contentType = routePath.endsWith(".xml") ? "application/xml" : routePath.endsWith(".txt") ? "text/plain" : "text/html";
-      const restore = mock.method(globalThis, "fetch", async () => new Response(body, { headers: { "content-type": contentType } }));
-      try {
-        const response = await input.fetch({ url: "http://render.invalid" + routePath });
-        const text = await response.text();
-        const data = routePath === "/" ? input.security.transformHtml({ html: text }) : text;
-        routes.push({ path: routePath, outputFile: routePath === "/" ? "index.html" : routePath.slice(1), data, status: 200, contentType });
-      } finally { restore.mock.restore(); }
-    }
-    return { outputDir: input.outputDir, basePath: "/", startedAt: "2026-10-31T00:00:00Z", finishedAt: "2026-10-31T00:00:00Z",
-      routes: { succeeded: routes, failed: [], skipped: [] },
-      assets: { succeeded: [], failed: [], skipped: [] }, unreferencedThemeFiles: [], droppedReferences: [] };
-  },
-} });
-
 const { createRouteDeps } = await import("#src/server/runtime/composition/app");
 const { publishStaticSite } = await import("../adapter.js");
-
-async function homeHtml(app: Express, routePath = "/"): Promise<string> {
-  type Layer = { route?: { path: string; stack: { handle(req: unknown, res: unknown, next: unknown): Promise<void> }[] } };
-  const layers = (app as unknown as { _router: { stack: Layer[] } })._router.stack;
-  const route = layers.find(layer => layer.route?.path === routePath)?.route;
-  assert.ok(route, "public home route is registered");
-  let body = "";
-  let status = 200;
-  const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; },
-    set() { return res; }, setHeader() {}, getHeader() {}, append() { return res; }, cookie() { return res; },
-    send(html: string) { body = html; return res; } };
-  const req = { method: "GET", url: routePath, originalUrl: routePath, path: routePath, params: {}, query: {}, headers: {},
-    hostname: "render.invalid", protocol: "http", get: (name: string) => name.toLowerCase() === "host" ? "render.invalid" : undefined,
-    header: (name: string) => name.toLowerCase() === "x-tovu-static-export" ? "1" : undefined };
-  await route.stack[0]!.handle(req, res, () => assert.fail("home route must render"));
-  assert.equal(status, 200, body);
-  return body;
-}
 
 test("a destination resolver failure never uploads or exposes the saved credential", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "deploy-url-refusal-"));

@@ -88,6 +88,13 @@ jobs:
             echo 'Supply at least one test file.' >&2
             exit 1
           fi
+          # The runner skips a path that does not exist, so a mistyped one would report success.
+          for file in "${test_files[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "No test file at $file" >&2
+              exit 1
+            fi
+          done
           # Match the PGlite/V8 workaround in the sharded root tests (nodejs/node#67556).
           node --no-wasm-code-gc --import tsx --import ./development/test-support/composed-bundle-env.ts \
             --test --experimental-test-module-mocks \

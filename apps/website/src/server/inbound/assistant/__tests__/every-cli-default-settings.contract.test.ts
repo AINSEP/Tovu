@@ -50,13 +50,13 @@ test("a fresh local owner and an existing site with no explicit choice run Claud
   }
 });
 
-test("personal MCP off at either scope isolates Claude and requires consent for Codex and Antigravity", async () => {
+test("personal MCP off at either scope isolates Claude and Codex per run and requires consent for Antigravity", async () => {
   const siteOff = patchCliPermissionLayer({ raw: {}, defaults: assistantCliPermissions({ enabled: true, capabilities: { userMcp: false } }) });
   for (const def of PERSONAL_MCP_DEFS) {
     const agentOff = patchCliPermissionLayer({ raw: LEGACY_SITE, defaults: ALL_ON, agentId: def.id, capabilities: { userMcp: false } });
     for (const settings of [await readStored(siteOff), await readStored(agentOff)]) {
       const result = plan(settings, def);
-      if (def.id === "claude") {
+      if (def.id === "claude" || def.id === "codex") {
         assert.deepEqual(result, { verdict: "RUN", loadsOwn: false, bridged: true });
         continue;
       }

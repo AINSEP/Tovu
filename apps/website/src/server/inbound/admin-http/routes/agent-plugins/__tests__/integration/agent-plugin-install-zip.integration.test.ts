@@ -36,6 +36,13 @@ const manifest = (version?: string) =>
 const skill = `---\nname: ${PLUGIN_ID}\ndescription: Takes notes.\n---\n# Notes\nTake notes.`;
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
+/** The isolated workspace's plugin root (under the temp `TOVU_AGENT_PLUGINS_DIR`). */
+const tempWorkspaceRoot = () => resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE }).root;
+
+/** A first install is ON and an enabled plugin refuses replacement (PLUGIN_ENABLED), so a replacing
+ *  test records the operator's switch-off first, the way the settings screen does. */
+const switchOff = () => agentPluginActivations.setAgentPluginActivation({ workspaceRoot: tempWorkspaceRoot(), pluginId: PLUGIN_ID, enabled: false, actor: "owner" });
+
 async function withTempPluginsDir<T>(fn: () => Promise<T>): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-agent-plugin-install-zip-test-"));
   const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
@@ -67,7 +74,7 @@ function upload(baseUrl: string, cookie: string, archive: Buffer, expectedSha256
   });
 }
 
-test("AGENT_PLUGIN_INSTALL_ZIP: a folder zip installs switched off; the same bytes again are a no-op", async (t) => {
+test("AGENT_PLUGIN_INSTALL_ZIP: a folder zip installs switched on; the same bytes again are a no-op", async (t) => {
   await withTempPluginsDir(async () => {
     const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
     const archive = await buildZipFixture([
@@ -81,13 +88,12 @@ test("AGENT_PLUGIN_INSTALL_ZIP: a folder zip installs switched off; the same byt
     const body = (await first.json()) as { alreadyInstalled: boolean; agentPlugin: { pluginId: string; enabled: boolean; version: string; skills: Array<{ name: string }> } };
     assert.equal(body.alreadyInstalled, false);
     assert.equal(body.agentPlugin.pluginId, PLUGIN_ID);
-    assert.equal(body.agentPlugin.enabled, false);
+    assert.equal(body.agentPlugin.enabled, true);
     assert.equal(body.agentPlugin.version, "1.0.0");
     assert.deepEqual(body.agentPlugin.skills.map((entry) => entry.name), [PLUGIN_ID]);
 
-    const workspaceRoot = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE }).root;
-    const record = JSON.parse(await readFile(path.join(workspaceRoot, "activations.json"), "utf8")).plugins[PLUGIN_ID];
-    assert.equal(record?.enabled, false);
+    const record = JSON.parse(await readFile(path.join(tempWorkspaceRoot(), "activations.json"), "utf8")).plugins[PLUGIN_ID];
+    assert.equal(record?.enabled, true);
     assert.equal(record?.origin, "operator-installed");
 
     const again = await upload(baseUrl, cookie, archive);
@@ -222,6 +228,7 @@ test("AGENT_PLUGIN_INSTALL_ZIP: replace=true upgrades the same plugin id and rep
     const old = await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]);
     const next = await buildZipFixture([{ path: "plugin.json", content: manifest("2.0.0") }]);
     assert.equal((await upload(baseUrl, cookie, old)).status, 201);
+    await switchOff();
     const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/agent-plugins/install/zip?expectedSha256=${sha(next)}&replace=true`, {
       method: "POST", headers: { cookie, "content-type": "application/zip" }, body: Uint8Array.from(next),
     });
@@ -278,10 +285,16 @@ test("AGENT_PLUGIN_INSTALL_ZIP: an enabled plugin cannot be replaced", async (t)
   });
 });
 
+/** The fixed install-failure copy with the incident reference of the record that holds the real cause. */
+const INCIDENT_COPY = /^Could not install the plugin\. Try again\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/;
+const INSTALL_STEP = "Install uploaded plugin";
+const recordedErrorId = (records: readonly unknown[][]) => (records[0]?.[1] as { meta?: { errorId?: string } } | undefined)?.meta?.errorId;
+
 test("AGENT_PLUGIN_INSTALL_ZIP: an unreadable activation record refuses installation without rewriting it", async (t) => {
   await withTempPluginsDir(async () => {
     const { mkdir, writeFile } = await import("node:fs/promises");
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
+    const recorded = recordingComposedReporter();
+    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(createRouteDeps(), { recorded }), t);
     const workspaceRoot = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE }).root;
     await mkdir(workspaceRoot, { recursive: true });
     const activations = path.join(workspaceRoot, "activations.json");
@@ -290,10 +303,16 @@ test("AGENT_PLUGIN_INSTALL_ZIP: an unreadable activation record refuses installa
     const archive = await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]);
     const response = await upload(baseUrl, cookie, archive);
     assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." });
+    const body = await response.json() as { code: string; error: string };
+    assert.equal(body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
+    const reference = INCIDENT_COPY.exec(body.error)?.[1];
+    assert.ok(reference, `the refusal copy carries an incident reference: ${body.error}`);
     assert.equal(await readFile(activations, "utf8"), "{malformed");
-    const warned = warn.mock.calls.map((call) => String(call.arguments[0]));
-    assert.equal(warned.some((line) => line.startsWith("[agent-plugins] upload refused — agent-plugin activation: ")), true);
+    // The path-bearing cause is recorded once under that reference; the operator's console line carries the reference too.
+    assert.equal(recorded.records.length, 1);
+    assertReporterDiagnostics({ records: recorded.records, operation: INSTALL_STEP, diagnostics: [/agent-plugin activation: [\s\S]*activations\.json/] });
+    assert.equal(recordedErrorId(recorded.records), reference);
+    assert.deepEqual(warn.mock.calls.map((call) => String(call.arguments[0])), [body.error]);
   });
 });
 
@@ -339,7 +358,8 @@ test("AGENT_PLUGIN_INSTALL_ZIP: a blocked publish destination is an internal ins
   await withTempPluginsDir(async () => {
     const { mkdir, writeFile } = await import("node:fs/promises");
     const { listInstalledPlugins } = await import("#src/features/agent-plugins/lifecycle");
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
+    const recorded = recordingComposedReporter();
+    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(createRouteDeps(), { recorded }), t);
     const archive = await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]);
     const workspace = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE });
     const packages = workspace.pluginPackagesDir({ pluginId: PLUGIN_ID });
@@ -348,9 +368,15 @@ test("AGENT_PLUGIN_INSTALL_ZIP: a blocked publish destination is an internal ins
     await writeFile(blocker, "not a package directory");
     const response = await upload(baseUrl, cookie, archive);
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), {
-      code: "AGENT_PLUGIN_PUBLISH_FAILED", error: "This .zip contains files or links that plugins may not include.",
-    });
+    const body = await response.json() as { code: string; error: string };
+    assert.equal(body.code, "AGENT_PLUGIN_PUBLISH_FAILED");
+    const reference = INCIDENT_COPY.exec(body.error)?.[1];
+    assert.ok(reference, `the refusal copy carries an incident reference: ${body.error}`);
+    assert.ok(!body.error.includes(packages), "the reply names no host path");
+    // The refusal is the one incident (no second, synthetic record from the mount): the real cause is in it.
+    assert.equal(recorded.records.length, 1);
+    assertReporterDiagnostics({ records: recorded.records, operation: INSTALL_STEP, diagnostics: [/failed to publish the extracted package|is not a real, published package directory/] });
+    assert.equal(recordedErrorId(recorded.records), reference);
     assert.equal(await readFile(blocker, "utf8"), "not a package directory");
     assert.deepEqual(await listInstalledPlugins({ workspaceRoot: workspace.root }), []);
   });
@@ -447,7 +473,7 @@ test("AGENT_PLUGIN_INSTALL_ZIP: the install runs under the plugin host's identit
   });
 });
 
-test("AGENT_PLUGIN_INSTALL_ZIP: without a plugin host the upload still installs switched off", async (t) => {
+test("AGENT_PLUGIN_INSTALL_ZIP: without a plugin host the upload still installs switched on", async (t) => {
   const routeErrors = createRouteIncidentReporter().errors;
   await withTempPluginsDir(async () => {
     const deps = createRouteDeps();
@@ -462,7 +488,7 @@ test("AGENT_PLUGIN_INSTALL_ZIP: without a plugin host the upload still installs 
     const response = await upload(baseUrl, cookie, archive);
     assert.equal(response.status, 201);
     const body = (await response.json()) as { alreadyInstalled: boolean; agentPlugin: { pluginId: string; enabled: boolean } };
-    assert.deepEqual({ alreadyInstalled: body.alreadyInstalled, pluginId: body.agentPlugin.pluginId, enabled: body.agentPlugin.enabled }, { alreadyInstalled: false, pluginId: PLUGIN_ID, enabled: false });
+    assert.deepEqual({ alreadyInstalled: body.alreadyInstalled, pluginId: body.agentPlugin.pluginId, enabled: body.agentPlugin.enabled }, { alreadyInstalled: false, pluginId: PLUGIN_ID, enabled: true });
   });
 });
 
@@ -486,6 +512,7 @@ test("AGENT_PLUGIN_UPDATE_ZIP: a newer package replaces the installed revision t
     const { baseUrl, cookie } = await bootAuthenticated(buildTestApp(), t);
     const digest = await installedDigest(baseUrl, cookie, await buildZipFixture([{ path: "plugin.json", content: manifest("1.0.0") }]));
     const next = await buildZipFixture([{ path: "plugin.json", content: manifest("1.1.0") }]);
+    await switchOff();
 
     const response = await postUpdate(baseUrl, cookie, next, { expectedOldDigest: digest });
     assert.equal(response.status, 200);

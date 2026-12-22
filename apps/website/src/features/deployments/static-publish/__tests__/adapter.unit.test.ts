@@ -625,7 +625,10 @@ test("publishStaticSite: a credentialSource.resolve() that THROWS (a genuine dec
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
   assert.equal(result.code, "NO_CREDENTIALS_CONFIGURED");
-  assert.match(result.message, /bad AAD/);
+  // Jini 0.7.43 tells the model the credential could not be read and records the decrypt failure itself;
+  // the cipher detail never rides in the response.
+  assert.match(result.message, /^The saved publishing credential could not be read\./);
+  assert.doesNotMatch(result.message, /bad AAD|ciphertext/);
 });
 
 test("publishStaticSite: a buildTarget that THROWS (credential missing a target-required field) is caught, not left to escape as an uncaught exception", async () => {
@@ -872,7 +875,8 @@ test("publishStaticSite: a form receiver that cannot be prepared stops the publi
     const captured: { value: DeployFile[] | null } = { value: null };
     const refused = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget(captured),
       formDestination: port(async () => { throw thrown; }) }, input);
-    assert.deepEqual(refused, { ok: false, code: "EXPORT_FAILED", message: "form submissions could not be prepared: relay is offline. Check the site's forms, then publish again." });
+    // The relay's own text goes to the incident record, not into the answer.
+    assert.deepEqual(refused, { ok: false, code: "EXPORT_FAILED", message: "Could not prepare form submissions. Check the site's forms, then publish again." });
     assert.equal(captured.value, null, "nothing is published when the receiver cannot be prepared");
   }
 
@@ -924,7 +928,8 @@ test("publishStaticSite: a provider's failed status is refused, never a publishe
   assert.equal(result.ok, false);
   if (result.ok !== false) assert.fail("failed provider must refuse publication");
   assert.equal(result.code, "PROVIDER_ERROR");
-  assert.match(result.message, /Build failed/);
+  // The provider's status text ("Build failed...") goes to the incident record; the answer names the target and deployment.
+  assert.equal(result.message, "Publishing to s3-compatible failed. Check the provider dashboard before publishing again. Deployment ID: dpl_failed.");
 });
 
 test('publishStaticSite carries the export cookie preferences warning through a successful result', async () => {

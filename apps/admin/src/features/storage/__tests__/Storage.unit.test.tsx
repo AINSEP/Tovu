@@ -132,7 +132,7 @@ it("reports a failed storage read with safe copy and diagnostic class rather tha
   try {
     renderWithKits(<Storage useAdminLocaleHook={() => "en"} />);
     expect(await screen.findByText("The storage request could not finish. Try again.")).toBeVisible();
-    expect(log).toHaveBeenCalledWith("Storage request failed", "TypeError");
+    expect(log).toHaveBeenCalledExactlyOnceWith("Storage request failed", "The storage request could not finish. Try again. [TypeError]");
     expect(document.body).not.toHaveTextContent("/srv/site");
   } finally {
     log.mockRestore();

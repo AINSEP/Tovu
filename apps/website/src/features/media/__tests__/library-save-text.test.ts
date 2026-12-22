@@ -22,7 +22,7 @@ function harness() {
   const { deps: routeDeps, deny } = libraryFixture();
   const deps = { ...routeDeps, createHash };
   const unexpected = () => { throw new Error('generated text must not access attachments'); };
-  const tool = buildLibrarySaveAttachmentTool({ deps: { ...deps, refuseUnexpectedKeys: (input, allowed) => refuseUnexpectedKeys({ input, allowed }) }, getStore: unexpected, getMessageAttachmentRefs: unexpected, readFile: unexpected, archiveReader: createDocumentArchiveReader(documentArchiveDeps), isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError, byteLengthUtf8: ({ text }) => Buffer.byteLength(text, "utf8"), encodeUtf8: ({ text }) => Buffer.from(text, "utf8"), description: 'Save a document to this site\'s private, assistant-only Library so it survives chat cleanup. Supply EITHER attachmentRef from this exact message (use chat_list_pending_attachments), OR name plus content for generated Markdown/plain text, e.g. {name:"BRAND.md",content:"# Brand\\n..."}. Generated text needs a .md/.txt plain filename and a non-empty UTF-8 body. Both modes cap at 50 MiB. Attachments accept .md, .txt, .pdf, .docx, .csv, .json, .doc, .xls, .rtf, .xlsx, .pptx, .pages, .key. For picked-folder/site documents use files_copy with destination:{kind:"library"}. Documents are never published; other attachments remain temporary.' });
+  const tool = buildLibrarySaveAttachmentTool({ deps: { ...deps, refuseUnexpectedKeys: (input, allowed) => refuseUnexpectedKeys({ input, allowed }) }, getStore: unexpected, getMessageAttachmentRefs: unexpected, readFile: unexpected, archiveReader: createDocumentArchiveReader(documentArchiveDeps), isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError, byteLengthUtf8: ({ text }) => Buffer.byteLength(text, "utf8"), encodeUtf8: ({ text }) => Buffer.from(text, "utf8"), description: 'Save a document to this site\'s private, assistant-only Library so it survives chat cleanup. Supply EITHER attachmentRef from this exact message (use chat_list_pending_attachments), OR name plus content for generated Markdown/plain text, e.g. {name:"BRAND.md",content:"# Brand\\n..."}. Generated text needs a .md/.txt plain filename and a non-empty UTF-8 body. Both modes cap at 100 MiB. Attachments accept .md, .txt, .pdf, .docx, .csv, .json, .doc, .xls, .rtf, .xlsx, .pptx, .pages, .key. For picked-folder/site documents use files_copy with destination:{kind:"library"}. Documents are never published; other attachments remain temporary.' });
   return { deps, deny, save: (input: Record<string, unknown>) => tool.handler(libraryContext(input)), tool };
 }
 
@@ -53,7 +53,11 @@ test('save-to-Library search discovers the existing copy and save tools with gui
   const ids = catalog.search({ query: 'save library' }, { limit: 10 }).map(hit => hit.id);
   assert.ok(ids.includes('library_save_attachment')); assert.ok(ids.includes('files_copy'));
   assert.match(catalog.describe({ id: 'library_save_attachment' })!.description, /name plus content/);
-  assert.match(catalog.describe({ id: 'files_copy' })!.description, /kind:'library'/);
+  // Jini 0.7.43's sectioned description names the private library in prose; the literal kind value
+  // moved to the destination schema, where the model reads it when filling the call.
+  assert.match(catalog.describe({ id: 'files_copy' })!.description, /save documents to the private library/);
+  const filesCopy = filesCopyAgentToolCatalog.find(tool => tool.name === 'files_copy')!;
+  assert.match(JSON.stringify(filesCopy.inputSchema), /"enum":\["site","theme","media","library"\]/);
 });
 
 test('generated text rejects ambiguous input, paths, other formats, empty bodies and binary text before persistence', async () => {
@@ -70,12 +74,12 @@ test('generated text rejects ambiguous input, paths, other formats, empty bodies
   assert.deepEqual(await h.deps.mediaRepo.list({ workspaceId: h.deps.workspaceId }), []);
 });
 
-test('generated text enforces the 50 MiB UTF-8 byte cap at the boundary', async () => {
+test('generated text enforces the 100 MiB UTF-8 byte cap at the boundary', async () => {
   const h = harness();
   const content = '🌍'.repeat(MAX_DOCUMENT_BYTES / 4);
   const result = await h.save({ name: 'boundary.txt', content }) as { document: { byteSize: number } };
   assert.equal(result.document.byteSize, MAX_DOCUMENT_BYTES);
-  await assert.rejects(h.save({ name: 'too-big.md', content: content + 'x' }), /50 MiB/);
+  await assert.rejects(h.save({ name: 'too-big.md', content: content + 'x' }), /100 MiB/);
   assert.equal((await h.deps.mediaRepo.list({ workspaceId: h.deps.workspaceId })).length, 1);
 });
 

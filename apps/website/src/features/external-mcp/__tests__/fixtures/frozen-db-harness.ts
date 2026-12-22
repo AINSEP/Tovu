@@ -92,17 +92,18 @@ export function changedColumns(before: Row, after: Row): string[] {
   return Object.keys(before).filter((column) => before[column] !== after[column]).sort();
 }
 
-/** Opens all three frozen credentials through the store's own read paths and checks the plaintext. */
+/** Opens all three frozen credentials through the store's own read paths and checks the plaintext.
+ *  Jini 0.7.43 carries a stdio row's working directory on its target; frozen rows have none. */
 export async function assertOpensAllThree(h: ReturnType<typeof wire>, expected: { envKey: string; accessToken: string; refreshToken: string }) {
   const { configs, failures } = await readEnabledExternalMcpConfigs({ deps: { repo: h.repo, sealer: h.sealer, oauth: h.service.tokenResolver }, workspaceId: FROZEN_WORKSPACE });
   assert.deepEqual(failures, []);
   const byId = Object.fromEntries(configs.map((config) => [config.serverId, config.target]));
   assert.deepEqual(byId[FROZEN_SERVERS.env], { kind: "stdio", command: "npx", args: ["-y", "env-tool-mcp"],
-    env: { ...FROZEN_PLAINTEXT.envBlock, FAKE_API_KEY: expected.envKey } });
+    env: { ...FROZEN_PLAINTEXT.envBlock, FAKE_API_KEY: expected.envKey }, cwd: undefined });
   assert.deepEqual(byId[FROZEN_SERVERS.static], { kind: "streamable_http", url: "https://mcp.static.example.com/mcp",
     headers: { authorization: `Bearer ${FROZEN_PLAINTEXT.staticToken}` } });
   assert.deepEqual(byId[FROZEN_SERVERS.oauth], { kind: "stdio", command: "npx", args: ["-y", "higgs-mcp"],
-    env: { ...FROZEN_PLAINTEXT.oauthEnv, HIGGS_TOKEN: expected.accessToken } });
+    env: { ...FROZEN_PLAINTEXT.oauthEnv, HIGGS_TOKEN: expected.accessToken }, cwd: undefined });
   const payload = await openExternalMcpOAuthPayload(h.sealer, await requireRecord(h.repo, FROZEN_SERVERS.oauth));
   assert.equal(payload.clientSecret, FROZEN_PLAINTEXT.clientSecret);
   assert.equal(payload.tokens?.refreshToken, expected.refreshToken);

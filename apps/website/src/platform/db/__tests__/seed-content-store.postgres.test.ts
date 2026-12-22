@@ -90,7 +90,7 @@ test("an existing workspace with the seed's SLUG but a different id is never see
   );
   await prepareContentStore({ kernel: kernel! }, { seed });
   const after = await snapshot(kernel!);
-  assert.deepEqual(after.workspaces, [{ id: "operator-workspace", name: "Operator's site", slug: seededWorkspace.slug, created_at: "2026-01-01T00:00:00.000Z" }]);
+  assert.deepEqual(after.workspaces, [{ id: "operator-workspace", name: "Operator's site", slug: seededWorkspace.slug, created_at: "2026-01-01T00:00:00.000Z", version: 1 }]);
   assert.deepEqual(after.posts, []);
   assert.deepEqual(after.presentation, []);
 });

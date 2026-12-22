@@ -1,3 +1,4 @@
+import { deferred } from "../../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { cp, mkdtemp, rm } from "node:fs/promises";
@@ -77,7 +78,7 @@ test("production ports read the shipped links and switch the real activation rec
   assert.deepEqual([...links].filter(([face]) => ["posthog", "sentry", "opentelemetry"].includes(face)).sort(),
     [["opentelemetry", "observability-opentelemetry"], ["posthog", "analytics-posthog"], ["sentry", "observability-sentry"]]);
   assert.equal(links.has("vercel"), false);
-  assert.equal(await ports.isFaceActive({ pluginId: "posthog" }), false, "bundled faces seed inactive");
+  assert.equal(await ports.isFaceActive({ pluginId: "posthog" }), true, "bundled faces seed active; the boot Soon lock switches the locked ones off");
   const repo = followProviderActivations({ repo: new InMemoryPluginActivationRepo(), workspaceId: WS, ports, reportFollowFailure: warnProviderFace });
   await repo.save(row("analytics-posthog", true));
   // These shipped faces are "Soon" plugins (`soon-lock.ts`, owner 2026-11-10): locked off, so the
@@ -94,8 +95,8 @@ test("a delayed older mirror reads current provider state inside the lifecycle o
     t.after(() => rm(root, { recursive: true, force: true }));
     await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: root, pluginId: "face", enabled: finalEnabled, actor: "test" });
     const bound = bindProviderFacePorts({ workspaceRoot: () => root, ...providerFaceLifecycle });
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const started = deferred<void>();
+    const release = deferred<void>();
     let scans = 0;
     const ports = { ...bound, links: async () => {
       if (++scans === 1) { started.resolve(); await release.promise; }

@@ -218,7 +218,8 @@ function previewHandler(deps: ReturnType<typeof bareDeps>["deps"]) {
 test("route (direct invoke): a missing :workspaceId 404s, a missing :postId is an ordinary post-not-found 404", async () => {
   const invoke = previewHandler(bareDeps().deps);
   assert.deepEqual(await invoke({ params: {}, query: {} }), { status: 404, text: 'workspace was not found' });
-  assert.deepEqual(await invoke({ params: { workspaceId: 'w' }, query: {} }), { status: 404, text: "post '' was not found" });
+  // Jini 0.7.43 answers a missing id with a fixed sentence instead of the not-found error's own text.
+  assert.deepEqual(await invoke({ params: { workspaceId: 'w' }, query: {} }), { status: 404, text: "No page or post id or slug was given. List pages to get their ids." });
 });
 
 test("route (direct invoke): a request with no body at all renders the saved body (no pending override), never a crash", async () => {

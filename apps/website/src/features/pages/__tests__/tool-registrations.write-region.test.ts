@@ -498,7 +498,7 @@ test('normalization: real region alias keeps expectedVersion protection; dual ta
   const result = await executeRegisteredTool({ registration, input });
   assert.equal(result.status, 'completed');
   assert.equal((result.output as { written: boolean }).written, true);
-  assert.deepEqual((result.output as { normalizationNotes: string[] }).normalizationNotes, ['region→regionId']);
+  assert.deepEqual(result.normalizationNotes, ['region→regionId']);
   const current = await call('pages_read_html', { id: 'mingjie' }) as { html: string; version: number };
   assert.match(current.html, /Mingjie Zhai/);
   const ambiguous = await executeRegisteredTool({ registration, input: { ...input, handle: 'other', expectedVersion: current.version } });
@@ -521,7 +521,9 @@ test('delegated normalization: region aliases persist; foreign targets in single
   const registration = withBatchInput({ registration: scoped!, tool: { toolId: 'pages_write_region' } });
   const base = { id: 'mingjie', expectedVersion: (await repo.findById({ workspaceId: WS, id: 'mingjie' }))!.version, region: 'page-hero', html: '<h1>Mingjie Zhai</h1>' };
   const reply = await executeDelegatedRegisteredTool({ registration, input: base });
-  const visible = JSON.parse(delegatedText(reply));
+  // The model gets the JSON result first, then any normalization notes as separate text.
+  const resultOf = (sent: typeof reply) => JSON.parse(sent.content.find(block => block.type === 'text')!.text!);
+  const visible = resultOf(reply);
   assert.equal(visible.status, 'completed');
   assert.equal(visible.output.written, true);
   assert.match(delegatedText(reply), /region→regionId/);
@@ -540,7 +542,7 @@ test('delegated normalization: region aliases persist; foreign targets in single
       { items: [{ ...input, [key]: 'foreign' }, { ...input, [key]: 'foreign' }] },
     ]) {
       const batch = await executeDelegatedRegisteredTool({ registration, input: batchInput });
-      const output = JSON.parse(delegatedText(batch)).output;
+      const output = resultOf(batch).output;
       assert.deepEqual([output.succeeded, output.failed], [0, 2]);
       assert.ok(output.results.every((item: { error: string }) => /Writes run only on the active site/.test(item.error)));
     }
@@ -559,11 +561,11 @@ for (const selector of ["regionId", "handle", "region"]) {
     const input = Object.freeze({ id: "landing", [selector]: "page-hero", html: "<h1>Canonical edit</h1>", expectedVersion: before.version });
     const result = await executeRegisteredTool({ registration, input });
     assert.equal(result.status, "completed", result.error);
-    const output = result.output as { written: boolean; handle: string; version: number; normalizationNotes?: string[] };
+    const output = result.output as { written: boolean; handle: string; version: number };
     assert.equal(output.written, true);
     assert.equal(output.handle, "page-hero");
     assert.equal(output.version, before.version + 1);
-    if (selector !== "regionId") assert.deepEqual(output.normalizationNotes, [`${selector}→regionId`]);
+    if (selector !== "regionId") assert.deepEqual(result.normalizationNotes, [`${selector}→regionId`]);
     const after = (await h.repo.findById({ workspaceId: WS, id: "landing" }))!;
     assert.equal(after.bodyHtml, THREE_REGIONS.replace("<h1>Old headline</h1>", "<h1>Canonical edit</h1>"));
     assert.equal(input[selector], "page-hero");

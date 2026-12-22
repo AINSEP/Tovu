@@ -17,6 +17,10 @@ export const UNCLASSIFIED_FAILURE_REASON = "";
  *  ("Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."). */
 const NETWORK_FAILURE = /failed to fetch|load failed|networkerror/i;
 
+export function isVisitorNetworkFailure({ error }: { error: unknown }): boolean {
+  return error instanceof TypeError && NETWORK_FAILURE.test(error.message);
+}
+
 /**
  * Wraps any failure as "Couldn't get an answer: <reason>. Try again.", keeping the server's own
  * reason (the JSON `error` body or SSE `error` frame) visible rather than a generic "failed".
@@ -30,7 +34,7 @@ export function visitorFacingError({ error }: { error: unknown }, _options = {})
   let end = raw.trimEnd().length;
   while (end > 0 && /[.!\s]/.test(raw[end - 1])) end -= 1;
   if (!raw.slice(0, end).trim()) return new Error("Couldn't get an answer from this site. Reload the page and try again.", { cause: error });
-  const reason = error instanceof TypeError && NETWORK_FAILURE.test(raw)
+  const reason = isVisitorNetworkFailure({ error })
     ? "couldn't reach the site"
     : raw.slice(0, end).trimStart();
   return new Error(`Couldn't get an answer: ${reason}. Try again.`, { cause: error });

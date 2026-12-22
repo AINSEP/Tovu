@@ -201,8 +201,13 @@ test("a row an operator pointed at another host is refused, so the token is neve
 
 test("INV-01: the token tool takes only a pluginId, so a token can never ride in on the model's own call", async () => {
   const env = await setup();
-  await assert.rejects(call(env.tools.get(SET_TOKEN), { input: { pluginId: "supabase", token: TOKEN }, emitSurface: async () => undefined }), /takes only a pluginId/);
+  // Jini 0.7.43's credential_save refuses every field outside the kind's contract before routing,
+  // naming the field but never its value.
+  const refusal = await call(env.tools.get(SET_TOKEN), { input: { pluginId: "supabase", token: TOKEN }, emitSurface: async () => undefined }).then(() => undefined, (error: unknown) => error);
+  assert.match(String(refusal), /credential_save rejects field "token" for agent-plugin-token\. Allowed fields: target\. Enter secrets in the human form\./);
+  assert.doesNotMatch(String(refusal), new RegExp(TOKEN));
   assert.equal(env.surfaceExchanges.size(), 0);
+  assert.equal(env.http.requests.length, 0);
 });
 
 test("with no emitSurface the token tool fails closed with no exchange and no network call", async () => {
@@ -411,9 +416,13 @@ for (const ending of ["expired", "abandoned", "abort"] as const) {
       return exchange;
     });
     const controller = new AbortController();
+    const beforeOpening = Date.now();
     const { pending, exchangeId } = await raise(env.tools, controller.signal);
     assert.equal(env.surfaceExchanges.size(), 1);
-    if (ending === "expired") t.mock.timers.tick(5 * 60 * 1000);
+    if (ending === "expired") {
+      assert.ok(exchange);
+      t.mock.timers.tick(exchange.expiresAtMs() - beforeOpening);
+    }
     else if (ending === "abort") controller.abort();
     else exchange!.close({});
     assert.deepEqual(await pending, { saved: false, reason: ending === "abort" ? "abandoned" : ending });

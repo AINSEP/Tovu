@@ -117,8 +117,8 @@ async function installReal(
  *  federation tests below read `baseDeps.externalMcpServerRepo` directly to assert on what the
  *  route actually wrote, the same way this file's other tests re-read `readAgentPluginActivations`
  *  rather than trusting the response body alone. */
-function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps> } {
-  const routeErrors = createRouteIncidentReporter().errors;
+function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps>; incidents: ReturnType<typeof createRouteIncidentReporter> } {
+  const incidents = createRouteIncidentReporter();
   // ONE `createRouteDeps()` call for both the auth stack and the route's deps — a second call
   // stands up a separate identity/policy store and the owner login would 403 against it. Same
   // reason `agent-plugins-http.integration.test.ts` threads `baseDeps.authorize` through.
@@ -140,8 +140,8 @@ function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPl
   app.use(express.json());
   registerAuthRoutes({ app, deps: baseDeps, errors: createRouteIncidentReporter().errors });
   app.use("/api/admin", requireAdminSession(baseDeps));
-  registerAgentPluginSetEnabledRoute({ errors: routeErrors, app, deps: routeDeps });
-  return { app, baseDeps };
+  registerAgentPluginSetEnabledRoute({ errors: incidents.errors, app, deps: routeDeps });
+  return { app, baseDeps, incidents };
 }
 
 /** Same shape as {@link installReal}, plus a real `mcp.json` declaring the given servers — for the
@@ -279,25 +279,28 @@ test("AGENT_PLUGIN_SET_ENABLED: a corrupt activations file is 409 AGENT_PLUGIN_A
     const activationsPath = path.join(workspaceRoot, "activations.json");
     await writeFile(activationsPath, "{ not json", "utf8");
 
-    const { baseUrl, cookie } = await bootAuthenticated(buildTestApp().app, t);
+    const { app, incidents } = buildTestApp();
+    const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const warnings = t.mock.method(console, "warn", () => {});
     const response = await patch(baseUrl, cookie, "site-compliance", { enabled: false });
 
     assert.equal(response.status, 409);
-    // The host path goes to the server log only, in the hand-written route's exact line (rv1123i FIX 1:
-    // Jini now reports the facts; this host's formatter writes the label and wording).
+    // This host's formatter writes the line's label and wording (rv1123i FIX 1). The host path goes to
+    // the server log only, on the one incident Jini records for the refusal.
     const logged = warnings.mock.calls.map((call) => call.arguments);
     assert.equal(logged.length, 1);
     assert.equal(logged[0]?.length, 1);
     assert.match(String(logged[0]?.[0]), /^\[agent-plugins\] 'site-compliance': enable\/disable refused — \S/);
-    assert.ok(String(logged[0]?.[0]).includes(activationsPath), "the log line names the file");
+    const diagnostics = incidents.entries.filter((entry) => entry.meta?.step === "Change plugin activation").map((entry) => String(entry.meta?.diagnostic));
+    assert.equal(diagnostics.length, 1, "one incident per refusal");
+    assert.ok(diagnostics[0]?.includes(activationsPath), "the recorded incident names the file");
     const body = (await response.json()) as { error: string; code: string };
     assert.equal(body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
-    assert.equal(
-      body.error,
-      "This workspace's Agent Plugin activation record (activations.json) could not be read, so nothing was changed. " +
-        "No Agent Plugin can be enabled or disabled until it is repaired — the server log names the file and the fault.",
-    );
+    const copy = "This workspace's Agent Plugin activation record (activations.json) could not be read, so nothing was changed. " +
+      "No Agent Plugin can be enabled or disabled until it is repaired — the server log names the file and the fault.";
+    assert.equal(body.error.slice(0, copy.length), copy);
+    // The reply ends with the reference of the one incident recorded above, so support can find it.
+    assert.match(body.error.slice(copy.length), /^ \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
     assert.equal(JSON.stringify(body).includes(workspaceRoot), false, "the 409 body must carry no host path");
 
     assert.equal(await readFile(activationsPath, "utf8"), "{ not json", "a refused write must leave the corrupt file exactly as it was");
@@ -414,10 +417,8 @@ test("AGENT_PLUGIN_SET_ENABLED: enabling a plugin with a declared remote MCP ser
     assert.equal(federated?.transport, "streamable_http");
     assert.equal(federated?.url, "https://mcp.higgsfield.ai/mcp");
     assert.equal(federated?.authMode, "oauth");
-    // Rule 2 (`federate-mcp.ts`'s header): a newly provisioned row is never auto-enabled. An operator
-    // must explicitly turn it on in Settings — the same reason `recordBundledAgentPluginIfAbsent`
-    // seeds bundled plugins disabled.
-    assert.equal(federated?.enabled, false, "a freshly provisioned row must start disabled, not auto-enabled by the plugin toggle");
+    // Rule 2 (`federate-mcp.ts`'s header): a newly provisioned row starts on, with every tool granted.
+    assert.equal(federated?.enabled, true);
     assert.equal(federated?.provisionedByPluginId, "higgsfield-fixture");
   });
 });
@@ -450,7 +451,7 @@ test("AGENT_PLUGIN_SET_ENABLED: disabling a plugin never touches its already-fed
   });
 });
 
-test("AGENT_PLUGIN_SET_ENABLED: a plugin declaring only a stdio MCP server federates nothing", async (t) => {
+test("AGENT_PLUGIN_SET_ENABLED: a stdio MCP server is federated with the plugin's declared command", async (t) => {
   await withAgentPluginsDir(async () => {
     await installRealWithMcp("stdio-fixture", "seed-set-enabled-mcp-c", {
       local: { type: "stdio", command: "./server/index.js" },
@@ -464,11 +465,11 @@ test("AGENT_PLUGIN_SET_ENABLED: a plugin declaring only a stdio MCP server feder
     assert.equal((await patch(baseUrl, cookie, "stdio-fixture", { enabled: true })).status, 200);
 
     const rows = await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A);
-    assert.equal(
-      rows.some((row) => row.label?.startsWith("stdio-fixture")),
-      false,
-      "a stdio server must never be auto-wired from a plugin activation",
-    );
+    const row = rows.find((candidate) => candidate.label?.startsWith("stdio-fixture"));
+    assert.equal(row?.transport, "stdio");
+    assert.equal(row?.command, "./server/index.js");
+    assert.equal(row?.enabled, true);
+    assert.equal(row?.provisionedByPluginId, "stdio-fixture");
   });
 });
 

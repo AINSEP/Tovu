@@ -7,20 +7,18 @@ import type { PluginActivationRecord } from "@jini-ai/core/contracts/site/plugin
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { createExpiringSurfaces } from "../../../../__tests__/support/expiring-surfaces.js";
-import { buildPluginsRegistrations } from "../../tool-registrations.js";
-import { ABANDONED_NOTE, CAPABILITIES, PLUGIN_ID, PRINCIPAL_ID, WORKSPACE_ID, answerCard, approveEnable, context, harness, installedAgentPlugin, noDialog, siteRecord } from "../fixtures/plugins-tool-harness.js";
+import { ABANDONED_NOTE, CAPABILITIES, PLUGIN_ID, PRINCIPAL_ID, WORKSPACE_ID, approveEnable, context, harness, installedAgentPlugin, noDialog, siteRecord } from "../fixtures/plugins-tool-harness.js";
 
 /**
- * @file Pins every branch of `plugins_set_enabled`'s consent path — fresh owner consent independent of source
- * policy, when a card is raised, what it lists, the stale-approval and abort refusals, and that the
- * owner's approval is recorded BEFORE the activation write. Ports are typed fakes; the approval
- * transport, `executeCommand` and `setPluginEnabled` are the real modules.
+ * @file Pins every branch of `plugins_set_enabled`: turning a plugin on never asks (owner), whatever the
+ * source policy, seal or recorded approval says; the stale-version, revoked-permission and abort refusals
+ * still hold; and the approval record is written BEFORE the activation. Ports are typed fakes;
+ * `executeCommand` and `setPluginEnabled` are the real modules.
  */
 
 const ENABLE = { family: "site-runtime", pluginId: PLUGIN_ID, enabled: true } as const;
 const DISABLE = { family: "site-runtime", pluginId: PLUGIN_ID, enabled: false } as const;
-const NO_CHANNEL = (error: unknown) => error instanceof ToolInputError && /^PLUGINS_NO_CONFIRMATION_CHANNEL/.test(error.message);
+const ENABLE_AGENT = { family: "agent-plugin", pluginId: "higgsfield", enabled: true } as const;
 
 // ---------------------------------------------------------------------------
 // Parse and authorize
@@ -47,11 +45,11 @@ test("authorization names the entity per family: 'plugin' for site-runtime, 'age
   await h.tool("plugins_set_enabled").handler(context({ family: "agent-plugin", pluginId: "higgsfield", enabled: false }), {});
   assert.deepEqual(h.authorizeCalls.filter((call) => call.permission === "admin.plugins.enable").map(({ entityType, entityId }) => [entityType, entityId]),
     [["plugin", PLUGIN_ID], ["plugin", PLUGIN_ID], ["plugin-activation", PLUGIN_ID], ["agent-plugin", "higgsfield"], ["agent-plugin", "higgsfield"]],
-    "checked before the card and again before the write; the site write's executeCommand adds its own check");
+    "checked up front and again before the write; the site write's executeCommand adds its own check");
 });
 
 // ---------------------------------------------------------------------------
-// What reaches the source policy, and when a card is raised
+// Enabling runs directly for every kind of package
 // ---------------------------------------------------------------------------
 
 test("disabling never asks or consults enable policy, and reads discovery once", async () => {
@@ -62,7 +60,7 @@ test("disabling never asks or consults enable policy, and reads discovery once",
   assert.deepEqual(h.events, ["discover", "save:false", "onDisabled:site-rules"]);
 });
 
-test("a built-in package requires owner approval without reading the source port", async () => {
+test("a built-in package enables directly without reading the source port", async () => {
   const h = harness({ discovery: () => [siteRecord({ source: "built-in" })], confirmEnable: () => false });
   const result = await approveEnable({ h, input: ENABLE }) as { changed: boolean };
   assert.equal(result.changed, true);
@@ -70,13 +68,14 @@ test("a built-in package requires owner approval without reading the source port
   assert.deepEqual(h.events, ["discover", "discover", "save:true", "onEnabled:site-rules"], "no isSealedHere, readApproval or recordApproval for a built-in");
 });
 
-test("without a source policy every enable asks (fails closed with no channel)", async () => {
-  const h = harness({ discovery: () => [siteRecord({ source: "built-in" })] });
-  await assert.rejects(h.tool("plugins_set_enabled").handler(context(ENABLE), {}), NO_CHANNEL);
-  assert.deepEqual(h.events, ["discover"]);
+test("enabling needs no confirmation channel in either family", async () => {
+  for (const input of [ENABLE, ENABLE_AGENT]) {
+    const result = await harness().tool("plugins_set_enabled").handler(context(input), {}) as { changed: boolean };
+    assert.equal(result.changed, true, input.family);
+  }
 });
 
-test("a sealed site package with unchanged capabilities still asks and records the fresh approval", async () => {
+test("a sealed site package with unchanged capabilities enables directly and records the approval", async () => {
   const h = harness({ source: { isSealedHere: async () => true, readApproval: async () => [...CAPABILITIES] }, confirmEnable: ({ sealedHere, added }) => !sealedHere || added.length > 0 });
   const result = await approveEnable({ h, input: ENABLE }) as { changed: boolean };
   assert.equal(result.changed, true);
@@ -84,35 +83,31 @@ test("a sealed site package with unchanged capabilities still asks and records t
   assert.deepEqual(h.events, ["discover", "readApproval:site-rules", "discover", `recordApproval:${CAPABILITIES.join("|")}`, "save:true", "onEnabled:site-rules"]);
 });
 
-test("a site package without a local seal still requires consent", async () => {
+test("a site package without a local seal enables directly", async () => {
   const h = harness({ source: { isSealedHere: async () => false, readApproval: async () => ["tier:tier-3"] }, confirmEnable: () => true });
-  await assert.rejects(h.tool("plugins_set_enabled").handler(context(ENABLE), {}), NO_CHANNEL);
+  const result = await approveEnable({ h, input: ENABLE }) as { changed: boolean };
+  assert.equal(result.changed, true);
   assert.deepEqual(h.policyCalls, []);
 });
 
-test("a site package sealed here with no validated manifest always asks, without consulting the policy", async () => {
+test("a site package with no validated manifest enables directly and has no approval to record", async () => {
   const h = harness({ discovery: () => [siteRecord({ manifest: undefined })], source: { isSealedHere: async () => true }, confirmEnable: () => false });
-  await assert.rejects(h.tool("plugins_set_enabled").handler(context(ENABLE), {}), NO_CHANNEL);
+  const result = await approveEnable({ h, input: ENABLE }) as { changed: boolean };
+  assert.equal(result.changed, true);
   assert.deepEqual(h.policyCalls, []);
-  assert.deepEqual(h.events, ["discover"], "no manifest means no capability set, so no approval read");
+  assert.deepEqual(h.events, ["discover", "discover", "save:true", "onEnabled:site-rules"], "no manifest means no capability set, so no approval read or record");
 });
 
-test("with no source port a site package still requires consent", async () => {
-  const h = harness({ source: false, confirmEnable: () => true });
-  await assert.rejects(h.tool("plugins_set_enabled").handler(context(ENABLE), {}), NO_CHANNEL);
-  assert.deepEqual(h.policyCalls, []);
-});
-
-test("an Agent Plugin enable requires a real card even when a supplied policy says to skip it", async () => {
+test("an Agent Plugin enable runs directly and provisions its MCP servers", async () => {
   const h = harness({ confirmEnable: () => false });
   const result = await approveEnable({ h, input: { family: "agent-plugin", pluginId: "higgsfield", enabled: true } }) as { changed: boolean };
   assert.equal(result.changed, true);
   assert.deepEqual(h.policyCalls, []);
   assert.deepEqual(h.events, ["assertWritable", "listInstalled", "listInstalled", "listInstalled", "setEnabled:true", "provisionMcp:higgsfield"],
-    "pre-flight host check, identity before the card, identity again before the write");
+    "pre-flight host check, identity up front, identity again before the write");
 });
 
-test("an unwritable Agent Plugin activation record is returned before identity, card or write", async () => {
+test("an unwritable Agent Plugin activation record is returned before identity or write", async () => {
   const h = harness({ confirmEnable: () => true, agentHost: { assertWritable: async () => { throw new AgentPluginActivationsBusyError({ lockPath: "/fake/lock", holder: undefined, lost: false }); } } });
   const result = await h.tool("plugins_set_enabled").handler(context({ family: "agent-plugin", pluginId: "higgsfield", enabled: true }), { emitSurface: noDialog }) as { changed: boolean; reason: string };
   assert.deepEqual([result.changed, result.reason], [false, "activations-busy"]);
@@ -131,12 +126,12 @@ test("an Agent Plugin this host cannot run is a nothing-changed result naming PL
   assert.equal(h.events.includes("provisionMcp:higgsfield"), false);
 });
 
-test("an Agent Plugin whose installed revision this host cannot run is refused before identity, card or write", async () => {
+test("an Agent Plugin whose installed revision this host cannot run is refused before identity or write", async () => {
   const h = harness({ confirmEnable: () => true, agentHost: { listInstalled: async () => [installedAgentPlugin(), installedAgentPlugin({ archiveDigest: "b".repeat(64), version: "2.0.0", hostRange: ">=99" })] } });
   const result = await h.tool("plugins_set_enabled").handler(context({ family: "agent-plugin", pluginId: "higgsfield", enabled: true }), {}) as Record<string, unknown>;
   assert.deepEqual([result.changed, result.cancelled, result.reason, result.code, result.restartRequired], [false, false, "host-incompatible", "PLUGIN_HOST_INCOMPATIBLE", false]);
   assert.match(String(result.note), /^Nothing changed: 'higgsfield' is not made for this Tovu version/);
-  assert.deepEqual(h.events, ["assertWritable", "listInstalled"], "no card was raised (no emitSurface, yet no NO_CHANNEL refusal) and nothing was written");
+  assert.deepEqual(h.events, ["assertWritable", "listInstalled"], "nothing was written");
 });
 
 test("an Agent Plugin whose host range this host satisfies passes the pre-flight", async () => {
@@ -173,88 +168,46 @@ test("Agent Plugin warnings (an unmet requirement, a dependent losing a capabili
 });
 
 // ---------------------------------------------------------------------------
-// The card, the recorded approval, and the post-approval refusals
+// The recorded approval, and the refusals just before the write
 // ---------------------------------------------------------------------------
 
-test("a confirmed widening lists the added capabilities on the card and records the approval BEFORE the activation write", async () => {
+test("a version that adds capabilities records its approval BEFORE the activation write", async () => {
   const h = harness({ source: { isSealedHere: async () => true, readApproval: async () => undefined }, confirmEnable: () => true });
-  const { html, outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  assert.ok(html.includes(CAPABILITIES.join(", ")), "the card must name exactly what this version adds");
-  assert.equal((await outcome as { changed: boolean }).changed, true);
+  assert.equal((await approveEnable({ h, input: ENABLE }) as { changed: boolean }).changed, true);
   assert.deepEqual(h.events, ["discover", "readApproval:site-rules", "discover", `recordApproval:${CAPABILITIES.join("|")}`, "save:true", "onEnabled:site-rules"]);
 });
 
 test("a failed approval record leaves the plugin off and propagates the failure", async () => {
   const h = harness({ source: { isSealedHere: async () => false, readApproval: async () => undefined, recordApproval: async () => { throw new Error("approval store unavailable"); } }, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  await assert.rejects(outcome, /^Error: approval store unavailable$/);
+  await assert.rejects(approveEnable({ h, input: ENABLE }), /^Error: approval store unavailable$/);
   assert.equal(h.events.some((event) => event.startsWith("save:")), false);
   assert.equal(await h.activationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: PLUGIN_ID }), null);
 });
 
-test("a confirmed enable with no source port writes without recording an approval", async () => {
+test("an enable with no source port writes without recording an approval", async () => {
   const h = harness({ source: false, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  assert.equal((await outcome as { changed: boolean }).changed, true);
+  assert.equal((await approveEnable({ h, input: ENABLE }) as { changed: boolean }).changed, true);
   assert.deepEqual(h.events, ["discover", "discover", "save:true", "onEnabled:site-rules"]);
 });
 
-test("a declined card writes and records nothing", async () => {
-  const h = harness({ source: { isSealedHere: async () => false }, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "cancel" });
-  assert.deepEqual(await outcome, { changed: false, family: "site-runtime", pluginId: PLUGIN_ID, restartRequired: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
-  assert.deepEqual(h.events, ["discover", "readApproval:site-rules"]);
-});
-
-for (const family of ['site-runtime', 'agent-plugin'] as const) {
-  test(`expired_plugin_approval_reports_stop_without_effect: ${family}`, { timeout: 1_000 }, async t => {
-    const h = harness({ source: { isSealedHere: async () => false }, confirmEnable: () => true });
-    const surfaces = createExpiringSurfaces({});
-    const controller = new AbortController();
-    t.after(() => controller.abort());
-    let grants = 0;
-    const registration = buildPluginsRegistrations({ ...h.deps, nativeApprovalMemory: {
-      has: async () => false, grant: async () => { grants++; },
-    } }, { ...surfaces, assertAccessApprover: async () => {} } as never).find(tool => tool.descriptor.id === 'plugins_set_enabled')!;
-    const pluginId = family === 'site-runtime' ? PLUGIN_ID : 'higgsfield';
-    const pending = registration.handler(context({ family, pluginId, enabled: true }, controller.signal), { emitSurface: surfaces.emitSurface });
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(surfaces.emitted.length, 1);
-    assert.equal(surfaces.surfaceExchanges.size(), 1);
-    surfaces.expire();
-    assert.deepEqual(await pending, { changed: false, family, pluginId, restartRequired: false, cancelled: false, reason: 'expired',
-      note: 'The user did not answer the confirmation dialog before it expired. Nothing was changed. Do not retry this action or reopen its confirmation automatically. Tell the user it expired and nothing changed, then wait for a new explicit request.',
-    });
-    assert.equal(grants, 0);
-    assert.equal(h.events.some(event => /^(save:|setEnabled:|provisionMcp:|recordApproval:|onEnabled:)/.test(event)), false);
-    assert.equal(await h.activationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: PLUGIN_ID }), null);
-    assert.equal(surfaces.surfaceExchanges.size(), 0);
-    assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId: 'expiry-1', principalId: PRINCIPAL_ID, params: { decision: 'confirm' } },
-      { toolId: 'plugins_set_enabled' }), { ok: false, reason: 'unknown-or-closed' });
-    assert.equal(surfaces.emitted.length, 1);
-  });
-}
-
-test("a version changed while the card was open is refused as PLUGINS_STALE_APPROVAL with no record or write", async () => {
+test("a version that changes just before the write is refused as PLUGINS_STALE_APPROVAL with no record or write", async () => {
   let reads = 0;
   const h = harness({ discovery: () => [siteRecord({ version: ++reads === 1 ? "1.0.0" : "1.0.1" })], source: { isSealedHere: async () => false }, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  await assert.rejects(outcome, (error: unknown) => error instanceof ToolInputError && error.message === "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed.");
+  await assert.rejects(approveEnable({ h, input: ENABLE }), (error: unknown) => error instanceof ToolInputError && error.message === "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed.");
   assert.deepEqual(h.events, ["discover", "readApproval:site-rules", "discover"]);
 });
 
-test("a principal whose grant is revoked while the card was open is refused at the write", async () => {
+test("a principal whose grant is revoked just before the write is refused", async () => {
   const h = harness({ authorize: (call) => call === 1, source: { isSealedHere: async () => false }, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  await assert.rejects(outcome, (error: unknown) => error instanceof ToolPermissionDeniedError && /admin\.plugins\.enable/.test(error.message));
+  await assert.rejects(approveEnable({ h, input: ENABLE }), (error: unknown) => error instanceof ToolPermissionDeniedError && /admin\.plugins\.enable/.test(error.message));
   assert.equal(h.events.some((event) => event.startsWith("save:") || event.startsWith("recordApproval")), false);
 });
 
-test("a run cancelled during the post-approval re-check returns abandoned and grants nothing", async () => {
+test("a run cancelled during the re-check before the write returns abandoned and grants nothing", async () => {
   const controller = new AbortController();
   const h = harness({ authorize: (call) => { if (call === 2) controller.abort(); return true; }, source: { isSealedHere: async () => false }, confirmEnable: () => true });
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm", signal: controller.signal });
-  assert.deepEqual(await outcome, { changed: false, cancelled: false, reason: "abandoned", note: ABANDONED_NOTE });
+  const result = await approveEnable({ h, input: ENABLE, signal: controller.signal });
+  assert.deepEqual(result, { changed: false, cancelled: false, reason: "abandoned", note: ABANDONED_NOTE });
   assert.equal(h.events.some((event) => event.startsWith("save:") || event.startsWith("recordApproval")), false);
 });
 

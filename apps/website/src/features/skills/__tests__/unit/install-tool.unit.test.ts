@@ -114,8 +114,13 @@ test("description matches the schema: one required githubUrl, no local files", (
   assert.deepEqual(Object.keys(schema.properties), ["githubUrl"]);
   assert.equal(schema.additionalProperties, false);
   assert.match(catalog[0]!.description, /public GitHub URL/);
-  assert.match(catalog[0]!.description, /does not take local files/);
-  assert.doesNotMatch(catalog[0]!.description, /confirm/i);
+  // Jini 0.7.4x sectioned description: local uploads are named as a "Don't use when" case, and the
+  // Arguments line states the single accepted property.
+  assert.match(catalog[0]!.description, /\nDon't use when: [^\n]*upload a local folder or ZIP archive/);
+  assert.match(catalog[0]!.description, /\nArguments: Required githubUrl [^\n]*no other properties are accepted\./);
+  // The only mention of confirmation is the statement that none is required.
+  assert.match(catalog[0]!.description, /\nSide effects: [^\n]*does not require a confirmation card\./);
+  assert.doesNotMatch(catalog[0]!.description.replace("does not require a confirmation card", ""), /confirm/i);
 });
 
 test("with no fetch seam the service's default fetch is used, and a non-GitHub URL is still refused before any request", async (t) => {

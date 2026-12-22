@@ -143,6 +143,7 @@ import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as 
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
+import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
@@ -541,6 +542,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
 
   toolSearchKeywords({}, { sources: bundledContributionSources });
   contributions.contentTargetInputs = bindContentTargetInputs;
+  contributions.approvalPreconditions = bindApprovalPreconditions;
   contributions.contributors.register({ contribution: contributeContentStatsTools() });
   contributions.contributors.register({ contribution: contributeAnalyticsTools() });
   // Readiness remains discoverable while disabled; setup handlers recheck the activation reader.

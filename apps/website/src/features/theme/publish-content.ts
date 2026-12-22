@@ -6,7 +6,8 @@ import path from "node:path";
 
 import { executeCommand } from "@jini-ai/cms/core";
 
-import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
+import { computeBlobStorageKey, isDocumentOnlyBlob } from "@jini-ai/cms/media";
+import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { contentHash, CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
@@ -275,7 +276,7 @@ async function packOneThemeTree(input: {
     mode: file.mode,
     textSample: file.textSample,
   }));
-  const blockReason = checkTreeFiles({ scanTextForSecrets, maxFileBytes: MAX_DOCUMENT_BYTES, kind: THEME_FILES_KIND, files: policyInputs });
+  const blockReason = checkTreeFiles({ scanTextForSecrets, maxFileBytes: MAX_UPLOAD_BYTES, kind: THEME_FILES_KIND, files: policyInputs });
   if (blockReason) {
     return { skippedTree: { treeKey, reason: wrapTreePolicyReason({ title, reason: blockReason }), ...(label ? { label } : {}) } };
   }
@@ -618,7 +619,7 @@ function swapPaths({ themesDir, address, keyHash }: { themesDir: string; address
 
     const policy = await incomingPolicyInputs({ deps, files: incoming.files });
     if ("reason" in policy) return policy;
-    const policyReason = checkTreeFiles({ scanTextForSecrets, maxFileBytes: MAX_DOCUMENT_BYTES, kind: THEME_FILES_KIND, files: policy.inputs });
+    const policyReason = checkTreeFiles({ scanTextForSecrets, maxFileBytes: MAX_UPLOAD_BYTES, kind: THEME_FILES_KIND, files: policy.inputs });
     return policyReason ? { reason: wrapTreePolicyReason({ title, reason: policyReason }) } : { ...incoming, address };
   }
 

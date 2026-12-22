@@ -250,11 +250,13 @@ test("env import saves a token without retiredEnv and continues to the next plug
   }, env: { FIRST_TOKEN: "first_plugin_token", [ENV_VAR]: TOKEN }, log }));
 
   assert.deepEqual(resolveInstalledPlugin.mock.calls.map(({ arguments: args }) => args), [["first"], ["supabase"]]);
-  assert.deepEqual(writes.mock.calls.filter(({ arguments: [{ record }] }) => record.authMode === "static_env" && !record.enabled)
-    .map(({ arguments: [{ record }] }) => ({ workspaceId: record.workspaceId, serverId: record.serverId })), [
-    { workspaceId: WORKSPACE, serverId: "first" },
-    { workspaceId: WORKSPACE, serverId: "supabase" },
-  ]);
+  // Jini 0.7.43 provisions a missing plugin connection ON (default-on, #362), and the token save keeps
+  // the row's own switch: the new 'first' row takes its token while ON, the existing OFF 'supabase'
+  // row takes its token while OFF and is then switched on.
+  const tokenWrites = writes.mock.calls.filter(({ arguments: [{ record }] }) => record.authMode === "static_env")
+    .map(({ arguments: [{ record }] }) => ({ workspaceId: record.workspaceId, serverId: record.serverId, enabled: record.enabled }));
+  assert.deepEqual(tokenWrites.find(write => write.serverId === "first"), { workspaceId: WORKSPACE, serverId: "first", enabled: true });
+  assert.deepEqual(tokenWrites.find(write => write.serverId === "supabase"), { workspaceId: WORKSPACE, serverId: "supabase", enabled: false });
   const first = await deps.mcp.repo.findByServerId({ workspaceId: WORKSPACE, serverId: "first" });
   const second = await readRow();
   assert.equal(first?.authMode, "static_env");

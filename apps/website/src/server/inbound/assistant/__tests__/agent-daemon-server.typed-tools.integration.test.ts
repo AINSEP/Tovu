@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { createToolRegistry, type ToolDescriptor, type ToolRegistration } from "@jini-ai/core";
+import { createToolRegistry, type ApprovalPreconditionPort, type ToolDescriptor, type ToolRegistration } from "@jini-ai/core";
 import { buildMcpJsonServerEntry, createInMemoryEventLog, createRunLifecycle, createToolExecutor,
   type ExecutionDelegate, type McpJsonInjectionOptions } from "@jini-ai/daemon";
 import { delegatedToolExecuteRoute, toolCatalogDescribeRoute, type ToolCatalogQuery } from "@jini-ai/daemon/http";
@@ -62,6 +62,15 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   descriptor?: Partial<ToolDescriptor>; delegate?: ExecutionDelegate; humanApproval?: boolean; boundedConfirmation?: boolean;
 } = {}) {
   const registry = createToolRegistry({});
+  // The approved action is bound to the post's revision, as a real domain reader would bind it.
+  const postRevisions = new Map<string, number>([["post-1", 1]]);
+  const postRevisionPrecondition: ApprovalPreconditionPort = {
+    capturePrecondition: ({ input }) => {
+      const id = String((input as { id?: unknown }).id);
+      return { resourceKey: "fixture.post", targetId: id, token: String(postRevisions.get(id) ?? 0) };
+    },
+    execute: ({ ctx, run }, options) => run(ctx, options),
+  };
   const policies = new Map<string, AssistantPermanentDeletesPolicy>();
   const principals = new Map<string, string>();
   const invocations: { principalId: string; runId: string; input: unknown }[] = [];
@@ -79,7 +88,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   });
   for (const id of [ordinaryId, "workspace_delete", "collections_execute_cleanup", ...PERMANENT_DELETE_TOOLS.map(tool => tool.id)]) {
     const tool = registration(id);
-    registry.register(humanApproval && id === ordinaryId ? applyToolApprovalPolicy({ registration: tool, surfaces: { surfaceExchanges } }) : tool);
+    registry.register(humanApproval && id === ordinaryId ? applyToolApprovalPolicy({ registration: tool, surfaces: { surfaceExchanges } }, { precondition: postRevisionPrecondition }) : tool);
   }
   const deleteScope = createChatDeleteScope({ readPolicy: async ({ principalId }) => policies.get(principalId ?? "") ?? disabledPolicy });
   const visibleRegistry = evaluateDaemonExpression<Pick<typeof registry, "list">>(daemonInitializer("visibleRegistry", statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry")), {
@@ -159,7 +168,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
       run: () => dispatchRequest({ path, init, body, principalId: caller.principalId }) });
   };
   return { registry, policies, principals, invocations, deleteScope, bridgeInjection, lifecycle, requests, fetchImpl, surfaceExchanges, card, toolExecutor,
-    registration, deny: () => { authorized = false; } };
+    registration, postRevisions, deny: () => { authorized = false; } };
 }
 
 /** Run the host-selected entry through the public bridge entrypoint and a real MCP handshake.
@@ -331,6 +340,19 @@ for (const decision of ["confirm", "cancel"] as const) {
     assert.equal(host.invocations.length, decision === "confirm" ? 1 : 0, "an answer is usable only once");
   });
 }
+
+test("a confirmed card executes zero times when the post changed while it was open", { timeout: 5000 }, async t => {
+  const host = hostFixture({ humanApproval: true, descriptor: confirmationDescriptor });
+  const bridge = await launch({ t, host, principalId: "editor" });
+  const pending = bridge.client.callTool({ name: bridge.typed().name, arguments: { id: "post-1" } });
+  const html = await host.card;
+  const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1];
+  host.postRevisions.set("post-1", 2);
+  assert.equal(host.surfaceExchanges.deliver({ exchangeId, principalId: "editor", params: { decision: "confirm" } }, { toolId: ordinaryId }).ok, true);
+  const result = await pending;
+  assert.match(JSON.stringify(result), /changed after approval was requested/);
+  assert.deepEqual(host.invocations, [], "a stale approval cannot run the action");
+});
 
 for (const ending of ["cancelled", "expired"] as const) {
   test(`${ending === "expired" ? "An" : "A"} ${ending} delegated confirmation executes zero times and rejects late approval`, { timeout: 5000 }, async t => {

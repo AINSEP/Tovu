@@ -12,7 +12,8 @@ export interface LocalAccessToolHost {
 }
 
 const authorization = { permission: "admin.assistant.use" };
-const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
+/** Exported so contract tests compare the wired tools with their catalog entries. */
+export const localAccessAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: LOCAL_ACCESS_GET, authorization, sideEffects: "none",
     description: "Read the local access mode shared by all sites owned by this Tovu Desktop instance.",
@@ -25,7 +26,8 @@ const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
       properties: { localAccess: { type: "string", enum: ["open", "locked"] } } },
     inputExample: { localAccess: "locked" },
   },
-] });
+];
+const catalog = indexCatalogById<AgentToolDefinition>({ catalog: localAccessAgentToolCatalog });
 const risk: DerivedRiskByToolId = new Map([[LOCAL_ACCESS_GET, "none"], [LOCAL_ACCESS_SET, "mutates-durable-state"]]);
 
 /** Discovery is advisory. Both operator and assistant execution check the current owner again. */

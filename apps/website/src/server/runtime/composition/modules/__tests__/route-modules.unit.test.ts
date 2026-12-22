@@ -145,7 +145,9 @@ const CASES: readonly ModuleCase[] = [
   },
   {
     name: "members",
-    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: noDeps }),
+    // The OIDC mounts take their workspace guard from `oidc.members` when they mount (every other
+    // field is read per request), so that one nested bundle must exist; it is read, never called.
+    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: { members: noDeps } as never }),
     routes: [
       `GET ${W}/members`,
       `GET ${W}/members/:memberId`,

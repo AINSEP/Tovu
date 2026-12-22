@@ -16,7 +16,8 @@ import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
  *
  * `testMatch` is anchored to `.journey.ts` on purpose: every older config matches an unanchored
  * `...\.spec\.ts` regex under `testDir: ./e2e`, so a journey must never end in `.spec.ts`.
- * Ports 9101-9103 (TOVU_JOURNEY_PORT_BASE + 1..3) serve the default project; media uses the helper's free-port selection.
+ * The API serves the built admin on its own origin so login and browser requests use the actual
+ * loopback listener authority. Media uses the helper's free-port selection.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
@@ -46,10 +47,10 @@ function needsMediaSite(): boolean {
 const includeMedia = needsMediaSite();
 export default Promise.all([
   createIsolatedJourneySite(
-    { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
+    { suite: "journeys" }, { serveAdminFromApi: true, ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
       ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
   ),
-  includeMedia ? createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }) : undefined,
+  includeMedia ? createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite", serveAdminFromApi: true }) : undefined,
 ]).then(([site, mediaSite]) => defineConfig({
   testDir: "./e2e/journeys",
   testMatch: /\.journey\.ts$/,

@@ -33,7 +33,7 @@ test('H1: owner customizes bundled tovu-theme through chat into a saved site cop
   const input = { pluginId: 'tovu-theme', newId: 'my-theme', path: 'skills/theme/SKILL.md', oldString: 'Use blue.', newString: 'Use green.' };
   const result = await tool.handler(context(input), {}) as { installed: boolean; enabled: boolean; plugin: { id: string } };
   assert.equal(result.installed, true);
-  assert.equal(result.enabled, false);
+  assert.equal(result.enabled, true);
   assert.equal(result.plugin.id, 'my-theme');
   const workspaceRoot = layout.forWorkspace({ workspaceId: 'site' }).root;
   const installed = await listInstalledPlugins({ workspaceRoot });

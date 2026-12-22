@@ -75,6 +75,16 @@ async function delegatedHarness() {
   return { routeDeps: { lifecycle, toolExecutor, resolvePrincipal: () => ({ id: PRINCIPAL_ID }) }, run };
 }
 
+/** The refusal is a fixed instruction plus the command contract; the per-field detail names the bad argument. */
+function assertInvalidArgument(result: Awaited<ReturnType<typeof delegatedToolExecuteRoute.handle>>, field: RegExp) {
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.error.code, "BAD_REQUEST");
+  assert.equal(result.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+  const { command: _command, ...perField } = (result.error as unknown as { details: { command: unknown } }).details;
+  assert.match(JSON.stringify(perField), field);
+}
+
 test("content_post_get called with invalid 'kind' is a 400 BAD_REQUEST end to end, not a redacted 500", async () => {
   const { routeDeps, run } = await delegatedHarness();
 
@@ -83,10 +93,7 @@ test("content_post_get called with invalid 'kind' is a 400 BAD_REQUEST end to en
     deps: { ...routeDeps, reportInternalError: createRouteIncidentReporter().reportInternalError } as never,
   });
 
-  assert.deepEqual(result, {
-    ok: false,
-    error: { code: "BAD_REQUEST", message: "'kind' must be exactly 'post' or 'page'" },
-  });
+  assertInvalidArgument(result, /kind/);
 });
 
 test("content_post_list called with invalid 'kind' is a 400 BAD_REQUEST end to end, not a redacted 500", async () => {
@@ -97,10 +104,7 @@ test("content_post_list called with invalid 'kind' is a 400 BAD_REQUEST end to e
     deps: { ...routeDeps, reportInternalError: createRouteIncidentReporter().reportInternalError } as never,
   });
 
-  assert.deepEqual(result, {
-    ok: false,
-    error: { code: "BAD_REQUEST", message: "'kind' must be exactly 'post' or 'page'" },
-  });
+  assertInvalidArgument(result, /kind/);
 });
 
 test("content_post_update called with an invalid 'status' is a 400 BAD_REQUEST end to end, not a redacted 500", async () => {
@@ -116,10 +120,7 @@ test("content_post_update called with an invalid 'status' is a 400 BAD_REQUEST e
     deps: { ...routeDeps, reportInternalError: createRouteIncidentReporter().reportInternalError } as never,
   });
 
-  assert.deepEqual(result, {
-    ok: false,
-    error: { code: "BAD_REQUEST", message: "'status' must be exactly 'draft' or 'published'" },
-  });
+  assertInvalidArgument(result, /status/);
 });
 
 test("a well-formed content_post_get call still succeeds end to end (the fix does not break the golden path)", async () => {

@@ -23,6 +23,7 @@ import { createDefaultHttpClient } from "#src/platform/http/client";
 import { SITE_IMPORT_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 import type { SitesWorkspace } from "#src/platform/site-dir/index";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/schema-guard";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { createSite } from "./site-dir.js";
 import { rebuildImportDatabase, restoreStagedImport } from "./site-portability.js";
 import { THEME_PLACEMENT_CHECKS } from "./theme-placement-checks.js";
@@ -67,7 +68,7 @@ export function composeSiteImportBackend(
     // which declaration emit erases (NEEDS-JINI: export the payload-ports type by name).
     readJsonAt: ({ file }: { file: string }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).read({}),
     writeJsonAt: ({ file, value }: { file: string; value: unknown }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).write({ value }),
-  } });
+  } }, { reporter: optional.reporter ?? processIncidentReporter });
   const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
     registry, backfill, authority,
     workspace, createSite, startSite: start.startSite,
@@ -77,6 +78,7 @@ export function composeSiteImportBackend(
     sanitize: rebuildImportDatabase,
     schema: runtimeSchemaVersion(),
     themeChecks: THEME_PLACEMENT_CHECKS,
+    ...(optional.reporter ? { reporter: optional.reporter } : {}),
     ...(optional.tracker ? { tracker: optional.tracker } : {}),
     ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
   };

@@ -70,7 +70,7 @@ test("onOk is not invoked on a non-2xx response", async () => {
   });
 
   await expect(deploymentApi.getDockerfileSource()).rejects.toThrow("not found");
-  expect(headersGet.mock.calls).toEqual([["x-tovu-upstream-status"]]);
+  expect(headersGet.mock.calls).toEqual([["x-request-id"], ["x-tovu-upstream-status"]]);
 });
 
 test("a literal JSON null error body is treated as a body with no code/error field, not as UNPARSEABLE", async () => {

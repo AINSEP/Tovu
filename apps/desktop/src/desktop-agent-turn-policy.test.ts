@@ -16,8 +16,12 @@ test("Windows Desktop imports PowerShell Utility inside the filtered Jini regist
       assert.equal(file, "powershell.exe");
       assert.deepEqual(args.slice(0, 3), ["-NoLogo", "-NonInteractive", "-Command"]);
       assert.equal(args.length, 4);
-      assert.ok(args[3]?.startsWith('Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop; '));
-      assert.match(args[3]!, /GetEnvironmentVariables.*ConvertTo-Json -Compress$/);
+      const script = args[3]!;
+      const importUtility = 'Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop; ';
+      assert.match(script, /GetEnvironmentVariables.*ConvertTo-Json -Compress$/);
+      const importAt = script.indexOf(importUtility);
+      assert.ok(importAt >= 0 && importAt < script.indexOf('ConvertTo-Json'));
+      assert.equal(script.lastIndexOf(importUtility), importAt, 'the Utility module is imported once');
       assert.deepEqual(env, { USERPROFILE: "profile" });
       assert.equal(cwd, "profile");
       return { stdout: JSON.stringify({ SAFE: "yes", tovu_hidden: "x", JINI_TEST: "x", DATABASE_URL: "x", SITE_ROOT_KEY: "x" }) };

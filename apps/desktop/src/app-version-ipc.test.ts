@@ -31,8 +31,13 @@ function evaluate<T>(expression: string, deps: Record<string, unknown>): T {
   return new Function(...Object.keys(deps), `${code}; return value;`)(...Object.values(deps)) as T;
 }
 
+type VersionHandler = Parameters<Parameters<typeof registerAppVersionIpc>[0]['ipcMain']['handle']>[1];
+
+const mainFrame = {};
+const mainFrameEvent = { sender: { mainFrame }, senderFrame: mainFrame };
+
 test('packaged: version IPC registers the exact contract channel and reads app.getVersion on each request', () => {
-  const handlers = new Map<string, () => string | Promise<string>>();
+  const handlers = new Map<string, VersionHandler>();
   let version = '8.2.7';
   let reads = 0;
   registerAppVersionIpc({
@@ -42,33 +47,36 @@ test('packaged: version IPC registers the exact contract channel and reads app.g
   assert.equal(RUNNER_APP_VERSION_CHANNEL, 'runner:app:version');
   assert.deepEqual([...handlers.keys()], [RUNNER_APP_VERSION_CHANNEL]);
   assert.equal(reads, 0, 'registration does not cache a package version');
-  assert.equal(handlers.get(RUNNER_APP_VERSION_CHANNEL)!(), '8.2.7');
+  const handler = handlers.get(RUNNER_APP_VERSION_CHANNEL)!;
+  assert.throws(() => handler({ sender: { mainFrame }, senderFrame: {} }), /Only the main window frame/);
+  assert.equal(reads, 0, 'a subframe cannot read the package version');
+  assert.equal(handler(mainFrameEvent), '8.2.7');
   version = '8.2.8-beta.3';
-  assert.equal(handlers.get(RUNNER_APP_VERSION_CHANNEL)!(), '8.2.8-beta.3');
+  assert.equal(handler(mainFrameEvent), '8.2.8-beta.3');
   assert.equal(reads, 2);
 });
 
 test('dev launch: the nearest desktop-v tag plus -dev, read once in the repo root', async () => {
-  const handlers = new Map<string, () => string | Promise<string>>();
+  const handlers = new Map<string, VersionHandler>();
   const cwds: string[] = [];
   registerAppVersionIpc({
     ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
     app: { getVersion: () => '0.1.22', isPackaged: false },
   }, { repoRoot: '/repo', describeTag: async ({ cwd }) => { cwds.push(cwd); return 'desktop-v0.1.24\n'; } });
   const handler = handlers.get(RUNNER_APP_VERSION_CHANNEL)!;
-  assert.equal(await handler(), '0.1.24-dev');
-  assert.equal(await handler(), '0.1.24-dev');
+  assert.equal(await handler(mainFrameEvent), '0.1.24-dev');
+  assert.equal(await handler(mainFrameEvent), '0.1.24-dev');
   assert.deepEqual(cwds, ['/repo'], 'git runs once at registration, not per request');
 });
 
 /** The fallback itself is the engine's (`@jini-ai/desktop-host` app-version.test.ts); this pins Tovu's `desktop-v` rule and `-dev` suffix through the real registrar. */
 async function devVersionFor(describeTag: () => Promise<string>): Promise<string> {
-  const handlers = new Map<string, () => string | Promise<string>>();
+  const handlers = new Map<string, VersionHandler>();
   registerAppVersionIpc({
     ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
     app: { getVersion: () => '0.1.22', isPackaged: false },
   }, { repoRoot: '/repo', describeTag });
-  return handlers.get(RUNNER_APP_VERSION_CHANNEL)!();
+  return handlers.get(RUNNER_APP_VERSION_CHANNEL)!(mainFrameEvent);
 }
 
 test('dev launch without git, a tag, or a desktop-v tag falls back to package.json version plus -dev', async () => {
@@ -147,10 +155,10 @@ test('dev launch with no injected git port reads the real repo root tag through 
   git('init', '--quiet');
   git('commit', '--quiet', '--allow-empty', '-m', 'desktop release');
   git('tag', 'desktop-v7.5.1');
-  const handlers = new Map<string, () => string | Promise<string>>();
+  const handlers = new Map<string, VersionHandler>();
   registerAppVersionIpc({
     ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
     app: { getVersion: () => '0.1.22', isPackaged: false },
   }, { repoRoot: cwd });
-  assert.equal(await handlers.get(RUNNER_APP_VERSION_CHANNEL)!(), '7.5.1-dev');
+  assert.equal(await handlers.get(RUNNER_APP_VERSION_CHANNEL)!(mainFrameEvent), '7.5.1-dev');
 });

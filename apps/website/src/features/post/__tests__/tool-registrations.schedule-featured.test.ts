@@ -209,6 +209,8 @@ test("catalog: create/update schemas publish publishAt + featuredImage, and thei
     assert.ok(properties.publishAt, `${name} publishAt`);
     assert.ok(properties.featuredImage, `${name} featuredImage`);
     assert.match(entry?.description ?? "", /publishAt/);
-    assert.match(entry?.description ?? "", /featuredImage/);
+    // Jini 0.7.4x names the featured image on the field itself, not in the tool description.
+    const featured = properties.featuredImage as { description?: string };
+    assert.match(featured.description ?? "", /featured image: the id or slug of an EXISTING image in the media library/);
   }
 });

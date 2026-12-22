@@ -1,3 +1,4 @@
+import { toolMetadataFor } from "@jini-ai/core";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { pluginManagementToolIds, pluginSourceToolIds } from "@jini-ai/plugins/runtime/plugin-tool-ids";
 /** Host catalogs, canonical command/fingerprint owners, approval transport and telemetry. */
@@ -25,7 +26,7 @@ type SetEnabledPrepared = { request?: { family?: string; pluginId?: string; enab
 /** A "Soon" Agent Plugin is locked off (`agent-plugins/soon-lock.ts`, owner 2026-11-10). Jini's
  *  `plugins_set_enabled` has no not-ready pre-flight, so this wraps its prepare step: after Jini's own
  *  parse, authorize and pre-flight, an Agent Plugin enable that is unrefused (or refused only as a
- *  linked face) becomes a not-ready refusal, so the dialog is skipped and nothing is written. A
+ *  linked face) becomes a not-ready refusal, so nothing is written. A
  *  write-time Soon error is not classified: this pre-flight leaves it to a race only.
  *  @complexity As `describeNotReady`: one listing plus one manifest read per installed revision. */
 function refuseNotReadyBeforeConfirm(port: PluginApprovalPort<HumanConfirmSpec>, { providerFaces }: Pick<PluginsToolDeps, 'providerFaces'>): PluginApprovalPort<HumanConfirmSpec> {
@@ -46,10 +47,20 @@ function refuseNotReadyBeforeConfirm(port: PluginApprovalPort<HumanConfirmSpec>,
   } };
 }
 
+// Jini's catalog supplies discovery metadata. Keep the approval fields from the host projection
+// because registration uses catalog metadata as a replacement for the domain metadata.
+const pluginManagementCatalog = pluginAgentToolCatalog.map(entry => ({
+  ...entry,
+  metadata: {
+    ...toolMetadataFor({ toolId: entry.name, metadata: toolMetadata }),
+    ...entry.metadata,
+  },
+}));
+
 export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToolDeps; surfaces: AssistantSurfaceDeps }): PluginManagementToolsRequired<HumanConfirmSpec> {
   return {
     ...bindPluginApprovalIdentity({ deps }),
-    registration: { domain: 'plugins', catalogModule: 'features/plugin-runtime/agent-tools.ts', catalog: pluginAgentToolCatalog, metadata: toolMetadata },
+    registration: { domain: 'plugins', catalogModule: 'features/plugin-runtime/agent-tools.ts', catalog: pluginManagementCatalog, metadata: toolMetadata },
     workspaceId: deps.workspaceId, get authorize() { return deps.authorize; }, clock: deps.clock,
     permissions: { read: 'admin.plugins.read', enable: 'admin.plugins.enable' }, toolIds: pluginManagementToolIds,
     entityTypes: { plugin: 'plugin', agentPlugin: 'agent-plugin', activation: 'plugin-activation' }, actorPluginId: 'assistant',
@@ -59,7 +70,9 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
     lowerToolAccess: input => lowerPluginToolAccess({ ...input, providerFaces: deps.providerFaces, notifyRosterChanged: deps.notifyRosterChanged }, {}),
     extraModelFacingErrors: [{ error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' }],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
-    approvals: refuseNotReadyBeforeConfirm(approvals(surfaces), deps), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
+    approvals: refuseNotReadyBeforeConfirm(approvals(surfaces), deps),
+    // No `scope` on the enable description: Jini turns a scoped one into an approval card, and turning a plugin on never asks (owner).
+    descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
     telemetry: { toggled: ({ principalId, pluginId, enabled }) => deps.tracker?.capture({ name: 'plugin_toggled', userId: principalId }, { properties: { pluginId, pluginKind: 'cms', enabled, source: 'assistant' } }) },
   };
 }

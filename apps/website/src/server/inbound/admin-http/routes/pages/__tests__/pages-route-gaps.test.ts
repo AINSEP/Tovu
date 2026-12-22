@@ -190,9 +190,9 @@ test("pages get-by-id / update / delete: `req.params.pageId ?? \"\"` fallback re
       body: { title: "T", slug: "t", bodyJson: VALID_BODY_JSON, status: "draft" },
     });
     assert.equal(capture.statusCode, 404, route.name);
-    // get-by-id surfaces the feature's own `post '…'` message; update/delete raise their own `page '…'` one.
-    const noun = route.name === "get-by-id" ? "post" : "page";
-    assert.deepEqual(capture.jsonBody, { error: `${noun} '' was not found`, code: "ENTRY_NOT_FOUND" }, route.name);
+    // get-by-id answers Jini 0.7.43's fixed missing-id sentence; update/delete raise their own `page '…'` one.
+    const error = route.name === "get-by-id" ? "No page or post id or slug was given. List pages to get their ids." : "page '' was not found";
+    assert.deepEqual(capture.jsonBody, { error, code: "ENTRY_NOT_FOUND" }, route.name);
   }
 });
 

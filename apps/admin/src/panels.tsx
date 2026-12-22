@@ -17,7 +17,6 @@ import { useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
 import { useThemePreviewFrame } from "@/features/themes/hooks/use-theme-preview-refresh.hooks";
 import { useAdminExecutionMode } from "@/features/ai-assistant/hooks/use-admin-execution-mode.hooks";
 import { useWiredAdminExecutionCredential } from "@/hooks/use-admin-execution-credential.hooks";
-import { useAdminLocale, useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
@@ -234,7 +233,10 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `AiAssistant`'s `tabId` prop) — same `?tab=` deep-linking convention as `settings`'s and
     // `deployment`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useAdminLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useWiredAdminLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => {
+      const useLocale = () => ctx.useAdminLocaleHook({}, {});
+      return <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />;
+    },
     nav: {
       // Fourth in the ungrouped top row (third on desktop, which hides Sites), below Overview,
       // Sites, and Import & Export (owner moved Sites above this entry 2026-09-05 — see Sites' own
@@ -953,7 +955,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `Database`'s `tabId` prop) — same `?tab=` deep-linking convention as `deployment`'s and
     // `settings`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <Database useAdminLocaleHook={useAdminLocale} useTimelineSectionHook={useWiredTimelineSection} useMigrateForwardSectionHook={useWiredMigrateForwardSection} useSchemaStateSectionHook={useWiredSchemaStateSection} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <Database useAdminLocaleHook={() => ctx.useAdminLocaleHook({}, {})} useTimelineSectionHook={useWiredTimelineSection} useMigrateForwardSectionHook={useWiredMigrateForwardSection} useSchemaStateSectionHook={useWiredSchemaStateSection} tabId={ctx.query.get("tab")} />,
     nav: {
       // Renamed from "storage" to "database" (ADR-041 naming-correction note, 2026-07): "Storage"
       // read as ambiguous next to the Media/Assets subsystem's own file/blob storage — this

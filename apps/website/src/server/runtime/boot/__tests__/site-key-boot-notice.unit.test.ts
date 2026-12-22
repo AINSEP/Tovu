@@ -295,7 +295,7 @@ test("index.ts main() installs incident reporting before its unconditional first
   const main = source.statements.find((statement): statement is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(statement) && statement.name?.text === "main");
   assert.ok(main?.body, "index.ts declares main()");
-  const [binding, guards, lease] = main.body.statements;
+  const [binding, guards, reporter, lease] = main.body.statements;
   assert.ok(binding && ts.isVariableStatement(binding), "main() opens by binding process incidents");
   assert.equal(binding.declarationList.declarations.length, 1);
   const incidentBinding = binding.declarationList.declarations[0]!;
@@ -305,7 +305,9 @@ test("index.ts main() installs incident reporting before its unconditional first
   assert.ok(guards && isBareCallStatement(guards, "installProcessErrorReporting", { awaited: false, anyArgs: true }));
   assert.deepEqual(findAll(binding, ts.isAwaitExpression), []);
   assert.deepEqual(findAll(guards, ts.isAwaitExpression), []);
-  assert.ok(lease && ts.isVariableStatement(lease), "main() binds the boot lease immediately after installing the guards");
+  assert.ok(reporter && isBareCallStatement(reporter, "bindProcessIncidentReporter", { awaited: false, anyArgs: true }));
+  assert.deepEqual(findAll(reporter, ts.isAwaitExpression), []);
+  assert.ok(lease && ts.isVariableStatement(lease), "main() binds the boot lease immediately after binding the incident reporter");
   assert.equal(lease.declarationList.declarations.length, 1);
   const initializer = lease.declarationList.declarations[0]?.initializer;
   assert.ok(initializer && ts.isAwaitExpression(initializer), "prepareSiteBoot is awaited");

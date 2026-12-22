@@ -6,7 +6,7 @@ import test from "node:test";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 import { packAgentPluginDirectory } from "../../../../apps/website/src/features/agent-plugins/lifecycle.ts";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
-import { DEPLOY_TARGETS_FILENAME } from "../../../../apps/website/src/features/deployments/deploy-targets/registry.ts";
+import { DEPLOY_TARGETS_FILENAME } from "@jini-ai/devops/deploy/site/deploy-targets/registry";
 import { agentPluginSourceDir } from "../../../../development/test-support/agent-plugin-source.mjs";
 
 /**

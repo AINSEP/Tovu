@@ -49,7 +49,7 @@ test("listToolCatalogEntries: reads the registry on every call, so a tool regist
 
   descriptors.push({ id: "media_list_assets" });
 
-  assert.deepEqual(listToolCatalogEntries(registry).at(-1), { id: "media_list_assets", source: "media", description: "" });
+  assert.deepEqual(listToolCatalogEntries(registry).at(-1), { id: "media_list_assets", source: "media", provenance: "first-party", description: "" });
 });
 
 for (const [id, currentId, purpose] of [

@@ -70,7 +70,9 @@ test("secret tools advertise only platforms whose loaded adapter implements secr
   const tools = new Map(buildDeployOpsRegistrations(f.deps).map(r => [r.descriptor.id, r.descriptor]));
   for (const id of ["deployment_ops_list_secrets", "deployment_ops_set_secret", "deployment_ops_unset_secret"]) {
     assert.ok(tools.get(id)!.description);
-    assert.match(tools.get(id)!.description!, / Platforms: example-host \(Example Host\)\.$/);
+    // Jini 0.7.43 puts unset_secret's platform list after its host-supplied first line, so the
+    // list is pinned by exact text and count rather than by sitting at the end.
+    assert.equal(tools.get(id)!.description!.split(" Platforms: example-host (Example Host).").length, 2);
     assert.doesNotMatch(tools.get(id)!.description!, /example-observer|Example Observer|example-pipeline|Example Pipeline/);
   }
   assert.ok(tools.get("deployment_ops_status")!.description);

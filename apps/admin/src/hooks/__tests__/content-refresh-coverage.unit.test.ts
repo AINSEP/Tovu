@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -93,10 +94,22 @@ const WIRED_HOOKS: readonly string[] = [
 /** Parse real calls, so commented-out subscriptions cannot satisfy the guard. */
 const SUBSCRIPTION_NAMES = new Set(["useContentRefreshSubscriptionHook", "useContentRefreshSubscription", "subscribeToContentRefresh"]);
 
+const publishedHooks: Readonly<Record<string, string>> = {
+  "features/plugins/hooks/use-plugins.hooks.ts": "@jini-ai/admin/screens/plugins/hooks/use-plugins.hooks",
+  "features/plugins/hooks/use-agent-plugins.hooks.ts": "@jini-ai/agent-plugins/react/use-agent-plugins.hooks",
+};
+const require = createRequire(import.meta.url);
+
 describe("content-refresh coverage (staleness-bug guard)", () => {
   it.each(WIRED_HOOKS)("%s contains an executable content-refresh subscription call", (relativePath) => {
-    const source = readFileSync(path.join(ADMIN_SRC, relativePath), "utf8");
-    const tree = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true);
+    const hostPath = path.join(ADMIN_SRC, relativePath);
+    const owner = publishedHooks[relativePath];
+    if (owner) {
+      const host = ts.createSourceFile(hostPath, readFileSync(hostPath, "utf8"), ts.ScriptTarget.Latest, true);
+      expect(host.statements.some((node) => ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === owner)).toBe(true);
+    }
+    const ownerPath = owner ? require.resolve(owner) : hostPath;
+    const tree = ts.createSourceFile(ownerPath, readFileSync(ownerPath, "utf8"), ts.ScriptTarget.Latest, true);
     const calls: ts.CallExpression[] = [];
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression)) && SUBSCRIPTION_NAMES.has(ts.isIdentifier(node.expression) ? node.expression.text : node.expression.name.text)) calls.push(node);

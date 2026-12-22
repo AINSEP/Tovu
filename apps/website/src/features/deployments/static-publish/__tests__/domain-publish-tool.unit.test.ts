@@ -196,7 +196,8 @@ test('a provider failure after approval reports published:false with the failure
     const result = await f.handler(f.ctx, confirmAs(f)) as Record<string, unknown>;
     assert.equal(result.published, false);
     assert.equal(result.ok, false);
-    assert.match(String(result.message), /provider refused the upload/);
+    assert.match(String(result.message), /^The hosting provider could not publish the site\. Check its dashboard before publishing again\./);
+    assert.doesNotMatch(String(result.message), /provider refused the upload/, "the provider's text stays in the incident record");
     assert.deepEqual(f.counts(), { exports: 1, publishes: 1 });
   } finally { await f.cleanup(); }
 });

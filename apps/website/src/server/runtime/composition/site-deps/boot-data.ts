@@ -32,7 +32,7 @@ interface StartBootDataRequired {
   consoleLogger: ReturnType<typeof createConsoleLogger>;
 }
 
-export function startBootData(required: StartBootDataRequired, _optional = {}) {
+export function startBootData(required: StartBootDataRequired, { mediaStorageReady = Promise.resolve() }: { mediaStorageReady?: Promise<void> } = {}) {
   const { kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger } = required;
 
   // ADR-PIPE-012 D-5/D-8 (T043/T044): the persistent composition root uses the real SQLite
@@ -127,11 +127,12 @@ export function startBootData(required: StartBootDataRequired, _optional = {}) {
   // now, not a separate `exists()`/`put()` pair (see that file's header for the race that closes).
   // `resolvedUploadsDir`/`blobStore` are resolved in the prelude above (a bad
   // TOVU_MEDIA_BLOB_STORE config must throw before any fire-and-forget boot promise starts).
-  const blobHydrationReady = hydrateBlobStoreFromSeed({
+  // The first blob write may resolve a remote store through settings, credentials and telemetry.
+  const blobHydrationReady = mediaStorageReady.then(() => hydrateBlobStoreFromSeed({
     seedUploadsDir: builtInSeedUploadsDir({ siteName: resolvedSiteBinding.name }),
     blobStore,
     ...createHostBlobWriteBindings({ blobStore, bytesMatchSha256 }),
-  }).catch((err) => {
+  })).catch((err) => {
     consoleLogger.error({ message: `hydrateBlobStoreFromSeed failed at boot: ${(err as Error).message}` });
     return undefined;
   });

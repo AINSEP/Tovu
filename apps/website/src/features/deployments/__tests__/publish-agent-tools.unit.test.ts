@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-list-limit';
 import { delegatedToolErrorDisclosure } from "../../../assistant/tool-recovery-preset.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -1036,7 +1037,10 @@ test("provider rejection: an actionable message is returned, never a raw respons
   const result = (await pending) as { published: boolean; code: string; message: string };
   assert.equal(result.published, false);
   assert.equal(result.code, "PROVIDER_ERROR");
-  assert.match(result.message, /403/);
+  // Jini 0.7.43 answers with one fixed sentence and keeps the provider's own text (status, body) in the
+  // incident record, so the model is told what to do next without being handed the provider's response.
+  assert.match(result.message, /^The hosting provider could not publish the site\. Check its dashboard before publishing again\./);
+  assert.doesNotMatch(result.message, /403|insufficient scope/, "the provider's response text stays out of the model's message");
   assert.doesNotMatch(result.message, /fake-token-never-real/, "the credential must never appear in a provider-error message");
 });
 
@@ -1165,7 +1169,8 @@ test("provider rejection ALSO emits a failed-state outcome surface carrying the 
   assert.equal(emitted.length, 1, "the call emits its outcome without an approval card");
   const outcome = surfaceHtmlAndUri(emitted[0]);
   assert.equal(outcomeStatusState(outcome.html), "failed");
-  assert.match(outcome.html, /insufficient scope/);
+  assert.match(outcome.html, /could not publish the site\. Check its dashboard before publishing again/);
+  assert.doesNotMatch(outcome.html, /insufficient scope/, "the provider's response text stays in the incident record");
   assert.doesNotMatch(outcome.html, /fake-token-never-real/, "the credential must never reach the human-visible outcome surface either");
 });
 
@@ -1177,7 +1182,7 @@ test("provider rejection ALSO emits a failed-state outcome surface carrying the 
  *  as `raiseDialog`, distinct name because it's a form, not a confirmation. */
 async function raiseCredentialForm(proposeTool: ToolRegistration, input: Record<string, unknown> = { target: "s3-compatible" }) {
   const emitted: unknown[] = [];
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   const pending = call(proposeTool, { input, emitSurface: async (s) => { emitted.push(s); ready.resolve(); } });
   await Promise.race([ready.promise, pending]);
   assert.equal(emitted.length, 1, "the form must be emitted before the call parks");
@@ -1868,7 +1873,7 @@ test("propose-credential form: a cancelled run abandons the form and reports 'ab
   const proposeTool = tool(buildRegistrations(deps, surfaceExchanges), "credential_save");
   const controller = new AbortController();
 
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   const pending = call(proposeTool, { input: { target: "s3-compatible" }, emitSurface: async () => ready.resolve(), signal: controller.signal });
   await Promise.race([ready.promise, pending]);
   assert.equal(surfaceExchanges.size(), 1);
@@ -1957,7 +1962,7 @@ async function invokeFixtureHandler(
   context: import("@jini-ai/core").ToolExecutionContext & { emitSurface?: import("@jini-ai/core").SurfaceEmitter },
 ) {
   const { emitSurface, ...required } = context;
-  const completed = Promise.withResolvers<void>();
+  const completed = deferred<void>();
   const effectEmitter = fixturePublishEmitter({ registration, principalId: required.principal.id,
     emitSurface: emitSurface ? async surface => { completed.resolve(); await emitSurface(surface); } : undefined });
   const result = await registration.handler(required, effectEmitter ? { emitSurface: effectEmitter } : {});
@@ -1984,7 +1989,7 @@ test("propose-credential: abort during sealing writes no credential", async () =
   };
   const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const proposeTool = tool(buildRegistrations(deps, exchanges), "credential_save");
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   let exchangeId = "";
   const emitted: unknown[] = [];
   const pending = call(proposeTool, { input: { target: "s3-compatible" }, signal: controller.signal, emitSurface: async surface => {

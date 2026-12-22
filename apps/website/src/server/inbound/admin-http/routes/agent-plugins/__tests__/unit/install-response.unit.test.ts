@@ -1,6 +1,6 @@
 import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
-import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -19,6 +19,22 @@ import { agentPluginLifecycleFields } from "@jini-ai/cms/admin-http/http/agent-p
 const UNPACKED = "The .zip is too big once unpacked: at most 4096 files, 16 MiB per file, 64 MiB in all.";
 const FALLBACK = "This .zip contains files or links that plugins may not include.";
 const installError = (code: AgentPluginInstallErrorCode) => new AgentPluginInstallError({ code, message: `private /host/path ${code}` });
+const INCIDENT_COPY = /^Could not install the plugin\. Try again\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/;
+const INSTALL_STEP = "Install uploaded plugin";
+
+/** The refusal for a fault whose real cause the client must not see: its copy carries the incident
+ * reference of the one record that holds the cause. Returns the refusal and that reference. */
+function recordedRefusal({ error, cause }: { error: Error; cause: string }) {
+  const { reporter, records } = recordingComposedReporter();
+  const refusal = knownInstallRefusal({ error }, { reporter });
+  assert.ok(refusal, "a recognised install error has a refusal");
+  const reference = INCIDENT_COPY.exec(refusal.body.error)?.[1];
+  assert.ok(reference, `the refusal copy carries an incident reference: ${refusal.body.error}`);
+  assertReporterDiagnostics({ records, operation: INSTALL_STEP, diagnostics: [new RegExp(cause)] });
+  assert.equal((records[0]?.[1] as { meta?: { errorId?: string } } | undefined)?.meta?.errorId, reference, "the record holds the reference the client was given");
+  assert.ok(!refusal.body.error.includes("/host/path") && !refusal.body.error.includes("/ws/"), "the client copy names no host path");
+  return refusal;
+}
 
 test("bodyParseRefusal: an over-limit body is the actionable 413", () => {
   assert.deepEqual(bodyParseRefusal({ parseError: { type: "entity.too.large" } }), {
@@ -56,10 +72,11 @@ test("knownInstallRefusal: an installer size refusal is 413", () => {
   });
 });
 
-test("knownInstallRefusal: a publish failure is 500 with the fallback text and no host path", () => {
-  assert.deepEqual(knownInstallRefusal({ error: installError("PUBLISH_FAILED") })!, {
-    status: 500, body: { code: "AGENT_PLUGIN_PUBLISH_FAILED", error: FALLBACK },
-  });
+test("knownInstallRefusal: a publish failure is 500 with fixed copy, an incident reference and no host path", () => {
+  const refusal = recordedRefusal({ error: installError("PUBLISH_FAILED"), cause: "private /host/path PUBLISH_FAILED" });
+  assert.equal(refusal.status, 500);
+  assert.equal(refusal.body.code, "AGENT_PLUGIN_PUBLISH_FAILED");
+  assert.equal(refusal.warning, undefined);
 });
 
 test("knownInstallRefusal: a digest mismatch is 400 asking to retry", () => {
@@ -86,22 +103,20 @@ test("knownInstallRefusal: an unsafe entry is 400 with the fallback text", () =>
   });
 });
 
-test("knownInstallRefusal: an unreadable activation record is 409 busy and logs the real cause", () => {
+test("knownInstallRefusal: an unreadable activation record is 409 with fixed copy and records the real cause", () => {
   const error = new AgentPluginActivationsUnreadableError({ filePath: "/ws/activations.json", reason: "invalid JSON" });
-  assert.deepEqual(knownInstallRefusal({ error })!, {
-    status: 409,
-    body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." },
-    warning: `[agent-plugins] upload refused — ${error.message}`,
-  });
+  const refusal = recordedRefusal({ error, cause: "/ws/activations\\.json" });
+  assert.equal(refusal.status, 409);
+  assert.equal(refusal.body.code, "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE");
+  assert.equal(refusal.warning, refusal.body.error, "the operator warning carries the same incident reference");
 });
 
-test("knownInstallRefusal: a held activation lock is 409 busy and logs the real cause", () => {
+test("knownInstallRefusal: a held activation lock is 409 busy with fixed copy and records the real cause", () => {
   const error = new AgentPluginActivationsBusyError({ lockPath: "/ws/activations.lock", holder: undefined, lost: false });
-  assert.deepEqual(knownInstallRefusal({ error })!, {
-    status: 409,
-    body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." },
-    warning: `[agent-plugins] upload refused — ${error.message}`,
-  });
+  const refusal = recordedRefusal({ error, cause: "/ws/activations\\.lock" });
+  assert.equal(refusal.status, 409);
+  assert.equal(refusal.body.code, "AGENT_PLUGIN_ACTIVATIONS_BUSY");
+  assert.equal(refusal.warning, refusal.body.error, "the operator warning carries the same incident reference");
 });
 
 test("mounted install: an unrecognised error is a redacted 500 with no warning", async () => {

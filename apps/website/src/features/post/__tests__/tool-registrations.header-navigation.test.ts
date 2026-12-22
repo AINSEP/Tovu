@@ -58,9 +58,11 @@ test("a created post carries no header note: posts are listed by the theme, not 
 
 test("the create description and the Themes guide topic say navigation changes through the menu tools", () => {
   const description = postAgentToolCatalog.find((tool) => tool.name === "content_post_create")?.description ?? "";
-  assert.match(description, /not added to the site header/);
+  // Jini 0.7.4x sectioned wording: creating an entry leaves the menu alone, and the same line names
+  // the current menu card and the menu writer.
+  assert.match(description, /\nSide effects: [^\n]*The site menu changes only if you update it separately\./);
   assert.match(description, /menus_update_menu_tree/, "the descriptor names the menu writer");
-  assert.match(description, /Read the rendered menu’s record with content_read\.menu/, "the descriptor names the current menu card");
+  assert.match(description, /Read it with content_read\.menu and add the link with menus_update_menu_tree\./, "the descriptor names the current menu card");
   assert.match(themes.explanation, /header and footer render the site menus/);
   assert.match(themes.explanation, /menus_update_menu_tree/);
 });
@@ -68,6 +70,6 @@ test("the create description and the Themes guide topic say navigation changes t
 test("W9 single-entry reads direct browsing to the assembled content card", () => {
   const reader = postAgentToolCatalog.find(tool => tool.name === "content_post_get");
   assert.ok(reader, "the underlying single-entry reader remains declared");
-  assert.match(reader.description, /Browse entries with content_read\.content_post without an ID/, "browsing uses the listing card");
+  assert.match(reader.description, /\nArguments: Get the id from content_read\.content_post or content_post_search\./, "browsing uses the listing card");
   assert.doesNotMatch(reader.description, /this same tool WITHOUT an id/, "a required-id tool never advertises an ID-less call");
 });
