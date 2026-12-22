@@ -71,6 +71,7 @@ import type { AdminExecutionCredential, AdminExecutionCredentialPatch } from "@j
 import { aiAssistantApi } from "../features/ai-assistant/api/ai-assistant-api";
 import { settingsApi } from "./admin-http/settings-api";
 import { ApiError } from "./admin-http/request";
+import { announceAgentsRescanned } from "./agent-rescan-signal";
 import { createExecutionHttpAdapter, requireExecutionResponseData, type CreateExecutionPortOptions } from "@jini-ai/ui";
 import type { ExecutionConfig, ExecutionPort } from "@jini-ai/core/contracts/execution";
 
@@ -203,7 +204,11 @@ export function saveExecutionConfig(next: ExecutionConfig, previous: ExecutionCo
 
 /** Routes and authenticated HTTP remain host-owned; one adapter shares detection across mounts. */
 const executionHttpAdapter = createExecutionHttpAdapter({ transport: {
-  detectExecutionAgents: (input, options) => aiAssistantApi.detectExecutionAgents(input, options),
+  detectExecutionAgents: async (input, options) => {
+    const detected = await aiAssistantApi.detectExecutionAgents(input, options);
+    if (options?.force) announceAgentsRescanned();
+    return detected;
+  },
   testExecutionConnection: (input) => aiAssistantApi.testExecutionConnection(input),
   testExecutionAgent: (input) => aiAssistantApi.testExecutionAgent(input),
   listExecutionModels: (input) => aiAssistantApi.listExecutionModels(input),
