@@ -404,6 +404,8 @@
 /* "Order by" label + dropdown (`Media.tsx`'s `MediaOrderControl`). Had no rule at all, so the label
    sat flush against the select (owner screenshot 2026-09-12, #14). Same row spacing as `.toolbar`. */
 .media-order-control { display: flex; align-items: center; gap: var(--space-2); }
+/* Jini draws a bare `<label>` here; without a size it takes body text, larger than its select. */
+.media-order-control label { font-size: var(--text-sm); }
 /* `.media-order-row` is the `.toolbar` row the order control and the two entry-point buttons share
    (`Media.tsx`). The buttons group in `.media-actions` and sit flush right, vertically centred with
    the dropdown; the row's own `.toolbar` rules supply the wrap and bottom spacing. */
