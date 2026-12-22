@@ -54,6 +54,13 @@ describe("admin spacing and heading rules", () => {
     expect(controls).toContain("flex-wrap: wrap;");
   });
 
+  it("spaces the email provider and sender forms, whose package classes ship unstyled", () => {
+    for (const selector of [".email-provider-form", ".email-field", ".email-list", ".email-provider"]) {
+      expect(rule("styles/email.css", selector)).toContain("flex-direction: column;");
+    }
+    expect(rule("styles/email.css", ".email-list")).toContain("list-style: none;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
