@@ -23,3 +23,10 @@ it("uses the server's theme display name in the export choices", async () => {
   expect(await screen.findByText("Poster Display")).toBeInTheDocument();
   expect(screen.queryByText("studio-poster")).toBeNull();
 });
+
+it("offers Try again beside the reason when the export list cannot load", async () => {
+  const port = createFakeSiteTransferPort({ listShares: async () => { throw new Error("The export folder cannot be read."); } });
+  render(<FetchQueryProvider><SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} /></FetchQueryProvider>);
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load exports.");
+});
