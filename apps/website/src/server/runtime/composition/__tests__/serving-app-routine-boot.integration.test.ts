@@ -79,7 +79,7 @@ async function stopServing({ serving }: { serving: ReturnType<typeof createServi
   for (const handle of [serving.outboxDrainer, serving.themeWatcher, serving.formPullTrigger, serving.postGoLiveSweep,
     serving.webhookDeliveryWorker, serving.domainBindingSweeper, serving.siteSearchMaintenance, serving.routines]) await handle.stop();
   await serving.trashSweeper.stop({});
-  serving.releaseOnShutdown();
+  await serving.releaseOnShutdown();
   await Promise.allSettled(serving.bootWork);
 }
 

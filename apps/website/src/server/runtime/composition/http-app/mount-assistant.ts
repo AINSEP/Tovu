@@ -54,8 +54,12 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // The admin AG-UI approval table (P6-T2.T): one per host, shared by the AG-UI route (park and
   // resume) and the owned Stop (which settles what a stopped run parked). Composed whenever the
   // admin assistant is; reachable only through the AG-UI canary route, whose client default stays off.
+  // The answer goes to the store the approval parked in: a SITE tool parks in this process's BYOK
+  // exchange store, a frontend `page.*` tool in the daemon's. Local first, the daemon as fallback.
   const adminAgUiApprovals = createAdminAgUiApprovals({ nowMs: () => routeDeps.clock.nowMs(), scheduler: createTimeoutScheduler({}),
-    newInterruptId: randomUUID, answerExchange: bindDaemonApprovalAnswer({ observability: routeDeps.observability }) });
+    newInterruptId: randomUUID, reportError: reporter,
+    answerExchange: bindDaemonApprovalAnswer({ observability: routeDeps.observability,
+      deliver: (required, optional) => byokAssistantModule.toolSurface.surfaceExchanges.deliver(required, optional) }) });
   // Shutdown forgets every park and clears its timer, so no expiry fires under a closing store and
   // a late resume gets the plain refusal; the daemon closes the held exchanges as it stops.
   options.onShutdown?.({ shutdown: () => adminAgUiApprovals.shutdownAdminApprovals() });

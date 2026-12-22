@@ -39,6 +39,10 @@ const EXCHANGE_PATH = "/api/admin/v1/mcp-ui/tool-calls";
 let launches: string[] = [];
 let cancels: string[] = [];
 let answers: Array<{ principal: string | undefined; body: unknown }> = [];
+const refusedExchanges = new Set<string>();
+const deliveredExchanges = new Set<string>();
+const runExchanges = new Map<string, string>();
+const delayedAnswers = new Map<string, (res: import("node:http").ServerResponse) => void>();
 /** The bearer each exchange answer carried, kept beside `answers` so its shape stays as the tests read it. */
 let answerBearers: Array<string | undefined> = [];
 let lastEventIds: Array<string | undefined> = [];
@@ -94,22 +98,27 @@ function writeEvents(req: IncomingMessage, res: import("node:http").ServerRespon
   }
   if (mode === "mixed" && !writeMixedEvents(lastEventId, res, runId)) return;
   if (mode === "mixed") { holdStream(runId, res); return; }
-  if (lastEventId === "2") {
-    res.write(frame(runId, 3, "agent", { type: "text_delta", delta: "After approval." }));
-    res.end(frame(runId, 4, "end", { reason: "stop", status: "succeeded" }));
-    return;
-  }
-  if (mode === "reset" && isSegment && answers.length > 0 && lastEventId === undefined) {
+  writeApprovalEvents({ runId, res, lastEventId, isSegment });
+}
+
+function writeApprovalEvents(
+  { runId, res, lastEventId, isSegment }: {
+    runId: string; res: import("node:http").ServerResponse; lastEventId: string | undefined; isSegment: boolean;
+  },
+): void {
+  const exchangeId = runExchanges.get(runId) ?? "ex-1";
+  const delivered = deliveredExchanges.has(exchangeId);
+  if (delivered && shouldContinueApproval({ lastEventId, isSegment })) {
     res.write(frame(runId, 3, "agent", { type: "text_delta", delta: "After approval." }));
     res.end(frame(runId, 4, "end", { reason: "stop", status: "succeeded" }));
     return;
   }
   if (mode === "coalesced" || mode === "reset") {
-    if (isSegment && answers.length > 0) {
+    if (isSegment && delivered) {
       res.end(frame(runId, 5, "error", { message: "Unexpected reconnect cursor" }));
       return;
     }
-    const approval = frame(runId, 2, "agent", card(runId, ["confirm", "cancel"]));
+    const approval = frame(runId, 2, "agent", card(runId, ["confirm", "cancel"], { exchangeId }));
     res.write(frame(runId, 1, "agent", { type: "text_delta", delta: "Before card." }) +
       (mode === "reset" ? approval.replace("id: 2", "id:") : approval) +
       frame(runId, 3, "agent", { type: "text_delta", delta: "Not part of the parked segment." }));
@@ -118,8 +127,12 @@ function writeEvents(req: IncomingMessage, res: import("node:http").ServerRespon
   }
   // The held run: the card is the last frame until the human answers, so the stream stays open.
   res.write(frame(runId, 1, "agent", { type: "text_delta", delta: "Before card." }));
-  res.write(frame(runId, 2, "agent", card(runId, ["confirm", "cancel"])));
+  res.write(frame(runId, 2, "agent", card(runId, ["confirm", "cancel"], { exchangeId })));
   holdStream(runId, res);
+}
+
+function shouldContinueApproval({ lastEventId, isSegment }: { lastEventId: string | undefined; isSegment: boolean }): boolean {
+  return lastEventId === "2" || (mode === "reset" && isSegment && lastEventId === undefined);
 }
 
 function holdStream(runId: string, res: import("node:http").ServerResponse): void {
@@ -128,32 +141,50 @@ function holdStream(runId: string, res: import("node:http").ServerResponse): voi
   res.on("close", () => { heldStreams.delete(held); });
 }
 
+function writeAnswer(req: IncomingMessage, res: import("node:http").ServerResponse, body: Record<string, unknown>): void {
+  answers.push({ principal: req.headers[RUN_PRINCIPAL_HEADER.toLowerCase()] as string | undefined, body });
+  answerBearers.push(req.headers.authorization);
+  const exchangeId = (body.params as { __exchangeId: string }).__exchangeId;
+  if (refusedExchanges.has(exchangeId) || deliveredExchanges.has(exchangeId)) {
+    res.writeHead(409, { "content-type": "application/json" }).end("{}");
+    return;
+  }
+  deliveredExchanges.add(exchangeId);
+  const delay = delayedAnswers.get(exchangeId);
+  if (delay) delay(res);
+  else res.writeHead(202, { "content-type": "application/json" }).end("{}");
+}
+
+function routeStandIn(req: IncomingMessage, res: import("node:http").ServerResponse, body: Record<string, unknown>): void {
+  const url = req.url ?? "";
+  if (req.method === "POST" && url === "/api/runs") {
+    const runId = String(body.runId);
+    launches.push(runId);
+    runExchanges.set(runId, `ex-${launches.length}`);
+    res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ run: { id: runId } }));
+    return;
+  }
+  if (req.method === "POST" && url === EXCHANGE_PATH) { writeAnswer(req, res, body); return; }
+  writeStandInRunResponse({ req, res, url });
+}
+
+function writeStandInRunResponse({ req, res, url }: { req: IncomingMessage; res: import("node:http").ServerResponse; url: string }): void {
+  const [, eventRunId] = url.match(/^\/api\/runs\/([^/?]+)\/events/) ?? [];
+  if (eventRunId) { writeEvents(req, res, decodeURIComponent(eventRunId)); return; }
+  const [, canceledRunId] = url.match(/^\/api\/runs\/([^/?]+)\/cancel/) ?? [];
+  if (canceledRunId) cancels.push(decodeURIComponent(canceledRunId));
+  const status = url.match(/^\/api\/runs\/([^/?]+)$/);
+  if (status) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ run: { id: status[1], status: "canceled" } })); return; }
+  res.writeHead(canceledRunId ? 200 : 404, { "content-type": "application/json" }).end("{}");
+}
+
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
-      const url = req.url ?? "";
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown> : {};
-      if (req.method === "POST" && url === "/api/runs") {
-        launches.push(String(body.runId));
-        res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ run: { id: body.runId } }));
-        return;
-      }
-      if (req.method === "POST" && url === EXCHANGE_PATH) {
-        answers.push({ principal: req.headers[RUN_PRINCIPAL_HEADER.toLowerCase()] as string | undefined, body });
-        answerBearers.push(req.headers.authorization);
-        // Like the real exchange store: the first answer is delivered, a later one finds it closed.
-        res.writeHead(answers.length === 1 ? 202 : 409, { "content-type": "application/json" }).end("{}");
-        return;
-      }
-      const events = url.match(/^\/api\/runs\/([^/?]+)\/events/);
-      if (events) { writeEvents(req, res, decodeURIComponent(events[1]!)); return; }
-      const cancel = url.match(/^\/api\/runs\/([^/?]+)\/cancel/);
-      if (cancel) cancels.push(decodeURIComponent(cancel[1]!));
-      const status = url.match(/^\/api\/runs\/([^/?]+)$/);
-      if (status) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ run: { id: status[1], status: "canceled" } })); return; }
-      res.writeHead(cancel ? 200 : 404, { "content-type": "application/json" }).end("{}");
+      routeStandIn(req, res, body);
     });
   });
   server.listen(0, "127.0.0.1");
@@ -197,9 +228,10 @@ async function boot(t: import("node:test").TestContext) {
   const deps: RouteDeps = createRouteDeps();
   const scheduler = createTimeoutScheduler({});
   const approvalTimers = createVisibleScheduler();
-  const approvals = createAdminAgUiApprovals({ nowMs: Date.now, scheduler: approvalTimers, newInterruptId: randomUUID, answerExchange: answerDaemonApprovalExchange });
-  t.after(() => {
-    approvals.shutdownAdminApprovals();
+  const approvals = createAdminAgUiApprovals({ nowMs: Date.now, scheduler: approvalTimers, newInterruptId: randomUUID,
+    reportError: { record: () => ({ errorId: "ERR-TEST" }) }, answerExchange: answerDaemonApprovalExchange });
+  t.after(async () => {
+    await approvals.shutdownAdminApprovals();
     for (const { runId, res } of [...heldStreams]) res.end(frame(runId, 99, "end", { reason: "stop", status: "canceled" }));
   });
   const app = express();
@@ -211,6 +243,7 @@ async function boot(t: import("node:test").TestContext) {
   { approvals }).registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);
   launches = []; cancels = []; answers = []; answerBearers = []; lastEventIds = []; openEventStreams = 0; mode = "approval";
+  refusedExchanges.clear(); deliveredExchanges.clear(); runExchanges.clear(); delayedAnswers.clear();
   const cookie = await loginAsOwner(baseUrl);
   const me = (await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json()) as { user: { id: string } };
   const conversationId = `conv-${randomUUID()}`;
@@ -276,6 +309,39 @@ test("admin resume answers the parked card exactly once through the daemon's gua
   assert.equal(lastEventIds.at(-1), "2");
 });
 
+test("independent exchanges resume while another acknowledgement is delayed", { timeout: 60_000 }, async (t) => {
+  const { baseUrl, cookie, conversationId, deps, ownerId } = await boot(t);
+  const otherThread = `conv-${randomUUID()}`;
+  await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: ownerId }).create({ id: otherThread });
+  const first = await startTurn({ baseUrl, cookie, conversationId });
+  const second = await startTurn({ baseUrl, cookie, conversationId: otherThread });
+  const firstInterrupt = first.finished.outcome?.interrupts[0];
+  const secondInterrupt = second.finished.outcome?.interrupts[0];
+  assert.ok(firstInterrupt);
+  assert.ok(secondInterrupt);
+  const firstBody = resumeBody({ conversationId, parentRunId: first.runId, interruptId: firstInterrupt.id });
+  const secondBody = resumeBody({ conversationId: otherThread, parentRunId: second.runId, interruptId: secondInterrupt.id });
+  const received = new Promise<{ closed: Promise<unknown> }>(resolve => {
+    delayedAnswers.set("ex-1", response => { resolve({ closed: once(response, "close") }); });
+  });
+
+  const firstReply = resume({ baseUrl, cookie, body: firstBody });
+  const { closed } = await received;
+  const secondReply = await resume({ baseUrl, cookie, body: secondBody });
+  assert.equal(secondReply.status, 200, secondReply.text);
+  assert.equal(parse(secondReply.text)[0]?.parentRunId, second.runId);
+  assert.equal(parse(secondReply.text).at(-1)?.type, "RUN_FINISHED");
+  const timedOut = await firstReply;
+  assert.equal(timedOut.status, 504);
+  assert.deepEqual(JSON.parse(timedOut.text), { code: "APPROVAL_TIMED_OUT",
+    error: "The approval timed out. Check the run before repeating the action.", errorId: "ERR-TEST" });
+  await closed;
+  assert.deepEqual(await resume({ baseUrl, cookie, body: firstBody }), { status: 400, text: REFUSAL });
+  assert.deepEqual(answers.map(({ body }) => body), ["ex-1", "ex-2"].map(__exchangeId => ({
+    toolName: "posts.delete", params: { __exchangeId, decision: "confirm" },
+  })));
+});
+
 async function assertAdminRecordResume(t: import("node:test").TestContext, streamMode: "coalesced" | "reset") {
   const { baseUrl, cookie, conversationId, ownerId } = await boot(t);
   mode = streamMode;
@@ -313,6 +379,18 @@ test("admin decline runs nothing", { timeout: 60_000 }, async (t) => {
   assert.equal(declined.status, 200, declined.text);
   assert.deepEqual(answers.map((a) => (a.body as { params: { decision: string } }).params.decision), ["cancel"]);
   assert.deepEqual(launches, [first.runId]);
+});
+
+test("an approval the exchange refuses returns the recorded incident id, not the all-zero placeholder", { timeout: 60_000 }, async (t) => {
+  const { baseUrl, cookie, conversationId } = await boot(t);
+  refusedExchanges.add("ex-1");
+  const first = await startTurn({ baseUrl, cookie, conversationId });
+  const refused = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: first.runId, interruptId: first.finished.outcome!.interrupts[0]!.id }) });
+
+  assert.equal(refused.status, 502);
+  assert.deepEqual(JSON.parse(refused.text), { code: "APPROVAL_DELIVERY_FAILED",
+    error: "Approval delivery could not be confirmed. Check the run before repeating the action.", errorId: "ERR-TEST" });
+  assert.equal(answers.length, 1, "the answer was attempted once at the exchange");
 });
 
 test("admin resume by another owner or for another run is refused in plain words without consuming the claim", { timeout: 60_000 }, async (t) => {
@@ -371,6 +449,7 @@ test("the daemon exchange answer carries the bearer only when a token exists, an
   const savedUrl = process.env.JINI_AGENT_DAEMON_URL;
   t.after(() => { process.env[AGENT_DAEMON_TOKEN_ENV_VAR] = savedToken; process.env.JINI_AGENT_DAEMON_URL = savedUrl; });
   delete process.env[AGENT_DAEMON_TOKEN_ENV_VAR];
+  refusedExchanges.add("ex-8");
   assert.equal(await answerDaemonApprovalExchange({ owner: "owner-b", toolId: "posts.delete", exchangeId: "ex-8", allow: true }), false, "a 409 is not a delivered answer");
   assert.deepEqual(answers, [
     { principal: "owner-a", body: { toolName: "posts.delete", params: { __exchangeId: "ex-7", decision: "cancel" } } },
@@ -440,7 +519,7 @@ test("shutdown abandons every parked admin approval and clears its timer", { tim
   const { baseUrl, cookie, conversationId, approvals, approvalTimers } = await boot(t);
   const first = await startTurn({ baseUrl, cookie, conversationId });
   assert.equal(approvalTimers.live.size, 1, "the park armed its expiry");
-  approvals.shutdownAdminApprovals();
+  await approvals.shutdownAdminApprovals();
   assert.equal(approvalTimers.live.size, 0, "no expiry timer survives shutdown");
   const late = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: first.runId, interruptId: first.finished.outcome!.interrupts[0]!.id }) });
   assert.deepEqual([late.status, late.text, answers.length], [400, REFUSAL, 0], "nothing is answered after shutdown");
@@ -559,8 +638,8 @@ test("server shutdown abandons every parked visitor and admin approval once", { 
   const admin = await startTurn({ baseUrl, cookie, conversationId });
   const visitor = await parkVisitorApproval({ baseUrl });
   assert.equal(providerRequests.length, 1, "the visitor's tool is held, the model waits");
-  serving.releaseOnShutdown();
-  serving.releaseOnShutdown();
+  await serving.releaseOnShutdown();
+  await serving.releaseOnShutdown();
 
   const adminLate = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: admin.runId, interruptId: admin.finished.outcome!.interrupts[0]!.id }) });
   assert.deepEqual([adminLate.status, adminLate.text, answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");

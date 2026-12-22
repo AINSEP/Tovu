@@ -98,7 +98,7 @@ export function createAdminAgUiRunClient(
     },
     copy: {
       expired: "This request expired. Ask again.",
-      unsent: "Your answer could not be sent. Ask again.",
+      unsent: "Approval delivery could not be confirmed. Check the run before repeating the action.",
       noReply: "The assistant did not reply. Send your message again.",
     },
   }, {});

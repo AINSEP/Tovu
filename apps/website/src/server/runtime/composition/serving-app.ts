@@ -128,11 +128,11 @@ type ServingAppOptions = {
 export function createServingApp(
   routeDeps: ServingRouteDeps,
   optional: ServingAppOptions = {}
-): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ThemeWatcher; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => void } {
+): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ThemeWatcher; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => Promise<void> } {
   const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
-  const shutdownReleases: Array<() => void> = [];
+  const shutdownReleases: Array<() => void | Promise<void>> = [];
   const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
@@ -151,7 +151,7 @@ export function createServingApp(
   bindRoutines(routines.ready);
   const background = startServingBackgroundWork({ routeDeps, formPull, reporter: errors.reporter }, optional);
   return { app, routines, siteRetention, ...background, bootWork,
-    releaseOnShutdown: () => { for (const release of shutdownReleases) release(); } };
+    releaseOnShutdown: async () => { await Promise.all(shutdownReleases.map(async release => release())); } };
 }
 
 /** Retention and its shared HTTP/tool cleanup grant store exist only for the owning serve. */
@@ -192,7 +192,7 @@ function mountServingApp(
     siteStorage: SiteStoragePort | undefined;
     formPull: ReturnType<typeof createServingFormPullTrigger>;
     bootWork: Promise<void>[];
-    shutdownReleases: Array<() => void>;
+    shutdownReleases: Array<() => void | Promise<void>>;
     routineRouter: ReturnType<typeof Router>;
     routinesReady: Promise<ServingRoutines["ready"]>;
     routinesCanRun: boolean;

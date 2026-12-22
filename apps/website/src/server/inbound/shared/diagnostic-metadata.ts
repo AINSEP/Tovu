@@ -17,6 +17,7 @@ const OPERATIONS = new Set([
   "assistant.run.cleanup", "assistant.run.retire-owner", "assistant.run.cleanup-staged-attachments",
   "assistant.run.cleanup-claimed-attachments", "assistant.plugin-preflight", "assistant.chat-recovery",
   "assistant.daemon-start", "assistant.daemon-readiness", "assistant.federation.reload-after-lowering",
+  "assistant.approval-timeout", "assistant.approval-deny", "assistant.approval-answer",
   "assistant.visitor-tool", "assistant.visitor-approval-resume", "site.export",
   "assistant.extensions.agent-plugins", "assistant.extensions.skills", "assistant.extensions.plugin-capabilities",
   "assistant.extensions.executable-agent-plugins",
