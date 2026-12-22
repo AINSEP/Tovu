@@ -9,7 +9,8 @@ import { isRecord, ToolInputError, type ToolRegistration } from "@jini-ai/core";
 const POST_MISS = /^CONTENT_POST_NOT_FOUND: post (?=')/;
 
 function inPageWords({ error, input }: { error: unknown; input: unknown }): unknown {
-  const askedForPage = isRecord(input) && input.kind === "page";
+  const asked = { value: input };
+  const askedForPage = isRecord(asked) && asked.value.kind === "page";
   if (!askedForPage || !(error instanceof ToolInputError) || !POST_MISS.test(error.message)) return error;
   return new ToolInputError({ message: error.message.replace(POST_MISS, "CONTENT_POST_NOT_FOUND: page ") });
 }
