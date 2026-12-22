@@ -437,6 +437,13 @@ export function createMediaModule(
     registerRoutes: ({ errors, app }, _options = {}) => {
       registerAdminMediaListRoute({ errors, app, deps });
       registerAdminMediaGridRoute({ errors, app, deps });
+      // Before every `/media/:mediaId` route: `PATCH /media/providers` has the same shape.
+      registerAdminMediaProviderCatalogRoute({ errors, app, deps });
+      registerAdminMediaGetProvidersRoute({ errors, app, deps });
+      registerAdminMediaPutProvidersRoute({ errors, app, deps });
+      registerAdminMediaPatchProviderRoute({ errors, app, deps });
+      registerAdminMediaBatchProvidersRoute({ errors, app, deps });
+      registerAdminMediaDeleteProviderRoute({ errors, app, deps });
       registerAdminMediaWhereUsedRoute({ errors, app, deps });
       registerAdminMediaUploadRoute({ errors, app, deps }, { videoImport });
       registerAdminMediaImportUrlRoute({ errors, app, deps }, { videoImport });
@@ -447,12 +454,6 @@ export function createMediaModule(
       registerAdminMediaOriginalRoute({ errors, app, deps });
       registerAdminMediaTextRoute({ errors, app, deps });
       registerPublicMediaRoutes({ app, deps });
-      registerAdminMediaProviderCatalogRoute({ errors, app, deps });
-      registerAdminMediaGetProvidersRoute({ errors, app, deps });
-      registerAdminMediaPutProvidersRoute({ errors, app, deps });
-      registerAdminMediaPatchProviderRoute({ errors, app, deps });
-      registerAdminMediaBatchProvidersRoute({ errors, app, deps });
-      registerAdminMediaDeleteProviderRoute({ errors, app, deps });
     },
   };
 }
