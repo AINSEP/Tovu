@@ -81,14 +81,14 @@ const probed = { probeChrome: async () => true };
 // Owner decision 2026-12-02 (c5acd23f65): Claude in Chrome defaults ON, superseding OD-4's 2026-11-17 default OFF.
 test("launch: defaults on Claude Code for the owner — delegation guidance on, Chrome on (owner decision 2026-12-02)", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "short" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
 });
 
 test("launch: a refused browser claim launches with --no-chrome, no Chrome tools and the busy guidance", async () => {
   const asked: string[] = [];
   const busy = { ...probed, claimBrowser: () => { asked.push("claim"); return false; } };
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }) }, busy),
-    { guidance: { preferSubagents: true, claudeInChrome: false, browserBusy: true, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: false, browserBusy: true, replyLength: "short" }, runOptions: { chromeIntegration: false } });
   assert.deepEqual(asked, ["claim"]);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, browserBusy: true, replyLength: "normal" } }),
     "Another chat is using the browser integration. Use web_screenshot_page and page tools. ");
@@ -98,7 +98,7 @@ test("launch: a granted claim is the same launch as no lease, and only a run tha
   const asked: string[] = [];
   const granted = { ...probed, claimBrowser: () => { asked.push("claim"); return true; } };
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }) }, granted),
-    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "short" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
   assert.deepEqual(asked, ["claim"]);
   await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), isOwner: false }, granted);
   await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "codex" }, granted);
@@ -109,26 +109,26 @@ test("launch: a granted claim is the same launch as no lease, and only a run tha
 
 test("launch: the Chrome default still yields --no-chrome for a non-owner, and an explicit OFF wins for the owner", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}), isOwner: false }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "short" }, runOptions: { chromeIntegration: false } });
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: false }) }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "short" }, runOptions: { chromeIntegration: false } });
 });
 
 test("launch: a runtime without native subagents, a denied Task/Agent or an OFF setting disables delegation", async () => {
   assert.deepEqual((await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}), agentId: "codex" })),
-    { guidance: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" }, runOptions: {} });
+    { guidance: { preferSubagents: false, claudeInChrome: false, replyLength: "short" }, runOptions: {} });
   assert.equal((await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}), subagentsEnabled: false })).guidance.preferSubagents, false);
   assert.equal((await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ preferSubagents: false }) })).guidance.preferSubagents, false);
 });
 
 test("launch: Chrome ON for the owner on Claude Code passes --chrome and allows the server", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }) }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "short" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
 });
 
 test("launch: Chrome ON stays off for a non-owner and is omitted for a runtime without support", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), isOwner: false }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "short" }, runOptions: { chromeIntegration: false } });
   assert.deepEqual((await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "codex" })).runOptions, {});
 });
 
@@ -136,10 +136,10 @@ test("launch: the host's own def lookup decides runtime support", async () => {
   const seen: string[] = [];
   const getDef = ({ id }: { id: string }) => { seen.push(id); return id === "host-cli" ? { supportsSubagents: true, supportsChromeIntegration: true } : null; };
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "host-cli" }, { getDef, ...probed }),
-    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "short" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
   assert.deepEqual(seen, ["host-cli", "host-cli"]);
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "removed-host-cli" }, { getDef, ...probed }),
-    { guidance: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" }, runOptions: {} });
+    { guidance: { preferSubagents: false, claudeInChrome: false, replyLength: "short" }, runOptions: {} });
   assert.deepEqual(seen, ["host-cli", "host-cli", "removed-host-cli", "removed-host-cli"]);
 });
 
@@ -148,7 +148,7 @@ test("launch: a declared-but-unprobed or probe-rejected CLI gets no Chrome guida
   const rejected = { probeChrome: async ({ agentId }: { agentId: string }) => { asked.push(agentId); return false; } };
   for (const optional of [{}, rejected]) {
     assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }) }, optional),
-      { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: {} });
+      { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "short" }, runOptions: {} });
   }
   assert.deepEqual(asked, ["claude"]);
 });
@@ -228,10 +228,10 @@ test("reply guidance appends once alongside the existing guidance without changi
   }
 });
 
-test("launch: reply length applies independently of runtime capabilities, with invalid values defaulting to Normal", async () => {
+test("launch: reply length applies independently of runtime capabilities, with invalid values defaulting to Short", async () => {
   for (const agentId of ["claude", "codex"]) for (const replyLength of ["short", "normal", "detailed", "invalid"]) {
     const launch = await resolveAssistantRuntimeLaunch({ ...base, agentId, subagentsEnabled: false, deps: deps({ replyLength }) });
-    assert.equal(launch.guidance.replyLength, replyLength === "invalid" ? "normal" : replyLength);
+    assert.equal(launch.guidance.replyLength, replyLength === "invalid" ? "short" : replyLength);
   }
 });
 

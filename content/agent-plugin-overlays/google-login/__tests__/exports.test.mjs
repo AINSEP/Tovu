@@ -108,8 +108,11 @@ test('U1: every bundled public export template passes the single CMS fragment va
       count += 1;
       const host = Object.fromEntries(Object.keys(definition.hostLinks ?? {}).map(key => [key, '/fixture/start']));
       host.assets = Object.fromEntries(Object.keys(definition.assets ?? {}).map(key => [key, '/fixture/mark.svg']));
-      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...definition,
-        template: readFileSync(new URL(definition.template, pluginRoot), 'utf8'), props: { variant: 'light' }, host } }));
+      // The host passes the declared frame origins and whether the export ships script data, as it does when it renders.
+      const frameHosts = definition.externalHosts?.frame ?? [];
+      const urlProps = Object.fromEntries((definition.urlProps ?? []).map(key => [key, `${frameHosts[0]}/fixture`]));
+      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...definition, frameHosts, scriptData: (definition.scripts?.length ?? 0) > 0,
+        template: readFileSync(new URL(definition.template, pluginRoot), 'utf8'), props: { variant: 'light', ...urlProps }, host } }));
     }
   }
   assert.ok(count > 0);

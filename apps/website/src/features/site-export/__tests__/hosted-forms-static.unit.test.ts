@@ -71,7 +71,8 @@ test('the same packaged plan delivers ordinarily in explicit consent-off mode', 
 
 test('two static form exports agree when time and occurrence identifiers are controlled', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-05T00:00:00Z').getTime() });
-  t.mock.method(crypto, 'randomUUID', () => '00000000-0000-4000-8000-000000000001');
+  // Node's module function and the Web Crypto method are separate functions; Jini's widgets use the second.
+  for (const source of [crypto, globalThis.crypto]) t.mock.method(source, 'randomUUID', () => '00000000-0000-4000-8000-000000000001');
   syncBuiltinESMExports();
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   const plan = (await provider()).plan({ slug: 'contact', config: { url: publicUrl } });

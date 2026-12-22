@@ -38,7 +38,7 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "let bindSharedApiOAuth: ((input: { keyId: string; use: boolean }) => Promise<void>) | unde",
     "const { assistantAgentInventory, resolvedSiteBinding, agentPluginLayout, agentPluginLifecy",
     "const workspaceId = await resolveWorkspaceIdOverride(kernel, overrides);",
-    "const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel });",
+    "const publishTrustRevocations = await publishTrustRevocationStoreFor({ kernel }, { reporter: processIncidentReporter });",
     "const chatDbPath = resolveChatDbPath({ dbPath }, { overrides });",
     "const chat = store.chat;",
     "await warnCompositionChatOrphans({ dbPath, store, kernel, chatDbPath });",

@@ -197,11 +197,11 @@ for (const selector of ["regionId", "handle", "region"]) {
     const input = Object.freeze({ id: "landing", [selector]: "agents", before: "admin-tour", expectedVersion: before.version });
     const result = await executeRegisteredTool({ registration, input });
     assert.equal(result.status, "completed", result.error);
-    const output = result.output as { written: boolean; handle: string; version: number; normalizationNotes?: string[] };
+    const output = result.output as { written: boolean; handle: string; version: number };
     assert.equal(output.written, true);
     assert.equal(output.handle, "agents");
     assert.equal(output.version, before.version + 1);
-    if (selector !== "regionId") assert.deepEqual(output.normalizationNotes, [`${selector}→regionId`]);
+    if (selector !== "regionId") assert.deepEqual(result.normalizationNotes, [`${selector}→regionId`]);
     const after = (await h.repo.findById({ workspaceId: WS, id: "landing" }))!;
     assert.equal(after.bodyHtml, `${STYLE}${HERO}\n${AGENTS}\n${ADMIN_TOUR}\n${CLOSER}\n`);
     assert.equal(input[selector], "agents");

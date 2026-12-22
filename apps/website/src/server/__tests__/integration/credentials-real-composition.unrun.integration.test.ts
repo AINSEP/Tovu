@@ -122,8 +122,15 @@ for (const dialect of SITE_DIALECTS) {
     useSiteKey(t);
     // 4d8a35a03 moved providers to plugins; load the real bundled module at its existing port.
     // This case targets named vault entries, rather than GitHub's canonical shared-key owner.
-    const site = await bootSite(t, dialect, { configureDeps: (deps) => { deps.loadSourceControlProviders = namedProviderFromSource; } });
-    const calls = captureProviderCalls(t, site);
+    // Source-control probes go through the site's injected HTTP port, not global fetch.
+    const calls: Array<{ url: string; authorization: string | null }> = [];
+    const site = await bootSite(t, dialect, { configureDeps: (deps) => {
+      deps.loadSourceControlProviders = namedProviderFromSource;
+      deps.customCredentialsHttpClient = { send: async (request) => {
+        calls.push({ url: request.url, authorization: new Headers(request.headers).get("authorization") });
+        return { status: 401, headers: {}, bodyText: "" };
+      } };
+    } });
     const base = `${site.ws}/system/source-control/credentials`;
     const resolveNamedProvider = () =>
       resolveDefaultForSourceControl(

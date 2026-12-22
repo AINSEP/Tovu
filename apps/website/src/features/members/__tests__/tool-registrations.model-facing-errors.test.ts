@@ -274,19 +274,25 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
     const result = await call(harness, "members_list", { limit });
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.deepEqual(result.error, { code: "BAD_REQUEST", message: "'limit' must be an integer between 1 and 100" });
+    assert.equal(result.error.code, "BAD_REQUEST");
+    assert.equal(result.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+    const { command: _command, ...perField } = (result.error as unknown as { details: { command: unknown } }).details;
+    assert.match(JSON.stringify(perField), /"path":"\/limit"/, "the refusal names the bad field");
   }
   const unknown = await call(harness, "members_list", { afterId: "ghost" });
   assert.equal(unknown.ok, false);
   if (unknown.ok) return;
-  assert.deepEqual(unknown.error, { code: "BAD_REQUEST", message: "unknown afterId 'ghost'" });
+  assert.equal(unknown.error.code, "BAD_REQUEST");
+  assert.equal(unknown.error.message, "unknown afterId 'ghost'");
 
   assert.deepEqual(output(await call(harness, "members_list", { afterId: "m-1" })), { members: [], nextCursor: null });
   // Declared clamp: an out-of-range page size runs at the nearest bound and says so, instead of being refused
   // (the original fault was `-5 reads as an empty page`; it now reads as a page of one).
-  assert.deepEqual(output(await call(harness, "members_list", { limit: 500 })), { members: [MEMBER_VIEW], nextCursor: null, normalizationNotes: ["limit was lowered to its maximum, 100"] });
-  for (const limit of [-5, 0]) {
-    assert.deepEqual(output(await call(harness, "members_list", { limit })), { members: [MEMBER_VIEW], nextCursor: null, normalizationNotes: ["limit was raised to its minimum, 1"] });
+  // The note sits beside the output, so it can never be read as a field of the page itself.
+  for (const [limit, note] of [[500, "limit was lowered to its maximum, 100"], [-5, "limit was raised to its minimum, 1"], [0, "limit was raised to its minimum, 1"]] as const) {
+    const result = await call(harness, "members_list", { limit });
+    assert.deepEqual(output(result), { members: [MEMBER_VIEW], nextCursor: null });
+    assert.deepEqual(result.ok && (result.value.result as { normalizationNotes?: unknown }).normalizationNotes, [note]);
   }
 });
 

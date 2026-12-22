@@ -82,6 +82,7 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
 async function resolveByokSystemPrompt(
   routeDeps: RouteDeps,
   federation: { readonly refusalPrefix: string; readonly stillConnecting: boolean },
+  reporter: ErrorReporter,
 ): Promise<string> {
   const customInstructions = await resolveCustomInstructions(
     {
@@ -91,6 +92,7 @@ async function resolveByokSystemPrompt(
       instructionsNamespace: routeDeps.instructionsNamespace,
       warn: (message: string, error: unknown) => console.error(`[assistant] ${message}`, error),
       workspaceId: routeDeps.workspaceId,
+      reporter,
     },
   );
   const customOverlay = formatCustomInstructionsOverlay({ customInstructions: customInstructions });
@@ -231,6 +233,6 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     const system = await resolveByokSystemPrompt(routeDeps, {
       refusalPrefix: resolvedToolSurface.federation?.refusalPrefix() ?? "",
       stillConnecting: !federationOutcome.settled,
-    });
+    }, reporter);
     return abort.signal.aborted ? null : { ...inputs, system };
   }

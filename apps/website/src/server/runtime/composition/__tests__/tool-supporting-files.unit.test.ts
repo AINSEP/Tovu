@@ -44,9 +44,12 @@ test("real installed plugin reads supporting references, resources and examples,
   assert.equal((await read({ file: "resources/z.md" })).guidance, "Resource text.\n");
   assert.equal((await read({ file: "examples/button.tsx" })).guidance, "export const Button = () => <button>Go</button>;\n");
   const descriptor = fixture.registry.list({})[0]!;
-  assert.ok(descriptor.description!.includes("supporting text"));
+  // Jini 0.7.43 writes the description as its fixed tool contract; the supporting-file guidance is the
+  // `file` argument's own description and the tool's purpose.
+  assert.ok(descriptor.description!.split("\n").includes("Arguments: Optional skill/file. Defaults to 'ui-ux-design'."));
+  assert.equal(descriptor.purpose, "Read Ui Ux Design guidance and supporting files.");
   const schema = descriptor.inputSchema as { properties: { file: { description: string } } };
-  assert.ok(schema.properties.file.description.includes("relative to the chosen skill folder"));
+  assert.ok(schema.properties.file.description.startsWith("Optional supporting text file relative to the chosen skill folder"));
 });
 
 test("unknown and unsafe file requests recover with valid files and never disclose host paths or another skill", async t => {

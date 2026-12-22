@@ -9,6 +9,7 @@ import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnost
 import type { RequestTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import { runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@jini-ai/http-kit/request-id";
+import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { createRequestReportScope, markTerminalResponse } from "./request-admissions.js";
 import { sendAdminFailure } from "./admin-failure.js";
 import { failureReporterOf, methodFor, recordHttpFailure, reportServerFailure, routeTemplate } from "./failure-recording.js";
@@ -97,7 +98,7 @@ export function applyRequestTracking({ app, deps }: { app: Express; deps: Tracki
     const spanDeps = { ...deps, now, startedAt, logRequests, slowRequestMs };
     void deps.tracker.trace({ name: "http.request", run: span => new Promise<void>(complete => {
       observeResponse({ req, res, span, complete, deps: spanDeps });
-      runWithErrorReportScope({ scope, work: next });
+      runWithRequestOccurrence({ occurrence: scope, work: () => runWithErrorReportScope({ scope, work: next }) });
     }) }, { request: { method: methodFor({ req }), path: "http", requestId } }).catch(next);
   });
 }

@@ -37,21 +37,25 @@ test('usage tool matches the route, which requires workspace and media.read befo
   const entryRefsRepo = new InMemoryEntryRefsRepo(), postRepo = new InMemoryPostRepo({});
   const app = { get: (_path: string, fn: typeof handler) => { handler = fn; } } as unknown as Parameters<typeof registerAdminMediaWhereUsedRoute>[0]['app'];
   registerAdminMediaWhereUsedRoute({ errors: createRouteIncidentReporter().errors, app, deps: { workspaceId: 'ws', mediaRepo, entryRefsRepo, postRepo, authorize: async () => ({ allowed, reason: allowed ? 'matched' : 'insufficient_permission' }) } });
-  const res = { req: { method: 'GET', route: { path: '/api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used' } },
-    locals: { principal: { id: 'owner', kind: 'user' } }, status: (code: number) => { status = code; return res; }, json: (value: unknown) => { body = value; return res; } };
-  await handler({ params: { workspaceId: 'other', mediaId: 'm' } }, res);
+  // A fresh response per request: the reporter reports one failure per response object.
+  const response = () => {
+    const res = { req: { method: 'GET', route: { path: '/api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used' } },
+      locals: { principal: { id: 'owner', kind: 'user' } }, status: (code: number) => { status = code; return res; }, json: (value: unknown) => { body = value; return res; } };
+    return res;
+  };
+  await handler({ params: { workspaceId: 'other', mediaId: 'm' } }, response());
   assert.equal(status, 404); assert.equal(reads, 0);
-  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
+  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, response());
   assert.equal(status, 403); assert.equal(body.code, 'FORBIDDEN'); assert.equal(reads, 0);
   allowed = true;
-  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
+  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, response());
   assert.equal(status, 404); assert.equal(reads, 1);
   await mediaRepo.save({ id: 'm', workspaceId: 'ws', slug: 'photo', title: 'Photo', alt: '', caption: '', credit: '', source: { sha256: 'photo-sha' }, status: 'active', createdAt: '2026-10-10T00:00:00.000Z', updatedAt: '2026-10-10T00:00:00.000Z', version: 1, width: null, height: null, cssClass: null, htmlAttributes: null });
   await entryRefsRepo.replaceForSource({ workspaceId: 'ws', sourceEntryId: 'widget', refs: extractEntryRefs({
     workspaceId: 'ws', sourceEntryId: 'widget', sourceEntryType: 'widget', bodyJson: null,
     fieldsExt: { widget: { widgetType: 'media', config: { items: [{ slug: 'photo' }] } } },
   }) });
-  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
+  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, response());
   assert.equal(body.mediaId, 'm');
   assert.equal(body.whereUsed.count, 1);
   const { buildMediaUsageRegistrations } = await import('../tool-registrations.js');
@@ -64,7 +68,7 @@ test('usage tool matches the route, which requires workspace and media.read befo
   assert.deepEqual(await tool.handler({ principal: { id: 'owner' }, input: { mediaId: 'm' } } as never), body);
 
   mediaRepo.findById = async () => { throw new Error('read failure'); };
-  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
+  await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, response());
   // Shared admin failure envelope: exact route-owned copy and incident details, with a private cause.
   assert.equal(status, 500); assertAdminResponse({ actual: body, expected: { error: 'internal error', code: 'INTERNAL_ERROR' } }, {
     failure: { message: 'The media could not be loaded.', action: 'Try loading them again. If it still fails, copy details and report this problem.', step: 'Load media' },

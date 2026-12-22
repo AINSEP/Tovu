@@ -293,12 +293,15 @@ test("verifyCustomCredential: an 'invalid' (403) result with no stored username 
 
 test("verifyCustomCredential: a 'valid' (200) result carries no authDiagnostic at all", async () => {
   const writeDeps = await seedWithoutUsername();
-  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "" }]);
+  // The credentialed probe succeeds and the same endpoint refuses an anonymous request, which proves the credential works.
+  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "" }, { status: 401, headers: {}, bodyText: "" }]);
   const deps = makeDeps(httpClient, writeDeps);
 
   const result = await verifyCustomCredential(deps, { workspaceId: WORKSPACE, label: "name.com" });
 
   assert.equal(result.status, "valid");
+  const sentCredential = httpClient.calls.map(call => Object.keys(call.headers ?? {}).some(name => name.toLowerCase() === "authorization"));
+  assert.deepEqual(sentCredential, [true, false]);
   assert.equal("authDiagnostic" in result, false);
 });
 

@@ -8,6 +8,7 @@ import { toolSearchKeywords } from '../tool-search-keywords.js';
 import { TOOL_APPROVAL_POLICY } from '../../contracts/headless/index.js';
 import { SECRET_FORM_CARD_DEFINITIONS } from '../../contracts/headless/index.js';
 import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../mcp-ui-tool-calls.js';
+import { RENDER_UI_TOOL_ID } from '../render-ui-tool.js';
 import { realToolCatalog } from './real-tool-catalog.fixture.js';
 
 /** Phase 16 baseline with reviewed discovery additions, visitor-tool management and phase 7's
@@ -46,9 +47,23 @@ test('every baseline ID retains its exchange and fresh-callback refusal rules', 
 
 test('the production domain registrations carry their projected action policy', async () => {
   const { registry } = await realToolCatalog();
+  // These four registrations name themselves; no other may gain a field the projection lacks.
+  const registeredOnly = new Map<string, object>([
+    [RENDER_UI_TOOL_ID, { title: "Show a visual in chat" }],
+    ["search_agent_plugin_local", { title: "Find installed plugins" }],
+    ["provider_status", { title: "Check provider setup" }],
+    ["agent_plugin_write_note", { title: "Save a project note", search: {
+      keywords: "save note remember project preference guidance instruction plugin workspace",
+      queries: [
+        "Remember that this project uses metric units.",
+        "Save my packaging preference as a project note.",
+        "Add this instruction to the installed plugin’s project notes.",
+      ],
+    } }],
+  ]);
   for (const descriptor of registry.list({})) {
     assert.ok(descriptor.metadata?.approval, `${descriptor.id} must carry its owning registration's policy`);
-    assert.deepEqual(descriptor.metadata, nativeToolMetadata.byId[descriptor.id], descriptor.id);
+    assert.deepEqual(descriptor.metadata, { ...nativeToolMetadata.byId[descriptor.id], ...registeredOnly.get(descriptor.id) }, descriptor.id);
   }
 });
 

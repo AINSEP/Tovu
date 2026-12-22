@@ -20,9 +20,9 @@ function fakeRoute(handle: (input: MailFeedbackRequest) => Promise<{ status: 200
   return { maxBodyBytes, seen, handle: async (input) => { seen.push(input); return handle(input); } };
 }
 
-async function serve(t: test.TestContext, route: MailFeedbackRoute): Promise<string> {
+async function serve(t: test.TestContext, route: MailFeedbackRoute, { errors } = createRouteIncidentReporter()): Promise<string> {
   const app = express();
-  registerMailFeedbackRoute({ errors: createRouteIncidentReporter().errors, app, route });
+  registerMailFeedbackRoute({ errors, app, route });
   app.use(parsePublicJsonBody);
   return startTestServer(app, t);
 }
@@ -83,8 +83,8 @@ test("an undecodable body is a 400", async (t) => {
 test("a handler failure is a redacted 500 whose error ID matches one redacted server log", async (t) => {
   const secret = "sk-ant-api03-" + "a".repeat(40);
   const route = fakeRoute(async () => { throw new Error(`store failed near ${secret}`); });
-  const logged = t.mock.method(console, "error", () => {});
-  const base = await serve(t, route);
+  const incidents = createRouteIncidentReporter();
+  const base = await serve(t, route, incidents);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
   assert.equal(response.status, 500);
   const body = await response.json() as { ok: boolean; error: string; errorId: string };
@@ -92,9 +92,9 @@ test("a handler failure is a redacted 500 whose error ID matches one redacted se
   assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   // The caller is unauthenticated: the reply carries the ID only, never the cause.
   assert.doesNotMatch(JSON.stringify(body), /store failed/);
-  assert.equal(logged.mock.callCount(), 1);
-  const line = JSON.stringify(logged.mock.calls[0]!.arguments);
-  assert.match(line, /\[mail-feedback:record\]/);
+  assert.equal(incidents.entries.length, 1);
+  const line = JSON.stringify(incidents.entries[0]);
+  assert.match(line, /mail-feedback:record/);
   assert.ok(line.includes(body.errorId), "the log carries the same error ID");
   assert.match(line, /store failed near/, "the log keeps the message");
   assert.match(line, /mail-feedback\.unit\.test/, "the log keeps the stack");
@@ -117,8 +117,7 @@ test("a handler failure through the composed reporter is one incident id, one ho
   const reporter = createTovuErrorReporter({ logger: { warn: (...a: unknown[]) => { records.push(a); }, error: (...a: unknown[]) => { records.push(a); } },
     tracker: { error: (...a: unknown[]) => { reports.push(a as never); } }, clock: { nowMs: () => 0 }, versions: { app: "1", jini: "1" } } as never);
   const app = express();
-  app.use((_req, res, next) => { res.locals.failureReporter = reporter; next(); });
-  registerMailFeedbackRoute({ errors: createRouteIncidentReporter().errors, app, route: fakeRoute(async () => { throw thrown; }) });
+  registerMailFeedbackRoute({ errors: { ...createRouteIncidentReporter().errors, reporter }, app, route: fakeRoute(async () => { throw thrown; }) });
   const base = await startTestServer(app, t);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
   assert.equal(response.status, 500);
@@ -146,7 +145,7 @@ for (const kind of ["Error", "non-Error"] as const) {
       ...errors,
       reporter: { ...errors.reporter, record: (required, optional) => {
         records.push({ required, optional });
-        return { errorId: "ERR-ABCD-1234-5678-9ABC" };
+        return errors.reporter.record(required, optional);
       } },
     } });
     const base = await startTestServer(app, t);
@@ -155,7 +154,7 @@ for (const kind of ["Error", "non-Error"] as const) {
     assert.deepEqual(await response.json(), {
       ok: false,
       error: "The mail provider's delivery report could not be recorded. The provider retries it.",
-      errorId: "ERR-ABCD-1234-5678-9ABC",
+      errorId: "ERR-7E57-0000-0000-0000",
     });
     assert.deepEqual(records, [{
       required: { error: failure, operation: "mail-feedback:record", step: "mail-feedback:record" },

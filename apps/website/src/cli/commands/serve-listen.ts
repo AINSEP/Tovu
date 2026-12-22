@@ -203,11 +203,7 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
 
 /** Creates the serving app, binds it and installs the shutdown; resolves once the site is listening. */
 export async function serveListening({ input, target, owned, optional, deps, listen }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; deps: ServeDeps; listen: ServeListenContext["listen"] }): Promise<void> {
-  await (optional.prepareSiteHttpServing ?? prepareSiteHttpServing)({ deps }, {
-    // CLI seed failures surface on the daemon demand through beforeStart's readiness gate.
-    // Keep preparing HTTP without logging a failure for an assistant nobody has requested.
-    reportSeederFailure: () => {},
-  });
+  await (optional.prepareSiteHttpServing ?? prepareSiteHttpServing)({ deps });
   const stopRef: StopRef = {};
   // Express is composed before listen. Publish its TCP bind synchronously on listening.
   const listener = { address: "", origin: "" };

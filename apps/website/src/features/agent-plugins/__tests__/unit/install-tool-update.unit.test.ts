@@ -194,7 +194,7 @@ test("agent_plugins_update: a host without MCP effects or a settings snapshot ow
     await assert.rejects(() => updateTool({ agentPluginLayout: layout, ...mcpDeps() }).handler(context(input), {}),
       (error: unknown) => !(error instanceof ToolInputError) && /did not bind the plugin settings snapshot owner/.test((error as Error).message));
     const record = JSON.parse(JSON.stringify(await agentPluginActivations.readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE }).root }))).plugins[PLUGIN];
-    assert.equal(record.enabled, false);
+    assert.equal(record.enabled, true, "a new install starts on; the refused update leaves that as it was");
   });
 });
 

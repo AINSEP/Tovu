@@ -68,8 +68,10 @@ test('video slugs are offered only as single calls and all eight calls retain fr
   const input = { slug: asset.slug, at: [0] };
   const before = structuredClone(input);
   for (let index = 0; index < 8; index++) {
-    const result = await invokeRegisteredTool(registration, { executionId: `single-${index}`, principal: { id: owner }, run: { id: 'run' }, input, signal: new AbortController().signal }) as Envelope & { normalizationNotes: string[] };
-    assert.ok(result.normalizationNotes.includes('slug→mediaId'));
+    const execution = await executeRegisteredTool({ registration, input }, { principalId: owner });
+    assert.equal(execution.status, 'completed', `call ${index}`);
+    assert.ok(execution.normalizationNotes?.includes('slug→mediaId'));
+    const result = execution.output as Envelope;
     assert.deepEqual(result.content.filter(block => block.type === 'image').map(block => block.data), Array(2).fill(h.jpeg.toString('base64')));
   }
   assert.equal(h.extractions, 8);

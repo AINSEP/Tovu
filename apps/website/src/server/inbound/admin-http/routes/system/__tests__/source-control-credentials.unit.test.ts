@@ -138,12 +138,12 @@ for (const [method, route] of [['get', PROVIDERS], ['get', BASE], ['post', BASE]
 
 test('store duplicate and encryption errors retain their established HTTP codes', async () => {
   const { SourceControlCredentialDuplicateLabelError, SourceControlCredentialSecretStoreUnconfiguredError } = await import('@jini-ai/devops/source-control/site/store');
-  for (const [failure, statusCode, error] of [
-    [new SourceControlCredentialDuplicateLabelError('duplicate'), 409, 'DUPLICATE_LABEL'],
-    [new SourceControlCredentialSecretStoreUnconfiguredError('storage unavailable'), 503, 'SECRET_STORE_UNCONFIGURED'],
+  for (const [failure, statusCode, error, detail] of [
+    [new SourceControlCredentialDuplicateLabelError('duplicate'), 409, 'DUPLICATE_LABEL', 'duplicate'],
+    [new SourceControlCredentialSecretStoreUnconfiguredError('storage unavailable'), 503, 'SECRET_STORE_UNCONFIGURED', 'Set up or restore the site key before changing credentials. (error ERR-7E57-0000-0000-0000)'],
   ] as const) {
     const invoke = harness({ sourceControlCredentialSetRepo: { findById: async () => { throw failure; } } });
-    assert.deepEqual(await invoke('put', `${BASE}/:id`, { body: {} }), { statusCode, jsonBody: { error, detail: failure.message } });
+    assert.deepEqual(await invoke('put', `${BASE}/:id`, { body: {} }), { statusCode, jsonBody: { error, detail } });
   }
 });
 

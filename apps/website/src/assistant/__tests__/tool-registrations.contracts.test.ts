@@ -7,6 +7,8 @@ import { TELEMETRY_TEST_ERROR_MESSAGE } from '#src/features/observability/test-e
 import { projectKeysCatalog } from "#src/features/project-keys/host-bindings";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
+import { buildRegistrations as buildIdentityPolicyPermissionRegistrations } from "@jini-ai/user-management/identity/permission-list-tool";
+import { localAccessAgentToolCatalog } from "../../features/settings/local-access-tools.js";
 import { serverLogsAgentToolCatalog } from "@jini-ai/diagnostics/server-logs/agent-tools";
 import { createMediaViewVideoCatalog } from "@jini-ai/cms/media/site/view-video-tool";
 const mediaVideoCatalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" });
@@ -16,13 +18,14 @@ import { buildConfirmedAssistantToolRegistrations } from "./fixtures/confirmed-r
 import { createContributionRegistry, createToolRegistry, resolveHostReadRefs, type ToolExecutionContext, type ToolRegistration, type AgentToolDefinition as AgentToolDefinition } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import { postPreviewAgentToolCatalog } from "../../features/post/preview-tool.js";
-const identityPolicyPermissionsCatalog: AgentToolDefinition[] = [{
-  name: "identity_policy_list_permissions",
-  description: "Reads the permissions and resource constraints granted by one policy. Call to explain what a role can do after finding its policy id with content_read.identity_policy. Returns {policyPermissions}, an empty array when nothing is granted. Read-only: no grants or revocations. Unknown policies are refused with lookup guidance.",
-  sideEffects: "none",
-  authorization: { permission: "role.manage" },
-  inputSchema: { type: "object", additionalProperties: false, required: ["policyId"], properties: { policyId: { type: "string", minLength: 1 } } },
-}];
+// Jini builds this entry inside its registration factory, so read it from there with Tovu's host policy.
+const identityPolicyPermissionsCatalog: AgentToolDefinition[] = buildIdentityPolicyPermissionRegistrations({
+  deps: {} as Parameters<typeof buildIdentityPolicyPermissionRegistrations>[0]["deps"],
+  policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" },
+}).map(({ descriptor }) => ({
+  name: descriptor.id, description: descriptor.description!, inputSchema: descriptor.inputSchema as AgentToolDefinition["inputSchema"],
+  sideEffects: "none", authorization: { permission: "role.manage" },
+}));
 
 import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/sites/agent-tools.js";
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
@@ -51,6 +54,7 @@ import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-du
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
+import { withPanelVersion } from "../../features/admin-parity/panel-version.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
 import { getTrashItemAgentToolCatalog } from "../../features/trash/trash-item-tool.js";
 import { getHostFsFilesAgentToolCatalog } from "../../features/fs-files/tool-registrations.js";
@@ -139,7 +143,9 @@ import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/vie
 import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-tool";
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
-import { visitorToolsAgentCatalog } from "../../features/settings/visitor-tools-agent-tools.js";
+import { withVisitorAssistantSettings } from "../../features/settings/visitor-assistant-settings-tools.js";
+import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-registrations";
+import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
@@ -280,6 +286,7 @@ function wiredRegistration(toolId: string, existing?: ContentTypeRecord): ToolRe
 const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   observability: createObservabilityAgentToolCatalog({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }),
   "project-keys": projectKeysCatalog,
+  "local-access": localAccessAgentToolCatalog,
   consent: consentAgentToolCatalog,
   "tool-gaps": toolGapsAgentToolCatalog,
   "content-stats": contentStatsAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -287,7 +294,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   commerce: [...commerceStatusCatalog, ...commerceCatalogToolCatalog, ...commerceResolutionToolCatalog] as unknown as AgentToolDefinition[],
   "system-mail": mailStatusAgentToolCatalog as unknown as AgentToolDefinition[],
   "system-mail-providers": mailProviderAgentToolCatalog as unknown as AgentToolDefinition[],
-  "visitor-tools": visitorToolsAgentCatalog,
+  // The package writes the list and configure descriptions over this catalog: the same real helper.
+  "visitor-tools": VISITOR_TOOLS_TOOL_HOST_POLICY.catalog.map((tool) => describeVisitorTool({ tool, metadata: VISITOR_TOOLS_TOOL_HOST_POLICY.toolMetadata })),
   "system-mail-delivery": mailDeliveryAgentToolCatalog as unknown as AgentToolDefinition[],
   "post-preview": postPreviewAgentToolCatalog,
   "identity-policy-list-permissions": identityPolicyPermissionsCatalog as unknown as AgentToolDefinition[],
@@ -469,12 +477,17 @@ const DERIVED_CONTENT_READ_IDS: ReadonlySet<string> = new Set(RETIRED_READ_TOOL_
  */
 const CATALOG_SCHEMA_OVERRIDE_IDS: ReadonlySet<string> = new Set(["identity_user_create", "system_read_server_logs"]);
 
+type PanelVersionToolId = Parameters<typeof withPanelVersion>[0]["toolId"];
+const PANEL_VERSION_TOOL_IDS: readonly PanelVersionToolId[] = ["forms_set_definition_status", "menus_assign_location", "trash_item"];
+const isPanelVersionTool = (id: string): id is PanelVersionToolId => (PANEL_VERSION_TOOL_IDS as readonly string[]).includes(id);
+
 // ---------------------------------------------------------------------------
 // 1. Published contracts
 // ---------------------------------------------------------------------------
 
 test("every wired registration publishes the inputSchema from its catalog entry — the descriptor no longer carries only {id, description}", () => {
   const registrations = registrationsById();
+  const settingsDeps = toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() });
   // Retired read tool ids in the catalog's prose point at their content_read cards, using the same
   // rewrite the collapse applies. Trash also supplies its own display-kind guidance.
   const rewrite = createRetiredReadToolIdRewriter({ retiredIds: new Set([...RETIRED_READ_TOOL_TO_CARD.keys()].filter((retired) => !registrations.has(retired))) });
@@ -484,13 +497,17 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
-    const catalogDescriptor = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    const declared = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    // Three tools also accept the version the open panel showed: the same real helper their builds use.
+    const catalogDescriptor = isPanelVersionTool(id) ? withPanelVersion({ toolId: id, build: () => [{ ...registration, descriptor: declared }] })[0]!.descriptor : declared;
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
     // derivation (`applyBatchInputs`, including combined approval plans), in the order the assembly applies it (batch, then rewrite).
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.
     // d2a385c79 (A212): the media build appends the large-upload routing sentence to `media_upload_asset`
     // before the batch pass — the same real helper, applied in the same order.
-    const routed = withLargeUploadRouting({ registration: { ...registration, descriptor: catalogDescriptor }, routingText: LARGE_UPLOAD_ROUTING });
+    // The settings build adds the visitor assistant's keys to its tools: again the same real helper.
+    const settings = withVisitorAssistantSettings({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
     const expected = rewrite(expectedRegistration!).descriptor;
@@ -535,8 +552,13 @@ test("system_read_server_logs publishes Jini's entry plus the includeStatus flag
   const registration = wiredRegistration("system_read_server_logs");
   const catalog = catalogEntry("system_read_server_logs");
   const schema = catalog.inputSchema as { properties: Record<string, unknown> };
-  assert.deepEqual(registration.descriptor.inputSchema, { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } });
-  assert.equal(registration.descriptor.description, `${catalog.description}${SERVER_LOGS_STATUS_SUFFIX}`);
+  // Tovu adds the flag before the assembly's batch pass, so derive the batch wrapper from the extended entry.
+  const expected = publishedCatalogDescriptor({ registration, entry: {
+    description: `${catalog.description}${SERVER_LOGS_STATUS_SUFFIX}`,
+    inputSchema: { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } },
+  } });
+  assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema);
+  assert.equal(registration.descriptor.description, expected.description);
 });
 
 test("observability_send_test_error publishes the host's own test-error message, byte-identical", () => {

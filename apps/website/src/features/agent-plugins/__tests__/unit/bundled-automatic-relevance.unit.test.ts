@@ -52,10 +52,10 @@ for (const [query, expected] of [
       ask: async () => { throw new Error('Auto must not ask'); },
       saveAuto: async () => {}, publish: async () => {},
     } });
-    // Jini 3665df68: Auto delivers the top-ranked plugin's guidance in full and discloses the rest in a note.
-    // Jini 0.7.43 lists each disclosed plugin as `- name (id): why`, then its `Use for:` and `Load:` lines.
+    // Auto delivers the top match, its companions and up to three more relevant plugins in full (24 KB budget), and discloses the rest in a note.
+    // Jini 0.7.43 lists every enabled plugin it did not load, as `- name (id): why`, then its `Use for:` and `Load:` lines.
     const note = await controller.prepare({ query });
-    assert.deepEqual([...note.matchAll(/^- .+ \(([^()\s]+)\): /gm)].map(match => match[1]).sort(), ranked.slice(1).sort());
-    assert.deepEqual(loaded, ranked.slice(0, 1));
+    assert.deepEqual([...note.matchAll(/^- .+ \(([^()\s]+)\): /gm)].map(match => match[1]).sort(), candidates.map(plugin => plugin.pluginId).filter(id => !ranked.includes(id)).sort());
+    assert.deepEqual(loaded, ranked);
   });
 }

@@ -491,7 +491,7 @@ test("plugin schema failures keep kernel diagnostics private and log them with s
   const logged = JSON.stringify([logs, records]);
   assert.match(JSON.stringify(logs), /Cannot build portable plugin schema/);
   assert.doesNotMatch(JSON.stringify(logs), /SQLITE_ERROR|private_column/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/SQLITE_ERROR[\s\S]*private_column/] });
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/could not be read/, /SQLITE_ERROR[\s\S]*private_column/] });
   assert.ok(!logged.includes(secret), "credential-shaped text must never enter logs");
   assert.match(JSON.stringify(records), /REDACTED/);
 });

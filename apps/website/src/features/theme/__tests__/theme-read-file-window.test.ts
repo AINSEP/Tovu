@@ -395,12 +395,12 @@ test('find context above twenty is clamped with a note on only that batch item',
   const first = output.results[0]!;
   const second = output.results[1]!;
   assert.ok(first.ok && second.ok);
-  const clamped = first.result as { content: string; normalizationNotes: string[] };
-  const unchanged = second.result as { content: string; normalizationNotes?: string[] };
+  const clamped = first.result as { content: string };
+  const unchanged = second.result as { content: string };
   assert.equal(clamped.content, unchanged.content);
   assert.equal(clamped.content.trimEnd().split('\n').length, 41);
-  assert.ok(clamped.normalizationNotes.some(note => /context.*clamp.*20/i.test(note)));
-  assert.equal(unchanged.normalizationNotes, undefined);
+  assert.ok(first.notes?.some(note => /context.*clamp.*20/i.test(note)));
+  assert.equal(second.notes, undefined);
   assert.equal(input.items[0]!.context, 25);
   const schema = registration.descriptor.inputSchema as { properties: { context: { description: string } } };
   assert.match(schema.properties.context.description, /20/);

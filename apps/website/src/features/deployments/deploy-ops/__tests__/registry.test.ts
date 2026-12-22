@@ -12,6 +12,8 @@ import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-rem
 import { bundledContributionSources } from "../../../agent-plugins/bundled-contribution-sources.js";
 import { composedBundledSourceRoot } from "../../../agent-plugins/__tests__/fixtures/bundled-source-root.js";
 import { fileURLToPath } from "node:url";
+import { createFixedClock } from "@jini-ai/core/errors/testing";
+import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { loadBundledDeployOpsRegistry, readBundledDeployOpsDescriptors } from "../registry.js";
 import { loadDeployOpsRegistryFromSource } from "./source-registry.support.js";
 import { parseDeployOpsFile, requireDeployPlatform as requirePlatform } from "@jini-ai/devops/deploy";
@@ -214,16 +216,22 @@ test("an unreadable manifest is a refusal for the registry and is skipped by enu
 test("a loader fault becomes one refusal, and requirePlatform names no platforms plus every refusal", async (t) => {
   const { loadDeployOpsRegistry } = await import("../registry.js");
   const logs: unknown[][] = [];
+  // The production reporter, so Tovu's own key redaction is what the last assertions check.
+  const incidents = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   t.mock.method(console, "warn", (...args: unknown[]) => { logs.push(args); });
-  const registry = await loadDeployOpsRegistry({ workspaceId: "ws" }, { loadContributions: async () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); } });
+  const registry = await loadDeployOpsRegistry({ workspaceId: "ws" }, { loadContributions: async () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); } }, { reporter: incidents.reporter });
   assert.deepEqual(registry.list(), []);
-  assert.deepEqual(registry.refusals, ["deploy ops were not loaded: installed plugin packages could not be read"]);
-  assert.throws(() => requirePlatform({ registry, id: "example-host" }), { message: "Unknown deployment ops platform 'example-host'. Choose: (none). deploy ops were not loaded: installed plugin packages could not be read" });
+  assert.equal(registry.refusals.length, 1);
+  assert.match(registry.refusals[0]!, /^Deploy operations could not be loaded\. Check the installed plugin packages\./);
+  assert.throws(() => requirePlatform({ registry, id: "example-host" }), { message: `Unknown deployment ops platform 'example-host'. Choose: (none). ${registry.refusals[0]}` });
   assert.equal(logs.length, 1);
   const log = logs[0]?.join(" ") ?? "";
   assert.match(log, /deploy ops.*could not be read/);
-  assert.match(log, /boom/);
-  assert.match(log, /registry\.test\.ts/);
+  // The person sees fixed text; the real cause must survive in the incident record.
+  const incident = JSON.stringify(incidents.entries);
+  assert.match(incident, /boom/);
+  assert.match(incident, /registry\.test\.ts/);
+  assert.doesNotMatch(incident, /SECRETSECRETSECRETSECRET/);
   assert.doesNotMatch(log, /SECRETSECRETSECRETSECRET/);
 });
 

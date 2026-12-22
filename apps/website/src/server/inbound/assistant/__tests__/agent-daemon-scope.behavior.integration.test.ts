@@ -853,14 +853,19 @@ test("a scope that fails its last startup step reports both failed cleanups and 
 // Mutation: make the custom-instructions warn port a no-op.
 test("a site settings read that fails at run start is reported and the run still launches", async t => {
   const errors = t.mock.method(console, "error", () => {});
-  const h = await harness();
+  const incidents = createComposedIncidentReporter({ clock: createSystemClock() });
+  const h = await harness({ createErrorReporter: () => incidents.reporter });
   try {
     const fault = new Error("settings store offline");
     controls.getEffectiveError = fault;
     const runId = await h.start("instructions-offline");
     await until(() => controls.overlays.has(runId));
-    assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("[assistant]")).map(call => call.arguments),
-      [["[assistant] resolveCustomInstructions failed; treating as unset", fault]]);
+    const lines = errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("[assistant]")).map(call => call.arguments);
+    assert.equal(lines.length, 1);
+    assert.match(String(lines[0]![0]), /^\[assistant\] Custom instructions could not be read\. This run is using no custom instructions\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    assert.equal(lines[0]![1], "Error", "the log names the error type; the fault itself goes to the incident record");
+    assert.equal(incidents.reports.length, 1);
+    assert.strictEqual(incidents.reports[0]?.error, fault);
     assert.deepEqual(controls.launches.map(run => run.runId), [runId]);
   } finally { await h.close(); }
 });

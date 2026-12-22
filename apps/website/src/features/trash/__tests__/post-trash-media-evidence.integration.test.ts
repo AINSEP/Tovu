@@ -62,13 +62,14 @@ test("Trash hide and restore clear the media access evidence once they commit", 
 test("a post save through the composed repo is seen by the public media-rendition reader on the next request", async t => {
   const { deps, workspaceId } = await bootComposedSite(t);
   const baseUrl = await startTestServer(createApp(deps), t);
-  await registerTransform({ deps: { clock: deps.clock, idGen: deps.idGen, transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  // Boot registers its own "public" transform in the background; only the newest version may be generated, so ask for the one this call created.
+  const { definition } = await registerTransform({ deps: { clock: deps.clock, idGen: deps.idGen, transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
   const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg>');
   const { media } = await uploadMedia({
     deps: { createHash, clock: deps.clock, idGen: deps.idGen, mediaRepo: deps.mediaRepo, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo, blobStore: deps.blobStore },
     input: { workspaceId, createdByPrincipal: "user-1", bytes: svg, filename: "a.svg", contentType: "image/svg+xml" },
   });
-  const url = `${baseUrl}/m/${media.id}/public.v1/image.webp`;
+  const url = `${baseUrl}/m/${media.id}/public.v${definition.version}/image.webp`;
   const cache = deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, entryRepo: deps.entryRepo });
   assert.equal(cache.size, 0, "nothing is cached before the first public request");
   const beforeSave = await fetch(url);

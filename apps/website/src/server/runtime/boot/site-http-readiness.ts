@@ -8,8 +8,8 @@ type HttpReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[numb
 
 /**
  * Finish cold rendering setup and settle request seeders before serving the app or printing its
- * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. By default,
- * report other seeder failures here; the CLI defers reporting to the daemon demand instead.
+ * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. Other
+ * seeder failures are reported here, because nothing else may ever await them.
  * An identity re-seed conflict must still allow public content, while its original rejected
  * promise continues to refuse daemon startup. allSettled waits for the other seeds
  * even if that identity promise has already rejected; Promise.all would short-circuit this gate.

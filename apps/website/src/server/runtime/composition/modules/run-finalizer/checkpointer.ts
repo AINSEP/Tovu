@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createRunCheckpointer, type RunCheckpointer, type RunLogPort, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 
 import type { ChatRunLedger } from "#src/assistant/index";
@@ -20,6 +21,8 @@ export interface CheckpointerPorts {
    * not let it keep the process alive: a quiet run must not hold an idle site open. */
   readonly checkpointTimers: RunTimerPort;
   readonly log: Pick<RunLogPort, "error">;
+  /** Records why a write failed; the log line carries only fixed text. Read at each failure. */
+  readonly reporter?: Pick<ErrorReporter, "record">;
   /** Override the size-based interval between in-flight checkpoints; tests pass 0. */
   readonly checkpointIntervalMs: number | undefined;
 }
@@ -37,5 +40,6 @@ export function createCheckpointer(ports: CheckpointerPorts, _optional = {}): Ch
       ),
     },
     now: ports.now, checkpointTimers: ports.checkpointTimers, log: ports.log, checkpointIntervalMs: ports.checkpointIntervalMs,
+    get reporter() { return ports.reporter; },
   } });
 }

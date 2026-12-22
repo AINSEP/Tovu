@@ -16,7 +16,7 @@ import { createLostFrontendBindings } from "@jini-ai/daemon/http";
 import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-binding";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
-import { pageApprovalOptions } from "@jini-ai/daemon";
+import { createPageApprovalContext, pageApprovalOptions } from "@jini-ai/daemon";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import { daemonSource, evaluateDaemonStatements } from "./helpers/daemon-source.js";
@@ -48,9 +48,13 @@ async function fixture({ missingRevision = false } = {}) {
   const registry = createToolRegistry({});
   const loop = statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry").find(statement => ts.isForOfStatement(statement) && statement.expression.getText(statement.getSourceFile()).includes("frontendControl.toolRegistrations"));
   assert.ok(loop);
-  await evaluateDaemonStatements([loop], {
+  // The loop calls this file-level helper, so its real source runs too.
+  const helpers = loop.getSourceFile().statements.filter((statement) => (ts.isFunctionDeclaration(statement) && statement.name?.text === "pageViewApprovalOptions")
+    || (ts.isVariableStatement(statement) && statement.getText().startsWith("const NAVIGATION_QUERY =")));
+  assert.equal(helpers.length, 2);
+  await evaluateDaemonStatements([...helpers, loop], {
     registry, surfaceExchanges, withReadOnlyFrontendCapabilities, withPageNavigateErrorRewrap, describeAdminScreenRefusal,
-    applyToolApprovalPolicy, pageApprovalOptions, withDefaultApprovalForUnclassified,
+    applyToolApprovalPolicy, createPageApprovalContext, pageApprovalOptions, withDefaultApprovalForUnclassified,
     execute: (...args: Parameters<typeof toolExecutor.execute>) => toolExecutor.execute(...args),
     lostFrontendBindings: createLostFrontendBindings({ messages: ADMIN_TAB_LOST_FRONTEND_MESSAGES }),
     frontendControl: { toolRegistrations: [registration, readRegistration] },

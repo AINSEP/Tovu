@@ -351,7 +351,8 @@ test("onStarted refuses a concurrent memory-carrying run and never dispatches a 
   assert.equal((await fixture.lifecycle.get({ runId: "daemon-test-run" }))?.state, "failed");
   const error = events.find((event) => event.kind === "error");
   assert.ok(error);
-  assert.deepEqual(error.payload, { message: "Another answer in this chat is still running. This turn could not start." });
+  assert.deepEqual(error.payload, { message: "Another answer in this chat is still running. This turn could not start.",
+    failure: { code: "AGENT_EXECUTION_FAILED", runId: "daemon-test-run", vendorMessage: "Another answer in this chat is still running. This turn could not start." } });
   assert.equal(await fixture.agentSessions.getSessionId(key), "existing-history-id");
 });
 
