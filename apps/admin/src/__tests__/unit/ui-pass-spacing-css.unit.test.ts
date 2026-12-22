@@ -95,6 +95,11 @@ describe("admin spacing and heading rules", () => {
     expect(css).not.toContain('.list-table td button:not([class*="btn-"]):not(.jini-link-button)');
   });
 
+  it("does not re-apply only the select arrow in dark mode", () => {
+    // On a select whose own `background` shorthand reset the repeat, that tiles the arrow across it.
+    expect(readFileSync(resolve(root, "styles.css"), "utf8")).not.toContain(':root[data-theme="dark"] select:not(');
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

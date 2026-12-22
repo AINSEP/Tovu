@@ -148,9 +148,6 @@ select:not(:where([class*="tsqd"] select, [class*="tsqd"])) {
   background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 14px;
 }
 select:not(:where([class*="tsqd"] select, [class*="tsqd"]))::-ms-expand { display: none; }
-:root[data-theme="dark"] select:not(:where([class*="tsqd"] select, [class*="tsqd"])) {
-  background-image: var(--jini-control-chevron-image);
-}
 
 /* Checkboxes/radios previously had no rule of their own at all — not broken (the browser's UA
    stylesheet's own `input[type="checkbox"]` selector already out-specifies the page's bare
