@@ -633,3 +633,14 @@ test("a Locked MFA challenge sets neither launch nor session cookie on either bo
   }
   assert.equal(challenges, 2);
 });
+
+test("the site's own agent run gets no owner session, and is told to use its tools", async (t) => {
+  const app = express(); app.use(express.json());
+  const localOwnerSignIn = resolveLocalOwnerSignIn({ env: dev }, { pathExists: () => false });
+  registerAuthRoutes({ app, deps: createRouteDeps(), errors: createRouteIncidentReporter().errors },
+    { localOwnerSignIn, fromAgentRun: async () => true });
+  const refused = await bootstrap(await startTestServer(app, t));
+  assert.equal(refused.status, 403);
+  assert.equal(refused.headers.has("set-cookie"), false);
+  assert.match((await refused.json() as { error: string }).error, /Use your site tools instead/);
+});

@@ -400,6 +400,12 @@ export function assistantDaemonStatus() {
     restartAvailable: !!singleton && !delegated && !shutdownRequested && !restarting };
 }
 
+/** The pids every agent run of this site descends from: the supervised or delegated daemon. */
+export function agentDaemonPids(): number[] {
+  return [assistantDaemonStatus().pid, delegatedAssistantDaemonConnection({}, {})?.pid]
+    .filter((pid): pid is number => pid !== undefined);
+}
+
 /** The readiness port matches discovery to the supervised child. Recheck after async preparation. */
 export async function restartVerifiedDaemon(input: { revision: string; pid?: number }, _options = {}) {
   const supervisor = singleton;
