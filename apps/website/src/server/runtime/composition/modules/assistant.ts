@@ -116,6 +116,11 @@ async function relayResponse({ upstream, res }: { upstream: globalThis.Response;
     return;
   }
   const reader = upstream.body.getReader();
+  // The browser can leave while the daemon is still being awaited; "close" has then already fired.
+  if (res.destroyed) {
+    await reader.cancel().catch(() => undefined);
+    return;
+  }
   res.on("close", () => {
     // The downstream connection is closed, so upstream cancellation is best-effort cleanup.
     reader.cancel().catch(() => undefined);
