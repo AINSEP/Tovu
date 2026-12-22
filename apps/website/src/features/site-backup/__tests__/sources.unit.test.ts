@@ -328,7 +328,7 @@ test("a snapshot capture failure returns a safe message and a separate diagnosti
     assert.match(result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
     assert.equal(result.logDetail, result.message);
     assert.doesNotMatch(JSON.stringify(result), /\/secret\/content\.db/);
-    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/disk failure/] });
+    assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/disk failure/] });
   } finally { site.cleanup(); }
 });
 
@@ -345,7 +345,7 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     assert.equal(result.ok, false);
     if (result.ok) assert.fail("artifact read must fail");
     assert.match(result.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
+    assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/ENOENT/] });
     assert.throws(() => lstatSync(artifact), { code: "ENOENT" }, "read failure must still unlink the artifact");
 
     const directoryArtifact = path.join(site.root, "directory-artifact");
@@ -356,7 +356,9 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     assert.equal(cleanupFailure.ok, false);
     if (cleanupFailure.ok) assert.fail("directory read must fail");
     assert.match(cleanupFailure.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-/);
-    assertReporterDiagnostics({ records: second.records, operation: "application.error", diagnostics: [/EISDIR/, /EPERM|EISDIR/] });
+    assert.equal(second.records.length, 2);
+    assertReporterDiagnostics({ records: second.records.slice(0, 1), operation: "Snapshot site database", diagnostics: [/EISDIR/] });
+    assertReporterDiagnostics({ records: second.records.slice(1), operation: "Read backup files", diagnostics: [/EPERM|EISDIR/] });
     assert.equal(lstatSync(directoryArtifact).isDirectory(), true);
   } finally { site.cleanup(); }
 });

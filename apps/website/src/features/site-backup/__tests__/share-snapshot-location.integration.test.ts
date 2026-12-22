@@ -83,7 +83,7 @@ test("a missing snapshot root refuses with the caller-safe message and captures 
   assert.equal(result.ok, false);
   // Why: Jini 0.7.43 shows the fixed sentence plus an error id and keeps the cause (ENOENT) in the incident record only.
   assert.match(result.ok ? "" : result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
+  assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/ENOENT/] });
   assert.deepEqual(h.captured, []);
 });
 

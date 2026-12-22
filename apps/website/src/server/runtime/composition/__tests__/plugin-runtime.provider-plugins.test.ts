@@ -122,7 +122,7 @@ test("a provider plugin whose setup fails is logged and left on the noop; boot c
   assert.deepEqual(events, ["setup"]);
   // Why: Jini 0.7.43 logs fixed words only; the cause (Jini's own load reason; the setup callback's message stays inside Jini) goes to the reporter's incident record, with its error id on the line. The composed reporter files an unlisted operation under application.error.
   assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load\. Its provider remains unavailable\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/plugin 'obs-fake' failed to load \(PLUGIN_SETUP_FAILED\)/] });
+  assertReporterDiagnostics({ records, operation: "Load provider plugin", diagnostics: [/plugin 'obs-fake' failed to load \(PLUGIN_SETUP_FAILED\)/] });
   assert.deepEqual(runtime.providerContributions.list({}), []);
 });
 
@@ -143,7 +143,7 @@ test("a provider plugin whose import/setup stalls is bounded: boot continues, an
   assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }, { timeoutMs: 20 }), []);
   assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load\. Its provider remains unavailable\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
   // Why: the log line carries fixed words; the timeout wording reaches the operator through the incident record.
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/provider plugin load timed out after 20 ms/] });
+  assertReporterDiagnostics({ records, operation: "Load provider plugin", diagnostics: [/provider plugin load timed out after 20 ms/] });
   release();
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(events, ["setup"]);
