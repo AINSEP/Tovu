@@ -345,7 +345,7 @@ describe("PostEditor — loading / error contract", () => {
     const { container } = render(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p1" usePostEditorHook={() => stub({ post: null, error: "Failed to load" })} />);
     expect(screen.getByRole("heading", { level: 1, name: "Posts" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this post.");
-    expect(screen.getByText("Show details").closest("details")).toHaveTextContent("Failed to load");
+    expect(screen.getByText("Failed to load")).toBeVisible();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(container.querySelector(".content-editor-header")).toBeNull();
   });

@@ -9,7 +9,7 @@ import { tLoadFailed } from "./load-failed-i18n";
 type LoadFailedProps = {
   /** What could not load, in English; translated here. */
   message: string;
-  /** The server's or screen's own text. Kept under "Show details", never dropped. */
+  /** The server's or screen's own text. Visible for a refusal; under "Show details" when the server failed. */
   detail: string;
   /** A piece of the failed request's path, so its page-wide report moves into this box. */
   requestPath: string;
@@ -20,7 +20,20 @@ function reloadPage(): void {
   window.location.reload();
 }
 
-/** A failed load shown once: what failed, Try again, and the server's words under Show details. */
+/** A server failure or no response: what failed and what to do, with the technical report folded away. */
+function ReportedFailure({ headline, detail, reported, t }: { headline: string; detail: string; reported: UserFacingError; t: (key: string) => string }) {
+  const failure = formatUserFacingError(
+    { message: headline, action: t("Try again, or copy the details and report this problem."), step: reported.step, cause: `${detail}\n${reported.cause}` },
+    { ...TOVU_ERROR_REDACTION_OPTIONS, errorId: reported.errorId, appVersion: reported.appVersion, jiniVersion: reported.jiniVersion },
+  );
+  return <ErrorNotice failure={failure} t={t} />;
+}
+
+/**
+ * A failed load shown once: what failed, why, and Try again. Only a server failure or no response
+ * reaches the page-wide notice, so a report taken from there is what folds the text away; a refusal
+ * the server explains stays in plain view and asks nobody to report it.
+ */
 export function LoadFailed({ message, detail, requestPath, onRetry = reloadPage }: LoadFailedProps) {
   // Also shown before sign-in settles settings; use the document's locale, like the page-wide notice.
   const locale = document.documentElement.lang || "en";
@@ -32,14 +45,16 @@ export function LoadFailed({ message, detail, requestPath, onRetry = reloadPage 
     if (taken) setReported(taken);
   }, [requestPath]);
 
-  const failure = formatUserFacingError(
-    { message: t(message), action: t("Try again, or copy the details and report this problem."), step: reported?.step ?? "", cause: reported ? `${detail}\n${reported.cause}` : detail },
-    { ...TOVU_ERROR_REDACTION_OPTIONS, errorId: reported?.errorId, appVersion: reported?.appVersion, jiniVersion: reported?.jiniVersion },
-  );
-
   return (
     <div>
-      <ErrorNotice failure={failure} t={t} />
+      {reported ? (
+        <ReportedFailure headline={t(message)} detail={detail} reported={reported} t={t} />
+      ) : (
+        <div className="notice error" role="alert">
+          <p>{t(message)}</p>
+          <p>{detail}</p>
+        </div>
+      )}
       <button type="button" className="btn" onClick={onRetry} {...agentHandle({ handle: "load-try-again" }, { role: "button", label: "Try again" })}>
         {t("Try again")}
       </button>

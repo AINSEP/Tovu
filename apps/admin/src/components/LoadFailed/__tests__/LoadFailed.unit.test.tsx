@@ -15,21 +15,26 @@ function report(path: string): void {
 }
 
 describe("LoadFailed", () => {
-  it("keeps the server text under Show details and retries on request", () => {
+  it("shows a refusal's reason in plain view, asks for no report, and retries on request", () => {
     const onRetry = vi.fn();
-    render(<LoadFailed message="Couldn't load this post." detail="database is locked" requestPath="/posts/" onRetry={onRetry} />);
+    render(<LoadFailed message="Couldn't load this post." detail="You don't have permission to see this post." requestPath="/posts/" onRetry={onRetry} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this post.");
-    expect(screen.getByText("Show details").closest("details")).toHaveTextContent("database is locked");
+    expect(screen.getByText("You don't have permission to see this post.")).toBeVisible();
+    expect(screen.queryByText("Show details")).toBeNull();
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/report this problem/i);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("moves its own request's page-wide report into the box, so the failure shows once", () => {
+  it("keeps a server failure's text under Show details and takes its page-wide report, so it shows once", () => {
     report("/workspaces/w/posts/p1");
-    render(<LoadFailed message="Couldn't load this post." detail="Couldn't load post" requestPath="/posts/" />);
+    render(<LoadFailed message="Couldn't load this post." detail="database is locked" requestPath="/posts/" />);
 
     expect(adminFailureChannel.getSnapshot()).toBeNull();
+    const details = screen.getByText("Show details").closest("details");
+    expect(details).toHaveTextContent("database is locked");
+    expect(screen.getByRole("alert")).toHaveTextContent(/report this problem/i);
     expect(screen.getByText("Show details").closest("details")).toHaveTextContent("disk is read-only");
   });
 
