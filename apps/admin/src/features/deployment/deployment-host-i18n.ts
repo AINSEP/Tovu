@@ -1,4 +1,4 @@
-import { createDeploymentTranslator, type DeploymentHostDictionary } from "@jini-ai/admin/deployment/deployment-i18n";
+import { createDeploymentTranslator } from "@jini-ai/admin/deployment/deployment-i18n";
 
 /**
  * @file This admin's own Deployment-screen strings: the ones that name Tovu, its server or
@@ -7,7 +7,7 @@ import { createDeploymentTranslator, type DeploymentHostDictionary } from "@jini
  * binds the `t` every Deployment screen and hook here uses. Keys are the exact English strings
  * `rules.ts` and the tab components look up.
  */
-const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
+const DEPLOYMENT_HOST_I18N: Record<string, Record<string, string>> = {
   es: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Sigue siendo la predeterminada — configura TOVU_ADMIN_PASSWORD.",
     "The complete Tovu server — admin, assistant, checkout, everything works.": "El servidor completo de Tovu — administración, asistente, pago, todo funciona.",
@@ -177,6 +177,38 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "সার্ভারে এনক্রিপ্ট করা অবস্থায় সংরক্ষিত থাকে। সংরক্ষণের পর, Tovu এটি আর কখনো দেখাবে না।",
   },
 };
+
+/** The environment variable notes, in plain words (2026-12-22). Keys match `envVarNotes`. */
+const ENV_NOTE_KEYS = [
+  "If this is not set, a public default password is used.",
+  "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.",
+];
+const ENV_NOTE_COPY: Record<string, readonly string[]> = {
+  es: ["Si no está configurada, se usa una contraseña pública predeterminada.", "El sitio la necesita para arrancar en producción. En tu ordenador, la pantalla del asistente de IA no puede iniciarse sin ella."],
+  id: ["Jika tidak diatur, kata sandi bawaan yang diketahui umum akan dipakai.", "Situs memerlukannya untuk berjalan di produksi. Di komputer Anda, layar Asisten AI tidak dapat dimulai tanpanya."],
+  de: ["Wenn nichts gesetzt ist, wird ein öffentlich bekanntes Standardpasswort verwendet.", "Die Website braucht diesen Wert, um in Produktion zu starten. Auf deinem eigenen Computer kann der KI-Assistent ohne ihn nicht starten."],
+  "zh-CN": ["如果未设置，将使用公开的默认密码。", "网站在生产环境中启动需要此值。在你自己的电脑上，没有它，AI 助手页面无法启动。"],
+  "zh-TW": ["如果未設定，將使用公開的預設密碼。", "網站在正式環境中啟動需要此值。在你自己的電腦上，沒有它，AI 助理頁面無法啟動。"],
+  "pt-BR": ["Se não for definida, uma senha padrão pública será usada.", "O site precisa disto para iniciar em produção. No seu computador, a tela do Assistente de IA não inicia sem isto."],
+  ru: ["Если значение не задано, используется общеизвестный пароль по умолчанию.", "Без этого значения сайт не запустится в рабочей среде. На вашем компьютере без него не запустится экран ИИ-ассистента."],
+  fa: ["اگر تنظیم نشود، یک گذرواژهٔ پیش‌فرضِ عمومی استفاده می‌شود.", "سایت برای راه‌اندازی در محیط عملیاتی به این مقدار نیاز دارد. روی رایانهٔ خودتان، صفحهٔ دستیار هوش مصنوعی بدون آن اجرا نمی‌شود."],
+  ar: ["إذا لم تُضبط، فستُستخدم كلمة مرور افتراضية معروفة للعموم.", "يحتاج الموقع إلى هذه القيمة ليبدأ في بيئة الإنتاج. وعلى حاسوبك، لا يمكن تشغيل شاشة المساعد الذكي بدونها."],
+  ja: ["設定されていない場合は、公開されている既定のパスワードが使われます。", "本番環境でサイトを起動するには、この値が必要です。お使いのコンピューターでは、これがないと AI アシスタントの画面が起動しません。"],
+  ko: ["설정하지 않으면 공개된 기본 비밀번호가 사용됩니다.", "프로덕션에서 사이트를 시작하려면 이 값이 필요합니다. 내 컴퓨터에서는 이 값이 없으면 AI 어시스턴트 화면이 시작되지 않습니다."],
+  pl: ["Jeśli nie jest ustawione, używane jest publicznie znane hasło domyślne.", "Witryna potrzebuje tej wartości, aby uruchomić się w środowisku produkcyjnym. Na twoim komputerze ekran asystenta AI bez niej nie wystartuje."],
+  hu: ["Ha nincs beállítva, egy nyilvánosan ismert alapértelmezett jelszó lép életbe.", "A webhelynek erre szüksége van az éles indításhoz. A saját gépeden az AI-asszisztens képernyője nem indul el nélküle."],
+  fr: ["Si elle n'est pas définie, un mot de passe par défaut connu de tous est utilisé.", "Le site en a besoin pour démarrer en production. Sur votre ordinateur, l'écran de l'assistant IA ne peut pas démarrer sans elle."],
+  uk: ["Якщо не задано, використовується загальновідомий пароль за замовчуванням.", "Без цього значення сайт не запуститься в робочому середовищі. На вашому комп’ютері без нього не запуститься екран ШІ-асистента."],
+  tr: ["Ayarlanmazsa herkesçe bilinen varsayılan bir parola kullanılır.", "Sitenin üretim ortamında başlaması için bu gereklidir. Kendi bilgisayarınızda Yapay Zekâ Asistanı ekranı bu olmadan başlayamaz."],
+  th: ["หากไม่ได้ตั้งค่า จะใช้รหัสผ่านเริ่มต้นที่เป็นที่รู้กันทั่วไป", "ไซต์ต้องใช้ค่านี้เพื่อเริ่มทำงานในระบบจริง บนคอมพิวเตอร์ของคุณ หน้าผู้ช่วย AI จะเริ่มไม่ได้หากไม่มีค่านี้"],
+  it: ["Se non è impostata, viene usata una password predefinita pubblica.", "Il sito ne ha bisogno per avviarsi in produzione. Sul tuo computer, senza di essa la schermata dell'assistente IA non può avviarsi."],
+  hi: ["यह सेट न होने पर एक सार्वजनिक डिफ़ॉल्ट पासवर्ड इस्तेमाल होता है।", "प्रोडक्शन में साइट शुरू होने के लिए यह ज़रूरी है। आपके कंप्यूटर पर इसके बिना AI सहायक स्क्रीन शुरू नहीं हो सकती।"],
+  ur: ["اگر یہ سیٹ نہ ہو تو ایک عوامی طے شدہ پاس ورڈ استعمال ہوتا ہے۔", "پروڈکشن میں سائٹ شروع ہونے کے لیے یہ ضروری ہے۔ آپ کے کمپیوٹر پر اس کے بغیر AI معاون کی اسکرین شروع نہیں ہو سکتی۔"],
+  bn: ["এটি সেট না থাকলে একটি সর্বজনবিদিত ডিফল্ট পাসওয়ার্ড ব্যবহার করা হয়।", "প্রোডাকশনে সাইট চালু হতে এটি দরকার। আপনার নিজের কম্পিউটারে এটি ছাড়া AI সহায়ক স্ক্রিন চালু হতে পারে না।"],
+};
+for (const [locale, values] of Object.entries(ENV_NOTE_COPY)) {
+  DEPLOYMENT_HOST_I18N[locale] = { ...DEPLOYMENT_HOST_I18N[locale], ...Object.fromEntries(ENV_NOTE_KEYS.map((key, index) => [key, values[index]])) };
+}
 
 /** The Deployment screen translator, bound to this admin's own entries. */
 export const t = createDeploymentTranslator({ hostDictionary: DEPLOYMENT_HOST_I18N });
