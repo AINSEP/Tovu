@@ -91,6 +91,8 @@ test('startup delivery preserves the process runtime and configured owner after 
     assert.equal(await deps.passwordHasher.verify({ password: 'tovu-dev', hash: owner.passwordHash }), false);
     const { runProductionReadinessGateOrExit } = await import(${JSON.stringify(moduleUrl('../../../server/runtime/boot/boot-readiness-gate.ts'))});
     await runProductionReadinessGateOrExit();
+    const { warnOnStoredDefaultOwnerPassword } = await import(${JSON.stringify(moduleUrl('../../../server/runtime/boot/default-owner-password-warning.ts'))});
+    await warnOnStoredDefaultOwnerPassword({ deps });
     console.log('startup-consumers-ready');
     process.disconnect();
   `;

@@ -27,6 +27,7 @@ import { registerPluginSdkResolver } from "../../features/plugin-runtime/sdk-res
 import { ensureAgentDaemonToken, ensureToolExecToken } from "../../assistant/index.js";
 import { initializeStartupSecrets } from '../../platform/secrets/startup-secrets.js';
 import { runProductionReadinessGateOrExit } from "../../server/runtime/boot/boot-readiness-gate.js";
+import { warnOnStoredDefaultOwnerPassword } from "../../server/runtime/boot/default-owner-password-warning.js";
 import { warnIfNoSiteKeyAtBoot } from "../../server/runtime/boot/site-key-boot-notice.js";
 import { ensureSiteKeyForBoot } from "../../server/runtime/composition/site-key-write-bindings.js";
 import { findSiteKeyDependentData } from "../../platform/site-dir/site-key-dependent-data.js";
@@ -345,6 +346,7 @@ async function runServeBootLifecycle({ deps, dbPath }: { deps: Awaited<ReturnTyp
     // outcome for the identical failure without inventing a new SPEC-003 error code for it.
     throw new Error("Refusing to boot — a critical module failed. See failures above.");
   }
+  await warnOnStoredDefaultOwnerPassword({ deps });
 }
 
 /**
