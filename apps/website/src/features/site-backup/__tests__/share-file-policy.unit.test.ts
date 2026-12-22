@@ -17,6 +17,8 @@ import { readBundledImportPluginIds } from "@jini-ai/devops/backup/site/package-
 import { sharePathAlias, type PackageFileInventory } from "@jini-ai/devops/backup/site/share-file-policy";
 import { claimSharePath, excludedSharePath, requireShareSecretFree, validateSharePath } from "../share-file-policy.js";
 import { archiveRefusalName } from "@jini-ai/devops/backup/site/share-refusal";
+import { bindRecordingProcessReporter } from "#src/server/__tests__/helpers/process-reporter-probe";
+import { fileURLToPath } from "node:url";
 
 const HEX = "a".repeat(64);
 const PACKAGE_ROOT = `agent-plugins/ws/w/p/package/sha256/${HEX}`;
@@ -393,4 +395,13 @@ test("the bundled inventory defaults to the host's composed source root, not the
   const inventory = await readBundledPackageFiles();
   assert.equal(inventory.size, 1);
   assert.equal([...inventory.values()][0]?.get("README.md"), sha);
+});
+
+test("an unreadable bundled source root records the original error", async (t) => {
+  const { recorded } = bindRecordingProcessReporter({ t });
+
+  // A file where the folder should be: readdir fails with ENOTDIR, not the tolerated ENOENT.
+  await readBundledPackageFiles({}, { sourceRoot: fileURLToPath(import.meta.url) });
+
+  assert.deepEqual(recorded.map((error) => (error as NodeJS.ErrnoException).code), ["ENOTDIR"]);
 });
