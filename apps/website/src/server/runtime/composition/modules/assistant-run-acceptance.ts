@@ -8,6 +8,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import type { ensureAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 
 /**
  * @file The owner-chat acceptance seam: the ONE way a run (browser send or routine fire) is durably
@@ -30,13 +31,14 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 
 // Peer text has no owner authority. Save it without launching a run, creating an approval
 // receipt or handing the text back to Claude. The store upserts the reply under the same id.
+// Peer messaging exists only for the default agent, so a chat under any other agent has no match.
 export async function appendPeerMessage({ deps, input }: {
   deps: Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "chatRunLedger" | "chatHistory">;
   input: DaemonPeerRequest["input"];
 }): Promise<void> {
   const run = await deps.chatRunLedger.durable?.find({ runId: input.runId }, {});
   if (!run?.principalId || run.workspaceId !== deps.workspaceId || run.principalId !== await deps.ownerPrincipalId
-    || run.cancelReason || (run.request.agentId && run.request.agentId !== "claude")) {
+    || run.cancelReason || (run.request.agentId && run.request.agentId !== DEFAULT_AGENT_ID)) {
     throw new Error("The peer message has no matching owner chat. Reopen the chat and ask the sender to resend.");
   }
   const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: run.principalId });

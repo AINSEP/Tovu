@@ -13,6 +13,7 @@ import { TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
 import { getAgentDef } from "@jini-ai/agent-runtime";
 import { readAssistantToolConsentSnapshot, allowAssistantRunTools } from "#src/server/inbound/assistant/assistant-tool-access";
 import type { RouteDeps } from "#src/server/routes/types";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
@@ -141,7 +142,7 @@ async function telemetry({ deps, request }: { deps: CoreDeps; request: DaemonCor
  * @complexity One indexed lookup; terminal/missing attempts return no locator. */
 async function sessionForAttempt({ deps, run }: { deps: CoreDeps; run: Awaited<ReturnType<NonNullable<CoreDeps["chatRunLedger"]["durable"]>["find"]>> }): Promise<string | null> {
   if (!run || !durableAttemptOwnsAnswer({ attempt: run })) return null;
-  return deps.agentSessions.getSessionId({ conversationId: run.conversationId, agentId: run.request.agentId ?? "claude" });
+  return deps.agentSessions.getSessionId({ conversationId: run.conversationId, agentId: run.request.agentId ?? DEFAULT_AGENT_ID });
 }
 
 /** Project this fresh owner read onto the retained start/gate contract, excluding saved events.

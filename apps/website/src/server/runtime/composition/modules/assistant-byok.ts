@@ -93,6 +93,7 @@ import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
 import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 
 export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
 
@@ -306,7 +307,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
       filesystemAccessForRun: async ({ principalId, runId }) => {
         const attempt = await routeDeps.chatRunLedger.durable?.find({ runId }, {});
         return resolveRunFilesystemAccess({ deps: routeDeps, principalId,
-          agentId: attempt?.request.agentId ?? "claude", env: process.env, getDef: ({ id }) => getAgentDef({ id }) ?? null }, {});
+          agentId: attempt?.request.agentId ?? DEFAULT_AGENT_ID, env: process.env, getDef: ({ id }) => getAgentDef({ id }) ?? null }, {});
       },
     };
 }

@@ -59,7 +59,7 @@ export async function closeAssistantChat({ conversationId, principalId }: { conv
     method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
     body: JSON.stringify({ conversationId }), signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error("Claude is still connected to this chat. Try closing it again.");
+  if (!response.ok) throw new Error("The assistant is still connected to this chat. Try closing it again.");
 }
 
 /** Identity for a current-daemon call, from a server-verified owner and this process's live token.
