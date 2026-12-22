@@ -87,6 +87,14 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles/media.css", ".media-card-size")).toContain("flex-wrap: wrap;");
   });
 
+  it("leaves link-styled buttons in list tables unboxed", () => {
+    const selector = 'td button:not([class*="btn-"]):not(.link-button, .jini-link-button)';
+    expect(rule("styles.css", `.list-table ${selector}`)).toContain("border: 1px solid var(--border-strong);");
+    const css = readFileSync(resolve(root, "styles.css"), "utf8");
+    // Excluding only one of the two class names lets this rule box the other.
+    expect(css).not.toContain('.list-table td button:not([class*="btn-"]):not(.jini-link-button)');
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

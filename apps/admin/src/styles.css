@@ -2007,12 +2007,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    action semantic promotion (a genuinely destructive or access-affecting row action earning
    `.btn-danger` or the `.btn-warning` scaffold below) needs the owning section's own markup and
    is phase 2 — see the report's hierarchy-spec section. */
-.list-table td button:not([class*="btn-"]):not(.link-button),
-.jini-roles-list-table td button:not([class*="btn-"]):not(.link-button), .list-table td button:not([class*="btn-"]):not(.jini-link-button) {
+.list-table td button:not([class*="btn-"]):not(.link-button, .jini-link-button),
+.jini-roles-list-table td button:not([class*="btn-"]):not(.link-button) {
   background: var(--surface); color: var(--fg-2); border: 1px solid var(--border-strong);
 }
-.list-table td button:not([class*="btn-"]):not(.link-button):hover,
-.jini-roles-list-table td button:not([class*="btn-"]):not(.link-button):hover, .list-table td button:not([class*="btn-"]):not(.jini-link-button):hover { background: var(--surface-2); opacity: 1; }
+.list-table td button:not([class*="btn-"]):not(.link-button, .jini-link-button):hover,
+.jini-roles-list-table td button:not([class*="btn-"]):not(.link-button):hover { background: var(--surface-2); opacity: 1; }
 /* Collision on file, named per this comment block's own convention: `ThemePagesTab.tsx`'s Publish
    switch (`.theme-explore-switch`, reused verbatim from `ThemeExplore.tsx`'s toolbar toggle) sits
    inside a `.list-table td` same as every other row control, so this reset's `:not([class*="btn-"])`
