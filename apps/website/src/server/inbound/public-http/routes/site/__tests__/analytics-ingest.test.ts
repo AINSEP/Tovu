@@ -13,6 +13,7 @@ import type { AnalyticsIngestRouteDeps } from "@jini-ai/analytics/site/jini-adap
 import { analyticsSaltContext } from "#src/features/analytics/salt-context";
 import { reportAnalyticsForwardFailure } from "#src/features/analytics/warn";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
 
 /**
  * @file Unit-tier coverage for `POST /_analytics/e` (`registerAnalyticsIngestRoute`) — a PUBLIC,
@@ -298,23 +299,9 @@ test("analytics-ingest: a caller that sends no User-Agent/Accept-Language (real 
  *  driven by `fetch()` or a raw `http.request`, as `postBeaconRaw` above already proves for the
  *  User-Agent/Accept-Language fallbacks) always has SOME socket, so Express always derives a
  *  non-empty `req.ip` from it -- neither `??` side is reachable through any real network request. */
-interface ExpressHandlerLayer {
-  route?: { path: string; stack: { handle: (req: unknown, res: unknown) => unknown }[] };
-}
-interface ExpressAppWithRouter {
-  _router: { stack: ExpressHandlerLayer[] };
-}
-
-function extractHandler(app: express.Express, path: string): (req: unknown, res: unknown) => unknown {
-  const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
-  const layer = stack.find((l) => l.route?.path === path);
-  if (!layer?.route) throw new Error(`route '${path}' was not found in the router stack`);
-  return layer.route.stack[0].handle;
-}
-
 test("analytics-ingest: `req.ip ?? req.socket.remoteAddress ?? \"\"` double fallback, forced via a direct handler call with both left undefined -- still 204s and the hit still lands (no crash from a bare `undefined`)", async (t) => {
   const { app, sink } = buildApp();
-  const handler = extractHandler(app, "/_analytics/e");
+  const handler = extractHandler(app, "post", "/_analytics/e");
   let statusCode: number | undefined;
   const res = {
     on() { return res; },
@@ -367,7 +354,7 @@ test("analytics-ingest: `req.hostname ?? \"\"` fallback, forced via a direct han
   const app = express();
   app.use(express.json());
   registerAnalyticsIngestRoute({ errors: createRouteIncidentReporter().errors, app, deps });
-  const handler = extractHandler(app, "/_analytics/e");
+  const handler = extractHandler(app, "post", "/_analytics/e");
 
   let statusCode: number | undefined;
   const res = {
@@ -405,7 +392,7 @@ test("analytics-ingest: `req.hostname ?? \"\"` fallback, forced via a direct han
  */
 test("analytics-ingest: `parseBeacon`'s `(body ?? {})` fallback, forced via a direct handler call with req.body omitted entirely -- still 204s and the hit still lands (no crash from Object.entries(undefined))", async (t) => {
   const { app, sink } = buildApp();
-  const handler = extractHandler(app, "/_analytics/e");
+  const handler = extractHandler(app, "post", "/_analytics/e");
   let statusCode: number | undefined;
   const res = {
     on() { return res; },
@@ -477,7 +464,7 @@ async function invokeBeacon(
 ): Promise<number | undefined> {
   let status: number | undefined;
   const res = { on() { return res; }, off() { return res; }, setHeader() { return res; }, set statusCode(code: number) { status = code; }, end() { return res; } };
-  await extractHandler(app, "/_analytics/e")({
+  await extractHandler(app, "post", "/_analytics/e")({
     body, hostname: "example.com", ip: "127.0.0.1", socket: { remoteAddress: "127.0.0.1" }, get: () => undefined,
     ...requestOverrides,
   }, res);
