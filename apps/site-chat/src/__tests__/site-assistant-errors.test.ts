@@ -43,4 +43,17 @@ it("does not mistake a server message containing a network phrase for a browser 
   const error = visitorFacingError({ error: original });
   assert.equal(error.message, "Couldn't get an answer: Load failed because the article was removed. Try again.");
   assert.equal(error.cause, original);
+
+  it("words the failure in the page's language, keeping a server reason as sent", () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+    Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: { lang: "es-MX" } } });
+    try {
+      assert.equal(visitorFacingError({ error: new TypeError("Failed to fetch") }).message, "No se pudo obtener una respuesta: no se pudo conectar con el sitio. Inténtalo de nuevo.");
+      assert.equal(visitorFacingError({ error: new Error("Visitor AI is off.") }).message, "No se pudo obtener una respuesta: Visitor AI is off. Inténtalo de nuevo.");
+      assert.equal(visitorFacingError({ error: undefined }).message, "No se pudo obtener una respuesta de este sitio. Vuelve a cargar la página e inténtalo de nuevo.");
+    } finally {
+      if (previous) Object.defineProperty(globalThis, "document", previous);
+      else Reflect.deleteProperty(globalThis, "document");
+    }
+  });
 });
