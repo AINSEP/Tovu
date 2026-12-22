@@ -78,6 +78,7 @@ describe("share expiry controls on the Export tab (P11 ST-12b.T)", () => {
     expect((screen.getByRole("combobox", { name: "Never expires" }) as HTMLSelectElement).value).toBe("never");
     expect(view.container.querySelector("time")).toBeNull();
     expect(screen.queryByText("This export's link has expired.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Show expired exports" }));
     expect(screen.getByRole("button", { name: "Copy link" })).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();

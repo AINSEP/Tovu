@@ -26,6 +26,12 @@
 .site-export-actions > .btn-primary,
 .site-export-actions > .btn-secondary { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 37px; }
 
+/* Link expiry: @jini-ai/devops draws these controls as a bare `<div>`, so the row is laid out here. */
+.site-export-expiry > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-family: var(--font-ui); font-size: var(--text-sm); color: var(--fg-2); }
+.site-export-expiry label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.site-export-expiry p { margin: 0; }
+.site-export-expiry .btn-secondary { min-height: 37px; }
+
 .site-transfer-subtitle { margin: var(--space-2) 0 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 700; color: var(--fg); }
 
 /* Table cells: dates and sizes line up; a long link wraps instead of widening the table. */
