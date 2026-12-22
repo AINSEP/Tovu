@@ -27,3 +27,13 @@ it("reads a stored off value, and does not read the setting while the dialog is 
   rerender(<ChatSettingsDialogWithCompaction {...dialogProps} open />);
   expect(await toggle()).not.toBeChecked();
 });
+
+it("shows Always on as on by default and writes it off at workspace scope", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  const write = vi.spyOn(settingsApi, "setSetting").mockResolvedValue({} as never);
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  const box = await screen.findByRole("switch", { name: /Always on/i }).catch(() => screen.findByRole("checkbox", { name: /Always on/i }));
+  expect(box).toBeChecked();
+  fireEvent.click(box);
+  await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({ namespace: "core.assistant-live-chats", key: "always_on", scope: "workspace", valueJson: false }));
+});
