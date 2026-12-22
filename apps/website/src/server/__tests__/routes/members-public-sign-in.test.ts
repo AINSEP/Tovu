@@ -14,6 +14,7 @@ import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { createRateLimiter, LOGIN_STRICT, MAGIC_LINK_COMPLETE_ATTEMPT, MAGIC_LINK_PER_EMAIL, MAGIC_LINK_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import type { MemberPublicRouteDeps } from "../../inbound/public-http/routes/members/deps.js";
 import { registerPublicMemberSignInRequestRoute } from "../../runtime/composition/modules/public-members.js";
+import { MEMBER_SENDER_NOT_CONFIGURED_MESSAGE } from "#src/features/members/sign-in-copy";
 
 /**
  * @file FEAT-013 Phase 2 (ADR-PIPE-013 Decision §2-3, ADR-030 OQ-8) —
@@ -325,7 +326,10 @@ for (const mode of ["console", "missing_credential", "sender_missing"] as const)
     for (const email of ["known@example.com", "missing@example.com", "disabled@example.com"]) {
       const response = await postSignIn(baseUrl, deps.workspaceId, email);
       assert.equal(response.status, 503);
-      assert.deepEqual(await response.json(), { error: "Member sign-in is unavailable: email is not set up for this site.", code: "MEMBER_SIGN_IN_UNAVAILABLE" });
+      // Jini 0.7.43 answers its own MemberSignInUnavailableError (console driver, missing credential) with a fixed
+      // sentence; Tovu's SenderIdentityNotConfiguredError (no sender identity) keeps Tovu's copy.
+      const error = mode === "sender_missing" ? MEMBER_SENDER_NOT_CONFIGURED_MESSAGE : "The site could not send the sign-in link. Ask the site owner to check mail settings.";
+      assert.deepEqual(await response.json(), { error, code: "MEMBER_SIGN_IN_UNAVAILABLE" });
     }
   });
 }

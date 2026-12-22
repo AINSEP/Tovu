@@ -59,6 +59,26 @@ function fakeRouteDeps(): AdminCommandSurfaceDeps {
   return deps as unknown as AdminCommandSurfaceDeps;
 }
 
+// The host registry still owns these commands. The BYOK principal in this
+// fixture has no local-owner discovery port.
+const BYOK_HIDDEN_IDS = new Set(["settings.local_access.get", "settings.local_access.set"]);
+
+/** Legacy ids another registered tool claims as a search alias (`metadata.search.aliases`). Jini lists
+ *  only the consolidated tool in the catalog overview; the alias stays live for describe and calls. */
+function foldedAliasIds(surface: ReturnType<typeof createAdminCommandSurface>): Set<string> {
+  const descriptors = surface.registry.list({});
+  const registered = new Set(descriptors.map(({ id }) => id));
+  const aliases = descriptors.flatMap(({ metadata }) => (metadata as { search?: { aliases?: string[] } } | undefined)?.search?.aliases ?? []);
+  return new Set(aliases.filter(id => registered.has(id)));
+}
+
+function expectedByokToolIds(surface: ReturnType<typeof createAdminCommandSurface>): string[] {
+  const registered = surface.registry.list({}).map(({ id }) => id);
+  for (const id of BYOK_HIDDEN_IDS) assert.ok(registered.includes(id), id);
+  const folded = foldedAliasIds(surface);
+  return registered.filter(id => !BYOK_HIDDEN_IDS.has(id) && !folded.has(id)).sort();
+}
+
 interface ToolsSection {
   status: string;
   reason?: string;
@@ -86,11 +106,22 @@ test("BYOK: site_describe_capabilities lists every tool this surface's describe_
   assert.ok(ids.includes("site_describe_capabilities"), "the tool must see itself in the registry it reads");
   // The whole registry, not just ids that resolve: a reader bound to a subset of it passes every
   // other assertion in this test.
-  assert.deepEqual([...ids].sort(), surface.registry.list({}).map((descriptor) => descriptor.id).sort());
+  assert.deepEqual([...ids].sort(), expectedByokToolIds(surface));
 
   for (const id of ids) {
     const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
     assert.notEqual(described.isError, true, `site_describe_capabilities listed '${id}' but describe_tool cannot resolve it`);
+  }
+  for (const id of BYOK_HIDDEN_IDS) {
+    const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
+    assert.equal(described.isError, true, `BYOK must hide the local owner tool '${id}'`);
+  }
+  // A folded alias leaves the overview only: callers still using the old id can describe and call it.
+  const folded = foldedAliasIds(surface);
+  assert.ok(folded.has("comments_approve_comment") && folded.has("taxonomy_assign_terms"), "the consolidated tools still claim their old ids");
+  for (const id of folded) {
+    const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
+    assert.notEqual(described.isError, true, `the folded alias '${id}' must still resolve`);
   }
 });
 
@@ -102,7 +133,7 @@ test("BYOK: a caller-supplied listCatalogTools cannot replace the surface's own 
   assert.equal(tools.status, "ok");
   assert.equal(
     tools.data?.total,
-    surface.registry.list({}).length,
+    expectedByokToolIds(surface).length,
     "the surface must read its own registry, not a reader smuggled in through routeDeps",
   );
 });

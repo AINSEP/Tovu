@@ -347,7 +347,8 @@ test("W3–4 neither prompt promises an unconditional editor refresh", () => {
 test("W3–4 page readers and writers preserve format and stop on overlapping edits", () => {
   const reader = pagesAgentToolCatalog.find(tool => tool.name === 'pages_read_html');
   assert.ok(reader, "the HTML reader remains advertised");
-  assert.match(reader.description, /An empty HTML read can be a rich-text page\. Check its format before choosing a writer\./, "empty HTML does not authorize format conversion");
+  // Jini 0.7.4x states this on the sectioned description's Returns line.
+  assert.match(reader.description, /\nReturns: [^\n]*An empty HTML result may mean this is a rich-text page\. Check the page’s format before writing\.\n/, "empty HTML does not authorize format conversion");
   const writers = [...postAgentToolCatalog, ...pagesAgentToolCatalog].filter(tool =>
     ['content_post_update', 'pages_write_html', 'pages_write_region', 'pages_move_region'].includes(tool.name));
   assert.equal(writers.length, 4, "all four content writers carry the conflict protocol");

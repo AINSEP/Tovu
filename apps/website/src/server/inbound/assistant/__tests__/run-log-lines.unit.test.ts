@@ -65,3 +65,10 @@ test("preflight failure log includes exit, signal and collapsed stderr", () => {
     ok: false, exitCode: null, signal: "SIGKILL", stderrTail: "Error: timeout\r\nat startup\rbridge stopped", elapsedMs: 15000,
   } }), "[agent-daemon] jini bridge preflight FAILED (exit=null, signal=SIGKILL): Error: timeout | at startup | bridge stopped");
 });
+
+test("error log uses Jini failure records for process diagnostics", () => {
+  assert.equal(formatRunErrorLogLine({ runId: "run-17", payload: {
+    message: "Agent exited",
+    failure: { code: "AGENT_PROCESS_EXITED", exitCode: 1, stderrTail: "Process failed\nSee runner logs" },
+  } }), "[agent-daemon] run run-17 error: AGENT_PROCESS_EXITED: Agent exited | Process failed | See runner logs");
+});

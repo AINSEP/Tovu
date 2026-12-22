@@ -923,7 +923,7 @@ test("a baseline failure after the content command durably records the landed it
   assert.equal(status?.phase, "failed");
   assert.equal(status?.items.length, 1);
   assert.equal(status?.items[0]?.phase, "content_applied");
-  assert.match(status?.items[0]?.errorSummary ?? "", /simulated baseline write failure/);
+  assert.equal(status?.items[0]?.errorSummary, "The publish run stopped. Check which items were saved before trying again.");
   assert.ok(status?.items[0]?.changeSetId, "the landed command's change-set id must survive the later failure");
   assert.deepEqual(status?.changeSetIds, [status?.items[0]?.changeSetId]);
 
@@ -1112,8 +1112,8 @@ test("a media row blocked at apply time downgrades that ONE row and the rest of 
   assert.equal(mediaRow?.writes, false);
   assert.equal(
     mediaRow?.reason,
-    `media 'vanishing-photo' cannot be applied — required blob '${photoSha256}' was never received by this destination`,
-    "the type's own message is the row's reason, verbatim"
+    "This item could not be applied. Check its requirements on the destination.",
+    "the row records the fixed missing-requirement reason"
   );
   assert.doesNotMatch(
     mediaRow?.reason ?? "",
@@ -1315,7 +1315,7 @@ test("a write refused permission blocks that ONE row with the refusal as its rea
   assert.deepEqual(
     rows.map((row) => [row.entityType, row.outcome, row.reason]),
     [
-      ["media", "blocked", `principal '${OPERATOR_PRINCIPAL_ID}' is not authorized for 'content.write' (this publishing grant does not cover 'media')`],
+      ["media", "blocked", "The publishing account does not have permission to write this item."],
       ["post", "created", null],
     ]
   );
@@ -1633,8 +1633,7 @@ test("R5: a whole-handler repoint failure is reported in menuLinksNotUpdated and
   assert.equal(result.menuLinksUpdated, 0);
   assert.equal(result.menuLinksNotUpdated.length, 1);
   assert.equal(result.menuLinksNotUpdated[0],
-    "Menu links were not updated: publish-content: menu.repointReferences() requires PublishContentDeps.ports.menu.repo, " +
-    ".changeSets, .authorize and .outbox — wire them from the real apply-loop composition root (features/publish-content/apply-loop.ts).");
+    "Menu links were not updated.");
 
   const run = await runRepo.findById({ workspaceId: WORKSPACE_ID, id: "run-1" });
   assert.equal(run?.phase, "applied", "the run itself must still complete despite the repoint pass failing");

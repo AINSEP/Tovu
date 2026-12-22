@@ -14,7 +14,7 @@ import {
   MediaConflictError,
   uploadMedia,
 } from '@jini-ai/cms/media';
-import { MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from '@jini-ai/cms/media';
+import { MAX_UPLOAD_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { registerAdminMediaReplaceRoute } from '#src/server/runtime/composition/modules/media';
 import type { MediaRouteDeps } from '../deps.js';
 

@@ -19,7 +19,6 @@ import { resolveAgentPluginLayout } from "../../layout.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { seedBundledAgentPlugins } from "../../lifecycle.js";
-import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED } from "../../bundled-catalog.js";
 import { loadDeployTargetRegistry } from "#src/features/deployments/deploy-targets/registry";
 import { DEPLOY_TARGETS_FILENAME } from '@jini-ai/devops/deploy/site/deploy-targets/registry';
 
@@ -120,15 +119,16 @@ test("existing site: an earlier explicitly ENABLED deploy record is retired at t
   });
 });
 
-test("an untouched disabled deploy seed retires without enabling opt-in hosts", async () => {
+test("an untouched system-disabled deploy seed retires and every host seeds ON like any bundled plugin", async () => {
   await withAgentPluginsDir(async (layout) => {
     const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root;
     await recordBundledAgentPluginIfAbsent({ workspaceRoot, pluginId: "deploy" });
     await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: bundle.root });
     const { plugins } = await readAgentPluginActivations({ workspaceRoot });
     assert.equal(Object.hasOwn(plugins, "deploy"), false);
+    // Why: Jini 0.7.43 seeds every bundled plugin ON; the old deploy row was the seeder's own default, not an operator's choice.
     for (const pluginId of ["fly", "render", "railway", ...HOST_PLUGINS.map(host => host.pluginId)]) {
-      assert.equal(plugins[pluginId]?.enabled, false, pluginId);
+      assert.equal(plugins[pluginId]?.enabled, true, pluginId);
     }
   });
 });
@@ -157,7 +157,7 @@ test("an operator who switched fly (deploy's server successor) off stays switche
   });
 });
 
-test("seeded by the real seeder, hosts start disabled, explicit enable loads targets, deploy is never seeded, and the registry loads Netlify from the installed digest", async () => {
+test("seeded by the real seeder, hosts start ON and load their targets, deploy is never seeded, and an operator switch-off withdraws them", async () => {
   await withAgentPluginsDir(async (layout) => {
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: bundle.root });
     for (const pluginId of ["fly", ...HOST_PLUGINS.map((host) => host.pluginId)]) {
@@ -166,16 +166,12 @@ test("seeded by the real seeder, hosts start disabled, explicit enable loads tar
     assert.equal(seeded.outcomes.some((outcome) => outcome.pluginId === "deploy"), false, "deploy is retired (Phase B7)");
 
     const activations = await readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root });
-    assert.equal(activations.plugins.fly?.enabled, false, "server hosting requires explicit enable");
-    for (const host of HOST_PLUGINS) assert.equal(activations.plugins[host.pluginId]?.enabled, false, `${host.pluginId}: hosting requires explicit enable`);
+    // Why: bundled plugins seed ON (Jini 0.7.43); a host target is only used once the owner picks it and saves its credential.
+    assert.equal(activations.plugins.fly?.enabled, true, "server hosting seeds on");
+    for (const host of HOST_PLUGINS) assert.equal(activations.plugins[host.pluginId]?.enabled, true, `${host.pluginId}: hosting seeds on`);
     // Any plugin, not a named one: named plugins leave this folder for Jini packages wave by wave.
-    for (const outcome of seeded.outcomes.filter((item) => item.status === "seeded" && !BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(item.pluginId))) {
-      assert.equal(activations.plugins[outcome.pluginId]?.enabled, false, `${outcome.pluginId}: every other bundled plugin still seeds disabled`);
-    }
-    const inactive = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
-    assert.deepEqual(inactive.list(), []);
-    for (const host of HOST_PLUGINS) {
-      await setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: host.pluginId, enabled: true, actor: "test:operator" }, { origin: "bundled" });
+    for (const outcome of seeded.outcomes.filter((item) => item.status === "seeded")) {
+      assert.equal(activations.plugins[outcome.pluginId]?.enabled, true, `${outcome.pluginId}: every bundled plugin seeds enabled`);
     }
 
     const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
@@ -188,6 +184,12 @@ test("seeded by the real seeder, hosts start disabled, explicit enable loads tar
       assert.equal(loaded?.descriptor.label, target.label, target.id);
       assert.equal(typeof loaded?.module.create, "function", target.id);
     }
+
+    for (const host of HOST_PLUGINS) {
+      await setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: host.pluginId, enabled: false, actor: "test:operator" }, { origin: "bundled" });
+    }
+    const withdrawn = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
+    assert.deepEqual(withdrawn.list(), [], "an operator's switch-off withdraws every hosting target");
   });
 });
 

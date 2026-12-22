@@ -14,6 +14,16 @@ function bodyOf(file: ts.SourceFile, name: string): readonly ts.Statement[] {
   assert.ok(found?.body, `${name} not found`);
   return found.body.statements;
 }
+// A `...localHelper(...)` spread in a return is read through: the helper's own returned keys stand
+// in its place, so the pinned order is the order routeDeps actually receives.
+function returnKeys(file: ts.SourceFile, name: string): string[] {
+  const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
+  assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);
+  return ret.expression.properties.flatMap((p) => {
+    if (ts.isSpreadAssignment(p) && ts.isCallExpression(p.expression) && ts.isIdentifier(p.expression.expression)) return returnKeys(file, p.expression.expression.text);
+    return [p.name?.getText() ?? ""];
+  });
+}
 function eagerReads(statements: readonly ts.Node[], getters: readonly string[]): string[] {
   const eager: string[] = [];
   const visit = (node: ts.Node, nested: boolean): void => {
@@ -45,9 +55,7 @@ test("L4: each run returns its keys in tip order", () => {
   const file = parse(RUNS);
   const keys: Record<string, readonly string[]> = {"routeDepsMembersMail":["principalRepo","removeUser","isInTrash","redirectRepo","redirectHitSink","originRegistry","redirectsWriteDeps","memberRepo","removeMember","memberTierRepo","memberSubscriptionRepo","memberSessionRepo","magicLinkRepo","membersMailTransport","mailer","settleMailer","mailStatus","setAgentPluginEnabled","mailProviderControl","mailDomainRequirements"],"routeDepsMailFormsNewsletter":["mailActivity","mailSuppressionAdmin","listCustomCredentials","mailWebhookSecretLabels","evaluateNewsletterLaunchGate","menuRepo","navLocationBindingRepo","removeMenu","webhookSubscriptionRepo","webhookDeliveryRepo","webhookSigner","mediaRepo","assetBlobRepo","assetRenditionRepo","mediaContentTypeStore","blobStore","documentTextExtractors","blobHydrationReady","adminPasswordResetReady","transformDefinitionRepo","imageTransformer","imageCodec","newsletterReady","newsletterCampaignRepo","newsletterListRepo","newsletterSubscriptionRepo","newsletterAudienceSnapshotRepo","newsletterSendRepo","newsletterConfirmationTokenRepo","membersConsentCapability","newsletterSubscriberDirectory","newsletterKeyring","newsletterHooks","formDefinitionRepo","formCollectionProviders","formSubmissionRepo","formSubmissionAttempts","removeFormSubmission","executeCommand","formsRateLimiter"]};
   for (const [name, expected] of Object.entries(keys)) {
-    const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
-    assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);
-    assert.deepEqual(ret.expression.properties.map((p) => p.name?.getText() ?? ""), expected);
+    assert.deepEqual(returnKeys(file, name), expected);
   }
 });
 

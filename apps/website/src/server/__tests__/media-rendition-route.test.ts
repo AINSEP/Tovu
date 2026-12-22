@@ -302,7 +302,8 @@ test("media rendition route: the pixel-operation adapter being unavailable is a 
     const res = await fetch(`${baseUrl}/m/${media.id}/${definition.name}.v${definition.version}/x.webp`);
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await res.json(), { error: "sharp is not installed in this environment" });
+    // Jini 0.7.43 answers with a fixed sentence; the adapter's own text never reaches the visitor.
+    assert.deepEqual(await res.json(), { error: "Image resizing is unavailable on this server. Try the original image." });
   });
 });
 

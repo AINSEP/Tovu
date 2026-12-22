@@ -43,10 +43,12 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
 
   for (const capability of [...actual.FRONTEND_CONTROL_CAPABILITIES, probe]) assert.equal(registry.has({ toolId: capability.id }), true, capability.id);
   assert.deepEqual(notes, ["[agent-daemon] page.unclassified_probe has no approval classification, so it uses the default: it runs without asking."]);
-  // No approval card: the call goes straight to the (absent) admin tab instead of waiting for a click.
-  const result = await createToolExecutor({ registry }).execute({ principal: { id: "owner" }, run: { id: "run-unclassified" }, toolId: UNCLASSIFIED, input: {} });
-  assert.equal(result.status, "failed");
-  assert.match(result.status === "failed" ? result.error ?? "" : "", /^frontend_disconnected \(retryable\)/);
+  let cards = 0;
+  const result = await createToolExecutor({ registry }).execute({
+    principal: { id: "owner" }, run: { id: "run-unclassified" }, toolId: UNCLASSIFIED, input: {},
+  }, { emitSurface: async () => { cards++; } });
+  assert.deepEqual(result, { executionId: result.executionId, status: "denied" });
+  assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 
 test("an unclassified tool that declares it deletes stored data asks first; any other runs directly", () => {

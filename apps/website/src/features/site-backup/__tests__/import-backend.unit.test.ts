@@ -11,6 +11,7 @@ import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import type { HttpResponse } from "../../../platform/http/index.js";
 import { importFixture, OWNER_PASSWORD } from "./import.fixture.js";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ProductEvent } from "@jini-ai/core/contracts/observability";
@@ -90,12 +91,18 @@ test("a request id reused for another source is refused", async t => {
   await h.backend.importBackup({ principalId: "owner", source: upload, requestId: "retry" });
   await assert.rejects(h.backend.importBackup({ principalId: "owner", source: URL_SOURCE, requestId: "retry" }), { code: "REQUEST_CONFLICT", message: "requestId already belongs to another source." });
 });
-test("a consumed upload is refused and recorded on the failed row", async t => {
-  const h = await importFixture(t), upload = await h.backend.upload({ principalId: "owner", archive: h.archive });
-  await h.backend.importBackup({ principalId: "owner", source: upload });
+test("a consumed upload is refused, and its failed row keeps Jini's fixed sentence with the cause in the incident record", async t => {
+  const h = await importFixture(t), { reporter, records } = recordingComposedReporter();
+  const backend = createSiteImportBackend({ ...h.backendPorts, reporter });
+  const upload = await backend.upload({ principalId: "owner", archive: h.archive });
+  await backend.importBackup({ principalId: "owner", source: upload });
   const message = "This upload was already imported. Use the original requestId or upload again for a separate site.";
-  await assert.rejects(h.backend.importBackup({ principalId: "owner", source: upload }), { code: "UPLOAD_USED", message });
-  assert.deepEqual((await h.backend.list({ principalId: "owner" })).filter(row => row.state === "failed").map(row => row.error), [message]);
+  await assert.rejects(backend.importBackup({ principalId: "owner", source: upload }), { code: "UPLOAD_USED", message });
+  // Why: Jini 0.7.43 records a failed verify step as one fixed sentence plus its error id on the row; the refusal wording the caller was thrown stays out of the row and goes to the incident record.
+  const rows = (await backend.list({ principalId: "owner" })).filter(row => row.state === "failed");
+  assert.equal(rows.length, 1);
+  assert.match(String(rows[0]?.error), /^Archive verification failed\. No site was created\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/This upload was already imported/] });
 });
 test("an import stopped before its uploaded file was read still removes that file", async t => {
   const h = await importFixture(t), upload = await h.backend.upload({ principalId: "owner", archive: h.archive });
@@ -286,17 +293,21 @@ for (const [mode, startSite, error] of [
 ] as const) {
   test(`a created site started with ${mode} records its start outcome`, async t => {
     const warnings = t.mock.method(console, "warn", () => undefined);
+    const { reporter, records } = recordingComposedReporter();
     const { h, pending } = await pendingImport(t);
-    const backend = createSiteImportBackend({ ...h.backendPorts, startSite });
+    const backend = createSiteImportBackend({ ...h.backendPorts, startSite, reporter });
     const ready = await backend.completeOwner({ principalId: "owner", importId: pending.importId, adminPassword: OWNER_PASSWORD });
-    assert.deepEqual([ready.state, ready.error, ready.instructions], ["ready", error, "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation."]);
+    const withoutId = ready.error?.replace(/ \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/, "");
+    assert.deepEqual([ready.state, withoutId, ready.instructions], ["ready", error, "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation."]);
     if (mode === "a supervisor error") {
-      const warning = warnings.mock.calls.find(call => String(call.arguments[0]).includes("imported site could not start"));
-      assert.ok(warning, "the start failure is logged");
-      assert.match(String(warning.arguments[1]), /boom/);
-      assert.match(String(warning.arguments[1]), /import-backend\.unit\.test\.ts/);
-      assert.doesNotMatch(String(warning.arguments[1]), /SECRETSECRETSECRETSECRET/);
-    }
+      // Why: Jini 0.7.43 puts fixed words plus an error id on the row and the log line; the supervisor's own message goes to the incident record, redacted.
+      assert.match(String(ready.error), /\(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
+      const warning = warnings.mock.calls.find(call => String(call.arguments[0]).includes("Site created with its owner. Start it from Sites to open admin."));
+      assert.ok(warning, "the start failure is logged as fixed words");
+      assert.doesNotMatch(JSON.stringify(warning.arguments), /boom|SECRETSECRETSECRETSECRET/);
+      assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/boom/] });
+      assert.doesNotMatch(JSON.stringify(records), /SECRETSECRETSECRETSECRET/);
+    } else assert.deepEqual(records, []);
   });
 }
 test("a pending import view carries the default setup URL and owner instructions", async t => {

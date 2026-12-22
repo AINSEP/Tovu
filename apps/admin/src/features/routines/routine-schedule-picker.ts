@@ -4,15 +4,13 @@ import type { SchedulePickerHook } from "@jini-ai/admin/screens/routines/Routine
 
 /**
  * @file Bridges Jini's routine schedule (core) to the ui schedule picker.
- * Why: core 0.7.23 added `once` and `cron` routines, but the ui picker still edits only
- * hourly/daily/weekdays/weekly. A once/cron routine opens the picker on a daily default; its
- * saved schedule changes only if the user picks a new one and presses Done.
+ * The Admin Routines hook edits hourly, daily, weekdays and weekly schedules. A once/cron
+ * routine opens on a daily default and retains its stored schedule until a replacement is saved.
  */
-/** The four kinds the ui picker edits (its root entry does not export the type itself). */
-export type PickerSchedule = Parameters<typeof useRecurringSchedulePicker>[0]["value"];
+export type PickerSchedule = Exclude<RoutineSchedule, { kind: "once" | "cron" }>;
 type PickerKind = PickerSchedule["kind"];
 
-export function isPickerSchedule(schedule: RoutineSchedule): schedule is Extract<RoutineSchedule, PickerSchedule> {
+export function isPickerSchedule(schedule: RoutineSchedule): schedule is PickerSchedule {
   return schedule.kind !== "once" && schedule.kind !== "cron";
 }
 

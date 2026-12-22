@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { CHAT_HISTORY_DDL, createChatHistoryStore } from "@jini-ai/chat/store/sqlite";
 import { activeRunIndexStatement } from "../../../platform/db/migrations/chat/0003_active_run_index.js";
+import { chatPinnedStatements } from "../../../platform/db/migrations/chat/0004_chat_pinned.js";
 import { CHAT_MIGRATIONS } from "../../../platform/db/migrations/index.js";
 
 /**
@@ -18,7 +19,7 @@ import { CHAT_MIGRATIONS } from "../../../platform/db/migrations/index.js";
  * notices when a Jini upgrade changes one of them. A drifted column would not fail loudly: the
  * Jini store would simply query a column Tovu's table does not have, at runtime, in production.
  *
- * These tests compare the frozen baseline plus its registered forward index migration against the
+ * These tests compare the frozen baseline plus its registered forward schema migrations against the
  * package constant structurally rather than by string equality. The C3 source-hash fixture separately
  * forbids every byte change to applied migration files, including comments. A mismatch rejects the
  * new package release; applied history must never be rewritten to match it.
@@ -39,9 +40,13 @@ function normalizeDdl(sql: string): string {
     .toLowerCase();
 }
 
-/** Apply the existing host-owned forward index step without rewriting the frozen baseline. */
+/** Apply the registered forward DDL that changes the shape of the history tables. */
 function migratedChatHistoryDdl(): string {
-  return `${normalizeDdl(readFileSync(MIGRATION_PATH, "utf8"))}\n${activeRunIndexStatement({ dialect: "sqlite" }, {})};`;
+  return [
+    normalizeDdl(readFileSync(MIGRATION_PATH, "utf8")),
+    activeRunIndexStatement({ dialect: "sqlite" }, {}),
+    ...chatPinnedStatements({ dialect: "sqlite" }, {}),
+  ].join(";\n");
 }
 
 /** Applies a DDL blob to a fresh in-memory database and returns its resulting shape. */
@@ -67,6 +72,7 @@ function schemaShapeOf(ddl: string): { tables: string[]; columns: Record<string,
 describe("ai_chats DDL parity with @jini-ai/chat/store/sqlite", () => {
   it("produces the identical schema to CHAT_HISTORY_DDL", () => {
     assert.ok(CHAT_MIGRATIONS.some(step => step.id === "0003_active_run_index"), "the forward index step must remain registered");
+    assert.ok(CHAT_MIGRATIONS.some(step => step.id === "0004_chat_pinned"), "the forward pinning step must remain registered");
     assert.deepEqual(
       schemaShapeOf(migratedChatHistoryDdl()),
       schemaShapeOf(CHAT_HISTORY_DDL),

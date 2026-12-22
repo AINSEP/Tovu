@@ -524,6 +524,21 @@ test("G3 remembered: a changed annotation voids an Allow for this chat", async (
   assert.equal(await runsWithoutCard(harness(stores, { tools: changed }), "assistant_set_instructions", { conversation: "chat-a" }), false);
 });
 
+for (const [what, change] of [
+  ["description", { description: "Changes the instructions the assistant follows." }],
+  ["input schema", { inputSchema: { type: "object", properties: { ...SCHEMA.properties, scope: { type: "string" } } } }],
+] as const) {
+  test(`G3 remembered: a changed ${what} voids an Always allow and an Allow for this chat`, async () => {
+    const changed = TOOLS.map((tool) => (tool.name === "assistant_set_instructions" ? { ...tool, ...change } : tool));
+    for (const choice of ["always", "chat"]) {
+      const stores = memoryStores();
+      await callAndAnswer(harness(stores), "assistant_set_instructions", { decision: "confirm", choice });
+      assert.equal(await runsWithoutCard(harness(stores), "assistant_set_instructions"), true, `${choice}: the unchanged tool is remembered`);
+      assert.equal(await runsWithoutCard(harness(stores, { tools: changed }), "assistant_set_instructions"), false, `${choice}: the changed tool asks again`);
+    }
+  });
+}
+
 test("G3 remembered: publication requires each call's approval and never offers a remembered scope", async () => {
   const stores = memoryStores();
   await callAndAnswer(harness(stores), "assistant_set_instructions", { decision: "confirm", choice: "always" });

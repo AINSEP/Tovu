@@ -48,8 +48,9 @@ function resolvePackagedServer(): IsolatedJourneySite["packaged"] {
  */
 export async function createIsolatedJourneySite(
   { suite }: { suite: string },
-  { ports, database = "memory", runtime = "default" }: {
+  { ports, database = "memory", runtime = "default", serveAdminFromApi = false }: {
     ports?: SitePorts; database?: IsolatedJourneySite["database"]; runtime?: IsolatedJourneySite["runtime"];
+    serveAdminFromApi?: boolean;
   } = {},
 ): Promise<IsolatedJourneySite> {
   const cacheKey = `TOVU_E2E_ISOLATED_${suite.replace(/\W/g, "_").toUpperCase()}`;
@@ -71,7 +72,7 @@ export async function createIsolatedJourneySite(
     ports = { api: selected[0], admin: selected[1], daemon: selected[2] };
   }
   const packaged = resolvePackagedServer();
-  if (packaged) ports = { ...ports, admin: ports.api };
+  if (packaged || serveAdminFromApi) ports = { ...ports, admin: ports.api };
   const runtimeDir = mkdtempSync(path.join(os.tmpdir(), `tovu-${suite}-`));
   const homeDir = path.join(runtimeDir, "home");
   mkdirSync(path.join(homeDir, "Documents"), { recursive: true });
@@ -195,12 +196,14 @@ export function isolatedJourneyWebServers(
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     }];
   }
+  const api = {
+    command: `${boot} ${buildSiteChat ? "api-with-site-chat" : "api"}`, cwd: REPO_ROOT, env, url: site.apiURL,
+    timeout: 120_000, reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
+  };
+  if (site.adminURL === site.apiURL) return [{ ...api, url: `${site.apiURL}/admin/` }];
   return [
-    {
-      command: `${boot} ${buildSiteChat ? "api-with-site-chat" : "api"}`, cwd: REPO_ROOT, env, url: site.apiURL,
-      timeout: 120_000, reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
-    },
+    api,
     {
       command: `${boot} admin`, cwd: REPO_ROOT, env, url: `${site.adminURL}/admin/`,
       timeout: 120_000, reuseExistingServer: false,

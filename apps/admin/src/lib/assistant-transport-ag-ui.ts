@@ -2,6 +2,7 @@
  * ADR-059 canary for the daemon-backed assistant. The official HttpAgent owns HTTP and wire
  * validation, Jini owns delivery and approvals, and Tovu binds the canonical run and public copy.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { HttpAgent } from "@ag-ui/client";
 import { createAgUiApprovalRunClient, type AcceptedAgUiRun, type AgUiDurableLocalCliBinding, type AgUiRunClient } from "@jini-ai/chat/transports/ag-ui";
 import type { AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
@@ -80,11 +81,13 @@ function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _o
 
 /** Bind the dock's wire endpoint, owned run ports, and user-facing approval copy. */
 export function createAdminAgUiRunClient(
-  { durable }: { durable: AdminAgUiDurablePorts }, _optional: Record<string, never> = {},
+  { durable }: { durable: AdminAgUiDurablePorts },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): AgUiRunClient & { approvals: AgUiApprovalPoster } {
   return createAgUiApprovalRunClient({
     ports: {
       endpoint: AG_UI_RUN_PATH,
+      reporter,
       runIdPrefix: AG_UI_RUN_ID_PREFIX,
       customEventNames: CUSTOM_EVENT_NAMES,
       mintId: uniqueId,

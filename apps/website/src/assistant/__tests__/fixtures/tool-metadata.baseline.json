@@ -132,6 +132,7 @@
     "comments_approve_comment": "comment approve publish allow accept moderation",
     "comments_trash_comment": "comment hide remove delete trash reported abusive",
     "comments_mark_comment_spam": "comment spam junk abusive reported flag",
+    "comments_moderate_comment": "comment moderate approve accept allow publish spam junk hide restore recover undelete",
     "comments_restore_comment": "comment undelete bring back recover unspam un-spam",
     "comments_get_settings": "comment settings configuration config current rules how comments work",
     "comments_update_settings": "comment settings configure change require approval turn on off limit rate moderation rules",
@@ -154,6 +155,7 @@
     "seo_set_entry_overrides": "seo meta title description override page tags hide google noindex robots search engines index indexing exclude",
     "seo_get_settings": "seo settings current site wide defaults meta social",
     "seo_set_settings": "seo settings change update site wide defaults meta social robots",
+    "taxonomy_set_term_assignments": "add remove assign unassign tags categories labels terms categorize content post page collection",
     "taxonomy_assign_terms": "tag tags label labels categorize category categories assign article post topic",
     "taxonomy_create_term": "tag category term topic create new label",
     "taxonomy_create_taxonomy": "taxonomy category system tags group create new",
@@ -215,6 +217,7 @@
     "content_post_delete": "post blog article delete remove trash",
     "content_post_get": "post page article lookup find fetch read single one by id details specific copy duplicate clone",
     "content_duplicate": "copy duplicate clone replicate reuse make a copy of this page make a copy of this post copy this form duplicate a form copy a page copy a post copy this image copy a media asset duplicate an image reuse this picture same image different alt text same content new name new title starting point template based on existing existing page existing post existing form existing media",
+    "collection_entry_set_visibility": "publish unpublish collection entry item product listing public live hide offline visibility release",
     "collections_entry_publish": "publish live go public release draft entry post article product products listing",
     "collections_entry_unpublish": "unpublish hide draft retract take down entry post",
     "collections_entry_create": "entry create new record item content add",
@@ -223,6 +226,7 @@
     "collections_plan_cleanup": "content type content types cleanup clean up purge wipe delete permanently preview plan check what would happen before dry run eligible eligibility tombstoned old unused",
     "collections_execute_cleanup": "content type content types cleanup clean up purge wipe delete permanently erase get rid of remove run execute confirm confirmed tombstoned old unused rows records data",
     "collections_content_type_define": "content type custom fields schema model post type kind of content structure define build register new new content type collection kind model schema team staff products bio fields custom",
+    "collection_type_set_availability": "collection type retire deprecate pause block new entries reactivate reopen resume allow enable",
     "collections_content_type_deprecate": "content type retire stop using disable old outdated no longer need freeze",
     "collections_content_type_list": "content types schema models available what content kinds exist fields structure collections collection list what have",
     "collections_content_type_reactivate": "content type bring back restore undeprecate enable again turn back on",
@@ -294,7 +298,7 @@
     "custom_credential_make_request": "call calling request requests curl wget http https api endpoint third-party thirdparty external outside service services vendor provider dns registrar hosting deployment domain credential credentials token tokens use using saved fetch send get post put patch delete hit query invoke run execute",
     "custom_credential_set_username": "credential username set add fix repair update change login sign in basic auth account name saved api key token 401 unauthorized broken not working",
     "agent_plugin_connect": "connect sign in signin login link account database setup set up enable activate authorize authorization oauth plugin",
-    "web_screenshot_page": "screenshot screenshots screen capture captures snapshot picture image see look looks looking like view visual visually appearance layout design style styling render rendered rendering page pages webpage website websites site url link compare comparison parity side-by-side match matches mobile tablet desktop responsive viewport existing competitor reference import copy",
+    "web_screenshot_page": "screenshot screenshots screen capture captures snapshot picture image see look looks looking like view visual visually appearance layout design style styling render rendered rendering page pages webpage website websites site url link compare comparison parity side-by-side match matches mobile tablet desktop responsive viewport existing competitor reference import copy draft preview unpublished entry id dark light color colour scheme width height local localhost loopback",
     "web_fetch_page": "web webpage webpages page pages website websites site url urls link internet online public external remote fetch fetching read reading open visit browse scrape scraping crawl download get view html markdown text sitemap sitemaps robots css stylesheet import copy migrate existing competitor reference render rendered javascript js spa xhr json data cookie screenshot",
     "theme_duplicate": "theme duplicate copy clone fork new theme from existing create make start redesign variant based on scaffold",
     "comments_get_comment": "comment single details read approved spam trash id version",
@@ -811,6 +815,11 @@
       "The fields on our content type are wrong, how do I fix them?",
       "I want to overwrite the field list for a content type."
     ],
+    "collection_type_set_availability": [
+      "Stop people from adding new entries to the old collection type.",
+      "Reopen this retired type so we can add new records.",
+      "Change whether this collection type can accept new entries."
+    ],
     "collections_content_type_deprecate": [
       "How do I stop people from creating new entries of a certain type?",
       "We don't want any more 'Legacy Post' entries made, can you retire that type?",
@@ -852,6 +861,11 @@
       "Can you fix the field values on this record?",
       "How do I edit an entry's data — will it fail if my version is out of date?",
       "I want to update just the fields I changed, not the whole entry."
+    ],
+    "collection_entry_set_visibility": [
+      "Publish this collection item on the site.",
+      "Take this collection record offline without deleting it.",
+      "Change whether this product listing is visible to visitors."
     ],
     "collections_entry_publish": [
       "How do I make this draft entry go live?",
@@ -908,6 +922,11 @@
       "I want to trash a comment but be able to bring it back later.",
       "Can you soft-delete this comment?",
       "How do I hide a comment without permanently losing it?"
+    ],
+    "comments_moderate_comment": [
+      "Approve the pending comment so visitors can see it.",
+      "Mark this comment as spam and hide it.",
+      "Restore this comment from the trash."
     ],
     "comments_restore_comment": [
       "I trashed a comment by accident, can you bring it back?",
@@ -1665,6 +1684,11 @@
       "I want to rename an existing term in place.",
       "How do I change the display name of a category?"
     ],
+    "taxonomy_set_term_assignments": [
+      "Add the News category to this post.",
+      "Remove the sale tag from this page.",
+      "Change which labels are attached to this collection record."
+    ],
     "taxonomy_assign_terms": [
       "Can you tag this post with a couple categories?",
       "How do I assign tags to a piece of content?",
@@ -1944,7 +1968,11 @@
       "How does our site look on desktop?",
       "Compare our page to the original site visually.",
       "Check visual parity with the site we are importing.",
-      "Show me the mobile view of this URL."
+      "Show me the mobile view of this URL.",
+      "Screenshot this unpublished draft by its entry id.",
+      "How does the site look in dark mode?",
+      "Capture the page at a custom width.",
+      "Screenshot my local development server."
     ],
     "theme_duplicate": [
       "Duplicate this theme.",
@@ -2471,6 +2499,10 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "collection_type_set_availability": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "collections_content_type_deprecate": {
       "class": "edit",
       "confirmation": "direct"
@@ -2499,6 +2531,10 @@
       "class": "read",
       "confirmation": "direct"
     },
+    "collection_entry_set_visibility": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "collections_entry_publish": {
       "class": "edit",
       "confirmation": "direct"
@@ -2524,6 +2560,10 @@
       "confirmation": "direct"
     },
     "comments_mark_comment_spam": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "comments_moderate_comment": {
       "class": "edit",
       "confirmation": "direct"
     },
@@ -3132,9 +3172,8 @@
       "confirmation": "direct"
     },
     "plugins_set_enabled": {
-      "class": "escalation",
-      "confirmation": "plan",
-      "rule": "plugin-enable"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "plugins_uninstall": {
       "class": "trash",
@@ -3325,6 +3364,10 @@
     },
     "system_read_server_logs": {
       "class": "read",
+      "confirmation": "direct"
+    },
+    "taxonomy_set_term_assignments": {
+      "class": "edit",
       "confirmation": "direct"
     },
     "taxonomy_assign_terms": {
@@ -3840,7 +3883,7 @@
     },
     "site_update_apply": {
       "class": "publish",
-      "confirmation": "policy"
+      "confirmation": "plan"
     },
     "site_storage_report": {
       "class": "read",
@@ -4036,7 +4079,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4139,7 +4181,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4184,8 +4225,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",
@@ -4225,7 +4264,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4264,8 +4302,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",

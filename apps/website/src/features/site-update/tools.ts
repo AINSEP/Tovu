@@ -11,7 +11,7 @@ import type { SiteUpdateCallOptions, MigrationReadinessPort, ReleaseFeedPort, Si
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
 import type { IdGenerator } from "@jini-ai/core/primitives";
-import { toolMetadata } from "@jini-ai/core/tool-metadata/site-update";
+import { toolMetadata } from "../../contracts/core/tool-metadata/site-update.js";
 import { handOffApproved, type ApprovedHandoffPorts } from "./approved-handoff.js";
 
 import { readSiteUpdateStatus, siteUpdateStatusRead, type ReadSiteUpdateStatusRequired } from "./read-status.js";
@@ -144,7 +144,7 @@ async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps:
     // The card approved moving FROM the version it showed: if the site moved since, that approval is void.
     const liveVersion = await runtime.runningVersion();
     if (liveVersion !== plan.fromVersion) {
-      return { applied: false, outcome: "refused", runningVersion: liveVersion, message: `The site is now on ${liveVersion}, but you approved the update from ${plan.fromVersion}. Nothing was changed. Ask again to approve the update from ${liveVersion}.` };
+      return { applied: false, outcome: "refused", code: "CHANGED", runningVersion: liveVersion, message: `The site is now on ${liveVersion}, but you approved the update from ${plan.fromVersion}. Nothing was changed. Ask again to approve the update from ${liveVersion}.` };
     }
     return handOffApproved({ ports: { backup: runtime.backup, readiness: runtime.readiness, ids: runtime.ids }, handoff: runtime.handoff, plan, approvedBy }, { signal: ctx.signal });
   };

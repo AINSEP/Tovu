@@ -27,19 +27,22 @@ import { loadAgentPluginSearchCandidates, registerInstalledAgentPluginTools } fr
 import { composedBundledSourceRoot, type DisposableSourceRoot } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
 
 /**
- * @file The end-to-end proof that "bundled but inactive" is a real, enforced condition — not a
- * comment.
+ * @file The end-to-end proof that a bundled plugin the operator switches off is really off — not a
+ * comment. Bundled plugins seed ENABLED (owner ruling: plugins default on; Jini 0.7.43 seeds every
+ * bundled plugin on and ignores `seededEnabledPluginIds`), so each gate is exercised after an
+ * explicit operator switch-off, the way an operator turns a plugin off.
  *
  * Seeds the REAL bundle, composed the way the build composes it (Tovu's `content/agent-plugins/`
  * plus each selected package, so `site-compliance` comes from `@jini-ai/agent-plugins/site-compliance`
  * since D-W1), into a temp workspace, then asserts the `site-compliance` package is simultaneously:
  *
- * - **installed** — present on disk, indexable, so an operator can inspect and enable it; and
+ * - **installed** — present on disk, indexable, recorded enabled by the seed; and, once the operator
+ *   switches it off,
  * - **absent from both consumption surfaces** — tool registration and run-start prompt injection.
  *   (A third surface, `capability_search` discovery, was gated here too until that tool pair was
  *   removed 2026-08-26 — see `ADS-memory/knowledge/2026-08-26-removed-capability-search.md`.)
  *
- * Then flips one activation record and asserts both surfaces change together. If either surface
+ * Then flips the activation record and asserts both surfaces change together. If either surface
  * were left ungated, this test would still pass on the other one — which is precisely why both are
  * asserted here, in one place, rather than as two unrelated unit tests.
  */
@@ -88,7 +91,7 @@ async function withSeededWorkspace<T>(
   }
 }
 
-test("seeding installs the real bundled package and records it INACTIVE", async () => {
+test("seeding installs the real bundled package and records it ENABLED (default on)", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
     const installed = await listInstalledPlugins({ workspaceRoot: layout.root });
@@ -101,39 +104,48 @@ test("seeding installs the real bundled package and records it INACTIVE", async 
     );
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceRoot });
-    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, false);
+    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, true);
     assert.equal(activations.plugins[PLUGIN_ID]?.origin, "bundled");
     assert.equal(activations.plugins[PLUGIN_ID]?.updatedBy, "system:seed");
   });
 });
 
-/** Seeded enabled, sorted; hosting plugins are opt-in (owner, 2026-10-22). */
-const SEEDED_ENABLED = ["github", "how-tovu-works", "site-import", "tovu-theme", "ui-ux-design"];
+/** The curated set whose tool and prompt gates are asserted open below, sorted. Seeding itself no
+ *  longer reads it: every bundled plugin seeds enabled (owner: plugins default on). */
+const SEEDED_ENABLED = ["github", "how-tovu-works", "kuinetic", "site-import", "tovu-theme", "ui-ux-design"];
+
+/** The operator's own off switch, the one the admin screen and `plugins_set_enabled` write. */
+async function switchOff(workspaceRoot: string, pluginIds: readonly string[]): Promise<void> {
+  for (const pluginId of pluginIds) await setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: "test:operator" });
+}
 
 // Owner decision 2026-09-13: the admin lists every installed plugin, switched off or not. That
 // listing (`AGENT_PLUGINS_LIST` reads `loadAgentPluginSearchCandidates`) must not open either gate.
-test("every bundled plugin not seeded enabled is listed as switched off yet gets no tool and no prompt injection", async () => {
-  await withSeededWorkspace(async ({ seededIds }) => {
+test("every bundled plugin seeds enabled; one the operator switches off is listed as off yet gets no tool and no prompt injection", async () => {
+  await withSeededWorkspace(async ({ seededIds, workspaceRoot }) => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
-    const bundledIds = [...new Set((await listInstalledPlugins({ workspaceRoot: layout.root })).map((plugin) => plugin.pluginId))].filter(
-      (pluginId) => !BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(pluginId),
-    );
     assert.deepEqual([...BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED].sort(), SEEDED_ENABLED);
-    // The lifecycle owns bundle discovery; every seeded opt-in package must be installed and gated.
+    // The lifecycle owns bundle discovery; the real bundle must be large enough to exercise the gates.
     // Keep provider inventory out of this generic seam, including when the shipped bundle grows.
-    const expectedInactive = seededIds.filter(pluginId => !BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(pluginId));
-    assert.ok(expectedInactive.length > 0, "the real bundle must exercise inactive gating");
-    assert.deepEqual([...bundledIds].sort(), expectedInactive.sort());
+    const bundledIds = [...new Set((await listInstalledPlugins({ workspaceRoot: layout.root })).map((plugin) => plugin.pluginId))];
+    assert.deepEqual([...bundledIds].sort(), [...seededIds].sort());
+    assert.ok(seededIds.length > SEEDED_ENABLED.length, "the real bundle must exercise more than the curated set");
 
-    const listed = await loadAgentPluginSearchCandidates(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
-    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
+    const listedOn = await loadAgentPluginSearchCandidates(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sourcesOn = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     // tovu-theme (2026-10-08): site-import delegates its theme step to it, so both seed enabled.
+    for (const pluginId of bundledIds) assert.equal(listedOn.find(candidate => candidate.pluginId === pluginId)?.enabled, true, `${pluginId}: seeded enabled`);
     for (const pluginId of SEEDED_ENABLED) {
-      assert.equal(listed.find(candidate => candidate.pluginId === pluginId)?.enabled, true, `${pluginId}: seeded enabled`);
-      assert.ok(sources.some(source => source.pluginId === pluginId), `${pluginId}: tool gate open`);
+      assert.ok(sourcesOn.some(source => source.pluginId === pluginId), `${pluginId}: tool gate open`);
       const injected = await resolveAgentPluginRefs({ pluginRefIds: [pluginId], workspaceLayout: layout });
       assert.ok(injected.ok && injected.promptPrefix.length > 0, `${pluginId}: prompt gate open`);
     }
+
+    // Owner decision 2026-09-13: the admin lists every installed plugin, switched off or not. That
+    // listing (`AGENT_PLUGINS_LIST` reads `loadAgentPluginSearchCandidates`) must not open either gate.
+    await switchOff(workspaceRoot, bundledIds);
+    const listed = await loadAgentPluginSearchCandidates(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     for (const pluginId of bundledIds) {
       assert.equal(listed.find((candidate) => candidate.pluginId === pluginId)?.enabled, false, `${pluginId}: listed, switched off`);
       assert.deepEqual(sources.filter((source) => source.pluginId === pluginId), [], `${pluginId}: no agent_plugin_* tool`);
@@ -143,16 +155,21 @@ test("every bundled plugin not seeded enabled is listed as switched off yet gets
   });
 });
 
-test("GATE 1 (tool registration): an inactive bundled plugin gets no agent_plugin_* tool", async () => {
-  await withSeededWorkspace(async () => {
+test("GATE 1 (tool registration): a bundled plugin the operator switched off gets no agent_plugin_* tool", async () => {
+  await withSeededWorkspace(async ({ workspaceRoot }) => {
+    const seededSources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
+    assert.ok(seededSources.some((source) => source.pluginId === PLUGIN_ID), "seeded enabled, so the tool is there until the operator switches it off");
+    await switchOff(workspaceRoot, [PLUGIN_ID]);
     const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     assert.deepEqual(sources.filter((source) => source.pluginId === PLUGIN_ID), []);
   });
 });
 
-test("GATE 2 (run-start injection): pinning an inactive plugin fails with 'not enabled', NOT 'not installed'", async () => {
-  await withSeededWorkspace(async () => {
+test("GATE 2 (run-start injection): pinning a plugin the operator switched off fails with 'not enabled', NOT 'not installed'", async () => {
+  await withSeededWorkspace(async ({ workspaceRoot }) => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
+    assert.equal((await resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: layout })).ok, true, "seeded enabled, so pinning works until the operator switches it off");
+    await switchOff(workspaceRoot, [PLUGIN_ID]);
     const result = await resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: layout });
 
     assert.equal(result.ok, false);
@@ -166,6 +183,7 @@ test("GATE 2 (run-start injection): pinning an inactive plugin fails with 'not e
 
 test("enabling the plugin opens both gates together", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
+    await switchOff(workspaceRoot, [PLUGIN_ID]);
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
 
     const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
@@ -192,16 +210,16 @@ test("disabling it again closes them", async () => {
   });
 });
 
-test("re-seeding is idempotent — same digest, no duplicate install, decision preserved", async () => {
+test("re-seeding is idempotent — same digest, no duplicate install, the operator's switch-off preserved", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
-    await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
+    await switchOff(workspaceRoot, [PLUGIN_ID]);
 
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() });
     const second = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: bundle.root });
 
     const outcome = second.outcomes.find((entry) => entry.pluginId === PLUGIN_ID);
     assert.ok(outcome && outcome.status === "seeded");
-    assert.equal(outcome.activationRecorded, false, "a boot after the operator enabled it must not rewrite their decision");
+    assert.equal(outcome.activationRecorded, false, "a boot after the operator switched it off must not rewrite their decision");
 
     // Scoped to PLUGIN_ID, not a raw count of `packages/sha256/*`: that directory is shared by
     // EVERY bundled plugin in this workspace (the whole composed bundle), so a bare
@@ -218,7 +236,7 @@ test("re-seeding is idempotent — same digest, no duplicate install, decision p
     );
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceRoot });
-    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, true);
+    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, false, "the default-on seed must never undo an explicit switch-off");
   });
 });
 

@@ -927,16 +927,40 @@ test("resolveRequestTarget: an off-allowlist url throws CredentialedRequestValid
 // verifyCustomCredential — tri-state classification, never the response body
 // ---------------------------------------------------------------------------------------------
 
-test("verifyCustomCredential: a 2xx response classifies as 'valid'", async () => {
+// Jini 0.7.4x confirms a 2xx with the same GET sent without Authorization: only an endpoint that
+// refuses the anonymous request proves the credential was what got accepted.
+test("verifyCustomCredential: a 2xx whose anonymous retry is refused classifies as 'valid'", async () => {
   const writeDeps = await seedNameComAndExampleHost();
-  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "secret account details" }]);
+  const httpClient = new FakeHttpClient([
+    { status: 200, headers: {}, bodyText: "secret account details" },
+    { status: 401, headers: {}, bodyText: "unauthorized" },
+  ]);
   const deps = makeDeps({ httpClient }, writeDeps);
 
   const result = await verifyCustomCredential(deps, { workspaceId: WORKSPACE, label: "name.com" });
 
   assert.deepEqual(result, { status: "valid", message: "'name.com' accepted this credential.", checkedAt: FIXED_NOW });
   assert.deepEqual(Object.keys(result).sort(), ["checkedAt", "message", "status"]);
+  assert.equal(httpClient.calls.length, 2);
   assert.equal(httpClient.calls[0]!.url, "https://api.name.com/");
+  assert.equal(httpClient.calls[1]!.url, "https://api.name.com/");
+  assert.equal(httpClient.calls[1]!.method, "GET");
+  assert.deepEqual(httpClient.calls[1]!.headers, {}, "the confirming request carries no credential");
+});
+
+test("verifyCustomCredential: a 2xx that also answers anonymously is 'unreachable', never 'valid'", async () => {
+  const writeDeps = await seedNameComAndExampleHost();
+  const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "public landing page" }]);
+  const deps = makeDeps({ httpClient }, writeDeps);
+
+  const result = await verifyCustomCredential(deps, { workspaceId: WORKSPACE, label: "name.com" });
+
+  assert.deepEqual(result, {
+    status: "unreachable",
+    message: "Could not get a clear accept or reject from 'name.com' (HTTP 200) — this does not necessarily mean the credential is bad.",
+    checkedAt: FIXED_NOW,
+  });
+  assert.equal(httpClient.calls.length, 2);
 });
 
 test("verifyCustomCredential: a 401 response classifies as 'invalid'", async () => {
@@ -1303,10 +1327,12 @@ for (const fixture of [
   test(`verifyCustomCredential sends the exact ${fixture.header.split(" ")[0]} authentication header`, async () => {
     const writeDeps = makeWriteDeps();
     await createCustomCredential(writeDeps, { workspaceId: WORKSPACE, label: "probe", category: "ops", baseUrl: "https://api.example-host.io", connection: fixture.connection });
-    const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "{}" }]);
+    const httpClient = new FakeHttpClient([{ status: 200, headers: {}, bodyText: "{}" }, { status: 401, headers: {}, bodyText: "" }]);
     const result = await verifyCustomCredential(makeDeps({ httpClient }, writeDeps), { workspaceId: WORKSPACE, label: "probe" });
     assert.equal(result.status, "valid");
-    assert.equal(httpClient.calls.length, 1);
+    // The second GET is Jini's anonymous confirmation; only the first carries the credential.
+    assert.equal(httpClient.calls.length, 2);
+    assert.deepEqual(httpClient.calls[1]!.headers, {});
     assert.equal(httpClient.calls[0]!.url, "https://api.example-host.io/");
     assert.equal(httpClient.calls[0]!.method, "GET");
     assert.deepEqual(httpClient.calls[0]!.headers, { Authorization: fixture.header });

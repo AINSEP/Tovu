@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
+import { createToolExposure } from "@jini-ai/core/tool-exposure";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
 import { listExternalMcpServerViews, externalMcpStorePorts, openExternalMcpOAuthPayload, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../external-mcp-store.js";
@@ -810,12 +811,26 @@ test("more than 64 args are refused", () => {
   );
 });
 
-test("more than 64 allowed tool names are refused", () => {
-  const raw = Array.from({ length: 65 }, (_, i) => `tool_${i}`).join(",");
-  assert.throws(
-    () => parseAllowedToolNames({ raw }),
-    (err: unknown) => err instanceof ExternalMcpValidationError && err.field === "allowedToolNames",
-  );
+test("more than 64 allowed tool names can be saved", async () => {
+  const { deps, repo } = makeDeps();
+  const names = Array.from({ length: 65 }, (_, i) => `tool_${i}`);
+  const saved = await saveExternalMcpServer(deps, validInput({ allowedToolNames: names.join(",") }));
+
+  assert.equal(saved.allowedToolNames.length, 65);
+  assert.deepEqual(saved.allowedToolNames, names);
+  const [reloaded] = await listExternalMcpServerViews({ deps: { repo }, workspaceId: WORKSPACE });
+  assert.deepEqual(reloaded?.allowedToolNames, names);
+});
+
+test("tool publication refuses the 65th tool", () => {
+  const descriptors = Array.from({ length: 65 }, (_, i) => ({ id: `tool_${i}`, inputSchema: { type: "object" } }));
+  const exposure = createToolExposure({ registry: { list: () => descriptors } });
+  const toolIds = descriptors.map(({ id }) => id);
+  const result = exposure.promote({ toolIds });
+
+  assert.equal(result.snapshot.tools.length, 64);
+  assert.deepEqual(result.added, toolIds.slice(0, 64));
+  assert.deepEqual(result.skipped, [{ toolId: "tool_64", reason: "tool-limit" }]);
 });
 
 test("a workspace at the server cap refuses a NEW server but still allows updating an existing one", async () => {

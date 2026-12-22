@@ -103,6 +103,7 @@
  * either (that remains a separate, unbuilt piece).
  */
 
+import { escapeRegExpLiteral } from "./literal-regexp.js";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -200,7 +201,7 @@ function rewriteExactBareAttributeValue({ html, attr, fileName, replacementValue
    * only a literal dot, not "any character", or `stylesXcss` would wrongly match too. The lookbehind
    * requires `attr` to be the WHOLE attribute name, so a sibling `data-src=`/`data-href=` carrying the
    * same filename is left untouched rather than rewritten alongside the real `src=`/`href=`. */
-  const pattern = new RegExp(`(?<![\\w-])(${attr}=)(["'])${RegExp.escape(fileName)}\\2`, "g");
+  const pattern = new RegExp(`(?<![\\w-])(${attr}=)(["'])${escapeRegExpLiteral({ text: fileName })}\\2`, "g");
   return html.replace(pattern, (_match, attrEquals: string, quote: string) => `${attrEquals}${quote}${replacementValue}${quote}`);
 }
 

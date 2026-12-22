@@ -55,6 +55,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "Bitten Sie den Websiteinhaber um Zugriff, wenn Sie diesen Bereich benötigen.",
   },
   "zh-CN": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "站点软件的新版本 {latest} 已发布。此站点正在运行 {runningVersion}。",
+    "What changed": "更新内容",
     "Scroll to top": "滚动到顶部", "Scroll to bottom": "滚动到底部",
     Assistant: "助手", "Loading Tovu…": "正在加载 Tovu…", "Skip to content": "跳到内容", "Close navigation": "关闭导航", "Open navigation": "打开导航",
     "Log out?": "退出登录?",
@@ -63,6 +65,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "如需使用此部分，请联系网站所有者。",
   },
   "zh-TW": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "網站軟體的新版本 {latest} 已發行。此網站正在執行 {runningVersion}。",
+    "What changed": "更新內容",
     "Scroll to top": "捲動至頂端", "Scroll to bottom": "捲動至底部",
     Assistant: "助理", "Loading Tovu…": "正在載入 Tovu…", "Skip to content": "跳至內容", "Close navigation": "關閉導覽", "Open navigation": "開啟導覽",
     "Log out?": "登出?",
@@ -71,6 +75,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "如需使用此區段，請聯絡網站擁有者。",
   },
   "pt-BR": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "A versão {latest} do software do site está disponível. Este site usa a versão {runningVersion}.",
+    "What changed": "O que mudou",
     "Scroll to top": "Ir para o topo", "Scroll to bottom": "Ir para o final",
     Assistant: "Assistente", "Loading Tovu…": "Carregando Tovu…", "Skip to content": "Ir para o conteúdo", "Close navigation": "Fechar navegação", "Open navigation": "Abrir navegação",
     "Log out?": "Sair?",

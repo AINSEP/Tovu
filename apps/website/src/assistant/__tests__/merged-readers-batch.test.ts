@@ -1,4 +1,4 @@
-import { invokeRegisteredTool } from "./fixtures/execute-registered-tool.js";
+import { executeRegisteredTool, invokeRegisteredTool } from "./fixtures/execute-registered-tool.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 /**
  * @file Batch the five merged get/list readers through their production cards and real domain
@@ -225,11 +225,13 @@ for (const reader of READERS) {
     assert.deepEqual(registration.descriptor.metadata, baseline.descriptor.metadata);
     for (const [input, prefixes] of [[{ ...reader.shared, ...h.input(reader, "first") }, [""]], [{ ...reader.shared }, []]] as const) {
       const expected = await baseline.handler(context(input));
-      const actual = await invokeRegisteredTool(registration, context(input));
-      // why: canonical card ids — a legacy selector still reads the same record, plus the executor's rename note.
+      const result = await executeRegisteredTool({ registration, input }, { principalId: PRINCIPAL });
+      // A legacy selector still reads the same record and reports the rename in the execution envelope.
       const notes = legacyIdNotes(reader, prefixes);
-      assert.equal(JSON.stringify(actual), JSON.stringify(notes.length ? { ...expected as object, normalizationNotes: notes } : expected));
-      assert.equal(Object.hasOwn(actual as object, "batch"), false);
+      assert.equal(result.status, "completed", result.error);
+      assert.deepEqual(result.normalizationNotes, notes.length ? notes : undefined);
+      assert.equal(JSON.stringify(result.output), JSON.stringify(expected));
+      assert.equal(Object.hasOwn(result.output as object, "batch"), false);
     }
   });
 }

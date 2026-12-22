@@ -103,7 +103,7 @@ function catalogEntry(toolId: string): EntriesAgentToolDefinition {
 }
 
 function entriesRegistrations(deps: RegistryDepsWithoutLimiter, includeContentReadCollapse = true): Map<string, ToolRegistration> {
-  return new Map(buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps: deps }), options: { contributions, includeContentReadCollapse } }).filter((r) => r.descriptor.id.startsWith("collections_entry_") || r.descriptor.id === "content_read.collection_entry").map((r) => [r.descriptor.id, r]));
+  return new Map(buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps: deps }), options: { contributions, includeContentReadCollapse } }).filter((r) => r.descriptor.id.startsWith("collections_entry_") || r.descriptor.id === "collection_entry_set_visibility" || r.descriptor.id === "content_read.collection_entry").map((r) => [r.descriptor.id, r]));
 }
 
 function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistration {
@@ -118,13 +118,13 @@ const VALID_FIELDS_JSON = { ext: { site: { summary: "hello" } } };
 // 1. Catalog completeness
 // ---------------------------------------------------------------------------
 
-test("exactly the 5 Entries operations are wired — the entire catalog, no delete/purge tool", () => {
+test("exactly the 6 Entries operations are wired — the entire catalog, no delete/purge tool", () => {
   const { deps } = fakeRouteDeps();
   assert.deepEqual(
     [...entriesRegistrations(deps).keys()].sort(),
-    ["collections_entry_create", "collections_entry_publish", "collections_entry_unpublish", "collections_entry_update", "content_read.collection_entry"],
+    ["collection_entry_set_visibility", "collections_entry_create", "collections_entry_publish", "collections_entry_unpublish", "collections_entry_update", "content_read.collection_entry"],
   );
-  assert.equal(entriesAgentToolCatalog.length, 5, "sanity: no catalog entry is silently excluded");
+  assert.equal(entriesAgentToolCatalog.length, 6, "sanity: no catalog entry is silently excluded");
 });
 
 // ---------------------------------------------------------------------------
@@ -142,8 +142,8 @@ test("every wired Entries registration publishes its catalog entry's inputSchema
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.collection_entry") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
-    assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's`);
-    assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);
+    assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }, { readsCollapsed: false }).inputSchema, `${id}'s published schema must be its catalog entry's`);
+    assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }, { readsCollapsed: false }).description);
   }
 });
 

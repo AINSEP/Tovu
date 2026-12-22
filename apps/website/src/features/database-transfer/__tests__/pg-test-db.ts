@@ -13,8 +13,9 @@ const USER = process.env.PGUSER ?? "la";
 const PORT = process.env.PGPORT ?? "5432";
 const HOST = process.env.PGHOST;
 
-export function connectionFor(database: string, password?: string): string {
-  const auth = password === undefined ? USER : `${USER}:${password}`;
+export function connectionFor(database: string, password = process.env.PGPASSWORD): string {
+  const user = encodeURIComponent(USER);
+  const auth = password === undefined ? user : `${user}:${encodeURIComponent(password)}`;
   return `postgresql://${auth}@localhost:${PORT}/${database}${HOST !== undefined ? `?host=${encodeURIComponent(HOST)}` : ""}`;
 }
 

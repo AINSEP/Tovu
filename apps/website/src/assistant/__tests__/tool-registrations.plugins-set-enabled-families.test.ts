@@ -13,10 +13,8 @@ import test from "node:test";
 import { ToolInputError, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
-import { MCP_UI_MIME_TYPE, type UIResource } from "@jini-ai/protocol/mcp-ui";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import {
-  SURFACE_EXCHANGE_ID_PARAM,
   createSurfaceExchangeStore,
   type SurfaceExchangeStore,
 } from "@jini-ai/daemon/surface-exchanges";
@@ -67,9 +65,7 @@ const contributions = {
  *
  * 1. ONE tool id handles both families, and the family is an EXPLICIT required argument — never
  *    inferred. Conflating the two systems has already caused real, wrong-directory work.
- * 2. Enabling raises a real human confirmation (the held-open MCP-UI exchange
- *    `content_post_delete` uses), because enabling changes what the assistant itself can do next.
- *    Disabling does not — it only ever removes capability.
+ * 2. Neither direction asks: enabling and disabling run directly, with no confirmation card (owner).
  * 3. Enabling an Agent Plugin reports live discovery without a restart. The running server
  *    refreshes the tool roster and guidance is available through load_agent_plugin. Previously
  *    the boot-only registrations and one-shot search_tools snapshot required a restart; pinning
@@ -205,50 +201,9 @@ function call(registration: ToolRegistration, input: unknown, emitSurface?: Surf
   return invokeFixtureHandler(registration, ctx);
 }
 
-/** Pulls the exchange id out of the emitted mcp-ui surface's HTML — the way the rendered iframe
- *  would. Copied from `features/post/__tests__/agent-tools.delete-confirmation.test.ts`, the file
- *  that established this mechanism's test idiom. */
-function exchangeIdFromSurface(surface: unknown): string {
-  const html = (surface as { payload: { resource: UIResource } }).payload.resource.resource.text;
-  const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
-  assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
-  return match[1] ?? "";
-}
-
-/** Raises the dialog, answers it the way the browser callback endpoint does, and returns the
- *  parked call's real result. Waits for the dialog itself rather than one tick: an Agent Plugin enable
- *  reads activations.json before raising it (t91 §7.2). */
-async function answerDialog(
-  tool: ToolRegistration,
-  surfaceExchanges: SurfaceExchangeStore,
-  input: Record<string, unknown>,
-  decision: "confirm" | "cancel",
-): Promise<{ result: unknown; emitted: unknown[] }> {
-  const emitted: unknown[] = [];
-  let dialogRaised: () => void = () => undefined;
-  const dialog = new Promise<"dialog">((resolve) => {
-    dialogRaised = () => resolve("dialog");
-  });
-  const pending = call(tool, input, async (surface) => {
-    emitted.push(surface);
-    dialogRaised();
-  });
-  const first = await Promise.race([dialog, pending.then((result) => JSON.stringify(result), (error: unknown) => String(error))]);
-  assert.equal(first, "dialog", "the dialog must be emitted before the call parks");
-  assert.equal(emitted.length, 1, "the dialog must be emitted before the call parks");
-  const html = (emitted[0] as { payload: { resource: UIResource } }).payload.resource.resource.text;
-  const match = html.match(/var PLAN = (.*);/);
-  assert.ok(match, "the emitted button action plan must exist");
-  const plan = JSON.parse(match[1]!) as Record<"confirm" | "cancel", { toolName: string; params: Record<string, unknown> }>;
-  const exchangeId = exchangeIdFromSurface(emitted[0]);
-  for (const actionId of ["confirm", "cancel"] as const) {
-    assert.equal(plan[actionId].toolName, SET_ENABLED, `${actionId} must call back into this tool`);
-    assert.deepEqual(plan[actionId].params, { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: actionId });
-  }
-  const action = plan[decision];
-  const delivery = surfaceExchanges.deliver({ exchangeId: action.params[SURFACE_EXCHANGE_ID_PARAM] as string, params: action.params, principalId: PRINCIPAL_ID }, { toolId: action.toolName });
-  assert.equal(delivery.ok, true, `the human's answer did not reach the parked call: ${JSON.stringify(delivery)}`);
-  return { result: await pending, emitted };
+/** Runs an enable through the real handler. Turning a plugin on never asks, so any card fails the test. */
+function enableDirectly(tool: ToolRegistration, input: Record<string, unknown>): Promise<unknown> {
+  return call(tool, input, async () => assert.fail("enabling must not show a card"));
 }
 
 // ---------------------------------------------------------------------------
@@ -267,11 +222,8 @@ test("plugins_set_enabled has a DERIVED_RISK_BY_TOOL_ID entry — the wiring gat
   assert.equal(pluginsDerivedRisk.get(SET_ENABLED), "mutates-durable-state");
 });
 
-test("plugins_set_enabled is redeemable from the MCP-UI callback endpoint — its confirmation dialog posts back through it", () => {
-  assert.ok(
-    MCP_UI_REDEEMABLE_TOOL_IDS.has(SET_ENABLED),
-    "a confirmation dialog whose tool id is not on the allowlist can never resolve — the call would park until it expires",
-  );
+test("plugins_set_enabled opens no card, so an MCP-UI callback may never run it", () => {
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(SET_ENABLED), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -314,17 +266,17 @@ test("plugins_set_enabled: an unrecognized 'family' is a ToolInputError naming b
 });
 
 // ---------------------------------------------------------------------------
-// 3. Enabling is human-confirmed; disabling is not
+// 3. Enabling and disabling both run directly
 // ---------------------------------------------------------------------------
 
-test("plugins_set_enabled: enabling refuses outright when the execution context has no confirmation channel", async () => {
+test("plugins_set_enabled: enabling works when the execution context has no confirmation channel", async () => {
   await withInstalledAgentPlugin(async (workspaceRoot) => {
     const { deps } = fakeRouteDeps();
     const tool = setEnabledTool(deps, createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }));
-    await assert.rejects(() => call(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }), /confirmation/i);
+    await call(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" });
 
     const activations = await readAgentPluginActivations({ workspaceRoot });
-    assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.enabled, undefined, "nothing may be written when the gate cannot be raised");
+    assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.enabled, true);
   });
 });
 
@@ -383,7 +335,7 @@ test("plugins_set_enabled: a corrupt activations file returns changed:false with
   });
 });
 
-test("t91 §7.2: ENABLING on a corrupt activations file returns activations-unreadable WITHOUT raising the confirmation dialog", async (t) => {
+test("t91 §7.2: ENABLING on a corrupt activations file returns activations-unreadable and writes nothing", async (t) => {
   await withInstalledAgentPlugin(async (workspaceRoot) => {
     const activationsPath = path.join(workspaceRoot, "activations.json");
     await writeFile(activationsPath, "{ not json", "utf8");
@@ -393,26 +345,9 @@ test("t91 §7.2: ENABLING on a corrupt activations file returns activations-unre
     const { deps } = fakeRouteDeps();
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const tool = setEnabledTool(deps, surfaceExchanges);
-    const emitted: unknown[] = [];
-    let dialogRaised: (surface: unknown) => void = (_surface: unknown) => undefined;
-    const dialog = new Promise<unknown>((resolve) => {
-      dialogRaised = resolve;
-    });
-    const pending = call(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, async (surface) => {
-      emitted.push(surface);
-      dialogRaised(surface);
-    });
+    const result = await enableDirectly(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" });
 
-    const first = await Promise.race([
-      pending.then((result) => ({ kind: "result" as const, result })),
-      dialog.then((surface) => ({ kind: "dialog" as const, surface })),
-    ]);
-    if (first.kind === "dialog") {
-      surfaceExchanges.deliver({ exchangeId: exchangeIdFromSurface(first.surface), params: { decision: "confirm" }, principalId: PRINCIPAL_ID }, { toolId: SET_ENABLED });
-      assert.fail(`a confirmation dialog was raised for a write that must refuse; after the human confirmed, the tool returned ${JSON.stringify(await pending)}`);
-    }
-
-    assert.deepEqual(first.result, {
+    assert.deepEqual(result, {
       changed: false,
       cancelled: false,
       family: "agent-plugin",
@@ -424,45 +359,42 @@ test("t91 §7.2: ENABLING on a corrupt activations file returns activations-unre
         "'higgsfield-media' was NOT enabled. Tell the user an operator has to repair activations.json first " +
         "(the server log names the file and the fault); until then every Agent Plugin tool call in this workspace is refused.",
     });
-    assert.equal(emitted.length, 0);
     assert.equal(warnings.length, 1);
     assert.ok((warnings[0] ?? "").includes(activationsPath), "the server log must name the file");
     assert.equal(await readFile(activationsPath, "utf8"), "{ not json");
   });
 });
 
-test("plugins_set_enabled: a confirmed enable writes the Agent Plugin's activation record", async () => {
+test("plugins_set_enabled: an enable writes the Agent Plugin's activation record", async () => {
   await withInstalledAgentPlugin(async (workspaceRoot) => {
     const { deps } = fakeRouteDeps();
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const tool = setEnabledTool(deps, surfaceExchanges);
 
-    const { result } = await answerDialog(tool, surfaceExchanges, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, "confirm");
+    const result = await enableDirectly(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" });
     assert.equal((result as { agentPlugin: { enabled: boolean } }).agentPlugin.enabled, true);
 
     const activations = await readAgentPluginActivations({ workspaceRoot });
     assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.enabled, true);
-    assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.updatedBy, PRINCIPAL_ID, "the confirming operator is the recorded actor");
+    assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.updatedBy, PRINCIPAL_ID, "the calling operator is the recorded actor");
   });
 });
 
-test("plugins_set_enabled: a confirmed in-chat enable also provisions the plugin's declared remote MCP server, exactly like the admin toggle", async () => {
+test("plugins_set_enabled: an in-chat enable also provisions the plugin's declared remote MCP server, exactly like the admin toggle", async () => {
   await withInstalledAgentPlugin(
     async () => {
       const { deps, externalMcpServerRepo } = fakeRouteDeps();
       const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
       const tool = setEnabledTool(deps, surfaceExchanges);
 
-      await answerDialog(tool, surfaceExchanges, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, "confirm");
+      await enableDirectly(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" });
 
       const rows = await externalMcpServerRepo.listByWorkspaceId(WORKSPACE_ID);
       const federated = rows.find((row) => row.label?.startsWith(AGENT_PLUGIN_ID));
       assert.ok(federated, "enabling an Agent Plugin in chat must provision its remote MCP servers, not only write activations.json");
       assert.equal(federated?.url, "https://mcp.example.com/mcp");
       assert.equal(federated?.provisionedByPluginId, AGENT_PLUGIN_ID);
-      // Rule 2 (`federate-mcp.ts`'s header): a freshly provisioned row starts disabled — the same
-      // guarantee the admin route's enable branch already makes.
-      assert.equal(federated?.enabled, false, "a freshly provisioned row must start disabled, not auto-enabled by the plugin toggle");
+      assert.equal(federated?.enabled, true, "the plugin's server starts on with it");
     },
     [
       fileEntry(
@@ -476,40 +408,6 @@ test("plugins_set_enabled: a confirmed in-chat enable also provisions the plugin
   );
 });
 
-test("plugins_set_enabled: a declined enable writes nothing and says so", async () => {
-  await withInstalledAgentPlugin(async (workspaceRoot) => {
-    const { deps } = fakeRouteDeps();
-    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-    const tool = setEnabledTool(deps, surfaceExchanges);
-
-    const { result } = await answerDialog(tool, surfaceExchanges, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, "cancel");
-    assert.deepEqual(
-      { changed: (result as { changed: boolean }).changed, cancelled: (result as { cancelled: boolean }).cancelled },
-      { changed: false, cancelled: true },
-    );
-
-    const activations = await readAgentPluginActivations({ workspaceRoot });
-    assert.equal(activations.plugins[AGENT_PLUGIN_ID]?.enabled, undefined, "a declined confirmation must leave the record untouched");
-  });
-});
-
-test("the confirmation dialog is a real MCP-UI resource naming the plugin, and calls back into THIS tool id", async () => {
-  await withInstalledAgentPlugin(async () => {
-    const { deps } = fakeRouteDeps();
-    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-    const tool = setEnabledTool(deps, surfaceExchanges);
-
-    const { emitted } = await answerDialog(tool, surfaceExchanges, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, "confirm");
-    const ui = (emitted[0] as { payload: { resource: UIResource } }).payload.resource;
-    assert.equal(ui.resource.mimeType, MCP_UI_MIME_TYPE);
-    const html = ui.resource.text ?? "";
-    assert.match(html, new RegExp(SET_ENABLED));
-    assert.match(html, new RegExp(AGENT_PLUGIN_ID), "a dialog that does not name the plugin is not real consent");
-    const heading = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1];
-    assert.equal(heading, `Enable ${AGENT_PLUGIN_ID}?`, "the visible heading must name the plugin, not just a script payload");
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 4. The restart answer is reported, not assumed
 // ---------------------------------------------------------------------------
@@ -520,7 +418,7 @@ test("enabling an Agent Plugin reports live discovery and guidance without a res
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const tool = setEnabledTool(deps, surfaceExchanges);
 
-    const { result } = await answerDialog(tool, surfaceExchanges, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" }, "confirm");
+    const result = await enableDirectly(tool, { pluginId: AGENT_PLUGIN_ID, enabled: true, family: "agent-plugin" });
     const out = result as { restartRequired: boolean; note: string };
     assert.equal(out.restartRequired, false);
     assert.match(out.note, /load_agent_plugin/);
@@ -560,12 +458,12 @@ test("plugins_set_enabled: an Agent Plugin id that is not installed in this work
 // 6. The site-runtime family still works, through its own executeCommand composition
 // ---------------------------------------------------------------------------
 
-test("plugins_set_enabled: family 'site-runtime' still enables a .tovu-plugin through executeCommand, behind the same confirmation", async () => {
+test("plugins_set_enabled: family 'site-runtime' still enables a .tovu-plugin through executeCommand", async () => {
   const { deps, pluginActivationRepo } = fakeRouteDeps();
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const tool = setEnabledTool(deps, surfaceExchanges);
 
-  const { result } = await answerDialog(tool, surfaceExchanges, { pluginId: SITE_PLUGIN.id, enabled: true, family: "site-runtime" }, "confirm");
+  const result = await enableDirectly(tool, { pluginId: SITE_PLUGIN.id, enabled: true, family: "site-runtime" });
   assert.equal((result as { plugin: { enabled: boolean } }).plugin.enabled, true);
 
   const saved = await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: SITE_PLUGIN.id });
@@ -600,7 +498,7 @@ test("disabling an Agent Plugin reports that its guidance and external tools sto
   });
 });
 
-test("plugins_set_enabled: authorize() runs before any confirmation dialog is raised", async () => {
+test("plugins_set_enabled: a denied site-runtime enable writes nothing", async () => {
   const { deps, authorizeCalls } = fakeRouteDeps({ allow: false });
   const tool = setEnabledTool(deps, createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }));
   const emitted: unknown[] = [];
@@ -647,38 +545,33 @@ function invokeFixtureHandler(
   return registration.handler(required, emitSurface ? { emitSurface } : {});
 }
 
-test("enabling always asks for fresh owner approval, including a saved identity; revocation still refuses", async () => {
+test("enabling the same plugin again, or a new version of it, never asks; a revoked permission still refuses", async () => {
   const { deps } = fakeRouteDeps();
-  const store = createInMemoryConversationToolApprovalStore({});
-  deps.nativeApprovalMemory = createNativeApprovalMemory({ store, workspaceId: WORKSPACE_ID, clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
   let version = "1.0.0";
   deps.discoverPlugins = async () => [{ ...SITE_PLUGIN, version }];
   const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const tool = setEnabledTool(deps, surfaces);
   const enable = { family: "site-runtime", pluginId: SITE_PLUGIN.id, enabled: true };
-  assert.equal((await answerDialog(tool, surfaces, enable, "confirm")).emitted.length, 1);
+  await enableDirectly(tool, enable);
   await call(tool, { ...enable, enabled: false }, async () => assert.fail("disable asked"));
-  assert.equal((await answerDialog(tool, surfaces, enable, "confirm")).emitted.length, 1, "a saved identity cannot replace this enable card");
+  await enableDirectly(tool, enable);
   version = "2.0.0";
-  assert.equal((await answerDialog(tool, surfaces, enable, "confirm")).emitted.length, 1);
+  await enableDirectly(tool, enable);
   deps.authorize = async () => ({ allowed: false, reason: "insufficient_permission" });
-  await assert.rejects(call(tool, enable, async () => assert.fail("unauthorized call asked")), /insufficient_permission/);
+  await assert.rejects(enableDirectly(tool, enable), /insufficient_permission/);
   assert.equal(surfaces.size(), 0);
 });
 
-test("a version changed while enabling was approved is refused without an activation write", async () => {
+test("a version that changes between the check and the write is refused without an activation write", async () => {
   const { deps, pluginActivationRepo } = fakeRouteDeps();
-  let version = "1.0.0"; deps.discoverPlugins = async () => [{ ...SITE_PLUGIN, version }];
+  let reads = 0; deps.discoverPlugins = async () => [{ ...SITE_PLUGIN, version: ++reads === 1 ? "1.0.0" : "2.0.0" }];
   const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const tool = setEnabledTool(deps, surfaces);
-  await assert.rejects(call(tool, { family: "site-runtime", pluginId: SITE_PLUGIN.id, enabled: true }, async surface => {
-    version = "2.0.0";
-    surfaces.deliver({ exchangeId: exchangeIdFromSurface(surface), principalId: PRINCIPAL_ID, params: { decision: "confirm" } }, { toolId: SET_ENABLED });
-  }), { message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed." });
+  await assert.rejects(enableDirectly(tool, { family: "site-runtime", pluginId: SITE_PLUGIN.id, enabled: true }), { message: "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed." });
   assert.equal(await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: SITE_PLUGIN.id }), null);
 });
 
-test("server-composed approval memory cannot replace the owner card when enabling the same or a new version", async () => {
+test("the server-composed registry enables the same or a new version without a card", async () => {
   const { deps } = fakeRouteDeps();
   const store = createInMemoryConversationToolApprovalStore({});
   const nativeApprovalMemory = createNativeApprovalMemory({ store, workspaceId: WORKSPACE_ID,
@@ -697,7 +590,7 @@ test("server-composed approval memory cannot replace the owner card when enablin
   };
   daemonContributions.contributors.register({ contribution: contributePluginsTools() });
   // ADR-070 moved site handlers to the server. Exercise its real registration assembler,
-  // retaining a live approval-memory port that must never bypass the enable handler's card.
+  // with a live approval-memory port.
   const registrations = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: {
     ...composed, ...deps, nativeApprovalMemory, conversationToolApprovals: store,
     clock: { ...deps.clock, nowIso: () => NOW },
@@ -705,13 +598,10 @@ test("server-composed approval memory cannot replace the owner card when enablin
   const tool = registrations.find((registration) => registration.descriptor.id === SET_ENABLED);
   assert.ok(tool);
   const enable = { family: "site-runtime", pluginId: SITE_PLUGIN.id, enabled: true };
-  const first = await answerDialog(tool, surfaces, enable, "confirm");
-  assert.equal(first.emitted.length, 1);
-  const same = await answerDialog(tool, surfaces, enable, "confirm");
-  assert.equal(same.emitted.length, 1, 'the same version still requires a fresh owner approval');
+  await enableDirectly(tool, enable);
+  await enableDirectly(tool, enable);
   version = "2.0.0";
-  const changed = await answerDialog(tool, surfaces, enable, "confirm");
-  assert.equal(changed.emitted.length, 1);
+  await enableDirectly(tool, enable);
   assert.equal(surfaces.size(), 0);
 });
 

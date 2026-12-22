@@ -45,6 +45,7 @@ const TOOL_IDS = [
   "taxonomy_rename_term",
   "taxonomy_assign_terms",
   "taxonomy_unassign_terms",
+  "taxonomy_set_term_assignments",
   "taxonomy_plan_merge_term",
   "taxonomy_execute_merge_term",
 ] as const;
@@ -58,6 +59,7 @@ const DERIVED_RISK: ReadonlyArray<readonly [string, string]> = [
   ["taxonomy_rename_term", "mutates-durable-state"],
   ["taxonomy_assign_terms", "mutates-durable-state"],
   ["taxonomy_unassign_terms", "mutates-durable-state"],
+  ["taxonomy_set_term_assignments", "mutates-durable-state"],
   ["taxonomy_plan_merge_term", "none"],
   ["taxonomy_execute_merge_term", "mutates-durable-state"],
 ];

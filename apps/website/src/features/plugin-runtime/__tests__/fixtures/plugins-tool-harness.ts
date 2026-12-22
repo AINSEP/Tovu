@@ -98,7 +98,6 @@ export function harness(options: HarnessOptions = {}) {
   const agentHost: AgentPluginHostCapability = {
     ...(options.agentHost?.inactivePluginIds ? { inactivePluginIds: options.agentHost.inactivePluginIds } : {}),
     ...(options.agentHost?.previewEnableAccess ? { previewEnableAccess: options.agentHost.previewEnableAccess } : {}),
-    ...(options.agentHost?.recordDeclinedAccess ? { recordDeclinedAccess: options.agentHost.recordDeclinedAccess } : {}),
     listInstalled: async () => { events.push("listInstalled"); return (await options.agentHost?.listInstalled?.({}, {})) ?? [installedAgentPlugin()]; },
     assertWritable: async () => { events.push("assertWritable"); await options.agentHost?.assertWritable?.({}, {}); },
     setEnabled: async (input) => { events.push(`setEnabled:${input.enabled}`); return (await options.agentHost?.setEnabled?.(input, {})) ?? { pluginId: input.pluginId, enabled: input.enabled }; },
@@ -173,8 +172,10 @@ export async function answerCard(
   const outcome = Promise.resolve(tool.handler(context(input, signal), {
     emitSurface: async (surface) => { raised(cardHtml(surface)); },
   }));
-  outcome.catch(() => undefined);
-  const html = await card;
+  const html = await Promise.race([
+    card,
+    outcome.then(() => assert.fail(`${tool.descriptor.id} completed without showing its confirmation card`)),
+  ]);
   const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
   assert.ok(exchangeId, "the card must carry its exchange id");
   const delivery = surfaceExchanges.deliver({ exchangeId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision }, principalId: PRINCIPAL_ID }, { toolId: tool.descriptor.id });
@@ -182,8 +183,9 @@ export async function answerCard(
   return { html, outcome };
 }
 
-/** Exercise write-only assertions after a real owner confirmation, never a policy bypass. */
-export async function approveEnable({ h, input }: { h: ReturnType<typeof harness>; input: unknown }): Promise<unknown> {
-  const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input, decision: "confirm" });
-  return outcome;
+/** Enables through the published tool. Turning a plugin on never asks, so any card fails the test. */
+export async function approveEnable(
+  { h, input, signal }: { h: ReturnType<typeof harness>; input: unknown; signal?: AbortSignal },
+): Promise<unknown> {
+  return await h.tool("plugins_set_enabled").handler(context(input, signal), { emitSurface: noDialog });
 }

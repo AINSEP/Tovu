@@ -10,7 +10,7 @@ export const shareSteps = createShareSteps<SiteBackupSources, SiteBackupInclude,
   limits: { maxExpandedBytes: SHARE_LIMITS.maxExpandedBytes, maxManifestBytes: SHARE_LIMITS.maxManifestBytes, maxDocumentBytes: MAX_DOCUMENT_BYTES },
   messages: {
     settingsTooLarge: ({ path }) => `Share settings '${path}' exceeds 2 MiB.`,
-    invalidDocument: "Library document blobs must be non-empty and at most 50 MiB; nothing was shared.",
+    invalidDocument: "Library document blobs must be non-empty and at most 100 MiB; nothing was shared.",
   },
   checkShareLimits,
   captureDatabaseSnapshot,

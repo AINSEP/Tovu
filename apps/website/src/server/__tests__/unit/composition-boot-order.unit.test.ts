@@ -96,6 +96,7 @@ test("index.ts main(): a refusing schema guard stops a disk boot before site-key
     attachServerLogFile: () => {},
     consoleLogger: {},
     bindProcessIncidents: () => ({}),
+    bindProcessIncidentReporter: () => {},
     processBuildConstants: () => ({}),
     installProcessErrorReporting: () => {},
     ensureAgentDaemonToken: () => {},
@@ -137,7 +138,7 @@ test("createSiteRouteDeps: storage choice, then hydration, then the store open (
   const sweep = indexOfAnchor(prelude, "startOwnerSweeps({ role, opened }, { overrides })");
   const ownerSweeps = functionBody(store, "function startOwnerSweeps(");
   const ownerGate = indexOfAnchor(ownerSweeps, 'if (role !== "owner") return');
-  const chatStart = indexOfAnchor(ownerSweeps, "startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep)");
+  const chatStart = indexOfAnchor(ownerSweeps, "startChatExpirySweep({ store: opened.chat, settingsGated: true }, overrides.chatExpirySweep)");
   assert.ok(ownerGate < chatStart, "clients return before starting the chat sweep");
   assert.ok(storage < hydrate, "the storage choice decides whether a SQLite seed is hydrated");
   assert.ok(hydrate < open, "a hydrated seed must be in place before the database is opened");
@@ -171,7 +172,7 @@ test("createSiteRouteDeps prelude: store open, then the awaited workspace, deny 
   const kernel = indexOfAnchor(body, "composeStoragePhase(");
   indexOfAnchor(storage, "const kernel = store.content");
   const workspace = indexOfAnchor(body, "await resolveWorkspaceIdOverride(kernel, overrides)");
-  const denyStore = indexOfAnchor(body, "await publishTrustRevocationStoreFor({ kernel })");
+  const denyStore = indexOfAnchor(body, "await publishTrustRevocationStoreFor({ kernel }, ");
   const orphanCheck = indexOfAnchor(body, "await warnCompositionChatOrphans(");
   indexOfAnchor(functionBody(deps, "async function warnCompositionChatOrphans("), "await warnOnOrphanedChatRows(");
   const firstBootPromise = indexOfAnchor(body, "composeSiteServicesPhase(");

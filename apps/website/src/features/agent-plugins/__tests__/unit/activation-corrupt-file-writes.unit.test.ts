@@ -261,7 +261,7 @@ test("GUARD: seedBundledAgentPlugins still seeds normally against an ABSENT file
     assert.equal((result.outcomes[0] as { activationRecorded: boolean }).activationRecorded, true);
     assert.equal(
       (await resolveAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: "mini-bundled" })).verdict,
-      "inactive",
+      "active", // a first-boot seed records the bundled plugin ON (Jini 0.7.43 seeds bundled plugins enabled)
     );
   } finally {
     await forceRemove(cwd);

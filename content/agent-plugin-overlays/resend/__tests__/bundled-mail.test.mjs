@@ -85,22 +85,23 @@ async function withAgentPluginsDir(fn) {
   }
 }
 
-test("seeded by the real seeder, resend stays disabled until explicit enable loads its installed adapter", async () => {
+test("seeded by the real seeder, resend is ON and loads its installed adapter; an operator switch-off removes it", async () => {
   await withAgentPluginsDir(async (layout) => {
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: BUNDLED_SOURCE.root });
     assert.equal(seeded.outcomes.find((outcome) => outcome.pluginId === "resend")?.status, "seeded");
 
     const activations = await readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root });
-    assert.equal(activations.plugins.resend?.enabled, false);
-    const lifecycle = createTovuAgentPluginLifecycle({ layout });
-    const disabled = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: lifecycle.loadPluginContributions });
-    assert.deepEqual(disabled.list(), []);
-    await setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: "resend", enabled: true, actor: "test:operator" });
+    // Why: bundled plugins seed ON (Jini 0.7.43). Mail still goes through SMTP until the owner selects Resend and saves its key.
+    assert.equal(activations.plugins.resend?.enabled, true);
 
     const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout() }).loadPluginContributions });
     assert.deepEqual(registry.refusals, []);
     assert.equal(registry.list()[0]?.pluginId, "resend");
     assert.equal(typeof registry.list()[0]?.module.create, "function");
+
+    await setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: "resend", enabled: false, actor: "test:operator" });
+    const withdrawn = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout() }).loadPluginContributions });
+    assert.deepEqual(withdrawn.list(), []);
   });
 });
 
@@ -116,7 +117,7 @@ test("an operator who switched resend off stays switched off across boots, and t
   });
 });
 
-test("mail_list_providers discovers the seeded, disabled resend plugin without loading or enabling its adapter", async () => {
+test("mail_list_providers discovers the seeded resend plugin without loading its adapter or changing its switch", async () => {
   await withAgentPluginsDir(async (layout) => {
     // Only this package: another bundled mail plugin would make the list order-dependent.
     const sourceRoot = await mkdtemp(path.join(tmpdir(), "tovu-resend-source-"));
@@ -132,10 +133,10 @@ test("mail_list_providers discovers the seeded, disabled resend plugin without l
       assert.deepEqual(result.providers, [], "discovery does not activate the delivery adapter");
       assert.equal(result.availablePlugins.length, 1);
       const [resend] = result.availablePlugins;
-      assert.deepEqual({ pluginId: resend.pluginId, enabled: resend.enabled, mcpServers: resend.mcpServers }, { pluginId: "resend", enabled: false, mcpServers: ["resend"] });
+      assert.deepEqual({ pluginId: resend.pluginId, enabled: resend.enabled, mcpServers: resend.mcpServers }, { pluginId: "resend", enabled: true, mcpServers: ["resend"] });
       assert.match(resend.description, /domains/);
       assert.ok(!JSON.stringify(result).includes(layout.root), "discovery must not expose filesystem paths");
-      assert.equal((await readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root })).plugins.resend?.enabled, false);
+      assert.equal((await readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root })).plugins.resend?.enabled, true);
     } finally {
       await forceRemove(sourceRoot);
     }

@@ -21,6 +21,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { applyToolApprovalPolicy } from "../../../assistant/tool-approval-policy.js";
+import { publishContentApproval } from "../publish-approval.js";
 
 const ID = "publish_content_publish";
 function post(id: string, title: string): PackedEntity {
@@ -219,7 +220,7 @@ test("one named item among other pending work → only that key reaches the conf
 async function approvalRun(f: Awaited<ReturnType<typeof fixture>>, decision: "confirm" | "cancel") {
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const registry = createToolRegistry({});
-  registry.register(applyToolApprovalPolicy({ registration: await tool(f.deps, ID, surfaces), surfaces }));
+  registry.register(applyToolApprovalPolicy({ registration: await tool(f.deps, ID, surfaces), surfaces }, { precondition: publishContentApproval(f.deps) }));
   let html = "";
   const pending = createToolExecutor({ registry }).execute({ toolId: ID, principal: { id: OWNER }, run: { id: "run" }, input: { items: ["page:one"] } }, {
     emitSurface: async emission => { html = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text; },
@@ -250,6 +251,29 @@ test("publish_content_publish opens the approval card before any publish when th
   assert.equal(result.status, "completed");
   assert.deepEqual(f.applied.map(report => report.rows.filter(row => row.writes).map(row => `${row.entityType}:${row.entityId}`)), [["page:one"]]);
   assert.deepEqual(f.counts(), { confirms: 1, executes: 1 });
+});
+
+test("publish_content_publish refuses the approval when an item changed while the card was open", async () => {
+  const entities = pageAndNeighbour();
+  const f = await fixture(entities);
+  const run = await approvalRun(f, "confirm");
+  // An edit lands between the card and the click: the person approved the old content, not this.
+  entities[0] = { ...entities[0]!, contentHash: "edited-while-the-card-was-open" };
+  run.deliver(OWNER);
+  const result = await run.pending;
+  assert.notEqual(result.status, "completed");
+  assert.match(JSON.stringify(result), /changed after approval was requested/);
+  assert.deepEqual([f.staged.length, f.applied.length, f.counts()], [0, 0, { confirms: 0, executes: 0 }]);
+});
+
+test("an edit to content outside the selection leaves the approval valid", async () => {
+  const entities = pageAndNeighbour();
+  const f = await fixture(entities);
+  const run = await approvalRun(f, "confirm");
+  entities[1] = { ...entities[1]!, contentHash: "edited-while-the-card-was-open" };
+  run.deliver(OWNER);
+  assert.equal((await run.pending).status, "completed");
+  assert.deepEqual(f.applied.map(report => report.rows.filter(row => row.writes).map(row => `${row.entityType}:${row.entityId}`)), [["page:one"]]);
 });
 
 test("default skips conflicts; explicit overwrite forces only selected items", async () => {

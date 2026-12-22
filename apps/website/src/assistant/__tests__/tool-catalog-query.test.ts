@@ -142,6 +142,15 @@ test("no caller ever sees the folded vocabulary — describe and search both ret
   }
 });
 
+test("search words folded behind a sectioned description are still indexed, and never shown", () => {
+  // The shape of every content_read card: prose, a section heading, then folded search words.
+  const authored = "Read one saved thing by its id.\n\nUse when: you have the id.";
+  const catalog = buildToolCatalogQuery({ list: () => [{ id: "things_read", description: `${authored} — also known as: gadget widget` }] });
+  assert.deepEqual(catalog.search({ query: "gadget" }).map((hit) => hit.id), ["things_read"]);
+  assert.equal(catalog.describe({ id: "things_read" })?.description, authored);
+  assert.doesNotMatch(JSON.stringify([catalog.describe({ id: "things_read" }), catalog.search({ query: "gadget" })]), /widget/);
+});
+
 test("a descriptor with no description at all seeds an empty string, both with and without keyword folding", () => {
   const bare = { id: "bare_tool_action", description: undefined };
   const withKeywords = buildToolCatalogQuery({ list: () => [bare] });

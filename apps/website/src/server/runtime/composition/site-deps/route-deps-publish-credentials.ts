@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { SiteStore } from "../open-site-store.js";
 import type { composeStoreBasics } from "./store-basics.js";
@@ -50,7 +51,7 @@ interface RouteDepsPublishCredentialsRequired {
   routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
-export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
+export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
   const { resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, kernel, clock, idGen, siteAssistantSecretKeyring, siteAssistantSecretSealer, projectVault, customCredentialSetRepo, observability, customCredentialsHttpClient, siteBackupHttpClient, mediaImportHttpClient, routeDeps } = required;
   const loadSourceControlProviders = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   return {
@@ -75,7 +76,7 @@ export function routeDepsPublishCredentials(required: RouteDepsPublishCredential
       },
     }),
     loadDeployWorkflowFiles: input => loadDeployWorkflowFiles({ ...input, loadContributions: agentPluginLifecycle.loadPluginContributions }),
-    loadDeployOps: (ctx) => loadDeployOpsRegistry(ctx, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
+    loadDeployOps: (ctx) => loadDeployOpsRegistry(ctx, { loadContributions: agentPluginLifecycle.loadPluginContributions }, reporter ? { reporter } : {}),
     loadSourceControlProviders,
     loadPluginCredentialCards: (workspaceId: string) => loadMailCredentialCards({ loadMailAdapters: () => loadMailAdapterRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }) }),
     loadAuthSchemes: async (ctx: { workspaceId: string }) => (await loadCredentialSchemeRegistry({ ...ctx, loadContributions: agentPluginLifecycle.loadPluginContributions, parseCredentialSchemesFile })).rules,

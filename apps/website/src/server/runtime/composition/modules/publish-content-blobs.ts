@@ -5,7 +5,8 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { blobGetRoute, type BlobGetRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/blob-get";
 import { blobPutRoute, type BlobPutRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/blob-put";
 import { exportRoute, type ExportRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/export";
-import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
+import { computeBlobStorageKey, isDocumentOnlyBlob } from "@jini-ai/cms/media";
+import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { createHostBlobWriteBindings } from "@jini-ai/cms/media/site/blob-write-bindings";
 import { createCompositePeerBlobSource } from "@jini-ai/cms/publish/content/composite-blob-source";
 import { buildPublishContentCatalog } from "#src/features/publish-content/type-registry";
@@ -40,7 +41,7 @@ export const registerPublishContentBlobPutRoute: PublishContentRouteRegistrar = 
     ...adminRoutePortDeps({ deps }),
     blobStore: { putIfAbsent: (input) => deps.blobStore.putIfAbsent(input) },
     ...createHostBlobWriteBindings({ blobStore: deps.blobStore, bytesMatchSha256 }),
-    maxUploadBytes: MAX_DOCUMENT_BYTES,
+    maxUploadBytes: MAX_UPLOAD_BYTES,
   };
   mountAdminJsonRoute(
     { app, errors, spec: blobPutRoute, deps: routeDeps },
@@ -54,7 +55,7 @@ export const registerPublishContentBlobGetRoute: PublishContentRouteRegistrar = 
     ...adminRoutePortDeps({ deps }),
     isDocumentOnlyBlob: ({ sha256 }) => isDocumentOnlyBlob({ deps: { mediaRepo: deps.mediaRepo, blobRepo: deps.assetBlobRepo }, input: { workspaceId: deps.workspaceId, sha256 } }),
     storageKeyFor: ({ sha256 }) => computeBlobStorageKey({ workspaceId: deps.workspaceId, sha256 }),
-    maxTransferBytes: MAX_DOCUMENT_BYTES,
+    maxTransferBytes: MAX_UPLOAD_BYTES,
     blobSource: () => createCompositePeerBlobSource({ blobStore: deps.blobStore, fileBlobIndex: deps.fileBlobIndex }),
   };
   mountAdminJsonRoute(

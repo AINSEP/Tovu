@@ -1,5 +1,6 @@
 /** Per-person assistant runtime preferences (`core.interface`), read fresh for every run launch. */
 import type { SettingsRepoPort, getEffective } from "@jini-ai/core/settings";
+import { DEFAULT_REPLY_LENGTH } from "@jini-ai/core/contracts/agents/reply-length";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { ADMIN_INTERFACE_NAMESPACE, PREFER_SUBAGENTS_KEY, REPLY_LENGTH_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
 
@@ -24,7 +25,7 @@ export interface AssistantRuntimePreferences {
 export const DEFAULT_ASSISTANT_RUNTIME_PREFERENCES: Readonly<AssistantRuntimePreferences> = Object.freeze({
   preferSubagents: true,
   useClaudeInChrome: true,
-  replyLength: "normal",
+  replyLength: DEFAULT_REPLY_LENGTH,
 });
 
 /** One preference for one person; missing definitions or failed reads return undefined so the
@@ -56,6 +57,6 @@ export async function readAssistantRuntimePreferences(
   return {
     preferSubagents: typeof preferSubagents === "boolean" ? preferSubagents : defaults.preferSubagents,
     useClaudeInChrome: typeof useClaudeInChrome === "boolean" ? useClaudeInChrome : defaults.useClaudeInChrome,
-    replyLength: replyLength === "short" || replyLength === "detailed" ? replyLength : defaults.replyLength,
+    replyLength: replyLength === "short" || replyLength === "normal" || replyLength === "detailed" ? replyLength : defaults.replyLength,
   };
 }

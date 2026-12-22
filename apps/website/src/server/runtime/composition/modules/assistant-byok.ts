@@ -12,6 +12,7 @@ import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic
 import { askAgentPluginChoice } from "#src/assistant/ask-choice-tool";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { omitPlaybook } from "#src/assistant/playbook";
+import { rankInstalledAgentPlugins } from "#src/features/agent-plugins/lifecycle";
 import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor, DerivedToolContributor } from "@jini-ai/core";
@@ -194,7 +195,10 @@ export function createAssistantByokModule(
     toolSurface ??
     createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
-    surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
+    surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } }, {
+    // The system prompt already carries the playbook.
+    rank: (input, optional) => omitPlaybook({ items: rankInstalledAgentPlugins(input, optional) }),
+  });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
   // both catalog demand and execution await this same server surface's lazy startup.
   serverFederation = createAssistantServerFederation({ toolSurface: resolvedToolSurface }, { reporter, lowerLocal: change => lowerLocal(change, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }) });

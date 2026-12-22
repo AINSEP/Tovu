@@ -145,7 +145,7 @@ describe("useEmbedInsertControl — formControl / menuControl are independent pi
     });
 
     expect(editor.commands.insertWidgetEmbed).toHaveBeenCalledWith(expect.objectContaining({ widgetEntryId: "cf1" }));
-    expect(result.current.formControl.error).toBe("the editor could not place the widget at the cursor");
+    expect(result.current.formControl.error).toBe("failed to place widget");
     expect(result.current.menuControl.error).toBeNull();
   });
 

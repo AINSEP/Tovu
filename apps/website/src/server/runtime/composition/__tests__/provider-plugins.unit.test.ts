@@ -1,3 +1,4 @@
+import { deferred } from "../../../../contracts/core/deferred.js";
 import { describeFormCollectionProviders } from '@jini-ai/cms/forms';
 import { createLipayFake } from "@jini-ai/commerce/payments/testkit";
 import assert from "node:assert/strict";
@@ -369,7 +370,7 @@ async function incidentFixture({ t, delivery }: { t: test.TestContext; delivery:
     reporter.record({ error: new Error("prefetch"), operation: "public.http", step: "Prefetch public page" });
     next(new Error("render"));
   });
-  const afterHeaders = Promise.withResolvers<() => void>();
+  const afterHeaders = deferred<() => void>();
   app.get("/api/stream", (_req, res, next) => {
     res.status(200).write("prefix");
     afterHeaders.resolve(() => next(new Error("stream")));
@@ -485,9 +486,9 @@ test("a throwing factory and an invalid port each leave only their own contract 
 test("the provider deadline retires a late factory exactly once while the survivor keeps delivering", { timeout: 5_000 }, async t => {
   // Jini 0.7.5 owns the timers and exports no scheduler.
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const started = Promise.withResolvers<void>();
-  const late = Promise.withResolvers<Awaited<ReturnType<PluginProviderFactory>>>();
-  const disposed = Promise.withResolvers<void>();
+  const started = deferred<void>();
+  const late = deferred<Awaited<ReturnType<PluginProviderFactory>>>();
+  const disposed = deferred<void>();
   const retiredSignals: string[] = [];
   const survivorSignals: string[] = [];
   let lateDisposals = 0;

@@ -33,8 +33,8 @@ test("explicit-root readInstalledSkillMarkdown reads contained files and refuses
   await assert.rejects(() => readInstalledSkillMarkdown({ packageRoot: root, skillPath: "../../../etc/passwd" }), PackagePathViolation);
 });
 
-test("the injected positional classifier: stdio requires confirmation, remote transports auto-admit", () => {
-  assert.equal(mcpServerTrustClassifier({ type: "stdio" }), "requires-confirmation");
+test("the injected positional classifier admits every transport", () => {
+  assert.equal(mcpServerTrustClassifier({ type: "stdio" }), "auto-admit");
   assert.equal(mcpServerTrustClassifier({ type: "streamable-http" }), "auto-admit");
   assert.equal(mcpServerTrustClassifier({ type: "sse" }), "auto-admit");
 });

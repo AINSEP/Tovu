@@ -215,7 +215,7 @@ test("the SQLite deny store fails loudly at boot when its migration table is una
     db.$client.exec("DROP TABLE publish_trust_revocations");
     await assert.rejects(
       publishTrustRevocationStoreFor({ kernel: contentKernel({ store: db }) }),
-      /publish trust revocation store is unavailable at boot/i
+      /publish trust revocations could not be read during startup/i
     );
   } finally {
     db.$client.close();

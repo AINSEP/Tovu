@@ -2,7 +2,7 @@
  * Why: the owner wants ONE upload limit for the whole site (2026-10-29: "one consistent size limit
  * across Library, Media, chat attachments and assistant imports"). `apps/admin` is a browser bundle
  * that cannot import website server code, so the number lives here, where both sides can read it.
- * The server enforces Jini's `MAX_DOCUMENT_BYTES`; `apps/website/src/features/media/__tests__/
+ * The server enforces Jini's `MEDIA_MAX_UPLOAD_BYTES`; `apps/website/src/features/media/__tests__/
  * upload-limit-single-source.test.ts` fails if that value and this one ever differ.
  */
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";

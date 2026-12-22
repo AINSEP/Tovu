@@ -2198,7 +2198,7 @@ it.each([true, false])("inserts a dropped link as an image at the resolved drop 
   });
   const betweenParagraphs = editor.state.doc.child(0).nodeSize + editor.state.doc.child(1).nodeSize;
   const position = vi.spyOn(editor.view, "posAtCoords")
-    .mockReturnValue(coordsAvailable ? { pos: betweenParagraphs, inside: -1 } : null);
+    .mockReturnValue(coordsAvailable ? { pos: betweenParagraphs, inside: -1, affinity: 0 } : null);
   try {
     const drop = new MouseEvent("drop", { bubbles: true, cancelable: true, clientX: 31, clientY: 72 }) as DragEvent;
     Object.defineProperty(drop, "dataTransfer", {

@@ -60,13 +60,14 @@ test("AssistantDock.tsx no longer builds its iframe URL as a same-origin route â
       "buildAssistantMcpUiSandboxProxyUrl (a data: URL) instead",
   );
   assert.ok(
-    rendererSource.includes("const assistantMcpUiSandboxProxyUrl = buildAssistantMcpUiSandboxProxyUrl({ hostOrigin: globalThis.location.origin });"),
+    rendererSource.includes("const assistantMcpUiSandboxProxyUrl = buildAssistantMcpUiSandboxProxyUrl({ hostOrigin: globalThis.location.origin, buildSandboxProxyDataUrl });"),
     "the dock's renderer owner must build sandboxProxyUrl via buildAssistantMcpUiSandboxProxyUrl",
   );
   assert.ok(rendererSource.includes("sandboxProxyUrl: assistantMcpUiSandboxProxyUrl,"));
   assert.ok(dockSource.includes('import { useDockRendererRegistry } from "./hooks/use-dock-renderer-registry.hooks";'));
-  assert.ok(dockSource.includes("const renderers = useDockRendererRegistry();"));
-  assert.ok(dockSource.includes("extEventRendererRegistry={renderers.registry}"));
+  assert.ok(rendererSource.includes('import { buildSandboxProxyDataUrl } from "@jini-ai/ui/mcp-ui/surfaces";'));
+  assert.match(dockSource, /const DockShell = bindAssistantDockShell\(\{\s*state: \{\s*kit: \{ ChatPane \}, hooks: \{\s*useDockRendererRegistry,/);
+  assert.ok(dockSource.includes('<DockShell {...props} {...fork} />'));
 });
 
 test("GET returns 200, html content-type, and the exact SANDBOX_PROXY_HTML body", async (t) => {

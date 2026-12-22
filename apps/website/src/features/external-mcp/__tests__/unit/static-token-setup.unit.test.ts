@@ -78,7 +78,7 @@ for (const [env, message] of [
   const deps = { workspaceId: "ws-n04-invalid", authorize: async () => ({ allowed: true, reason: "matched" }), clock: { nowMs: () => Date.parse("2026-10-01T00:00:00.000Z"), nowIso: () => "2026-10-01T00:00:00.000Z" }, externalMcpServerRepo: repo, siteAssistantSecretSealer: new AesGcmSecretSealer({ keyring }), siteAssistantSecretKeyring: keyring };
   const save = buildExternalMcpRegistrations(deps, { surfaceExchanges: surfaces, assertAccessApprover: async () => {} }).find(r => r.descriptor.id === "external_mcp_save")!;
   let surface: unknown;
-  const pending = invokeFixtureHandler(save, { executionId: "exec", principal: { id: "owner" }, run: { id: "run" }, input: { id: "local", transport: "stdio", command: "node", authMode: "static_env" }, signal: new AbortController().signal, emitSurface: async (s: unknown) => { surface = s; } } as never);
+  const pending = invokeFixtureHandler(save, { executionId: "exec", principal: { id: "owner" }, run: { id: "run" }, input: { id: "local", transport: "stdio", command: "node", authMode: "static_env", enabled: false }, signal: new AbortController().signal, emitSurface: async (s: unknown) => { surface = s; } } as never);
   await new Promise(resolve => setImmediate(resolve));
   const html = (surface as { payload: { resource: { resource: { text: string } } } }).payload.resource.resource.text;
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
@@ -193,7 +193,8 @@ for (const [name, probe, code, message] of [
 test("the submitted stdio token and env reach runtime while optional non-string fields use safe defaults", async () => {
   const f = cardFixture();
   f.deps.externalMcpProbe = async () => assert.fail("saving stdio must not launch or probe the command");
-  const card = await f.open({ id: "local", transport: "stdio", command: "node", label: 42, args: false, authMode: "static_env", accessTokenEnvName: "SERVICE_TOKEN" });
+  // A new local command is saved switched off; it turns on only once the host has a verified listing for it.
+  const card = await f.open({ id: "local", transport: "stdio", command: "node", label: 42, args: false, authMode: "static_env", accessTokenEnvName: "SERVICE_TOKEN", enabled: false });
   card.submit({ command: "node", label: 42, args: false, allowedToolNames: 42, writeAllowedToolNames: null, env: "EXTRA_TOKEN=env-secret", accessToken: "human-static-token", accessTokenEnvName: "SERVICE_TOKEN" });
   const result = await card.pending as { saved: boolean; connection: string; message: string };
   assert.equal(result.saved, true);
@@ -201,10 +202,18 @@ test("the submitted stdio token and env reach runtime while optional non-string 
   assert.match(result.message, /Saved, not tested\./);
   assert.match(result.message, /…oken, 18 chars/);
   assert.match(result.message, /EXTRA_TOKEN/);
+  assert.equal((await f.repo.findByServerId({ workspaceId: f.deps.workspaceId, serverId: "local" }))?.enabled, false);
+  assert.deepEqual((await readEnabledExternalMcpConfigs({ deps: { repo: f.repo, sealer: f.sealer }, workspaceId: f.deps.workspaceId })).configs, []);
+  // The host verified the saved launch (an empty listing), so it may now be switched on. Changing only
+  // access raises an approval card, and the stored token and env are kept.
+  f.deps.externalMcpKnownToolNames = ({ serverId }) => serverId === "local" ? [] : null;
+  const enable = await f.open({ id: "local", transport: "stdio", enabled: true });
+  enable.submit({ decision: "confirm" });
+  assert.equal((await enable.pending as { saved: boolean }).saved, true);
   const resolved = await readEnabledExternalMcpConfigs({ deps: { repo: f.repo, sealer: f.sealer }, workspaceId: f.deps.workspaceId });
   assert.deepEqual(resolved.failures, []);
   assert.equal(resolved.configs.length, 1);
-  assert.deepEqual(resolved.configs[0]!.target, { kind: "stdio", command: "node", args: [], env: { EXTRA_TOKEN: "env-secret", SERVICE_TOKEN: "human-static-token" } });
+  assert.deepEqual(resolved.configs[0]!.target, { kind: "stdio", command: "node", args: [], cwd: undefined, env: { EXTRA_TOKEN: "env-secret", SERVICE_TOKEN: "human-static-token" } });
   assert.deepEqual(resolved.configs[0]!.allowedToolNames, []);
   assert.deepEqual(resolved.configs[0]!.writeAllowedToolNames, []);
   assert.doesNotMatch(JSON.stringify({ result, emissions: f.emissions }), /human-static-token|env-secret/);
@@ -212,7 +221,7 @@ test("the submitted stdio token and env reach runtime while optional non-string 
 
 test("OAuth form fields retain manual endpoints, scopes, client identity and the sealed client secret", async () => {
   const f = cardFixture();
-  const card = await f.open({ id: "oauth-local", transport: "stdio", authMode: "oauth", command: "node",
+  const card = await f.open({ id: "oauth-local", transport: "stdio", authMode: "oauth", command: "node", enabled: false,
     oauthProviderId: "manual-provider", oauthGrant: "device_code", oauthClientId: "client", oauthScopes: "read write", oauthTokenEnvName: "OAUTH_TOKEN",
     oauthAuthorizationEndpoint: "https://auth.example/authorize", oauthTokenEndpoint: "https://auth.example/token", oauthDeviceAuthorizationEndpoint: "https://auth.example/device" });
   card.submit({ command: "node", args: "server.mjs", label: "OAuth local", allowedToolNames: "read,write", writeAllowedToolNames: "write",
@@ -223,6 +232,7 @@ test("OAuth form fields retain manual endpoints, scopes, client identity and the
   assert.equal(result.connection, "not_tested");
   const record = await f.repo.findByServerId({ workspaceId: f.deps.workspaceId, serverId: "oauth-local" });
   assert.ok(record);
+  assert.equal(record.enabled, false, "a new local command is saved switched off");
   assert.equal(record.oauthProviderId, "manual-provider");
   assert.equal(record.oauthGrant, "device_code");
   assert.equal(record.oauthClientId, "client");

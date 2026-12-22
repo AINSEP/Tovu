@@ -17,6 +17,7 @@ import { captureDatabaseSnapshot } from "../sources.js";
 import { createCopyCoordinator } from "../../../platform/db/sqlite/copy-coordinator.js";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "../../../platform/temp/site-temp-roots.js";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 /** Every path under `dir`, relative and sorted, so before/after listings compare exactly. */
 function listTree(dir: string): string[] {
@@ -77,10 +78,12 @@ test("the private snapshot folder is removed even when the capture fails", async
 
 test("a missing snapshot root refuses with the caller-safe message and captures nothing", async t => {
   const h = await sourceSite(t);
-  const result = await captureDatabaseSnapshot({ dbOps: h.dbOps, scopeId: "site-share" }, { snapshotRoot: path.join(h.root, "missing") });
+  const { reporter, records } = recordingComposedReporter();
+  const result = await captureDatabaseSnapshot({ dbOps: h.dbOps, scopeId: "site-share" }, { snapshotRoot: path.join(h.root, "missing"), reporter });
   assert.equal(result.ok, false);
-  assert.equal(result.ok ? "" : result.message, "the database snapshot failed; nothing was backed up");
-  assert.match(result.ok ? "" : result.logDetail ?? "", /ENOENT/);
+  // Why: Jini 0.7.43 shows the fixed sentence plus an error id and keeps the cause (ENOENT) in the incident record only.
+  assert.match(result.ok ? "" : result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
   assert.deepEqual(h.captured, []);
 });
 

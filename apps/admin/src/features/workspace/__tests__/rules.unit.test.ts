@@ -34,7 +34,7 @@ describe("describeApiError", () => {
   });
 
   it("a non-ApiError value falls through to the shared default", () => {
-    expect(describeApiError({ e: new Error("plain"), fallback: "fallback", locale: "en" })).toBe("plain");
+    expect(describeApiError({ e: new Error("plain"), fallback: "fallback", locale: "en" })).toBe("fallback");
     expect(describeApiError({ e: "nope", fallback: "fallback", locale: "en" })).toBe("fallback");
   });
 

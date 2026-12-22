@@ -68,9 +68,19 @@ function snapshot(db: Database.Database, options: { tables?: string[]; migration
   };
 }
 
-/** Only the authorized later index may differ from the historical fixture's schema. Values,
- * columns, foreign keys and every historical index remain compared; assert the added index too.
- */
+/** Build the expected snapshot separately, with only the approved pinning DDL applied. */
+function expectedPinnedSnapshot(withLedger: boolean): ReturnType<typeof snapshot> {
+  const expected = seed(":memory:", withLedger);
+  try {
+    expected.exec("ALTER TABLE ai_chats ADD COLUMN pinned_at INTEGER");
+    expected.exec("CREATE INDEX IF NOT EXISTS idx_ai_chats_owner_cleanup ON ai_chats(scope_id, owner_kind, owner_id, pinned_at, updated_at)");
+    return snapshot(expected);
+  } finally {
+    expected.close();
+  }
+}
+
+/** The active-message index has its own structural and predicate checks. */
 function assertIdleIndex(db: Database.Database): void {
   const columns = db.prepare("PRAGMA index_info('idx_ai_chat_messages_active')").all() as { name: string }[];
   assert.deepEqual(columns.map(column => column.name), ['role', 'run_status', 'id']);
@@ -106,7 +116,7 @@ test("normal bootstrap, adopted and rollback readers preserve existing schema, a
     content.close();
     const contentBytes = readFileSync(contentFile);
     db = seed(chatFile, true);
-    const initial = snapshot(db);
+    const expected = expectedPinnedSnapshot(true);
     let upgraded: ReturnType<typeof snapshot> | undefined;
     db.close(); db = undefined;
     for (let i = 0; i < 2; i++) {
@@ -118,7 +128,7 @@ test("normal bootstrap, adopted and rollback readers preserve existing schema, a
       await readBoth(db);
       assertIdleIndex(db);
       // Bootstrap adds later migrations; adoption must still preserve every historical byte/value.
-      assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), migrationIds: LEDGER.map(row => row.id), beforeIdleIndex: true }), initial);
+      assert.deepEqual(snapshot(db, { tables: Object.keys(expected.values), migrationIds: LEDGER.map(row => row.id), beforeIdleIndex: true }), expected);
       const ledger = db.prepare("SELECT * FROM tovu_chat_migrations ORDER BY id").all() as typeof LEDGER;
       assert.deepEqual(ledger.slice(0, LEDGER.length), LEDGER);
       assert.deepEqual(ledger.map(({ id, checksum }) => ({ id, checksum })), CHAT_MIGRATIONS.map(({ id, checksum }) => ({ id, checksum })));
@@ -153,12 +163,12 @@ test("a pre-ledger fixture retains every chat value while adopting only its firs
   let db: Database.Database | undefined;
   try {
     const file = join(dir, "chat.db"); db = seed(file, false);
-    const initial = snapshot(db); db.close(); db = undefined;
+    const expected = expectedPinnedSnapshot(false); db.close(); db = undefined;
     db = await openSiteChatDb({ filePath: file });
     assertIdleIndex(db);
     const adopted = snapshot(db);
-    for (const name of Object.keys(initial.values)) assert.deepEqual(adopted.values[name], initial.values[name]);
-    assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), beforeIdleIndex: true }), initial);
+    for (const name of Object.keys(expected.values)) assert.deepEqual(adopted.values[name], expected.values[name]);
+    assert.deepEqual(snapshot(db, { tables: Object.keys(expected.values), beforeIdleIndex: true }), expected);
     assert.deepEqual(db.prepare("SELECT * FROM assistant_run_attempts").all(), []);
     const ledger = db.prepare("SELECT * FROM tovu_chat_migrations ORDER BY id").all() as typeof LEDGER;
     assert.deepEqual(ledger.map(({ id, checksum }) => ({ id, checksum })), CHAT_MIGRATIONS.map(({ id, checksum }) => ({ id, checksum })));

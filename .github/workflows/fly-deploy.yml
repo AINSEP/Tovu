@@ -192,11 +192,9 @@ jobs:
   # workflow at all (separate trigger, separate job graph), and re-enabling the whole thing would
   # also block deploys on its many known-red/report-only gates, not just this one narrow check.
   jini-published-typecheck:
-    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/jini-published-typecheck.yml
 
   deploy:
-    if: github.event.pull_request.draft != true
     needs: jini-published-typecheck
     runs-on: ubuntu-latest
     steps:

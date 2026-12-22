@@ -38,13 +38,13 @@ test("step 5: boot enables and admits the bundled provider; disable/reboot prese
   assert.equal(rebooted.browserProviders({}).providers[0]?.declaration.id, "plugin.recharts");
 });
 
-test("step 5: compiled-in source without a review approval never exposes browser assets", async () => {
+test("step 5: compiled-in source without a host pin loads after its files pass its own manifest", async () => {
   const repo = new InMemoryPluginActivationRepo();
   const runtime = composePluginRuntime({ workspaceId: "site", clock: createSystemClock(), activationRepo: repo,
     sources: [RECHARTS_RUNTIME_SOURCE], bundledEnabledIds: ["charts-recharts"] });
   await runtime.attachEnabledPluginsAtBoot();
-  assert.deepEqual(runtime.browserProviders({}).providers, []);
-  assert.equal(await repo.getActivation({ workspaceId: "site", pluginId: "charts-recharts" }), null);
+  assert.deepEqual(runtime.browserProviders({}).providers.map((provider) => provider.declaration.id), ["plugin.recharts"]);
+  assert.equal((await repo.getActivation({ workspaceId: "site", pluginId: "charts-recharts" }))?.enabled, true);
 });
 
 /** D-charts N-1: a 0.6.18 data dir holds activation rows written for the old content/plugins 0.1.0 copy.

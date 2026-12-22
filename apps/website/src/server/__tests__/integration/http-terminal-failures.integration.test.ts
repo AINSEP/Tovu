@@ -108,7 +108,8 @@ test("escaped errors on real public and private mounts use their registered resp
   t.after(privateListener.close);
   const token = ensureToolExecToken({}, {});
   const rpc = `${privateListener.origin}/internal/agent-daemon-core`;
-  const noToken = await fetch(rpc, { method: "POST", body: "{" });
+  // JSON content type: the local-access policy answers any other local write 415 before the token check.
+  const noToken = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
   assert.equal(noToken.status, 401);
   await noToken.text();
   assert.equal((await fetch(base + "/healthz")).status, 200);

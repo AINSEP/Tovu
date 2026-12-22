@@ -73,7 +73,7 @@ async function preRenameBundle(): Promise<string> {
  * longer names the installed copy; `edited`: the installed copy was changed after install, so its
  * re-pack no longer reproduces its digest), reseeds this build and lists the providers. */
 async function heldPreRenameProviders(hold: "ledger" | "edited") {
-  const { readFile, writeFile, readdir } = await import("node:fs/promises");
+  const { chmod, readFile, writeFile, readdir } = await import("node:fs/promises");
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-sc-held-"));
   dirs.push(dir);
   const layout = resolveAgentPluginLayout({ siteDir: dir });
@@ -89,6 +89,8 @@ async function heldPreRenameProviders(hold: "ledger" | "edited") {
     const [revision] = await readdir(revisions);
     const skill = path.join(revisions, revision!, "skills");
     const [skillDir] = await readdir(skill);
+    // Installed packages are frozen read-only, so an outside edit has to unlock the file first.
+    await chmod(path.join(skill, skillDir!, "SKILL.md"), 0o600);
     await writeFile(path.join(skill, skillDir!, "SKILL.md"), "edited after install", { flag: "a" });
   }
   const reseed = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: bundledAgentPluginsDir() });

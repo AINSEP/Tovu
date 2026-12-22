@@ -1,7 +1,7 @@
 import { ToolInputError, refuseUnexpectedKeys, requireInputRecord, type ToolRegistration } from "@jini-ai/core";
 import { getEffective, SettingsRevisionConflictError, ValueValidationFailedError } from "@jini-ai/core/settings";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
-import { ADMIN_ASSISTANT_PERMISSION, getPublicAssistantSettings, setPublicAssistantSettings } from "../../assistant/public-assistant-settings.js";
+import { ADMIN_ASSISTANT_PERMISSION, getPublicAssistantSettings, setPublicAssistantSettings } from "./public-assistant-settings.js";
 import { set } from "./settings-write-policies.js";
 import type { SettingsToolDeps } from "./tool-registrations.js";
 

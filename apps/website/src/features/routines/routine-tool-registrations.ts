@@ -14,9 +14,10 @@ import { ROUTINE_AVAILABILITY_REFUSALS, type RoutineCommands } from "./routine-c
  *
  * Why thin: the site owns the one routine store and the owner gate; the daemon only transports the
  * authorized call. These handlers add exactly three things the commands do not know about a chat:
- * the tool-facing schemas, the human-confirm card (opened INSIDE each writer because the metadata is
- * `direct`, so no remembered grant can stand in for it), and a stale-row guard so what the owner
- * sees on the card is what gets written (the store's transactional `expectedRevision`).
+ * the tool-facing schemas, the human-confirm card for deletion (opened INSIDE the handler because the
+ * metadata is `direct`, so no remembered grant can stand in for it; creating, pausing and resuming run
+ * directly), and a stale-row guard so what was listed is what gets written (the store's transactional
+ * `expectedRevision`).
  */
 
 export const ROUTINE_LIST_TOOL_ID = "routine_list";
@@ -52,11 +53,11 @@ const DETAIL = { sideEffects: "mutates-durable-state" as const, authorization: {
 const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   { name: ROUTINE_LIST_TOOL_ID, description: `Lists the owner's routines with their current revision. ${ROUTINE_BLURB}`,
     sideEffects: "none" as const, authorization: { permission: PERMISSION }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
+  { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description: `Creates a routine. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
     inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },
     inputSchema: { type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
       properties: { name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
-  { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
+  { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description: "Pauses or resumes a routine. Pass the `revision` from routine_list.",
     inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "enabled", "revision"],
       properties: { id: { type: "string" }, enabled: { type: "boolean" }, revision: { type: "integer" } } } },
@@ -109,7 +110,6 @@ function makeGuards({ resolveOwnerActor, availability }: Pick<RoutineToolHost, "
 type Guard = ReturnType<typeof makeGuards>;
 const refused = (value: { actor: RoutineActor } | Refusal): value is Refusal => "error" in value;
 
-type Flag = "created" | "changed" | "deleted";
 type Answer = HumanConfirmOutcome | { confirmed: false; reason: "no-channel" };
 /** A run with no card channel can ask no one: that is a no-change answer, not an error. Anything else propagates. */
 function noChannelAnswer(error: unknown): Answer {
@@ -117,7 +117,7 @@ function noChannelAnswer(error: unknown): Answer {
   throw error;
 }
 
-/** Scheduling errors come back as one plain sentence; the card is never opened for an invalid schedule. */
+/** Scheduling errors come back as one plain sentence. */
 function checkSchedule(host: Pick<RoutineToolHost, "validateSchedule">, schedule: unknown): string | null {
   try { host.validateSchedule({ schedule: schedule as never }, {}); return null; }
   catch (error) { return `That schedule is not valid: ${error instanceof Error ? error.message : "check the time and timezone"}.`; }
@@ -134,10 +134,10 @@ type CardFields = Pick<import("@jini-ai/core/contracts/site/human-confirm").Huma
 type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
-function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
+function deleteCardFields({ copy, row }: { copy: RoutineCopy; row: ApprovalCardRow }): CardFields {
   const label = (key: RoutineCopyKey) => copy({ key }, {});
   return {
-    errorCode: "ROUTINES", title: label(title), confirmLabel: label(title), danger,
+    errorCode: "ROUTINES", title: label("Delete routine"), confirmLabel: label("Delete routine"), danger: true,
     description: `${row.name ?? ""}\n${label("This routine runs only while Tovu is open and your computer is awake")}`.trim(),
     details: [
       { label: label("Schedule"), value: describeSchedule(row.schedule) }, { label: label("Prompt"), value: row.prompt ?? "" },
@@ -161,13 +161,13 @@ type Call = { ctx: ToolExecutionContext; options: ToolExecutionOptions };
  * After the card: not confirmed means nothing changed; confirmed means the owner must STILL be the
  * owner and the site still ready (revoked or parked while the card was open) before the write.
  */
-async function settle({ guard }: Pick<Tools, "guard">, { ctx, answer, flag }: { ctx: ToolExecutionContext; answer: Answer; flag: Flag }): Promise<{ actor: RoutineActor } | Record<string, unknown>> {
+async function settle({ guard }: Pick<Tools, "guard">, { ctx, answer }: { ctx: ToolExecutionContext; answer: Answer }): Promise<{ actor: RoutineActor } | Record<string, unknown>> {
   if (!answer.confirmed) {
-    if (answer.reason === "no-channel") return { [flag]: false, cancelled: false, note: `No confirmation card could be shown here. ${NOTHING_CHANGED}` };
-    return { [flag]: false, ...notConfirmedResult(answer) };
+    if (answer.reason === "no-channel") return { deleted: false, cancelled: false, note: `No confirmation card could be shown here. ${NOTHING_CHANGED}` };
+    return { deleted: false, ...notConfirmedResult(answer) };
   }
   const again = await guard(ctx);
-  return refused(again) ? { [flag]: false, cancelled: false, note: `${again.error} ${NOTHING_CHANGED}` } : again;
+  return refused(again) ? { deleted: false, cancelled: false, note: `${again.error} ${NOTHING_CHANGED}` } : again;
 }
 const proceed = (value: object): value is { actor: RoutineActor } => "actor" in value;
 
@@ -184,7 +184,7 @@ async function listHandler({ host, guard }: Tools, { ctx }: Call) {
   return result.ok ? { routines: result.routines, availability: result.availability } : { error: result.message };
 }
 
-async function createHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
+async function createHandler({ host, guard }: Tools, { ctx }: Call) {
   const checked = await guard(ctx);
   if (refused(checked)) return { created: false, ...checked };
   const input = ctx.input as Input;
@@ -193,10 +193,7 @@ async function createHandler({ host, requireHumanConfirm, guard, surfaces }: Too
   const invalid = checkSchedule(host, input.schedule);
   if (invalid) return { created: false, error: invalid };
   const draft = { name, prompt, schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
-  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_CREATE_TOOL_ID, ...cardFields({ copy: host.copy, title: "Create routine", row: draft }) } }, options).catch(noChannelAnswer);
-  const allowed = await settle({ guard }, { ctx, answer, flag: "created" });
-  if (!proceed(allowed)) return allowed;
-  const result = await host.commands.create({ actor: allowed.actor, draft }, {});
+  const result = await host.commands.create({ actor: checked.actor, draft }, {});
   return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message };
 }
 
@@ -206,19 +203,13 @@ function readTarget(input: Input): { id: string; revision: number } | null {
   return id && typeof input.revision === "number" ? { id, revision: input.revision } : null;
 }
 
-async function setEnabledHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
+async function setEnabledHandler({ host, guard }: Tools, { ctx }: Call) {
   const checked = await guard(ctx);
   if (refused(checked)) return { changed: false, ...checked };
   const input = ctx.input as Input; const target = readTarget(input);
   if (!target || typeof input.enabled !== "boolean") return { changed: false, error: "Pass the routine id, enabled and the revision from routine_list." };
-  const shown = await readShownRow({ host, actor: checked.actor, ...target });
-  if ("error" in shown) return { changed: false, ...shown };
-  const title = input.enabled ? "Resume routine" : "Pause routine";
-  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_SET_ENABLED_TOOL_ID, ...cardFields({ copy: host.copy, title, row: shown.row }) } }, options).catch(noChannelAnswer);
-  const allowed = await settle({ guard }, { ctx, answer, flag: "changed" });
-  if (!proceed(allowed)) return allowed;
   try {
-    const result = await host.commands.setEnabled({ actor: allowed.actor, id: target.id, enabled: input.enabled }, { expectedRevision: target.revision });
+    const result = await host.commands.setEnabled({ actor: checked.actor, id: target.id, enabled: input.enabled }, { expectedRevision: target.revision });
     return result.ok ? { changed: true, routine: result.routine } : { changed: false, error: result.message };
   } catch (error) { return { changed: false, ...writeFailure(error) }; }
 }
@@ -230,8 +221,8 @@ async function deleteHandler({ host, requireHumanConfirm, guard, surfaces }: Too
   if (!target) return { deleted: false, error: "Pass the routine id and the revision from routine_list." };
   const shown = await readShownRow({ host, actor: checked.actor, ...target });
   if ("error" in shown) return { deleted: false, ...shown };
-  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_DELETE_TOOL_ID, ...cardFields({ copy: host.copy, title: "Delete routine", row: shown.row, danger: true }) } }, options).catch(noChannelAnswer);
-  const allowed = await settle({ guard }, { ctx, answer, flag: "deleted" });
+  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_DELETE_TOOL_ID, ...deleteCardFields({ copy: host.copy, row: shown.row }) } }, options).catch(noChannelAnswer);
+  const allowed = await settle({ guard }, { ctx, answer });
   if (!proceed(allowed)) return allowed;
   try {
     const result = await host.commands.delete({ actor: allowed.actor, id: target.id }, { expectedRevision: target.revision });

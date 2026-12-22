@@ -195,7 +195,7 @@ test("the catalog's plugins_uninstall entry requires 'family' and 'pluginId', is
   assert.equal(entry.sideEffects, "deletes-durable-state");
   assert.equal(entry.authorization.permission, "admin.plugins.enable");
   assert.match(entry.description, /not reversible|NOT reversible|permanent/i);
-  assert.match(entry.description, /ASKS THE HUMAN FIRST/);
+  assert.match(entry.description, /opens a human confirmation dialog first and removes nothing unless confirmed/);
   assert.doesNotMatch(entry.description, /does not raise its own confirmation dialog/);
   const schema = entry.inputSchema as { required: readonly string[] };
   assert.deepEqual([...schema.required].sort(), ["family", "pluginId"]);

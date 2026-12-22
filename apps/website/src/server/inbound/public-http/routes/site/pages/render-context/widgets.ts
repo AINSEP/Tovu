@@ -2,7 +2,7 @@ import type { SiteChatSelection } from "../../../../http/site/site-chat-markup.j
 import type { Request } from "express";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 // Page readiness reads must not load the assistant tool/runtime barrel.
-import { getPublicAssistantSettings } from "#src/assistant/public-assistant-settings";
+import { getPublicAssistantSettings } from "#src/features/settings/public-assistant-settings";
 import { resolvePublicAssistantAvailability } from "#src/assistant/public-assistant-availability";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { resolveHtmlPageEmbeds, type ResolveHtmlPageEmbedsResult } from "@jini-ai/cms/widgets/html";

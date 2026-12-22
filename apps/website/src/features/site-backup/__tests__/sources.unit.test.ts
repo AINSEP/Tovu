@@ -13,6 +13,7 @@ import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { buildSiteBackupManifest, captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, readPlannedFile, SITE_BACKUP_LIMITS, type SiteBackupSources } from "../sources.js";
 import { formatByteSize, skipOversizedFiles, type SiteBackupInclude } from "@jini-ai/devops/backup/site/sources";
 import { installSitePlugin, jiniSitePlugins } from "./fixtures/site-plugin.fixture.js";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 /**
  * @file `sources.ts`'s proof: which bytes on disk a site backup picks up for each scope switch, what
@@ -319,12 +320,15 @@ test("a snapshot capture failure returns a safe message and a separate diagnosti
   try {
     const dbOps = new FakeDbOps(site.root);
     dbOps.captureRestorePoint = async () => { throw Object.assign(new Error("private path /secret/content.db: disk failure"), { code: "EIO" }); };
-    const result = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" });
+    const { reporter, records } = recordingComposedReporter();
+    const result = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" }, { reporter });
     assert.equal(result.ok, false);
     if (result.ok) assert.fail("capture must fail");
-    assert.equal(result.message, "the database snapshot failed; nothing was backed up");
-    assert.equal(result.logDetail, "Error(EIO)");
+    // Why: Jini 0.7.43 returns the fixed sentence plus an error id as both message and log detail; the cause (EIO) is in the incident record, with the private path redacted away from the caller.
+    assert.match(result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    assert.equal(result.logDetail, result.message);
     assert.doesNotMatch(JSON.stringify(result), /\/secret\/content\.db/);
+    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/disk failure/] });
   } finally { site.cleanup(); }
 });
 
@@ -336,21 +340,23 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     symlinkSync(path.join(site.root, "missing-private.db"), artifact);
     assert.equal(lstatSync(artifact).isSymbolicLink(), true);
     dbOps.captureRestorePoint = async () => ({ artifactRef: artifact, watermarkAtCapture: 42 });
-    const result = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" });
+    const { reporter, records } = recordingComposedReporter();
+    const result = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" }, { reporter });
     assert.equal(result.ok, false);
     if (result.ok) assert.fail("artifact read must fail");
-    assert.equal(result.message, "the database snapshot could not be read back; nothing was backed up");
-    assert.match(result.logDetail ?? "", /ENOENT/);
+    assert.match(result.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
     assert.throws(() => lstatSync(artifact), { code: "ENOENT" }, "read failure must still unlink the artifact");
 
     const directoryArtifact = path.join(site.root, "directory-artifact");
     mkdirSync(directoryArtifact);
     dbOps.captureRestorePoint = async () => ({ artifactRef: directoryArtifact, watermarkAtCapture: 42 });
-    const cleanupFailure = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" });
+    const second = recordingComposedReporter();
+    const cleanupFailure = await captureDatabaseSnapshot({ dbOps, scopeId: "ws-1" }, { reporter: second.reporter });
     assert.equal(cleanupFailure.ok, false);
     if (cleanupFailure.ok) assert.fail("directory read must fail");
-    assert.equal(cleanupFailure.message, "the database snapshot could not be read back; nothing was backed up");
-    assert.match(cleanupFailure.logDetail ?? "", /EISDIR/);
+    assert.match(cleanupFailure.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-/);
+    assertReporterDiagnostics({ records: second.records, operation: "application.error", diagnostics: [/EISDIR/, /EPERM|EISDIR/] });
     assert.equal(lstatSync(directoryArtifact).isDirectory(), true);
   } finally { site.cleanup(); }
 });

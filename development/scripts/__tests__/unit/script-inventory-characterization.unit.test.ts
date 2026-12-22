@@ -127,7 +127,7 @@ test("theme CLI lists catalog and installed themes with optional lineage", async
     readdirSync: (file: string) => { assert.ok(folders.has(file)); return folders.get(file); },
     readFileSync: (file: string) => { assert.ok(manifests.has(file)); return manifests.get(file); },
   } });
-  t.mock.module("../../../../apps/website/src/features/theme/theme.js", { namedExports: {
+  t.mock.module("../../../../apps/website/src/features/theme/theme-discovery.js", { namedExports: {
     nextAvailableThemeId: () => { throw new Error("list must not allocate a theme"); },
   } });
   const printed: string[] = [];

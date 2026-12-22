@@ -108,7 +108,7 @@ test("an admitted plugin failure shares its recorded reference while parse refus
   });
   const invalid = await post("{");
   assert.equal(invalid.status, 400);
-  assert.deepEqual(await invalid.json(), { code: "INVALID_BODY" });
+  assert.deepEqual(await invalid.json(), { code: "INVALID_BODY", message: "Send a valid JSON request body." });
   assert.equal(called, 0);
   assert.equal(incidents.reports.length, 0);
 

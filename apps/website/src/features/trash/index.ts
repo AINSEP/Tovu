@@ -7,7 +7,7 @@
  * or the media route knows a Trash exists.
  */
 import { createDirectoryRollbackReporter } from "@jini-ai/cms/trash/site/directory-rollback-log";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 export { TRASH_TABLES } from "./repo.sqlite.js";
 
 export type { TrashDb } from "./db-port.js";
@@ -17,7 +17,7 @@ export { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION } fr
 export { createContentDbTransactionRunner, SqliteTrashRepo } from "./repo.sqlite.js";
 
 export { createCommentTrashAdapter, COMMENT_ENTITY_TYPE } from "./adapters/comment.js";
-/** The one host binding of the Jini rollback reporter: a failed unhide is written to stderr, the error
- *  redacted through `describeErrorForLog` (type/code only, never a raw error object). Every composition
- *  mount and theme trash wiring imports it from here (theme files are frozen). */
-export const reportDirectoryRollbackFailure = createDirectoryRollbackReporter({ log: ({ message, error }) => console.error(message, describeErrorForLog({ err: error })) });
+/** The one host binding of the Jini rollback reporter: a failed unhide is written to stderr as one line
+ *  ending in its incident reference; the shared incident record keeps the redacted error itself. Every
+ *  composition mount and theme trash wiring imports it from here (theme files are frozen). */
+export const reportDirectoryRollbackFailure = createDirectoryRollbackReporter({ log: ({ message }) => console.error(message) }, { reporter: processIncidentReporter });

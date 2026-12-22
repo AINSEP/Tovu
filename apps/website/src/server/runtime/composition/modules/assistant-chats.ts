@@ -480,6 +480,8 @@ export function createAssistantChatsModule(deps: RouteDeps, options: AssistantCh
   return {
     name: "assistant-chats",
     registerRoutes: ({ app, errors }, _options = {}) => {
+      // The site reporter arrives with the routes, after the shared finalizer exists.
+      if (!options.finalizer) assistantRunFinalizerFor({ ledger: deps.chatRunLedger, reporter: errors.reporter });
       const reconciled = startBootReconcile({ finalizer: context.finalizer, options, reporter: errors.reporter });
       const cleanupPreviews = options.cleanupPreviews ?? createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() });
 
