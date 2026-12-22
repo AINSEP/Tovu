@@ -7,7 +7,7 @@ import test from "node:test";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryAssetBlobRepo, InMemoryBlobStore, type BlobStorePort, type MediaRecord } from "@jini-ai/cms/media";
+import { InMemoryAssetBlobRepo, InMemoryBlobStore, computeBlobStorageKey, type BlobStorePort, type MediaRecord } from "@jini-ai/cms/media";
 import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
@@ -205,7 +205,9 @@ test("the change-set summary names a new blob when the import created it", async
 
 test("the change-set summary names a reused blob when the bytes were already there", async () => {
   const f = await fixture();
-  await f.assetBlobRepo.save({ id: "b", workspaceId: WORKSPACE_ID, sha256: PNG_SHA, storageKey: "k", createdByPrincipal: "owner",
+  // The import refuses a row whose key is not the one derived from its hash.
+  const storageKey = computeBlobStorageKey({ workspaceId: WORKSPACE_ID, sha256: PNG_SHA });
+  await f.assetBlobRepo.save({ id: "b", workspaceId: WORKSPACE_ID, sha256: PNG_SHA, storageKey, createdByPrincipal: "owner",
     createdAt: "2026-01-01T00:00:00.000Z", status: "active" });
   assert.equal(await summaryOf(f, { ...photo() }),
     `Import media 'm1' via publish-content (existing blob ${PNG_SHA} reused; attribution preserved)`);

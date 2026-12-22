@@ -56,6 +56,7 @@ import { createIdentityTransactions } from "@jini-ai/user-management/identity/re
 
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { resolveFirstOwnerPassword } from "./first-owner-password.js";
+import { grantablePermission } from "./permission-aliases.js";
 
 /** The first-boot owner login `seedIdentity` creates when no owner exists yet. */
 interface OwnerCredentials {
@@ -229,7 +230,7 @@ function createIdentityAuthorize(repos: IdentityRepos): AuthorizeFn {
         rolePolicies: repos.rolePolicies,
         principalPolicies: repos.principalPolicies,
         policyPermissions: repos.policyPermissions,
-      }, principalId: params.principalId, permission: params.permission, context: { workspaceId: params.workspaceId } }, { entityType: params.entityType, entityId: params.entityId });
+      }, principalId: params.principalId, permission: grantablePermission({ permission: params.permission }), context: { workspaceId: params.workspaceId } }, { entityType: params.entityType, entityId: params.entityId });
 }
 
 /**

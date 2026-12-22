@@ -84,6 +84,26 @@ async function buildHarness(deps: PostToolDeps) {
 
 type Harness = Awaited<ReturnType<typeof buildHarness>>;
 
+const INVALID_ARGUMENTS = "Invalid command arguments. Resend the corrected input shown in the command contract.";
+
+/** The field paths a contract refusal names. */
+function refusedFields(error: unknown) {
+  return (error as { details?: { issues: { path: string }[] } }).details?.issues.map(issue => issue.path);
+}
+
+async function handlerRejection({ deps, toolId, input }: { deps: PostToolDeps; toolId: string; input: unknown }) {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildPostRegistrations(deps, { surfaceExchanges }).find(({ descriptor }) => descriptor.id === toolId);
+  assert.ok(registration, `expected '${toolId}' to be wired`);
+  const ctx = { principal: { id: PRINCIPAL_ID }, run: { id: "run-direct" }, input, signal: new AbortController().signal };
+  try {
+    await registration.handler(ctx as never);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return assert.fail(`${toolId} accepted the input`);
+}
+
 test("authorized content_post_search forwards normalized options and returns complete hits through the real tool harness", async () => {
   const { deps } = makeRouteDeps();
   const requests: unknown[] = [];
@@ -143,9 +163,15 @@ test("invalid templates reach the model as BAD_REQUEST with valid choices and no
     assert.equal(result.ok, false, JSON.stringify(result));
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
-    assert.match(result.error.message, /template/);
-    assert.match(result.error.message, /Nothing was changed/);
-    if (typeof template === "string") assert.match(result.error.message, /Valid templates: \["page.html","shared.html"\]/);
+    if (typeof template === "string") {
+      assert.match(result.error.message, /template/);
+      assert.match(result.error.message, /Nothing was changed/);
+      assert.match(result.error.message, /Valid templates: \["page.html","shared.html"\]/);
+    } else {
+      // A value outside the published type is refused by the contract, before the handler runs.
+      assert.equal(result.error.message, INVALID_ARGUMENTS);
+      assert.deepEqual(refusedFields(result.error), ["/template"]);
+    }
     assert.deepEqual(await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" }), before);
     assert.deepEqual(await deps.changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
   }
@@ -318,20 +344,25 @@ test("a shape rejection keeps its schema decoration and gains no second code pre
   const harness = await buildHarness(deps);
 
   // Numeric strings normalize at the execution gate (13138e356); this is still malformed.
-  const result = await call(harness, "content_post_update", updateInput({ expectedVersion: "not-a-version" }));
+  const input = updateInput({ expectedVersion: "not-a-version" });
+  const result = await call(harness, "content_post_update", input);
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.equal(result.error.code, "BAD_REQUEST");
+  assert.deepEqual([result.error.code, result.error.message], ["BAD_REQUEST", INVALID_ARGUMENTS]);
+  assert.deepEqual(refusedFields(result.error), ["/expectedVersion"]);
+
+  // The contract stops this value first; the handler's own wrapping is exercised directly.
+  const message = await handlerRejection({ deps, toolId: "content_post_update", input });
   assert.ok(
-    result.error.message.startsWith("'expectedVersion' must be a non-negative integer when present"),
-    `the map wrap must pass an existing ToolInputError through untouched: ${result.error.message}`
+    message.startsWith("'expectedVersion' must be a non-negative integer when present"),
+    `the map wrap must pass an existing ToolInputError through untouched: ${message}`
   );
   assert.ok(
-    !result.error.message.startsWith("CONTENT_POST_VALIDATION_FAILED"),
+    !message.startsWith("CONTENT_POST_VALIDATION_FAILED"),
     "listing PostValidationError must not re-prefix a message withSchemaOnRejection already shaped"
   );
-  const schemaText = result.error.message.split("Schema for 'content_post_update': ")[1];
+  const schemaText = message.split("Schema for 'content_post_update': ")[1];
   assert.ok(schemaText, "the model must receive the input schema with the rejection");
   const schema = JSON.parse(schemaText);
   assert.deepEqual(schema.required, ["id"]);

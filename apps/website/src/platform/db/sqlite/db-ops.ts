@@ -6,7 +6,7 @@ import { schemaErasedKernel } from "../content-kernel.js";
 import { readKernelWatermark } from "@jini-ai/db/watermark/kernel";
 import { WRITE_WATERMARK_TABLES } from "../write-watermark-tables.js";
 import type { ContentDb } from "./content-db.js";
-import type { CopyCoordinator } from "./copy-coordinator.js";
+import type { CopyCoordinator } from "@jini-ai/db/sqlite";
 import path from "node:path";
 
 /**

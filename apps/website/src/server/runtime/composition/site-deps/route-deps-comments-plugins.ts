@@ -50,7 +50,7 @@ import { withToolUseEvents } from "../tool-use-events.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/site-exporter";
+import { exportSiteFolder } from "#src/features/site-export/site-exporter";
 import { createApp } from "../app.js";
 
 interface RouteDepsTaxonomyCommentsRequired {
@@ -240,7 +240,7 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     publishContentPeerRepo,
     publishContentPeerHttpClient,
     // Keep deployment consumers behind the export engine's injected host boundary.
-    runExportSite: exportSite,
+    runExportSite: exportSiteFolder,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.

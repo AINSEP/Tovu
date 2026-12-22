@@ -213,8 +213,39 @@ const KNOWN_BROKEN_PENDING_OWNER_DECISION: Readonly<Record<string, KnownBrokenEn
 // The live sweep
 // ---------------------------------------------------------------------------
 
+/** Literals that are not meant to exist in a checkout. One row per file and literal, so another file,
+ *  or another path in the same file, is still reported. */
+const NOT_A_CHECKOUT_PATH: Readonly<Record<string, string>> = {
+  "development/scripts/check-secret-scan.ts:development/e2e/byok-google-tool-schema.spec.ts":
+    "allowlist key for a file that survives only in git history, which the secret scan still reads",
+  "development/scripts/check-secret-scan.ts:apps/admin/.certs.disabled/localhost-key.pem":
+    "allowlist key for a file that survives only in git history, which the secret scan still reads",
+  "development/scripts/route-coverage-lib.ts:__tests__/integration":
+    "a directory-name filter matched against any test path, not a location",
+  "development/scripts/coverage-changed.ts:ADS-memory/.local-artifacts/test-slots/run-gated.sh":
+    "gitignored local test gate; the script checks for it and says when it is missing",
+  "development/scripts/coverage-changed.ts:ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md":
+    "gitignored local brief the script reads only on a developer machine",
+  "development/scripts/coverage-changed.ts:ADS-memory/.local-artifacts/coverage-changed":
+    "gitignored default output folder, created by the run",
+  "development/scripts/check-coverage-integrity.ts:development/coverage/lcov.info": "coverage output, written by a test run",
+  "development/scripts/check-test-baseline.ts:development/coverage/test-results.tap": "test output, written by a test run",
+  "development/scripts/route-coverage-lib.ts:development/coverage/lcov.info": "coverage output, written by a test run",
+  "development/scripts/route-coverage-lib.ts:development/coverage/lcov.unit.info": "coverage output, written by a test run",
+  "development/scripts/route-coverage-lib.ts:development/coverage/lcov.integration.info": "coverage output, written by a test run",
+};
+
 const sweepTheRepo = (): readonly DeadPathFinding[] =>
-  sweepFiles({ repoRoot: REPO_ROOT, files: collectSweepTargets(REPO_ROOT) });
+  sweepFiles({ repoRoot: REPO_ROOT, files: collectSweepTargets(REPO_ROOT) })
+    .filter((f) => !(findingKey(f) in NOT_A_CHECKOUT_PATH));
+
+test("every not-a-checkout-path row still names a literal in that file", () => {
+  for (const key of Object.keys(NOT_A_CHECKOUT_PATH)) {
+    const at = key.indexOf(":");
+    const source = fs.readFileSync(path.join(REPO_ROOT, key.slice(0, at)), "utf8");
+    assert.ok(extractStringLiterals(source).some((l) => l.value === key.slice(at + 1)), `${key} is stale: delete it`);
+  }
+});
 
 /** The repo-relative paths a source text yields, with the skipped literals dropped. */
 const repoRelativePathsIn = (source: string, segments: ReadonlySet<string>): string[] =>
@@ -805,8 +836,9 @@ test("pathThatMustExist requires source files whole and non-source paths only do
 
 test("generated coverage artifacts are not reported as dead paths", () => {
   const artifacts = ["development/coverage/lcov.unit.info", "development/coverage/test-results.tap"];
+  // development/coverage exists only after a coverage run, so a fresh clone rests on these rows.
   for (const a of artifacts) {
-    assert.ok(fs.existsSync(path.join(REPO_ROOT, pathThatMustExist(a))), `${a}'s parent directory should exist`);
+    assert.ok(Object.keys(NOT_A_CHECKOUT_PATH).some((key) => key.endsWith(`:${a}`)), `${a} needs a not-a-checkout-path row`);
   }
   const reported = sweepTheRepo().filter((f) => artifacts.includes(f.attempted[0]!));
   assert.deepEqual(reported, []);

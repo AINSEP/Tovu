@@ -15,7 +15,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StaticSiteTab } from "@jini-ai/devops/deploy/react/StaticSiteTab";
-import { STATIC_SITE_TAB_PROPS } from "../StaticSiteTab";
+import { bindStaticSiteTabWithFormWarning, STATIC_SITE_TAB_PROPS } from "../StaticSiteTab";
 import type { StaticExportController } from "@jini-ai/devops/deploy/react/hooks/use-static-export.hooks";
 import type { StaticPublishController } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import type { PublishCredentialRowState, PublishCredentialsController } from "@jini-ai/devops/deploy/react/hooks/use-publish-credentials.hooks";
@@ -195,6 +195,22 @@ function renderTab(overrides: {
     { wrapper: FetchQueryProvider },
   );
 }
+
+describe("StaticSiteTab — server form warning", () => {
+  it("names the pages whose forms will not send from the finished export", () => {
+    const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
+      droppedReferences: [{ page: "/contact", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" }] };
+    const controller = exportControllerFixture({ run: run as unknown as StaticExportController["run"] });
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => controller,
+      useStaticPublishHook: () => publishControllerFixture(),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    render(<Tab />, { wrapper: FetchQueryProvider });
+    expect(screen.getByText("Forms on these pages will not send on a static host: /contact")).toBeInTheDocument();
+  });
+});
 
 describe("StaticSiteTab — card 1, unchanged", () => {
   it("titles the card with both ways to build (here or a terminal), lists what survives it, and every host the registry lists", () => {

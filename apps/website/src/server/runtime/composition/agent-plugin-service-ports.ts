@@ -18,9 +18,6 @@ import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY } from "@jini-ai/cms/
 import { AgentPluginLinkedError, providerFaceLifecycle } from '#src/features/agent-plugins/provider-plugin-link';
 import { bindProviderFacePorts } from '@jini-ai/agent-plugins/site/provider-plugin-link';
 import { linkedProviderOf } from '@jini-ai/agent-plugins/core/provider-plugin-link';
-import { AgentPluginNotReadyError, findSoonAgentPlugin } from '@jini-ai/agent-plugins/site/soon-lock';
-import { HOST_SOON_AGENT_PLUGINS } from '#src/features/agent-plugins/bundled-catalog';
-import { explicitRootSoonCatalog } from '#src/features/agent-plugins/lifecycle';
 import type { AgentPluginApiConnectionsPort, AgentPluginMcpServicesPort, AgentPluginSignInPort, AgentPluginOAuthPort, AgentPluginPreferencesPort, PluginCredentialsPort } from "@jini-ai/agent-plugins/site/service-ports";
 import { agentPluginMcpProjections, classifyAgentPluginMcpError, isAgentPluginSignInRefusal } from '#src/features/agent-plugins/mcp-host-bindings';
 import type { PluginProviderFacesPort } from '@jini-ai/plugins/runtime/service-ports';
@@ -69,7 +66,7 @@ export function composeAgentPluginPreferences({ settings, read = getEffective, w
   };
 }
 
-/** Fresh provider lookup and safe refusal copy come from the same lifecycle owner. O(1) to bind. */
+/** Fresh provider lookup and the linked-face refusal come from the same lifecycle owner. O(1) to bind. */
 export function composePluginProviderFaces({ workspaceRoot }: { workspaceRoot: () => string }, _options = {}): PluginProviderFacesPort {
   const ports = bindProviderFacePorts({ workspaceRoot, ...providerFaceLifecycle }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   return {
@@ -77,10 +74,6 @@ export function composePluginProviderFaces({ workspaceRoot }: { workspaceRoot: (
     affectedPluginIds: async ({ pluginId }, _options = {}) => [pluginId, ...[...await ports.links({})].filter(([, provider]) => provider === pluginId).map(([face]) => face)],
     describeLinkedFace: (input, _options = {}) => new AgentPluginLinkedError(input),
     describeLinkedError: ({ error }, _options = {}) => error instanceof AgentPluginLinkedError ? error : undefined,
-    describeNotReady: async ({ pluginId }, _options = {}) => {
-      const soon = await findSoonAgentPlugin({ catalog: explicitRootSoonCatalog, workspaceRoot: workspaceRoot(), pluginId, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-      return soon ? new AgentPluginNotReadyError({ pluginId, name: soon.name }) : undefined;
-    },
   };
 }
 

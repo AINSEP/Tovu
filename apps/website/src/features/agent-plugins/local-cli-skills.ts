@@ -3,8 +3,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { optionalString, requireInputRecord, type ToolRegistration } from "@jini-ai/core";
 import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import { readFsFile } from "../../platform/fs/read-only-files.js";
+import { resolveHostSignals } from "./host-signals.js";
 import type { IdentifiedAgentPluginSearchCandidate } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 
 /**

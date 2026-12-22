@@ -5,7 +5,7 @@ import type { ExportEngine } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteDeps } from "../../../../routes/types.js";
 // 2026-09-05 (fix-cycle) — used to be a lazy `require()` here; see `runExportSite`'s doc below for
 // why a plain static import is now correct.
-import { exportSite } from "#src/features/site-export/site-exporter";
+import { exportSite, exportSiteFolder } from "#src/features/site-export/site-exporter";
 import { createStaticSitePackager } from "#src/features/site-backup/static-site-packager";
 import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
@@ -79,7 +79,7 @@ import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
  * lcov merges into one corrupted `SF:` block — see
  * `ADS-memory/reports/2026-09-05-coverage-dual-instantiation-routes-W-and-A.md`'s "Route A".
  */
-const runExportSite: ExportEngine<RouteDeps> = (options, _optional = {}) => exportSite(options);
+const runExportSite: ExportEngine<RouteDeps> = (options, _optional = {}) => exportSiteFolder(options);
 
 /** Publish-content stores, the export engine and the nullary closures over the final routeDeps. */
 export function memoryPublishExportDeps(required: MemoryRootContext, _optional = {}) {

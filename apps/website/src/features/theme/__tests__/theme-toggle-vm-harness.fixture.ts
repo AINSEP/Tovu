@@ -7,16 +7,27 @@ export function themeToggleScriptPath({ tree, themeId }: { tree: 'static' | '__o
   return path.resolve(import.meta.dirname, '../../../../../../content/themes', tree, themeId, 'scripts/theme-toggle.js');
 }
 
-export interface ToggleRun { readonly reads: string[]; readonly writes: Array<[string, string]>; readonly store: Map<string, string>; }
+export interface ToggleRun {
+  readonly reads: string[];
+  readonly writes: Array<[string, string]>;
+  readonly store: Map<string, string>;
+  readonly attrs: Map<string, string>;
+  readonly timers: Array<{ run: () => void; ms: number }>;
+}
 
 /**
  * Runs the real shipped script in a fresh VM context with a fake DOM, fires DOM-ready, then one
- * click on the single fake toggle button. No timers run: `setInterval` is captured and never fired.
+ * click on the single fake toggle button. No timers run on their own: each `setTimeout` is captured
+ * in `timers` for the caller to fire. `clock` fixes "now"; `click: false` leaves the mode unchosen.
  */
 export function runThemeToggle(
   { scriptPath, scriptSrc, seeded }: { scriptPath: string; scriptSrc: string | undefined; seeded: Record<string, string> },
-  _optional = {},
+  { clock, click: clicks = true }: { clock?: { now: number }; click?: boolean } = {},
 ): ToggleRun {
+  const timers: ToggleRun['timers'] = [];
+  const FakeDate = clock === undefined ? Date : class extends Date {
+    constructor(value?: number | Date) { super(value ?? clock.now); }
+  };
   const store = new Map(Object.entries(seeded));
   const reads: string[] = [];
   const writes: Array<[string, string]> = [];
@@ -38,8 +49,9 @@ export function runThemeToggle(
     getItem: (key: string) => { reads.push(key); return store.get(key) ?? null; },
     setItem: (key: string, value: string) => { writes.push([key, value]); store.set(key, value); },
   };
-  runInNewContext(readFileSync(scriptPath, 'utf8'), { document, localStorage, setInterval: () => 0, Date });
+  const setTimeout = (run: () => void, ms: number) => timers.push({ run, ms });
+  runInNewContext(readFileSync(scriptPath, 'utf8'), { document, localStorage, setTimeout, Date: FakeDate });
   for (const ready of readyCallbacks) ready();
-  for (const click of clickCallbacks) click();
-  return { reads, writes, store };
+  if (clicks) for (const click of clickCallbacks) click();
+  return { reads, writes, store, attrs, timers };
 }

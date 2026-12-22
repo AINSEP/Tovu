@@ -1,6 +1,6 @@
 import type { NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 import type { SqliteSyncOpener } from "@jini-ai/core/contracts/storage";
-import { openNativeSqlite } from "../kernel/drivers/sqlite.js";
+import { openNativeSqlite, sqliteHasColumn } from "../kernel/drivers/sqlite.js";
 
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { openSqliteConnection } from "@jini-ai/db/sqlite";
@@ -67,7 +67,7 @@ export function openChatDb({ filePath }: { filePath: string }, options: ChatDbOp
   for (const statement of durableRunStatements({ dialect: "sqlite" }, {})) sqlite.exec(statement);
   sqlite.exec(activeRunIndexStatement({ dialect: "sqlite" }, {}));
   const statements = chatPinnedStatements({ dialect: "sqlite" }, {});
-  if (!sqlite.prepare("SELECT 1 FROM pragma_table_info('ai_chats') WHERE name='pinned_at'").get()) sqlite.exec(statements[0]!);
+  if (!sqliteHasColumn({ db: sqlite, table: "ai_chats", column: "pinned_at" })) sqlite.exec(statements[0]!);
   sqlite.exec(statements[1]!);
   return sqlite;
 }

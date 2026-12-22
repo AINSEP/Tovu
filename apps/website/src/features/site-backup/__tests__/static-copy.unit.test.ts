@@ -118,7 +118,7 @@ test("no renderable server omits static_site and records why without blocking ba
   assert.equal(manifest.staticSite, undefined);
   // Why: Jini 0.7.43 writes the fixed sentence plus an error id into the manifest and keeps the render failure only in the incident record.
   assert.match(manifest.staticSiteOmitted, /^Could not render the complete static copy\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/Server unavailable/] });
+  assertReporterDiagnostics({ records, operation: "Render static copy", diagnostics: [/Server unavailable/] });
 });
 
 test("unavailable render ports and a lone 404 probe omit the static copy with a reason", async () => {

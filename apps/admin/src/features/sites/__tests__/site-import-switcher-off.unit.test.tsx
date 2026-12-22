@@ -19,7 +19,7 @@ function importController(): SiteImportController {
     liveAddressValid: false, startLiveImport: vi.fn(), arrivedForImport: false };
 }
 
-const HOW_TO_ADD = "To add another site, run Tovu on your own computer with the site switcher on (set TOVU_ENABLE_SITE_SWITCHER=1; npm run dev already does).";
+const HOW_TO_ADD = "To add another site, use the Tovu desktop app, or run Tovu on your own computer with the site switcher turned on.";
 
 describe("site switcher off: how to add another site", () => {
   it("explains how to add another site where this host cannot make one", () => {
@@ -33,5 +33,17 @@ describe("site switcher off: how to add another site", () => {
     render(<SiteImportTab t={t} useImport={() => importController()} useLiveSite={() => ({ creating: false, error: null, start: vi.fn(async () => {}) })}
       useDesktop={() => ({ available: false, opening: false, error: null, open: vi.fn(async () => {}) })} canMakeSites />);
     expect(screen.queryByText(HOW_TO_ADD)).toBeNull();
+  });
+});
+
+/** Regression (2026-12-22): the tab opened with a red error on a host that cannot make sites. */
+describe("import off on this host", () => {
+  it("says so as a neutral note, not as an error", () => {
+    const off = { ...importController(), unsupportedHere: true, importError: "Import history requires local site creation and a configured sites home." };
+    render(<SiteImportTab t={t} useImport={() => off} useLiveSite={() => ({ creating: false, error: null, start: vi.fn(async () => {}) })}
+      useDesktop={() => ({ available: false, opening: false, error: null, open: vi.fn(async () => {}) })} canMakeSites={false} />);
+    expect(screen.getByText("This host can't make new sites, so it can't import a .tovu.zip or share link here.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(off.importError)).toBeNull();
   });
 });

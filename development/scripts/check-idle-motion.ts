@@ -37,12 +37,10 @@ export const INFINITE_ANIMATION_ALLOWLIST: Record<string, string> = {
   // c6d2807dd / 68cfd9b38: only marked busy during toolbar work or a site transition.
   'apps/desktop/src/renderer/app.css::.button--icon[aria-busy="true"] .icon': "only while a toolbar action is busy; CSS disables animation for reduced motion",
   'apps/desktop/src/renderer/app.css::.card__power[aria-busy="true"] .icon': "only while a site starts, stops or restarts; CSS disables animation for reduced motion",
-  "apps/desktop/src/renderer/app.css::.spinner": "rendered only while a site server boots or its admin loads",
-  "apps/desktop/src/renderer/app.css::.card.is-starting .state__dot,\n.card.is-stopping .state__dot":
-    "only while a site is starting or stopping",
-  "apps/admin/src/styles/library.css::.library-spinner": "rendered only while a library upload row is uploading",
+  "apps/desktop/src/renderer/app.css::.jini-loading-spinner .icon-spin": "rendered only while a site server boots or its admin loads",
+  "apps/admin/src/styles/library.css::.jini-library-spinner": "rendered only while a library upload row is uploading",
   "apps/admin/src/styles/site-transfer.css::.site-transfer-spinner": "rendered only while a site import, export or publish is running",
-  "apps/admin/src/styles.css::.theme-card.active:hover::before": "only while the pointer is over the active theme card; runs 3 sweeps otherwise",
+  "apps/admin/src/styles/kuinetic-base.css::.theme-card.active:hover::before": "only while the pointer is over the active theme card; runs 3 sweeps otherwise",
   "content/themes/static/tovu-starter/css/theme.css::.logo-track": "public-site logo marquee; transform-only (compositor), reduced-motion handled",
   "content/themes/static/tovu-theme/css/theme.css::.logo-track": "public-site logo marquee; transform-only (compositor), reduced-motion handled",
 };

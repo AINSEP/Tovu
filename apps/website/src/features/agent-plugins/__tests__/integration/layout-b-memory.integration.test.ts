@@ -328,7 +328,7 @@ test("a failed sibling migration logs a fixed sentence, records the redacted cau
   const failures = warnings.filter(message => message.startsWith("[agent-plugins:migration-failed] "));
   assert.equal(failures.length, 1);
   assert.match(failures[0]!, /^\[agent-plugins:migration-failed\] Plugin memory could not be migrated for a neighboring workspace\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/cannot open plugin storage/] });
+  assertReporterDiagnostics({ records, operation: "Migrate neighboring plugin memory", diagnostics: [/cannot open plugin storage/] });
   assert.doesNotMatch(JSON.stringify([warnings, records]), /SIBLING_CANARY/);
   assert.deepEqual((await listInstalledPlugins({ workspaceRoot: healthy.root })).map(plugin => plugin.pluginId), ["example"]);
   await assert.rejects(fs.stat(path.join(broken.root, ".agent-plugin-layout-migrated")), { code: "ENOENT" });
@@ -376,7 +376,7 @@ test("invalid legacy workspace diagnostics are redacted without blocking active 
     const result = await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout, workspaceId });
     assert.equal(typeof result.complete, "boolean");
     assert.match(warnings.join(" "), /\[agent-plugins:migration-failed\] A legacy workspace folder could not be opened\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)/);
-    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/workspace context/] });
+    assertReporterDiagnostics({ records, operation: "Open legacy workspace folder", diagnostics: [/workspace context/] });
     assert.doesNotMatch(JSON.stringify([warnings, records]), /WORKSPACE_CANARY/);
   } finally { await forceRemove(f.temporary); }
 });

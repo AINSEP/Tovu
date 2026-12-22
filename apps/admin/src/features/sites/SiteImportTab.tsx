@@ -131,7 +131,9 @@ function ArchiveSource({ controller, t }: { controller: SiteImportController; t:
           {...agentHandle({ handle: "sites-import-link" }, { role: "field", label: "Tovu share link to import" })}
         />
       </div>
-      {controller.importError ? <div className="notice error" role="alert">{controller.importError}</div> : null}
+      {controller.unsupportedHere
+        ? <div className="notice" role="status">{t("This host can't make new sites, so it can't import a .tovu.zip or share link here.")}</div>
+        : controller.importError ? <div className="notice error" role="alert">{controller.importError}</div> : null}
       <div className="site-transfer-actions">
         <button type="submit" className="btn-primary" disabled={!controller.canImport || controller.importing} aria-busy={controller.importing}
           {...agentHandle({ handle: "sites-import-start" }, { role: "button", label: "Import the link or zip as a new site" })}>
@@ -155,7 +157,7 @@ function LiveWebsiteSource({ controller, liveSite, mode, t }: {
           <h3 className="onboarding-section-title">{t("From a live website")}</h3>
           <p className="onboarding-section-lead">{t("This host can't make new sites, so it can't import a live website here.")}</p>
           {/* A337 (by design): the site switcher is a deployment switch, so say how to get one rather than only refusing. */}
-          <p className="onboarding-section-lead">{t("To add another site, run Tovu on your own computer with the site switcher on (set TOVU_ENABLE_SITE_SWITCHER=1; npm run dev already does).")}</p>
+          <p className="onboarding-section-lead">{t("To add another site, use the Tovu desktop app, or run Tovu on your own computer with the site switcher turned on.")}</p>
         </div>
       </div>
     );

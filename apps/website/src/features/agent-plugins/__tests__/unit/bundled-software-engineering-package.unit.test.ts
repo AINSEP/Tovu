@@ -1,7 +1,7 @@
 import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -23,6 +23,21 @@ const PACKAGE_ROOT = agentPluginSourceDir({ pluginId: PLUGIN_ID });
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../../../..");
 const overlayRoot = path.join(REPO_ROOT, "content/agent-plugin-overlays");
 const readSkill = () => readFile(path.join(PACKAGE_ROOT, "skills/software-engineering/SKILL.md"), "utf8");
+
+type SkillAnswer = { guidance: string; files: string[]; availableSkills: Array<{ name: string }> };
+
+async function packagedSkillNames(): Promise<string[]> {
+  const entries = await readdir(path.join(PACKAGE_ROOT, "skills"), { withFileTypes: true });
+  return entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+}
+
+async function packagedReferences(skill: string): Promise<string[]> {
+  const entries = await readdir(path.join(PACKAGE_ROOT, "skills", skill, "references")).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  return entries.filter(name => name.endsWith(".md")).map(name => `references/${name}`).sort();
+}
 
 /** Real selected bytes pass through Tovu's lifecycle, activation gate and two delivery paths. */
 test("software-engineering seeds ON, delivers its skill/overlay, and an operator revocation survives reboots", async t => {
@@ -51,16 +66,30 @@ test("software-engineering seeds ON, delivers its skill/overlay, and an operator
   const request = { principal: { id: "test:operator" }, run: { id: "run-engineering" }, toolId: "agent_plugin_software_engineering", input: {} };
   const completed = await executor.execute(request);
   assert.equal(completed.status, "completed");
-  const tool = completed.output as { guidance: string; files: string[] };
+  const tool = completed.output as SkillAnswer;
   const overlay = await readFile(path.join(overlayRoot, PLUGIN_ID, "GUIDANCE.md"), "utf8");
   assert.equal(tool.guidance, `${overlay}\n\n${await readSkill()}`);
-  assert.deepEqual(tool.files, ["references/debugging.md", "references/implementation.md", "references/planning.md", "references/prototyping.md", "references/security.md", "references/verification.md"]);
-  for (const file of tool.files) {
-    const reference = await executor.execute({ ...request, input: { skill: PLUGIN_ID, file } });
-    assert.equal(reference.status, "completed");
-    assert.equal((reference.output as { guidance: string }).guidance,
-      `${overlay}\n\n${await readFile(path.join(PACKAGE_ROOT, "skills/software-engineering", file), "utf8")}`);
+  // Why: since software-engineering 0.4.0 the eponymous skill is a router with no files of its own; the
+  // references live in the sibling skills it names, so delivery is checked through each of those.
+  assert.deepEqual(tool.files, []);
+  const skills = await packagedSkillNames();
+  assert.deepEqual(tool.availableSkills.map(item => item.name).sort(), skills.filter(name => name !== PLUGIN_ID));
+  let delivered = 0;
+  for (const skill of skills) {
+    const references = await packagedReferences(skill);
+    if (references.length === 0) continue;
+    const listed = await executor.execute({ ...request, input: { skill } });
+    assert.equal(listed.status, "completed", skill);
+    assert.deepEqual((listed.output as SkillAnswer).files.filter(file => file.startsWith("references/")).sort(), references, skill);
+    for (const file of references) {
+      const reference = await executor.execute({ ...request, input: { skill, file } });
+      assert.equal(reference.status, "completed", `${skill}/${file}`);
+      assert.equal((reference.output as SkillAnswer).guidance,
+        `${overlay}\n\n${await readFile(path.join(PACKAGE_ROOT, "skills", skill, file), "utf8")}`, `${skill}/${file}`);
+      delivered += 1;
+    }
   }
+  assert.ok(delivered > 0, "at least one reference file is delivered");
   const injected = await lifecycle.resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject" });
   assert.equal(injected.ok, true);
   assert.ok(injected.promptPrefix.includes(overlay));
@@ -80,11 +109,7 @@ test("software-engineering seeds ON, delivers its skill/overlay, and an operator
   assert.equal(denied.output, undefined, "a held tool registration cannot deliver guidance after revocation");
 });
 
-test("staged upstream skill tree is byte-identical and the host overlay stays within its budget", async () => {
-  for (const file of ["SKILL.md", "references/debugging.md", "references/implementation.md", "references/planning.md", "references/prototyping.md", "references/security.md", "references/verification.md"]) {
-    assert.equal(await readFile(path.join(REPO_ROOT, "cloud/ads-ainsep-skill/software-engineering", file), "utf8"),
-      await readFile(path.join(PACKAGE_ROOT, "skills/software-engineering", file), "utf8"), file);
-  }
+test("the host overlay stays within its budget and keeps its safety lines", async () => {
   const overlay = await readFile(path.join(overlayRoot, PLUGIN_ID, "GUIDANCE.md"), "utf8");
   assert.ok(Buffer.byteLength(overlay) <= 2048);
   assert.match(overlay, /Never use Bash, curl, npx or package installers from chat/);

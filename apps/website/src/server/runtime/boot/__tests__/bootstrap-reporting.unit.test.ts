@@ -25,7 +25,6 @@ type FacesInput = Parameters<typeof faces.syncProviderFaces>[0];
 let syncFaces = async (_input: FacesInput): Promise<void> => {};
 let renamesInput: Parameters<typeof renames.applyAgentPluginToolRenames>[0] | undefined;
 let grantsInput: Parameters<typeof grants.grantDeclaredToolsAtBoot>[0]["deps"] | undefined;
-let lockSoon = async (): Promise<string[]> => [];
 mock.module("#src/features/agent-plugins/lifecycle", { namedExports: { ...lifecycle,
   seedBundledAgentPlugins: async () => { calls.push("seed"); return report; },
   listInstalledPlugins: async () => installed,
@@ -43,7 +42,8 @@ mock.module("@jini-ai/agent-plugins/site/provider-plugin-link", { namedExports: 
   syncProviderFaces: async (input: FacesInput) => { calls.push("faces"); await syncFaces(input); },
 } });
 mock.module("@jini-ai/agent-plugins/site/soon-lock", { namedExports: { ...soonLock,
-  lockSoonAgentPlugins: async () => { calls.push("soon-lock"); return await lockSoon(); },
+  // Boot must never call this: "Soon" is only a label. A call would show up in `calls`.
+  lockSoonAgentPlugins: async () => { calls.push("soon-lock"); return ["upcoming-mail"]; },
 } });
 mock.module("#src/features/agent-plugins/grant-signed-in-defaults", { namedExports: { ...grants,
   grantDeclaredToolsAtBoot: async ({ deps: input }: Parameters<typeof grants.grantDeclaredToolsAtBoot>[0]) => {
@@ -106,12 +106,12 @@ test("TW2: bundled preparation reports failures and retirements in order before 
     "info:[bundled-agent-plugins] retired 'disabled' (moved into 'new'; successor: left-disabled-by-operator)",
     "warn:[bundled-agent-plugins] 'disabled' was enabled but its successor 'new' is turned off by an operator and was left off — turn it on in Agent Plugins to keep that capability",
     "info:[bundled-agent-plugins] retired 'parked' (no successor)",
-    "faces", "soon-lock", "tokens", "renames", "grants",
+    "faces", "tokens", "renames", "grants",
   ]);
   calls.length = 0;
   report = { sourceRoot: "bundled", outcomes: [], retirements: [] };
   await bundled.prepare();
-  assert.deepEqual(calls, ["seed", "faces", "soon-lock", "tokens", "renames", "grants"]);
+  assert.deepEqual(calls, ["seed", "faces", "tokens", "renames", "grants"]);
 });
 
 test("publisher-ID upgrades are reported in plain words, and an explained plugin gets no second, generic seed line", async (t) => {
@@ -136,7 +136,7 @@ test("publisher-ID upgrades are reported in plain words, and an explained plugin
     "info:[bundled-agent-plugins] 'cloudflare' moved to its new publisher ID 'jini/cloudflare'; its on/off switch, settings, data and memory are kept. The previous copy is saved in /ws/.bundled-id-upgrade/cloudflare/a",
     "warn:[bundled-agent-plugins] 'github' stays on its current version because its installed files were changed after install, so Tovu will not replace it with 'jini/github'. Some features from this copy may be unavailable. To get the new version, uninstall 'github' and install it again from Agent Plugins; if another publisher made it, ask them for an update.",
     "warn:[bundled-agent-plugins] 'fly' could not move to 'jini/fly' because the new version did not install; the previous version was put back and stays in use. Restart Tovu to try again.",
-    "faces", "soon-lock", "tokens", "renames", "grants",
+    "faces", "tokens", "renames", "grants",
   ]);
 });
 
@@ -151,7 +151,7 @@ test("D0a: boot warns, never refuses, when the bundled folder seeded nothing alt
   const bundled = buildBootModules(deps, { useMemory: true, defaultContentDbPath: () => ":memory:" }).find(module => module.name === "bundled-agent-plugins");
   assert.ok(bundled);
   await bundled.prepare();
-  assert.deepEqual(calls, ["seed", SEEDED_NOTHING, "faces", "soon-lock", "tokens", "renames", "grants"]);
+  assert.deepEqual(calls, ["seed", SEEDED_NOTHING, "faces", "tokens", "renames", "grants"]);
 });
 
 test("D0a: an enabled plugin with neither a bundled source nor an installed package is named once; present ones are not", async (t) => {
@@ -171,7 +171,7 @@ test("D0a: an enabled plugin with neither a bundled source nor an installed pack
     "seed",
     "warn:[bundled-agent-plugins] 'broken' could not be installed from this build (bad package); the copy already installed, if any, stays in use. Restart Tovu to try again; if it keeps failing, reinstall 'broken' from Agent Plugins.",
     "warn:[bundled-agent-plugins] 'gone' is turned on, but this build does not ship it and it is not installed; add its package to the build, or turn it off in Agent Plugins",
-    "faces", "soon-lock", "tokens", "renames", "grants",
+    "faces", "tokens", "renames", "grants",
   ]);
 });
 
@@ -189,7 +189,7 @@ test("D0a: an unreadable activations file costs only the enabled-plugin check; t
     "seed",
     "warn:[bundled-agent-plugins] could not compare enabled plugins with this build: activations.json is unreadable",
     SEEDED_NOTHING,
-    "faces", "soon-lock", "tokens", "renames", "grants",
+    "faces", "tokens", "renames", "grants",
   ]);
 });
 
@@ -199,13 +199,12 @@ test("D0a: no selection and an empty folder is quiet; an id both seeded and enab
   assert.deepEqual(bundledAgentPluginBootWarnings({ sourceRoot: "bundled", seededIds: ["fly"], selectedIds: [], enabledIds: ["a", "b"], installedIds: ["b"] }).length, 1);
 });
 
-test("provider-face and Soon-lock errors each warn and cannot prevent token import", async (t) => {
+test("a provider-face error warns and cannot prevent token import", async (t) => {
   calls.length = 0;
   resetWarningInputs();
   report = { sourceRoot: "bundled", outcomes: [], retirements: [] };
   syncFaces = async () => { throw new Error("provider state is unavailable"); };
-  lockSoon = async () => { throw "activation store is busy"; };
-  t.after(() => { syncFaces = async () => {}; lockSoon = async () => []; });
+  t.after(() => { syncFaces = async () => {}; });
   t.mock.method(console, "warn", (line: string) => { calls.push(`warn:${line}`); });
   const module = buildBootModules(deps, { useMemory: true, defaultContentDbPath: () => ":memory:" })
     .find(candidate => candidate.name === "bundled-agent-plugins");
@@ -214,44 +213,33 @@ test("provider-face and Soon-lock errors each warn and cannot prevent token impo
   assert.deepEqual(calls, [
     "seed", "faces",
     "warn:[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider state is unavailable",
-    "soon-lock",
-    "warn:[bundled-agent-plugins] plugins that aren't ready yet could not be switched off; the next start retries: activation store is busy",
     "tokens", "renames", "grants",
   ]);
 });
 
-test("a nonempty Soon lock broadcasts the exact lowered roster before importing tokens", async (t) => {
+test("boot leaves Soon plugins alone: nothing is switched off and no roster change is broadcast", async (t) => {
   calls.length = 0;
   resetWarningInputs();
   report = { sourceRoot: "bundled", outcomes: [], retirements: [] };
-  lockSoon = async () => ["upcoming-mail", "upcoming-docs"];
-  t.after(() => { lockSoon = async () => []; resetExternalMcpRosterChangeListenersForTests(); });
+  t.after(() => resetExternalMcpRosterChangeListenersForTests());
   const lowered: unknown[] = [];
-  onExternalMcpRosterChanged({ key: "boot-reporting-assertion", listener: change => {
-    lowered.push(change);
-    calls.push("roster");
-  } });
+  onExternalMcpRosterChanged({ key: "boot-reporting-assertion", listener: change => { lowered.push(change); } });
   t.mock.method(console, "info", (line: string) => { calls.push(`info:${line}`); });
   const module = buildBootModules(deps, { useMemory: true, defaultContentDbPath: () => ":memory:" })
     .find(candidate => candidate.name === "bundled-agent-plugins");
   assert.ok(module);
   await module.prepare();
-  assert.deepEqual(lowered, [{ pluginIds: ["upcoming-mail", "upcoming-docs"] }]);
-  assert.deepEqual(calls, [
-    "seed", "faces", "soon-lock",
-    "info:[bundled-agent-plugins] switched off plugins that aren't ready yet: upcoming-mail, upcoming-docs",
-    "roster", "tokens", "renames", "grants",
-  ]);
+  assert.deepEqual(lowered, []);
+  assert.deepEqual(calls, ["seed", "faces", "tokens", "renames", "grants"]);
 });
 
-test("non-Error throws from the activations read, face sync and Soon lock are logged by their string form", async (t) => {
+test("non-Error throws from the activations read and face sync are logged by their string form", async (t) => {
   calls.length = 0;
   resetWarningInputs();
   report = { sourceRoot: "bundled", outcomes: [], retirements: [] };
   activationsFailure = "activations file is locked";
   syncFaces = async () => { throw "provider store is busy"; };
-  lockSoon = async () => { throw new Error("soon ledger is offline"); };
-  t.after(() => { syncFaces = async () => {}; lockSoon = async () => []; });
+  t.after(() => { syncFaces = async () => {}; });
   t.mock.method(console, "warn", (line: string) => { calls.push(`warn:${line}`); });
   const module = buildBootModules(deps, { useMemory: true, defaultContentDbPath: () => ":memory:" })
     .find(candidate => candidate.name === "bundled-agent-plugins");
@@ -262,8 +250,6 @@ test("non-Error throws from the activations read, face sync and Soon lock are lo
     "warn:[bundled-agent-plugins] could not compare enabled plugins with this build: activations file is locked",
     "faces",
     "warn:[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider store is busy",
-    "soon-lock",
-    "warn:[bundled-agent-plugins] plugins that aren't ready yet could not be switched off; the next start retries: soon ledger is offline",
     "tokens", "renames", "grants",
   ]);
 });

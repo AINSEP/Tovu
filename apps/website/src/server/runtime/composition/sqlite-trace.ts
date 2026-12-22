@@ -9,7 +9,7 @@ import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLeas
 import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
-import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
+import { openSqliteStatementDriver, sqliteTableNames } from "#src/platform/db/kernel/drivers/sqlite-statement-driver";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
 
@@ -17,7 +17,6 @@ const PLUGIN = "observability-sqlite-trace";
 const ID = "sqlite_trace";
 export const TRACE_PROVIDER = { pluginId: PLUGIN, id: ID } as const;
 const SEPARATE_FILE = "Set TOVU_AI_TRACE_PATH to a separate trace file. Tovu cannot write traces to an application database.";
-type Statement = { sql: string; params?: readonly (string | number | bigint | null | Uint8Array)[] };
 type Warn = (message: string) => void;
 
 /** Check existing files read-only before the plugin can run its user_version migrations. */
@@ -29,37 +28,15 @@ function checkFile(path: string) {
   if (!stat) return;
   if (!stat.isFile() || stat.nlink !== 1) throw new Error(SEPARATE_FILE);
   if (stat.size === 0) return;
-  const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
-  try {
-    const tables = db.prepare<[], { name: string }>("SELECT name FROM sqlite_schema WHERE type='table'").all();
-    const present = new Set(tables.map(row => row.name));
-    // Later trace schemas add tables, and both providers open this file, so the second one sees them.
-    if (!["runs", "turns", "tool_calls", "spans", "errors"].every(name => present.has(name))) throw new Error(SEPARATE_FILE);
-  } finally { db.close(); }
+  const present = sqliteTableNames({ path });
+  // Later trace schemas add tables, and both providers open this file, so the second one sees them.
+  if (!["runs", "turns", "tool_calls", "spans", "errors"].every(name => present.has(name))) throw new Error(SEPARATE_FILE);
 }
 
-/** A migration awaits its work. The synchronous driver's transaction wrapper rejects promises. */
 function open({ path }: { path: string }) {
   checkFile(path);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const db = openSqliteDatabase(path);
-  return {
-    exec({ sql }: Statement) { db.exec(sql); },
-    run: ({ sql, params = [] }: Statement) => db.prepare(sql).run(...params).changes,
-    query: ({ sql, params = [] }: Statement) => db.prepare<unknown[], Record<string, unknown>>(sql).all(...params),
-    async transaction<T>({ work }: { work: () => T | Promise<T> }) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        const result = await work();
-        db.exec("COMMIT");
-        return result;
-      } catch (error) {
-        if (db.inTransaction) db.exec("ROLLBACK");
-        throw error;
-      }
-    },
-    close() { if (db.open) db.close(); },
-  };
+  return openSqliteStatementDriver({ path });
 }
 
 function commit() {

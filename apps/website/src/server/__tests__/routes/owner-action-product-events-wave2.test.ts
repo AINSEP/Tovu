@@ -1,5 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createFormsModule } from "../../runtime/composition/modules/forms.js";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";

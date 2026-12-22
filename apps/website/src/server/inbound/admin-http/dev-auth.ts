@@ -205,6 +205,33 @@ async function revokeRequestSessions({ deps, req }: { deps: SessionAuthDeps; req
   }
 }
 
+/** Signing out also tells the composition who left, so it can close what it keeps running for them.
+ * A passkey sign-in replaces the session through `revokeRequestSessions` and reports nothing. */
+async function signOutRequestSessions({ deps, req, port }: { deps: SessionAuthDeps; req: Request; port: AdminSignOutPort | undefined }, _optional = {}): Promise<void> {
+  // A failed lookup only skips the cleanup; the sessions are revoked either way.
+  const leaving = port && req.path.endsWith("/logout") ? await sessionPrincipalIds({ deps, req }).catch((err: unknown) => {
+    console.warn("[admin-auth] could not tell who is signing out; their live chats were left open", describeErrorForLog({ err }));
+    return [];
+  }) : [];
+  await revokeRequestSessions({ deps, req });
+  // Not awaited: signing out never waits for, or fails with, the cleanup behind the port.
+  for (const principalId of leaving) void Promise.resolve(port?.signedOut({ principalId }))
+    .catch((err: unknown) => console.warn("[admin-auth] post-sign-out cleanup failed; sign-out is unaffected", describeErrorForLog({ err })));
+}
+
+async function sessionPrincipalIds({ deps, req }: { deps: SessionAuthDeps; req: Request }, _optional = {}): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const rawToken of [readRequestCookie({ request: req, name: SESSION_COOKIE }), readRequestCookie({ request: req, name: localSessionCookieName(req) })]) {
+    const session = rawToken ? await validateSession({ deps: authServiceDepsFrom(deps), input: { workspaceId: deps.workspaceId, rawToken } }) : null;
+    if (session) ids.add(session.principal.id);
+  }
+  return [...ids];
+}
+
+export interface AdminSignOutPort {
+  signedOut(required: { principalId: string }): void | Promise<void>;
+}
+
 /** Cookies ignore ports. Local browser sites need separate names to remain signed in together. */
 function localSessionCookieName(req: Request): string {
   return `${SESSION_COOKIE}_local_${req.socket?.localPort ?? 0}`;
@@ -496,7 +523,7 @@ function sessionRequestOptions({ req }: { req: Request }) {
  *   seven owner-auth routes mounted directly on http-kit. */
 export function registerAuthRoutes(
   { app, deps, errors }: { app: Express; deps: RouteDeps; errors: RouteErrorPorts },
-  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn, fromAgentRun = isSignInFromAgentRun }: AuthRouteOptions = {},
+  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn, onAdminSignOut, fromAgentRun = isSignInFromAgentRun }: AuthRouteOptions = {},
 ): void {
   // REQ-14/AC-18: LOGIN_STRICT (10 req/60s per client IP) brute-force guard on
   // AUTH_LOGIN. One limiter instance per `registerAuthRoutes` call, so each
@@ -521,7 +548,7 @@ export function registerAuthRoutes(
       res.json({ user: { id: result.principal.id, username: user?.username ?? result.principal.displayName } });
     },
   });
-  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn, fromAgentRun });
+  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn, onAdminSignOut, fromAgentRun });
 }
 
 type DesktopControl = Pick<typeof siteLocalAccess, "owned" | "mode" | "appendCookie" | "hasCookie" | "connection">;
@@ -529,6 +556,7 @@ export interface AuthRouteOptions {
   localOwnerSignIn?: LocalOwnerSignInPolicy;
   localAccess?: DesktopControl;
   onAdminSignIn?: AdminSignInPort;
+  onAdminSignOut?: AdminSignOutPort;
   fromAgentRun?: typeof isSignInFromAgentRun;
 }
 interface OwnerAuthMountOptions {
@@ -537,6 +565,7 @@ interface OwnerAuthMountOptions {
   localOwnerSignIn: LocalOwnerSignInPolicy;
   localAccess: DesktopControl;
   onAdminSignIn: AdminSignInPort | undefined;
+  onAdminSignOut: AdminSignOutPort | undefined;
 }
 
 /** Mounted after the session gate. Fetch the current bearer only for a Copy request. */
@@ -617,7 +646,7 @@ function authRequestFor(
       if (browserBoot && current?.kind === "session" && trustedBrowser()) installLaunchCookie();
       return current?.principal ?? null;
     },
-    revokeSessions: () => revokeRequestSessions({ deps, req }),
+    revokeSessions: () => signOutRequestSessions({ deps, req, port: options.onAdminSignOut }),
     cookies: {
       replaceSession: ({ rawToken, expiresAtIso }, { name } = {}) => { setSessionCookie({ res, rawToken, expiresAtIso }, name ? { name } : {}); return setCookieValues(res); },
       clearSessions: () => { clearSessionCookie(res); return setCookieValues(res); },

@@ -256,11 +256,11 @@
  * widths they line up with the tabs' left edge (owner, 2026-10-10). */
 .content-editor-toolbar-start { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; min-width: 0; }
 
-/* Action row: Published, (Publish,) Save, Delete as one tight group on the left, 5px apart; the gear
+/* Action row: Published, (Publish,) Save, Delete as one tight group on the left, 8px apart; the gear
  * for the settings modal on the right. The shared row right-aligns and spaces Delete away from Save;
  * the owner asked for them together. */
 .page > .editor-action-row.content-action-row { justify-content: flex-start; }
-.content-action-group { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; }
+.content-action-group { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; min-width: 0; }
 .editor-action-row .content-action-group .btn-danger, .editor-action-row .content-action-group .jini-btn-danger { margin-left: 0; order: 0; }
 .content-action-row > .post-settings-trigger { margin-left: auto; }
 
@@ -292,7 +292,7 @@
      up onto. The Saved / error message takes its own line ABOVE the buttons rather than splitting
      the group from the gear; below them it would push the row's last line away from that control. */
   .page > .editor-action-row.content-action-row { column-gap: var(--space-2); }
-  .content-action-row > .content-action-group { flex: 1 1 0; flex-wrap: wrap; row-gap: 5px; }
+  .content-action-row > .content-action-group { flex: 1 1 0; flex-wrap: wrap; row-gap: var(--space-2); }
   .content-action-group > button { padding-inline: 9px; }
   .content-action-row > .post-settings-trigger { align-self: flex-end; }
   .content-action-row > .save-ok, .content-action-row > .save-error, .content-action-row > .jini-save-ok, .content-action-row > .jini-save-error,.content-action-row > .jini-save-ok { order: -1; flex-basis: 100%; }

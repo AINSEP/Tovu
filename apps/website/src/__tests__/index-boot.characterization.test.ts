@@ -25,6 +25,7 @@ function bootHarness(required: {
   const compositionReached = new Error("composition reached");
   const exit = new Error("process exited");
   const server = { on: () => { calls.push("error-listener"); } };
+  const incidentReporter = { record: () => {} };
   let startingResponse: { status: number; headers: unknown; body: string } | undefined;
   const createServer = (handler: (request: unknown, response: unknown) => void) => {
     handler({}, {
@@ -43,7 +44,9 @@ function bootHarness(required: {
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
     console: { error: (message: string) => { messages.push(message); } },
     consoleLogger: {},
-    bindProcessIncidents: () => ({}),
+    bindProcessIncidents: () => ({ reporter: incidentReporter }),
+    // Jini's host bindings are made at module load and forward to whatever is bound here.
+    bindProcessIncidentReporter: (input: { reporter: unknown }) => { assert.equal(input.reporter, incidentReporter); },
     processBuildConstants: () => ({}),
     installProcessErrorReporting: () => { calls.push("rejections"); },
     pinDefaultSiteRoot: () => { calls.push("pin-root"); },

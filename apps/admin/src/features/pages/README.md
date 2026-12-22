@@ -6,6 +6,7 @@ The Pages list — the screen behind the sidebar's **Content → Pages** entry.
 |---|---|
 | `Pages.tsx` | Host wiring for the list view, which renders from `@jini-ai/admin/pages/Pages` (same `DataTable` + `RowMenu` shape as `features/posts`'s `Posts.tsx`). Binds `useWiredPages` (`hooks/use-pages.hooks.ts`, over `@jini-ai/admin/pages/hooks/use-pages.hooks`), the Theme Pages hook + tab, `PublishSectionButton`, `ServerLabel`, `lib/admin-post-list-sort.ts` and the `rules.ts` link rules. |
 | `PageEditor.tsx` | The editor itself — bespoke HTML preview/source view, not Tiptap. Markup only; state lives in `hooks/use-page-editor.hooks.ts`. Reached via `/admin/pages/{pageId}` (`panels.tsx`'s `pages` section, `page-editor` view). |
+| `PageBodyNotice.tsx` | Notice for a document-format page: why its text is read-only, the confirmed "Convert to HTML to edit" step (`hooks/use-page-html-conversion.hooks.ts`), and why a conversion did not go through. |
 | `index.ts` | The only surface `panels.tsx` may import. |
 
 ## Wiring

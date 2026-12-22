@@ -266,3 +266,13 @@ it("signed-out requests and auth routes keep the incident id but do not adopt ap
   expect(auth?.cause).not.toContain("An approved export explanation.");
   expect(auth?.errorId).toBe("incident-approved");
 });
+
+// Regression (2026-12-22): opening the Import tab on a host that cannot make sites raised a toast.
+it.each([
+  ["UNAVAILABLE", false],
+  ["IMPORT_HISTORY_BUSY", true],
+])("reports a 503 %s on the import history: %s", async (code, reported) => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code, message: "Import history answer" }), { status: 503 })));
+  await authenticatedAdminRequest({ path: "/workspaces/ws/site-imports", method: "GET" }).catch(() => undefined);
+  expect(adminFailureChannel.getSnapshot() !== null).toBe(reported);
+});

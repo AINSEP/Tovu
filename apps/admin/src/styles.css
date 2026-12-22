@@ -775,7 +775,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
 /* Burnt orange (`--primary`) when on, and the same mid-grey off track, as `.jini-agent-plugin-switch`
    (2026-10-06 mobile catalog P-8: these were the only green toggles left in the app, next to the
    burnt-orange plugin/skill switches). History: it was green when on — the owner's own 2026-08-30 ask, verbatim ("a green toggle, Apple style") — reusing `--ok`
-   (the SAME green `.status-ok`/`.jini-tab-bar-dot` use for "this is connected/active") rather than
+   (the SAME green `.status-ok` uses for "this is connected/active") rather than
    inventing a second green token, and `--ok-solid` as its own fallback-preferred value: dark mode's
    plain `--ok` is tuned to read as TEXT on a dark background and is too light to hold this track's
    own contrast against `--surface-2` there, the identical reasoning `.deployment-step-marker-done`'s
@@ -1343,6 +1343,8 @@ a.btn-warning:hover, a.btn-primary:hover, .sites-page a.jini-btn-secondary:hover
   gap: var(--space-2); padding: var(--space-8) var(--space-4); color: var(--muted);
   font-size: var(--text-sm); text-align: center;
 }
+/* Jini's lists give bare paragraphs, whose default margins stack on the flex gap. */
+.empty-state > p { margin: 0; }
 /* A second, explanatory line under the state sentence (Webhooks: "No webhooks yet." / "Add one
    above…") — every OTHER `.empty-state` on this admin (Posts, Media, Collections, Forms) is a
    single line, so it gets this hierarchy for free from `.empty-state`'s own muted color and never
@@ -1433,6 +1435,19 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .jini-admin-layout.hides-fab-while-open:has(.admin-chat-dock.is-open) .admin-main-col {
   --jini-scroll-jump-right: 16px;
   --jini-scroll-jump-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+/* A list ends each row with its ⋮ button, right where the closed chat's FAB rests, so a list page
+   keeps a gutter for the FAB and stacks the jump pair inside it. Phones have no width to give up:
+   there the FAB can be dragged away. With the chat open the column is too narrow for a gutter. */
+@media (width > 640px) {
+  .jini-admin-layout:not(:has(.admin-chat-dock.is-open)) .jini-admin-content:has(.list-table, .jini-roles-list-table) {
+    padding-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + var(--space-1));
+  }
+  .jini-admin-layout:not(:has(.admin-chat-dock.is-open)) .admin-main-col:has(.list-table, .jini-roles-list-table) {
+    --jini-scroll-jump-direction: column;
+    --jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 32px) / 2);
+    --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + 10px + env(safe-area-inset-bottom, 0px));
+  }
 }
 /* Dark: Jini paints the pair `--jini-bg-elevated` (#171717 here, the page's own fill) with a muted
    glyph at 0.85 opacity, so the buttons all but vanished. One surface step up, the strong hairline
@@ -1919,6 +1934,20 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .list-table, .jini-roles-list-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
 .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+/* Title and slug cells are links in every list. Uncapped, one unbroken title set its column's width
+   and pushed Status, Updated and the row menu off screen. The cap follows the content column (`cqi`),
+   not the window, because the open chat panel narrows the column alone. The numbers keep the five
+   Posts and Pages columns inside it down to 621px. The card layout (under 621px) wraps already. */
+@container admin-content (min-width: 621px) {
+  .list-table td > a:not([class*="btn"]),
+  .jini-roles-list-table td > a:not([class*="btn"]) { display: inline-block; max-width: min(40ch, max(6rem, 40cqi - 140px)); overflow-wrap: anywhere; }
+  /* The plain-text cell before a row menu is the date (or another short value): never break it. */
+  .list-table td:not(:has(*)):has(+ td [aria-haspopup="menu"]) { white-space: nowrap; }
+}
+/* A narrower table gives up cell padding before it gives up a column. */
+@container admin-content (min-width: 621px) and (max-width: 860px) {
+  .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { padding-inline: var(--space-2); }
+}
 /* Posts list's sortable "Updated" column header (2026-08-10) — a `<button>` sitting inside a
    `<th>`, not a `<td>`, so the row-action reset above (`.list-table td button...`) does not reach
    it; this rule inherits the `<th>`'s own type treatment instead of the default filled-primary
@@ -2553,7 +2582,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    copied from `.field-label` (this file's existing small-caption convention: uppercase, letter-
    spaced, muted) rather than a new ad hoc size, so this reads as "the same kind of label" as every
    other field caption in the admin, just inline instead of stacked above its control. */
-.tb-select-group { display: inline-flex; align-items: center; gap: 3px; }
+.tb-select-group { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* Without this a label sits nearer the select before it than its own. */
+.tb-select-group + .tb-select-group { margin-left: var(--space-2); }
 .tb-select-label { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 /* CharacterCount readout (`Toolbar`, 2026-08-11) — `margin-left: auto` pushes it to the far end of
    the flex-wrap row, trailing every button/select group rather than sitting between them. */
@@ -2902,85 +2933,25 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .theme-card-preview-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--faint); }
 .theme-card-preview-placeholder svg { width: 2rem; height: 2rem; }
 
-/* Generic horizontal tab row (`components/TabBar.tsx`) — shared by the Themes screen (tier tabs)
-   and the Pages screen (My Pages / Theme Pages), so both list screens carry one visual language
-   for "here are several groupings of the same kind of thing" instead of two. Overrides the global
-   `button` rule's filled-primary look entirely (background/border/radius/color), same reasoning
-   `.list-table td button:not([class*="btn-"])` documents further up this file for why a bare
-   `button` selector needs an explicit opt-out rather than relying on specificity alone. */
-/* `flex-wrap: wrap` (2026-08-16, superseding the `overflow-x: auto` approach below) — `display:
-   flex` with no wrap means a row wider than its container either clips (no scroll affordance) or
-   scrolls invisibly. Both bit the Deployment panel's own 5 tabs: first "History" clipped off the
-   right edge outright at the file's documented 390px canary width (`.table-scroll`'s comment);
-   then, with `overflow-x: auto` added to fix that, opening the admin chat pane narrowed the
-   content column enough to trigger the same overflow again, but this time it scrolled instead of
-   clipped — and macOS's overlay scrollbar is invisible until scrolled, so it still read as broken
-   rather than reachable. `flex-wrap: wrap` sidesteps both failure modes by reflowing extra tabs
-   onto a second line instead of overflowing horizontally at all, so there is no scrollbar to
-   need. Re-verify against the 390px canary and the chat-pane-narrowed case if this rule changes
-   again — and re-check `TabBar.tsx`'s other consumers (Themes' tier tabs, Pages' two tabs, Media,
-   Source Control), since this class is shared and none of those had enough tabs to hit either
-   failure mode before. `flex-shrink: 0` on the items is still required: without it, flex's default
-   shrink-to-fit squeezes each tab's padding/text before wrap kicks in. */
-.tab-bar { display: flex; flex-wrap: wrap; gap: 0.3rem; border-bottom: 1px solid var(--border); margin-bottom: 1.3rem; }
-/* The tab row's own `margin-bottom` above (20.8px) stacks with the surrounding `.page`'s flex
-   `gap: var(--space-6)` (24px) whenever a tab bar sits directly in a `.page` column — true for
-   every full-page consumer of this component (Recovery, Providers, Media, Themes, Pages, Security,
-   Roles, Deployment, SEO, Database, Source Control, Sites; see `TabBar.tsx`'s own header for the
-   full list). Measured on Recovery's Restore tab before touching anything: 44.8px total from tab
-   row to content, nearly double the 24px gap that same page already uses one row up, between its
-   header and this tab row — an accidental doubling, not a deliberate rhythm. Owner-reported
-   2026-09-10: "there's a general pattern where there's a lot of space under the tab... seems to be
-   everywhere." Zeroing it here makes every tab row's own bottom space equal to the page's normal
-   24px rhythm instead of 44.8px.
+/* Tabs (`components/TabBar.tsx`) take their look from Jini's `.jini-ui-tab-bar*` rules, loaded by the
+   `@import` on line 1. Only this admin's differences are written here. Where one overrides a property
+   Jini sets at the same specificity, the class is doubled so it wins in either load order. */
 
-   Scoped to the `.page > .tab-bar` child combinator, not the bare rule above, because that rule's
-   `margin-bottom` is NOT redundant for every consumer of this shared class — only for one sitting
-   directly in a `.page`'s own flex column, the specific doubling this fix targets. `.tab-bar` is a
-   plain reusable class, not a component with a fixed DOM position, so nothing stops a future
-   consumer from nesting it several levels below a `.page` instead (inside some other panel's own
-   markup, itself living inside that `.page`) — for a tab row placed like that, this same 20.8px
-   margin would be its ONLY source of space before its own content, unrelated to any `.page`'s flex
-   gap, and zeroing it there would collapse that gap to nothing for no reason. The child combinator
-   is what keeps this rule from reaching a case like that: `.page > .tab-bar` matches only a tab bar
-   that is a DIRECT child of `.page`, while a plain `.page .tab-bar` descendant selector would have
-   matched the nested case too and broken it.
-
-   A consumer nests `.tab-bar` this way TODAY, so this is protecting a live screen rather than a
-   hypothetical one: `StaticSiteTab.tsx`'s "Publish target" tab bar renders inside
-   `.deployment-card-body`, itself inside Deployment's own tab panel. Do not relax the child
-   combinator. A second consumer that used to nest this way,
-   `ExternalMcpSettingsPanel.tsx`'s per-row Connection/Tools tab bar (nested inside
-   `.external-mcp-source`, itself inside the Providers `.page`), was replaced by a per-server Tools
-   button + modal in `14f94e9c` and no longer exists. Kept scoped to the child combinator anyway,
-   not loosened to the bare rule above: the reasoning above is about the shape of `.tab-bar` as a
-   reusable class, not about that one now-gone consumer, and the next nested tab bar — whenever one
-   is added — would hit the identical doubling problem in reverse the moment it exists. */
-.page > .tab-bar { margin-bottom: 0; }
-.tab-bar-item {
-  display: inline-flex; align-items: center;
-  background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0;
-  padding: 0.65rem 0.9rem; font-family: var(--font-ui); font-size: var(--text-sm); font-weight: 600;
-  color: var(--muted); cursor: pointer; transition: color 0.14s, border-color 0.14s; flex-shrink: 0;
-}
-.tab-bar-item:hover { background: none; color: var(--fg); opacity: 1; }
-.tab-bar-item[aria-selected="true"] { color: var(--selected-text); border-bottom-color: var(--selected-ring); }
-.tab-bar-count { margin-left: 0.4rem; font-size: var(--text-2xs); color: var(--faint); font-variant-numeric: tabular-nums; }
-.tab-bar-item[aria-selected="true"] .tab-bar-count { color: var(--accent-text); opacity: 0.75; }
-/* `TabBarTab.tag`'s pill — same shape as the admin sidebar's own `.cms-item .soon` badge (uppercase,
-   bordered, muted), just scoped to a tab-bar button instead of a nav row so the app has one "Soon"
-   look rather than two. */
-.jini-tab-bar-tag {
-  margin-left: 0.4rem; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
-  color: var(--faint); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px;
-}
-.tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--accent-text); opacity: 0.75; }
+/* Differs: no margin under a tab bar that sits directly in a page column. Jini's 1.3rem stacks on the
+   page's own 24px flex gap (44.8px measured on Recovery, owner 2026-09-10). Child combinator on
+   purpose: a nested bar, like Static Site's "Publish target" inside `.deployment-card-body`, has no
+   page gap to double and keeps Jini's margin. */
+.page > .jini-ui-tab-bar, .jini-page > .jini-ui-tab-bar { margin-bottom: 0; }
+/* Differs: the selected tab uses the readable selected-text and ring tokens, not `--jini-accent`. */
+.jini-ui-tab-bar-item.jini-ui-tab-bar-item[aria-selected="true"] { color: var(--selected-text); border-bottom-color: var(--selected-ring); }
+/* Differs: its count and tag take that colour at full strength (Jini fades them). */
+.jini-ui-tab-bar-item.jini-ui-tab-bar-item[aria-selected="true"] :is(.jini-ui-tab-bar-count, .jini-tab-bar-tag) { color: var(--selected-text); opacity: 1; }
 /* Themes' "Soon" tabs (Declarative/Templated/Code, owner 2026-10-11): label greyed like the sidebar's
    `.cms-item.is-soon`, but still a live tab (no `disabled`), so hover and the selected state keep
    their normal colours. Scoped to Themes: other screens' tagged tabs are unchanged. Import & Export's
    Export / Import tabs carried the same tag until 2026-11-01, when both were working. */
-.themes-page .tab-bar-item:has(.jini-tab-bar-tag):not([aria-selected="true"]) { color: var(--faint); }
-.themes-page .tab-bar-item:has(.jini-tab-bar-tag):not([aria-selected="true"]):hover { color: var(--muted); }
+.themes-page .jini-ui-tab-bar-item:has(.jini-tab-bar-tag):not([aria-selected="true"]) { color: var(--faint); }
+.themes-page .jini-ui-tab-bar-item:has(.jini-tab-bar-tag):not([aria-selected="true"]):hover { color: var(--muted); }
 /* Themes header (owner 2026-10-11): "View site ↗" pinned to the header's top-right corner, the
    Rescan / Turn off / Publish buttons as one row under the description, left edge flush with the
    title. The side block takes the full row so it always wraps below the text; the link is absolute so
@@ -2992,32 +2963,6 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .themes-header-side > a { position: absolute; top: 0; right: 0; }
 .themes-header-side > .page-actions { justify-content: flex-start; }
 .themes-header-side .btn-secondary:not(:disabled), .themes-header-side .jini-btn-secondary:not(:disabled) { color: var(--fg); }
-/* The "this one has something configured" signifier (`TabBarTab.dot`'s own doc) — a small filled
-   circle, not a colored ring or outline, so it reads clearly at 6px. `--ok` (the same green
-   `.status-ok` uses) rather than `--primary`: this is a fact about STATE ("connected"), not a
-   recommendation or a call to action, and reusing the connected/success tone from everywhere else
-   on this tab (`.status-ok`, the credential row's own "Connected" pill) is what lets a reader learn
-   the color once and reuse it, rather than this tab inventing a second meaning for a color already
-   spoken for. `flex-shrink: 0` keeps it a circle even inside a tab whose label wraps the row tight. */
-.jini-tab-bar-dot { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--ok); margin-right: 0.4rem; flex-shrink: 0; }
-/* `TabBarTab.icon`'s own frame — `1em`-relative so it tracks this tab row's own type scale rather
-   than a pinned px size (`deployment-visuals.tsx`'s own icon sizing note gives the identical
-   reasoning), and `currentColor` inherits `.tab-bar-item`'s own text color so the icon dims/accents
-   exactly in step with the label beside it (muted at rest, `--accent-text` once selected) with no
-   separate color rule of its own to keep in sync. */
-.tab-bar-icon { display: inline-flex; align-items: center; margin-right: 0.4rem; flex-shrink: 0; width: 1em; height: 1em; color: currentColor; }
-/* Marketplace (soon) placeholder tab (2026-08-10 owner feedback) — greyed out and inert, not a
-   clickable empty state: `disabled` already stops the click and pulls it out of the tab order,
-   this just makes that visible instead of leaving it looking like every other tab. `background:
-   none` is required here, not cosmetic — the global `button:disabled` rule (styles.css ~L218)
-   paints a `color-mix` tint of `--primary` (a burnt-orange hue) behind every disabled `<button>`,
-   and beats this rule's own un-suffixed `.tab-bar-item { background: none }` on specificity
-   (type selector `button:disabled` outranks the class-only base rule for that property), which
-   is what actually produced the reddish/pink overlay the grey text color alone couldn't fix. */
-.tab-bar-item:disabled { color: var(--faint); background: none; cursor: not-allowed; }
-.tab-bar-item:disabled:hover { color: var(--faint); background: none; }
-.tab-bar-item:disabled .tab-bar-count { color: var(--faint); }
-
 /* Pages screen's "Theme Pages" tab (2026-08-10) — the active theme's own bundled `pages/*.html`,
    listed read-only (no `PostRecord` backs them, so there is no editor to link into). Reuses
    `.list-table`/`.card`/`.empty-state` rather than new table CSS; `.badge-readonly` is the one new
@@ -3031,7 +2976,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 
    Without an explicit offset, `position: absolute` resolves against this element's STATIC position,
    and the offset is measured in the containing block — which is the initial containing block (the
-   document) whenever every ancestor is `position: static`. `.tab-bar-item` is exactly that case, so
+   document) whenever every ancestor is `position: static`. `.jini-ui-tab-bar-item` is exactly that case, so
    the Static Site tab's ", Connected" suffix computed `top: 1049.67px` and stretched the DOCUMENT to
    1050px tall inside a `height: 100vh` shell. The result was 341px of dead white space under a
    layout that is supposed to be unscrollable, and `.jini-admin-content`'s own `overflow-y: auto` could
@@ -3623,7 +3568,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    `:has(:checked)` tint below is now a real state change rather than one wash replacing another.
 
    2026-09-10 owner feedback: this used to turn `--ok` (green) when checked — reusing the same
-   token `.status-ok`/`.jini-tab-bar-dot` use for "connected/active" (see that comment further up this
+   token `.status-ok` uses for "connected/active" (see that comment further up this
    file). Checking this box isn't a success state, though — it's the operator acknowledging a loss
    window on a DESTRUCTIVE action, and green's "you're safe now" vocabulary said the opposite of
    what this screen means. Recolored to `--primary`, the same burnt-orange token `.btn-primary`
@@ -4726,13 +4671,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
  * (an x-scroller hides the tail behind a scrollbar nobody looks for); on a phone a swipeable tab row
  * is the platform idiom, and the last tab cut at the edge is itself the "there is more" hint.
  * Covers both strips the admin renders: Jini's inline tabbed-dialog nav (Agent plugins, Skills,
- * AI Assistant, Authentication, Observability, Settings, Recovery) and Tovu's own `.tab-bar`
- * (Plugins, Providers, Media, Themes, Deployment, SEO, Pages — see that rule's comment for why it
- * wraps on desktop). The strip's bottom rule moves to an inset shadow because `overflow` clips
+ * AI Assistant, Authentication, Observability, Settings, Recovery) and Tovu's own `.jini-ui-tab-bar`
+ * (Plugins, Providers, Media, Themes, Deployment, SEO, Pages; Jini's rule wraps it on desktop). The strip's bottom rule moves to an inset shadow because `overflow` clips
  * the nav items' `margin-bottom: -1px` overlap; an inset shadow paints under the children, so the
  * active tab's 2px underline still sits on top of the 1px rule. */
 @media (max-width: 640px) {
-  .tab-bar,
+  .jini-ui-tab-bar.jini-ui-tab-bar,
   /* The Jini host sheet loads later; the admin scope keeps this mobile behavior
      above its desktop wrap rule regardless of stylesheet order. */
   .jini-admin-layout :is(.jini-page, .jini-dialog) .jini-tab-bar {
@@ -4742,16 +4686,16 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
-  .tab-bar::-webkit-scrollbar,
+  .jini-ui-tab-bar::-webkit-scrollbar,
   .jini-admin-layout :is(.jini-page, .jini-dialog) .jini-tab-bar::-webkit-scrollbar { display: none; }
   /* Slightly tighter tab padding so the common three-tab strips (Plugins, Agent plugins) still
    * fit 375px whole instead of scrolling by a few pixels. */
-  .tab-bar-item,
+  .jini-ui-tab-bar-item.jini-ui-tab-bar-item,
   .jini-admin-layout :is(.jini-page, .jini-dialog) .jini-tab-bar-item { padding-inline: 0.7rem; flex-shrink: 0; white-space: nowrap; }
   /* Settings → User Interface → "Wrap tabs instead of scrolling" (owner, 2026-10-07; class from
      `useInterfacePreferences`): the operator opted back into the wrap, every tab visible at the
      cost of a taller strip. The inset bottom rule above stays, under the last row. */
-  .jini-admin-layout.wraps-tabs .tab-bar,
+  .jini-admin-layout.wraps-tabs .jini-ui-tab-bar,
   .jini-admin-layout.wraps-tabs :is(.jini-page, .jini-dialog) .jini-tab-bar {
     flex-wrap: wrap;
     overflow: visible;
@@ -4760,11 +4704,11 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      screen and nothing said more tabs were there. Same right-edge fade the AI Assistant /
      Observability strips use (above); the 32px end padding lets the last tab scroll clear of the
      fade. Not when the operator chose wrapping tabs, where nothing is hidden.
-     Every `.tab-bar`, not just Themes' (2026-10-17): Plugins and Agent Plugins grew a fourth tab, so
+     Every `.jini-ui-tab-bar`, not just Themes' (2026-10-17): Plugins and Agent Plugins grew a fourth tab, so
      at 360px Marketplace sat fully off screen with the same missing cue. On a strip that fits, the
      fade covers only the empty end padding, so it is invisible there. Agent Plugins' strip is the
      Jini tabbed-dialog one; its cue is in the `@container admin-content` rule below. */
-  .jini-admin-layout:not(.wraps-tabs) .tab-bar {
+  .jini-admin-layout:not(.wraps-tabs) .jini-ui-tab-bar {
     padding-right: 32px;
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent);
   }
@@ -4786,7 +4730,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   }
   .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar::-webkit-scrollbar,
 .jini-settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar::-webkit-scrollbar { display: none; }
-  /* The right-edge "more tabs" fade `.tab-bar` uses on phones (2026-10-17): at 360px Agent Plugins'
+  /* The right-edge "more tabs" fade `.jini-ui-tab-bar` uses on phones (2026-10-17): at 360px Agent Plugins'
      Marketplace tab sat fully off screen with nothing saying the strip scrolls. Invisible on a strip
      that fits; off when the operator chose wrapping tabs. */
   .jini-admin-layout:not(.wraps-tabs) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar,
@@ -5617,7 +5561,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
    Deployment panel (`/admin/deployment`)
    ------------------------------------------------------------
    Rewritten 2026-08-15 (second owner UI/UX pass). The first pass fixed structure — a 0px row gap,
-   six stacked cards collapsed to a row list, a `.tab-bar` that clipped its last tab at 390px — but
+   six stacked cards collapsed to a row list, a `.jini-ui-tab-bar` that clipped its last tab at 390px — but
    was written without this file's own primitives in view, so it reproduced the exact defect
    `.card-title` (~L744) was added to fix: a bare `<h2>` inside a `.card` renders at the UA default
    24px against a 26.4px `.page-title`, which that rule's own comment calls "not a hierarchy step,
@@ -6087,8 +6031,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 /* A disabled action plus the reason it is disabled, as one unit. Without the explicit `:disabled`
    override the global `button:disabled` rule (~L243) color-mixes 30% `--primary` behind ANY
    disabled button — on `.btn-secondary` that produced a pink/mauve fill with a near-invisible
-   label, which is what the Static Site tab shipped. Same specificity problem `.tab-bar-item
-   :disabled` documents at ~L1934. */
+   label, which is what the Static Site tab shipped. */
 .deployment-action { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 /* `--muted` (53% L, ~5.5:1 on `--surface-2`), not `--faint`. A truly `disabled` control is exempt
    from the contrast minimum; this one is `aria-disabled` and therefore still focusable and still

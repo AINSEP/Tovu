@@ -1,0 +1,29 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { effectiveDeclarationsFor } from "./css-declarations.test-helper";
+
+/** @file Small layout faults: controls that touched, a two-line empty state torn apart by paragraph
+ * margins, and a dialog heading outside the display font. */
+const root = resolve(process.cwd(), "src");
+const rule = (path: string, selector: string) => effectiveDeclarationsFor(readFileSync(resolve(root, path), "utf8"), selector);
+
+describe("admin spacing and heading rules", () => {
+  it("keeps the editor's Publish, Save and Delete 8px apart, wrapped or not", () => {
+    expect(rule("styles/editor.css", ".content-action-group")).toContain("gap: var(--space-2);");
+    expect(rule("styles/editor.css", ".content-action-row > .content-action-group")).toContain("row-gap: var(--space-2);");
+  });
+
+  it("separates a toolbar label from its select, and from the pair before it", () => {
+    expect(rule("styles.css", ".tb-select-group")).toContain("gap: var(--space-2);");
+    expect(rule("styles.css", ".tb-select-group + .tb-select-group")).toContain("margin-left: var(--space-2);");
+  });
+
+  it("spaces a two-line empty state by its own gap, not paragraph margins", () => {
+    expect(rule("styles.css", ".empty-state > p")).toContain("margin: 0;");
+  });
+
+  it("sets the media edit dialog's heading in the display font", () => {
+    expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
+  });
+});
