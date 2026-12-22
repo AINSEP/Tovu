@@ -148,6 +148,21 @@ test('signed-out payment return uses the active theme shell and remains private'
   assert.ok(theme.css.length > 0); assert.ok(html.includes(theme.css), 'the shell retains the active theme stylesheet');
 });
 
+test('a buyer coming back from checkout still reaches the order result after the shop is switched off', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const app = express();
+  registerCommerceHttp({ app, deps: { ...createRouteDeps(), commerce: {
+    storefrontStatus: async () => ({ active: false, ready: false, reason: null }),
+    status: async () => ({ active: false, ready: false, reason: null }),
+  } } as unknown as RouteDeps });
+  app.use((_req, res) => { res.status(418).send('CMS fallback'); });
+  for (const path of ['/commerce/return', '/commerce/cancel']) {
+    const reply = await dispatchHttpRequest({ app, method: 'GET', url: `${path}?orderId=order` });
+    assert.equal(reply.status, 401, path);
+    assert.match(reply.body, /Sign in/);
+  }
+});
+
 test('order API routes remain mounted while storefront paths are disabled', async t => {
   const app = express();
   registerCommerceHttp({ app, deps: { workspaceId: 'workspace', clock: { nowMs: () => Date.parse('2026-11-05T00:00:00.000Z'), nowIso: () => '2026-11-05T00:00:00.000Z' }, commerce: {
