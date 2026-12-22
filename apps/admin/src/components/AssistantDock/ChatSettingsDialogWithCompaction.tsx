@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChatSettingsDialog } from "@jini-ai/chat/react";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
 import { ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
+import { assistantLiveChatsApi } from "../../lib/admin-http/assistant-live-chats-api";
 import { settingsApi } from "../../lib/admin-http/settings-api";
 
 type Port = NonNullable<Parameters<typeof ChatSettingsDialog>[0]["historyCompaction"]>;
@@ -35,9 +36,23 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
 }
 
+/** Whether the host keeps live chats off, so the saved switch cannot turn them on. Unlocked when the
+ * read fails. @complexity O(1): one read per dialog open. */
+function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): boolean {
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    assistantLiveChatsApi.status().then((status) => { if (active) setLocked(status.locked === true); }, () => {});
+    return () => { active = false; };
+  }, [open]);
+  return locked;
+}
+
 /** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction and Always on. */
 export function ChatSettingsDialogWithCompaction(props: Parameters<typeof ChatSettingsDialog>[0]) {
   const historyCompaction = useSiteSwitchPort({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY });
   const alwaysOn = useSiteSwitchPort({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY });
-  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn } : {})} />;
+  const locked = useLiveChatsHostLock({ open: props.open });
+  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} />;
 }
