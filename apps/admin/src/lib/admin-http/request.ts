@@ -185,6 +185,13 @@ export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminA
  * Session invalidation resets the failure channel BEFORE notifying listeners, so a stale notice
  * from the old session is never shown on the login screen.
  */
+/** A host that makes no sites answers the import history read this way. The Import tab says so
+ * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * @complexity O(path length). */
+function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
+  return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
+}
+
 const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiBasePath, "page">({
   timeoutMs,
   ports: {
@@ -211,6 +218,7 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     getFailureGeneration: () => adminFailureChannel.getGeneration(),
     reportFailure: ({ error, path, method, generation, basePath, failureEntry }) => {
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
+      if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
       publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
     },
