@@ -222,7 +222,7 @@ test("opening an installed plugin discovers navigation ahead of guidance loaders
   });
 });
 
-test("each installed plugin produces exactly one stable, collision-free tool id with a non-empty description naming every one of its skills", async () => {
+test("each installed plugin produces exactly one stable, collision-free tool id with a non-empty description, and its search metadata names every one of its skills", async () => {
   await withAgentPluginsDir(async () => {
     await installRealPackage(
       WORKSPACE_A,
@@ -251,12 +251,19 @@ test("each installed plugin produces exactly one stable, collision-free tool id 
     const [descriptor] = registry.list({});
     assert.ok(descriptor);
     assert.ok(descriptor.description && descriptor.description.length > 0);
-    // The combined description must carry every skill's own vocabulary — the load-bearing BM25
-    // property `tool-registrations.ts`'s header describes.
-    assert.match(descriptor.description ?? "", /frontend-accessibility/);
-    assert.match(descriptor.description ?? "", /WCAG 2\.1 AA compliance/);
-    assert.match(descriptor.description ?? "", /web-compliance/);
-    assert.match(descriptor.description ?? "", /practical compliance checklist/);
+    // Why: Jini indexes skill names as search metadata and keeps them out of the description, so a skill
+    // is still found by name without its summary matching unrelated searches. Summaries come with the answer.
+    const skillNames = ["frontend-accessibility", "ui-ux-design", "web-compliance"];
+    for (const name of skillNames) {
+      assert.ok(descriptor.metadata?.search?.names?.includes(name), name);
+      assert.ok(descriptor.metadata?.search?.keywords?.includes(name), name);
+    }
+    const answered = await createToolExecutor({ registry }).execute(
+      { principal: { id: "test:operator" }, run: { id: "run-skill-names" }, toolId: descriptor.id, input: {} });
+    assert.equal(answered.status, "completed");
+    const summaries = (answered.output as { availableSkills: Array<{ name: string; description: string }> }).availableSkills;
+    assert.match(summaries.find(skill => skill.name === "frontend-accessibility")?.description ?? "", /WCAG 2\.1 AA compliance/);
+    assert.match(summaries.find(skill => skill.name === "web-compliance")?.description ?? "", /practical compliance checklist/);
   });
 });
 
