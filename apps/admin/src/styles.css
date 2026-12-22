@@ -1920,10 +1920,14 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 /* Title and slug cells are links in every list. Uncapped, one unbroken title set its column's width
-   and pushed Status, Updated and the row menu off screen. The card layout (under 621px) wraps already. */
+   and pushed Status, Updated and the row menu off screen. The cap follows the content column (`cqi`),
+   not the window, because the open chat panel narrows the column alone. The card layout (under 621px)
+   wraps already. */
 @container admin-content (min-width: 621px) {
   .list-table td > a:not([class*="btn"]),
-  .jini-roles-list-table td > a:not([class*="btn"]) { display: inline-block; max-width: 40ch; overflow-wrap: anywhere; }
+  .jini-roles-list-table td > a:not([class*="btn"]) { display: inline-block; max-width: min(40ch, 22cqi); overflow-wrap: anywhere; }
+  /* The plain-text cell before a row menu is the date (or another short value): never break it. */
+  .list-table td:not(:has(*)):has(+ td [aria-haspopup="menu"]) { white-space: nowrap; }
 }
 /* Posts list's sortable "Updated" column header (2026-08-10) — a `<button>` sitting inside a
    `<th>`, not a `<td>`, so the row-action reset above (`.list-table td button...`) does not reach

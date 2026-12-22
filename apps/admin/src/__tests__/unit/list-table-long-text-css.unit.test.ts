@@ -21,7 +21,16 @@ describe("long text in list tables", () => {
       found.push(declarations);
     });
     expect(found).toEqual([
-      { within: "admin-content (min-width: 621px)", display: "inline-block", "max-width": "40ch", "overflow-wrap": "anywhere" },
+      { within: "admin-content (min-width: 621px)", display: "inline-block", "max-width": "min(40ch, 22cqi)", "overflow-wrap": "anywhere" },
     ]);
+  });
+
+  it("keeps the date before a row menu on one line", () => {
+    const found: string[] = [];
+    parse(css).walkRules((rule) => {
+      if (!rule.selectors.includes('.list-table td:not(:has(*)):has(+ td [aria-haspopup="menu"])')) return;
+      rule.walkDecls("white-space", (decl) => void found.push(decl.value));
+    });
+    expect(found).toEqual(["nowrap"]);
   });
 });
