@@ -9,8 +9,9 @@ import { errorMessageOf } from "@jini-ai/core/primitives";
 import { createAutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
 import { createDesktopUpdater as createUpdaterLifecycle } from "@jini-ai/desktop-host/electron/updates";
 import { updaterSkipReason } from "../../update-policy.ts";
-import type { AutoUpdateControllerDeps } from "@jini-ai/desktop-host/shell/auto-update-controller";
+import type { AutoUpdateController, AutoUpdateControllerDeps } from "@jini-ai/desktop-host/shell/auto-update-controller";
 import type { CheckableUpdater, DesktopUpdater } from "@jini-ai/desktop-host/electron/updates";
+import type { UpdateHistory } from "./update-history.ts";
 
 /** electron-updater's `autoUpdater`, as both the controller and a manual check use it. */
 export type NativeUpdater = AutoUpdateControllerDeps["updater"] & CheckableUpdater;
@@ -31,6 +32,7 @@ export interface DesktopUpdaterPorts {
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   log: (required: { message: string }) => void;
   logError: (required: { message: string }) => void;
+  history: UpdateHistory;
 }
 
 /** One gate shared by launch and Settings › Check for updates…, so the two can never disagree. */
@@ -48,19 +50,48 @@ export function desktopUpdaterSkipReason({ isPackaged, windowsStore, platform, e
 }
 
 /**
+ * The controller reports no handoff of its own: a held final quit is one, and so is a Windows quit
+ * left to install on exit.
+ */
+function recordHandoff({ controller, updater, platform, history }: {
+  controller: AutoUpdateController; updater: NativeUpdater; platform: NodeJS.Platform; history: UpdateHistory;
+}): AutoUpdateController {
+  return {
+    ...controller,
+    beforeFinalQuit: () => {
+      const held = controller.beforeFinalQuit();
+      if (held || (platform === "win32" && updater.autoInstallOnAppQuit)) history.handedOff();
+      return held;
+    },
+  };
+}
+
+/**
  * Jini's lifecycle with Tovu's log wording, bound to the DT-desktop-1 controller.
  * @complexity O(1) per call beyond the injected ports.
  */
 export function createDesktopUpdater({ ports }: { ports: DesktopUpdaterPorts }, {
   createController = createAutoUpdateController,
 }: { createController?: typeof createAutoUpdateController } = {}): DesktopUpdater<NativeUpdater> {
-  const { controllerDeps, log, logError, ...lifecycle } = ports;
-  return createUpdaterLifecycle({ ports: {
+  const { controllerDeps, log, logError, history, ...lifecycle } = ports;
+  const updaterLifecycle = createUpdaterLifecycle({ ports: {
     ...lifecycle,
-    createController: ({ updater, promptUpdateReady }) => createController({ ...controllerDeps(), updater, promptUpdateReady }),
+    createController: ({ updater, promptUpdateReady }) => {
+      history.observe({ updater });
+      const deps = controllerDeps();
+      const controller = createController({ ...deps, updater, promptUpdateReady });
+      return recordHandoff({ controller, updater, platform: deps.platform, history });
+    },
     reporter: {
       skipped: ({ reason }) => log({ message: `auto-update off: ${reason}` }),
       startFailed: ({ error }) => logError({ message: `auto-update not started: ${errorMessageOf({ error })}` }),
     },
   } });
+  return {
+    ...updaterLifecycle,
+    setAutomaticUpdates: ({ enabled }) => {
+      updaterLifecycle.setAutomaticUpdates({ enabled });
+      if (!enabled) history.cancelled({ reason: "automatic-updates-off" });
+    },
+  };
 }

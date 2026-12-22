@@ -33,3 +33,9 @@ test("only the quit that ends the app consults the updater, and may be held by i
   assert.match(handler, /if \(action === "proceed"\) \{\s*if \(desktopUpdater\.finalQuitHeldForUpdate\(\)\) event\.preventDefault\(\);\s*return;\s*\}/);
   assert.equal(handler.match(/finalQuitHeldForUpdate/g)?.length, 1, "the drain branches must not consult the updater");
 });
+
+test("the launch settles the update history before the updater starts, and each window reports to it", () => {
+  assert.match(source, /startUpdaterInBackground: \(\) => \{ updateHistory\.launched\(\); desktopUpdater\.startInBackground\(\); \},/);
+  assert.match(source, /history: updateHistory,\n\} \}\);/);
+  assert.match(block("function trackAppWindow(", "\n}"), /reportUpdateOnWindow\(\{ window, history: updateHistory, offerRetry: offerFailedUpdateAgain \}\);/);
+});

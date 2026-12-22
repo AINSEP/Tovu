@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import type { MessageBoxOptions } from "electron";
 import {
   explainOthersOpen,
+  offerUpdateRetry,
   promptUpdateReady,
   showDesktopNotice,
 } from "./native-notices.ts";
@@ -32,6 +33,10 @@ function windowsOf({ focused, all }: { focused: FakeWindow | null; all: FakeWind
 }
 
 const A = { name: "a" };
+
+const readyDetail = (version: string) => `Tovu ${version} is downloaded. To install it, Tovu closes and then reopens by itself. `
+  + "This takes about a minute, or several on a slow or busy computer. Don’t open Tovu meanwhile, or the update is cancelled. "
+  + "If you choose Later, it installs when you quit Tovu, so wait a few minutes before opening it again.";
 
 test("a desktop notice is one OK box carrying the notice's type, message and detail", () => {
   const { dialog, shown } = fakeDialog();
@@ -59,7 +64,7 @@ test("Update ready names the version, defaults to Restart and cancels to Later",
     defaultId: 0,
     cancelId: 1,
     message: "Update ready",
-    detail: "Tovu 1.4.0 is downloaded. Restart now, or it installs when you quit Tovu.",
+    detail: readyDetail("1.4.0"),
   });
 });
 
@@ -71,7 +76,7 @@ test("the prompt resolves true only for Restart (button 0)", async () => {
     assert.equal(restart, expected);
     assert.equal(shown[0]!.parent, A);
     assert.deepEqual(shown[0]!.options, { type: "info", buttons: ["Restart to update", "Later"], defaultId: 0, cancelId: 1,
-      message: "Update ready", detail: "Tovu 2.0.0 is downloaded. Restart now, or it installs when you quit Tovu." });
+      message: "Update ready", detail: readyDetail("2.0.0") });
   }
 });
 
@@ -96,4 +101,15 @@ test("the others-open explanation is app-modal and pluralizes the count", () => 
   assert.equal(shown[2]!.parent, null);
   assert.deepEqual(shown[2]!.options, { type: "info", message: "Close the other copies of Tovu first",
     detail: "2 other copies are open. The update installs when the last one quits." });
+});
+
+test("an update that did not install is explained on the window and retried only on Try again", async () => {
+  for (const [response, expected] of [[0, true], [1, false]] as const) {
+    const { dialog, shown } = fakeDialog({ response });
+    assert.equal(await offerUpdateRetry({ dialog, windows: windowsOf({ focused: A, all: [A] }), from: "1.0.0", to: "1.1.0" }), expected);
+    assert.equal(shown[0]!.parent, A);
+    assert.deepEqual(shown[0]!.options.buttons, ["Try again", "Not now"]);
+    assert.equal(shown[0]!.options.message, "Tovu didn’t update to 1.1.0");
+    assert.match(shown[0]!.options.detail!, /You still have 1\.0\.0\./);
+  }
 });
