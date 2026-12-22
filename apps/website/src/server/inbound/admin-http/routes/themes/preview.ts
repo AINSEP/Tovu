@@ -55,6 +55,7 @@ export function registerAdminThemePreviewRoute(
   const mounted: ThemePreviewSpecDeps & Pick<RouteDeps, "workspaceId" | "authorize"> = {
     workspaceId: deps.workspaceId,
     authorize: (params) => deps.authorize(params),
+    reporter: errors.reporter,
     themes: deps.themes,
     previews: previews as ThemePreviewCaptureQueue | undefined,
     servingAddress: boundPerRequest,

@@ -26,7 +26,7 @@ import { createRedirectsModule } from "../modules/redirects.js";
 import { createDatabaseRecoveryModule } from "../modules/database-recovery.js";
 import { createScreenshotStorageModule } from "../modules/screenshot-storage.js";
 import { createMediaConversionPorts } from "../media-video-ports.js";
-import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
+import { operatorVideoNote } from "#src/features/media/import-video-conversion";
 import { mountRoutes } from "./module-handles.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -68,7 +68,7 @@ export function mountAdminFeatures({ app, routeDeps, errors, reporter }: ErrorBo
   // cannot be made is logged for the operator and never fails the upload (no owner-facing field exists on the upload response).
   mountRoutes({ app, errors, mod: createMediaModule(routeDeps, { videoImport: {
     ports: createMediaConversionPorts({ env: process.env }),
-    reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }),
+    reportNote: operatorVideoNote({ reporter }),
   } }) });
   // The local admin Trash screen's 3 routes (design:
   // `ADS-memory/reports/2026-09-20-trash-delete-architecture.md`). Registered next to `media`

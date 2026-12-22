@@ -89,7 +89,7 @@ export function mountPublicSite({ app, routeDeps, isAuthenticatedPreviewRevision
   // Historical rows and namespace claims survive retirement independently of activation.
   registerCommerceHttp({ app, deps: routeDeps });
 
-  registerCommentsSubmit({ app, routeDeps });
+  registerCommentsSubmit({ app, routeDeps, errors });
   registerAnalyticsIngest({ app, routeDeps, errors });
   registerFormsSubmit({ app, routeDeps });
 
