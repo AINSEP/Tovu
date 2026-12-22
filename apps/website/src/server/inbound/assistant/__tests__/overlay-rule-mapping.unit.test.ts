@@ -84,7 +84,7 @@ const ROUTES: ReadonlyArray<readonly [id: string, destination: string, rule: Reg
   ["A9", FS_ROOT_DESCRIPTORS.find(root => root.id === "custom")!.description, /chat composer's folder button/],
   ["A11", playbook, /report the widths used/],
   ["A12", playbook, /Promote the chat attachment to Media/],
-  ["A14", playbook, /how to undo it/],
+  ["A14", playbook, /undo steps, failed or unfinished checks/],
   ["C3", playbook, /Link `publicUrl` first/],
   ["C6", playbook, /`publish_content_status` for readiness/],
   ["C6b", playbook, /then `publish_content_publish` with only `items:\["page:<id>"\]`/],
