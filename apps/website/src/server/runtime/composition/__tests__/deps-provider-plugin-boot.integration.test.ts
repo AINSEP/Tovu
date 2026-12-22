@@ -164,7 +164,7 @@ test("a project store that can't open (EACCES on its folder): the site boots, wa
     const deps = await createSiteRouteDeps({}, { dbPath: path.join(siteDir, "content.db"), overrides: { openProjectStore: () => Promise.reject(denied),
       siteBinding: { dir: siteDir, name: "site", dirOverridden: true, switcherCompatible: false }, onStoreOpened: ({ store }, _optional = {}) => { close = () => store.close(); } } });
     await deps.identityReady;
-    assert.ok(warnings.some((line) => line.includes("[project-store]") && line.includes("EACCES") && line.includes("refused")), warnings.join("\n"));
+    assert.ok(warnings.some((line) => line.includes("[project-store]") && line.includes("EACCES") && line.includes("P25_OWNER_STORE_UNAVAILABLE")), warnings.join("\n"));
     assert.equal(deps.providerConfig!.scope, "project");
     await assert.rejects(deps.providerConfig!.write({ pluginId: PLUGIN_ID, config: { settings: { endpoint: "https://x.example.test" }, secrets: {} } }), ProviderStoreUnavailableError);
     assert.equal(await deps.providerConfig!.read({ pluginId: PLUGIN_ID }), null, "nothing landed in the site vault");

@@ -57,14 +57,17 @@ test("installed + enabled + configured: loaded once at boot, initialized, then r
   const ports = await boot(runtime);
   assert.equal(isNoopObservabilityPort(ports.observability), false);
   assert.deepEqual(events, ["setup", "factory:https://collector.example.test"]);
-  // Neither boot re-attach nor an enable reloads a provider plugin (its port is wired into kernels).
   await runtime.attachEnabledPluginsAtBoot();
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test"], "boot re-attach leaves the loaded provider alone");
+  // An explicit enable attaches the plugin again and retires the old instance; the site
+  // composition then calls `reapply`, which builds the port from the new one.
   await runtime.onPluginEnabled("obs-fake");
-  assert.deepEqual(events, ["setup", "factory:https://collector.example.test"]);
+  for (let i = 0; i < 20 && !events.includes("dispose"); i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "setup", "dispose"]);
   assert.equal(runtime.pluginLoadedVersion({ id: "obs-fake" }), PROVIDER_MANIFEST.version);
   runtime.onPluginDisabled("obs-fake");
-  for (let i = 0; i < 20 && !events.includes("dispose"); i += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "dispose"]);
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["setup", "factory:https://collector.example.test", "setup", "dispose"]);
   await ports.dispose({});
   assert.equal(events.filter((event) => event === "dispose").length, 1);
 });

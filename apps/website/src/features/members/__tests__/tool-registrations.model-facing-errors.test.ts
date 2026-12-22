@@ -275,7 +275,9 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
-    assert.equal(result.error.message, "'limit' must be an integer between 1 and 100");
+    assert.equal(result.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+    const { command: _command, ...perField } = (result.error as unknown as { details: { command: unknown } }).details;
+    assert.match(JSON.stringify(perField), /"path":"\/limit"/, "the refusal names the bad field");
   }
   const unknown = await call(harness, "members_list", { afterId: "ghost" });
   assert.equal(unknown.ok, false);

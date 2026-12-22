@@ -80,6 +80,8 @@ export function bootstrapFreshContentDb(
     ...freshVaultOperations({ client }),
     ...freshContentOperations({}),
     ...freshSiteOperations({ client }),
+    // Owner decision 2026-11-30: 0051 widens Postgres only; record it without changing SQLite DDL.
+    "0051_postgres_bigint_counters": () => {},
   };
   if (migrations.length !== Object.keys(operations).length ||
       migrations.some(step => !Object.hasOwn(operations, step.id))) {

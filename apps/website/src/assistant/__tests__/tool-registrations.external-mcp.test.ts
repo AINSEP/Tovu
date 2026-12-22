@@ -494,7 +494,7 @@ test("an invalid submission (a stdio server with no command) is reported as { sa
   const registrations = new Map(buildExternalMcpRegistrations(deps, { assertAccessApprover: async () => {}, surfaceExchanges: exchanges }).map((r) => [r.descriptor.id, r]));
   const saveTool = registrations.get("external_mcp_save")!;
 
-  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "broken", transport: "stdio", enabled: false });
+  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "broken", label: "Broken", transport: "stdio", enabled: false });
   exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { id: "broken", transport: "stdio" } }, { toolId: "external_mcp_save" });
 
   const result = (await pending) as { saved: false; reason: string; message: string; field: string };

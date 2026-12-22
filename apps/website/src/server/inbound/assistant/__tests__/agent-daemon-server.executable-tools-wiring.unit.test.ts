@@ -12,7 +12,8 @@ const serverModule = readFileSync(new URL("../../../runtime/composition/modules/
 
 test("server executable plugin tools share the server's confirmation store", () => {
   assert.match(serverSurface, /surfaces:\s*\{\s*surfaceExchanges\s*\}/);
-  assert.match(serverSurface, /surfaceExchanges,\s*\n\s*executeTool/);
+  assert.match(serverSurface, /composeSurfaceExecutor\(\{ registry, surfaceExchanges,/);
+  assert.match(serverSurface, /executor,\s*\n\s*surfaceExchanges,\s*\n\s*ready,/);
   assert.match(serverModule, /surfaces:\s*\{\s*surfaceExchanges:\s*resolvedToolSurface\.surfaceExchanges,\s*assertAccessApprover:\s*createAccessApprover\(routeDeps\)\s*\}/);
   // The run controller is created after the surface, so the options read it through a late-bound getter.
   assert.match(serverModule, /registry\.register\(automaticPluginRuns\(\)\.loadRegistration\)/);
