@@ -256,6 +256,14 @@ test("execute_delegated_tool maps a real tool's own thrown ForbiddenError (from 
   assert.match(textOf(result), /not authorized/);
 });
 
+test("a tool refusing for a missing permission says which one on the daemon's executor, not an internal fault", async () => {
+  const deniedDeps = { ...fakeRouteDeps(), authorize: async () => ({ allowed: false, reason: "no grant" }) };
+  const s = createAdminCommandSurface(Object.assign(deniedDeps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
+  const result = await s.executor.execute({ principal: PRINCIPAL, run: RUN, toolId: "content_read.site", input: {} });
+  assert.equal(result.status, "failed");
+  assert.match(String(result.error), /TOOL_FORBIDDEN: .*is not authorized for '[\w.:-]+' \(no grant\)/);
+});
+
 test("execute_delegated_tool maps an already-aborted signal to a readable 'cancelled' error", async () => {
   const controller = new AbortController();
   controller.abort();

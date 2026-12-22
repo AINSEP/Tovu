@@ -14,6 +14,8 @@ import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
+import { DETAILED_REPLY_GUIDANCE } from "#src/server/inbound/assistant/assistant-runtime-guidance";
+import { readAssistantRuntimePreferences } from "../../../../assistant/runtime-preferences.js";
 import { resolveMessages } from "./assistant-byok-history.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
@@ -56,7 +58,8 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * runtime's own `refusalPrefix()` (when this turn's surface actually has drift to report), then
  * {@link FEDERATION_STILL_CONNECTING_NOTE} (when this turn's `awaitFederation` call timed out rather
  * than settling), then the admin Instructions tab's custom overlay (`core.instructions.custom`), when
- * the operator has set one — every present part joined with the Local CLI path's own separator
+ * the operator has set one, then the detailed-reply sentence when the person chose Detailed (Short and
+ * Normal add nothing: {@link SYSTEM_PREAMBLE} already asks for short replies) — every present part joined with the Local CLI path's own separator
  * (`agent-daemon-server.ts`: `` `${base}\n\n${custom}` ``), so an operator's custom instructions still
  * apply identically in both execution modes rather than only to Local CLI runs, and a still-connecting
  * federation boot pass never silently withholds a tool the model would otherwise assume does not exist
@@ -76,13 +79,15 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * empty, or whitespace-only text, so a turn with no federation drift/timeout and an operator who has
  * never opened the Instructions tab gets {@link SYSTEM_PREAMBLE} plus the playbook.
  *
- * @complexity One `resolveCustomInstructions` read plus one playbook resolution (O(playbook bytes)).
+ * @complexity One `resolveCustomInstructions` read, one playbook resolution (O(playbook bytes)) and
+ * the fixed set of preference reads.
  * @overallScore 100
  */
 async function resolveByokSystemPrompt(
   routeDeps: RouteDeps,
   federation: { readonly refusalPrefix: string; readonly stillConnecting: boolean },
   reporter: ErrorReporter,
+  principalId: string,
 ): Promise<string> {
   const customInstructions = await resolveCustomInstructions(
     {
@@ -105,6 +110,10 @@ async function resolveByokSystemPrompt(
   if (federation.refusalPrefix.length > 0) parts.push(federation.refusalPrefix);
   if (federation.stillConnecting) parts.push(FEDERATION_STILL_CONNECTING_NOTE);
   if (customOverlay !== null) parts.push(customOverlay);
+  const { replyLength } = await readAssistantRuntimePreferences({ principalId, deps: {
+    settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
+    settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId } });
+  if (replyLength === "detailed") parts.push(DETAILED_REPLY_GUIDANCE);
   return parts.join("\n\n");
 }
 
@@ -233,6 +242,6 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     const system = await resolveByokSystemPrompt(routeDeps, {
       refusalPrefix: resolvedToolSurface.federation?.refusalPrefix() ?? "",
       stillConnecting: !federationOutcome.settled,
-    }, reporter);
+    }, reporter, inputs.principal.id);
     return abort.signal.aborted ? null : { ...inputs, system };
   }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +14,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { readSchemaShape } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS, migrateContentDatabase } from "../index.js";
 import { LEDGER_TABLE, runMigrations } from "../runner.js";
-import { adoptLegacySqlite, applyLegacyEntries, FROZEN_CHAIN, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
+import { adoptLegacySqlite, applyLegacyEntries, FROZEN_CHAIN, LEGACY_DRIZZLE_DIR, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
 import { hasLedger } from "@jini-ai/db/migrate";
 import { openSqliteContentConnection } from "../../sqlite/content-db.js";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
@@ -240,6 +241,21 @@ describe("0000_legacy_baseline on SQLite", () => {
     }
   });
 });
+
+for (const [recorded, newline] of [["a Windows (CRLF)", "\r\n"], ["a macOS or Linux (LF)", "\n"]] as const) {
+  test(`a database whose history came from ${recorded} checkout is adopted without reapplying it`, async () => {
+    const entries = chain.map(entry => {
+      const text = fs.readFileSync(path.join(LEGACY_DRIZZLE_DIR, `${entry.tag}.sql`), "utf8").replaceAll("\r\n", "\n");
+      return { ...entry, hash: createHash("sha256").update(text.replaceAll("\n", newline)).digest("hex") };
+    });
+    const kernel = memory();
+    await kernel.transaction(async () => applyLegacyEntries({ kernel, entries }));
+
+    await kernel.transaction(async () => adoptLegacySqlite({ kernel, note: () => {} }));
+
+    assert.equal(await drizzleRows(kernel), chain.length);
+  });
+}
 
 test("readFrozenChain refuses a drizzle journal that no longer matches the freeze, by length or by last tag", () => {
   const journalDir = (entries: Array<{ idx: number; tag: string; when: number }>) => {

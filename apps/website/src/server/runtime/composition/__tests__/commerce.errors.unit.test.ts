@@ -61,6 +61,15 @@ test('unreadable activation warns once with a redacted cause', async t => {
   redacted(warnings[0]);
 });
 
+test('status says the on/off setting could not be read, not that commerce is off', async t => {
+  reset(); activeFailure = true;
+  const { runtime } = fixture(t); await settled();
+  const status = await runtime.commerce.status();
+  assert.equal(status.active, false);
+  assert.equal(status.ready, false);
+  assert.match(status.reason ?? '', /on\/off setting could not be read/);
+});
+
 test('warmup failure keeps the site online and logs a redacted cause', async t => {
   reset(); probeFailure = true;
   const { warnings } = fixture(t); await settled();
