@@ -12,6 +12,7 @@ import { peerPullRoute } from "@jini-ai/cms/admin-http/routes/publish-content/pe
 import { connectAndRecordDestination, disconnectAndForgetDestination } from "@jini-ai/cms/publish/content/connect-destination";
 import { createPublishContentPeer, deletePublishContentPeer, listPublishContentPeers, selectConnectedDestination, updatePublishContentPeer } from "@jini-ai/cms/publish/content/peer-registry";
 import { PublishContentPeerDuplicateLabelError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError, PublishContentPeerValidationError } from "@jini-ai/cms/publish/content/peers";
+import { PEER_EGRESS_HINT } from "#src/features/publish-content/peer-transport-binding";
 import { pullAndStageFromPeer } from "#src/features/publish-content/pull";
 import { listPublishContentContributors } from "#src/features/publish-content/type-registry";
 import { connectDestination, disconnectDestination, PublishTrustConnectError } from "@jini-ai/cms/publish/trust/connect";
@@ -127,6 +128,6 @@ export function registerPublishContentDestinationRoutes(
 export const registerPublishContentPeerTransportRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   registerPublishContentPeerPushRoutes({ app, deps, errors });
   const pullAndStage = ({ peerId, principalId }: { peerId: string; principalId: string }) => pullAndStageFromPeer({ deps, input: { peerId, principalId } });
-  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...adminRoutePortsWithoutEntity({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }, { reporter: errors.reporter }), pullAndStage } },
+  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...adminRoutePortsWithoutEntity({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }, { reporter: errors.reporter, egressHint: PEER_EGRESS_HINT }), pullAndStage } },
     { authorization: "guarded", failure: { operation: "routes/publish-content/route-helpers" } });
 };

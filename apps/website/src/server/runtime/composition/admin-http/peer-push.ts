@@ -3,7 +3,7 @@ import { planPublishToPeer } from "#src/features/publish-content/push-plan";
 import { createPeerCallResolver, registerPublishContentPeerPushRoutes as registerPushRoutes } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { refuseUnlessSessionCredential } from "#src/server/inbound/admin-http/admin-request-facts";
-import { confirmPeerImport, executePeerImport } from "#src/features/publish-content/peer-transport-binding";
+import { confirmPeerImport, executePeerImport, PEER_EGRESS_HINT } from "#src/features/publish-content/peer-transport-binding";
 import { resolvePublishDestinationCredential } from "#src/features/publish-content/destination-credential";
 import {
   canPublishToLive,
@@ -91,4 +91,4 @@ export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar 
   canPublishToLive: () => canPublishToLive({ resolveRuntimeMode }),
   liveSiteRefusal: { status: 403, body: { error: PUBLISH_FROM_LIVE_SITE_ERROR, code: PUBLISH_FROM_LIVE_SITE_CODE } },
   operation: "routes/publish-content/route-helpers",
-});
+}, { reporter: errors.reporter, egressHint: PEER_EGRESS_HINT });

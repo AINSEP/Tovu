@@ -13,6 +13,7 @@ import { BACKSTOP_FORBIDDEN, mayUseBackstop } from "@jini-ai/cms/publish/content
 import { readBackstopMetadata, runAuditedBackstop, validateBackstopRequest } from "#src/features/publish-content/backstop-service";
 import { createCompositePeerBlobSource } from "@jini-ai/cms/publish/content/composite-blob-source";
 import { resolvePublishDestinationCredential } from "#src/features/publish-content/destination-credential";
+import { PEER_EGRESS_HINT } from "#src/features/publish-content/peer-transport-binding";
 import type { PeerCallDeps } from "@jini-ai/cms/publish/content/peer-transport";
 import { confirmPeerImport, executePeerImport, pushBundleToPeer } from "#src/features/publish-content/peer-transport-binding";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
@@ -187,7 +188,7 @@ async function openUndo({ deps }: { deps: PublishContentRouteDeps }, _options: R
  * peer answer is Jini's fixed sentence, so the transport cause is recorded through `reporter` and the
  * sentence carries that incident's reference; without it the cause would be recorded nowhere. */
 function backstopRefusalFor({ reporter }: { reporter: ErrorReporter }, _options: Record<string, never> = {}): BackstopRefusalFn {
-  return ({ error }) => error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error }, { reporter });
+  return ({ error }) => error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error }, { reporter, egressHint: PEER_EGRESS_HINT });
 }
 
 /** The ports, the actor gate and the audit storage every backstop spec reads; `authorize` read per request. */
