@@ -23,7 +23,7 @@ import { registerFormsSubmitRoute } from "../../../inbound/public-http/routes/si
 import type { ErrorBoundMountInput, MountInput } from "./module-handles.js";
 
 /** Public comment submission: the salt resolution STARTS here (once per app), from the root's env and site-key keyring. */
-export function registerCommentsSubmit({ app, routeDeps }: MountInput, _optional = {}): void {
+export function registerCommentsSubmit({ app, routeDeps, errors }: ErrorBoundMountInput, _optional = {}): void {
   // Public comment submission (ADR-031 §4) — unauthenticated by design; must precede the site
   // `/:slug` catch-all, same reasoning as the store/analytics routes above.
   registerCommentsSubmitRoute({ app, deps: {
@@ -34,6 +34,7 @@ export function registerCommentsSubmit({ app, routeDeps }: MountInput, _optional
     idGen: routeDeps.idGen,
     ingressPolicy: routeDeps.commentIngressPolicy,
     providers: routeDeps.commentsProviders,
+    reporter: errors.reporter,
     workspaceId: routeDeps.workspaceId,
     // HTTP requests and accepted submissions consume separate budgets, never the same counter twice.
     rateLimiter: createCommentsHostPorts({ clock: routeDeps.clock, settingsRepo: routeDeps.settingsRepo, workspaceId: routeDeps.workspaceId }, {}).rateLimiter,

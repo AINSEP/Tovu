@@ -12,6 +12,7 @@ import { registerCommentsSubmitRoute, isSameOriginCommentPost } from "../comment
 import { commentFormReturnTo } from "@jini-ai/cms/public-http/routes/site/comments-submit";
 import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 
 /**
@@ -413,4 +414,20 @@ test('proxied form admission uses the configured serving origin without widening
   } finally {
     if (saved === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = saved;
   }
+});
+
+test("comments-submit: a setup failure records the original error on the injected reporter", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { reporter, recorded } = recordingIncidents();
+  const failure = new Error("salt derivation failed");
+  const ipHashSalt = Promise.reject<string>(failure);
+
+  registerCommentsSubmitRoute({ app: express(), deps: {
+    workspaceId: "ws", ipHashSalt, reporter,
+    ingressPolicy: { submit: async () => { throw new Error("unreachable"); } },
+    rateLimiter: { check: async () => ({ allowed: true }) },
+  } as unknown as Parameters<typeof registerCommentsSubmitRoute>[0]["deps"] });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(recorded, [failure]);
 });
