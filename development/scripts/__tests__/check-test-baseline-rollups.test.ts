@@ -106,3 +106,13 @@ test("roll-up detection covers the other test-file extensions node can emit", ()
     assert.equal(isFileLevelRollup(entry), true, `expected a file-level roll-up: ${entry}`);
   }
 });
+
+test("every baseline file a package.json check script names exists", () => {
+  const root = path.resolve(import.meta.dirname, "../../..");
+  const { scripts } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  for (const name of ["check:test-baseline", "check:route-test-baseline"]) {
+    const file = scripts[name].match(/\S+-baseline\.json/)?.[0];
+    assert.ok(file, `${name} names no baseline file`);
+    assert.doesNotThrow(() => readFileSync(path.join(root, file), "utf8"), `${name}: ${file} is missing`);
+  }
+});
