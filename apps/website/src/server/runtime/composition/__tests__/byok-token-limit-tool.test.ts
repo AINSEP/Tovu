@@ -15,11 +15,11 @@ import { createRouteDeps } from "../app.js";
 import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
 
 /**
- * @file Removing the BYOK token limit through the assistant's settings tools must also remove it from
- * the saved key, which is what a turn reads. Real composition, real catalog, real stores.
+ * @file A BYOK token limit changed through the assistant's settings tools must also change on the
+ * saved key, which is what a turn reads. Real composition, real catalog, real stores.
  */
 
-test("the assistant's settings tools remove the saved key's token limit, and only when asked to", async () => {
+test("the assistant's settings tools carry a token limit change to the saved key, never creating one", async () => {
   const deps = createRouteDeps();
   await Promise.all([deps.identityReady, deps.executionSettingsReady]);
   const principalId = await deps.ownerPrincipalId;
@@ -45,9 +45,14 @@ test("the assistant's settings tools remove the saved key's token limit, and onl
     { emitSurface: async () => { surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision: "confirm" } }, { toolId }); } });
   };
 
-  await setExecutionCredential(writeDeps, { ...scope, maxTokens: 4096 });
+  await call("settings_set_value", { value: 1024 });
+  assert.equal((await getExecutionCredential(writeDeps, scope)).updatedAt, null, "no saved row is created");
+
+  await setExecutionCredential(writeDeps, { ...scope, model: "saved-model" });
   await call("settings_set_value", { value: 2048 });
-  assert.equal(await limit(), 4096, "setting a value leaves the saved key's limit alone");
+  assert.equal(await limit(), 2048, "a saved row with no limit receives one");
+  await call("settings_set_value", { value: 512 });
+  assert.equal(await limit(), 512);
   await call("settings_set_value", { value: 0 });
   assert.equal(await limit(), null);
 
