@@ -1,7 +1,7 @@
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { buildAssistantFilesystemNotices } from "./assistant-filesystem-notices.js";
 import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";

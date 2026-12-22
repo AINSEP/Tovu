@@ -42,7 +42,7 @@ card identity, product copy and the bindings that hand them to the portable Jini
   injects `analytics` (`@jini-ai/analytics`'s forwarder/ingest-hook contracts, `asAnalyticsForwarderModule`,
   `asAnalyticsIngestHook`, `createAnalyticsForwarderRegistry`, and Tovu's `tovu-analytics-forwarders.json` /
   `tovu-analytics-hooks.json` manifest filenames) next to `loadContributions` into `loadAnalyticsProviders`.
-- `@jini-ai/agent-plugins/site/host-signals`: `server/runtime/composition/host-signals.ts` and
+- `@jini-ai/agent-plugins/site/host-signals`: `features/agent-plugins/host-signals.ts` and
   `apps/desktop/src/desktop-host-signals.ts` inject `sources` (`bundled-contribution-sources.ts`'s
   `bundledContributionSources`) and `@tovu/contracts/host-signals`' `evaluateHostSignals` /
   `selectCoreHostSignalDeclaration` (the core security fallback owner) into `resolveBundledHostSignals`.
