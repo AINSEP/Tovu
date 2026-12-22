@@ -8,6 +8,7 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 import { createAgentPluginsToolMetadata } from '@jini-ai/core/tool-metadata/agent-plugins';
 import { toolMetadata as analytics } from '@jini-ai/core/tool-metadata/analytics';
 import { toolMetadata as assistant } from '@jini-ai/chat/core/assistant-tool-metadata';
+import { toolMetadata as assistant_tool_access } from './assistant-tool-access.js';
 import { toolMetadata as change_sets } from '@jini-ai/core/tool-metadata/change-sets';
 import { toolMetadata as comments } from '@jini-ai/core/tool-metadata/comments';
 import { COMMENT_MODERATION_TOOL, commentsAgentToolCatalog } from '@jini-ai/cms/comments';
@@ -181,6 +182,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'site-evidence', tools: site_evidence },
   { domain: 'site-guide', tools: siteGuideToolMetadata },
   { domain: 'agent-pause', tools: agent_pause },
+  { domain: 'assistant-tool-access', tools: assistant_tool_access },
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },

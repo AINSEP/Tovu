@@ -15,7 +15,7 @@ import { createServerAdmissionsReader } from "@jini-ai/mcp/federation/external-m
 import { createRateLimiter, OUTBOUND_CALL_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { credentialText } from "@tovu/contracts/credential-copy";
-import { createExternalMcpProbe, type ExternalMcpProbeHost } from "@jini-ai/mcp/federation/external-mcp-probe";
+import { createExternalMcpProbe, type ExternalMcpProbeHost, type ExternalMcpStdioVerification } from "@jini-ai/mcp/federation/external-mcp-probe";
 import type { ExternalMcpProbeSessionFactory } from "@jini-ai/mcp/federation/hosted";
 import { createExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "./external-mcp-oauth.js";
 import { readEnabledExternalMcpConfigs } from "./external-mcp-store.js";
@@ -49,6 +49,8 @@ export type ExternalMcpProbeServiceDeps = Pick<ExternalMcpToolDeps, "workspaceId
   readonly externalMcpOAuth?: ExternalMcpOAuthService;
   /** Defaults to the real hosted MCP client. See {@link ExternalMcpProbeSessionFactory}. */
   readonly connect?: ExternalMcpProbeSessionFactory;
+  /** Given only by the assistant tools: without it a local command is refused, never started. */
+  readonly stdioVerification?: ExternalMcpStdioVerification;
 };
 
 /** The saved-server probe the admin route and assistant tools call: Tovu's store read, reauthorization

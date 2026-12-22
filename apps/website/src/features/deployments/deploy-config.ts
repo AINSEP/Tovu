@@ -118,8 +118,8 @@ export function createDeployConfigKit(): DeployConfigKit {
  * backed by a real gate check (`production-readiness-gate.ts`'s `hasMissingIntegrationsSiteKey`).
  *
  * `production-readiness-gate.ts`'s `collectUnsafeDefaultFailures` reads three `EnvSnapshot`
- * fields; `boot-readiness-gate.ts`'s `runProductionReadinessGateOrExit` is the ONE place that
- * computes all three for a real boot. Enumerated here exhaustively, not just the ones that happened
+ * fields; `boot-readiness-gate.ts`'s `runProductionReadinessGateOrExit` computes two of them for a
+ * real boot, and the owner-password one is judged from the stored hash instead. Enumerated here exhaustively, not just the ones that happened
  * to need an entry:
  *
  * 1. `hasDevSecretPlaceholder` ("dev-secret-placeholder") — `boot-readiness-gate.ts`:
@@ -131,9 +131,9 @@ export function createDeployConfigKit(): DeployConfigKit {
  * wired for the origin/egress allowlist. Analytics uses the durable SqliteBufferSink; there is
  * no synthetic always-on-stub boot flag. Neither case names a secret for this list.
  *
- * 2. `hasDefaultOwnerPassword` ("default-owner-password") — `boot-readiness-gate.ts`:
- *    `(process.env.TOVU_ADMIN_PASSWORD ?? DEFAULT_OWNER_PASSWORD) === DEFAULT_OWNER_PASSWORD`. Boot-
- *    blocking — covered by the `TOVU_ADMIN_PASSWORD` entry below.
+ * 2. `hasDefaultOwnerPassword` ("default-owner-password") — `default-owner-password-warning.ts`
+ *    checks the stored hash. `TOVU_ADMIN_PASSWORD` still seeds a server site's first owner
+ *    (`features/identity/first-owner-password.ts`) — covered by its entry below.
  * 3. `hasMissingSiteKey` ("missing-site-key") — `boot-readiness-gate.ts`:
  *    `!process.env.TOVU_SITE_KEY`. Boot-blocking as of this pass — covered by the
  *    `TOVU_SITE_KEY` entry below.

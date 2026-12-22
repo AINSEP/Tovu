@@ -218,6 +218,7 @@ const EXPECTED_ALLOWLIST = [
   "assistant_ask_choice",
   "assistant_demo_choices",
   "assistant_tool_failure_recovery",
+  "assistant_tool_access",
   "content_post_search",
 
   "custom_credential_make_request",

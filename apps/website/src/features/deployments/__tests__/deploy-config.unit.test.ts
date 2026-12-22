@@ -51,15 +51,18 @@ test("buildDeploymentDescriptor: secrets are declared by name only, with the boo
   assert.ok(!names.includes("JINI_AGENT_DAEMON_PORT"));
 });
 
-test("buildDeploymentDescriptor: each boot-blocking env secret is one the real boot gate reads by that exact name", () => {
+test("buildDeploymentDescriptor: each boot-blocking env secret is one a real boot reads by that exact name", () => {
   // A rename once declared `ANALYTICS_ANALYTICS_SEED` while the gate still read
   // `ANALYTICS_ROOT_KEY_SEED`: an operator setting every declared secret got `dev-secret-placeholder`
   // and a refused boot. `TOVU_SITE_KEY` is resolved through `siteKeySources`, not a direct read.
-  const gate = readFileSync(path.join(process.cwd(), "apps/website/src/server/runtime/boot/boot-readiness-gate.ts"), "utf8");
+  const source = (file: string) => readFileSync(path.join(process.cwd(), "apps/website/src", file), "utf8");
+  const gate = source("server/runtime/boot/boot-readiness-gate.ts");
+  // The owner password only seeds a first boot, so the first-owner seeder is its reader.
+  const readers = gate + source("features/identity/first-owner-password.ts");
   const direct = buildDeploymentDescriptor().secrets.filter((s) => s.requirement === "boot-blocking" && s.name !== "TOVU_SITE_KEY");
   // Launch credentials are consumed from process.env; the gate must read its private startup snapshot.
   assert.ok(gate.includes("const env = startupSecretEnvironment({ env: process.env });"));
-  assert.deepEqual(direct.filter((s) => !new RegExp(`(?<![\\w.])env\\.${s.name}(?!\\w)`).test(gate)).map((s) => s.name), []);
+  assert.deepEqual(direct.filter((s) => !new RegExp(`(?<![\\w.])env\\.${s.name}(?!\\w)`).test(readers)).map((s) => s.name), []);
 });
 
 test("buildDeploymentDescriptor: called twice returns the same values (no hidden mutable state)", () => {

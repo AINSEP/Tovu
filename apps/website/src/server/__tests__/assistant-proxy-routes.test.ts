@@ -982,7 +982,7 @@ test("an attachment upload without a content type is forwarded as octet-stream; 
   });
   process.env.JINI_AGENT_DAEMON_URL = liveOrigin;
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), { error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  assert.deepEqual(await response.json(), { error: "The assistant is not responding. Send your message again; if it keeps failing, restart the site.", code: "BAD_GATEWAY" });
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], `[assistant] agent daemon unreachable at ${vacantOrigin}`);
   assert.equal(recorded.length, 1, "nothing reached the live stand-in daemon");

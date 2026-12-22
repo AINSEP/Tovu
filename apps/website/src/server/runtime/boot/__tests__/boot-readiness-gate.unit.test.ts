@@ -126,7 +126,7 @@ test("the boot gate warns, without refusing, for a deployed local-mode boot and 
   assert.doesNotMatch(production.stderr, /7a7a7a/);
 });
 
-test("the boot gate prints the local owner sign-in refusal, and production with no admin password set warns on the default owner password", (t) => {
+test("the boot gate prints the local owner sign-in refusal, and the environment alone never warns about the owner password", (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "boot-gate-owner-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const gateUrl = pathToFileURL(path.join(import.meta.dirname, "..", "boot-readiness-gate.ts")).href;
@@ -146,10 +146,8 @@ test("the boot gate prints the local owner sign-in refusal, and production with 
   const defaultPassword = run({ TOVU_RUNTIME_MODE: "production", ANALYTICS_ROOT_KEY_SEED: "test-analytics-seed", TOVU_SITE_KEY: "7a".repeat(32) });
   assert.equal(defaultPassword.error, undefined);
   assert.equal(defaultPassword.status, 0, defaultPassword.stderr);
-  assert.match(defaultPassword.stderr, /default-owner-password/);
-  assert.match(defaultPassword.stderr, /TOVU_ADMIN_PASSWORD is unset or the default/);
-  assert.match(defaultPassword.stderr, /already changed.*Admin.*ignore/i);
-  assert.doesNotMatch(defaultPassword.stderr, /default-owner-password, \d{4}-/);
+  // The stored hash decides; see `default-owner-password-warning.unit.test.ts`.
+  assert.doesNotMatch(defaultPassword.stderr, /default-owner-password/);
   assert.match(defaultPassword.stdout, /gate-passed/);
 });
 

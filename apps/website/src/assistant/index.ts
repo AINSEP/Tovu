@@ -101,8 +101,9 @@ export { RUN_PRINCIPAL_HEADER } from "./daemon-access.js";
 // External MCP stores and the shared HTTP adapter used by the admin probe.
 export { InMemoryExternalMcpToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 
-// The probe opens the same hosted transport as federation; stdio stays internal.
+// The probe opens the same transports as federation.
 export { connectMcpHttpSession } from "./mcp-federation/adapter.http.js";
+export { connectStdioProbeSession } from "./mcp-federation/bootstrap.js";
 
 // Roster writers announce changes here; runtime subscriptions use the leaf or daemon port.
 export {

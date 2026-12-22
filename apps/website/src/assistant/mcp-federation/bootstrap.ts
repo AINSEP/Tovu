@@ -3,9 +3,9 @@ import { createFederatedMcpPresetRegistry, resolveFederatedMcpPresets, type Atta
 import { attachFederatedMcpTools as attachJiniTools } from "@jini-ai/mcp/federation";
 import type { ToolRegistry } from "@jini-ai/core";
 
-import { createDefaultConnect as createJiniConnect, stdioLaunchResolverFromEnv, type McpStdioLaunchResolver, type ResolvedStdioLaunch, type StdioLaunchResolverFromEnvOptions } from "@jini-ai/mcp/federation/stdio";
+import { connectMcpStdioSession, createDefaultConnect as createJiniConnect, spawnMcpStdioChannel, stdioLaunchResolverFromEnv, type McpStdioLaunchResolver, type ResolvedStdioLaunch, type StdioLaunchResolverFromEnvOptions } from "@jini-ai/mcp/federation/stdio";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
-import type { McpSessionPort, McpStdioChannel } from "@jini-ai/mcp/federation";
+import type { McpSessionPort, McpStdioChannel, McpStdioLaunchSpec } from "@jini-ai/mcp/federation";
 import type { McpBearerTokenSupplier } from "@jini-ai/mcp/federation";
 import { desktopMcpRuntime } from "../desktop-mcp-runtime.js";
 import { tovuFederationMessages, TOVU_MCP_CLIENT_INFO } from "./presets.js";
@@ -115,6 +115,26 @@ export function tovuStdioLaunchResolverFromEnv(env: NodeJS.ProcessEnv, options: 
 }
 
 // Warning deduplication is owned by @jini-ai/mcp/federation/stdio.
+
+/** One short-lived local-command session for a saved-connection check, launched the way federation
+ * launches it. An abort closes the child, so a hung handshake never outlives its check.
+ * @complexity O(1) beyond the child's handshake.
+ */
+export async function connectStdioProbeSession(
+  { spec, requestTimeoutMs, signal }: { spec: McpStdioLaunchSpec; requestTimeoutMs: number; signal: AbortSignal },
+): Promise<McpSessionPort> {
+  const resolved = tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec });
+  const channel = spawnMcpStdioChannel({ ...resolved, messages: tovuFederationMessages });
+  const close = () => void channel.close({})?.catch(() => undefined);
+  signal.addEventListener("abort", close, { once: true });
+  try {
+    return await connectMcpStdioSession({ channel, requestTimeoutMs, clientInfo: TOVU_MCP_CLIENT_INFO,
+      messages: tovuFederationMessages, secretValues: Object.values(resolved.env) });
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
 
 export async function attachFederatedMcpTools(params: AttachFederatedMcpToolsParams): Promise<AttachFederatedToolsResult> {
   const { logger, connect, connections } = resolveFederationAttachInputs(params);

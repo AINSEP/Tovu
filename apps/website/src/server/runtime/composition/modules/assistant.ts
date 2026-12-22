@@ -72,7 +72,7 @@ import { registerAdminChatAttachmentReadRoute } from "./assistant-attachment-rea
 import type { RouteDeps } from "#src/server/routes/types";
 
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-import { assistantDaemonIdentityHeaders, daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
+import { DAEMON_NOT_RESPONDING, assistantDaemonIdentityHeaders, daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
 import type { ServerModuleHandle } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
@@ -545,7 +545,7 @@ async function forwardAttachmentUpload(req: Request, res: Response, daemon: Daem
     } as RequestInit);
   } catch (error) {
     console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
-    res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
+    res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
     return;
   }
   await relayResponse({ upstream, res });
