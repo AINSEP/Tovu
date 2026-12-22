@@ -122,8 +122,12 @@ test("REGRESSION: a second boot never overwrites a blob the live store already h
     // Second boot against the SAME site dir (a redeploy against the same mounted volume).
     const secondBootDeps = await withHydrationEnv({ siteDir, stockRoot }, () => createSiteRouteDeps());
     const result = await secondBootDeps.blobHydrationReady;
-    assert.equal(result?.status, "already-present");
+    // The live bytes no longer match the key's digest, so Jini's post-write verification reports the
+    // key as failed ("partial") instead of calling it present. It still never writes over the blob.
+    assert.equal(result?.status, "partial");
     assert.equal(result?.copied, 0);
+    assert.equal(result?.skipped, 0);
+    assert.deepEqual(result?.failed, [{ relativePath: storageKey, error: `Stored blob '${storageKey}' failed verification` }]);
 
     assert.deepEqual(
       Buffer.from(await secondBootDeps.blobStore.get({ storageKey })),
