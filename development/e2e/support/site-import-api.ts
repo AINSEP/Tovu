@@ -10,7 +10,7 @@ import { runBootLifecycle } from "../../../apps/website/src/server/runtime/lifec
 import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/lifecycle/readiness-state.js";
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
-import { ensureAgentDaemonToken } from "../../../apps/website/src/assistant/index.js";
+import { ensureAgentDaemonToken, ensureToolExecToken } from "../../../apps/website/src/assistant/index.js";
 import { startAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 
 /**
@@ -29,6 +29,8 @@ export async function startSiteImportApi(
 ): Promise<void> {
   assert.ok(outboundTestOrigins.length > 0, "the site-import API exists only to name a fixture origin");
   ensureAgentDaemonToken({}, {});
+  // As index.ts and serve.ts do: the daemon refuses to start without the tool RPC token.
+  ensureToolExecToken({}, {});
   registerPluginSdkResolver();
   let handler: import("node:http").RequestListener = (_req, res) => { res.writeHead(503, { "Retry-After": "1" }); res.end("Server is starting"); };
   const server = createServer((req, res) => handler(req, res));

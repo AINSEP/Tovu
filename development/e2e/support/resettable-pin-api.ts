@@ -12,7 +12,7 @@ import { runBootLifecycle, type BootModule } from "../../../apps/website/src/ser
 import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/lifecycle/readiness-state.js";
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
-import { ensureAgentDaemonToken } from "../../../apps/website/src/assistant/index.js";
+import { ensureAgentDaemonToken, ensureToolExecToken } from "../../../apps/website/src/assistant/index.js";
 import { startAssistantDaemon, shutdownAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 import { readPreviousAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/assistant-daemon-registry.js";
 import { pinSiteState } from "./pin-site-state.js";
@@ -121,6 +121,8 @@ async function prepareResettablePinApi({}: Record<string, never>) {
   assert.ok(process.send, "Resettable pins require their fixture's private IPC channel");
   assert.notEqual(process.platform, "win32", "Warm pin resets require POSIX daemon suspension");
   ensureAgentDaemonToken({}, {});
+  // As index.ts and serve.ts do: the daemon refuses to start without the tool RPC token.
+  ensureToolExecToken({}, {});
   registerPluginSdkResolver();
   await ensureAgentDaemonPortResolved();
 }
