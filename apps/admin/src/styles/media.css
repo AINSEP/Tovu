@@ -327,11 +327,14 @@
   font-size: var(--text-xs);
 }
 
-/* Specs ellipsize first at narrow widths; the date never wraps. */
-.media-card-specs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nothing on this line may be cut: the card has no tooltip, so an ellipsis hides the file size for
+   good. A card too narrow for both moves the date below (the date itself never wraps), and specs
+   longer than the card wrap. Small cards hide the specs instead (above). */
+.media-card-specs { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .media-card-size time { flex: none; white-space: nowrap; margin-inline-start: auto; }
 .media-card-size {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   margin: 0;
