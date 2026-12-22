@@ -1651,6 +1651,9 @@
         "assistant_admin_screen_link"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
+      "chatless": "intentional:display state for the Always on switch; in chat, chat_settings_get reports the same host lock (alwaysOn source host_locked)"
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
       "chatless": "human-act",
       "reason": "The owner reviews the permanent-delete grant in the authenticated grant screen.",
