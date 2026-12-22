@@ -36,6 +36,10 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", "details.login-card:not([open])")).toContain("gap: 0;");
   });
 
+  it("gives a connection form's password box the same width as its other fields", () => {
+    expect(rule("styles.css", ".jini-source-config-field-row > .jini-secret")).toContain("flex: 1 1 auto;");
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

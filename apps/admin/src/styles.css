@@ -193,6 +193,8 @@ input[type="checkbox"], input[type="radio"] {
    instead of resizing the field. */
 .jini-secret { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .jini-secret input { width: 100%; padding-right: 2.75rem; }
+/* The connection forms' field row stretches a bare input; the reveal wrapper has to be told too. */
+.jini-source-config-field-row > .jini-secret { flex: 1 1 auto; }
 .jini-secret-toggle {
   /* translateY, not a -20px margin: the phone-width 44px touch-target floor resizes the button. */
   position: absolute; top: 50%; right: 0; width: 40px; height: 40px; min-height: 0; margin: 0; transform: translateY(-50%);
