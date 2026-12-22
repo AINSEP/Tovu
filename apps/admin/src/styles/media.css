@@ -365,6 +365,7 @@
   background-image: var(--jini-panel-texture, none);
 }
 .media-edit-dialog[open] { display: block; }
+.media-edit-dialog h2 { font-family: var(--font-display); }
 .media-edit-dialog::backdrop { background: var(--jini-overlay-bg);
   backdrop-filter: var(--tovu-admin-scrim-backdrop, none);
 }

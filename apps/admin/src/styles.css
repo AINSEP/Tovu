@@ -1343,6 +1343,8 @@ a.btn-warning:hover, a.btn-primary:hover, .sites-page a.jini-btn-secondary:hover
   gap: var(--space-2); padding: var(--space-8) var(--space-4); color: var(--muted);
   font-size: var(--text-sm); text-align: center;
 }
+/* Jini's lists give bare paragraphs, whose default margins stack on the flex gap. */
+.empty-state > p { margin: 0; }
 /* A second, explanatory line under the state sentence (Webhooks: "No webhooks yet." / "Add one
    above…") — every OTHER `.empty-state` on this admin (Posts, Media, Collections, Forms) is a
    single line, so it gets this hierarchy for free from `.empty-state`'s own muted color and never
@@ -2566,7 +2568,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    copied from `.field-label` (this file's existing small-caption convention: uppercase, letter-
    spaced, muted) rather than a new ad hoc size, so this reads as "the same kind of label" as every
    other field caption in the admin, just inline instead of stacked above its control. */
-.tb-select-group { display: inline-flex; align-items: center; gap: 3px; }
+.tb-select-group { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* Without this a label sits nearer the select before it than its own. */
+.tb-select-group + .tb-select-group { margin-left: var(--space-2); }
 .tb-select-label { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 /* CharacterCount readout (`Toolbar`, 2026-08-11) — `margin-left: auto` pushes it to the far end of
    the flex-wrap row, trailing every button/select group rather than sitting between them. */
