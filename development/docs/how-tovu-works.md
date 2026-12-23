@@ -41,7 +41,8 @@ restore them.
 1. A visitor asks for an address. Your redirects are checked.
 2. Tovu finds what belongs there:
    - `/` shows your page saved at `/`. Without one, it shows the theme's home page.
-   - Any other address can be a published page or post, or a page file that comes with the theme.
+   - Any other address can be a published page or post, or a page file that comes with the theme that you have
+     published.
      If both exist, your content wins unless you chose otherwise.
 3. The page or post goes into a template from the active theme: the one you picked, or the theme's
    default.
@@ -76,7 +77,7 @@ A separate chat for your visitors is optional. It has its own, much smaller set 
 Your work stays on your machine until you publish it. Ways to publish:
 
 - **Static export:** build plain web files and send them to a static host such as GitHub Pages,
-  Vercel, Netlify, Cloudflare Pages or S3-compatible storage. Set this up in **Deployment**.
+  Vercel, Netlify, Cloudflare or S3-compatible storage. Set this up in **Deployment**.
 - **Publish Content:** send pages and posts straight to another Tovu site, such as your own
   server. You see a plan and any conflicts first.
 

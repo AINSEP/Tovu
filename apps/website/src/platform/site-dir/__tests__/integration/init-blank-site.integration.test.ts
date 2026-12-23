@@ -11,7 +11,7 @@ import { createProgram } from "#src/cli/program";
 
 const sampleTitles = [
   "Welcome to Tovu", "What Is Tovu?", "How Themes Work", "How Plugins Work", "The Plugin API",
-  "Self-Hosting — Coming Soon", "Field Notes: The Weight of Type", "Slow Mornings",
+  "Self-Hosting", "Field Notes: The Weight of Type", "Slow Mornings",
 ].sort();
 
 // Open through the real boot boundary: the fallback demo seed must never repopulate a blank site.
