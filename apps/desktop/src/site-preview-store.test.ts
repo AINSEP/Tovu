@@ -190,3 +190,16 @@ test("the sweep matches on the resolved digest, not the raw string it was handed
   sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/other/../example"] });
   assert.notEqual(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/example" }), null);
 });
+
+test("a failed write still returns null and records why, without the path", () => {
+  const blocker = path.join(tempDir(), "not-a-directory");
+  fs.writeFileSync(blocker, "");
+  const records: string[] = [];
+  const version = writePreview({ userDataDir: blocker, siteDir: "/sites/example", bytes: PNG }, { reporter: {
+    record: ({ error }) => { records.push((error as Error).message); return { errorId: "ERR-0000-0000-0000-0001" }; },
+  } });
+  assert.equal(version, null);
+  assert.equal(records.length, 1);
+  assert.match(records[0]!, /ENOTDIR|EEXIST/);
+  assert.ok(!records[0]!.includes(blocker));
+});

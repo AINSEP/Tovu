@@ -28,6 +28,8 @@
  * a watcher, or a staleness badge — a slightly old thumbnail is normal, and a badge saying so is
  * noise on every card.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -133,7 +135,8 @@ function readPreviewDataUrl({ userDataDir, siteDir }: { userDataDir: string; sit
  *   decoration, and failing to cache one must never take down the site start that triggered it.
  * @complexity O(n) in the byte length.
  */
-function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; siteDir: string; bytes: Buffer }, _optional = {}): number | null {
+function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; siteDir: string; bytes: Buffer },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): number | null {
   const filePath = previewPath({ userDataDir, siteDir });
   const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
@@ -141,7 +144,9 @@ function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; si
     fs.writeFileSync(tempPath, bytes);
     fs.renameSync(tempPath, filePath);
     return fs.statSync(filePath).mtimeMs;
-  } catch {
+  } catch (error) {
+    // Class and code only: a filesystem error's message carries the local path.
+    reporter?.record({ error: new Error(`site preview write failed: ${describeErrorForLog(error)}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
     try {
       fs.rmSync(tempPath, { force: true });
     } catch {

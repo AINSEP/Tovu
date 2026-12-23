@@ -481,7 +481,7 @@ const desktopOperations: Pick<ObservabilityPort, "trackOperation"> = {
 // Only the payload child opens project.db or a legacy owner.db. Electron chooses the profile
 // (Roaming on Windows) and the native backup picker; no path comes from the renderer.
 const runOwnerStore: Parameters<typeof createOwnerStoreController>[0]["run"] = (input) =>
-  runOwnerStoreCli({ ...input, repoRoot: PAYLOAD_ROOT, userDataDir: app.getPath("userData") }, { cliMode: resolveCliMode() });
+  runOwnerStoreCli({ ...input, repoRoot: PAYLOAD_ROOT, userDataDir: app.getPath("userData") }, { cliMode: resolveCliMode(), reporter: desktopReporter });
 const ownerStore = createOwnerStoreController({
   run: runOwnerStore, reporter: desktopReporter,
   pickBackup: async () => {
@@ -781,7 +781,7 @@ const desktopSiteUi = createDesktopSiteUi({
 
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
-const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreferencesPath() });
+const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreferencesPath() }, { reporter: desktopReporter });
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: desktopProjectsPath(),
@@ -863,7 +863,7 @@ const livePreviewGuests = createLivePreviewGuests<BrowserWindow, WebContents>({
 });
 const captureSitePreview = createSitePreviewCapture({ ports: {
   liveGuest: input => livePreviewGuests.liveGuest(input),
-  writePreview: ({ siteDir, png }) => writePreview({ userDataDir: app.getPath("userData"), siteDir, bytes: png }),
+  writePreview: ({ siteDir, png }) => writePreview({ userDataDir: app.getPath("userData"), siteDir, bytes: png }, { reporter: desktopReporter }),
   warn: ({ message }) => console.warn(message),
 } });
 const sitePreviewScheduler = createPreviewScheduler<ReturnType<typeof setTimeout>, PreviewTarget & { siteDir: string }>({ ports: {

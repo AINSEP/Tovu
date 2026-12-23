@@ -1,4 +1,5 @@
 /** One queue per Electron main. Only observed child exits retire an owned partition. */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { LocalAccess } from "@tovu/contracts/local-access";
 import { readLocalAccess, writeLocalAccess } from "./site-view-preference.ts";
 
@@ -17,7 +18,7 @@ interface OwnedPartition {
  * Reserve time for the owned stop and exit observation inside the caller’s 30s IPC deadline.
  */
 export function createDesktopLocalAccess({ preferencePath }: { preferencePath: string },
-  { acknowledgementMs = 5_000 }: { acknowledgementMs?: number } = {},
+  { acknowledgementMs = 5_000, reporter }: { acknowledgementMs?: number; reporter?: Pick<ErrorReporter, "record"> } = {},
 ) {
   let mode = readLocalAccess({ preferencePath });
   const live = new Map<OwnedPartition, LocalAccess | undefined>();
@@ -29,9 +30,10 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
     return result;
   }
 
-  async function stop(partition: OwnedPartition) {
-    if (live.has(partition)) await partition.server.stop().catch(() => {});
-    if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.");
+  async function stop(partition: OwnedPartition, { cause }: { cause?: unknown } = {}) {
+    let failure = cause;
+    if (live.has(partition)) await partition.server.stop().catch((error: unknown) => { failure = error; });
+    if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.", { cause: failure });
   }
 
   async function acknowledge(server: OwnedPartition["server"]) {
@@ -39,9 +41,10 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
     try {
       return await Promise.race([
         server.applyLocalAccess({ localAccess: mode }),
-        new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), acknowledgementMs); }),
+        new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("The site did not acknowledge the local access switch in time.")), acknowledgementMs); }),
       ]);
-    } catch {
+    } catch (error) {
+      reporter?.record({ error, operation: "desktop.local-access.acknowledge", step: "Confirm the site switched local access" });
       return undefined;
     } finally {
       clearTimeout(timer);
@@ -70,9 +73,9 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       partition.server.onExit({ listener: () => { live.delete(partition); } });
       try {
         await partition.provision();
-      } catch {
-        await stop(partition);
-        throw new Error("Could not provision the Desktop launch cookie.");
+      } catch (cause) {
+        await stop(partition, { cause });
+        throw new Error("Could not provision the Desktop launch cookie.", { cause });
       }
       await apply(partition);
       if (!live.has(partition)) throw new Error("Site exited during local access setup.");
@@ -88,7 +91,8 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       }
       // Wait for every child even if one fails, before another queued change can start.
       const results = await Promise.allSettled(Array.from(live.keys(), apply));
-      if (results.some(result => result.status === "rejected")) throw new Error("Local access switch incomplete.");
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) throw new Error("Local access switch incomplete.", { cause: (failed as PromiseRejectedResult).reason });
       return { localAccess };
     }),
   };

@@ -1,5 +1,6 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { SIGN_IN_HANDOFF_MINT_PATH } from '@tovu/contracts/hosted-sign-in-links';
+import { responseRefusalReason } from '../../../../website/src/server/inbound/shared/refusal-reason.ts';
 
 type HandoffFetch = (url: string, init: { method: 'POST'; credentials: 'include'; headers: Record<string, string>; body: string }) =>
   Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
@@ -25,7 +26,10 @@ export async function openSignInInBrowser(
     const response = await fetch(new URL(SIGN_IN_HANDOFF_MINT_PATH, site.origin).href, {
       method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: site.pathname }),
     });
-    if (!response.ok) throw new Error(`The site refused the sign-in handoff (HTTP ${response.status}).`);
+    if (!response.ok) {
+      const reason = await responseRefusalReason({ response: response as unknown as Response });
+      throw new Error(`The site refused the sign-in handoff (HTTP ${response.status})${reason || '.'}`);
+    }
     const body = await response.json() as { url?: unknown };
     const handoff = new URL(typeof body.url === 'string' ? body.url : '', site.origin);
     if (handoff.origin !== site.origin) throw new Error('The sign-in handoff pointed away from the site.');

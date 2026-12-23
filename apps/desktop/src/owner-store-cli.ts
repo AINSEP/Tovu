@@ -1,4 +1,6 @@
 import type { CliMode } from "./startup-env.ts";
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 /** S3 transport only: project.db, any legacy owner.db and all native dependencies stay in the Tovu CLI payload. */
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +15,16 @@ const MAX_REPLY_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 60_000;
 type SpawnFn = (command: string, args: string[], options: SpawnOptions & { stdio: ['pipe', 'pipe', 'pipe'] }) => ChildProcessWithoutNullStreams;
 export interface OwnerStoreCliOptions {
-  cliMode?: CliMode; baseEnv?: NodeJS.ProcessEnv; spawnFn?: SpawnFn; timeoutMs?: number;
+  cliMode?: CliMode; baseEnv?: NodeJS.ProcessEnv; spawnFn?: SpawnFn; timeoutMs?: number; reporter?: Pick<ErrorReporter, 'record'>;
+}
+/** Names the failed stage. An error is reduced to its class and code: its text may quote the child's output. */
+type NoteFailure = (required: { stage: string }, optional?: { error?: unknown }) => void;
+
+function failureNote({ reporter }: { reporter: OwnerStoreCliOptions['reporter'] }, _options = {}): NoteFailure {
+  return ({ stage }, { error } = {}) => {
+    const detail = error === undefined ? '' : `: ${describeErrorForLog(error)}`;
+    reporter?.record({ error: new Error(`owner-store ${stage} failed${detail}`), operation: 'desktop.owner-store.cli', step: `Run the shared-key command (${stage})` });
+  };
 }
 export interface OwnerStoreCliInput<A extends OwnerStoreAction = OwnerStoreAction> {
   repoRoot: string; userDataDir: string; action: A; fields: OwnerStoreCliFields[A];
@@ -53,6 +64,8 @@ export function ownerStoreFailure<A extends OwnerStoreAction>({ action, code }: 
  */
 export async function runOwnerStoreCli<A extends OwnerStoreAction>(input: OwnerStoreCliInput<A>, options: OwnerStoreCliOptions = {}): Promise<OwnerStoreReply<A>> {
   let scratch: string | undefined;
+  const note = failureNote({ reporter: options.reporter });
+  let stage = 'prepare';
   try {
     const request = serializeRequest({ input });
     if (!request) return ownerStoreFailure({ action: input.action, code: 'invalid-input' });
@@ -62,9 +75,11 @@ export async function runOwnerStoreCli<A extends OwnerStoreAction>(input: OwnerS
     const plan = buildCliSpawnPlan({ repoRoot: input.repoRoot, cliMode: options.cliMode, cliArgs });
     const env = buildCliEnv({ baseEnv: options.baseEnv, siteDir: scratch }, { warn: () => {} });
     const spawnFn: SpawnFn = options.spawnFn ?? spawn;
+    stage = 'spawn';
     const child = spawnFn(plan.command, plan.args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
-    return await collectReply({ child, request, action: input.action }, { timeoutMs: options.timeoutMs ?? TIMEOUT_MS });
-  } catch {
+    return await collectReply({ child, request, action: input.action, note }, { timeoutMs: options.timeoutMs ?? TIMEOUT_MS });
+  } catch (error) {
+    note({ stage }, { error });
     return ownerStoreFailure({ action: input.action, code: 'operation-failed' });
   } finally {
     // Temp cleanup cannot turn a committed write into a rejected/ambiguous operation.
@@ -84,8 +99,8 @@ function serializeRequest({ input }: { input: OwnerStoreCliInput }, _options = {
 /** Drain stderr without retaining it; finish on close so the final stdout bytes are included.
  * @complexity O(reply bytes), bounded memory. Pipe/error/deadline paths kill the child and settle once.
  */
-function collectReply<A extends OwnerStoreAction>({ child, request, action }: {
-  child: ChildProcessWithoutNullStreams; request: string; action: A;
+function collectReply<A extends OwnerStoreAction>({ child, request, action, note }: {
+  child: ChildProcessWithoutNullStreams; request: string; action: A; note: NoteFailure;
 }, { timeoutMs }: { timeoutMs: number }): Promise<OwnerStoreReply<A>> {
   return new Promise(resolve => {
     let output = '';
@@ -97,41 +112,49 @@ function collectReply<A extends OwnerStoreAction>({ child, request, action }: {
       clearTimeout(timer);
       resolve(reply);
     };
-    const fail = (_required: Record<string, never>, { code = 'operation-failed' }: { code?: string } = {}): void => {
+    const fail = ({ stage }: { stage: string }, { code = 'operation-failed', error }: { code?: string; error?: unknown } = {}): void => {
+      if (!settled) note({ stage }, { error });
       finish(ownerStoreFailure({ action, code }));
       child.kill('SIGKILL');
     };
-    const timer = setTimeout(() => fail({}, { code: 'timeout' }), timeoutMs);
+    const timer = setTimeout(() => fail({ stage: 'timeout' }, { code: 'timeout' }), timeoutMs);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       if (settled) return;
       bytes += Buffer.byteLength(chunk);
-      if (bytes > MAX_REPLY_BYTES) { fail({}); return; }
+      if (bytes > MAX_REPLY_BYTES) { fail({ stage: 'reply-too-large' }); return; }
       output += chunk;
     });
     child.stderr.resume();
-    child.stdout.once('error', () => fail({}));
-    child.stderr.once('error', () => fail({}));
-    child.stdin.once('error', () => fail({}));
-    child.once('error', () => fail({}));
-    child.once('close', code => finish(parseReply({ action, output, code })));
-    try { child.stdin.end(request); } catch { fail({}); }
+    child.stdout.once('error', error => fail({ stage: 'stdout' }, { error }));
+    child.stderr.once('error', error => fail({ stage: 'stderr' }, { error }));
+    child.stdin.once('error', error => fail({ stage: 'stdin' }, { error }));
+    child.once('error', error => fail({ stage: 'child-process' }, { error }));
+    child.once('close', code => { if (!settled) finish(parseReply({ action, output, code, note })); });
+    try { child.stdin.end(request); } catch (error) { fail({ stage: 'stdin-write' }, { error }); }
   });
 }
 
 /** Validate the v1 envelope and omit fields outside the published CLI data contract.
- * @complexity O(reply bytes); parse diagnostics and raw CLI messages are deliberately discarded.
+ * @complexity O(reply bytes); parse diagnostics and raw CLI messages are deliberately discarded;
+ * only the failed stage and exit code are noted.
  */
-function parseReply<A extends OwnerStoreAction>({ action, output, code }: {
-  action: A; output: string; code: number | null;
+function parseReply<A extends OwnerStoreAction>({ action, output, code, note }: {
+  action: A; output: string; code: number | null; note: NoteFailure;
 }, _options = {}): OwnerStoreReply<A> {
+  let stage = 'reply-format';
   try {
     const reply = singleLineJson({ output });
+    stage = 'reply-envelope';
     if (reply.version !== 1 || reply.action !== action) throw new Error();
     if (reply.ok === false) return ownerStoreFailure({ action, code: reply.error?.code });
     if (reply.ok !== true || code !== 0) throw new Error();
+    stage = 'reply-data';
     return { version: 1, ok: true, action, data: cleanData({ action, data: reply.data }) };
-  } catch { return ownerStoreFailure({ action, code: 'operation-failed' }); }
+  } catch {
+    note({ stage: code === 0 ? stage : `${stage}, exit ${code}` });
+    return ownerStoreFailure({ action, code: 'operation-failed' });
+  }
 }
 
 /** The CLI prints exactly one JSON line; anything else (banners, partial writes) is a protocol failure.
