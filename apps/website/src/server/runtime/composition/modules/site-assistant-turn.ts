@@ -25,6 +25,7 @@ import { readVisitorToolsSnapshot } from "@jini-ai/cms/settings/site/visitor-too
 import { VISITOR_TOOLS_HOST } from "#src/features/settings/settings-write-policies";
 import { agUiApprovalChannel, createVisitorTurnSegments, type VisitorSegment, type VisitorTurnSegments } from "./site-assistant-ag-ui-approval.js";
 import type { Request, Response } from "express";
+import { createPublishedTextRanker } from "#src/assistant/site/published-search";
 import { createSiteCapabilityRegistry, type SiteAssistantErrorReporter, type SiteAssistantHistoryTurn } from "#src/assistant/index";
 import { providerTurnAdapters, runProviderToolTurn, type ProviderToolCall, type ProviderToolResult } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
@@ -307,6 +308,10 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
+          rankByText: createPublishedTextRanker({ workspaceId: deps.workspaceId, postSearch: deps.postSearch }, {
+            siteSearch: deps.siteSearch,
+            reportError: ({ error }) => { siteReporter.record({ error, step: "site-search", operation: "assistant.visitor-search" }); },
+          }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,

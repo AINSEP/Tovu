@@ -47,8 +47,10 @@
 
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import { listTaxonomiesWithTerms, type TaxonomyListPort, type TermListPort } from "@jini-ai/cms/taxonomy";
+import { toSearchTerms } from "@jini-ai/cms/posts/search";
 import { htmlToText } from "@jini-ai/platform/web";
-import { readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import { readAnonymousPublishedAmong, readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import type { RankPublishedPosts } from "./published-search.js";
 
 /**
  * Structural signature matching `features/post/post.ts`'s real `listPublishedPosts` function.
@@ -75,6 +77,17 @@ interface PublicEntrySummary {
   readonly updatedAt: string;
   /** `PostRecord.kind` ("post" | "page"), a content type rather than a taxonomy category. */
   readonly type: string;
+}
+
+interface PublicSearchEntry extends PublicEntrySummary {
+  /** A short piece of the page text around the match; only page-text search returns one. */
+  readonly excerpt?: string;
+}
+
+interface PublicSearchResult {
+  readonly entries: readonly PublicSearchEntry[];
+  readonly truncated: boolean;
+  readonly more?: string;
 }
 
 interface PublicEntryDetail extends PublicEntrySummary {
@@ -105,13 +118,17 @@ export interface SiteAssistantToolDeps {
    *  ceiling has nothing to bound there) or `list_categories` (taxonomy enumeration is independent
    *  of the published-post search pool). */
   readonly maxResults?: number;
-
+  /** Page-text ranking (`published-search.ts`). Without it, search matches titles and slugs only. */
+  readonly rankByText?: RankPublishedPosts;
 }
 
 const DEFAULT_MAX_RESULTS = 20;
 /** Per-entry character cap on extracted body text. A single very long post would otherwise dominate
  *  the context window and crowd out the visitor's actual question. */
 const MAX_TEXT_CHARS = 4000;
+const EXCERPT_CHARS = 200;
+/** How much of the excerpt comes before the match, so it reads as part of a sentence. */
+const EXCERPT_LEAD_CHARS = 60;
 
 function toSummary(post: PostRecord): PublicEntrySummary {
   return { slug: post.slug, title: post.title, updatedAt: post.updatedAt, type: post.kind };
@@ -156,16 +173,49 @@ function extractText({ node }: { node: unknown }, { out = [], budget = { left: M
   return out;
 }
 
-/** Visible prose of one entry, capped at {@link MAX_TEXT_CHARS}. An `"html"`-format Page keeps only
+/** Visible prose of one entry, capped at `maxChars`. An `"html"`-format Page keeps only
  *  an empty `bodyJson` placeholder, so its prose must come from `bodyHtml` — reading `bodyJson` there
  *  handed the model empty text for every Page, and it re-read Page after Page until the tool-turn cap
  *  ended the visitor's turn with no answer. Jini's extractor rather than `features/post`'s twin
  *  because a value import from `features/post` would close the module cycle described above.
  *  @complexity O(n) in the body's node count or HTML length. */
-function entryText(post: PostRecord): string {
-  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
+function entryText({ post }: { post: PostRecord }, { maxChars = MAX_TEXT_CHARS }: { maxChars?: number } = {}): string {
+  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, maxChars);
   // The per-node budget does not count the join separators, so cap the joined prose as the html branch does.
-  return extractText({ node: post.bodyJson }).join(" ").trim().slice(0, MAX_TEXT_CHARS);
+  return extractText({ node: post.bodyJson }, { budget: { left: maxChars } }).join(" ").trim().slice(0, maxChars);
+}
+
+/** The text around the first match of the whole query, else of one of its words, else the opening.
+ *  Built from the current published row, never from an index, which may hold older text.
+ *  @complexity O(n·t) in the text length and the query's word count. */
+function excerptOf({ post, query }: { post: PostRecord; query: string }): string {
+  const text = entryText({ post }, { maxChars: Number.MAX_SAFE_INTEGER });
+  const haystack = text.toLowerCase();
+  const found = [query.toLowerCase(), ...toSearchTerms({ query })]
+    .map((needle) => haystack.indexOf(needle))
+    .find((at) => at >= 0);
+  const start = Math.max(0, (found ?? 0) - EXCERPT_LEAD_CHARS);
+  const end = start + EXCERPT_CHARS;
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
+}
+
+/** Ranked page-text matches, or `null` when nothing public matched and titles/slugs should be tried
+ *  (they also match part of a word, which a full-text index does not).
+ *  @complexity One ranking query and at most one indexed row read per candidate. */
+async function searchPageText(
+  { deps, rank, query, limit }: { deps: SiteAssistantToolDeps; rank: RankPublishedPosts; query: string; limit: number },
+): Promise<PublicSearchResult | null> {
+  const ids = await rank({ query });
+  const rows = await Promise.all(ids.map((id) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id })));
+  const matched = await readAnonymousPublishedAmong({ deps, candidates: rows.filter((row): row is PostRecord => row !== null) });
+  if (matched.length === 0) return null;
+  const truncated = matched.length > limit;
+  const entries = matched.slice(0, limit).map((post) => ({ ...toSummary(post), excerpt: excerptOf({ post, query }) }));
+  return {
+    entries,
+    truncated,
+    ...(truncated ? { more: `Showing the ${entries.length} best matches. Narrow the search to see a different set.` } : {}),
+  };
 }
 
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
@@ -173,13 +223,16 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
 
   return {
     /**
-     * Substring match over title and slug. Not a ranked search engine — it is the honest primitive
-     * available without adding an index, and calling it `search` in the model-facing schema while
-     * it does substring matching is fine as long as this comment exists. If it needs to be better,
-     * that is a real feature, not a tweak here.
+     * Page-text search, best match first. Falls back to a substring match over title and slug when
+     * page text matched nothing public, or when no ranking is wired.
      */
-    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
-      const query = typeof input?.query === "string" ? input.query.trim().toLowerCase() : "";
+    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<PublicSearchResult> {
+      const asked = typeof input?.query === "string" ? input.query.trim() : "";
+      if (asked.length > 0 && deps.rankByText) {
+        const ranked = await searchPageText({ deps, rank: deps.rankByText, query: asked, limit });
+        if (ranked) return ranked;
+      }
+      const query = asked.toLowerCase();
       const entries = await readAnonymousPublishedPosts({ deps });
       const matched = query.length === 0
         ? entries
@@ -213,7 +266,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       // slug.
       if (!found) return { error: `no published entry with slug "${slug}"` };
 
-      return { ...toSummary(found), text: entryText(found) };
+      return { ...toSummary(found), text: entryText({ post: found }) };
     },
 
     /**
@@ -242,10 +295,10 @@ export const SITE_ASSISTANT_TOOL_SCHEMAS = [
   {
     name: "search_published_entries",
     description:
-      "Search this site's published posts and pages by title or slug. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
+      "Search this site's published posts and pages by their page text, title or slug, best match first. Returns summaries with a short excerpt where the page text was searched, at most 20 by default; when truncated, more says so and asks you to narrow the search. Omit query to list published entries.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Text to match against title or slug." } },
+      properties: { query: { type: "string", description: "Words or a phrase to find in page text, titles or slugs." } },
     },
   },
   {
