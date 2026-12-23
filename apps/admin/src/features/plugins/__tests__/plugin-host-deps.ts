@@ -55,7 +55,7 @@ export const HOST_AGENT_PLUGIN_SCREEN = {
     productName: "Tovu", isApiError, folderZip, pluginRules, agentPluginDisplayName, updatableAgentPluginDigest,
     agentPluginInstallPort: defaultAgentPluginInstallPort, defaultAgentPluginSurfacesPort, translateAdminNavLabel,
     dictionaries: SETTINGS_DIALOG_DICTIONARIES,
-    uninstallNote: "Plugins that ship with Tovu can't be uninstalled: they come back on the next restart. To remove one you added, ask the assistant.",
+    uninstallNote: "Plugins that ship with Tovu can't be uninstalled: they come back on the next restart. To remove one you added, use its Uninstall button.",
     marketplaceNote: "Marketplace is planned for a future release. Tovu does not fetch, install, or list marketplace packages yet.",
     downloadedNote: "Until then, the downloaded packages on the Downloaded tab are the ones Tovu ships.",
   },
