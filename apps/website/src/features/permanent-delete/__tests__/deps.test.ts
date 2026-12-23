@@ -8,6 +8,7 @@ import test from "node:test";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { TrashItem } from "@jini-ai/cms/trash";
 import { buildPermanentDeleteDeps } from "#src/server/runtime/composition/permanent-delete-deps";
+import { onExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from "#src/assistant/external-mcp-roster-change";
 import { InMemoryPrincipalRepo, InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo, InMemoryRoleRepo,
   InMemoryRolePolicyRepo, InMemoryPolicyPermissionRepo } from "@jini-ai/user-management/server";
 import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
@@ -190,7 +191,7 @@ for (const id of ["custom_credential_delete", "deployment_delete_provider_creden
     const plan = await h.deps.prepare(id, "target", "owner");
     assert.equal(JSON.stringify(plan.details).includes("SECRET"), false);
     const result = await plan.execute();
-    assert.deepEqual(result, { removed: true, id: "target", ...(id === "external_mcp_delete" ? { restartRequired: true } : {}) });
+    assert.deepEqual(result, { removed: true, id: "target", ...(id === "external_mcp_delete" ? { restartRequired: false } : {}) });
     const key = id === "external_mcp_delete" ? "serverDeleted" : id === "comments_purge_comment" ? "commentPurged" : "deleted";
     const spec = id === "external_mcp_delete" ? { workspaceId: "ws", serverId: "target" } : id === "comments_purge_comment" ? { workspaceId: "ws", id: "target", actorPrincipalId: "owner", note: null } : { workspaceId: "ws", id: "target" };
     assert.deepEqual(h.effects.filter(e => key in (e as object)), [{ [key]: spec }]);
@@ -231,6 +232,19 @@ test("media purge refuses a missing asset, a live asset, and an edit during conf
   h.setMedia(null);
   await assert.rejects(h.deps.prepare("media_purge_asset", "target", "owner"), { message: "media_purge_asset: item was not found. List the resource and check its id." });
   assert.deepEqual(h.effects, []);
+});
+
+test("removing an MCP server drops it from the running assistant, and asks for a restart only if that fails", async (t) => {
+  t.after(() => resetExternalMcpRosterChangeListenersForTests());
+  const dropped: unknown[] = [];
+  onExternalMcpRosterChanged({ key: "permanent-delete-observer", listener: (lowered) => { dropped.push(lowered); } });
+  const plan = await harness().deps.prepare("external_mcp_delete", "target", "owner");
+  assert.deepEqual(await plan.execute(), { removed: true, id: "target", restartRequired: false });
+  assert.deepEqual(dropped, [{ serverIds: ["target"] }]);
+
+  onExternalMcpRosterChanged({ key: "permanent-delete-observer", listener: () => { throw new Error("reload failed"); } });
+  const failing = await harness().deps.prepare("external_mcp_delete", "target", "owner");
+  assert.deepEqual(await failing.execute(), { removed: true, id: "target", restartRequired: true });
 });
 
 test("an unlabeled MCP server is identified on the card by its saved server id", async () => {

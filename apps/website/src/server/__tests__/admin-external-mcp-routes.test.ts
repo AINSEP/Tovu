@@ -238,13 +238,19 @@ test("an unconfigured secret store fails closed with 503 rather than storing a p
 });
 
 test("deleting a server removes it, and deleting an unknown id is 404", async (t) => {
+  const dropped: unknown[] = [];
+  onExternalMcpRosterChanged({ key: "delete-observer", listener: (lowered) => { dropped.push(lowered); } });
+  t.after(() => resetExternalMcpRosterChangeListenersForTests());
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, { method: "PUT", body: JSON.stringify(validBody) });
 
+  dropped.length = 0;
   const removed = await req(baseUrl, `${BASE}/github`, cookie, { method: "DELETE" });
   assert.equal(removed.status, 200);
-  assert.match(await removed.text(), /"restartRequired":true/);
+  // The running assistant was told to drop the connection, so nothing needs a restart.
+  assert.match(await removed.text(), /"restartRequired":false/);
+  assert.deepEqual(dropped, [{ serverIds: ["github"] }]);
 
   assert.equal((await req(baseUrl, `${BASE}/github`, cookie, { method: "DELETE" })).status, 404);
   const list = (await (await req(baseUrl, BASE, cookie)).json()) as { servers: unknown[] };
