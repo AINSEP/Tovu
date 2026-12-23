@@ -131,20 +131,24 @@ describe("useThemeExploreFullscreen — dismiss paths", () => {
     expect(result.current.fullscreen).toBe(false);
   });
 
-  it("handleFullscreenBackdropClick closes only when the click target is the dialog itself", () => {
+  it("handleFullscreenBackdropClick closes only for a click targeting the dialog outside its bounds", () => {
     const dialog = makeDialogStub({ withNativeDialog: true });
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 30, 900, 600));
     const { result } = renderHook(() => useHookWithDialog(dialog));
     act(() => result.current.setFullscreen(true));
 
-    const childTarget = document.createElement("span");
-    act(() =>
-      result.current.handleFullscreenBackdropClick({ target: childTarget } as unknown as MouseEvent<HTMLDialogElement>)
-    );
+    function click(target: EventTarget, clientX: number) {
+      const event = { target, clientX, clientY: 100 } as MouseEvent<HTMLDialogElement>;
+      act(() => result.current.handleFullscreenBackdropClick(event));
+    }
+
+    click(document.createElement("span"), 19);
+    expect(result.current.fullscreen).toBe(true);
+    click(dialog, 21);
     expect(result.current.fullscreen).toBe(true);
 
-    act(() =>
-      result.current.handleFullscreenBackdropClick({ target: dialog } as unknown as MouseEvent<HTMLDialogElement>)
-    );
+    click(dialog, 19);
     expect(result.current.fullscreen).toBe(false);
+    expect(dialog.close).toHaveBeenCalledTimes(1);
   });
 });
