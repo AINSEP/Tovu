@@ -9,6 +9,7 @@ import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { createFakeSiteUpdate, finishPreparedSiteUpdate, type FakeSiteUpdateOptions, type SiteRelease, type SiteUpdateRunResult } from "@jini-ai/devops/deploy";
 import { createOperationLock } from "@jini-ai/db/recovery/operation-lock";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 import { createOperationUpdateLock } from "../operation-update-lock.js";
 import type { ApprovedHandoffPorts } from "../approved-handoff.js";
 import { buildSiteUpdateRegistrations, type SiteUpdateRuntime, type SiteUpdateToolDeps } from "../tools.js";
@@ -25,16 +26,17 @@ const OWNER = "owner-1";
 /** A durable supervisor stand-in: accepts the prepared update, then applies, verifies and rolls back out of band. */
 function createFakeSupervisor(fake: ReturnType<typeof createFakeSiteUpdate>) {
   const finished: SiteUpdateRunResult[] = [];
+  const { reporter, recorded } = recordingIncidents();
   const handoff: ApprovedHandoffPorts = {
     submitPrepared: async ({ prepared }) => {
       const apply = await fake.ports.site.applyUpdate({ plan: prepared.plan, backupId: prepared.backupId })
         .then(({ summary }) => ({ status: "landed" as const, summary }), () => ({ status: "failed" as const }));
-      finished.push(await finishPreparedSiteUpdate({ prepared, ports: { site: fake.ports.site, ids: fake.ports.ids }, apply }));
+      finished.push(await finishPreparedSiteUpdate({ prepared, ports: { site: fake.ports.site, ids: fake.ports.ids, reporter }, apply }));
       return { operationId: `op-${finished.length}` };
     },
     readLastAttempt: async () => undefined,
   };
-  return { handoff, finished };
+  return { handoff, finished, recorded };
 }
 
 function setup(options: FakeSiteUpdateOptions = {}, latest: SiteRelease = { version: "1.3.0", notes: "Faster pages." }) {
@@ -48,7 +50,7 @@ function setup(options: FakeSiteUpdateOptions = {}, latest: SiteRelease = { vers
   };
   const tool = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((r) => r.descriptor.id === APPLY)!;
   assert.ok(tool, "site_update_apply must be registered");
-  return { fake, surfaceExchanges, tool, deps, finished: supervisor.finished };
+  return { fake, surfaceExchanges, tool, deps, finished: supervisor.finished, recorded: supervisor.recorded };
 }
 
 function invoke(tool: ToolRegistration, input: unknown, emitSurface?: SurfaceEmitter) {
@@ -162,7 +164,7 @@ test("the approval is for the version on the card: a feed that moves on while th
 });
 
 test("a partially landed deployment is rolled back by the supervisor without claiming a successful update", async () => {
-  const { tool, fake, surfaceExchanges, finished } = setup();
+  const { tool, fake, surfaceExchanges, finished, recorded } = setup();
   const applyUpdate = fake.ports.site.applyUpdate;
   let partiallyDeployedVersion: string | undefined;
   fake.ports.site.applyUpdate = async (required, optional) => {
@@ -181,7 +183,9 @@ test("a partially landed deployment is rolled back by the supervisor without cla
   assert.equal(finished[0]!.outcome, "rolled-back");
   assert.equal(finished[0]!.backupId, "backup-1");
   assert.equal(finished[0]!.errorId, "ERR-FAKE-0000-0000-0001");
-  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed (The new version did not land.), so the site was rolled back to 1.2.0.");
+  // The reason is kept in the incident record under that id; the summary the owner reads names only the outcome.
+  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed, so the site was rolled back to 1.2.0.");
+  assert.deepEqual(recorded, ["The new version did not land."]);
   assert.deepEqual(finished[0]!.steps.map(({ step, status }) => [step, status]), [
     ["approval", "done"], ["backup", "done"], ["readiness", "done"], ["apply", "failed"], ["rollback", "done"],
   ]);
