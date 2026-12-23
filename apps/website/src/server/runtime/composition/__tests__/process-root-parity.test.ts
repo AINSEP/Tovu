@@ -232,7 +232,18 @@ async function buildDaemonRole(routeDeps: ReturnType<typeof createRouteDeps>): P
   resetPublishContentContributorsForTests();
   resetDuplicateResourceHandlersForTests();
   const { buildDaemonToolSurface } = await import("../../../inbound/assistant/__tests__/helpers/daemon-tool-surface.js");
-  const registry = await buildDaemonToolSurface(routeDeps);
+  // A Desktop site asked by its owner: the daemon learns the server's catalog through per-principal
+  // discovery, so any other view would hide the owner-only local access controls BYOK registers.
+  await routeDeps.identityReady;
+  const registry = await buildDaemonToolSurface(routeDeps, {
+    principalId: await routeDeps.ownerPrincipalId,
+    localAccess: {
+      mode: () => "open",
+      set: async ({ localAccess }) => ({ localAccess }),
+      acceptsCapability: () => false,
+      appendCookie: () => {},
+    },
+  });
   const ids = new Set(registry.list({}).map((d) => d.id));
   return { ids, publishContentTypes: currentPublishContentTypes(), duplicateResources: currentDuplicateResources() };
 }

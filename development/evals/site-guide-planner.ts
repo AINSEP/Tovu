@@ -1,11 +1,14 @@
 /** Unrun eval scaffold. Inject a model runner; this file opens no network connection and performs
  * no writes. Use a low-cost configured model (owner example: Claude Haiku 5.5) through the existing
  * provider runner; model ids and availability belong to that runner's live provider catalog. */
-import { SITE_GUIDE_POINTER } from "../../apps/website/src/assistant/site-guide-pointer.js";
+import { readFileSync } from "node:fs";
+
+// The system pointer now ships as the how-tovu-works playbook; read the shipped file so the eval cannot drift from it.
+const PLAYBOOK = readFileSync(new URL("../../content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md", import.meta.url), "utf8");
 
 export const SITE_GUIDE_PLANNER_CASE = {
   prompt: "Design a planner directory site.",
-  system: SITE_GUIDE_POINTER,
+  system: PLAYBOOK,
   variants: ["enriched", "core-only", "restricted"] as const,
 };
 export interface GuideEvalCall { readonly toolId: string; readonly input: Readonly<Record<string, unknown>> }

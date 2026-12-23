@@ -10,9 +10,10 @@
    values sit in exactly the cascade position they always had; another theme just stops matching. */
 :root:where(:not([data-admin-theme]), [data-admin-theme="classic"]) {
   --jini-density: 1;
-  --jini-font-body: system-ui, sans-serif;
-  --jini-font-heading: system-ui, sans-serif;
-  --jini-font-mono: ui-monospace, monospace;
+  /* Jini's screens and ours share one set of faces; see --font-* below. */
+  --jini-font-body: var(--font-ui);
+  --jini-font-heading: var(--font-display);
+  --jini-font-mono: var(--font-mono);
   --jini-radius: 8px;
   /* Warm off-white (#FAF9F7), not the cool blue-grey the rest of this ramp
      uses. Hue 84.6 is the deliberate odd one out here — every other neutral
@@ -412,7 +413,13 @@
   --jini-theme-control-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3.5 5.5 7 9l3.5-3.5' stroke='%23999FA6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-/* S11 must resolve on the pinned light element, where Settings supplies its local panel
+/* Jini re-derives its tokens on every nested [data-theme], which would flatten the raised step the
+   dark root sets above. Repeat it so cards inside a screen's own boundary match the rest. */
+:root:where(:not([data-admin-theme]), [data-admin-theme="classic"])[data-theme="dark"] [data-theme="dark"] {
+  --jini-bg-subtle: var(--surface-2);
+}
+
+/* S11 must resolve on the local light element, where Settings supplies its local panel
    color. Rebinding only the input leaves the public alias frozen to the root's panel color. */
 :root:where(:not([data-admin-theme]), [data-admin-theme="classic"]) [data-theme="light"] {
   --jini-theme-control-shadow-swatch-selected: 0 0 0 2px var(--jini-bg-panel), 0 0 0 4px var(--selected-ring);

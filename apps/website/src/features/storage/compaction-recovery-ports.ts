@@ -7,8 +7,7 @@ import { constants as fsConstants, createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { assertDatabaseStopped, inspectStoppedDatabase } from "#src/platform/db/kernel/stopped-database";
-import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
+import { assertDatabaseStopped, inspectStoppedDatabase, readStoppedLedgerRows } from "#src/platform/db/kernel/stopped-database";
 import { CHAT_LEDGER_TABLE, CHAT_MIGRATIONS, CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
 import { LEDGER_TABLE } from "#src/platform/db/migrations/runner";
 import type { CompactionDatabaseName, LedgerRead, ResolveCompactionAttentionRequired, RestoreFs, RestoreJournal, RestoreJournalEntry } from "./compaction-recovery.types.js";
@@ -106,12 +105,9 @@ export function siteRestoreJournal({ dir, database }: { dir: string; database: C
 /** Ledger rows `{ id, checksum }` ordered by `applied_at, id`; any read error is "unreadable", which refuses. */
 function readLedgerAt({ path: file, table }: { path: string; table: string }, _optional = {}): LedgerRead {
   try {
-    const db = openNativeSqlite(file, { readonly: true, fileMustExist: true });
-    try {
-      const rows = db.prepare(`SELECT id, checksum FROM "${table}" ORDER BY applied_at, id`).all() as { id: unknown; checksum: unknown }[];
-      if (!rows.every((row) => typeof row.id === "string" && typeof row.checksum === "string")) return { kind: "unreadable" };
-      return { kind: "ok", steps: rows.map((row) => ({ id: row.id as string, checksum: row.checksum as string })) };
-    } finally { db.close(); }
+    const rows = readStoppedLedgerRows({ path: file, table });
+    if (!rows.every((row) => typeof row.id === "string" && typeof row.checksum === "string")) return { kind: "unreadable" };
+    return { kind: "ok", steps: rows.map((row) => ({ id: row.id as string, checksum: row.checksum as string })) };
   } catch { return { kind: "unreadable" }; }
 }
 

@@ -92,3 +92,25 @@ test("boot owner and verification refusals disclose equivalent explanations and 
   assert.equal(bodies[0]!.error.replace(bodies[0]!.errorId, "ID"), bodies[1]!.error.replace(bodies[1]!.errorId, "ID"));
   assert.doesNotMatch(JSON.stringify(bodies), /BOOT_SECRET_CANARY|principal|mint|validat|owner_482/);
 });
+
+test("sign-out still revokes the session when looking up who is leaving fails", async t => {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  let lookups = 0;
+  t.mock.method(deps.sessionRepo, "findByTokenHash", async () => {
+    if (++lookups === 1) throw new Error(privateFact);
+    return { id: "existing-session", revokedAt: null };
+  });
+  const revoke = t.mock.method(deps.sessionRepo, "revoke", async () => {});
+  t.mock.method(console, "warn", () => {});
+  const app = express();
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors }, { onAdminSignOut: { signedOut: () => {} } });
+  const { res, capture } = createCapturingResponse();
+  res.clearCookie = () => res;
+  const req = { path: "/api/admin/v1/auth/logout", body: {}, ip: "127.0.0.1", headers: { cookie: "tovu_session=old-token" },
+    socket: { localPort: 408 }, get: () => undefined } as unknown as Request;
+  res.req = req;
+  await extractRouteHandler(app, "post", "/api/admin/v1/auth/logout")(req, res);
+  assert.equal(revoke.mock.callCount(), 1);
+  assert.equal(capture.statusCode, 200);
+});

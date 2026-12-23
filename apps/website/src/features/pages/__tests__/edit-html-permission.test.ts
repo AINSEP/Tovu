@@ -310,20 +310,13 @@ test("that pre-theme.edit backfill reaches ONLY admin — the editor is still re
   assert.equal(contentDecision.reason, "matched");
 });
 
-test("the pre-theme.edit backfill is additive — it never invents a theme.edit row, so admin does not silently regain site-wide theme-source authoring", async () => {
-  const { repos } = await buildChain("pre-theme-edit");
+test("boot also restores theme.edit to a pre-theme.edit admin, and to no other role", async () => {
+  const { principals, can } = await buildChain("pre-theme-edit");
 
-  const policy = await repos.policies.findByName({ workspaceId: WORKSPACE, name: "admin-builtin-policy" });
-  assert.ok(policy);
-  const held = (await repos.policyPermissions.listByPolicyId({ workspaceId: WORKSPACE, policyId: policy.id })).map(
-    (row) => row.permission
-  );
-
-  assert.ok(held.includes(PAGES_EDIT_HTML), "the one capability under discussion is granted");
-  // `theme.edit` is a STRICTLY LARGER script-injection capability than pages.edit_html: a theme
-  // template renders on every page of the site, not on one. Restoring it to this workspace is a
-  // separate decision, and this fix must not make it silently.
-  assert.ok(!held.includes("theme.edit"), "restoring page-HTML authoring must not also restore theme-source authoring");
+  // Admin's seeded theme-source authoring is restored by the built-in role backfill.
+  assert.equal((await can(principals.admin, "theme.edit")).allowed, true);
+  assert.equal((await can(principals.editor, "theme.edit")).allowed, false);
+  assert.equal((await can(principals.viewer, "theme.edit")).allowed, false);
 });
 
 test("the 'owner' principal is unaffected — it clears the gate on its '*' wildcard, not on a granted row", async () => {

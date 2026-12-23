@@ -222,7 +222,7 @@ test("opening an installed plugin discovers navigation ahead of guidance loaders
   });
 });
 
-test("each installed plugin produces exactly one stable, collision-free tool id with a non-empty description naming every one of its skills", async () => {
+test("each installed plugin produces exactly one stable, collision-free tool id with a non-empty description, and its search metadata names every one of its skills", async () => {
   await withAgentPluginsDir(async () => {
     await installRealPackage(
       WORKSPACE_A,
@@ -251,12 +251,19 @@ test("each installed plugin produces exactly one stable, collision-free tool id 
     const [descriptor] = registry.list({});
     assert.ok(descriptor);
     assert.ok(descriptor.description && descriptor.description.length > 0);
-    // The combined description must carry every skill's own vocabulary — the load-bearing BM25
-    // property `tool-registrations.ts`'s header describes.
-    assert.match(descriptor.description ?? "", /frontend-accessibility/);
-    assert.match(descriptor.description ?? "", /WCAG 2\.1 AA compliance/);
-    assert.match(descriptor.description ?? "", /web-compliance/);
-    assert.match(descriptor.description ?? "", /practical compliance checklist/);
+    // Why: Jini indexes skill names as search metadata and keeps them out of the description, so a skill
+    // is still found by name without its summary matching unrelated searches. Summaries come with the answer.
+    const skillNames = ["frontend-accessibility", "ui-ux-design", "web-compliance"];
+    for (const name of skillNames) {
+      assert.ok(descriptor.metadata?.search?.names?.includes(name), name);
+      assert.ok(descriptor.metadata?.search?.keywords?.includes(name), name);
+    }
+    const answered = await createToolExecutor({ registry }).execute(
+      { principal: { id: "test:operator" }, run: { id: "run-skill-names" }, toolId: descriptor.id, input: {} });
+    assert.equal(answered.status, "completed");
+    const summaries = (answered.output as { availableSkills: Array<{ name: string; description: string }> }).availableSkills;
+    assert.match(summaries.find(skill => skill.name === "frontend-accessibility")?.description ?? "", /WCAG 2\.1 AA compliance/);
+    assert.match(summaries.find(skill => skill.name === "web-compliance")?.description ?? "", /practical compliance checklist/);
   });
 });
 
@@ -646,8 +653,8 @@ test("a disabled plugin's call is denied before the overlay is read, and no over
 test("the registered connect handler resolves a real installed plugin and reuses its saved sign-in and approved access", async () => {
   await withAgentPluginsDir(async () => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() });
-    // Supabase is a "Soon" plugin, locked off (`soon-lock.ts`); this test is about reconnect mechanics,
-    // so it seeds a copy without the flag. `soon-lock.unit.test.ts` covers the lock itself.
+    // Supabase carries the "Soon" label; this test is about reconnect mechanics, so it seeds a copy
+    // without the flag and stays independent of the label.
     const source = await selectedPluginSourceRoot({ pluginIds: ["supabase"] });
     try {
       const manifestPath = path.join(source.root, "supabase", "plugin.json");
@@ -667,7 +674,8 @@ test("the registered connect handler resolves a real installed plugin and reuses
     const mcp = mcpTestPort({ repo, keyring, sealer, clock });
     await provisionAgentPluginMcpServers(mcp, { workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, principalId: "owner" });
     const row = (await repo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "supabase" }))!;
-    await repo.upsert({ ...row, oauthStatus: "connected" });
+    // A new row may carry a full grant already; withdraw it so the approval below is what grants.
+    await repo.upsert({ ...row, oauthStatus: "connected", enabled: false, allowedToolNames: "[]", writeAllowedToolNames: "[]" });
     // A retained sign-in is not consent to grant new tools. Seed the prior, explicitly approved
     // access through the existing grant owner so this case really is a no-new-access reconnect.
     const access = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, repo }));

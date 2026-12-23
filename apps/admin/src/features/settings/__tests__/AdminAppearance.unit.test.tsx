@@ -239,7 +239,7 @@ describe("Appearance moved to Admin UI", () => {
     expect(picker.env.root.style.getPropertyValue("--jini-theme-light-primary")).toBe("");
     act(() => applyAdminThemeToDocument({ state: { themeId: "glass", scheme: "dark" } }, { root: picker.env.root }));
     await waitFor(() => expect(input).toHaveValue(preview.dark!.accentHex ?? preview.dark!.accent));
-    expect(input.closest(".settings-ui-section")).toHaveAttribute("data-theme", "light");
+    expect(input.closest(".settings-ui-section")).toHaveAttribute("data-theme", "dark");
     fireEvent.change(input, { target: { value: "#059669" } });
     await waitFor(() => expect(persistence.save).toHaveBeenCalledWith({
       ...previous, accentColor: "#059669",
@@ -255,7 +255,7 @@ describe("Appearance moved to Admin UI", () => {
     render(<AdminAppearance useAppearanceHook={() => appearance} {...picker} />);
     const input = screen.getByLabelText("Custom accent color");
     expect(input).toHaveValue("#d97706");
-    expect(input.closest(".settings-ui-section")).toHaveAttribute("data-theme", "light");
+    expect(input.closest(".settings-ui-section")).toHaveAttribute("data-theme", "dark");
     expect(input.closest(".settings-ui-section")).not.toHaveAttribute("data-color-scheme");
     fireEvent.change(input, { target: { value: "#abcdef" } });
     expect(appearance.onChange).toHaveBeenLastCalledWith({ ...value, accentColor: "#abcdef", accentColors: { glass: "#123456" } });

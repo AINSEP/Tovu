@@ -275,3 +275,17 @@ async function resolveSavedCredential(deps: RouteDeps, baseUrl: string, cookie: 
   return resolveExecutionCredential({ deps: { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer },
     input: { workspaceId: deps.workspaceId, principalId: user.id } });
 }
+
+test("PUT keeps the stored maxTokens when the field is omitted and removes it for 0", async (t) => {
+  const { app } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const stored = async (body: unknown) => {
+    const res = await put(baseUrl, CREDENTIAL_PATH, cookie, body);
+    assert.equal(res.status, 200);
+    return ((await (await get(baseUrl, CREDENTIAL_PATH, cookie)).json()) as { data: { maxTokens: number | null } }).data.maxTokens;
+  };
+
+  assert.equal(await stored({ protocol: "openai", maxTokens: 4096 }), 4096);
+  assert.equal(await stored({ model: "next-model" }), 4096);
+  assert.equal(await stored({ maxTokens: 0 }), null);
+});

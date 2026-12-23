@@ -13,8 +13,8 @@ const USER = process.env.PGUSER ?? "la";
 const PORT = process.env.PGPORT ?? "5432";
 const HOST = process.env.PGHOST;
 
-export function connectionFor(database: string, password = process.env.PGPASSWORD): string {
-  const user = encodeURIComponent(USER);
+export function connectionFor(database: string, password = process.env.PGPASSWORD, role = USER): string {
+  const user = encodeURIComponent(role);
   const auth = password === undefined ? user : `${user}:${encodeURIComponent(password)}`;
   return `postgresql://${auth}@localhost:${PORT}/${database}${HOST !== undefined ? `?host=${encodeURIComponent(HOST)}` : ""}`;
 }
@@ -26,9 +26,19 @@ export async function sql(database: string, statement: string): Promise<string> 
   return result.value.map((row) => row.join("\t")).join("\n");
 }
 
-export async function recreateDatabase(database: string): Promise<void> {
+export async function recreateDatabase(database: string, owner?: string): Promise<void> {
   await sql("postgres", `DROP DATABASE IF EXISTS ${database}`);
-  await sql("postgres", `CREATE DATABASE ${database}`);
+  await sql("postgres", `CREATE DATABASE ${database}${owner === undefined ? "" : ` OWNER ${owner}`}`);
+}
+
+/** A login role with its own password, so a test can choose the password a server really checks. */
+export async function recreateLoginRole(role: string, password: string): Promise<void> {
+  await sql("postgres", `DROP ROLE IF EXISTS ${role}`);
+  await sql("postgres", `CREATE ROLE ${role} LOGIN PASSWORD '${password}'`);
+}
+
+export async function dropRole(role: string): Promise<void> {
+  await sql("postgres", `DROP ROLE IF EXISTS ${role}`);
 }
 
 export async function dropDatabase(database: string): Promise<void> {

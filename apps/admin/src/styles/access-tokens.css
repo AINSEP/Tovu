@@ -28,7 +28,7 @@
    wrapped icon-tab-row LOOK (`SettingsDialogShell` from `@jini-ai/ui`) without adopting that
    component (`AccessTokensTab.tsx`'s header explains why: it bundles a vertical sidebar plus a
    kicker/title/subtitle header that fights this page's own `.page-header`). Own class, not an
-   overload of `.tab-bar` — `.tab-bar` is shared by Media/Pages/ThemeExplore/Source Control/Deployment
+   overload of `.jini-ui-tab-bar` — `.jini-ui-tab-bar` is shared by Media/Pages/ThemeExplore/Source Control/Deployment
    and must not be affected by this page's own styling needs. */
 .access-tokens-category-filter { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .access-tokens-category-filter-item {
@@ -182,7 +182,7 @@ button.access-tokens-row-summary-expand:hover { color: var(--fg); }
    short next to it. */
 .access-tokens-row-block { display: inline-flex; flex-direction: column; align-items: stretch; align-self: flex-start; gap: var(--space-3); max-width: 100%; }
 
-/* Same muted/not-allowed language `.status-disabled`/`.tab-bar-item:disabled` already use elsewhere
+/* Same muted/not-allowed language `.status-disabled`/`.jini-ui-tab-bar-item:disabled` already use elsewhere
    in this app — the browser's own disabled-input default is too subtle here (this field sits right
    next to fully-editable ones on the same screen) to read as "locked" on its own. */
 .access-tokens-row-field-disabled:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }

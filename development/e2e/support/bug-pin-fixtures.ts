@@ -11,6 +11,7 @@ import JourneySiteCleanupReporter from "./journey-site-cleanup-reporter.js";
 import { pickFreePort } from "../../scripts/free-port.mjs";
 import { agentPluginSourceDir } from "../../test-support/agent-plugin-source.mjs";
 import { pinSessionHeaders } from "./bug-pin-auth.js";
+import { pinSitePlan } from "./bug-pin-site-plan.js";
 
 export * from "@playwright/test";
 export { JOURNEY_ADMIN_PASSWORD };
@@ -119,8 +120,9 @@ async function runPinSite(
   const realService = testInfo.tags.includes("@real-service");
   const live = testInfo.tags.includes("@live");
   if (realService && process.env.TOVU_E2E_REAL_SERVICES !== "1") throw new Error("Real-service pins require TOVU_E2E_REAL_SERVICES=1");
+  const plan = pinSitePlan({ pinApi, warm, outboundTestOrigins });
   const site = await createIsolatedJourneySite({ suite: `journeys-pins-${randomUUID()}` },
-    { ports: await pinPorts(), database: "sqlite", runtime: realService || live ? "local-cli" : "default" });
+    { ports: await pinPorts(), database: "sqlite", runtime: realService || live ? "local-cli" : "default", serveAdminFromApi: plan.serveAdminFromApi });
   PUBLIC_URL = site.apiURL; ADMIN_URL = site.adminURL;
   const isPublishPin = testInfo.titlePath.includes("Bug pin: live-publish-e2e");
   const published = {
@@ -185,7 +187,7 @@ async function runPinSite(
       }
     }
     writeFileSync(site.manifestPath, JSON.stringify(manifest), { mode: 0o600 });
-    for (const target of pinApi ? [warm ? "pin-api" : outboundTestOrigins.length ? "api-site-import" : "api", "admin"] : ["admin"]) {
+    for (const target of plan.targets) {
       const child = spawn(process.execPath, ["--import", "tsx", "development/e2e/support/start-journey-site.mjs", site.manifestPath, target],
         { cwd: REPO_ROOT, env: process.env, detached: process.platform !== "win32", stdio: target === "pin-api" ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"] });
       children.push(child);

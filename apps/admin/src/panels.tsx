@@ -736,7 +736,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "plugins",
     description: "Manage site plugins: install, inspect and turn them on or off.",
     allowedQueryParams: {"tab": null, "plugin": null},
-    anyOfPermissions: ["admin.plugins.read"],
+    anyOfPermissions: ["plugin.read"],
     render: (ctx, _options = {}) => <Plugins tabId={ctx.query.get("tab")} focusPluginId={ctx.query.get("plugin")} />,
     nav: {
       // SPEC-005 REQ-17/AC-25: the plugin system now ships (SPEC-045's Option A — finish SPEC-005,
@@ -757,7 +757,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Manage agent plugins: install, view details, turn on/off.",
     allowedQueryParams: {"tab": ["installed", "downloaded", "add", "marketplace"]},
     agentEntities: [{"type": "agent-plugin", "pattern": ""}],
-    anyOfPermissions: ["admin.plugins.read"],
+    anyOfPermissions: ["plugin.read"],
     render: (ctx, _options = {}) => <AgentPlugins useDetails={useWiredAgentPluginDetailsModal} useAgentPluginMemoryHook={useWiredAgentPluginMemory} useAgentPluginDetailsViewHook={useAgentPluginDetailsView} useAgentPluginSurfacesHook={useAgentPluginSurfaces} useAgentPluginUpdateHook={useAgentPluginUpdate} useAgentPluginsHook={useWiredAgentPlugins} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAgentPluginTabHook={useAgentPluginTab} useAgentPluginInstallHook={useAgentPluginInstall} useAgentPluginConfirmationHook={useAgentPluginConfirmation} tabId={ctx.query.get("tab")} />,
     nav: {
       // Sibling row alongside Plugins: surfaces the Agent Plugins open standard

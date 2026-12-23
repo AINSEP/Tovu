@@ -24,7 +24,7 @@ test("B06: the call keeps the moved statements' place in composeSiteServicesPhas
 
 test("B06: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "startBootData").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["menuRepo","navLocationBindingRepo","menuBindingsReady","newsletterListRepo","newsletterReady","commentsReady","transformDefinitionRepo","mediaTransformReady","blobHydrationReady"]);
+  assert.deepEqual(declared, ["menuRepo","navLocationBindingRepo","menuBindingsReady","declareDataModule","newsletterListRepo","newsletterReady","commentsReady","transformDefinitionRepo","mediaTransformReady","blobHydrationReady"]);
 });
 
 test("B06: later-built inputs are only read lazily", () => {

@@ -13,6 +13,7 @@ import type { SettingsRepoPort } from "@jini-ai/core/settings";
 import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "./media-url-bindings.js";
 import { exportHtml } from "@jini-ai/cms/html/site/export-html-policy";
 import { EXPORT_PREFLIGHT_COPY } from "./export-preflight-copy.js";
+import { disableServerForms } from "./server-forms.js";
 
 /** Shared render ports retain consent assets and outbound tracing; composition injects the real app. */
 export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHostDeps,
@@ -38,4 +39,9 @@ export function exportSite(
     requestHeaders: { "x-tovu-static-export": "1" }, exportHtml, withoutNativeFormTools, publicPageSecurityHeaders,
     extractListingMoreHrefs, extractListingPageHrefs, listingJsonNextPath, themePreviewExportSize, reportInfo: message => console.info(message),
   } });
+}
+
+/** `exportSite` for a folder the owner uploads themselves (Deployment > Static Site). */
+export async function exportSiteFolder(options: ExportSiteOptions, optional: Parameters<typeof exportSite>[1] = {}): Promise<ExportReport> {
+  return disableServerForms({ report: await exportSite(options, optional) });
 }

@@ -151,6 +151,11 @@ test("search words folded behind a sectioned description are still indexed, and 
   assert.doesNotMatch(JSON.stringify([catalog.describe({ id: "things_read" }), catalog.search({ query: "gadget" })]), /widget/);
 });
 
+test("a content_read card is found by a search word placed after its sectioned description", () => {
+  const catalog = buildToolCatalogQuery({ list: () => [{ id: "content_read.saved_thing", description: "Read one saved thing by its id.\n\nUse when: you have the id. — also known as: gadget" }] });
+  assert.deepEqual(catalog.search({ query: "gadget" }).map((hit) => hit.id), ["content_read.saved_thing"]);
+});
+
 test("a descriptor with no description at all seeds an empty string, both with and without keyword folding", () => {
   const bare = { id: "bare_tool_action", description: undefined };
   const withKeywords = buildToolCatalogQuery({ list: () => [bare] });

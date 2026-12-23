@@ -275,6 +275,42 @@ test("a crash report keeps its same reference in the existing lifecycle status",
   } finally { h.api.cancelAll(); h.cleanup(); }
 });
 
+test("a crash-looping site says in plain words why it stopped, and where its own messages are", () => {
+  const h = harness();
+  const errorId = "ERR-0000-0000-0000-0001";
+  try {
+    for (let failure = 0; failure < 4; failure++) {
+      h.api.onServerExit({ siteDir: "/sites/a", exit: { code: null, signal: "SIGKILL" }, server: {
+        outputTail: () => "PRIVATE_CHILD_OUTPUT",
+      } }, { errorId });
+    }
+    const detail = stateFor({ ctx: h.ctx, siteDir: "/sites/a" }).detail ?? "";
+    assert.match(detail, /force-stopped it, which often means memory ran out \(signal SIGKILL\)/);
+    assert.match(detail, /logs\/main\.log/);
+    assert.match(detail, new RegExp(errorId));
+    assert.doesNotMatch(detail, /PRIVATE_CHILD_OUTPUT/);
+  } finally { h.api.cancelAll(); h.cleanup(); }
+});
+
+test("when every restart then fails, the final message still says why the site first stopped", async () => {
+  const h = harness();
+  const ids = ["ERR-0000-0000-0000-0002", "ERR-0000-0000-0000-0003", "ERR-0000-0000-0000-0004"];
+  h.deps.projectReporter = createRecordingReporter({ ids, iso: "2026-12-22T00:00:00Z" }).reporter;
+  h.ports.handleStart = async () => { throw new Error("the port would not open"); };
+  try {
+    h.api.onServerExit({ siteDir: "/sites/a", exit: { code: 134, signal: null }, server: {} }, { errorId: "ERR-0000-0000-0000-0001" });
+    const state = stateFor({ ctx: h.ctx, siteDir: "/sites/a" });
+    for (let retry = 0; retry < ids.length; retry++) {
+      h.timers[retry]!.run();
+      await state.starting;
+    }
+    assert.equal(state.status, "failed");
+    assert.match(state.detail ?? "", /Could not start the website\. Reference ERR-0000-0000-0000-0004/);
+    assert.match(state.detail ?? "", /ran out of memory \(exit code 134\)/);
+    assert.match(state.detail ?? "", /ERR-0000-0000-0000-0001/);
+  } finally { h.api.cancelAll(); h.cleanup(); }
+});
+
 test("site power serializes restart with concurrent Stop and records the result for a disconnected caller", async () => {
   let state: "stopped" | "running" = "running";
   const actions: string[] = [];

@@ -26,8 +26,8 @@ export interface IdleCompactionRequired {
   readonly lastAttempt: (required: { dir: string }) => number | undefined;
   readonly recordAttempt: (required: { dir: string; at: number }) => void;
   readonly now: () => number;
-  readonly setInterval: (run: () => void, ms: number) => unknown;
-  readonly clearInterval: (handle: unknown) => void;
+  readonly setTimeout: (run: () => void, ms: number) => unknown;
+  readonly clearTimeout: (handle: unknown) => void;
 }
 interface IdleCompactionOptional {
   readonly idleThresholdSeconds?: number;
@@ -80,6 +80,16 @@ export function createStorageIdleCompaction(
       return "ran";
     } finally { child = false; }
   };
-  const handle = deps.setInterval(() => { void tick(); }, tickMs);
-  return { tick, dispose: () => { disposed = true; deps.clearInterval(handle); } };
+  // Idle time only grows while nobody touches the machine, so nothing can fall due before the
+  // threshold is reached. Sleeping until then keeps a machine in use from being polled every tick.
+  const delayMs = (): number => {
+    const idle = deps.idleSeconds();
+    return idle === "unknown" ? tickMs : Math.max(tickMs, (idleThresholdSeconds - idle) * 1000);
+  };
+  let handle: unknown;
+  const arm = (): void => {
+    if (!disposed) handle = deps.setTimeout(() => { void tick().finally(arm); }, delayMs());
+  };
+  arm();
+  return { tick, dispose: () => { disposed = true; deps.clearTimeout(handle); } };
 }

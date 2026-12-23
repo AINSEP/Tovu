@@ -6,7 +6,7 @@ import {
   createSiteShareBackend as createEngineSiteShareBackend,
   type SiteShareBackend, type SiteShareBackendOptional, type SiteShareBackendRequired, type SiteShareHost,
 } from "@jini-ai/devops/backup/site/share-backend";
-import type { StaticSitePorts } from "@jini-ai/devops/backup/site/static-copy";
+import { staticCopyLimitations, type StaticSitePorts } from "@jini-ai/devops/backup/site/static-copy";
 import type { BundledExportFilePolicy } from "@jini-ai/devops/backup/site/bundled-export-file-policy";
 import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-port";
 import type { SiteSharePlanContent } from "./plan-content.js";
@@ -21,6 +21,16 @@ import { allocateStaticExportThemes, parseStaticExportInput } from "./static-exp
 import { checkShareLimits } from "./share-policy.js";
 import { SHARE_EXPIRY_HOST, SHARE_OWN_FOLDER_PROVIDER } from "./share-expiry.js";
 
+/** Server-only findings per built static archive. The engine reports them only on the one create answer,
+ * so they are carried to the record step to be stored as notices, which every export row shows. */
+const SERVER_ONLY_FINDINGS = new WeakMap<object, readonly string[]>();
+
+/** The README's "Needs a server" lines across the selected themes, once each. O(n) findings. */
+function serverOnlyFindings({ copies }: { copies: readonly Parameters<typeof staticCopyLimitations>[0][] }, _options = {}): readonly string[] {
+  const lines = copies.flatMap(copy => staticCopyLimitations(copy, { download: true }));
+  return [...new Set(lines.filter(line => line.startsWith("Needs a server")))];
+}
+
 /** Tovu's collaborators, limits, redaction rules and copy for the engine share backend. */
 const SITE_SHARE_HOST: Omit<SiteShareHost, "buildShareZip"> = {
   // Applies the engine diagnostics rules plus the host API-key shape (owner decision B258: no host key prefix in Jini).
@@ -32,8 +42,18 @@ const SITE_SHARE_HOST: Omit<SiteShareHost, "buildShareZip"> = {
   appVersionOf: ({ content }: { content: SiteSharePlanContent }) => content.tovuVersion,
   checkShareLimits, newShareIdentity, allocateStaticExportThemes, parseStaticExportInput, captureStaticSite, isOwnShareFolder,
   // The engine treats registry/delivery/zip/themes as opaque values it only hands back; they are always this host's own.
-  buildStaticSiteZip: (required, optional) => buildStaticSiteZip(required as Parameters<typeof buildStaticSiteZip>[0], optional),
-  createSiteShare: (required, optional) => createSiteShare(required as Parameters<typeof createSiteShare>[0], optional as Parameters<typeof createSiteShare>[1]),
+  buildStaticSiteZip: async (required, optional) => {
+    const input = required as Parameters<typeof buildStaticSiteZip>[0];
+    const archive = await buildStaticSiteZip(input, optional);
+    SERVER_ONLY_FINDINGS.set(archive, serverOnlyFindings({ copies: input.copies ?? [input.copy] }));
+    return archive;
+  },
+  createSiteShare: (required, optional) => {
+    const input = required as Parameters<typeof createSiteShare>[0];
+    const options = optional as NonNullable<Parameters<typeof createSiteShare>[1]>;
+    const findings = SERVER_ONLY_FINDINGS.get(input.archive as object) ?? [];
+    return createSiteShare(input, findings.length ? { ...options, notices: [...(options.notices ?? []), ...findings] } : options);
+  },
   acknowledgeSiteShare: (required, optional) => acknowledgeSiteShare(required as Parameters<typeof acknowledgeSiteShare>[0], optional as Parameters<typeof acknowledgeSiteShare>[1]),
   revokeSiteShare: (required, optional) => revokeSiteShare(required as Parameters<typeof revokeSiteShare>[0], optional as Parameters<typeof revokeSiteShare>[1]),
   // P11 ST-12a/b: only this server's own share folder can host an expiring link; day choices and wording are Tovu's.

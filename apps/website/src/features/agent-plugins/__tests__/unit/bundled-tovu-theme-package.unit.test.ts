@@ -78,7 +78,8 @@ test("tovu-theme and site-import load ui-ux-design before designing themes or wr
   const designCall = guidance.indexOf('`load_agent_plugin` and `pluginId`');
   assert.ok(designCall >= 0 && designCall < guidance.indexOf("\n## "), "site-import's Tovu guidance: load design before the procedure");
   const guide = await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
-  assert.ok(guide.includes('Load Tovu plugin guidance with `load_agent_plugin` and `pluginId`, plus `skill` or `file` as needed.'), "the guide uses the portable Tovu loader");
+  // Why: the playbook rewrite (0.2.0) states the loader as a routing-table row.
+  assert.ok(guide.includes('| `load_agent_plugin` with pluginId, plus skill or file |'), "the guide uses the portable Tovu loader");
   const topics = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "tovu-site-guide.json"), "utf8"));
   assert.ok(topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes")?.explanation
     .includes('Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed.'), "the packaged themes topic names the shared loader");
@@ -402,7 +403,8 @@ test("W1 imports stage with provenance and only the named approved cutover", asy
 
 test("W8 packaged guide and host overlays advertise the shared plugin loader", async () => {
   const guide = await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
-  assert.match(guide, /Call `site_guide` directly if exposed, otherwise use the delegated executor in your tool list/, "the guide follows the available executor");
+  // Why: the playbook rewrite (0.2.0) names the site_guide calls and leaves out how the host runs them.
+  assert.match(guide, /call `site_guide\(\{"operation":"overview"\}\)`/, "the guide names the site guide call");
   assert.doesNotMatch(guide, /execute_readonly_delegated_tool/, "the guide never assumes a fixed proxy");
   for (const text of [guide, await importGuidance(), await importHostMapping(), await readFile(path.resolve(PLUGINS_ROOT, "../agent-plugin-overlays/ui-ux-design/GUIDANCE.md"), "utf8")]) {
     // The owner-approved ui-ux-design chat rules name the loader only in its call form, `load_agent_plugin({ … })`.

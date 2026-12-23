@@ -2,6 +2,7 @@ import { useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
 import { useThemePreviewFrame } from "@/features/themes/hooks/use-theme-preview-refresh.hooks";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { publishThemePreviewRefresh } from "../../themes/theme-preview-refresh";
@@ -9,6 +10,7 @@ import { PageEditor } from "../PageEditor";
 import type { PageEditorController } from "@jini-ai/admin/pages/hooks/use-page-editor.hooks";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { postsApi } from "@/features/posts/posts-host-ports";
+import { ApiError } from "@/lib/admin-http/request";
 import { PAGE_PREVIEW_IFRAME_SANDBOX } from "@jini-ai/admin/pages/page-editor-rules";
 
 const requiredPageEditorHooks = {
@@ -1176,5 +1178,135 @@ describe("doc-format pages and production logging", () => {
       info.mockRestore();
       vi.resetModules();
     }
+  });
+});
+
+// bug#4617: the HTML and Interactive editors showed an empty body for such a page, and whatever was
+// typed there was thrown away by Save.
+describe("PageEditor: a page stored as a document (body format doc)", () => {
+  const NOTICE =
+    "This page was saved in the older document format, so its text can't be edited here. Convert it to an HTML page to edit it. Until then, Save changes only the title, URL and status.";
+  const DOC_PAGE: AdminPost = {
+    ...BASE_PAGE,
+    bodyFormat: "doc",
+    bodyHtml: null,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Have a question?" }] }] },
+  };
+
+  it.each(["html", "interactive"] as const)("says why and offers no %s editor", (view) => {
+    renderEditor({ view, html: "", page: DOC_PAGE });
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Page HTML" })).toBeNull();
+    expect(screen.queryByTestId("interactive-editor")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("leaves a new page, whose document is still empty, editable", () => {
+    renderEditor({ view: "html", html: "", page: { ...DOC_PAGE, bodyJson: { type: "doc", content: [] } } });
+
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Page HTML" })).toBeInTheDocument();
+  });
+
+  const CONVERTED_HTML = "<p>Have a question?</p>";
+  const CHANGED = "This page was changed somewhere else, so it was not converted. The latest version is shown now.";
+  const FAILED = "Converting this page failed. Check the preview before saving.";
+
+  /** An editor whose stored page the fake write turns into an HTML page, and that counts how often
+   *  it was opened (each open is a fresh read of the page). */
+  function renderConvertible(overrides: { read?: () => Promise<{ html: string; version: number }>; write?: () => Promise<unknown>; dirty?: boolean } = {}) {
+    let stored: AdminPost = DOC_PAGE;
+    const opened = vi.fn();
+    const api = {
+      read: vi.fn(overrides.read ?? (async () => ({ html: CONVERTED_HTML, version: 1 }))),
+      write: vi.fn(
+        overrides.write ??
+          (async () => {
+            stored = { ...DOC_PAGE, bodyFormat: "html", bodyHtml: CONVERTED_HTML, version: 2 };
+          })
+      ),
+    };
+    function useFakeEditor() {
+      const [view, setView] = useState<PageEditorController["view"]>("preview");
+      useEffect(() => void opened(), []);
+      return controller({ page: stored, html: stored.bodyHtml ?? "", view, setView, dirty: overrides.dirty ?? false });
+    }
+    render(<PageEditor {...requiredPageEditorHooks} slug="pg1" usePageEditorHook={useFakeEditor} conversionApi={api as never} />);
+    return { api, opened };
+  }
+
+  async function confirmConversion() {
+    await userEvent.click(screen.getByRole("button", { name: "Convert to HTML to edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Convert page" }));
+  }
+
+  it("asks for confirmation before reading or writing anything", async () => {
+    const { api } = renderConvertible();
+
+    expect(screen.queryByRole("button", { name: "Convert page" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Convert to HTML to edit" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("The page becomes an HTML page");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Convert page" })).toBeNull();
+  });
+
+  it("writes the page's own content as HTML at the loaded version, then opens the HTML editor", async () => {
+    const { api, opened } = renderConvertible();
+
+    await confirmConversion();
+
+    expect(await screen.findByRole("textbox", { name: "Page HTML" })).toHaveValue(CONVERTED_HTML);
+    expect(api.read).toHaveBeenCalledWith({ id: "pg1" });
+    expect(api.write).toHaveBeenCalledWith({ id: "pg1", html: CONVERTED_HTML, expectedVersion: 1 });
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("does not write when the page changed since it was loaded", async () => {
+    const { api, opened } = renderConvertible({ read: async () => ({ html: CONVERTED_HTML, version: 2 }) });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a conflicting write as a change made elsewhere", async () => {
+    renderConvertible({
+      write: async () => {
+        throw new ApiError({ message: "version conflict", status: 409 }, {});
+      },
+    });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the page cannot be converted", async () => {
+    const reason = "This page's content could not be turned into HTML, so nothing was changed.";
+    const { api } = renderConvertible({
+      read: async () => {
+        throw new ApiError({ message: reason, status: 422 }, {});
+      },
+    });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(`${FAILED} ${reason}`)).toBeInTheDocument();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("does not convert over unsaved changes", () => {
+    renderConvertible({ dirty: true });
+
+    expect(screen.getByRole("button", { name: "Convert to HTML to edit" })).toBeDisabled();
+    expect(screen.getByText("Save your other changes before converting.")).toBeInTheDocument();
   });
 });
