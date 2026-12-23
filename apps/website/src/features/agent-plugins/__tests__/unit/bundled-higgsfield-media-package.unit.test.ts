@@ -14,7 +14,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
  * the specific things it was built to say.
  *
  * The plugin ships as `@jini-ai/agent-plugins/higgsfield-media` (D-W6); Tovu-only facts (the 15 s
- * abort, the refusal string, daemon-start restart, `TOVU_PUBLIC_URL`, Settings → External MCP) moved
+ * abort, the refusal string, daemon-start restart, `TOVU_PUBLIC_URL`, Integrations → External MCP) moved
  * to its overlay, `content/agent-plugin-overlays/higgsfield-media/`, and are pinned there.
  *
  * Mirrors the fly bundled-package test and
@@ -334,7 +334,7 @@ test("delivered failure guidance maps every observed failure string to a real ca
     assert.ok(host.includes(observed), `host guidance must carry the observed string '${observed}'`);
   }
 
-  assert.match(host, /Settings\s*(->|→)\s*External MCP/);
+  assert.match(host, /Integrations\s*(->|→)\s*External MCP/);
   assert.match(host, /known, still-unfixed relay defect/);
 
   // The bare 500 is the one most likely to be misreported as a catastrophe; it must be named as a
@@ -361,7 +361,7 @@ test("delivered failure guidance routes an expired OAuth token to the one tool t
   assert.match(failures, /cannot finish an OAuth sign-in\s+yourself/);
   // Where the operator signs in again is the host's screen, named by Tovu's overlay.
   const hostGuidance = await readHostGuidance();
-  assert.match(hostGuidance, /Settings\s*(->|→)\s*External MCP/);
+  assert.match(hostGuidance, /Integrations\s*(->|→)\s*External MCP/);
   assert.match(hostGuidance, /cannot run inside the chat|cannot happen inside this chat|sandboxed dialog/i);
 });
 

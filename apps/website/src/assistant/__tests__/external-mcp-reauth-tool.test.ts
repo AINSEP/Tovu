@@ -152,7 +152,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
   assert.ok(Number(resource?._meta?.[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the notice must carry its countdown deadline");
   const html = resource?.text ?? "";
   assert.match(html, /Higgsfield \(test\)/, "the dialog must name the actual server, not a generic message");
-  assert.match(html, /Settings.*External MCP/, "the dialog must point at the existing Settings authorize flow");
+  assert.match(html, /Integrations → External MCP/, "the dialog must point at the existing Integrations authorize flow");
 
   // Deliver the acknowledgement so the parked call resolves and the test does not leak a timer.
   const exchangeId = exchangeIdFromEmission(emitted[0]!);

@@ -58,7 +58,7 @@ import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
  *    submitting does nothing" failure mode this dispatch's own brief warns about, just for a different
  *    underlying reason than the allowlist trap.
  *
- * So this tool reuses the SAME authorize flow the admin UI already drives correctly — Settings →
+ * So this tool reuses the SAME authorize flow the admin UI already drives correctly — Integrations →
  * External MCP's own "Reconnect" button, backed by `POST .../mcp-servers/:id/oauth/connect`
  * (`server/inbound/admin-http/routes/external-mcp/oauth.ts`), which already runs in the right process
  * with the right callback wiring — by POINTING at it (`externalMcpSettingsDeepLink`, the same helper
@@ -153,8 +153,8 @@ function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; la
     uri: `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri,
     title: `Reconnect ${label}`,
     description:
-      `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open Settings → ` +
-      `External MCP and click Reconnect on ${label}, then let the assistant know once you have.`,
+      `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open ${EXTERNAL_MCP_SCREEN} ` +
+      `and click Reconnect on ${label}, then let the assistant know once you have.`,
     details: [{ label: "Where", value: settingsLink }],
     confirm: {
       label: "Got it",
@@ -187,7 +187,7 @@ function parseReauthServerId(ctx: Parameters<ToolHandler>[0]): string {
  * ceiling.
  *
  * @throws {ExternalMcpReauthRequiredError} No row exists, or it names no OAuth client identity at
- *   all — both reuse this error's wording ("ask the operator to reconnect it in Settings → External
+ *   all — both reuse this error's wording ("ask the operator to reconnect it in Integrations → External
  *   MCP"), which is accurate for either case.
  * @throws {Error} The row exists but is not OAuth-authenticated — a distinct message, because
  *   "authorization expired" would be actively misleading for a `static_env`/`none` connection that
@@ -319,7 +319,7 @@ export function buildExternalMcpReauthRegistrations(
         const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
 
         // Best-effort re-read: the administrator may answer well after the row's own status changed
-        // (they may have already reconnected it through Settings while this dialog was open).
+        // (they may have already reconnected it through Integrations while this dialog was open).
         const latest = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId });
         const currentStatus = latest ? resolveExternalMcpOAuthStatus(latest) : "disconnected";
 
