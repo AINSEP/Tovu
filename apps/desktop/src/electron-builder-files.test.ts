@@ -247,7 +247,7 @@ test("production extraResources copies Electron notices, npm CLIs, dependencies 
 
 test("production files includes every shell runtime entry point", () => {
   for (const filename of ["src/main/index.ts", "bin/tovu-desktop.ts", "src/desktop-mcp-http.ts", "src/tovu-server.ts",
-    "dist/preload/preload.cjs", "dist/speech/preload-speech.cjs", "dist/contracts/project.js", "dist/renderer/index.html"]) {
+    "dist/preload/preload.cjs", "dist/speech/preload-speech.cjs", "dist/renderer/index.html"]) {
     assert.equal(shipsPath(configuredFilePatterns(), filename), true, `${filename} must ship`);
   }
 });
