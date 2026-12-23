@@ -449,7 +449,7 @@ test("omitting writeAllowedToolNames on a later PUT clears it, exactly as allowe
   assert.deepEqual(server.writeAllowedToolNames, []);
 });
 
-test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToolNames collapses to '' via asStringField, clearing every write grant — fails CLOSED", async (t) => {
+test("an array body value for writeAllowedToolNames is a 400 that names the field and leaves the stored grants alone", async (t) => {
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, {
@@ -457,9 +457,7 @@ test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToo
     body: JSON.stringify({ ...validBody, allowedToolNames: "search_repositories, delete_repository", writeAllowedToolNames: "delete_repository" }),
   });
 
-  // The same pre-existing `asStringField` behaviour `allowedToolNames` already has (task #30):
-  // a non-string body value silently becomes `""` rather than a 400. Documented as a known,
-  // NOT-fixed-here bug — the assertion below pins that it fails CLOSED (grants cleared), not open.
+  // The list route returns tool names as arrays, so a caller can easily send one straight back.
   const put = await req(baseUrl, `${BASE}/github`, cookie, {
     method: "PUT",
     body: JSON.stringify({
@@ -468,10 +466,11 @@ test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToo
       writeAllowedToolNames: ["delete_repository"],
     }),
   });
-  assert.equal(put.status, 200, await put.text().catch(() => ""));
+  assert.equal(put.status, 400);
+  assert.match(await put.text(), /'writeAllowedToolNames' must be a single string, not a list or other value\. Nothing was saved\./);
 
   const server = await fetchServer(baseUrl, cookie, "github");
-  assert.deepEqual(server.writeAllowedToolNames, [], "an array input must clear the write list, never silently pass it through");
+  assert.deepEqual(server.writeAllowedToolNames, ["delete_repository"]);
 });
 
 test("authMode is not silently demoted to static_env by a PUT that omits it", async (t) => {

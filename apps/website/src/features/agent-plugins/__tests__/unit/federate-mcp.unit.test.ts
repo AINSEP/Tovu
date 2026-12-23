@@ -301,7 +301,8 @@ test("provisionAgentPluginMcpServers: the SAME plugin's untouched row is re-prov
   assert.equal(row?.oauthClientId ?? null, null, "a client minted for the old endpoint must not be reused");
   assert.notEqual(row?.oauthStatus, "connected");
   assert.equal(row?.provisionedByPluginId, "some-plugin");
-  assert.equal(row?.enabled, false);
+  // Re-provisioned fresh, so it starts enabled like every new row.
+  assert.equal(row?.enabled, true);
 });
 
 test("provisionAgentPluginMcpServers: a disabled row holding a saved access token is kept when the plugin declares token sign-in", async () => {
@@ -373,7 +374,8 @@ test("provisionAgentPluginMcpServers: the SAME plugin's row at an old url is lef
     await provisionAgentPluginMcpServers(deps, { ...input, servers: { remote: REMOTE_SERVER } });
     const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "remote" });
     assert.ok(row);
-    await deps.repo.upsert({ ...row, ...edit });
+    // A real edit advances the version, which is what marks the row as the operator's.
+    assert.equal(await deps.repo.updateIfVersion({ record: { ...row, ...edit }, expectedVersion: row.version, replaces: { sealedEnv: row.sealedEnv, sealedOAuth: row.sealedOAuth } }), true);
     const before = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "remote" });
 
     const result = await provisionAgentPluginMcpServers(deps, {

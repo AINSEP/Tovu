@@ -1,7 +1,7 @@
 /**
  * @file Any signed-in user may run an ordinary plugin tool: the executable registrar looks up no
  * permission for one, whatever `toolPermission` the host supplies. Runs the real Jini registrar with
- * the real plugin contribution builder. Tovu's binder still passes `admin.assistant.use`, which Jini ignores.
+ * the real plugin contribution builder. Tovu's binder passes none.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -55,7 +55,7 @@ test("a host's toolPermission is not required to run a plugin tool", async () =>
   registered.dispose();
 });
 
-test('Tovu binds exactly admin.assistant.use as the tool permission', () => {
+test('Tovu binds no tool permission', () => {
   const bound = bindExecutableToolRegistration({
     registry: createToolRegistry({}), workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'test' }),
     host: { loadContributions: async () => ({ items: [], refusals: [] }), connections: { readAccount: async () => null, getAccessToken: async () => 'unused' },
@@ -63,5 +63,5 @@ test('Tovu binds exactly admin.assistant.use as the tool permission', () => {
       state: () => ({ get: async () => null }), apiOrigins: async () => [], issuedTokens: createIssuedTokenMemories() },
     isActive: async () => true, applyApproval: ({ registration }) => registration, withExtensionApprovalPolicy: ({ registration }) => registration,
   });
-  assert.equal(bound.toolPermission, 'admin.assistant.use');
+  assert.equal('toolPermission' in bound, false);
 });

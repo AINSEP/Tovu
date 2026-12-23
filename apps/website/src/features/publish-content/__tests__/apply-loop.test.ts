@@ -1112,8 +1112,8 @@ test("a media row blocked at apply time downgrades that ONE row and the rest of 
   assert.equal(mediaRow?.writes, false);
   assert.equal(
     mediaRow?.reason,
-    "This item could not be applied. Check its requirements on the destination.",
-    "the row records the fixed missing-requirement reason"
+    `media 'vanishing-photo' cannot be applied — required blob '${photoSha256}' was never received by this destination`,
+    "the row records which file never arrived"
   );
   assert.doesNotMatch(
     mediaRow?.reason ?? "",

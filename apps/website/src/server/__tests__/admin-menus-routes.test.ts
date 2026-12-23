@@ -768,7 +768,7 @@ test("update-tree returns the empty-id not-found response for a missing menu id"
   const { res, capture } = createCapturingResponse();
   res.locals.principal = ownerPrincipal;
 
-  await handler({ params: { workspaceId: deps.workspaceId }, body: { items: [] } }, res); // no menuId
+  await handler({ params: { workspaceId: deps.workspaceId }, body: { expectedVersion: 1, items: [] } }, res); // no menuId
 
   // An empty menuId resolves nothing -- the ordinary not-found mapping, proof the `?? ""` fallback
   // produced a real (if unmatched) lookup key rather than throwing.
@@ -813,7 +813,7 @@ test("update menu tree: sendUpdateMenuTreeError's default 500 branch, forced via
   const { res, capture } = createCapturingResponse();
   res.locals.principal = ownerPrincipal;
 
-  await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { items: [] } }, res);
+  await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { expectedVersion: 1, items: [] } }, res);
 
   // Shared admin failure envelope: a correlatable id, never the repository's cause.
   assertAdminResponse({ actual: capture, expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: { message: "The menu operation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "menu operation" } });
@@ -889,7 +889,7 @@ test("update-tree logs the original error with or without a stack and returns an
       if (!hasStack) delete failure.stack;
       const { res, capture } = createCapturingResponse();
       res.locals.principal = ownerPrincipal;
-      await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { items: [] } }, res);
+      await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { expectedVersion: 1, items: [] } }, res);
 
       // 88f429c25 moved the route onto the shared incident envelope: an opaque text plus an id.
       assertAdminResponse({ actual: capture, expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: { message: "The menu operation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "menu operation" } });
@@ -973,7 +973,7 @@ test("update-tree: a thrown non-Error value is logged via String() and still ans
   {
     const { res, capture } = createCapturingResponse();
     res.locals.principal = ownerPrincipal;
-    await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { items: [] } }, res);
+    await handler({ params: { workspaceId: deps.workspaceId, menuId: "whatever" }, body: { expectedVersion: 1, items: [] } }, res);
     assertAdminResponse({ actual: capture, expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: { message: "The menu operation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "menu operation" } });
     assert.doesNotMatch(JSON.stringify(capture), /bare string/);
     const [recordedId] = assertIncidentDiagnostics({ incidents, step: "routes/menus/update-tree", diagnostics: [/^repo rejected with a bare string$/] });
