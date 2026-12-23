@@ -111,16 +111,19 @@ test("a version other than the one on offer is refused before any card or change
 });
 
 test("failed update preparation does not expose upstream details", async () => {
-  const { tool, fake } = setup();
+  const { tool, fake, deps } = setup();
   fake.ports.site.checkForUpdate = async () => { throw new Error("/private/site token=synthetic-private-marker"); };
+  const reported: unknown[] = [];
+  deps.reportStatusFailure = ({ error }) => { reported.push(error); };
   const { emitted, pending } = await raiseCard(tool);
   await assert.rejects(pending, (error: unknown) => {
     assert.ok(error instanceof ToolInputError);
-    assert.equal(error.message, "Could not check for updates. Nothing was changed.");
+    assert.equal(error.message, "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.");
     return true;
   });
   assert.deepEqual(emitted, []);
   assert.deepEqual(fake.calls, []);
+  assert.equal(reported.length, 1);
 });
 
 test("confirm: the approved version is handed to the durable supervisor, which applies it with a plain-words step log", async () => {

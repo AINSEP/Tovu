@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
+import { ApiError } from "../../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../../lib/admin-http/assistant-live-chats-api";
 import { settingsApi } from "../../../lib/admin-http/settings-api";
 import { ChatSettingsDialogWithCompaction } from "../ChatSettingsDialogWithCompaction";
@@ -63,4 +64,12 @@ it("shows Stop on exit as off by default and writes it on at workspace scope", a
   expect(box).not.toBeChecked();
   fireEvent.click(box);
   await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({ namespace: "core.assistant-live-chats", key: "stop_on_exit", scope: "workspace", valueJson: true }));
+});
+
+it("says why a switch could not be saved", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  vi.spyOn(settingsApi, "setSetting").mockRejectedValue(new ApiError({ message: "You cannot change workspace settings.", status: 403 }));
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  fireEvent.click(await toggle());
+  expect(await screen.findByText("You cannot change workspace settings.")).toBeInTheDocument();
 });

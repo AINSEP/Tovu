@@ -95,6 +95,8 @@ async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExe
   return deps.build === undefined ? checked : { ...checked, build: deps.build };
 }
 
+const UPDATE_CHECK_FAILED = "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.";
+
 async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<object> {
   const read = siteUpdateStatusRead({ runtime: deps.runtime, reportFailure: deps.reportStatusFailure ?? (() => {}) });
   let runningVersion: string | undefined;
@@ -112,7 +114,7 @@ async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolE
     return { ...status, checked: true, available: false, runningVersion, message: `You are on the latest version (${runningVersion}).` };
   }
   const message = availability.kind === "unavailable" ? "Site updates are unavailable on this host."
-    : "Could not check for updates. Nothing was changed.";
+    : UPDATE_CHECK_FAILED;
   return { ...status, checked: false, available: false, ...(runningVersion === undefined ? {} : { runningVersion }), message };
 }
 
@@ -125,8 +127,9 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
   refuseUnexpectedKeys({ input: input, allowed: ["toVersion"] });
   await deps.authorize({ ctx, permission: "system.write" });
   const runningVersion = await runtime.runningVersion();
-  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch(() => {
-    throw new ToolInputError({ message: "Could not check for updates. Nothing was changed." });
+  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch((error: unknown) => {
+    deps.reportStatusFailure?.({ error });
+    throw new ToolInputError({ message: UPDATE_CHECK_FAILED });
   });
   if (!update) return { runningVersion, plan: null };
   if (input.toVersion !== undefined && input.toVersion !== update.latest) {

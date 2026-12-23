@@ -74,3 +74,40 @@ it("does not resolve inherited property names as entity types", async () => {
   await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+/** Serves only the listed GET paths; every other read is the server's 404. */
+function serve(responses: Readonly<Record<string, unknown>>) {
+  vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>(async (input) => {
+    const path = String(input).replace("/api/admin/v1", "");
+    return Object.hasOwn(responses, path)
+      ? Response.json(responses[path])
+      : Response.json({ code: "NOT_FOUND", error: "Not found." }, { status: 404 });
+  }));
+}
+
+const WS = "/workspaces/workspace-local";
+const contentTypes = { "/content-types": { items: [{ key: "events" }] } };
+
+it.each([
+  ["forms", "form", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1"],
+  ["forms", "form-submissions", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1/submissions"],
+  ["collections", "collection-type", "events", contentTypes, "/collections/events"],
+  ["collections", "collection-entry", "e1", { ...contentTypes, "/entries": { items: [{ id: "e1", type: "events" }] } }, "/collections/events/e1"],
+  ["widgets", "widget-region", "footer", { [`${WS}/widgets/regions/footer`]: { id: "area-1" } }, "/widgets/regions/footer"],
+  ["integrations", "webhook-subscription", "s1", { [`${WS}/integrations/subscriptions`]: { subscriptions: [{ id: "s1" }] } }, "/addons/integrations/s1"],
+  ["email", "email-template", "t1", { [`${WS}/email-templates/t1`]: { id: "t1" } }, "/email/templates/t1"],
+] as const)("%s opens an existing %s and refuses a missing one", async (screen, type, id, responses, routePath) => {
+  serve(responses);
+  const navigate = vi.spyOn(router, "navigate");
+  await buildAdminAgentPages()[screen]!.navigate({ entity: { type, id } });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath });
+
+  navigate.mockClear();
+  await expect(buildAdminAgentPages()[screen]!.navigate({ entity: { type, id: "absent" } })).rejects.toThrow("not found");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("a row that is not a collection entry has no editor to open", async () => {
+  serve({ ...contentTypes, "/entries": { items: [{ id: "a1", type: "widget_area" }] } });
+  await expect(lookupAdminNavigationEntity({ page: "collections", type: "collection-entry", id: "a1" })).resolves.toBeNull();
+});

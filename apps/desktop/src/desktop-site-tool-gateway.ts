@@ -77,7 +77,7 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
       } });
     };
     return await Promise.race([aborted, send().then(response => {
-      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status}). Nothing was run. Try again; if it keeps failing, restart the website.` });
       return read(response, controller.signal);
     })]);
   } finally {

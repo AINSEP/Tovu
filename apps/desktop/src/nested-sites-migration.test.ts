@@ -289,3 +289,12 @@ test("a container that cannot be removed for any reason but non-empty/gone is re
     assert.deepEqual(f.reports, [], `${code} is an expected keep`);
   }
 });
+
+test("a refused move's output is redacted before it reaches the log", async (t) => {
+  const f = failureFixture(t);
+  fs.mkdirSync(path.join(f.root, "alpha"));
+  await f.migrate(f.workspace(), { move: () => Promise.reject(new Error("request refused: Authorization: Bearer abcdefghijklmnop0123456789")) });
+  assert.equal(f.reports.length, 1);
+  assert.match(f.reports[0]!, /request refused/);
+  assert.doesNotMatch(f.reports[0]!, /abcdefghijklmnop0123456789/);
+});

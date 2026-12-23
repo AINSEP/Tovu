@@ -15,6 +15,12 @@ interface ExecutionProbeInput {
   useAdminStoredCredential?: boolean;
 }
 
+/** An `ApiError`, because the status line replaces any other error's text with a generic fallback. */
+function readinessError({ problem, status }: { problem: string; status: number }, _optional: Record<string, never> = {}): ApiError {
+  const message = `Could not check the assistant's status (${problem}, HTTP ${status}). Reload this page; if it keeps happening, restart the site.`;
+  return new ApiError({ message, status });
+}
+
 /** The admin API calls of the ai-assistant feature. */
 export const aiAssistantApi = {
   // "Execution mode" tab (`@jini-ai/ui`'s `ExecutionTab`) — Local CLI detection + BYOK connection
@@ -87,12 +93,12 @@ export const aiAssistantApi = {
     // finding, 2026-08-17) — the least informative thing a STATUS CHECK could possibly show.
     const contentType = res.headers.get("content-type") ?? "";
     if (!contentType.includes("application/json")) {
-      throw new Error(`Could not check the assistant's status (unexpected response, HTTP ${res.status}).`);
+      throw readinessError({ problem: "unexpected response", status: res.status });
     }
     try {
       return (await res.json()) as { ready: boolean; assistantDaemonKnownFailed?: true };
     } catch (cause) {
-      throw new Error(`Could not check the assistant's status (malformed response, HTTP ${res.status}).`, { cause });
+      throw Object.assign(readinessError({ problem: "malformed response", status: res.status }), { cause });
     }
   },
   // The SITE's encrypted provider credential (ADR-058) — a DIFFERENT key from the browser-local one

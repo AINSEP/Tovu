@@ -354,6 +354,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "collections",
     description: "Define content collections and edit their entries.",
     anyOfPermissions: ["admin.collections.read"],
+    agentEntities: [{"type": "collection-type", "pattern": "/:contentTypeKey"}, {"type": "collection-entry", "pattern": "/:contentTypeKey/:entryId"}],
     render: (ctx, _options = {}) => {
       // Guaranteed present on both routes below: both patterns start with `/:contentTypeKey`.
       const contentTypeKey = ctx.params.contentTypeKey;
@@ -409,7 +410,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "widgets",
     description: "Create widgets and place them in site regions.",
     allowedQueryParams: {"type": null},
-    agentEntities: [{"type": "widget", "pattern": "/:widgetId"}],
+    agentEntities: [{"type": "widget", "pattern": "/:widgetId"}, {"type": "widget-region", "pattern": "/regions/:regionKey"}],
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "widget-regions":
@@ -467,6 +468,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "forms",
     description: "Create forms and review submissions.",
     anyOfPermissions: ["admin.forms.manage"],
+    agentEntities: [{"type": "form", "pattern": "/:formId"}, {"type": "form-submissions", "pattern": "/:formId/submissions"}],
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "form-editor":
@@ -846,6 +848,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Review webhook subscriptions and delivery results.",
     // The `/:subscriptionId` deliveries drill-down reads `routes/integrations/deliveries.ts`.
     anyOfPermissions: ["admin.integrations.manage"],
+    agentEntities: [{"type": "webhook-subscription", "pattern": "/:subscriptionId"}],
     render: (ctx, _options = {}) => {
       if (ctx.view === "integration-deliveries") {
         // Guaranteed present: this view only fires when `/:subscriptionId` matched. Unchanged by
@@ -1221,6 +1224,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Manage email delivery and message templates. Tabs: Overview, Provider, Sender, Templates and Activity.",
     allowedQueryParams: {"tab": null, "p": null},
     anyOfPermissions: ["admin.forms.manage"],
+    agentEntities: [{"type": "email-template", "pattern": "/templates/:templateId"}],
     // A template's editor is a full page like a Page's (owner, 2026-10-22): `/email/templates/:id`.
     render: (ctx, _options = {}) => (ctx.view === "email-template-editor"
       ? <EmailTemplateEditor key={ctx.params.templateId} id={ctx.params.templateId} />
