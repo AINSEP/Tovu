@@ -4,7 +4,9 @@ import { after, before, test } from "node:test";
 import { sql } from "kysely";
 
 import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
-import { freshPostgresContentDatabase } from "#src/platform/db/__tests__/postgres-database";
+import { freshPostgresDatabase } from "#src/platform/db/__tests__/postgres-database";
+import { migrateContentDatabase } from "#src/platform/db/migrations/index";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { ContentDatabase } from "#src/platform/db/content-database.generated";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import type { PostRecord, PostRevisionInput } from "@jini-ai/cms/posts/post";
@@ -26,8 +28,11 @@ let second: ContentKernel;
 let observer: ContentKernel;
 
 before(async () => {
-  const url = freshPostgresContentDatabase(DATABASE);
+  const url = freshPostgresDatabase(DATABASE);
   first = openPostgresKernel<ContentDatabase>({ connectionString: url });
+  // Brought to head by the migration runner, as a real Postgres site is: `save()` also writes the post search
+  // projection, a table only step 0001_post_search creates (the reference DDL leaves search indexes out).
+  await migrateContentDatabase({ kernel: first as unknown as KyselyKernel<unknown> });
   second = openPostgresKernel<ContentDatabase>({ connectionString: url });
   observer = openPostgresKernel<ContentDatabase>({ connectionString: url });
 });
