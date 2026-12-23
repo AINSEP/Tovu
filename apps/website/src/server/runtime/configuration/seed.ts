@@ -204,36 +204,45 @@ const themesDoc = doc({ kids: [
     li({ kids: [p({ kids: ["Activate your copy when you are happy with it."] })] }),
   ] }),
   h({ level: 2, text: "Where behavior comes from" }),
-  p({ kids: ["Whatever the tier, a theme gains new capability from a ", t({ text: "plugin" }, { marks: ["bold"] }), ", the trusted plane where code lives with its permissions shown up front. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), " and ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
+  p({ kids: ["Whatever the tier, new behavior comes from a ", t({ text: "plugin" }, { marks: ["bold"] }), ", which is code you turn on yourself. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), " and ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
 ] });
 
 const pluginsDoc = doc({ kids: [
-  p({ kids: ["If a theme is arrangement, a plugin is capability. When a site needs something new — a word counter, an SEO panel, a custom block — a plugin provides it."] }),
-  h({ level: 2, text: "The split that keeps you safe" }),
-  p({ kids: ["Most themes are data — you can install one from a stranger without a second thought — and the rare theme that carries its own code is clearly marked before you install it (see ", link({ text: "How Themes Work", href: "/how-themes-work" }), " for the tiers). Plugins are the trusted plane where capability always lives. Keeping those planes separate is the whole security model: you add a plugin the way you'd add a dependency — deliberately, with its permissions shown up front."] }),
+  p({ kids: ["A theme decides how your site looks. A plugin adds something your site can do."] }),
+  h({ level: 2, text: "Two kinds of plugin" }),
   ul({ items: [
-    "Plugins declare exactly what they touch: content fields, a few typed hooks, and admin surfaces.",
-    "A plugin can extend a post with its own data, but it never runs raw migrations against your database.",
-    "Capabilities are permission-scoped, so the blast radius is always visible.",
+    li({ kids: [p({ kids: ["Site plugins change how the site itself works. You find them under ", t({ text: "Plugins" }, { marks: ["bold"] }), " in the admin."] })] }),
+    li({ kids: [p({ kids: ["Agent plugins give the assistant extra guidance and tools. You find them under ", t({ text: "Agent Plugins" }, { marks: ["bold"] }), "."] })] }),
   ] }),
-  h({ level: 2, text: "Themes and plugins together" }),
-  p({ kids: ["A good-looking theme sometimes needs a capability its components don't cover. Rather than making you download a theme and then go hunt for the right plugin, a ", t({ text: "theme bundle" }, { marks: ["bold"] }), " can declare the plugins it needs and install them in one consented step. The theme stays code-free; the behavior lives in the plugin."] }),
-  quote({ lines: ["Plugins power it; themes arrange it."] }),
+  h({ level: 2, text: "Site plugins that come with Tovu" }),
+  ul({ items: [
+    li({ kids: [p({ kids: ["Word Count counts the words in a post each time you save it."] })] }),
+    li({ kids: [p({ kids: ["Content Analyzer gives a post a search-engine score from 0 to 100 each time you save it."] })] }),
+    li({ kids: [p({ kids: ["Recharts draws charts."] })] }),
+  ] }),
+  h({ level: 2, text: "Adding your own" }),
+  p({ kids: ["When Tovu runs on your own computer, the ", t({ text: "Plugins" }, { marks: ["bold"] }), " page has an ", t({ text: "Add a plugin" }, { marks: ["bold"] }), " tab that takes a ZIP file or a folder. You review it first, and it is installed switched off. On a hosted site this is unavailable unless whoever runs the server allows it."] }),
+  h({ level: 2, text: "Only turn on what you trust" }),
+  p({ kids: ["A site plugin is code. Once you turn it on it has full server access: it can run code on your site and change its database."] }),
+  p({ kids: ["An agent plugin lets the assistant use its guidance and tools. Each action still follows your access settings."] }),
+  h({ level: 2, text: "Themes and plugins" }),
+  p({ kids: ["Choosing a theme does not install or turn on any plugin. You do that yourself. To write a plugin, see ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
 ] });
 
 const pluginApiDoc = doc({ kids: [
-  p({ kids: ["The plugin API is small on purpose. A plugin is a prebuilt module plus a signed manifest that declares what it extends. This page sketches the surface — the full contract lives in the SDK."] }),
+  p({ kids: ["A site plugin is a folder of built code with a manifest, ", t({ text: "jini.plugin.json" }, { marks: ["code"] }), " (the older name ", t({ text: "tovu.plugin.json" }, { marks: ["code"] }), " also works), and an entry file, ", t({ text: "server/index.mjs" }, { marks: ["code"] }), ". The manifest names the plugin, declares what it uses and lists a hash for each file, which Tovu checks before loading it."] }),
   h({ level: 2, text: "A hook" }),
-  p({ kids: ["Plugins subscribe to typed hooks. The v1 walking-skeleton ships one, so you can see the shape:"] }),
+  p({ kids: ["A plugin attaches to typed hooks. There is one today, which runs before a post or page is saved. In this example ", t({ text: "countWords" }, { marks: ["code"] }), " is a function you write yourself:"] }),
   code({ text: "import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from \"@tovu/sdk\";\n\nexport default definePlugin({\n  setup(sdk) {\n    sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, (entry) => ({\n      wordCount: countWords(entry.bodyJson),\n    }));\n  },\n});" }),
-  h({ level: 2, text: "Extension fields, not schema changes" }),
-  p({ kids: ["A plugin never owns your schema. It writes into a namespaced ", t({ text: "ext" }, { marks: ["code"] }), " bag keyed by plugin id, so two plugins can never collide and uninstalling one never corrupts your tables."] }),
+  h({ level: 2, text: "Storing your own data" }),
+  p({ kids: ["To keep data with a post, write fields under ", t({ text: "ext.{pluginId}" }, { marks: ["code"] }), ". Declare each field in the manifest; a field you did not declare is refused. Because every plugin has its own name there, two plugins do not overwrite each other."] }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), t({ text: " — a setup(sdk) function that attaches your hooks. The plugin's id and capabilities live in its manifest." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "content.entry.beforeSave" }, { marks: ["code"] }), t({ text: " — the first typed hook; more land as the surface grows." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "ext.{pluginId}" }, { marks: ["code"] }), t({ text: " — where a plugin's data lives, namespaced and safe." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), ": takes a setup function that attaches your hooks. The plugin's id and capabilities live in its manifest."] })] }),
+    li({ kids: [p({ kids: [t({ text: "content.entry.beforeSave" }, { marks: ["code"] }), ": the hook that runs before a save."] })] }),
+    li({ kids: [p({ kids: [t({ text: "ext.{pluginId}" }, { marks: ["code"] }), ": where your plugin's fields are kept."] })] }),
   ] }),
-  p({ kids: [t({ text: "This is a preview of a thin slice; the API is not yet stable." }, { marks: ["italic"] })] }),
+  p({ kids: ["A plugin runs with full server access, so these fields are the supported way to store data, not a sandbox. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), "."] }),
+  p({ kids: [t({ text: "The API is not stable yet." }, { marks: ["italic"] })] }),
 ] });
 
 const selfHostingDoc = doc({ kids: [
