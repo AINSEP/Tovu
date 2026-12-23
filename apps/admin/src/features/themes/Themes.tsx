@@ -326,7 +326,11 @@ function ThemeActivateSwitch({
       aria-busy={control.busy}
       className="agent-plugin-switch theme-card-switch"
       disabled={control.disabled}
-      onClick={() => void activate({ themeId: control.target })}
+      // A double-click's second half (`detail` 2) is never a second choice: the grid can move between
+      // the two (a banner above it comes or goes), putting another theme's switch under the pointer.
+      onClick={(event) => {
+        if (event.detail < 2) void activate({ themeId: control.target });
+      }}
       aria-label={actionButtonAriaLabel({ idleVerb: t("Activate"), busyVerb: t(control.busyKey), busy: control.busy, itemName: name })}
       title={t(control.titleKey)}
       {...agentHandle({ handle: `${handleBase}-activate` }, {
@@ -615,11 +619,14 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
   }
 
   const grouped = groupThemesByTabGroup({ themes, themeTiers });
+  // The tab and card order both follow the theme the screen opened with, so activating or turning a
+  // theme off never swaps or reshuffles the cards under the pointer.
+  const openedWithThemeId = firstActiveThemeId ?? settings.activeThemeId;
   // Derived straight from the `?tab=` prop (ADR-063) — no local `useState` override anymore.
   // `resolveThemesActiveTabId` folds in the same "fall back to the active theme's own tab group"
   // default `manualTab ?? defaultThemeTabGroup(...)` used before this prop existed, and
   // additionally guards against an unrecognized/stale query value (see that function's own doc).
-  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: settings, themeTiers: themeTiers });
+  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: { ...settings, activeThemeId: openedWithThemeId }, themeTiers: themeTiers });
   // `?? []` is a guard, not a live branch: `resolveThemesActiveTabId` only returns a real
   // `ThemeTabGroup` now that the theme Marketplace tab is gone (2026-10-04).
   // The theme active when the screen opened first, then A-Z by display name (`sortThemesForDisplay`).
@@ -627,7 +634,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
     // `groupThemesByTabGroup` seeds every tab group (empty when it has no themes) and `activeTab` is
     // always a resolved, valid group, so this lookup always hits.
     themeIds: grouped[activeTab as ThemeTabGroup],
-    activeThemeId: firstActiveThemeId ?? settings.activeThemeId,
+    activeThemeId: openedWithThemeId,
     themeNames,
   });
 
