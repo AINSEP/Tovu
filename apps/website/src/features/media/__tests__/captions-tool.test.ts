@@ -18,7 +18,7 @@ function record(id: string, sha256: string, overrides: Partial<MediaRecord> = {}
 
 async function harness() {
   const mediaRepo = new InMemoryVersionedMediaRepo({}, { initialRows: [
-    record("video", SHA.video), record("subs", SHA.vtt), record("still", SHA.jpeg), record("binned", SHA.vtt, { status: "trashed" }),
+    record("video", SHA.video), record("subs", SHA.vtt), record("still", SHA.jpeg, { captions: { assetId: "subs", srclang: "en", label: null } }), record("binned", SHA.vtt, { status: "trashed" }),
   ] });
   const mediaContentTypeStore = new InMemoryMediaContentTypeStore();
   for (const [sha256, contentType] of [[SHA.video, "video/mp4"], [SHA.vtt, "text/vtt"], [SHA.jpeg, "image/jpeg"]] as const) {
@@ -28,7 +28,7 @@ async function harness() {
     clock: { nowMs: () => Date.parse("2026-12-22T00:00:00.000Z") }, mediaRepo, mediaContentTypeStore });
   assert.ok(registration);
   const call = async (input: Record<string, unknown>) => registration.handler({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "run-1" }, signal: new AbortController().signal, input });
-  const stored = async () => mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "video" });
+  const stored = async (id = "video") => mediaRepo.findById({ workspaceId: WORKSPACE_ID, id });
   return { call, stored };
 }
 
@@ -50,4 +50,13 @@ test("a file that is not .vtt, one in Trash, a bad language and a stale version 
   await assert.rejects(call({ mediaId: "video", captionsAssetId: "subs", srclang: "English" }), /short code/);
   await assert.rejects(call({ mediaId: "video", captionsAssetId: "subs", srclang: "en", expectedVersion: 7 }), /now version 1/);
   assert.equal((await stored())?.version, 1);
+});
+
+test("captions cannot be set on a photo, but a stray track on one can be removed", async () => {
+  const { call, stored } = await harness();
+  await assert.rejects(call({ mediaId: "still", captionsAssetId: "subs", srclang: "en" }), /is not a video/);
+  await assert.rejects(call({ mediaId: "still", label: "English" }), /is not a video/);
+  assert.equal((await stored("still"))?.version, 1);
+  await call({ mediaId: "still", captionsAssetId: "" });
+  assert.equal((await stored("still"))?.captions, null);
 });
