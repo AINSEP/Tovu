@@ -138,6 +138,9 @@
 /* Same shape as `styles.css`'s `.term-picker-checkbox` — inline-flex row, small gap, no box. */
 .jini-menu-item-advanced-checkbox { display: inline-flex; align-items: center; gap: 0.35rem; }
 
+/* The widget region row the operator last pressed or focused: what "this one" means to the chat. */
+.jini-widget-region-placements .menu-item-row[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent-ring); }
+
 /* Preview fullscreen control. A translucent symbol floating on the preview itself (owner's ask,
    2026-09-15) rather than a labelled button in the toolbar: the same control in the same place
    both collapsed and expanded, so the way out is always visible on screen — the failure that

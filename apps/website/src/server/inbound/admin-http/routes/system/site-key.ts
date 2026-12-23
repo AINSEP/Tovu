@@ -137,6 +137,9 @@ export type AdminSiteKeyDeps = Pick<
   "workspaceId" | "authorize" | "siteBinding" | "contentKernel" | "dbOps" | "restorePointsRepo" | "idGen" | "clock" | "webhookSubscriptionRepo"
 >;
 
+/** What reading the status needs, without the write and permission ports. */
+type SiteKeyReadDeps = Pick<RouteDeps, "siteBinding" | "contentKernel">;
+
 const BASE_PATH = "/api/admin/v1/workspaces/:workspaceId/system/site-key";
 
 /**
@@ -203,7 +206,7 @@ export function siteKeyState(input: SiteKeyStateInput): SiteKeyState {
  *
  * @complexity O(1) `existsSync` plus one {@link hasKeyDependentData} scan.
  */
-async function siteHasKeyDependentData(deps: AdminSiteKeyDeps): Promise<boolean> {
+async function siteHasKeyDependentData(deps: SiteKeyReadDeps): Promise<boolean> {
   const siteDir = deps.siteBinding.dir;
   if (existsSync(join(siteDir, STORAGE_SECRET_FILENAME))) return true;
   if (deps.contentKernel === undefined) return findSiteKeyDependentData({ siteDir });
@@ -278,20 +281,25 @@ function registerAdminSiteKeyGenerateRoute({ app, deps, siteKey }: { app: Expres
   } }));
 }
 
+/** The status the Secrets screen and the assistant's status tool both report. Holds no key value. */
+export async function readSiteKeyStatus(deps: SiteKeyReadDeps): Promise<{ status: SiteKeyStatus; state: SiteKeyState; runtimeMode: ReturnType<typeof resolveRuntimeMode> }> {
+  const { sources } = resolveSiteKeySources(deps);
+  const status = inspectSiteKeyMaterial({ sources });
+  const state = siteKeyState({
+    active: status.active,
+    invalid: status.invalid,
+    fingerprint: status.fingerprint,
+    metaFingerprint: status.active ? resolveSiteKeyFingerprint({ siteDir: deps.siteBinding.dir }) : undefined,
+    hasKeyDependentData: !status.active && !status.invalid ? await siteHasKeyDependentData(deps) : false,
+  });
+  return { status, state, runtimeMode: resolveRuntimeMode() };
+}
+
 export function registerAdminSiteKeyRoutes({ app, deps, siteKey }: { app: Express; deps: AdminSiteKeyDeps; siteKey: SiteKeyKeyWriter }, _optional = {}): void {
   app.get(BASE_PATH, asyncRoute({ handler: async (req, res) => {
     if (await rejectUnlessAuthorized(req, res, deps)) return;
-    const { sources } = resolveSiteKeySources(deps);
-    const status = inspectSiteKeyMaterial({ sources });
-    const state = siteKeyState({
-      active: status.active,
-      invalid: status.invalid,
-      fingerprint: status.fingerprint,
-      metaFingerprint: status.active ? resolveSiteKeyFingerprint({ siteDir: deps.siteBinding.dir }) : undefined,
-      hasKeyDependentData:
-        !status.active && !status.invalid ? await siteHasKeyDependentData(deps) : false,
-    });
-    res.status(200).json({ ...status, state, runtimeMode: resolveRuntimeMode() });
+    const { status, state, runtimeMode } = await readSiteKeyStatus(deps);
+    res.status(200).json({ ...status, state, runtimeMode });
   } }));
 
   app.post(`${BASE_PATH}/reveal`, asyncRoute({ handler: async (req, res) => {

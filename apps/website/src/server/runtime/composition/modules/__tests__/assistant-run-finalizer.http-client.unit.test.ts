@@ -273,3 +273,16 @@ test("the default transport reads global fetch at request time and forwards the 
   ]);
   assert.deepEqual(signals, [abort.signal, undefined]);
 });
+
+test("opening a run's events sends the resume position only when there is one", async () => {
+  const headers: Record<string, string>[] = [];
+  const client = createHttpRunDaemonClient({ observability }, {
+    currentUrl: () => "http://127.0.0.1:4200",
+    fetch: async (_url, init) => { headers.push(init?.headers as Record<string, string>); return new Response(""); },
+  });
+  const run = { runId: "resumed", principalId: "owner" };
+  await client.openEvents(run);
+  await client.openEvents(run, { afterCursor: "12" });
+  assert.equal(headers[0]?.["Last-Event-ID"], undefined);
+  assert.equal(headers[1]?.["Last-Event-ID"], "12");
+});

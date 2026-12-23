@@ -109,6 +109,18 @@ export function buildDeploymentOverviewSnapshot(input: {
   };
 }
 
+/** The live snapshot of the served site, for the route and the assistant's status tool alike.
+ * @complexity O(1) plus one key-file read. */
+export function readDeploymentOverviewSnapshot({ deps, defaultOwnerPasswordUnsafe }: {
+  deps: Pick<RouteDeps, "siteBinding" | "siteStoragePaths">; defaultOwnerPasswordUnsafe: boolean;
+}, _optional: Record<string, never> = {}): DeploymentOverviewSnapshot {
+  return buildDeploymentOverviewSnapshot({
+    defaultOwnerPasswordUnsafe,
+    storagePaths: deps.siteStoragePaths,
+    siteKey: inspectSiteKeyMaterial({ sources: resolveSiteKeySources(deps).sources }),
+  });
+}
+
 /** The deps `registerAdminDeploymentOverviewRoute` reads. */
 type AdminDeploymentOverviewDeps = Pick<
   RouteDeps,
@@ -142,11 +154,7 @@ export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { er
     // This makes a site with a resolvable per-site key file
     // (`~/.tovu/site-keys/<siteKeyId>.hex`) reports it here too, not just on the site key tab. A site
     // with no readable `.site-meta.json` (or production, which has no per-site file) falls back.
-    buildSnapshot: ({ defaultOwnerPasswordUnsafe }) => buildDeploymentOverviewSnapshot({
-      defaultOwnerPasswordUnsafe,
-      storagePaths: deps.siteStoragePaths,
-      siteKey: inspectSiteKeyMaterial({ sources: resolveSiteKeySources(deps).sources }),
-    }),
+    buildSnapshot: ({ defaultOwnerPasswordUnsafe }) => readDeploymentOverviewSnapshot({ deps, defaultOwnerPasswordUnsafe }),
   } }, adminRouteMountOptions({ operation: "routes/system/deployment-overview", authorization: "direct" }));
 }
 

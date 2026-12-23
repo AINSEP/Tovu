@@ -73,11 +73,13 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { adminStatusCatalog } from "../../server/runtime/composition/admin-status-tools.js";
 import { assistantDaemonRestartCatalog, externalMcpGrantsCatalog, SERVER_LOGS_STATUS_SUFFIX } from "../../server/runtime/composition/admin-operations.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
 import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
+import { mediaCaptionsCatalog } from "../../features/media/captions-tool.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../features/media/large-upload-routing-copy.js";
 import { assistantHistoryToolCatalog } from "@jini-ai/chat/store/runtime";
@@ -151,6 +153,7 @@ import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
 import { newsletterDeliveryAgentToolCatalog } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
+import { newsletterImportCatalog } from "../../features/newsletter/import-tool.js";
 import { getRedirectsAgentToolCatalog } from "@jini-ai/cms/redirects";
 import { buildTrashAgentToolCatalog } from "@jini-ai/cms/trash";
 import { trashListDescription } from "../../features/trash/tool-registrations.js";
@@ -304,6 +307,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
 
   "permanent-delete": permanentDeleteAgentToolCatalog,
   "media-usage": mediaUsageCatalog,
+  "media-captions": mediaCaptionsCatalog,
   "sites-admin": sitesAdminCatalog,
   "theme-held-back": heldBackCatalog,
   "media-provider-delete": mediaProviderDeleteCatalog,
@@ -316,6 +320,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   members: membersAgentToolCatalog,
   newsletter: newsletterAgentToolCatalog,
   "newsletter-delivery": newsletterDeliveryAgentToolCatalog,
+  "newsletter-import": newsletterImportCatalog as unknown as AgentToolDefinition[],
   // `media_convert_video` is Jini-owned and wired whenever the host injects a transcoder (the manifest does).
   media: [...mediaAgentToolCatalog, convertVideoToolDefinition],
   widgets: widgetsAgentToolCatalog,
@@ -362,6 +367,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "site-guide": [...siteGuideCatalog.values()] as unknown as AgentToolDefinition[],
   // 9ab2fbb4f (H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
   "agent-pause": [...agentPauseCatalog.values()] as unknown as AgentToolDefinition[],
+  "admin-status": [...adminStatusCatalog.values()] as unknown as AgentToolDefinition[],
   // bf3cea774 (bt2-todos): site-update tools (the runtime is host-composed; the catalog is fixed).
   "site-update": siteUpdateCatalog,
   // eae21fbc5 (ST-15c): `site_storage_report`/`site_storage_cleanup` over the serving storage port.

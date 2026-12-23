@@ -47,6 +47,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import { requireHumanConfirm as requireRoutineHumanConfirm } from "#src/contracts/core/human-confirm";
@@ -143,6 +144,11 @@ import { contributePluginsTools } from "#src/features/plugin-runtime/tool-regist
 import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
+import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
+import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
+import { contributeThemeSaveOriginalTools } from "#src/features/theme/save-original-tool";
+import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
+import { contributePublishCredentialVerifyTools } from "#src/features/deployments/publish-credential-verify-tool";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
@@ -168,6 +174,7 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "#src/features/media/captions-tool";
 import { buildMediaUsageRegistrations, contributeMediaTools, mediaUsageRisk, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -188,6 +195,7 @@ import { membersMailTransport } from "#src/features/members/mail-transport";
 import { contributeMenusTools } from "#src/features/navigation/tool-registrations";
 import { contributeNewsletterTools } from "#src/features/newsletter/tool-registrations";
 import { contributeNewsletterDeliveryTools } from "#src/features/newsletter/delivery/tool-registrations";
+import { contributeNewsletterImportTools } from "#src/features/newsletter/import-tool";
 import { contributeRedirectsTools } from "@jini-ai/cms/redirects/site/tool-registrations";
 import { toolMetadata as redirectsToolMetadata } from "@jini-ai/core/tool-metadata/redirects";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
@@ -491,6 +499,7 @@ function installAdminParityTools({ contributions }: { contributions: AssistantTo
   contributions.contributors.register({ contribution: { domain: "external-mcp-grants", risk: accessRisk, build: buildAccessTools } });
   contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
     build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
+  contributions.contributors.register({ contribution: { domain: "media-captions", risk: mediaCaptionsRisk, build: deps => buildMediaCaptionsRegistrations(deps) } });
   contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
     build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
   contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,
@@ -663,6 +672,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
+  contributions.contributors.register({ contribution: contributeNewsletterImportTools() });
   contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
@@ -686,6 +696,11 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
+  contributions.contributors.register({ contribution: contributeSkillsManageTools() });
+  contributions.contributors.register({ contribution: contributePluginPreviewTools() });
+  contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });
+  contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
+  contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
@@ -725,6 +740,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSiteGuideTools({}) });
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
+  contributions.contributors.register({ contribution: contributeAdminStatusTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });

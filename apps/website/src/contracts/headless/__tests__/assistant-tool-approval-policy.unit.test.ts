@@ -88,6 +88,21 @@ test("look-alike and destructive page handles still ask", () => {
   }
 });
 
+test("post and page editor view, preview and save controls click without a card", () => {
+  for (const handle of ["post-view-edit", "post-view-preview", "page-view-html", "page-view-preview", "page-view-interactive",
+    "post-preview-width-desktop", "page-preview-width-mobile", "post-preview-expand", "page-preview-expand",
+    "post-settings-open", "post-save", "page-save"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
+  }
+});
+
+test("post and page publish and delete controls still ask", () => {
+  for (const handle of ["post-publish", "page-publish", "post-delete", "page-delete", "page-version-conflict-overwrite",
+    "post-autosave-discard", "page-convert-to-html"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), false, handle);
+  }
+});
+
 test("a non-click capability follows its own confirmation, ignoring any handle in the input", () => {
   assert.equal(directPageAction({ capabilityId: "content_post_search", input: {} }), true);
   assert.equal(directPageAction({ capabilityId: "content_post_search", input: { handle: "skills-delete-confirm" } }), true);

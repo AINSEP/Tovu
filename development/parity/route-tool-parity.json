@@ -359,8 +359,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the signed-in operator’s execution.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
       "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
@@ -397,8 +398,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the workspace’s visitor assistant.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
@@ -544,8 +546,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "gap": "No tool reports whether the operator’s explicit filesystem boundary is configured, without altering it.",
-      "issue": "TOVU-PARITY-GET-FS-FILES-CUSTOM-ROOT"
+      "tools": [
+        "fs_files_get_custom_root"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
       "chatless": "human-act",
@@ -695,8 +698,9 @@
       "note": "serves the original bytes; the chat views them through media_view_image"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
-      "gap": "no tool replaces a media asset's file in place (same id, new bytes)",
-      "issue": "TOVU-PARITY-POST-MEDIA-MEDIAID-REPLACE"
+      "tools": [
+        "media_replace_file"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
@@ -903,8 +907,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import": {
-      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)",
-      "issue": "TOVU-PARITY-POST-NEWSLETTER-LISTS-LISTID-SUBSCRIPTIONS-IMPORT"
+      "tools": [
+        "newsletter_import_subscriptions"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation": {
       "tools": [
@@ -970,12 +975,14 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-GET-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-POST-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/install": {
       "tools": [
@@ -1175,8 +1182,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_list_peers"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
       "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
@@ -1330,8 +1338,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/reset": {
-      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)",
-      "issue": "TOVU-PARITY-POST-SETTINGS-RESET"
+      "tools": [
+        "settings_reset"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/settings/value": {
       "tools": [
@@ -1349,8 +1358,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills": {
-      "gap": "no tool lists installed skills with their enabled state",
-      "issue": "TOVU-PARITY-GET-SKILLS"
+      "tools": [
+        "skills_list"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/skills": {
       "tools": [
@@ -1358,12 +1368,14 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool uninstalls a skill",
-      "issue": "TOVU-PARITY-DELETE-SKILLS-TOOLID"
+      "tools": [
+        "skills_uninstall"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool enables/disables an installed skill",
-      "issue": "TOVU-PARITY-PATCH-SKILLS-TOOLID"
+      "tools": [
+        "skills_set_enabled"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/files": {
       "tools": [
@@ -1405,8 +1417,9 @@
       "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-DEPLOYMENT-OVERVIEW"
+      "tools": [
+        "system_get_deployment_overview"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1480,8 +1493,9 @@
       "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
-      "gap": "no tool re-verifies a saved static-publish credential against its host",
-      "issue": "TOVU-PARITY-POST-SYSTEM-PUBLISH-CREDENTIALS-ID-VERIFY"
+      "tools": [
+        "deployment_verify_publish_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/preview": {
       "tools": [
@@ -1493,8 +1507,9 @@
       "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
-      "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY"
+      "tools": [
+        "system_get_site_key_status"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
       "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
@@ -1795,8 +1810,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL"
+      "tools": [
+        "theme_save_original"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/page/publish": {
       "tools": [
@@ -3941,6 +3957,7 @@
     "apps/admin/src/features/themes/Themes.tsx#button:f6bcf02743aa": "tool:theme_set_active",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:843c29ef0dbc": "tool:theme_duplicate",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:faeec837b894": "tool:trash_item",
+    "apps/admin/src/integrations/jini-admin/detail-controllers.hooks.ts#document.addEventListener:a9dc38239762": "chatless:it only marks which row \"this one\" means; it changes nothing, and chat acts on the row through the placement tools.",
     "apps/admin/src/integrations/jini-admin/forms-module.hooks.ts#createElement:b224ed163b4f": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/modules.hooks.ts#createElement:1d208484b20c": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/redirects-module.hooks.ts#createElement:ad707ea77fdb": "tool:admin.publish_content",

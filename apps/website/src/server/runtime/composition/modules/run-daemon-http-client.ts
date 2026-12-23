@@ -24,8 +24,8 @@ export interface RunDaemonRequest {
 
 /** What the finalizer needs from the daemon. Injected so tests can stand in a fake daemon. */
 export interface RunDaemonClient {
-  /** Opens `/api/runs/:id/events` from event 0. Resolves with the raw response. */
-  openEvents(required: RunDaemonRequest, optional?: { signal?: AbortSignal }): Promise<Response>;
+  /** Opens `/api/runs/:id/events` after `afterCursor`, or from event 0 without one. Resolves with the raw response. */
+  openEvents(required: RunDaemonRequest, optional?: { signal?: AbortSignal; afterCursor?: string }): Promise<Response>;
   /** `GET /api/runs/:id`'s HTTP status, or `null` when the daemon could not be reached at all. */
   runStatus(required: RunDaemonRequest, optional?: { signal?: AbortSignal }): Promise<number | null>;
   launch?(required: { run: DurableRun; request: { contextRef: string; agentId?: string } }, optional: {}): Promise<void>;
@@ -142,9 +142,11 @@ export function createHttpRunDaemonClient(
     release(required, _options = {}) { origins.release(required); },
     launch: ({ run, request }, _options) => launch({ context, run, request }),
     cancel: (required, _options) => cancel({ context, run: required }),
-    openEvents: async (required, { signal } = {}) => {
+    openEvents: async (required, { signal, afterCursor } = {}) => {
       const address = await origins.replayOrigin(required);
-      return send(`${address.url}/api/runs/${encodeURIComponent(required.runId)}/events`, { headers: daemonHeaders({ principalId: required.principalId, token: address.token }), signal });
+      const headers = daemonHeaders({ principalId: required.principalId, token: address.token });
+      if (afterCursor) headers["Last-Event-ID"] = afterCursor;
+      return send(`${address.url}/api/runs/${encodeURIComponent(required.runId)}/events`, { headers, signal });
     },
     runStatus: (required, requestOptions = {}) => runStatus({ context, run: required }, requestOptions),
   };

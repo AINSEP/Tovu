@@ -305,15 +305,15 @@ mountJiniRoutes({ app, routes: frontendRequestRoutes({ path: "/api/frontend-sess
   resolveOwner: async (input) => adminFrontendOwner({ ...input, workspaceId: routeDeps.workspaceId }),
 }) });
 
-  mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter });
+  mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter });
 }
 
-function mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: Pick<MountPorts, "app" | "siteTools" | "routeHost" | "resolveDiscoveryCaller" | "runCredentials" | "principalByRunId" | "reporter">, _optional = {}) {
+function mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: Pick<MountPorts, "app" | "siteTools" | "frontendControl" | "routeHost" | "resolveDiscoveryCaller" | "runCredentials" | "principalByRunId" | "reporter">, _optional = {}) {
   // Discovery is scoped by each run's credential; the server refreshes its own plugin/settings
   // state before returning descriptors. The native FTS owner is released with the final run.
   // Each request sees only what its live run's principal may discover (a read-only run: read-only
   // tools); a bearer naming no live run is refused, never served the unscoped catalog.
-  mountJiniRoutes({ app, routes: toolCatalogRoutes({ deps: { catalogFor: createToolCatalogFor({ catalog: siteTools.catalog, registry: siteTools.registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }) }) }, host: routeHost }) }, { reporter });
+  mountJiniRoutes({ app, routes: toolCatalogRoutes({ deps: { catalogFor: createToolCatalogFor({ catalog: siteTools.catalog, registry: siteTools.registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }), pageTools: { control: frontendControl, runCredentials } }) }, host: routeHost }) }, { reporter });
   app.use("/api/components", (req, res, next) => {
     const caller = resolveDiscoveryCaller(req);
     if (!caller) { res.status(404).json({ error: "a live run is required" }); return; }

@@ -58,8 +58,8 @@ function li({ kids }: { kids: Node[] }, _optional = {}): Node {
 function ul({ items }: { items: Array<string | Node> }, _optional = {}): Node {
   return { type: "bulletList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
 }
-function ol({ items }: { items: string[] }, _optional = {}): Node {
-  return { type: "orderedList", content: items.map((i) => li({ kids: [p({ kids: [i] })] })) };
+function ol({ items }: { items: Array<string | Node> }, _optional = {}): Node {
+  return { type: "orderedList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
 }
 function quote({ lines }: { lines: string[] }, _optional = {}): Node {
   return { type: "blockquote", content: lines.map((l) => p({ kids: [l] })) };
@@ -170,34 +170,30 @@ const aboutDoc = doc({ kids: [
 ] });
 
 const themesDoc = doc({ kids: [
-  p({ kids: ["A theme decides how your site looks and how its content is arranged. Tovu themes come in three tiers — three levels of power — so you trade exactly as much safety for capability as you need, and never more."] }),
-  h({ level: 2, text: "Three kinds of theme" }),
-  p({ kids: ["The same content renders through whichever theme you choose. What changes from tier to tier is how much a theme is allowed to do."] }),
+  p({ kids: ["A theme decides how your site looks. Your content, meaning pages, posts, menus and media, is stored separately, so you can switch themes without rewriting anything."] }),
+  h({ level: 2, text: "What a theme is made of" }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "Declarative" }, { marks: ["bold"] }), t({ text: " — the default, and all most sites ever need. Pure data: design tokens, JSON templates, and a sanitized stylesheet. No code runs, so it is safe to install from anyone. CSS alone goes a long way — gradients, transitions, and animation are all on the table." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "Templated" }, { marks: ["bold"] }), t({ text: " — for designers who outgrow fixed blocks. It adds real arranging logic — loops, conditionals, reusable includes — through Liquid, a sandboxed template language. Expressive, but it still cannot run JavaScript, so a templated theme stays safe to share." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "Code" }, { marks: ["bold"] }), t({ text: " — full power for developers: real JavaScript and component frameworks like Astro or Next, plus motion libraries like Framer Motion or GSAP. Anything you can build, you can ship." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "Templates:" }, { marks: ["bold"] }), " the layouts your pages and posts are shown in."] })] }),
+    li({ kids: [p({ kids: [t({ text: "A header and footer" }, { marks: ["bold"] }), ", shared by every page."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Styles:" }, { marks: ["bold"] }), " a stylesheet, plus a short list of colors, fonts and spacing you can change in one place."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Extras:" }, { marks: ["bold"] }), " images, fonts and scripts the theme needs."] })] }),
   ] }),
-  p({ kids: [t({ text: "Declarative themes ship today; templated and code themes are how Tovu grows — without ever forcing that power on a site that doesn't want it." }, { marks: ["italic"] })] }),
-  h({ level: 2, text: "The trade you are making" }),
-  p({ kids: ["The tiers run in a straight line from safe to powerful. A declarative theme does less, but you can install one from a stranger without a second thought. A code theme can do anything — which means it runs JavaScript on your machine, so you install it the way you'd add a dependency: from an author you trust."] }),
-  p({ kids: ["We will always tell you which tier a theme is before you install it, and we will never dress a code theme up as ", t({ text: "safe" }, { marks: ["italic"] }), ". That honesty is the whole point — ", t({ text: "you" }, { marks: ["italic"] }), " choose the ceiling."] }),
-  h({ level: 2, text: "What ships in a theme" }),
-  p({ kids: ["Every theme starts with the same two files, then its own tier decides the rest — a themeable ", t({ text: "declarative" }, { marks: ["bold"] }), "/", t({ text: "templated" }, { marks: ["bold"] }), "/", t({ text: "code" }, { marks: ["bold"] }), " theme arranges JSON template blocks; a ", t({ text: "static" }, { marks: ["bold"] }), " theme (Tovu's fully hand-editable HTML/CSS/JS tier) ships whole pages instead."] }),
+  p({ kids: ["Most themes are plain HTML, CSS and JavaScript, so you can read and edit every file. Some are written in a template language (Liquid or Handlebars) that can use loops and conditions but cannot run code on your server."] }),
+  h({ level: 2, text: "How your content gets into a theme" }),
+  p({ kids: ["A template has an empty slot for your writing. When someone visits a page or post, Tovu puts its body into that slot, then fills in the menus, header, footer and any widgets or media. You pick a template for each page or post in the editor."] }),
+  h({ level: 2, text: "Switching and editing" }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "theme.json" }, { marks: ["code"] }), t({ text: " — the manifest: id, version, fonts, and the theme's " }), t({ text: "tier" }, { marks: ["code"] }), t({ text: "." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "tokens.json" }, { marks: ["code"] }), t({ text: " — design tokens: color, type, spacing, radii." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "templates/" }, { marks: ["code"] }), t({ text: " — declarative/templated/code tiers: how the page is arranged (home, entry, …)." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "render/pages/, render/partials/" }, { marks: ["code"] }), t({ text: " — the static tier: full page HTML plus nav/footer partials, every byte editable." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "css/theme.css" }, { marks: ["code"] }), t({ text: " — a sanitized stylesheet. No imports from foreign origins." })] })] }),
+    li({ kids: [p({ kids: ["To switch, open ", t({ text: "Themes" }, { marks: ["bold"] }), " in the admin and choose ", t({ text: "Activate" }, { marks: ["bold"] }), ". Your writing stays as it is. If the new theme has no template with the name you picked, the page or post uses that theme's first template."] })] }),
+    li({ kids: [p({ kids: ["To edit, open a theme there, change a file and save. ", t({ text: "Reset file" }, { marks: ["bold"] }), " puts that file back the way it came."] })] }),
+    li({ kids: [p({ kids: ["Each site keeps its own copy of its themes, so your edits survive an upgrade of Tovu."] })] }),
   ] }),
-  h({ level: 2, text: "Where behavior comes from" }),
-  p({ kids: ["Whatever the tier, a theme gains new capability the same safe way — from a ", t({ text: "plugin" }, { marks: ["bold"] }), ", the trusted plane where code lives with its permissions shown up front. A theme never has to become dangerous just to earn a feature."] }),
-  p({ kids: ["When a design needs one — a newsletter box, a pricing table, a live search — the theme can ship as a ", t({ text: "bundle" }, { marks: ["bold"] }), " that declares the plugins it needs and installs them in one consented step, instead of leaving you to hunt them down. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), " and ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
-  h({ level: 2, text: "Trying it" }),
-  p({ kids: ["Every page here renders through the active theme — because in Tovu, ", t({ text: "content is data and the theme is arrangement" }, { marks: ["italic"] }), ". Switch between Tovu Official, Column, and Signal in the admin's Appearance section and watch this exact page change shape."] }),
-  code({ text: "themes/\n  tovu-official/           # declarative/templated/code tier\n    theme.json           # id, version, fonts, tier\n    tokens.json\n    templates/{home,entry}.json\n    css/theme.css" }),
-  code({ text: "themes/\n  basic/                   # static tier\n    theme.json           # id, version, fonts, tier\n    tokens.json\n    render/\n      pages/index.html   # every page, full HTML\n      partials/nav.html  # nav, footer, ...\n    css/theme.css\n    scripts/" }),
+  h({ level: 2, text: "Make your own" }),
+  ol({ items: [
+    li({ kids: [p({ kids: ["In ", t({ text: "Themes" }, { marks: ["bold"] }), ", use ", t({ text: "Duplicate" }, { marks: ["bold"] }), " on the theme closest to what you want."] })] }),
+    li({ kids: [p({ kids: ["Change the colors and fonts in ", t({ text: "tokens.json" }, { marks: ["code"] }), ", then the layout in ", t({ text: "render/" }, { marks: ["code"] }), " and the styles in ", t({ text: "css/theme.css" }, { marks: ["code"] }), "."] })] }),
+    li({ kids: [p({ kids: ["Activate your copy when you are happy with it."] })] }),
+  ] }),
+  p({ kids: ["You can also ask the assistant to do any of this in plain words. To go further, such as adding features a theme cannot provide, see ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), "."] }),
 ] });
 
 const pluginsDoc = doc({ kids: [

@@ -7,6 +7,19 @@
     }
   },
   "keywords": {
+    "system_get_deployment_overview": "runtime mode production default password environment variables database storage paths",
+    "system_get_site_key_status": "site key encryption key source file environment healthy missing mismatch status",
+    "assistant_get_key_status": "assistant own ai key visitor chat model status",
+    "publish_content_list_peers": "destinations peers saved sites connected targets",
+    "assistant_get_subagents_status": "subagents agent behavior delegate prefer subagents permission status",
+    "newsletter_import_subscriptions": "import bulk many subscribers members newsletter batch",
+    "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
+    "theme_save_original": "save store keep theme files as its original baseline for reset",
+    "fs_files_get_custom_root": "which extra custom folder root setting for file access",
+    "deployment_verify_publish_credential": "verify check publishing host accepts saved key",
+    "skills_list": "list show installed skills enabled disabled",
+    "skills_set_enabled": "turn skill on off enable disable installed skill",
+    "skills_uninstall": "uninstall remove delete installed skill",
     "library_list": "library documents document files markdown txt pdf docx csv json saved uploads earlier chat",
     "library_read": "library document read open source text markdown txt csv json saved file next page",
     "library_save_attachment": "library document save attachment attached file persist keep permanent markdown pdf docx generated text content write brand notes private",
@@ -243,7 +256,7 @@
     "settings_list_ui_locales": "supported available languages locale codes admin interface UI menus labels Spanish Portuguese pt-BR Italian Polish German English switch change language translation options",
     "settings_set_value": "change set update setting settings option config configuration timezone time zone date format site setting turn on turn off enable disable agent plugins plugin mode auto ask first off change model switch to opus sonnet gpt effort thinking level chat agent runtime",
     "settings_clear_value": "reset setting back to default clear override undo setting",
-    "settings_reset": "setting settings reset all defaults wipe clear everything bulk namespace",
+    "settings_reset": "setting settings reset all defaults wipe everything bulk namespace",
     "settings_register_definitions": "setting settings definition definitions register schema rename change type deprecate add new remove",
     "plugins_set_enabled": "plugin plugins agent plugin agent-plugin agent-plugins enable disable turn on off activate deactivate switch on switch off extension addon add-on skill skills capability use it install it already installed not active inactive",
     "plugins_list": "plugin plugins extensions installed available list have installed my",
@@ -382,6 +395,7 @@
     "routine_delete": "routine delete remove cancel scheduled recurring job",
     "email_template_rename": "rename change email template name",
     "media_where_used": "media asset references usage where used image posts pages widgets",
+    "media_set_captions": "video captions subtitles vtt webvtt caption track language add remove",
     "site_export_static_options": "static export theme options active available themes",
     "sites_get_config": "get read sites config settings home roots database placement",
     "sites_update_config": "change update sites settings config roots databases",
@@ -400,6 +414,48 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "system_get_deployment_overview": [
+      "Are we in production mode?"
+    ],
+    "system_get_site_key_status": [
+      "Is my site key healthy, and where does it come from?"
+    ],
+    "assistant_get_key_status": [
+      "Does the visitor chat have its AI key?"
+    ],
+    "publish_content_list_peers": [
+      "Which other sites are connected as destinations?"
+    ],
+    "assistant_get_subagents_status": [
+      "Are subagents enabled?"
+    ],
+    "newsletter_import_subscriptions": [
+      "Import all of these members as newsletter subscribers."
+    ],
+    "settings_reset": [
+      "Reset all the language settings to their defaults."
+    ],
+    "plugins_preview_before_save": [
+      "What would that plugin add to this draft?"
+    ],
+    "theme_save_original": [
+      "Save this theme as its original."
+    ],
+    "fs_files_get_custom_root": [
+      "Which extra folder have I given access to?"
+    ],
+    "deployment_verify_publish_credential": [
+      "Check that my publishing host accepts the saved key."
+    ],
+    "skills_list": [
+      "Which skills are installed?"
+    ],
+    "skills_set_enabled": [
+      "Turn off one of my skills"
+    ],
+    "skills_uninstall": [
+      "Uninstall a skill I added"
+    ],
     "library_save_attachment": [
       "Save this generated Markdown document to the private Library.",
       "Save the BRAND.md text you wrote to the Library."
@@ -2188,6 +2244,9 @@
     "email_template_rename": [
       "Rename my welcome email template"
     ],
+    "media_set_captions": [
+      "Add English captions to my video"
+    ],
     "media_where_used": [
       "Which pages use this image?"
     ],
@@ -2196,6 +2255,62 @@
     ]
   },
   "approvals": {
+    "system_get_deployment_overview": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_site_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "publish_content_list_peers": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_subagents_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "newsletter_import_subscriptions": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "settings_reset": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "plugins_preview_before_save": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "theme_save_original": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "fs_files_get_custom_root": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "deployment_verify_publish_credential": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_list": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "skills_set_enabled": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_uninstall": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
     "load_agent_plugin": {
       "class": "read",
       "confirmation": "direct"
@@ -3921,6 +4036,10 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "media_set_captions": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "media_where_used": {
       "class": "read",
       "confirmation": "direct"
@@ -4120,7 +4239,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "secretForms": {
     "credential_save": {
@@ -4150,6 +4270,8 @@
     }
   },
   "redeemableIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "members_delete",
     "credential_save",
     "external_mcp_save",
@@ -4231,9 +4353,12 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "exchangeOnlyIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "assistant_tool_access",
     "members_delete",
     "credential_save",
@@ -4309,7 +4434,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
@@ -4328,7 +4454,8 @@
       "identity_role_delete",
       "identity_policy_delete",
       "sites_delete_trashed_site",
-      "media_delete_provider_credential"
+      "media_delete_provider_credential",
+      "skills_uninstall"
     ],
     "alwaysForbiddenToolIds": [
       "workspace_delete",

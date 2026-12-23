@@ -16,7 +16,12 @@ import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createFakeClock } from "../../__tests__/support/fake-clock.js";
 import { contributeSettingsTools } from "../../features/settings/tool-registrations.js";
+import { settingsResetCatalog } from "../../features/settings/reset-tool.js";
+import { TOOL_APPROVAL_POLICY } from "../../contracts/headless/index.js";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
 const contributions = {
@@ -137,12 +142,19 @@ test("the settings catalog registers reads and bounded writes, excluding bulk/sc
   const { deps } = fakeRouteDeps();
   assert.deepEqual(
     [...settingsRegistrations(deps).keys()].sort(),
-    ["content_read.setting_definition", "settings_clear_value", "settings_get_effective", "settings_get_raw", "settings_set_ui_preference", "settings_set_value"],
+    ["content_read.setting_definition", "settings_clear_value", "settings_get_effective", "settings_get_raw", "settings_reset", "settings_set_ui_preference", "settings_set_value"],
   );
-  assert.equal(getSettingsAgentToolCatalog().length, 8, "sanity: the full settings catalog is 8 entries (6 wired + 2 excluded bulk/schema writes)");
+  assert.equal(getSettingsAgentToolCatalog().length, 8, "sanity: the full settings catalog is 8 entries (6 from the package + the host-wired reset + 1 excluded schema write)");
 });
 
-for (const excludedId of ["settings_reset", "settings_register_definitions"]) {
+test("settings_reset is wired with a risk class and an approval policy", () => {
+  const { deps } = fakeRouteDeps();
+  assert.equal(wired(deps, "settings_reset").descriptor.id, "settings_reset");
+  assert.doesNotThrow(() => assertRiskMetadataIsWirable({ toolId: "settings_reset", catalogEntry: catalogEntry("settings_reset") }, { contributions: contributions }));
+  assert.deepEqual(TOOL_APPROVAL_POLICY.settings_reset, { class: "escalation", confirmation: "plan" });
+});
+
+for (const excludedId of ["settings_register_definitions"]) {
   test(`${excludedId} is never registered — refused for lack of a DERIVED_RISK_BY_TOOL_ID classification`, () => {
     const { deps } = fakeRouteDeps();
     assert.equal(settingsRegistrations(deps).has(excludedId), false);
@@ -150,16 +162,15 @@ for (const excludedId of ["settings_reset", "settings_register_definitions"]) {
   });
 }
 
-test("bulk and schema writes stay unreachable; old generic names are replaced", () => {
+test("schema writes stay unreachable; old generic names are replaced", () => {
   const { deps } = fakeRouteDeps();
   const ids = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: undefined, options: { contributions } }).map((r) => r.descriptor.id);
   assert.equal(ids.includes("settings_set_value"), true);
   assert.equal(ids.includes("settings_clear_value"), true);
   assert.equal(ids.includes("settings_set"), false);
   assert.equal(ids.includes("settings_clear"), false);
-  for (const excludedId of ["settings_reset", "settings_register_definitions"]) {
-    assert.equal(ids.includes(excludedId), false);
-  }
+  assert.equal(ids.includes("settings_reset"), true);
+  assert.equal(ids.includes("settings_register_definitions"), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -176,7 +187,8 @@ test("every wired settings registration publishes its catalog contract and visit
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.setting_definition") continue;
-    const entry = catalogEntry(id);
+    // The reset publishes the host's own catalog entry: the package's has no input schema.
+    const entry = id === "settings_reset" ? settingsResetCatalog[0]! as SettingsAgentToolDefinition : catalogEntry(id);
     let inputSchema = entry.inputSchema;
     let description = entry.description;
     if (id === "settings_get_effective") {
@@ -238,6 +250,7 @@ const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   settings_set_ui_preference: { setting: "core.language.locale", value: "es" },
   settings_set_value: { namespace: "core.presentation", key: "site_title", value: "Changed Site" },
   settings_clear_value: { namespace: "core.presentation", key: "site_title" },
+  settings_reset: { namespace: "core.presentation" },
 };
 
 const PERMISSION_OF: Record<string, string> = {
@@ -246,6 +259,7 @@ const PERMISSION_OF: Record<string, string> = {
   settings_get_raw: "settings.read.raw",
   settings_set_value: "settings.workspace.write",
   settings_clear_value: "settings.workspace.write",
+  settings_reset: "settings.reset.workspace",
   // Derived by `write-service.deriveRequiredPermission`, NOT passed by the handler — a user-scoped
   // write that names no target principal is a self-write. That this row matches the catalog
   // entry's declared permission is the assertion that the declaration is honest.
@@ -635,4 +649,61 @@ test("workflow: list definitions, get the effective value for the namespace one 
   assert.equal(raw.workspace, null);
   assert.equal(raw.user, null);
   assert.equal(raw.default, DEFINITION.defaultValue);
+});
+
+/** A stored workspace language plus the reset tool bound to a real exchange store that answers with `decision`. */
+async function resetFixture() {
+  const { deps, settingsRepo } = fakeRouteDeps();
+  await settingsRepo.saveWorkspaceValue({
+    settingId: LANGUAGE_DEFINITION.settingId, workspaceId: WORKSPACE_ID, valueJson: "es", state: "set",
+    defVersion: 1, seq: 1, updatedBy: PRINCIPAL_ID, updatedAt: NOW,
+  } as SettingValueRecord);
+  const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createFakeClock({ startIso: NOW }), idGenerator: { newId: () => "exchange-reset" }, defaultChannel: "mcp-ui" });
+  const registration = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), {
+    surfaces: { surfaceExchanges: surfaces }, options: { contributions },
+  }).find((r) => r.descriptor.id === "settings_reset")!;
+  const cards: string[] = [];
+  const answer = (decision: "confirm" | "cancel") => registration.handler(executionContext({ namespace: "core.language" }), {
+    emitSurface: async (surface: unknown) => {
+      cards.push(JSON.stringify(surface));
+      setImmediate(() => { surfaces.deliver({ exchangeId: "exchange-reset", principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "settings_reset" }); });
+    },
+  });
+  const stored = async () => (await settingsRepo.getWorkspaceValue({ workspaceId: WORKSPACE_ID, settingId: LANGUAGE_DEFINITION.settingId }))?.state;
+  return { registration, answer, cards, stored };
+}
+
+test("settings_reset: without a way to show the card, nothing is reset", async () => {
+  const f = await resetFixture();
+  await assert.rejects(Promise.resolve(f.registration.handler(executionContext({ namespace: "core.language" }))), /SETTINGS_RESET_NO_CONFIRMATION_CHANNEL/);
+  assert.equal(await f.stored(), "set");
+});
+
+test("settings_reset: cancelling the card keeps the saved value", async () => {
+  const f = await resetFixture();
+  const result = await f.answer("cancel") as { reset: boolean };
+  assert.equal(result.reset, false);
+  assert.equal(await f.stored(), "set");
+});
+
+test("settings_reset: the card names the setting that loses its value, and confirming clears it", async () => {
+  const f = await resetFixture();
+  const result = await f.answer("confirm");
+  assert.equal(f.cards.length, 1);
+  assert.match(f.cards[0]!, /locale/);
+  assert.deepEqual(result, { reset: true, namespace: "core.language", scope: "workspace", clearedKeys: ["locale"], clearedCount: 1 });
+  assert.notEqual(await f.stored(), "set");
+});
+
+test("settings_reset: a group holding a setting the assistant may not clear is refused whole", async () => {
+  const { deps } = fakeRouteDeps();
+  const consent: SettingDefinitionRecord = { ...LANGUAGE_DEFINITION, settingId: "setting-consent", namespace: "core.consent", key: "banner" };
+  const settingsRepo = new InMemorySettingsRepo({ definitions: [consent] });
+  (deps as unknown as { settingsRepo: unknown }).settingsRepo = settingsRepo;
+  await settingsRepo.saveWorkspaceValue({
+    settingId: consent.settingId, workspaceId: WORKSPACE_ID, valueJson: "on", state: "set",
+    defVersion: 1, seq: 1, updatedBy: PRINCIPAL_ID, updatedAt: NOW,
+  } as SettingValueRecord);
+  await assert.rejects(Promise.resolve(wired(deps, "settings_reset").handler(executionContext({ namespace: "core.consent" }))), /Nothing was changed/);
+  assert.equal((await settingsRepo.getWorkspaceValue({ workspaceId: WORKSPACE_ID, settingId: consent.settingId }))?.state, "set");
 });

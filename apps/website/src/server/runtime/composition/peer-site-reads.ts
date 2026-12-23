@@ -81,6 +81,7 @@ export const CROSS_SITE_READ_DOMAINS: ReadonlySet<string> = new Set([
 
 /** Every other read contributor has an explicit boundary; catalog tests reject unclassified additions. */
 export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
+  'admin-status': 'Deployment, site key, saved keys and publishing destinations describe the serving install.',
   'custom-credentials': 'Credential stores and sealed secrets are site-local.',
   integrations: 'Webhook subscriptions and integration credentials are secret-bearing.',
   'external-mcp': 'External servers require site-local credentials and live connections.',

@@ -4,7 +4,7 @@ import { PERMANENT_DELETE_TOOLS } from '../contracts/headless/index.js';
 
 export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
   return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
-    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
+    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" && toolId !== "skills_uninstall" &&
     PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
 }
 
@@ -88,6 +88,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "sites_set_home", reason: `changes where new sites can be created; ${ASKS}` },
   { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
   { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
+  { toolId: "skills_uninstall", reason: `removes one skill's files at a time; ${ASKS}` },
   { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },
   { toolId: "sites_switch_site", reason: "switches the active site; later calls run on the new site" },
   { toolId: "sites_create_site", reason: "creates and registers a whole site" },
