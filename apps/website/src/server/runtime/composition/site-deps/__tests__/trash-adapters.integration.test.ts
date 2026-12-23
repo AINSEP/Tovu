@@ -105,7 +105,9 @@ test("restoring a published post announces it again, so the sitemap and search t
   await deps.postRepo.save(buildPostRecord({ id: "restored-live", workspaceId, slug: "restored-live" }));
   await deps.postRepo.save(buildPostRecord({ id: "restored-draft", workspaceId, slug: "restored-draft", status: "draft" }));
   for (const entityId of ["restored-live", "restored-draft"]) {
-    const target = { workspaceId, entityType: "post", entityId, at: AT };
+    // The announcement is due at the restore time and the outbox delivers only due events, so the shared far-future AT
+    // would leave it waiting until 2030; the routes and tools restore at the clock's now, and so does this.
+    const target = { workspaceId, entityType: "post", entityId, at: deps.clock.nowIso() };
     assert.equal((await deps.trash.trash({ ...target, actor: { principalId: "owner" }, display: { title: entityId }, expectedVersion: null })).ok, true);
     assert.equal(await deps.trash.restore(target), "restored");
   }
