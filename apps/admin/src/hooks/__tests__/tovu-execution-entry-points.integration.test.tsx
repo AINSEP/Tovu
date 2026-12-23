@@ -1,7 +1,7 @@
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import { SettingsUi } from '@jini-ai/admin/screens/settings/SettingsUi';
@@ -69,7 +69,7 @@ it('Settings AI agent hides CLI, renders BYOK and preserves saved mode on provid
   render(<SettingsUi kit={settingsKit} deps={settingsDeps} hooks={{ ...settingsHooks, useSettingsUiHook: () => controller, useAdminExecutionCredentialHook: credential, useExecutionPolicy: useDeployed }} />);
   await screen.findByText(DEPLOYED_LOCAL_CLI_NOTE);
   expect(screen.queryByRole('tab', { name: /^Local CLI/ })).not.toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: /^BYOK/ })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: /^API key/ })).toHaveAttribute('aria-selected', 'true');
   expect(screen.queryByText('Choose Local CLI or BYOK.')).not.toBeInTheDocument();
   expect(port.detectLocalAgents).not.toHaveBeenCalled();
   expect(execution.onChange).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ it('AI Assistant execution panel applies the same gate and note without detectio
   render(<AdminExecutionMode {...requiredAdminExecutionModeHooks} useAdminExecutionModeHook={() => ({ port: { current: port }, execution })} useAdminExecutionCredentialHook={credential} useExecutionPolicy={useDeployed} />);
   await screen.findByText(DEPLOYED_LOCAL_CLI_NOTE);
   expect(screen.queryByRole('tab', { name: /^Local CLI/ })).not.toBeInTheDocument();
-  expect(screen.getByRole('tab', { name: /^BYOK/ })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: /^API key/ })).toHaveAttribute('aria-selected', 'true');
   expect(port.detectLocalAgents).not.toHaveBeenCalled();
   expect(execution.onChange).not.toHaveBeenCalled();
 });
@@ -148,15 +148,22 @@ function settingsController({ port, execution }: { port: ExecutionPort; executio
   } as SettingsUiController;
 }
 const discoveringCredential = () => ({ ...credential(), apiKeyStoredExternally: true, canDiscoverModels: true });
+interface MountInput {
+  port: ExecutionPort;
+  usePolicy: typeof useTovuExecutionPolicy;
+  config?: ExecutionConfig;
+  useCredential?: () => AdminExecutionCredentialController;
+}
+const credentialReadAs = (status: 'pending' | 'settled') => () => ({ ...discoveringCredential(), credentialRead: { status, missingKey: false } });
 /** Both screens hold one controller across renders, as the real hooks do. */
 const screens = {
-  Settings: ({ port, usePolicy, config = saved }: { port: ExecutionPort; usePolicy: typeof useTovuExecutionPolicy; config?: ExecutionConfig }) => {
+  Settings: ({ port, usePolicy, config = saved, useCredential = discoveringCredential }: MountInput) => {
     const controller = settingsController({ port, execution: slice<ExecutionConfig>(config) });
-    render(<SettingsUi kit={settingsKit} deps={settingsDeps} hooks={{ ...settingsHooks, useSettingsUiHook: () => controller, useAdminExecutionCredentialHook: discoveringCredential, useExecutionPolicy: usePolicy }} />);
+    render(<SettingsUi kit={settingsKit} deps={settingsDeps} hooks={{ ...settingsHooks, useSettingsUiHook: () => controller, useAdminExecutionCredentialHook: useCredential, useExecutionPolicy: usePolicy }} />);
   },
-  'AI Assistant': ({ port, usePolicy, config = saved }: { port: ExecutionPort; usePolicy: typeof useTovuExecutionPolicy; config?: ExecutionConfig }) => {
+  'AI Assistant': ({ port, usePolicy, config = saved, useCredential = discoveringCredential }: MountInput) => {
     const controller = { port: { current: port }, execution: slice<ExecutionConfig>(config) };
-    render(<AdminExecutionMode {...requiredAdminExecutionModeHooks} useAdminExecutionModeHook={() => controller} useAdminExecutionCredentialHook={discoveringCredential} useExecutionPolicy={usePolicy} />);
+    render(<AdminExecutionMode {...requiredAdminExecutionModeHooks} useAdminExecutionModeHook={() => controller} useAdminExecutionCredentialHook={useCredential} useExecutionPolicy={usePolicy} />);
   },
 };
 
@@ -170,7 +177,7 @@ describe.each(Object.entries(screens))('%s asks a provider for models only for a
     const { port, listModels } = listingPort();
     const { usePolicy, settle } = heldRuntime();
     mount({ port, usePolicy });
-    await screen.findByRole('tab', { name: /^BYOK/ });
+    await screen.findByRole('tab', { name: /^API key/ });
     await act(async () => {});
     expect(listModels).not.toHaveBeenCalled();
     await act(async () => settle.answer('local'));
@@ -188,6 +195,18 @@ describe.each(Object.entries(screens))('%s asks a provider for models only for a
     expect(listModels).not.toHaveBeenCalled();
     await act(async () => { if (outcome === 'failed') settle.fail(); else settle.answer(outcome); });
     await waitFor(() => expect(listModels).toHaveBeenCalledOnce());
+  });
+
+  it('waits for the first saved-key lookup before asking, then asks once it has settled', async () => {
+    const pending = listingPort();
+    mount({ port: pending.port, usePolicy: useDeployed, config: { ...saved, mode: 'byok' }, useCredential: credentialReadAs('pending') });
+    await act(async () => {});
+    expect(pending.listModels).not.toHaveBeenCalled();
+    cleanup();
+
+    const settled = listingPort();
+    mount({ port: settled.port, usePolicy: useDeployed, config: { ...saved, mode: 'byok' }, useCredential: credentialReadAs('settled') });
+    await waitFor(() => expect(settled.listModels).toHaveBeenCalledOnce());
   });
 
   it('does not wait when BYOK is the saved choice', async () => {

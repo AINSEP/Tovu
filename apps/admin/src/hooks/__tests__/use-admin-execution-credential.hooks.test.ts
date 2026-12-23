@@ -164,9 +164,9 @@ describe("useAdminExecutionCredential — save success", () => {
       await result.current.saveKey();
     });
 
-    // The key and NOTHING else, since the two-button split (2026-09-02). protocol/model moved to
-    // `saveSettings` — see the "two buttons write disjoint patches" block at the end of this file.
-    expect(setAdminExecutionCredential).toHaveBeenCalledWith({ apiKey: "sk-typed-key" });
+    // The key and the endpoint it belongs to (Jini 0.7.48), so a first key is stored under a provider.
+    // model/maxTokens stay with `saveSettings` — see the "two buttons write disjoint patches" block.
+    expect(setAdminExecutionCredential).toHaveBeenCalledWith({ apiKey: "sk-typed-key", protocol: "anthropic", providerId: "anthropic", baseUrl: "https://api.anthropic.com" });
     expect(onByokChange).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "" }));
     expect(result.current.saveState).toEqual({ status: "saved" });
     expect(result.current.apiKeyStoredExternally).toBe(true);
@@ -469,7 +469,7 @@ describe("injected port — useAdminExecutionCredential with no lib/api mock", (
       await result.current.saveKey();
     });
 
-    expect(port.saveCalls).toEqual([{ apiKey: "sk-typed" }]);
+    expect(port.saveCalls).toEqual([{ apiKey: "sk-typed", protocol: "anthropic", providerId: "anthropic", baseUrl: "https://api.anthropic.com" }]);
     expect(onByokChange).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "" }));
     expect(result.current.apiKeyStoredExternally).toBe(true);
     expect(setAdminExecutionCredential).not.toHaveBeenCalled();
@@ -606,7 +606,7 @@ describe("saveKey — edits made while the save is in flight survive", () => {
 });
 
 describe("useAdminExecutionCredential — the two buttons write disjoint patches", () => {
-  it("saveKey sends apiKey and NOTHING else — no protocol, providerId, baseUrl, model or maxTokens", async () => {
+  it("saveKey sends the key and its endpoint (protocol, providerId, baseUrl) and NEVER model or maxTokens", async () => {
     setAdminExecutionCredential.mockResolvedValue({ data: setView({ masked: "••••abcd" }) });
     const { result } = renderHook(() =>
       useWiredAdminExecutionCredential({
@@ -621,10 +621,10 @@ describe("useAdminExecutionCredential — the two buttons write disjoint patches
     });
 
     const [patch] = setAdminExecutionCredential.mock.calls[0] as [Record<string, unknown>];
-    expect(patch).toEqual({ apiKey: "sk-typed-key" });
-    expect(Object.keys(patch)).not.toContain("protocol");
-    expect(Object.keys(patch)).not.toContain("baseUrl");
+    // A host reads `model` as "this is a full settings save", so a key save must never carry it.
+    expect(patch).toEqual({ apiKey: "sk-typed-key", protocol: "anthropic", providerId: "anthropic", baseUrl: "https://example.invalid" });
     expect(Object.keys(patch)).not.toContain("model");
+    expect(Object.keys(patch)).not.toContain("maxTokens");
   });
 
   it("saveSettings sends the non-secret fields and NEVER an apiKey property, even with a key sitting in the field", async () => {
@@ -717,6 +717,46 @@ describe("resolveByokFooterStatusLine", () => {
     );
     expect(resolveByokFooterStatusLine({ status: "idle", isStored: false, copy: { saving: t(footerCopy.saving), saved: t(footerCopy.saved), otherEndpoint: t(footerCopy.otherEndpoint), stored: t(footerCopy.stored), enterKey: t(footerCopy.enterKey) } }, { storedKeyIsForOtherEndpoint: false })).toBe("[es] Paste your key, then press Save key.");
     expect(resolveByokFooterStatusLine({ status: "error", isStored: false, copy: { saving: t(footerCopy.saving), saved: t(footerCopy.saved), otherEndpoint: t(footerCopy.otherEndpoint), stored: t(footerCopy.stored), enterKey: t(footerCopy.enterKey) } }, { storedKeyIsForOtherEndpoint: false })).toBeNull();
+  });
+});
+
+/** `credentialRead` (Jini 0.7.49) tells the execution tab when the first lookup of the saved credential is done and whether a required key is still missing, so it asks for models only once it knows. */
+describe("useAdminExecutionCredential — credentialRead", () => {
+  it("is pending until the first lookup answers, then settled; with nothing stored and nothing typed the key is missing", async () => {
+    const port = createFakeAdminExecutionCredentialPort();
+    const { result } = renderHook(() =>
+      useAdminExecutionCredential({ input: { byok: byok(), onByokChange: vi.fn() }, port: port, useExecutionCredentialHook: useExecutionCredential }, {}),
+    );
+    expect(result.current.credentialRead).toEqual({ status: "pending", missingKey: false });
+
+    await waitFor(() => expect(result.current.credentialRead.status).toBe("settled"));
+    expect(result.current.credentialRead.missingKey).toBe(true);
+  });
+
+  it("reports no missing key once a key is stored, or typed", async () => {
+    const stored = createFakeAdminExecutionCredentialPort({ stored: setView({ masked: "••••abcd" }) });
+    const first = renderHook(() =>
+      useAdminExecutionCredential({ input: { byok: byok(), onByokChange: vi.fn() }, port: stored, useExecutionCredentialHook: useExecutionCredential }, {}),
+    );
+    await waitFor(() => expect(first.result.current.credentialRead.status).toBe("settled"));
+    expect(first.result.current.credentialRead.missingKey).toBe(false);
+
+    const typed = renderHook(() =>
+      useAdminExecutionCredential({ input: { byok: byok({ apiKey: "sk-typed" }), onByokChange: vi.fn() }, port: createFakeAdminExecutionCredentialPort(), useExecutionCredentialHook: useExecutionCredential }, {}),
+    );
+    await waitFor(() => expect(typed.result.current.credentialRead.status).toBe("settled"));
+    expect(typed.result.current.credentialRead.missingKey).toBe(false);
+  });
+
+  it("settles even when the first lookup fails, so model discovery is not held back for ever", async () => {
+    const port: AdminExecutionCredentialPort = {
+      ...createFakeAdminExecutionCredentialPort(),
+      loadAdminExecutionCredential: () => Promise.reject(new Error("offline")),
+    };
+    const { result } = renderHook(() =>
+      useAdminExecutionCredential({ input: { byok: byok(), onByokChange: vi.fn() }, port: port, useExecutionCredentialHook: useExecutionCredential }, {}),
+    );
+    await waitFor(() => expect(result.current.credentialRead.status).toBe("settled"));
   });
 });
 
