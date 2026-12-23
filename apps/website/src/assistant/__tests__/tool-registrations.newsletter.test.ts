@@ -593,7 +593,7 @@ async function importFixture() {
   await routes.newsletterListRepo.save(seedList());
   const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-import" }, defaultChannel: "mcp-ui" });
   const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: routes.deps }), {
-    surfaces: { surfaceExchanges: surfaces, assertChatDeleteAllowed: async () => {} }, options: { contributions },
+    surfaces: { surfaceExchanges: surfaces }, options: { contributions },
   }).find((r) => r.descriptor.id === "newsletter_import_subscriptions")!;
   const cards: string[] = [];
   const answer = (decision: "confirm" | "cancel") => tool.handler(executionContext({ listId: "list-1", subscriberIds: ["subscriber-1", "nobody"] }), {

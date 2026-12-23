@@ -660,7 +660,7 @@ async function resetFixture() {
   } as SettingValueRecord);
   const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createFakeClock({ startIso: NOW }), idGenerator: { newId: () => "exchange-reset" }, defaultChannel: "mcp-ui" });
   const registration = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), {
-    surfaces: { surfaceExchanges: surfaces, assertChatDeleteAllowed: async () => {} }, options: { contributions },
+    surfaces: { surfaceExchanges: surfaces }, options: { contributions },
   }).find((r) => r.descriptor.id === "settings_reset")!;
   const cards: string[] = [];
   const answer = (decision: "confirm" | "cancel") => registration.handler(executionContext({ namespace: "core.language" }), {
