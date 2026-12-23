@@ -698,8 +698,9 @@
       "note": "serves the original bytes; the chat views them through media_view_image"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
-      "gap": "no tool replaces a media asset's file in place (same id, new bytes)",
-      "issue": "TOVU-PARITY-POST-MEDIA-MEDIAID-REPLACE"
+      "tools": [
+        "media_replace_file"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
