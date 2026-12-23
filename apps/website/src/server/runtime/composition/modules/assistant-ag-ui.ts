@@ -75,6 +75,7 @@ import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connectio
 import type { ServerModuleHandle } from "./types.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { respondToApiError } from "#src/server/error-mapping/respond";
+import { decodeApiError } from "@jini-ai/protocol";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
@@ -402,8 +403,8 @@ async function readDaemonRefusal({ response }: { response: globalThis.Response }
       if (bytes > 4096) return undefined;
       text += decoder.decode(chunk.value, { stream: true });
     }
-    const code: unknown = (JSON.parse(text + decoder.decode()) as { code?: unknown } | null)?.code;
-    return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
+    const { code } = decodeApiError({ body: JSON.parse(text + decoder.decode()) as unknown });
+    return code !== undefined && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
   } catch {
     return undefined;
   } finally {

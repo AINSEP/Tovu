@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { asyncRoute } from "#src/platform/express/async-route";
 import { createClosingResponder } from "../shared/observability-middleware.js";
 import { recordHttpFailure } from "../shared/failure-recording.js";
@@ -98,7 +99,7 @@ export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: 
     const principalId = req.get(RUN_PRINCIPAL_HEADER);
     const closes = chatCloseRequests({ principalId, body: req.body });
     if (!closes) {
-      res.status(400).json({ error: "Choose a conversation and sign in again to close this chat." });
+      respondToApiError({ res, code: "BAD_REQUEST", message: "Choose a conversation and sign in again to close this chat." });
       return;
     }
     await Promise.all(closes.map((close) => required.agentExecutor.closeLiveChats?.(close)));
@@ -123,7 +124,7 @@ const routeErrors = { reporter: required.reporter, observability: NO_OPERATION_T
 
 function mountIntake({ app, isDisposed, responses, idlePark, lifecycle, principalByRunId, authEnv, runCredentials, agentExecutor, reporter }: ScopeAppPorts & { app: express.Express }, _optional = {}) {
 app.use((_req, res, next) => {
-  if (isDisposed()) { res.status(503).json({ error: "site scope is closed" }); return; }
+  if (isDisposed()) { respondToApiError({ res, code: "SERVICE_UNAVAILABLE", message: "site scope is closed" }, { status: 503 }); return; }
   responses.add(res); res.once("close", () => responses.delete(res));
   next();
 });
@@ -168,7 +169,7 @@ mountToolAccessLowering({ app, agentExecutor, toolAccessRuns, revokedToolRuns, r
 // caller's snapshot can supply an unscoped catalog. Native async context survives all awaits.
 app.use(["/api/tools", "/api/components", DELEGATED_TOOL_CALLS_PATH], (req, res, next) => {
   const caller = resolveDiscoveryCaller(req);
-  if (!caller) { res.status(404).json({ error: "a live run is required" }); return; }
+  if (!caller) { respondToApiError({ res, code: "NOT_FOUND", message: "a live run is required" }); return; }
   try { siteTools.withRun({ runId: caller.runId, fn: () => next() }); }
   catch (error) { next(error); }
 });
@@ -319,14 +320,14 @@ function mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, reso
   mountJiniRoutes({ app, routes: toolCatalogRoutes({ deps: { catalogFor: createToolCatalogFor({ catalog: siteTools.catalog, registry: siteTools.registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }), pageTools: { control: frontendControl, runCredentials } }) }, host: routeHost }) }, { reporter });
   app.use("/api/components", (req, res, next) => {
     const caller = resolveDiscoveryCaller(req);
-    if (!caller) { res.status(404).json({ error: "a live run is required" }); return; }
+    if (!caller) { respondToApiError({ res, code: "NOT_FOUND", message: "a live run is required" }); return; }
     void siteTools.refreshComponents({ runId: caller.runId }).then(() => {
       siteTools.withRun({ runId: caller.runId, fn: () => next() });
     }).catch(error => {
       const { errorId } = recordHttpFailure({ req, res, error, operation: "daemon.components.refresh" }, { reporter, status: 503 });
       markTerminalResponse({ res }, { errorId });
-      res.status(503).json({ error: "The component catalog is unavailable. Try again or report this error ID.",
-        code: "COMPONENT_CATALOG_UNAVAILABLE", errorId });
+      respondToApiError({ res, code: "COMPONENT_CATALOG_UNAVAILABLE", message: "The component catalog is unavailable. Try again or report this error ID." },
+        { status: 503, details: { errorId } });
     });
   });
   mountJiniRoutes({ app, routes: componentCatalogRoutes({ deps: { catalog: siteTools.components }, host: routeHost }) }, { reporter });

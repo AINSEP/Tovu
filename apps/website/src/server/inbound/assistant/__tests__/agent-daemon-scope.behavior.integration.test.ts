@@ -735,7 +735,7 @@ test("component discovery for a live run answers 503 with the recorded reference
     await until(() => controls.launches.length === 1);
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
     const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
-    const { code, errorId } = await response.json();
+    const { error: { code, details: { errorId } } } = await response.json();
     assert.equal(response.status, 503);
     assert.equal(code, "COMPONENT_CATALOG_UNAVAILABLE");
     assert.match(errorId, /^ERR-/);

@@ -1,4 +1,5 @@
 /** Tovu's idle policy and HTTP stream lifecycle over Jini's shared activity/idle owner. */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { RequestHandler, Response } from "express";
 import { type Clock } from "@jini-ai/core/primitives";
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -57,7 +58,7 @@ export function createAgentDaemonIdlePark({ isBusy, exit }: { isBusy: () => bool
       res.setHeader("Connection", "close");
       res.setHeader("x-tovu-daemon-parked", "1");
       res.setHeader("x-tovu-daemon-pid", String(process.pid));
-      res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+      respondToApiError({ res, code: "AGENT_DAEMON_PARKED", message: "the agent daemon is parked" }, { status: 503 });
       return;
     }
     if (isPassiveDaemonStream({ method: req.method, path: req.path })) {

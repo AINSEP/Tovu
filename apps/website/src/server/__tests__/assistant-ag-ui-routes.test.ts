@@ -242,7 +242,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
         }
         if (startRunBehavior === "refusal-with-canary") {
           res.writeHead(409, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: `slot busy: ${PRIVATE_CANARY}`, code: "CHAT_RUN_BUSY", detail: PRIVATE_CANARY }));
+          res.end(JSON.stringify({ error: { code: "CHAT_RUN_BUSY", message: `slot busy: ${PRIVATE_CANARY}`, details: PRIVATE_CANARY } }));
           return;
         }
         if (startRunBehavior === "refusal-plain-text") {
