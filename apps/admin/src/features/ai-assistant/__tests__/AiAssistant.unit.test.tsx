@@ -105,8 +105,8 @@ it("wcmp: the visitor Widget selector defaults to React and saves Lightweight wi
   render(<AiAssistant {...requiredAiAssistantHooks} />);
   const select = await screen.findByRole("combobox", { name: "Widget" });
   expect(select).toHaveValue("react");
-  expect(screen.getByRole("option", { name: "React (~210 KB)" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Pure JS (~35 KB)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Full widget" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Lightweight widget (loads faster)" })).toBeInTheDocument();
   await user.selectOptions(select, "vanilla");
   await waitFor(() => expect(select).toHaveValue("vanilla"));
   expect(state).toEqual({ publicEnabled: false, widget: "vanilla" });

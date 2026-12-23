@@ -100,7 +100,7 @@ describe("conversation switcher kit binding", () => {
     ["only a translator", { useT: () => () => "Not the default translator" }],
   ] as const)("keeps the default switcher when given %s", (_label, hooks) => {
     // Includes malformed runtime input crossing the admin kit's opaque host seam.
-    render(<List {...fixture} hooks={hooks as object} />);
+    render(<List {...fixture} hooks={hooks as unknown as typeof defaultConversationListHooks} />);
     expect(screen.getByRole("button", { name: "Conversations — Draft review" })).toHaveAttribute("aria-expanded", "false");
   });
 });

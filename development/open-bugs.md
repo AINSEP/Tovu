@@ -1372,7 +1372,7 @@ When the Codex child process exits before reporting a result, the adapter emits 
 
 ## 2026-12-09 — Tovu's push-to-talk hook duplicates Jini's (found by: Opus reviewer (tovu-8f))
 
-- OPEN — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` keeps a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
+- FIXED (Jini 0.7.48, needs CI) — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` kept a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
 - Add a transcription timeout option to Jini's `usePushToTalk`. Once it ships, migrate Tovu to that hook and `createPcmVoiceSource`, preserve the 30-second timeout, and remove the fork.
 
 ## 2026-12-09 (tovu-8f) Desktop CLI orphan check runs only after the whole CLI graph loads; boundary tests time out under load
