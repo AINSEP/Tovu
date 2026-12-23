@@ -35,22 +35,39 @@ const useFormController: UseAdminController = (required, optional) => {
   return result;
 };
 
-/** Match the shared view's exact handles. Keep focus when chat takes over, retire it
- * when the order changes. Two placements can point to the same widget. */
+/** The placement a pointer or focus event happened in, found through the shared view's exact
+ * handles on that row's controls, so pressing the title counts as much as focusing a control. */
+function placementRow(target: EventTarget | null, handles: readonly string[]): { row: Element; index: number } | null {
+  const row = target instanceof Element ? target.closest(".menu-item-row") : null;
+  const handle = row?.querySelector("[data-agent-element]")?.getAttribute("data-agent-element");
+  const index = handles.findIndex(base => handle === base + "-enabled");
+  return row && index >= 0 ? { row, index } : null;
+}
+
+/** Keep the choice when chat takes over, retire it when the order changes. Two placements can
+ * point to the same widget. The row is marked so the operator sees what "this one" means. */
 function usePlacementSelection(placements: Placements | undefined) {
   const selected = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     selected.current = undefined;
     if (!placements) return;
     const handles = buildAgentListHandles({ prefix: "widget-region-placement", ids: placements.map(p => p.placementId) });
-    function onFocus(event: FocusEvent) {
-      const handle = event.target instanceof Element ? event.target.getAttribute("data-agent-element") : null;
-      if (!handle) return;
-      const index = handles.findIndex(base => ["enabled", "move-up", "move-down", "remove"].some(action => handle === base + "-" + action));
-      if (index >= 0) selected.current = placements?.[index]?.placementId;
+    let marked: Element | undefined;
+    function choose(event: Event) {
+      const hit = placementRow(event.target, handles);
+      if (!hit) return;
+      selected.current = placements?.[hit.index]?.placementId;
+      marked?.removeAttribute("aria-current");
+      marked = hit.row;
+      marked.setAttribute("aria-current", "true");
     }
-    document.addEventListener("focusin", onFocus);
-    return () => document.removeEventListener("focusin", onFocus);
+    document.addEventListener("focusin", choose);
+    document.addEventListener("click", choose);
+    return () => {
+      marked?.removeAttribute("aria-current");
+      document.removeEventListener("focusin", choose);
+      document.removeEventListener("click", choose);
+    };
   }, [placements]);
   return () => selected.current;
 }
