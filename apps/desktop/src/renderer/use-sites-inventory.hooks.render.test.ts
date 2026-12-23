@@ -42,6 +42,12 @@ test('useSitesPolling: loads, re-polls on each tick, reports a failed poll, and 
   assert.equal(hook.current().loadError, "Couldn't load projects.");
   assert.deepEqual(hook.current().projects.map((p) => p.id), ['a'], 'a failed poll keeps the last good list');
 
+  const incident = 'Could not read the websites list. Open Projects and try again. Reference ERR-0000-0000-0000-0001.';
+  responses.push(Promise.reject(new Error(`Error invoking remote method 'runner:sites:list': Error: ${incident}`)));
+  ticks[0]!();
+  await settle();
+  assert.equal(hook.current().loadError, incident);
+
   responses.push(Promise.resolve([site('a'), site('b')]));
   ticks[0]!();
   await settle();
