@@ -37,7 +37,8 @@ jobs:
     # Keep setup in sync with the Root tests job in test-branch.yml.
     services:
       postgres:
-        image: postgres:16
+        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        image: postgres:18
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: >-

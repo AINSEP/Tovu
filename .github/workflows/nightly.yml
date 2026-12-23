@@ -28,7 +28,8 @@ jobs:
     # each other's fixture database and this section needs revisiting.
     services:
       postgres:
-        image: postgres:16
+        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
