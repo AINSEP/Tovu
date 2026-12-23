@@ -55,9 +55,9 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
   }, has: ({ toolId }: { toolId: string }) => registry.list({}).some(tool => tool.id === toolId) };
   const catalog = {
     search: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[1]) => scopedCatalog(state).search(required, optional),
-    describe: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0]) => scopedCatalog(state).describe(required),
+    describe: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => scopedCatalog(state).describe(required, optional),
     // The server reads these itself when it publishes a run's start-up tools; the model asked for none of them.
-    describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0]) => principalCatalog(state).describe(required),
+    describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => principalCatalog(state).describe(required, optional),
   };
   return { start: start.bind(undefined, state), finish: finish.bind(undefined, state),
     withRun: <T>(input: { runId: string; fn: () => T }, options = {}) => withRun(state, input, options), registry, catalog, refreshComponents: refreshComponents.bind(undefined, state), preflight: preflight.bind(undefined, state),

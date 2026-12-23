@@ -121,6 +121,24 @@ test("a describe the model asks for is recorded, but the server's own start-up r
   assert.equal(events[0]?.toolId, "describe_tool");
 });
 
+test("both describe reads hand the caller's allowed tool ids on, so a family overview lists only those", async () => {
+  const fixture = heldSite();
+  const site = fixture.host();
+  const starting = site.start({ runId: "live", principalId: "member" });
+  await fixture.nextTick();
+  fixture.held[0]!.release(Response.json({ tools: [
+    { id: "content_read.allowed", description: "Read the allowed card.", readOnly: true },
+    { id: "content_read.hidden", description: "Read the hidden card.", readOnly: true },
+  ] }));
+  await starting;
+  const visibleToolIds = new Set(["content_read.allowed"]);
+  for (const read of [site.catalog.describe, site.catalog.describeForStartup]) {
+    const overview = site.withRun({ runId: "live", fn: () => read({ id: "content_read" }, { visibleToolIds }) });
+    assert.deepEqual(overview?.targetToolIds, ["content_read.allowed"]);
+    assert.doesNotMatch(overview?.description ?? "", /content_read\.hidden/);
+  }
+});
+
 /** Strict wire fake: only the catalog GET and plugin preparation POST belong to this fixture. */
 function pluginSite({ reply }: { reply: (body: Record<string, unknown>) => Response | Promise<Response> }, _optional = {}) {
   const sent: Record<string, unknown>[] = [];

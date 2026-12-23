@@ -62,7 +62,7 @@ function withoutSearchHits(catalog: ToolCatalogQuery, hidden: ReadonlySet<string
   if (hidden.size === 0) return catalog;
   const { describeForStartup } = catalog;
   return {
-    ...(describeForStartup ? { describeForStartup: (input: { id: string }) => describeForStartup(input) } : {}),
+    ...(describeForStartup ? { describeForStartup } : {}),
     search: (input, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) =>
       // At most `hidden.size` hits can be dropped, so asking for that many more keeps the page full.
       catalog.search(input, { limit: limit + hidden.size }).filter((hit) => !hidden.has(hit.id)).slice(0, limit),
