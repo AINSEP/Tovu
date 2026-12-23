@@ -1,6 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -266,3 +266,13 @@ test("a file that cannot be rewritten keeps the database result and is named; a 
   assert.deepEqual(await run(), { resealed: 1, unreadable: 0 });
   assert.deepEqual(await importedTokens(dir, B), ["made-up-token"]);
 });
+
+for (const [shape, text] of [["null", "null"], ["an array", "[]"], ["tokens as text", '{"version":1,"tokens":"abc"}'], ["an entry that is no envelope", '{"version":1,"tokens":{"acme-office":null}}']] as const) {
+  test(`resealFrom counts a waiting-token file holding ${shape} as unreadable and leaves it`, async t => {
+    const dir = siteDir(t);
+    const file = path.join(dir, ".pending-agent-plugin-tokens.json");
+    writeFileSync(file, text);
+    assert.deepEqual(await siteKeyRecovery.resealFrom({ siteDir: dir, hex: B, previousHex: A }), { resealed: 0, unreadable: 1 });
+    assert.equal(readFileSync(file, "utf8"), text);
+  });
+}

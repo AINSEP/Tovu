@@ -84,10 +84,10 @@ export async function resealPendingAgentPluginTokens(
   },
   _optional: Record<string, never> = {},
 ): Promise<{ resealed: number; unreadable: number }> {
-  const file = readPendingTokensForRecovery({ siteDir: required.siteDir });
-  if (file === "absent") return { resealed: 0, unreadable: 0 };
-  if (file === "invalid") return { resealed: 0, unreadable: 1 };
-  const tokens: Record<string, SealedSecret> = { ...file.tokens };
+  const found = readPendingTokens({ siteDir: required.siteDir });
+  if (found === "absent") return { resealed: 0, unreadable: 0 };
+  if (found === "invalid") return { resealed: 0, unreadable: 1 };
+  const tokens: Record<string, SealedSecret> = { ...found };
   let resealed = 0;
   let unreadable = 0;
   for (const [pluginId, sealed] of Object.entries(tokens)) {
@@ -103,11 +103,13 @@ export async function resealPendingAgentPluginTokens(
     tokens[pluginId] = moved;
     resealed += 1;
   }
-  if (resealed > 0) writePendingTokensFile({ siteDir: required.siteDir, file: { ...file, tokens } });
+  if (resealed > 0) writePendingTokensFile({ siteDir: required.siteDir, file: { version: 1, tokens } });
   return { resealed, unreadable };
 }
 
-function readPendingTokensForRecovery({ siteDir }: { siteDir: string }, _optional = {}): PendingTokensFile | "absent" | "invalid" {
+/** The file's sealed tokens by plugin id; `invalid` when its text is not a pending-tokens file.
+ *  @throws The file is there but could not be read. */
+function readPendingTokens({ siteDir }: { siteDir: string }, _optional = {}): PendingTokensFile["tokens"] | "absent" | "invalid" {
   let raw: string;
   try {
     raw = fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8");
@@ -116,7 +118,8 @@ function readPendingTokensForRecovery({ siteDir }: { siteDir: string }, _optiona
     throw err;
   }
   try {
-    return JSON.parse(raw) as PendingTokensFile;
+    const tokens = (JSON.parse(raw) as Partial<PendingTokensFile> | null)?.tokens;
+    return tokens && typeof tokens === "object" && !Array.isArray(tokens) ? tokens : "invalid";
   } catch {
     return "invalid";
   }
@@ -145,20 +148,8 @@ function writePendingTokensFile({ siteDir, file }: { siteDir: string; file: Pend
  * @complexity One small file read.
  */
 export function listPendingAgentPluginTokenIds({ siteDir }: { siteDir: string }, _optional = {}): ReadonlySet<string> {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return new Set();
-    throw err;
-  }
-  try {
-    const file = JSON.parse(raw) as Partial<PendingTokensFile> | null;
-    const tokens = file?.tokens;
-    return new Set(tokens && typeof tokens === "object" && !Array.isArray(tokens) ? Object.keys(tokens) : []);
-  } catch {
-    return new Set();
-  }
+  const found = readPendingTokens({ siteDir });
+  return new Set(typeof found === "string" ? [] : Object.keys(found));
 }
 
 export interface PendingTokenLog {
