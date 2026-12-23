@@ -21,13 +21,14 @@ function fake(urls = [origin], responses: HttpResponse[] = [{ status: 200, heade
   } } };
   return { deps, calls };
 }
+// A recorded publish directory stays part of the live address (Jini diagnostics: live page checks resolve within the base path).
 test("known origins are freshly read, deduplicated, and exclude superseded connections/dev origins", async () => {
   let peer = origin;
   const deps = { workspaceId: 'w', publishContentPeerRepo: { listByWorkspace: async () => [
     { baseUrl: 'https://old.example', sealed: null, updatedAt: 'a' }, { baseUrl: peer, sealed: null, updatedAt: 'b' }, { baseUrl: 'https://peer.example', sealed: {}, updatedAt: 'a' },
   ] }, publishHistoryStore: { listLiveUrls: async () => [origin + '/repo'] }, originRegistry: { canonicalOrigin: async () => ({ scheme: 'https', host: 'configured.example', source: 'workspace-setting' }) } };
-  assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://peer.example', origin]);
-  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin]);
+  assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://peer.example', origin, origin + '/repo']);
+  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin, origin + '/repo']);
 });
 test("registration is readOnly and permission denial prevents origin reads and fetches", async () => {
   let reads = 0;
