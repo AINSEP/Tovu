@@ -36,11 +36,12 @@ import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from 
  */
 import type { ToolContributor } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
-import { buildSettingsRegistrations as buildCmsSettingsRegistrations, AGENT_WRITE_CONFIRMATION_SETTINGS, settingsDerivedRisk, type AgentSettingWriteRule } from "@jini-ai/core/settings";
+import { buildSettingsRegistrations as buildCmsSettingsRegistrations, AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, settingsDerivedRisk, type AgentSettingWriteRule } from "@jini-ai/core/settings";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { validateRuntimeSelection } from "@jini-ai/agent-runtime";
 import { DEDICATED_SETTINGS_WRITERS, set } from "./settings-write-policies.js";
+import { buildSettingsResetRegistrations, settingsResetRisk } from "./reset-tool.js";
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
 import { CHAT_EXECUTION_KEYS } from "@jini-ai/cms/settings/site/chat-execution-write";
 import { settingsConfirmWrite, type SettingsConfirmWriteCopy } from "@jini-ai/cms/settings/site/settings-confirm-write";
@@ -90,6 +91,13 @@ const SETTINGS_CONFIRM_COPY: SettingsConfirmWriteCopy = {
   labels: { plugin: "Plugin", pluginVersion: "Plugin version", setting: "Setting", scope: "Scope", resultingSelection: "Resulting chat selection" },
 };
 
+/** What the assistant's generic setting tools may never write or clear. */
+function assistantDeniedSettings(routeDeps: SettingsToolDeps): readonly AgentSettingWriteRule[] {
+  return [...(routeDeps.extraDeniedSettings ?? []), { namespace: "core.consent", reason: "Cookie consent changes require consent_update_settings and consent_publish_settings with a human confirmation card." }, { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, reason: ASSISTANT_SUBAGENTS_WRITE_REASON }, { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE, reason: ASSISTANT_PERMANENT_DELETES_WRITE_REASON }, ...MAIL_SETTINGS_WRITE_DENIALS,
+    // `settings_clear_value` calls the package's `clear`, which would restore the built-in default.
+    ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))];
+}
+
 /** Personal grants belong to the person: a saved plugin grant must never silently flip Ask first
  * to Auto, clear an Off override, or grant control of the person's logged-in Chrome. Every access
  * change below uses a fresh common card, including execution settings and privacy/instructions. */
@@ -100,9 +108,7 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
   // The chat-selection how-to lives in this tool's search metadata: descriptions stay the catalog's verbatim.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
-    extraDeniedSettings: [...(routeDeps.extraDeniedSettings ?? []), { namespace: "core.consent", reason: "Cookie consent changes require consent_update_settings and consent_publish_settings with a human confirmation card." }, { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, reason: ASSISTANT_SUBAGENTS_WRITE_REASON }, { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE, reason: ASSISTANT_PERMANENT_DELETES_WRITE_REASON }, ...MAIL_SETTINGS_WRITE_DENIALS,
-      // `settings_clear_value` calls the package's `clear`, which would restore the built-in default.
-      ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))],
+    extraDeniedSettings: assistantDeniedSettings(routeDeps),
     setValue: routeDeps.set ?? set,
     confirmationSettings: TOVU_CONFIRMATION_SETTINGS,
     confirmWrite: settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY }),
@@ -119,7 +125,14 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
  * files fixed first rather than converting directly).
  */
 export function contributeSettingsTools(): ToolContributor<SettingsToolDeps, AssistantSurfaceDeps> {
-  return { domain: "settings", build: buildSettingsRegistrations, risk: settingsDerivedRisk };
+  return {
+    domain: "settings",
+    build: (deps, surfaces) => [
+      ...buildSettingsRegistrations(deps, surfaces),
+      ...buildSettingsResetRegistrations({ deps, surfaces, denied: [...AGENT_WRITE_DENIED_SETTINGS, ...assistantDeniedSettings(deps)] }),
+    ],
+    risk: new Map([...settingsDerivedRisk, ...settingsResetRisk]),
+  };
 }
 
 /**

@@ -407,6 +407,9 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "settings_reset": [
+      "Reset all the language settings to their defaults."
+    ],
     "plugins_preview_before_save": [
       "What would that plugin add to this draft?"
     ],
@@ -2224,6 +2227,10 @@
     ]
   },
   "approvals": {
+    "settings_reset": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
     "plugins_preview_before_save": {
       "class": "read",
       "confirmation": "direct"
@@ -4207,6 +4214,7 @@
     }
   },
   "redeemableIds": [
+    "settings_reset",
     "members_delete",
     "credential_save",
     "external_mcp_save",
@@ -4292,6 +4300,7 @@
     "skills_uninstall"
   ],
   "exchangeOnlyIds": [
+    "settings_reset",
     "assistant_tool_access",
     "members_delete",
     "credential_save",

@@ -154,3 +154,14 @@ export const pluginPreviewMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+/** The admin's namespace reset (`POST /settings/reset`). */
+export const settingsResetMetadata = {
+  settings_reset: {
+    title: "Reset a group of settings",
+    summary: "Removes the saved values in one settings group, so each goes back to its inherited or default value.",
+    search: { keywords: "setting settings reset all defaults wipe clear everything bulk namespace", queries: ["Reset all the language settings to their defaults."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

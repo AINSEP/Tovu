@@ -1328,8 +1328,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/reset": {
-      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)",
-      "issue": "TOVU-PARITY-POST-SETTINGS-RESET"
+      "tools": [
+        "settings_reset"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/settings/value": {
       "tools": [
