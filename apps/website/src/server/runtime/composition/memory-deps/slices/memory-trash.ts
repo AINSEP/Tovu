@@ -66,7 +66,7 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
   if (!termTrashEntry || !taxonomyTrashEntry || !formTrashEntry) throw new Error("memory trash registry is missing a term, taxonomy, or form entry");
   const taxonomyFollowUps = { termRepo: taxonomyFollowUpTermRepo, trash: trashRepo, revisions: taxonomyFollowUpRevisions, outbox: taxonomyFollowUpOutbox, clock };
   const trashAdapters = composeMemoryTrashAdapters({
-    pluginTrashAdapter, postRepo, redirectRepo, commentRepo, mediaRepo, formSubmissionRepo, trashRepo, entryRepo,
+    pluginTrashAdapter, outbox, postRepo, redirectRepo, commentRepo, mediaRepo, formSubmissionRepo, trashRepo, entryRepo,
     formDefinitionRepo, entryRefsRepo,
     menuRepo, navLocationBindingRepo,
     term: { entry: termTrashEntry, db: sqliteTrashDb, followUps: taxonomyFollowUps },

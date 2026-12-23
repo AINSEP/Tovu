@@ -9,6 +9,7 @@ import { uploadMedia } from "@jini-ai/cms/media";
 import { createUser } from "@jini-ai/user-management/server";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { pluginsInstallDir } from "../../site-paths.js";
+import { processOutbox } from "#src/contracts/core/events/outbox-worker";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 import { bootSite, isolateSiteEnvironment, removeSiteDir, type FixtureSite } from "../../__tests__/form-delivery-vertical-slice.fixture.js";
 
@@ -92,6 +93,24 @@ test("post purge deletes the row and, the table probe answering yes, its search 
   assert.deepEqual(report.results.map(row => row.outcome), ["purged"]);
   assert.equal(await deps.postRepo.findById({ workspaceId, id: "purge-post" }), null);
   assert.equal(await searchRows(), 0);
+});
+
+test("restoring a published post announces it again, so the sitemap and search take it back; a draft announces nothing", async () => {
+  const { deps } = site;
+  const workspaceId = deps.workspaceId;
+  const announced: string[] = [];
+  for (const eventName of ["entry.published", "entry.updated", "entry.unpublished"]) {
+    await deps.bus.subscribe({ eventName, handler: async event => { announced.push(`${event.name}:${event.aggregateId}`); } });
+  }
+  await deps.postRepo.save(buildPostRecord({ id: "restored-live", workspaceId, slug: "restored-live" }));
+  await deps.postRepo.save(buildPostRecord({ id: "restored-draft", workspaceId, slug: "restored-draft", status: "draft" }));
+  for (const entityId of ["restored-live", "restored-draft"]) {
+    const target = { workspaceId, entityType: "post", entityId, at: AT };
+    assert.equal((await deps.trash.trash({ ...target, actor: { principalId: "owner" }, display: { title: entityId }, expectedVersion: null })).ok, true);
+    assert.equal(await deps.trash.restore(target), "restored");
+  }
+  await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock });
+  assert.deepEqual(announced.filter(entry => entry.includes("restored-")), ["entry.published:restored-live"]);
 });
 
 test("user trash checks the account policy: deleting your own account is refused, an ordinary user is trashed", async () => {
