@@ -195,7 +195,7 @@ describe("visitor AG-UI transport", () => {
     assert.equal(finishes.length, 1);
   });
 
-  for (const reason of ["max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]) {
+  for (const reason of ["output_limit", "max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]) {
     it(`a reply stopped by ${reason} says it is not complete`, async () => {
       const server = controlledServer();
       const run = makeHandlers();

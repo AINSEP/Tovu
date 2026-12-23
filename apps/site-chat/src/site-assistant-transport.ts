@@ -384,9 +384,10 @@ function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventC
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
-/** End reasons that mean the reply was stopped early: each provider's output-length limit, and the
- *  cap on tool turns. */
-const CUT_OFF_REASONS: ReadonlySet<unknown> = new Set(["max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]);
+/** End reasons that mean the reply was stopped early: Jini's `output_limit` (a reply cut off by the
+ *  provider's output limit, still a finished turn), each provider's own length reason, and the cap on
+ *  tool turns. */
+const CUT_OFF_REASONS: ReadonlySet<unknown> = new Set(["output_limit", "max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]);
 
 /** The server reports why a reply ended but sends no words for a cut-off one, so say it here. An
  *  empty reply is left to the "sent no reply" error. */

@@ -361,7 +361,7 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, sy
   segments.current.res.end();
 }
 
-function createVisitorProviderEvents({ abort, writer, reportError, navigation }: {
+export function createVisitorProviderEvents({ abort, writer, reportError, navigation }: {
   abort: AbortController; writer: VisitorTurnWriter; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean };
 }, _optional = {}): {
   observe: NonNullable<Parameters<typeof runProviderToolTurn>[0]["onEvent"]>;
@@ -381,7 +381,9 @@ function createVisitorProviderEvents({ abort, writer, reportError, navigation }:
       // Visitor wires carry text and terminal state. Tool data stays in the provider exchange.
       if (event.type === "text_delta" && !failed) writer.text({ delta: event.delta });
       if (event.type === "error") fail({ error: event.message });
-      if (event.type === "end") writer.finish({ outcome: { kind: "ok", reason: event.reason } });
+      // A dropped provider connection now reports an error and then one `end` (reason "error"); the
+      // error already ended the turn, and the legacy wire has no terminal latch to drop this one.
+      if (event.type === "end" && !failed) writer.finish({ outcome: { kind: "ok", reason: event.reason } });
     },
   };
 }
