@@ -581,15 +581,24 @@ async function planStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter)
   return { hex, check, affectedWebhooks: webhooks.map((webhook) => ({ label: webhook.label, targetUrl: webhook.targetUrl })) };
 }
 
+/** What happens to two-step sign-in that the kept key cannot open: nothing, and the person is told
+ *  what that means. Empty when nobody is affected. */
+function lockedSignInNote({ people }: { people: number }, _optional = {}): string {
+  if (people === 0) return "";
+  const who = people === 1 ? "1 person" : `${people} people`;
+  return ` Two-step sign-in stays on for ${who}. Their authenticator codes will no longer work, so they need a recovery code, a passkey or the owner reset to sign in.`;
+}
+
 /** The confirm step's plain sentence. @complexity O(W) in the affected webhooks. */
-export function startFreshDetail({ removes, affectedWebhooks }: { removes: number; affectedWebhooks: readonly AffectedWebhook[] }, _optional = {}): string {
+export function startFreshDetail({ removes, affectedWebhooks }: { removes: number; affectedWebhooks: readonly AffectedWebhook[] }, { lockedSignInPeople = 0 }: { lockedSignInPeople?: number } = {}): string {
   const noun = removes === 1 ? "credential" : "credentials";
   const removal = removes === 0
     ? "Every saved credential can be unlocked; nothing will be removed."
     : `${removes} saved ${noun} can't be unlocked and will be removed.`;
-  if (affectedWebhooks.length === 0) return removal;
+  const unchanged = `${removal}${lockedSignInNote({ people: lockedSignInPeople })}`;
+  if (affectedWebhooks.length === 0) return unchanged;
   const names = affectedWebhooks.map((webhook) => `${webhook.label} (${webhook.targetUrl})`).join(", ");
-  return `${removal} These webhooks get a new signing secret, so update their receivers: ${names}.`;
+  return `${unchanged} These webhooks get a new signing secret, so update their receivers: ${names}.`;
 }
 
 /** `GET .../start-fresh` — what confirming would do. Changes nothing. */
@@ -597,7 +606,7 @@ async function previewStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWrit
   const plan = await planStartFresh(deps, siteKey);
   if ("status" in plan) return plan;
   const removes = plan.check.sealed - plan.check.opens;
-  return { status: 200, body: { removes, metadataOnly: plan.check.metadataOnly ?? 0, affectedWebhooks: plan.affectedWebhooks, detail: startFreshDetail({ removes, affectedWebhooks: plan.affectedWebhooks }) } };
+  return { status: 200, body: { removes, metadataOnly: plan.check.metadataOnly ?? 0, affectedWebhooks: plan.affectedWebhooks, detail: startFreshDetail({ removes, affectedWebhooks: plan.affectedWebhooks }, { lockedSignInPeople: plan.check.signIn?.lockedPeople }) } };
 }
 
 /**

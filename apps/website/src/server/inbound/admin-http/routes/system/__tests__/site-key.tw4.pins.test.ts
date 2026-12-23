@@ -440,7 +440,12 @@ describe("start fresh — refusals and the preview a confirm step shows", () => 
     f.setCheck({ value: { sealed: 2, opens: 2, storageSecret: "absent" } });
     assert.deepEqual(await get({ base: f.base }), { status: 200, body: { removes: 0, metadataOnly: 0, affectedWebhooks: [],
       detail: "Every saved credential can be unlocked; nothing will be removed.", runtimeMode: "local" } });
-    assert.deepEqual(f.events, ["check", "check"]);
+    f.setCheck({ value: { sealed: 0, opens: 0, storageSecret: "absent", signIn: { opens: 0, lockedPeople: 1 } } });
+    assert.deepEqual(await get({ base: f.base }), { status: 200, body: { removes: 0, metadataOnly: 0, affectedWebhooks: [],
+      detail: "Every saved credential can be unlocked; nothing will be removed. Two-step sign-in stays on for 1 person. Their authenticator codes will no longer work, so they need a recovery code, a passkey or the owner reset to sign in.", runtimeMode: "local" } });
+    f.setCheck({ value: { sealed: 0, opens: 0, storageSecret: "absent", signIn: { opens: 1, lockedPeople: 0 } } });
+    assert.equal(((await get({ base: f.base })).body as { detail: string }).detail, "Every saved credential can be unlocked; nothing will be removed.");
+    assert.deepEqual(f.events, ["check", "check", "check", "check"]);
     assert.deepEqual(f.recoveryWrites, []);
     assert.deepEqual(f.savedPoints, []);
   });
