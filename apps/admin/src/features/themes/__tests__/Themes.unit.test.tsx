@@ -323,7 +323,8 @@ describe("tier tabs", () => {
         useThemesHook={() => baseController({ themeTiers: { "tovu-official": "handlebars" } })}
       />,
     );
-    expect(screen.getByRole("tab", { name: "TemplatedSoon1" })).toBeInTheDocument();
+    // Jini ui 0.7.48 gives a tagged tab a spaced accessible name ("label tag count"); its text content stays "TemplatedSoon1".
+    expect(screen.getByRole("tab", { name: "Templated Soon 1" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Handlebars/ })).not.toBeInTheDocument();
   });
 
