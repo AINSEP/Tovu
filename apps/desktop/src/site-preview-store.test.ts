@@ -191,7 +191,7 @@ test("the sweep matches on the resolved digest, not the raw string it was handed
   assert.notEqual(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/example" }), null);
 });
 
-test("a failed write still returns null and records why, without the path", () => {
+test("a failed write still returns null and records why, with the path masked", () => {
   const blocker = path.join(tempDir(), "not-a-directory");
   fs.writeFileSync(blocker, "");
   const records: string[] = [];
@@ -201,5 +201,7 @@ test("a failed write still returns null and records why, without the path", () =
   assert.equal(version, null);
   assert.equal(records.length, 1);
   assert.match(records[0]!, /ENOTDIR|EEXIST/);
+  // The system's own words say which step failed; only the location is hidden.
+  assert.match(records[0]!, /not a directory|already exists/);
   assert.ok(!records[0]!.includes(blocker));
 });

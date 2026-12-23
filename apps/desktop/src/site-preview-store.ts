@@ -29,7 +29,7 @@
  * noise on every card.
  */
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { describeRedactedError } from "./describe-redacted-error.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -145,8 +145,8 @@ function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; si
     fs.renameSync(tempPath, filePath);
     return fs.statSync(filePath).mtimeMs;
   } catch (error) {
-    // Class and code only: a filesystem error's message carries the local path.
-    reporter?.record({ error: new Error(`site preview write failed: ${describeErrorForLog({ err: error })}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
+    // The message names the failing step; the description masks the local path it carries.
+    reporter?.record({ error: new Error(`site preview write failed: ${describeRedactedError({ err: error })}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
     try {
       fs.rmSync(tempPath, { force: true });
     } catch {

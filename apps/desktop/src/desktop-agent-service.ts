@@ -1,7 +1,7 @@
 /** One cold Jini supervisor per desktop instance. Sites retain tools and durable authority. */
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { describeRedactedError } from "./describe-redacted-error.ts";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -367,7 +367,7 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
     reporter: ctx.reporter,
     handle: async payload => handleSiteControlOrRefuse({ ctx, binding, scopeKey, child, siteDir, payload }),
   });
-  const notify = ({ pid }: { pid: number }, _options = {}) => { void control.request({ payload: { operation: "unavailable", pid } }, {}).catch((error: unknown) => console.error("[desktop-agent-service] Could not notify the site that the daemon is unavailable", describeErrorForLog({ err: error }))); };
+  const notify = ({ pid }: { pid: number }, _options = {}) => { void control.request({ payload: { operation: "unavailable", pid } }, {}).catch((error: unknown) => console.error("[desktop-agent-service] Could not notify the site that the daemon is unavailable", describeRedactedError({ err: error }, { redact: ctx.redact }))); };
   state.notices.add(notify);
   function dispose(): void {
     if (binding.closed) return;
