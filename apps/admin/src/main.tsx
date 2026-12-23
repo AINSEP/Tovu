@@ -14,6 +14,8 @@ import "./styles.css";
 import "./styles/forms.css";
 import "./styles/editor.css";
 import "./styles/pages.css";
+// The media edit dialog's close button. Loaded ahead of the host's own media rules, which win.
+import "@jini-ai/admin/screens/media/media.css";
 import "./styles/media.css";
 import "./styles/library.css";
 import "./integrations/jini-admin/jini-media.css";
