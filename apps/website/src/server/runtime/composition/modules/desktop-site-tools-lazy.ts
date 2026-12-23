@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import type { registerDesktopSiteToolRoutes } from "./desktop-site-tools.js";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 
 // Keep ordinary site/CLI boot independent of desktop grant state until authenticated use.
 const DESKTOP_SITE_TOOLS_PATH = "/api/admin/v1/assistant/desktop-site-tools";
@@ -17,7 +18,7 @@ export function registerLazyDesktopSiteToolRoutes(
   let active: DesktopTools | undefined;
   let closed = false;
   app.use(DESKTOP_SITE_TOOLS_PATH, requireAdminSession(deps), (_req, res, next) => {
-    const refuseClosed = () => res.status(403).json({ error: { code: "FORBIDDEN", message: "Desktop site tools are shutting down." } });
+    const refuseClosed = () => respondToApiError({ res, code: "FORBIDDEN", message: "Desktop site tools are shutting down." });
     if (closed) { refuseClosed(); return; }
     opening ??= import("./desktop-site-tools.js").then(({ registerDesktopSiteToolRoutes: register }) => {
       if (closed) return undefined;

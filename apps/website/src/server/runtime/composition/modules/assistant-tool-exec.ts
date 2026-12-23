@@ -52,6 +52,7 @@ import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/age
 import { getAgentDef } from "@jini-ai/agent-runtime";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -227,7 +228,7 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
 function componentCatalogHandler({ runStore, workspaceId, components, plugins }: ComponentCatalogDeps, _optional = {}): RequestHandler {
   return (req, res, next) => {
     const runId = req.query.runId;
-    const refuse = () => { res.status(404).json({ error: { code: "NOT_FOUND", message: "a live site run is required" } }); };
+    const refuse = () => { respondToApiError({ res, code: "NOT_FOUND", message: "a live site run is required" }); };
     if (typeof runId !== "string" || !runId || req.query.principalId !== undefined || !runStore) { refuse(); return; }
     void (async () => {
       if (!(await findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }))) { refuse(); return; }

@@ -16,6 +16,7 @@ import { readAssistantPermanentDeletesPolicy } from "#src/assistant/permanent-de
 import { isChatToolAllowed } from "#src/assistant/assistant-permanent-deletes-policy";
 import type { AssistantServerFederation } from "./assistant-server-federation.js";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 
 export const DESKTOP_SITE_TOOLS_PATH = "/api/admin/v1/assistant/desktop-site-tools";
 const GRANT_TTL_MS = 5 * 60 * 1000;
@@ -32,7 +33,7 @@ function ownerSessionGate({ deps }: { deps: DesktopSiteToolDeps }, _optional = {
   return (_req, res, next) => {
     void deps.ownerPrincipalId.then(ownerId => {
       if (getAuthedCredentialKind(res) !== "session" || getAuthedPrincipal(res).id !== ownerId) {
-        res.status(403).json({ error: { code: "FORBIDDEN", message: "an owner session is required" } });
+        respondToApiError({ res, code: "FORBIDDEN", message: "an owner session is required" });
         return;
       }
       next();
