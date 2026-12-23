@@ -29,6 +29,20 @@ is styled. Switching themes never changes or deletes content.
 Themes live in your site folder under `themes/<tier>/<id>/`. A new site gets a copy of the
 built-in themes on first start. After that, the copies are yours to edit.
 
+### How your content gets into a theme
+
+A **template** is a page file in the theme with an empty slot for your writing. The slot is a
+**marker**, such as `<div data-embed-config='{"type":"content"}'></div>`. When someone visits a
+page or post, Tovu puts its body into that slot, then fills the other markers: header, footer,
+menus, post lists, widgets and media. You pick a template for each page or post in the editor.
+
+### Switching or editing themes
+
+- Your writing stays as it is. Only the templates and styles around it change.
+- If the new theme has no template with the name you picked, the page or post uses that theme's
+  first template instead.
+- Theme edits stay with that theme. Another theme does not pick them up.
+
 ### Tiers
 
 A tier is the format a theme is written in. Pick **static** unless you have a reason not to.
@@ -73,17 +87,20 @@ Three kinds of file under `render/`:
 
 ## 4. Create a theme, step by step
 
-1. **Copy a theme.** Copy `themes/static/basic` to `themes/static/my-theme`. Starting from a
+The quick way: in Admin → **Themes**, use **Duplicate** on a theme (or ask the assistant to),
+then skip to step 5. To do the copy by hand:
+
+1. **Copy a theme.** Copy `themes/static/tovu-starter` to `themes/static/my-theme`. Starting from a
    working theme is much faster than starting from nothing.
 2. **Rename it.** In `my-theme/theme.json`, set `"id": "my-theme"` and a new `"name"`. The id
    must equal the folder name or the theme won't load.
-3. **Fix the asset paths.** Search the copy for `/theme-assets/basic/` and replace it with
+3. **Fix the asset paths.** Search the copy for `/theme-assets/tovu-starter/` and replace it with
    `/theme-assets/my-theme/`. Otherwise your copy keeps loading the original's logo and icons.
-4. **Load it.** Admin → **Themes** → **Rescan**, then **Activate** on your theme.
+4. **Load it.** Admin → **Themes** → **Rescan themes**, then **Activate** on your theme.
 5. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
 6. **Edit the header and footer** in `render/partials/nav.html` and `footer.html`. Every page
    picks up the change.
-7. **Add a page.** Copy `render/pages/about.html` to `render/pages/team.html` and edit it. It is
+7. **Add a page.** Copy `render/pages/index.html` to `render/pages/team.html` and edit it. It is
    served at `/team`.
 8. **Check it.** If you run Tovu from source: `tovu theme validate themes/static/my-theme`.
 
