@@ -48,6 +48,7 @@ import { registerAdminDeploymentOverviewRoute, registerAdminExportSiteRoutes, re
 import { registerAdminSitesRoutes } from "../modules/sites.js";
 import { registerAdminSiteProfileRoute } from "../modules/site.js";
 import { registerAdminDockerfileSourceRoute } from "../../../inbound/admin-http/routes/system/dockerfile-source.js";
+import { registerAdminDeployHistoryRoute } from "../../../inbound/admin-http/routes/system/deploy-history.js";
 import { registerAdminCustomCredentialsRoutes, registerAdminPublishCredentialsRoutes, registerAdminSourceControlCredentialsRoutes } from "../modules/system-credentials.js";
 import { registerAdminCredentialCopyRoutes } from "../modules/system-credential-copy.js";
 import { registerAdminSiteKeyRoutes } from "../../../inbound/admin-http/routes/system/site-key.js";
@@ -200,6 +201,7 @@ function mountSiteAdmin({ app, routeDeps, errors, reporter }: ErrorBoundMountInp
   // module-status route just above; see each route file's own header for why they share it.
   registerAdminDeploymentOverviewRoute({ errors, app, deps: routeDeps });
   registerAdminDockerfileSourceRoute({ errors, app, deps: routeDeps });
+  registerAdminDeployHistoryRoute({ errors, app, deps: routeDeps });
   // Admin "Sites" screen (2026-09-04 sites-switcher decision) — list/create/activate the sites
   // under `sites/<name>/`. `system.read`/`system.write`-gated, same shape as the routes just
   // above; Create/Activate additionally refuse when `TOVU_ENABLE_SITE_SWITCHER` is off (default),

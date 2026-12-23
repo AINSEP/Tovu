@@ -402,14 +402,39 @@ async function sendChatMessages({ store, id, req, res, next }: { store: ReturnTy
     if (req.query?.ifVersion === etag) { res.json({ unchanged: true }); return; }
   }
   if (store.messagesJson) {
-    // Native stream piping honors socket backpressure without building one enormous JSON body.
-    const chunks = await store.messagesJson({ conversationId: id }, {});
-    pipeline(Readable.from(chunks, { objectMode: false }), res.type("json"), error => {
-      if (error && (error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') next(error);
-    });
+    pipeJsonChunks({ chunks: await store.messagesJson({ conversationId: id }, {}), res, next });
     return;
   }
   res.json({ messages: await store.messages({ conversationId: id }) });
+}
+
+/** Native stream piping honors socket backpressure without building one enormous JSON body. */
+function pipeJsonChunks({ chunks, res, next }: { chunks: AsyncIterable<string>; res: Response; next: NextFunction }): void {
+  pipeline(Readable.from(chunks, { objectMode: false }), res.type("json"), error => {
+    if (error && (error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') next(error);
+  });
+}
+
+/** Adds `recovery` to a streamed JSON object: its closing brace is only known to be in the last chunk. */
+async function* withRecoveryField({ chunks, recovery }: { chunks: AsyncIterable<string>; recovery: BootRecoveryFailure }): AsyncGenerator<string> {
+  let held = "";
+  for await (const chunk of chunks) {
+    if (held) yield held;
+    held = chunk;
+  }
+  yield `${held.slice(0, -1)},"recovery":${JSON.stringify(recovery)}}`;
+}
+
+/** Reads the saved projection without mutating or re-dispatching any interrupted attempt. */
+async function sendChatMessagesDuringRecovery({ store, id, recovery, res, next }: { store: ReturnType<typeof storeFor>; id: string; recovery: BootRecoveryFailure; res: Response; next: NextFunction }): Promise<void> {
+  if (!store.messagesJson) {
+    const messages = await store.messages({ conversationId: id });
+    res.set("Cache-Control", "private, no-store").json({ messages, recovery });
+    return;
+  }
+  const chunks = await store.messagesJson({ conversationId: id }, {});
+  res.set("Cache-Control", "private, no-store");
+  pipeJsonChunks({ chunks: withRecoveryField({ chunks, recovery }), res, next });
 }
 
 function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional = {}): ChatRoute {
@@ -418,11 +443,10 @@ function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional
     if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
     const recovery = readChatRecoveryFailure({ finalizer });
     if (recovery) {
-      // Read the saved projection without mutating or re-dispatching any interrupted attempt.
-      void Promise.resolve().then(() => storeFor({ deps, res }).messages({ conversationId: id })).then(
-        messages => { res.set("Cache-Control", "private, no-store").json({ messages, recovery }); },
-        () => { sendChatRecoveryUnavailable({ res, failure: recovery }); },
-      ).catch(next);
+      void Promise.resolve()
+        .then(() => sendChatMessagesDuringRecovery({ store: storeFor({ deps, res }), id, recovery, res, next }))
+        .catch(() => { sendChatRecoveryUnavailable({ res, failure: recovery }); })
+        .catch(next);
       return;
     }
     // Resolve the cheap validator before borrowing any raw history strings. Keep the version

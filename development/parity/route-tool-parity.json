@@ -729,6 +729,11 @@
       ],
       "note": "Lists or reads assets. The grid response is shaped for the admin picker."
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/deploy-history": {
+      "tools": [
+        "deployment_get_publish_history"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
       "tools": [
         "media_where_used"
@@ -3952,6 +3957,7 @@
     "apps/admin/src/features/themes/Themes.tsx#button:f6bcf02743aa": "tool:theme_set_active",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:843c29ef0dbc": "tool:theme_duplicate",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:faeec837b894": "tool:trash_item",
+    "apps/admin/src/integrations/jini-admin/detail-controllers.hooks.ts#document.addEventListener:a9dc38239762": "chatless:it only marks which row \"this one\" means; it changes nothing, and chat acts on the row through the placement tools.",
     "apps/admin/src/integrations/jini-admin/forms-module.hooks.ts#createElement:b224ed163b4f": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/modules.hooks.ts#createElement:1d208484b20c": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/redirects-module.hooks.ts#createElement:ad707ea77fdb": "tool:admin.publish_content",

@@ -1,5 +1,6 @@
 import { CommanderError } from "commander";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 import {
   InitDirNotEmptyError,
@@ -107,7 +108,9 @@ const OUTCOME_BY_REPAIR_REFUSAL: Record<SiteRepairRefusalReason, "SITE_DIR_INVAL
 };
 
 function stderrLine({ code, message }: { code: string; message: string }, _options = {}): string {
-  return `tovu: ${code}: ${message}`;
+  // A library or database error can quote the value it choked on, so the message is redacted
+  // here, the one place every CLI failure passes on its way to the terminal or a captured log.
+  return `tovu: ${code}: ${redactSecretShapes({ text: message }).text}`;
 }
 
 /** commander error codes that are usage-class failures — errors.spec.md's `VALIDATION` (exit 2). */

@@ -595,7 +595,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   // this plugin's account" tool any OAuth-authenticated Agent Plugin uses. Its access-token
   // fallback now uses credential_save with kind agent-plugin-token below. Static, same seam as `search_agent_plugin_local` above.
   contributions.contributors.register({ contribution: { ...contributeAgentPluginConnectTools(), build: (deps, surfaces) => {
-    const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) });
+    const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: deps.originRegistry });
     return contributeAgentPluginConnectTools().build({ ...deps,
       ...composeAgentPluginConnectServices({ loadCards, httpClient: deps.customCredentialsHttpClient,
         externalMcpOAuth: deps.externalMcpOAuth, apiConnections: deps.apiConnections }),
@@ -818,7 +818,7 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
   contributions.contributors.register({ contribution: {
     domain: "credential-save", risk: credentialSaveDerivedRisk,
     build: (originalDeps, surfaces) => {
-      const loadPluginCredentialCards = createPluginCredentialCardsLoader({ agentPluginLayout: originalDeps.agentPluginLayout, loadMailCards: originalDeps.loadPluginCredentialCards ?? (async () => []) });
+      const loadPluginCredentialCards = createPluginCredentialCardsLoader({ agentPluginLayout: originalDeps.agentPluginLayout, loadMailCards: originalDeps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: originalDeps.originRegistry });
       const adaptersFor = (loadCards: LoadPluginCredentialCards) => {
         const routeDeps = { ...originalDeps, loadPluginCredentialCards: loadCards };
         const tokenDeps = { ...routeDeps, ...composeAgentPluginConnectServices({ loadCards, httpClient: routeDeps.customCredentialsHttpClient, externalMcpOAuth: routeDeps.externalMcpOAuth, apiConnections: routeDeps.apiConnections }) };

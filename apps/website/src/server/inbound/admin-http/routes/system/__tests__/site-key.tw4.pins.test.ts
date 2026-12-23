@@ -31,13 +31,14 @@ async function fixture({ t }: { t: TestContext }, { credentialKind = "session", 
   let check: SiteKeyKeyCheck = { sealed: 1, opens: 1, storageSecret: "absent" };
   let installed: SiteKeyInstallOutcome | undefined = { outcome: "installed", keyFilePath: "/fixture/key", fingerprint: "fingerprint" };
   let available = true;
+  let resealOutcome: Awaited<ReturnType<SiteKeyKeyWriter["resealFrom"]>> = { resealed: 2, unreadable: 0 };
   let ensureError: Error | undefined;
   const recoveryWrites: unknown[] = [];
   let discard: SiteKeyKeyWriter["discardNotOpening"] = async () => { throw new Error("unexpected discard"); };
   const writer: SiteKeyKeyWriter = {
     ensureSiteKeyForSite: async () => { events.push("ensure"); if (ensureError) throw ensureError; return ensured; },
     checkKey: async () => { events.push("check"); return check; },
-    resealFrom: async input => { events.push(`reseal:${input.previousHex}`); return { resealed: 2, unreadable: 0 }; },
+    resealFrom: async input => { events.push(`reseal:${input.previousHex}`); return resealOutcome; },
     installSiteKey: input => { events.push("install"); recoveryWrites.push({ operation: "install", input }); return installed; },
     mintSiteKeyHex: () => { throw new Error("unexpected mint"); },
     discardNotOpening: async input => {
@@ -74,6 +75,7 @@ async function fixture({ t }: { t: TestContext }, { credentialKind = "session", 
   };
   return { post, events, dir, meta, currentKey, base, recoveryWrites, savedPoints,
     setDiscard: (fn: SiteKeyKeyWriter["discardNotOpening"]) => { discard = fn; },
+    setReseal: ({ value }: { value: typeof resealOutcome }, _options = {}) => { resealOutcome = value; },
     setEnsure: ({ value }: { value: SiteKeyEnsureOutcome | undefined }, _options = {}) => { ensured = value; },
     setCheck: ({ value }: { value: SiteKeyKeyCheck }, _options = {}) => { check = value; },
     setInstalled: ({ value }: { value: SiteKeyInstallOutcome | undefined }, _options = {}) => { installed = value; },
@@ -280,10 +282,11 @@ test("import rejects malformed keys before checking or writing", async t => {
   assert.deepEqual(f.events, []);
 });
 
-for (const proof of ["none", "value", "storage", "stamp"] as const) {
+for (const proof of ["none", "value", "storage", "stamp", "sign-in", "waiting-token"] as const) {
   test(`import preserves ${proof} proof before writes`, async t => {
     const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
-    f.setCheck({ value: { sealed: 1, opens: proof === "value" ? 1 : 0, storageSecret: proof === "storage" ? "opens" : "absent" } });
+    f.setCheck({ value: { sealed: 1, opens: proof === "value" ? 1 : 0, storageSecret: proof === "storage" ? "opens" : "absent",
+      ...(proof === "sign-in" ? { signIn: { opens: 1, lockedPeople: 0 } } : {}), ...(proof === "waiting-token" ? { waitingTokens: { opens: 1 } } : {}) } });
     f.meta({ fingerprint: proof === "stamp" ? fingerprintSiteKeyHex({ hex }) : undefined });
     const result = await f.post({ verb: "import", body: { siteKey: hex } });
     assert.equal(result.status, proof === "none" ? 409 : 200); assert.equal(result.cache, "no-store");
@@ -314,6 +317,26 @@ for (const current of ["absent", "same", "different"] as const) {
     });
   }
 }
+
+test("import passes on how many saved values neither key could open", async t => {
+  const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
+  f.currentKey({ hex: randomBytes(32).toString("hex") });
+  f.setReseal({ value: { resealed: 2, unreadable: 3 } });
+  const result = await f.post({ verb: "import", body: { siteKey: hex } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.unreadable, 3);
+});
+
+test("import does not install the pasted key while a file is still left to rewrite", async t => {
+  const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
+  f.currentKey({ hex: randomBytes(32).toString("hex") });
+  f.setReseal({ value: { resealed: 1, unreadable: 0, unfinished: ["made-up-file.json (EACCES)"] } });
+  const result = await f.post({ verb: "import", body: { siteKey: hex } });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.error, "RESEAL_UNFINISHED");
+  assert.match(result.body.detail, /made-up-file\.json \(EACCES\)/);
+  assert.equal(f.events.includes("install"), false);
+});
 
 test("import refuses unavailable restore points and preserves installation refusals", async t => {
   const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
@@ -417,7 +440,12 @@ describe("start fresh — refusals and the preview a confirm step shows", () => 
     f.setCheck({ value: { sealed: 2, opens: 2, storageSecret: "absent" } });
     assert.deepEqual(await get({ base: f.base }), { status: 200, body: { removes: 0, metadataOnly: 0, affectedWebhooks: [],
       detail: "Every saved credential can be unlocked; nothing will be removed.", runtimeMode: "local" } });
-    assert.deepEqual(f.events, ["check", "check"]);
+    f.setCheck({ value: { sealed: 0, opens: 0, storageSecret: "absent", signIn: { opens: 0, lockedPeople: 1 } } });
+    assert.deepEqual(await get({ base: f.base }), { status: 200, body: { removes: 0, metadataOnly: 0, affectedWebhooks: [],
+      detail: "Every saved credential can be unlocked; nothing will be removed. Two-step sign-in stays on for 1 person. Their authenticator codes will no longer work, so they need a recovery code, a passkey or the owner reset to sign in.", runtimeMode: "local" } });
+    f.setCheck({ value: { sealed: 0, opens: 0, storageSecret: "absent", signIn: { opens: 1, lockedPeople: 0 } } });
+    assert.equal(((await get({ base: f.base })).body as { detail: string }).detail, "Every saved credential can be unlocked; nothing will be removed.");
+    assert.deepEqual(f.events, ["check", "check", "check", "check"]);
     assert.deepEqual(f.recoveryWrites, []);
     assert.deepEqual(f.savedPoints, []);
   });

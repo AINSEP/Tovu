@@ -21,6 +21,13 @@ export const mediaUsageMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const publishHistoryMetadata = {
+  deployment_get_publish_history: {
+    search: { keywords: "publish history past publishes deploy history deployments log when was the site last published", queries: ["When did I last publish or deploy?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
 export const staticOptionsMetadata = {
   site_export_static_options: {
     search: { keywords: "static export theme options active available themes", queries: ["Which themes can I export as static HTML?"] },

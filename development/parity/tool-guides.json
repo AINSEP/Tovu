@@ -474,6 +474,7 @@
       "registry registry:deployment_ops_wait.description (prose)"
     ],
     "deployment_ops_status": [
+      "registry registry:deployment_get_publish_history.description (prose)",
       "registry registry:deployment_ops_deploy.description (prose)"
     ],
     "deployment_ops_wait": [
@@ -1520,6 +1521,7 @@
       "registry registry:theme_read_file.description (prose)",
       "registry registry:theme_reset_file.description (prose)",
       "registry registry:theme_write_file.description (prose)",
+      "registry registry:theme_write_file.inputSchema.expectedHash (prose)",
       "registry registry:theme_write_file.inputSchema.overwriteOversized (prose)"
     ],
     "theme_rescan": [

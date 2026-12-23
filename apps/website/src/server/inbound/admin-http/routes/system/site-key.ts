@@ -357,6 +357,8 @@ export interface SiteKeyKeyCheck {
   readonly storageSecret: "absent" | "opens" | "locked";
   readonly metadataOnly?: number;
   readonly legacy?: number;
+  readonly signIn?: { readonly opens: number; readonly lockedPeople: number };
+  readonly waitingTokens?: { readonly opens: number };
 }
 
 /** The site's store plus a candidate key, as the recovery helpers take it. */
@@ -382,7 +384,7 @@ export interface SiteKeyKeyWriter {
   }) => Promise<SiteKeyEnsureOutcome | undefined>;
   readonly checkKey: (input: SiteKeyStoreInput) => Promise<SiteKeyKeyCheck>;
   readonly discardNotOpening: (input: SiteKeyStoreInput) => Promise<{ discarded: number; kept: number }>;
-  readonly resealFrom: (input: SiteKeyStoreInput & { previousHex: string }) => Promise<{ resealed: number; unreadable: number }>;
+  readonly resealFrom: (input: SiteKeyStoreInput & { previousHex: string }) => Promise<{ resealed: number; unreadable: number; unfinished?: readonly string[] }>;
   readonly installSiteKey: (input: { siteDir: string; hex: string }) => SiteKeyInstallOutcome | undefined;
   readonly mintSiteKeyHex: () => string;
 }
@@ -503,28 +505,37 @@ async function takeRestorePoint({ deps, actorId, trigger }: { deps: AdminSiteKey
   return restorePointId;
 }
 
+/** The database moved but a sealed file did not, so the pasted key is not installed yet: the key in
+ *  place stays the one a second attempt moves from. */
+function resealUnfinished({ unfinished, restorePointId }: { unfinished: readonly string[]; restorePointId: string }, _options = {}): RouteResult {
+  const detail = `The database was updated, but these files could not be: ${unfinished.join(", ")}. The pasted key is not in place yet. Fix the problem, then paste the same key again to finish.`;
+  return { status: 409, body: { error: "RESEAL_UNFINISHED", detail, restorePointId } };
+}
+
 function keyOpensSite(required: { check: SiteKeyKeyCheck; siteDir: string; fingerprint: string }, _options = {}): boolean {
   const { check, siteDir, fingerprint } = required;
-  return check.opens > 0 || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
+  const opened = [check.opens, check.signIn?.opens, check.waitingTokens?.opens].some(count => (count ?? 0) > 0);
+  return opened || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
 }
 
 async function resealForImport(required: {
   deps: AdminSiteKeyDeps; siteKey: SiteKeyKeyWriter; store: SiteKeyStoreInput;
   current: { hex?: string; fingerprint?: string }; fingerprint: string; check: SiteKeyKeyCheck; actorId: string;
-}, _options = {}): Promise<RouteResult | { restorePointId?: string; resealed: number }> {
+}, _options = {}): Promise<RouteResult | { restorePointId?: string; resealed: number; unreadable?: number }> {
   const { deps, siteKey, store, current, fingerprint, check, actorId } = required;
   if ((current.hex !== undefined && current.fingerprint !== fingerprint) || (check.legacy ?? 0) > 0) {
     const restorePointId = await takeRestorePoint({ deps, actorId, trigger: "site-key-import" });
     if (restorePointId === undefined) return refusal({ code: "RESTORE_POINT_UNAVAILABLE" });
-    const { resealed } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
-    return { restorePointId, resealed };
+    const { resealed, unreadable, unfinished } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
+    if (unfinished !== undefined) return resealUnfinished({ unfinished, restorePointId });
+    return { restorePointId, resealed, ...(unreadable > 0 ? { unreadable } : {}) };
   }
   return { resealed: 0 };
 }
 
 /**
  * `POST .../import` — "Paste your old token". The token is installed only once it is proven to be
- * this site's: it opens at least one sealed value or the sealed connection string, or it is the key
+ * this site's: it opens at least one sealed value (the sealed connection string included), or it is the key
  * `.site-meta.json` is stamped with. Values saved meanwhile under the key currently in place are
  * moved onto the token first (after a restore point), so switching strands nothing. When no other
  * key is in place nothing in the database changes, so no restore point is needed.
@@ -545,11 +556,11 @@ async function importSiteKey({ deps, siteKey, input }: { deps: AdminSiteKeyDeps;
 
   const recovery = await resealForImport({ deps, siteKey, store, current, fingerprint, check, actorId: input.actorId });
   if ("status" in recovery) return recovery;
-  const { restorePointId, resealed } = recovery;
+  const { restorePointId, resealed, unreadable } = recovery;
   const installed = siteKey.installSiteKey({ siteDir, hex: parsed.hex });
   if (installed === undefined) return refusal({ code: "SITE_META_UNREADABLE" });
   if (installed.outcome === "env-key-set") return refusal({ code: "ENV_KEY_SET" });
-  return { status: 200, body: { outcome: "unlocked", fingerprint, keyFilePath: installed.keyFilePath, resealed, restorePointId } };
+  return { status: 200, body: { outcome: "unlocked", fingerprint, keyFilePath: installed.keyFilePath, resealed, unreadable, restorePointId } };
 }
 
 interface AffectedWebhook {
@@ -578,15 +589,24 @@ async function planStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter)
   return { hex, check, affectedWebhooks: webhooks.map((webhook) => ({ label: webhook.label, targetUrl: webhook.targetUrl })) };
 }
 
+/** What happens to two-step sign-in that the kept key cannot open: nothing, and the person is told
+ *  what that means. Empty when nobody is affected. */
+function lockedSignInNote({ people }: { people: number }, _optional = {}): string {
+  if (people === 0) return "";
+  const who = people === 1 ? "1 person" : `${people} people`;
+  return ` Two-step sign-in stays on for ${who}. Their authenticator codes will no longer work, so they need a recovery code, a passkey or the owner reset to sign in.`;
+}
+
 /** The confirm step's plain sentence. @complexity O(W) in the affected webhooks. */
-export function startFreshDetail({ removes, affectedWebhooks }: { removes: number; affectedWebhooks: readonly AffectedWebhook[] }, _optional = {}): string {
+export function startFreshDetail({ removes, affectedWebhooks }: { removes: number; affectedWebhooks: readonly AffectedWebhook[] }, { lockedSignInPeople = 0 }: { lockedSignInPeople?: number } = {}): string {
   const noun = removes === 1 ? "credential" : "credentials";
   const removal = removes === 0
     ? "Every saved credential can be unlocked; nothing will be removed."
     : `${removes} saved ${noun} can't be unlocked and will be removed.`;
-  if (affectedWebhooks.length === 0) return removal;
+  const unchanged = `${removal}${lockedSignInNote({ people: lockedSignInPeople })}`;
+  if (affectedWebhooks.length === 0) return unchanged;
   const names = affectedWebhooks.map((webhook) => `${webhook.label} (${webhook.targetUrl})`).join(", ");
-  return `${removal} These webhooks get a new signing secret, so update their receivers: ${names}.`;
+  return `${unchanged} These webhooks get a new signing secret, so update their receivers: ${names}.`;
 }
 
 /** `GET .../start-fresh` — what confirming would do. Changes nothing. */
@@ -594,7 +614,7 @@ async function previewStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWrit
   const plan = await planStartFresh(deps, siteKey);
   if ("status" in plan) return plan;
   const removes = plan.check.sealed - plan.check.opens;
-  return { status: 200, body: { removes, metadataOnly: plan.check.metadataOnly ?? 0, affectedWebhooks: plan.affectedWebhooks, detail: startFreshDetail({ removes, affectedWebhooks: plan.affectedWebhooks }) } };
+  return { status: 200, body: { removes, metadataOnly: plan.check.metadataOnly ?? 0, affectedWebhooks: plan.affectedWebhooks, detail: startFreshDetail({ removes, affectedWebhooks: plan.affectedWebhooks }, { lockedSignInPeople: plan.check.signIn?.lockedPeople }) } };
 }
 
 /**

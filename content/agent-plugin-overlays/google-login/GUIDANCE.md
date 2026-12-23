@@ -11,7 +11,7 @@ Tovu member login and Google Workspace have separate credentials and activation.
 ## Tovu members
 
 1. Enable Google Login in this site's Agent Plugins. It is bundled but starts disabled.
-2. Read the site's **configured canonical address** and the actual bound workspace ID. Do not infer the address from request Host or forwarded headers. Compute and show the exact callback using the URL API, preserving any configured base path:
+2. The secure card in step 3 ends its description with **Authorized redirect URI:** and the exact address the server computed. The card shows the exact Authorized redirect URI, so open it first and have the person copy that value into Google; do not retype or assemble it. Only if the card shows none (no canonical address is configured), read the site's **configured canonical address** and the actual bound workspace ID. Do not infer the address from request Host or forwarded headers. Then compute and show the exact callback using the URL API, preserving any configured base path:
 
    ```js
    const callback = new URL(configuredSiteAddress);
