@@ -163,10 +163,10 @@ describe("subscribeToRun — saved terminal state owns settlement", () => {
     expect(h.done).toBeNull();
     await vi.waitFor(() => expect(h.done).not.toBeNull());
     expect(h.errors).toHaveLength(1);
-    expect(h.errors[0]!.message).toBe("Run failed — the agent process exited without answering. Check what finished before trying again. Details: exit code 1, resumable no.");
+    expect(h.errors[0]!.message).toBe("Run failed — the agent process exited without answering. Check what finished before trying again. The agent stopped with exit code 1.");
     expect(h.order).toEqual(["error", "done"]);
     expect(h.done).toEqual(savedMessage.events);
-    expect(h.done).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. Details: exit code 1, resumable no." }]);
+    expect(h.done).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. The agent stopped with exit code 1." }]);
     expect(recoverRequests).toEqual([{ url: "/api/runs/run-1/recover", messageId: "answer" }]);
     // A duplicate end/late poll cannot report or finish the logical answer twice.
     FakeEventSource.instances[0]!.emit("end", endFrame({ status: "failed", code: 1 }));
@@ -260,7 +260,7 @@ describe("what the server's saved outcome displays (real useConversation, no moc
     // public notice and its recovery guidance through both delivery paths.
     const labels = (assistant.events ?? []).map((ev) => (ev as { label?: string }).label ?? "");
     expect(labels.filter((label) => label.includes("Run failed"))).toHaveLength(1);
-    expect(assistant.events).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. Details: exit code 1, resumable no." }]);
+    expect(assistant.events).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. The agent stopped with exit code 1." }]);
     expect(assistant.events).toEqual(savedMessage.events);
   });
 

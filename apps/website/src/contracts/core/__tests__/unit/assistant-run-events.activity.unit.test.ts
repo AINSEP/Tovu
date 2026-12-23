@@ -37,7 +37,7 @@ test("terminal notices use Tovu's actionable copy and keep failures distinct fro
   assert.deepEqual(readTerminalOutcome({ raw: raw }), { status: "failed", code: "2", signal: "none", resumable: "yes" });
   assert.deepEqual(terminalOutcomeNotice({ raw: raw }), {
     kind: "status", label: "Run failed — the agent process exited without answering",
-    detail: "Check what finished before asking the assistant to continue. Details: exit code 2, resumable yes.",
+    detail: "Check what finished before asking the assistant to continue. The agent stopped with exit code 2.",
   });
   assert.deepEqual(terminalOutcomeNotice({ raw: JSON.stringify({ payload: { status: "canceled", signal: "SIGTERM" } }) }), {
     kind: "status", label: "Run canceled", detail: "Any changes already made are still in place.",
@@ -52,6 +52,24 @@ test("terminal notices use Tovu's actionable copy and keep failures distinct fro
   assert.equal(terminalReasonNotice({ reason: "stop" }), null);
   assert.equal(readTerminalReason({ raw: '{"payload":{"reason":"stop"}}', wrapped: true }), "stop");
   assert.equal(readTerminalReason({ raw: '{"reason":"end_turn"}', wrapped: false }), "end_turn");
+});
+
+test("a failed run's detail is plain words: the code or signal in a sentence, never daemon wording (bug#8282)", () => {
+  const noticeOf = (payload: Record<string, unknown>) => terminalOutcomeNotice({ raw: JSON.stringify({ payload: { status: "failed", ...payload } }) });
+  const detailOf = (payload: Record<string, unknown>): string | undefined => {
+    const notice = noticeOf(payload);
+    return notice?.kind === "status" ? notice.detail : undefined;
+  };
+  assert.equal(detailOf({ code: 1, signal: null, resumable: false }), "Check what finished before trying again. The agent stopped with exit code 1.");
+  assert.equal(detailOf({ code: null, signal: "SIGKILL", resumable: true }), "Check what finished before asking the assistant to continue. The agent stopped with signal SIGKILL.");
+  assert.equal(detailOf({ code: 1, signal: "SIGTERM", resumable: false }), "Check what finished before trying again. The agent stopped with exit code 1 and signal SIGTERM.");
+  // Neither a code nor a signal: only the guidance remains, with no "none" and no empty sentence.
+  assert.equal(detailOf({ code: null, signal: null, resumable: true }), "Check what finished before asking the assistant to continue.");
+  // Daemon text that is not a plain signal name is not echoed.
+  assert.equal(detailOf({ code: null, signal: "free text from the daemon", resumable: true }), "Check what finished before asking the assistant to continue.");
+  for (const payload of [{ code: 1, signal: null, resumable: true }, { code: 1, signal: null, resumable: false }]) {
+    assert.doesNotMatch(detailOf(payload) ?? "", /resumable|Details:|none/);
+  }
 });
 
 test("SSE helpers preserve named frames across chunk boundaries", async () => {
