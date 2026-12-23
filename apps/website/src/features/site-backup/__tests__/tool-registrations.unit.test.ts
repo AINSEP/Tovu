@@ -360,7 +360,11 @@ test("share tools use the site-bound backend and authorize before every effect",
   const tools = new Map(registrations.map(r => [r.descriptor.id, r]));
   assert.deepEqual(await call(tools.get("site_share_create")!, {}), row);
   assert.deepEqual(await call(tools.get("site_export_static")!, {}), staticRow);
-  assert.match(tools.get("site_export_static")!.descriptor.description ?? "", /extract the ZIP, then open index.html in a browser/i);
+  // Jini moved the "extract the ZIP, then open index.html" steps into the result message it returns
+  // after a finished export; the description now says the copy opens from disk with no server.
+  const staticDescription = tools.get("site_export_static")!.descriptor.description ?? "";
+  assert.match(staticDescription, /offline-browsable static copy of this site \(open index\.html from disk with no server required\)/);
+  assert.match(staticDescription, /private static ZIP \(with index\.html, README\.txt, sites\/<theme>\/, and media\/\)/);
   assert.deepEqual(await call(tools.get("site_share_list")!, {}), { shares: [row] });
   assert.equal((await call(tools.get("site_share_revoke")!, { shareId: row.shareId }) as Result).status, "revoked");
   const before = [...calls];
