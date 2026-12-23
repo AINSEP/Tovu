@@ -3,7 +3,7 @@ import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
-import { redactedFailureText } from "@tovu/contracts/diagnostics-redaction";
+import { redactedFailureText } from "#src/platform/failure-text";
 
 import { responseRefusalReason } from "../../../inbound/shared/refusal-reason.js";
 

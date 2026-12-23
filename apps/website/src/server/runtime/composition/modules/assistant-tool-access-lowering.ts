@@ -5,7 +5,7 @@ import type { DaemonCallOptions } from './assistant-daemon-client.js';
 
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
-import { redactedFailureText } from '@tovu/contracts/diagnostics-redaction';
+import { redactedFailureText } from '#src/platform/failure-text';
 
 import { refusalReason } from '../../../inbound/shared/refusal-reason.js';
 
