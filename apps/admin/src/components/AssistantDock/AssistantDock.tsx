@@ -1,4 +1,6 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
+// Before the shell binding: its dock.css only adjusts these base rules.
+import "@jini-ai/chat/react/styles/conversation-list.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
 import { ChatPane, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
