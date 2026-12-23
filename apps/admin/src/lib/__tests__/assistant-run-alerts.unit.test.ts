@@ -20,7 +20,7 @@ function durableTransport(rows: Array<ChatMessage | "gone">) {
   const drops: Array<() => void> = [];
   const follow = (runId: string, handlers: RunHandlers, signal?: AbortSignal) => {
     followDurableRun({ runId, handlers, ...(signal ? { signal } : {}), ports: {
-      read: async () => rows.shift(),
+      read: async () => rows.shift() ?? null,
       stream: ({ dropped }) => { drops.push(() => dropped()); return () => {}; },
       schedule: ({ work }) => { timers.push(work); return () => {}; },
     } }, {});
