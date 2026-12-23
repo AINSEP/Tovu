@@ -286,7 +286,11 @@ function describeCardIdInput(
   const idProperty = card.get?.idProperty ?? card.listLookup?.idProperty;
   if (!idProperty || idProperty === "id") return { inputSchema, idDescription: "" };
   const idDescription = `id: the ${card.resource.replace(/_/g, " ")}'s selector, using the same value as legacy '${idProperty}' (accepted for 90 days from release).`;
-  return { inputSchema: renameSchemaSelector({ inputSchema, from: idProperty, to: "id" }), idDescription };
+  const note = card.get?.selectorNote;
+  return {
+    inputSchema: renameSchemaSelector({ inputSchema, from: idProperty, to: "id" }),
+    idDescription: note ? `${idDescription} ${note}` : idDescription,
+  };
 }
 
 /** Adapt canonical card input back to the original handler ABI; aliases belong to the gate hook.
