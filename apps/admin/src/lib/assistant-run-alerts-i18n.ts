@@ -1,5 +1,8 @@
+import { createDictionaryTranslator } from "@jini-ai/core/text";
+import { COMMON_I18N } from "./i18n-common";
+
 /** Text of the end-of-run desktop notification; English is the key. */
-export const RUN_ALERTS_DICT: Record<string, Record<string, string>> = {
+const RUN_ALERTS_DICT: Record<string, Record<string, string>> = {
   es: {
     "Assistant finished": "El asistente ha terminado",
     "Your request is done.": "Tu solicitud está lista.",
@@ -127,3 +130,6 @@ export const RUN_ALERTS_DICT: Record<string, Record<string, string>> = {
     "Open the chat to see what happened.": "কী হয়েছে দেখতে চ্যাট খুলুন।",
   },
 };
+
+/** The only reader of the dictionary above; shared words fall back to `COMMON_I18N`. */
+export const t = createDictionaryTranslator({ featureDictionary: RUN_ALERTS_DICT }, { commonDictionary: COMMON_I18N });

@@ -5,16 +5,13 @@
  */
 import type { ChatTransport, RunHandlers } from "@jini-ai/chat/core";
 import { playSound, showCompletionNotification } from "@jini-ai/ui";
-import { createDictionaryTranslator } from "@jini-ai/core/text";
-import { RUN_ALERTS_DICT } from "./assistant-run-alerts-i18n";
-import { COMMON_I18N } from "./i18n-common";
+import { t } from "./assistant-run-alerts-i18n";
 import { loadNotifications } from "./settings-tabs";
 import { adminLogger } from "./shell-collaborators";
 
 export type RunOutcome = "succeeded" | "failed";
 type TurnState = Parameters<NonNullable<RunHandlers["onTurnState"]>>[0];
 
-const t = createDictionaryTranslator({ featureDictionary: RUN_ALERTS_DICT }, { commonDictionary: COMMON_I18N });
 const COPY: Record<RunOutcome, { title: string; body: string }> = {
   succeeded: { title: "Assistant finished", body: "Your request is done." },
   failed: { title: "Assistant could not finish", body: "Open the chat to see what happened." },

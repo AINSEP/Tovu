@@ -1,10 +1,12 @@
 /**
  * @file The notice an editor shows when its open record was trashed but still holds unsaved edits.
  * Shared by the Menus and Posts dictionaries, which take it as their `productEntries` overlay.
+ * It is an overlay for those Jini factories, not a dictionary a translator here indexes, so it is
+ * named `_ENTRIES` like the other overlays (the same reason `UPLOAD_SIZE_PRODUCT_ENTRIES` is).
  */
 const KEY = "This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.";
 
-export const TRASHED_RECORD_I18N: Record<string, Record<string, string>> = {
+export const TRASHED_RECORD_ENTRIES: Record<string, Record<string, string>> = {
   es: { [KEY]: "Esto se movió a la Papelera o se eliminó. Tus cambios sin guardar siguen aquí. Restáuralo desde la Papelera antes de guardar." },
   de: { [KEY]: "Dies wurde in den Papierkorb verschoben oder gelöscht. Ihre nicht gespeicherten Änderungen sind noch da. Stellen Sie es vor dem Speichern aus dem Papierkorb wieder her." },
   it: { [KEY]: "Questo elemento è stato spostato nel Cestino o eliminato. Le modifiche non salvate sono ancora qui. Ripristinalo dal Cestino prima di salvare." },

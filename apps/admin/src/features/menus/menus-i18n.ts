@@ -7,9 +7,9 @@
  * carries only the host's trashed-record notice.
  */
 import { COMMON_I18N } from "../../lib/i18n-common";
-import { TRASHED_RECORD_I18N } from "../../lib/trashed-record-i18n";
+import { TRASHED_RECORD_ENTRIES } from "../../lib/trashed-record-i18n";
 import { createMenusDictionary } from "@jini-ai/admin/screens/menus/menus-i18n/create-menus-dictionary";
 
 /** Feature copy falls back to `COMMON_I18N`, then the key, via `createDictionaryTranslator`
  *  (same fallback `trash-i18n.ts` uses); `use-menus.hooks.ts` and `use-menu-editor.hooks.ts` call `t` directly. */
-export const { t } = createMenusDictionary({ commonDictionary: COMMON_I18N, productEntries: TRASHED_RECORD_I18N });
+export const { t } = createMenusDictionary({ commonDictionary: COMMON_I18N, productEntries: TRASHED_RECORD_ENTRIES });
