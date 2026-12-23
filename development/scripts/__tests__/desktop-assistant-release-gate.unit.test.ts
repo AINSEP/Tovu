@@ -5,8 +5,10 @@ import { load } from 'js-yaml';
 
 const workflow = load(readFileSync(new URL('../../../.github/workflows/desktop-release.yml', import.meta.url), 'utf8')) as any;
 
-test('release and release-branch pushes require the packaged two-site gate', () => {
-  assert.deepEqual(workflow.on.push.branches, ['release/*']);
+test('release tag pushes require the packaged two-site gate', () => {
+  // cd81769e08 (owner CI rule, 2026-12-19: no second run of the same checks): a branch push no longer
+  // starts this workflow, so only a desktop tag (or a manual dispatch) can cut a release.
+  assert.equal(workflow.on.push.branches, undefined, 'a branch push must never start a release workflow');
   assert.deepEqual(workflow.on.push.tags, ['desktop-v*']);
   const gate = workflow.jobs['assistant-gate'];
   assert.equal(gate['runs-on'], 'macos-15');
@@ -48,7 +50,8 @@ test('manual dry-run dispatch keeps unsigned checks and excludes signing, Store 
     assert.doesNotMatch(workflow.jobs[job].if, /inputs\.dry_run/, 'unsigned checks must remain eligible during rehearsal');
   }
   for (const job of ['build', 'store-identity', 'win-x64-store', 'release']) {
-    assert.match(workflow.jobs[job].if, /^\$\{\{ !inputs\.dry_run && \(.+\) \}\}$/, 'rehearsal must exclude the entire signing, Store or release condition');
+    // The draft-PR guard (cd81769e08) sits in front; the dry-run exclusion must still wrap the whole remaining condition.
+    assert.match(workflow.jobs[job].if, /^github\.event\.pull_request\.draft != true && \(!inputs\.dry_run && \(.+\)\)$/, 'rehearsal must exclude the entire signing, Store or release condition');
   }
 });
 
