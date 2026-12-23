@@ -1,6 +1,6 @@
 /** Metadata-only Shared Keys state. Secrets are passed through once and never enter React state. */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { LegacyImportReport, OwnerStoreBridge, OwnerStoreEntry, OwnerStoreReply, SharedOAuthDisconnectReport } from '../contracts/owner-store.js';
+import { LEGACY_IMPORT_SKIPPED, type LegacyImportReport, type OwnerStoreBridge, type OwnerStoreEntry, type OwnerStoreReply, type SharedOAuthDisconnectReport } from '../contracts/owner-store.js';
 
 const FAILED = 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.';
 
@@ -22,14 +22,31 @@ function failureText({ code, errorId }: { code: string; errorId?: string }, _opt
   return errorId && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? `${text} Reference ${errorId}.` : text;
 }
 
-/** Import feedback counts the report; sites never change, so their copies are only mentioned.
+/** Past this many, the keys an import left behind are counted instead of listed, so the line stays short. */
+const MAX_NOT_IMPORTED_LISTED = 5;
+
+/** The keys an import left behind, one line each: the label and why, in the wording main's confirmation
+ * uses. Labels only, never a provider or any secret. Empty when nothing was refused.
+ * @complexity O(i) for i report items.
+ */
+function notImportedText({ report }: { report: LegacyImportReport }, _options = {}): string {
+  const lines = report.items.flatMap(item => item.reason === undefined ? [] : [`• ${item.label}: ${LEGACY_IMPORT_SKIPPED[item.reason]}`]);
+  if (lines.length === 0) return '';
+  const more = lines.length - MAX_NOT_IMPORTED_LISTED;
+  return ['', 'Not imported:', ...lines.slice(0, MAX_NOT_IMPORTED_LISTED), ...(more > 0 ? [`• and ${more} more`] : [])].join('\n');
+}
+
+/** Import feedback counts the report; sites never change, so their copies are only mentioned. A key the
+ * import refused is named with its reason, whether or not anything else imported.
  * @complexity O(i) for i report items; no effects or payload reads.
  */
 function importText({ report }: { report: LegacyImportReport }, _options = {}): string {
   const imported = report.items.filter(item => item.status === 'imported').length;
-  if (!report.applied || imported === 0) return 'Nothing new to import.';
+  const notImported = notImportedText({ report });
+  if (!report.applied || imported === 0) return `Nothing new to import.${notImported}`;
   const keys = `Imported ${imported} key${imported === 1 ? '' : 's'}.`;
-  return report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
+  const text = report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
+  return `${text}${notImported}`;
 }
 
 /** Fixed copy per action; a save never claims any site uses or received the key.

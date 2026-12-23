@@ -37,6 +37,16 @@ export interface LegacyImportItem {
   status: 'new' | 'imported' | 'already-imported' | 'conflict' | 'unsupported';
   reason?: 'different-secret' | 'label-taken' | 'kind' | 'owner' | 'unreadable';
 }
+/** Why an import left a key behind, in plain words that finish "<label>: …". One source for the native
+ * confirmation in main and the Shared Keys screen, so both say the same thing. Wording only: no secret.
+ */
+export const LEGACY_IMPORT_SKIPPED: Record<NonNullable<LegacyImportItem['reason']>, string> = {
+  'different-secret': 'a different key already uses its id',
+  'label-taken': 'another project key already uses its name',
+  kind: 'this kind of key cannot be a project key yet',
+  owner: 'it belongs to another app',
+  unreadable: 'it cannot be read here; save a replacement in Shared Keys',
+};
 /** A site the legacy store copied a key to. Import never touches sites: each keeps its own copy. */
 export interface LegacyImportPending { entryId: string; site: string; reason: 'keeps-copy' | 'revoked-copy' }
 /** sourceDigest: set for a non-empty source; an apply must name the dry run's digest (else `source-changed`). */
