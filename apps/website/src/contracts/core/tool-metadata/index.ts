@@ -108,13 +108,6 @@ export const postUpdateSearch = {
   ],
 } as const;
 
-/** "What can this site do?" reaches the ranker as the one word "site" (the rest are stopwords). A long
- * vocabulary dilutes that word, and tools with "site" twice in their id win, so this one stays short. */
-export const siteCapabilitiesSearch = {
-  keywords: "describe_site_capabilities what this site can do site features site capabilities and abilities possible on this website",
-  queries: ["What can this site do?", "What is this site capable of?", "What can this site offer?"],
-} as const;
-
 function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly AgentToolDefinition[] }, _optional = {}) {
   const definition = catalog.find(tool => tool.name === id);
   return { ...definition?.metadata, approval: { class: 'edit', confirmation: 'direct' } as const };
@@ -191,8 +184,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'site-guide', tools: siteGuideToolMetadata },
   { domain: 'agent-pause', tools: agent_pause },
   { domain: 'assistant-tool-access', tools: assistant_tool_access },
-  { domain: 'site-inspection', tools: { ...site_inspection,
-    site_describe_capabilities: { ...site_inspection.site_describe_capabilities, search: siteCapabilitiesSearch } } },
+  { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },
   { domain: 'skills', tools: { ...skills, ...skillsManageMetadata } },
