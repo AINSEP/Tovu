@@ -611,10 +611,11 @@ test("only the Locked owning shell can copy current MCP details with a live owne
 
 test("connection details that cannot be read answer 503 and log why", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
-  const { app } = ownedSite("locked", { send: async () => { throw new Error("desktop control channel closed"); } });
-  const base = await startTestServer(app, t);
-  const signedIn = await bootstrap(base, undefined, desktopProof);
-  const jar = signedIn.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+  const { app, lock } = ownedSite("open", { send: async () => { throw new Error("desktop control channel closed"); } });
+  const { baseUrl: base, cookie } = await bootAuthenticated(app, t);
+  lock();
+  const launch = (await bootstrap(base, cookie, desktopProof)).headers.getSetCookie()[0]?.split(";")[0];
+  const jar = `${cookie}; ${launch}`;
   const res = await fetch(`${base}/api/admin/v1/local-access/mcp-connection`, { headers: { cookie: jar, "x-tovu-desktop-owner-signin": desktopProof } });
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), { code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });

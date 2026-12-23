@@ -261,7 +261,9 @@ test("a failed read logs its cause once per status read; an absent file or table
     const journalPath = path.join(dir, "bad-journal.json");
     fs.writeFileSync(journalPath, "{not json");
     const damaged = new SqliteDatabaseIntrospectionAdapter({ db, dbPath, journalPath });
-    assert.deepEqual(await damaged.listPendingMigrations(), { items: [] });
+    await damaged.getSchemaState();
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(warn.mock.calls[0]!.arguments.join(" "), /migration journal/);
 
     const closed = new SqliteDatabaseIntrospectionAdapter({ db, dbPath });
     db.$client.close();
