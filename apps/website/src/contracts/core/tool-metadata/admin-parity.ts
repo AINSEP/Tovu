@@ -7,6 +7,13 @@ export const emailTemplateRenameMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const mediaCaptionsMetadata = {
+  media_set_captions: {
+    search: { keywords: "video captions subtitles vtt webvtt caption track language add remove", queries: ["Add English captions to my video"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
 export const mediaUsageMetadata = {
   media_where_used: {
     search: { keywords: "media asset references usage where used image posts pages widgets", queries: ["Which pages use this image?"] },

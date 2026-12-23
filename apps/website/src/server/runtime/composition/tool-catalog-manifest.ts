@@ -174,6 +174,7 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "#src/features/media/captions-tool";
 import { buildMediaUsageRegistrations, contributeMediaTools, mediaUsageRisk, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -498,6 +499,7 @@ function installAdminParityTools({ contributions }: { contributions: AssistantTo
   contributions.contributors.register({ contribution: { domain: "external-mcp-grants", risk: accessRisk, build: buildAccessTools } });
   contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
     build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
+  contributions.contributors.register({ contribution: { domain: "media-captions", risk: mediaCaptionsRisk, build: deps => buildMediaCaptionsRegistrations(deps) } });
   contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
     build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
   contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,

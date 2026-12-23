@@ -1,4 +1,4 @@
-import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, staticOptionsMetadata, newsletterImportMetadata, adminStatusMetadata } from "./admin-parity.js";
+import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, mediaCaptionsMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, staticOptionsMetadata, newsletterImportMetadata, adminStatusMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -155,7 +155,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
   { domain: 'mail-status', tools: mail_status },
-  { domain: 'media', tools: { ...media, ...mediaUsageMetadata } },
+  { domain: 'media', tools: { ...media, ...mediaUsageMetadata, ...mediaCaptionsMetadata } },
   { domain: 'media-generation', tools: media_generation },
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },

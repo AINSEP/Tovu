@@ -395,6 +395,7 @@
     "routine_delete": "routine delete remove cancel scheduled recurring job",
     "email_template_rename": "rename change email template name",
     "media_where_used": "media asset references usage where used image posts pages widgets",
+    "media_set_captions": "video captions subtitles vtt webvtt caption track language add remove",
     "site_export_static_options": "static export theme options active available themes",
     "sites_get_config": "get read sites config settings home roots database placement",
     "sites_update_config": "change update sites settings config roots databases",
@@ -2243,6 +2244,9 @@
     "email_template_rename": [
       "Rename my welcome email template"
     ],
+    "media_set_captions": [
+      "Add English captions to my video"
+    ],
     "media_where_used": [
       "Which pages use this image?"
     ],
@@ -4029,6 +4033,10 @@
       "confirmation": "direct"
     },
     "email_template_rename": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "media_set_captions": {
       "class": "edit",
       "confirmation": "direct"
     },

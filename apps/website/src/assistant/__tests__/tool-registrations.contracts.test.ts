@@ -79,6 +79,7 @@ import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
 import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
+import { mediaCaptionsCatalog } from "../../features/media/captions-tool.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../features/media/large-upload-routing-copy.js";
 import { assistantHistoryToolCatalog } from "@jini-ai/chat/store/runtime";
@@ -305,6 +306,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
 
   "permanent-delete": permanentDeleteAgentToolCatalog,
   "media-usage": mediaUsageCatalog,
+  "media-captions": mediaCaptionsCatalog,
   "sites-admin": sitesAdminCatalog,
   "theme-held-back": heldBackCatalog,
   "media-provider-delete": mediaProviderDeleteCatalog,

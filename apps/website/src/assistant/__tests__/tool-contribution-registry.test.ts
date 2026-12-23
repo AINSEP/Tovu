@@ -315,6 +315,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "widgets",
     "workspace",
     "media-usage",
+    // 2026-12-22: the setter for a video's .vtt caption track.
+    "media-captions",
     "sites-admin",
     "theme-held-back",
     "media-provider-delete",
