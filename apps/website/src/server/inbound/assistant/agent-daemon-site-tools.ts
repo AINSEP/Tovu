@@ -56,6 +56,8 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
   const catalog = {
     search: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[1]) => scopedCatalog(state).search(required, optional),
     describe: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0]) => scopedCatalog(state).describe(required),
+    // The server reads these itself when it publishes a run's start-up tools; the model asked for none of them.
+    describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0]) => principalCatalog(state).describe(required),
   };
   return { start: start.bind(undefined, state), finish: finish.bind(undefined, state),
     withRun: <T>(input: { runId: string; fn: () => T }, options = {}) => withRun(state, input, options), registry, catalog, refreshComponents: refreshComponents.bind(undefined, state), preflight: preflight.bind(undefined, state),
@@ -212,14 +214,21 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes: 1024 * 1024, strictUtf8: true });
   }
 
+  /** The live run's principal catalog, never audited. Fails closed when the run or its catalog is gone. */
+  function principalCatalog(state: DaemonSiteToolsState) {
+    const entry = live(state);
+    const query = state.principals.get(entry.principalId)?.query;
+    if (!query) throw new Error("site tool catalog is unavailable");
+    return query;
+  }
+
   /** Attribute discovery to this request's real identity, sharing only the principal's FTS index.
    * The audit wrapper owns recording; constructing it adds no index or background resource. O(1). */
   function scopedCatalog(state: DaemonSiteToolsState) {
     const entry = live(state);
     const runId = state.scope.getStore();
     if (runId === undefined) throw new Error("site tool catalog has no active run id");
-    const query = state.principals.get(entry.principalId)?.query;
-    if (!query) throw new Error("site tool catalog is unavailable");
+    const query = principalCatalog(state);
     return state.audit ? withToolCatalogAudit({ catalog: query, sink: state.audit.sink, identity: {
       workspaceId: state.audit.workspaceId, runId, principalId: entry.principalId,
     } }, {}) : query;

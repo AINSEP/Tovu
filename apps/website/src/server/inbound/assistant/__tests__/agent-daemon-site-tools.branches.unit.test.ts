@@ -100,6 +100,27 @@ test("audited discovery records each search with the run, person and workspace",
   assert.equal(events[0]?.principalId, "member");
 });
 
+test("a describe the model asks for is recorded, but the server's own start-up read of the same tool is not", async () => {
+  const events: Array<Record<string, unknown>> = [];
+  const fixture = heldSite();
+  const site = fixture.host({ sink: { append: async (event: unknown) => { events.push(event as Record<string, unknown>); } }, workspaceId: "ws-audit" });
+  const starting = site.start({ runId: "audited", principalId: "member" });
+  await fixture.nextTick();
+  fixture.held[0]!.release(Response.json({ tools: [{ id: "member_records_read", description: "read distinctive record", readOnly: true }] }));
+  await starting;
+
+  const startup = site.withRun({ runId: "audited", fn: () => site.catalog.describeForStartup({ id: "member_records_read" }) });
+  await fixture.nextTick();
+  assert.equal(startup?.id, "member_records_read");
+  assert.equal(events.length, 0, "the server's start-up read is not a tool call");
+
+  const asked = site.withRun({ runId: "audited", fn: () => site.catalog.describe({ id: "member_records_read" }) });
+  await fixture.nextTick();
+  assert.equal(asked?.id, "member_records_read");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.toolId, "describe_tool");
+});
+
 /** Strict wire fake: only the catalog GET and plugin preparation POST belong to this fixture. */
 function pluginSite({ reply }: { reply: (body: Record<string, unknown>) => Response | Promise<Response> }, _optional = {}) {
   const sent: Record<string, unknown>[] = [];

@@ -56,10 +56,13 @@ function unusablePageTools({ control, runCredentials, request }: { control: Page
   return new Set(ids.filter((toolId) => !control.advertisesTool({ runId, toolId })));
 }
 
-/** Describe is left alone: it is a lookup by id, and the call itself says why a page tool cannot run. */
+/** Describe is left alone: it is a lookup by id, and the call itself says why a page tool cannot run.
+ *  The start-up read is kept too, so the server's own reads stay out of the tool-call history. */
 function withoutSearchHits(catalog: ToolCatalogQuery, hidden: ReadonlySet<string>): ToolCatalogQuery {
   if (hidden.size === 0) return catalog;
+  const { describeForStartup } = catalog;
   return {
+    ...(describeForStartup ? { describeForStartup: (input: { id: string }) => describeForStartup(input) } : {}),
     search: (input, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) =>
       // At most `hidden.size` hits can be dropped, so asking for that many more keeps the page full.
       catalog.search(input, { limit: limit + hidden.size }).filter((hit) => !hidden.has(hit.id)).slice(0, limit),
