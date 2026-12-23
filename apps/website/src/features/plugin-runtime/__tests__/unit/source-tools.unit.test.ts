@@ -13,12 +13,21 @@ import { isMcpUiToolCallPermitted } from '../../../../assistant/mcp-ui-tool-call
 
 const preview: PluginInstallPreview = { id: 'rules', name: 'Rules', version: '0.1.0', tier: 'tier-3', capabilities: [], hooks: [], hasCode: true, digest: 'sha256-' + 'a'.repeat(64), contentTypes: [], conflicts: [] };
 const ctx = (input: unknown): ToolExecutionContext => ({ executionId: 'exec', principal: { id: 'owner' }, run: { id: 'run' }, signal: new AbortController().signal, input });
+// Jini words each tool's guidance for its own step: the full contribution and grant vocabulary sits on the
+// tools that write plugin code, the sealing tool names the three contribution APIs, and enabling names
+// them too (it asks nothing now, so it no longer lists grants). Read-only and delete tools carry none.
+const CONTRIBUTION_APIS = ['sdk.routes.add', 'sdk.tools.add', 'sdk.widgets.add'];
+const CONTRIBUTION_GRANTS = ['http.route.register', 'tools.register', 'render.contribute', 'contributes.routes', 'contributes.tools', 'contributes.widgets', '/api/p/<plugin-id>'];
+const WRITING_TERMS = [...CONTRIBUTION_APIS, ...CONTRIBUTION_GRANTS];
 test('assistant authoring and enable guidance advertise executable contributions and their grants', () => {
-  const descriptions = [pluginSourceAgentToolCatalog.find(tool => tool.name === 'plugin_source_create')!.description,
-    pluginAgentToolCatalog.find(tool => tool.name === 'plugins_set_enabled')!.description];
-  for (const description of descriptions) {
-    assert.doesNotMatch(description, /not mounted yet/);
-    for (const term of ['sdk.routes.add', 'sdk.tools.add', 'sdk.widgets.add', 'http.route.register', 'tools.register', 'render.contribute', 'contributes.routes', 'contributes.tools', 'contributes.widgets', '/api/p/<plugin-id>']) assert.ok(description.includes(term), term);
+  const guided: ReadonlyArray<{ id: string; description: string; terms: readonly string[] }> = [
+    ...['plugin_source_create', 'plugin_source_write'].map(id => ({ id, description: pluginSourceAgentToolCatalog.find(tool => tool.name === id)!.description, terms: WRITING_TERMS })),
+    { id: 'plugin_source_seal', description: pluginSourceAgentToolCatalog.find(tool => tool.name === 'plugin_source_seal')!.description, terms: CONTRIBUTION_APIS },
+    { id: 'plugins_set_enabled', description: pluginAgentToolCatalog.find(tool => tool.name === 'plugins_set_enabled')!.description, terms: [...CONTRIBUTION_APIS, 'content filters'] },
+  ];
+  for (const { id, description, terms } of guided) {
+    assert.doesNotMatch(description, /not mounted yet/, id);
+    for (const term of terms) assert.ok(description.includes(term), `${id}: ${term}`);
   }
 });
 function fixture(options: { allowed?: boolean; source?: boolean; error?: Error } = {}) {
@@ -108,9 +117,7 @@ test('permanent draft deletion uses the existing exchange and only deletes the a
 test('tool schema, metadata, callback admission and batch mirrors cover the workflow', () => {
   assert.equal(pluginSourceAgentToolCatalog.length, 9);
   for (const tool of pluginSourceAgentToolCatalog) {
-    assert.match(tool.description, /content filters/);
     assert.doesNotMatch(tool.description, /not mounted/);
-    for (const term of ['sdk.routes.add', 'sdk.tools.add', 'sdk.widgets.add', 'http.route.register', 'tools.register', 'render.contribute', 'contributes.routes', 'contributes.tools', 'contributes.widgets', '/api/p/<plugin-id>']) assert.ok(tool.description.includes(term), `${tool.name}: ${term}`);
     assert.ok(tool.inputSchema);
     assert.equal((tool.inputSchema.required as string[]).includes('id'), true);
     const policy = toolMetadata[tool.name as keyof typeof toolMetadata].approval;
