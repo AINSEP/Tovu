@@ -273,4 +273,39 @@ describe("browser reconnect wiring", () => {
     expect(await live.waitUntilReachable()).toBe(true);
     expect(probes).toEqual(["/readyz"]);
   });
+
+  describe("when the tab becomes visible", () => {
+    function showTab(state: DocumentVisibilityState) {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("calls the listener only while visible, and stops after it is unsubscribed", () => {
+      const listener = vi.fn();
+      const stop = browserServerReconnectDeps().onVisible?.(listener);
+      showTab("hidden");
+      expect(listener).not.toHaveBeenCalled();
+      showTab("visible");
+      expect(listener).toHaveBeenCalledTimes(1);
+      stop?.();
+      showTab("visible");
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the unreachable notice at once when the server is back, without waiting for the next slow probe", async () => {
+      const clock = fakeClock();
+      let serverUp = false;
+      const reconnect = createServerReconnect({
+        ...browserServerReconnectDeps(), probe: async () => serverUp, now: clock.now,
+        // The slow wait never ends here, so only the visible tab can trigger the next probe.
+        sleep: ({ ms }) => (ms === 5_000 ? new Promise<void>(() => {}) : clock.sleep({ ms })),
+      }, { timeoutMs: 100, pollMs: 50, slowPollMs: 5_000 });
+      expect(await reconnect.waitUntilReachable()).toBe(false);
+      expect(reconnect.getStatus()).toBe("unreachable");
+      serverUp = true;
+      showTab("visible");
+      await vi.waitFor(() => expect(reconnect.getStatus()).toBe("online"));
+    });
+  });
 });

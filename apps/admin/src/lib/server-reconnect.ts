@@ -23,6 +23,12 @@ export function browserServerReconnectDeps(_required = {}, _optional = {}): Serv
     probe: () => probeReadyz({ request: fetch, url: "/readyz", timeoutSignal: () => AbortSignal.timeout(2_000) }),
     sleep: ({ ms }, _optional = {}) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
+    // A person returning to the tab should not wait for the next slow probe to see the banner clear.
+    onVisible: (listener) => {
+      const onChange = () => { if (document.visibilityState === "visible") listener(); };
+      document.addEventListener("visibilitychange", onChange);
+      return () => document.removeEventListener("visibilitychange", onChange);
+    },
   };
 }
 
