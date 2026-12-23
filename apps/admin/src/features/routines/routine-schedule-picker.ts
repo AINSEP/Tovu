@@ -1,11 +1,12 @@
 import { useRecurringSchedulePicker } from "@jini-ai/ui";
 import type { RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
-import type { SchedulePickerHook } from "@jini-ai/admin/screens/routines/Routines";
+import { bindRoutineSchedulePicker, type SchedulePickerHook } from "@jini-ai/admin/screens/routines/Routines";
 
 /**
  * @file Bridges Jini's routine schedule (core) to the ui schedule picker.
- * The Admin Routines hook edits hourly, daily, weekdays and weekly schedules. A once/cron
- * routine opens on a daily default and retains its stored schedule until a replacement is saved.
+ * The ui picker edits every schedule kind, so a once or cron routine opens on its own schedule
+ * and the owner can keep or change it. The helpers below are the picker-only subset of the kinds;
+ * `integrations/jini-kits.ts` still reads them for the Routines form's tab list.
  */
 export type PickerSchedule = Exclude<RoutineSchedule, { kind: "once" | "cron" }>;
 type PickerKind = PickerSchedule["kind"];
@@ -22,8 +23,6 @@ export function toPickerSchedule(schedule: RoutineSchedule): PickerSchedule {
   return isPickerSchedule(schedule) ? schedule : { kind: "daily", time: "09:00", timezone: schedule.timezone };
 }
 
-/** The `SchedulePickerHook` Tovu hands the Routines screen: the ui picker over a routine schedule. */
-export const useRoutineSchedulePicker: SchedulePickerHook = ({ value, onChange }) => {
-  const picker = useRecurringSchedulePicker({ value: toPickerSchedule(value), onChange });
-  return { ...picker, setKind: (kind) => { if (isPickerKind(kind)) picker.setKind(kind); } };
-};
+/** The `SchedulePickerHook` Tovu hands the Routines screen: the ui picker over a routine schedule,
+ *  with once and cron enabled so Jini's form shows the stored schedule instead of a daily default. */
+export const useRoutineSchedulePicker: SchedulePickerHook = bindRoutineSchedulePicker({ useRecurringSchedulePicker, allowOnceAndCron: true });
