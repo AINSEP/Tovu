@@ -67,9 +67,6 @@ function quote({ lines }: { lines: string[] }, _optional = {}): Node {
 function code({ text }: { text: string }, _optional = {}): Node {
   return { type: "codeBlock", content: [t({ text })] };
 }
-function hr(): Node {
-  return { type: "horizontalRule" };
-}
 function doc({ kids }: { kids: Node[] }, _optional = {}): JsonObject {
   return { type: "doc", content: kids };
 }
@@ -246,19 +243,21 @@ const pluginApiDoc = doc({ kids: [
 ] });
 
 const selfHostingDoc = doc({ kids: [
-  p({ kids: [t({ text: "Coming soon." }, { marks: ["bold"] }), t({ text: " Managed self-hosting is on the roadmap. This page is a placeholder so we can describe what it will be." })] }),
-  h({ level: 2, text: "What we're building" }),
-  p({ kids: ["Today you run Tovu yourself: one binary, one folder, your machine. That will always work and will always be free. The coming service adds a managed path for people who want the ownership model without running a server."] }),
+  p({ kids: ["You can run Tovu yourself. Your site lives in one folder on a machine you control."] }),
+  h({ level: 2, text: "Ways to run it" }),
   ul({ items: [
-    "One-click deploy of your Tovu folder to a host you control.",
-    "Automatic backups of the single site folder — database, uploads, themes, and plugins.",
-    "A painless move from SQLite to Postgres when you outgrow a file, with no rewrite.",
-    "Bring-your-own-domain and TLS, handled for you.",
+    li({ kids: [p({ kids: ["The desktop app for Mac and Windows, from the ", link({ text: "releases page", href: "https://github.com/AINSEP/Tovu/releases/latest" }), "."] })] }),
+    li({ kids: [p({ kids: ["From the source code, with Node.js 24 or newer: run ", t({ text: "npm install" }, { marks: ["code"] }), ", then ", t({ text: "npm start" }, { marks: ["code"] }), "."] })] }),
+    li({ kids: [p({ kids: ["With Docker, using the ", t({ text: "Dockerfile" }, { marks: ["code"] }), " and ", t({ text: "docker-compose.yml" }, { marks: ["code"] }), " in the source code. Set an admin password and a site key first."] })] }),
   ] }),
-  h({ level: 2, text: "What won't change" }),
-  p({ kids: ["The important part: it stays ", t({ text: "your" }, { marks: ["italic"] }), " site. Managed hosting is a convenience layer over the same portable folder — export to a standalone binary and walk away at any time. No lock-in is the point, not a feature we can quietly remove."] }),
-  hr(),
-  p({ kids: [t({ text: "Want to be notified when self-hosting opens? That signup form is one of the pages still to build." }, { marks: ["italic"] })] }),
+  h({ level: 2, text: "Putting it online" }),
+  p({ kids: ["Tovu is a server that keeps running and writes to its disk, so an online host has to allow a long-running program and a disk that is kept between restarts. The ", t({ text: "tovu deploy config" }, { marks: ["code"] }), " command writes setup files for some hosting services."] }),
+  p({ kids: ["Set up your domain name and HTTPS certificate with your host. Tovu does not issue certificates."] }),
+  p({ kids: ["If you only need the public pages, you can publish a static copy from ", t({ text: "Deployment" }, { marks: ["bold"] }), " in the admin. Features that need the server, such as form submissions, do not work on a static copy."] }),
+  h({ level: 2, text: "Keeping a copy and moving" }),
+  p({ kids: ["Under ", t({ text: "Import & Export" }, { marks: ["bold"] }), " you can export your site as a ", t({ text: ".tovu.zip" }, { marks: ["code"] }), " file and make a new site from it. Export a copy before big changes."] }),
+  p({ kids: ["A site keeps its data in a SQLite file unless you choose otherwise. A new site can use Postgres instead: create it with ", t({ text: "tovu init --storage postgres" }, { marks: ["code"] }), "."] }),
+  p({ kids: ["A managed hosting service is not available yet."] }),
 ] });
 
 // --- Generic sample content (deliberately NOT about Tovu — a theming stress test) ---
@@ -297,7 +296,7 @@ export const seededPosts: PostRecord[] = [
   seededPost({ id: "post-themes", title: "How Themes Work", slug: "how-themes-work", body: themesDoc }),
   seededPost({ id: "post-plugins", title: "How Plugins Work", slug: "how-plugins-work", body: pluginsDoc }),
   seededPost({ id: "post-plugin-api", title: "The Plugin API", slug: "plugin-api", body: pluginApiDoc }),
-  seededPost({ id: "post-self-hosting", title: "Self-Hosting — Coming Soon", slug: "self-hosting", body: selfHostingDoc }),
+  seededPost({ id: "post-self-hosting", title: "Self-Hosting", slug: "self-hosting", body: selfHostingDoc }),
   seededPost({ id: "post-typography", title: "Field Notes: The Weight of Type", slug: "the-weight-of-type", body: typographyDoc }),
   seededPost({ id: "post-mornings", title: "Slow Mornings", slug: "slow-mornings", body: morningsDoc }),
   // Content-owned homepage — see `rootDoc`'s own comment above. `kind: "page"` (not "post") is

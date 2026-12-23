@@ -1444,7 +1444,7 @@
     {
       "id": "post-self-hosting",
       "workspaceId": "workspace-local",
-      "title": "Self-Hosting — Coming Soon",
+      "title": "Self-Hosting",
       "slug": "self-hosting",
       "bodyJson": {
         "type": "doc",
@@ -1454,16 +1454,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Coming soon.",
-                "marks": [
-                  {
-                    "type": "bold"
-                  }
-                ]
-              },
-              {
-                "type": "text",
-                "text": " Managed self-hosting is on the roadmap. This page is a placeholder so we can describe what it will be."
+                "text": "You can run Tovu yourself. Your site lives in one folder on a machine you control."
               }
             ]
           },
@@ -1475,16 +1466,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "What we're building"
-              }
-            ]
-          },
-          {
-            "type": "paragraph",
-            "content": [
-              {
-                "type": "text",
-                "text": "Today you run Tovu yourself: one binary, one folder, your machine. That will always work and will always be free. The coming service adds a managed path for people who want the ownership model without running a server."
+                "text": "Ways to run it"
               }
             ]
           },
@@ -1499,7 +1481,23 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "One-click deploy of your Tovu folder to a host you control."
+                        "text": "The desktop app for Mac and Windows, from the "
+                      },
+                      {
+                        "type": "text",
+                        "text": "releases page",
+                        "marks": [
+                          {
+                            "type": "link",
+                            "attrs": {
+                              "href": "https://github.com/AINSEP/Tovu/releases/latest"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": "."
                       }
                     ]
                   }
@@ -1513,7 +1511,33 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Automatic backups of the single site folder — database, uploads, themes, and plugins."
+                        "text": "From the source code, with Node.js 24 or newer: run "
+                      },
+                      {
+                        "type": "text",
+                        "text": "npm install",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ", then "
+                      },
+                      {
+                        "type": "text",
+                        "text": "npm start",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": "."
                       }
                     ]
                   }
@@ -1527,21 +1551,33 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "A painless move from SQLite to Postgres when you outgrow a file, with no rewrite."
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "type": "listItem",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "content": [
+                        "text": "With Docker, using the "
+                      },
                       {
                         "type": "text",
-                        "text": "Bring-your-own-domain and TLS, handled for you."
+                        "text": "Dockerfile",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " and "
+                      },
+                      {
+                        "type": "text",
+                        "text": "docker-compose.yml",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " in the source code. Set an admin password and a site key first."
                       }
                     ]
                   }
@@ -1557,7 +1593,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "What won't change"
+                "text": "Putting it online"
               }
             ]
           },
@@ -1566,37 +1602,129 @@
             "content": [
               {
                 "type": "text",
-                "text": "The important part: it stays "
+                "text": "Tovu is a server that keeps running and writes to its disk, so an online host has to allow a long-running program and a disk that is kept between restarts. The "
               },
               {
                 "type": "text",
-                "text": "your",
+                "text": "tovu deploy config",
                 "marks": [
                   {
-                    "type": "italic"
+                    "type": "code"
                   }
                 ]
               },
               {
                 "type": "text",
-                "text": " site. Managed hosting is a convenience layer over the same portable folder — export to a standalone binary and walk away at any time. No lock-in is the point, not a feature we can quietly remove."
+                "text": " command writes setup files for some hosting services."
               }
             ]
-          },
-          {
-            "type": "horizontalRule"
           },
           {
             "type": "paragraph",
             "content": [
               {
                 "type": "text",
-                "text": "Want to be notified when self-hosting opens? That signup form is one of the pages still to build.",
+                "text": "Set up your domain name and HTTPS certificate with your host. Tovu does not issue certificates."
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "If you only need the public pages, you can publish a static copy from "
+              },
+              {
+                "type": "text",
+                "text": "Deployment",
                 "marks": [
                   {
-                    "type": "italic"
+                    "type": "bold"
                   }
                 ]
+              },
+              {
+                "type": "text",
+                "text": " in the admin. Features that need the server, such as form submissions, do not work on a static copy."
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Keeping a copy and moving"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Under "
+              },
+              {
+                "type": "text",
+                "text": "Import & Export",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " you can export your site as a "
+              },
+              {
+                "type": "text",
+                "text": ".tovu.zip",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " file and make a new site from it. Export a copy before big changes."
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "A site keeps its data in a SQLite file unless you choose otherwise. A new site can use Postgres instead: create it with "
+              },
+              {
+                "type": "text",
+                "text": "tovu init --storage postgres",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "."
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "A managed hosting service is not available yet."
               }
             ]
           }
