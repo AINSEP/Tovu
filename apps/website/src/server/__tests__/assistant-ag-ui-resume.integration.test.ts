@@ -248,7 +248,7 @@ async function resume({ baseUrl, cookie, body, browserCursor }: { baseUrl: strin
   return { status: res.status, text: await res.text() };
 }
 
-const REFUSAL = JSON.stringify({ error: "This request expired. Ask again." });
+const REFUSAL = JSON.stringify({ error: { code: "BAD_REQUEST", message: "This request expired. Ask again." } });
 
 test("admin resume answers the parked card exactly once through the daemon's guarded answer", { timeout: 60_000 }, async (t) => {
   const { baseUrl, cookie, conversationId, ownerId } = await boot(t);
