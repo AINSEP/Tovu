@@ -200,7 +200,7 @@ test("a provider create with an absent or blank key fails without changing store
     await assert.rejects(saveMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, input: {
       workspaceId: WORKSPACE,
       providers: { openai: { apiKey, baseUrl: "https://proxy.example.com/v1" } },
-    } }), { name: "Error", message: "Enter a token. Spaces alone are not a token." });
+    } }), { name: "Error", message: "openai needs a key before its settings can be saved." });
     assert.deepEqual(await repo.listByWorkspaceId({ workspaceId: WORKSPACE }), before);
   }
 });
