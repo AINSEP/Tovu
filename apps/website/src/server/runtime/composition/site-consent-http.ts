@@ -41,7 +41,10 @@ const requestFacts = ({ request }: { request: Request }, _optional = {}): Consen
   get origin() { return resolveSiteConsentOrigin({ request }); }, get originalUrl() { return request.originalUrl; },
   get method() { return request.method; }, get path() { return request.path; },
   get body() { return Buffer.isBuffer(request.body) ? request.body : new Uint8Array(); },
-  get preview() { return isLoopbackRenderRequest({ response: request.res }); }, get exporting() { return isStaticExportRequest(request); },
+  // Why: an export of a chosen theme renders through the same loopback app a screenshot does, but its
+  // pages are published to real visitors, so they keep the banner.
+  get preview() { return isLoopbackRenderRequest({ response: request.res }) && !isStaticExportRequest(request); },
+  get exporting() { return isStaticExportRequest(request); },
 });
 
 const replyPorts = ({ response }: { response: Response }, _optional = {}): ConsentReply => ({
