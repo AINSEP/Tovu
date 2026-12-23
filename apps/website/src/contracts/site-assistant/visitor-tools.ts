@@ -15,7 +15,7 @@ const UPGRADE_AUTO_TOOLS: ReadonlySet<string> = new Set([
 
 /** Owner 2026-12-22: visitors can have any published Tovu form filled without the site owner first
  * turning tools on. Filling still asks the visitor, and a saved choice (including Off) wins. */
-const FORM_FILL_AUTO_TOOLS: ReadonlySet<string> = new Set(["page.find_elements", "page.fill", "page.select_option"]);
+const FORM_FILL_AUTO_TOOLS: ReadonlySet<string> = new Set(["page.find_elements", "page.fill", "page.select_option", "page.set_checked"]);
 
 const VISITOR_PAGE_LEGACY_IDS: Readonly<Record<string, string>> = Object.freeze({
   'page.navigate': 'navigate_to_entry', 'page.scroll_to': 'scroll_to_entry', 'page.highlight': 'highlight_entry',

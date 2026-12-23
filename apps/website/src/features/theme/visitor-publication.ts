@@ -17,8 +17,10 @@ const excluded = (node: Element) => ['script', 'style', 'template', 'noscript'].
   node.attrs.some(a => ['data-agent-private', 'data-agent-personalized', 'data-member-nav'].includes(a.name));
 /** Hook every Tovu-rendered form carries (builder, embed and contact widget). */
 const TOVU_FORM_HOOK = 'data-tovu-form';
-/** Jini refuses to fill these; checkboxes and radios need a publication class it does not offer yet. */
-const UNFILLABLE_INPUTS = new Set(['hidden', 'file', 'password', 'image', 'checkbox', 'radio', 'submit', 'reset', 'button']);
+/** Jini refuses to fill these. Checkboxes and radios are published as `fill` too: that is the class
+ * its `page.set_checked` needs, and `page.fill` itself never touches them. */
+const UNFILLABLE_INPUTS = new Set(['hidden', 'file', 'password', 'image', 'submit', 'reset', 'button']);
+const CHOICE_INPUTS = new Set(['checkbox', 'radio']);
 type Declared = { node: Element; entry: PublishedPageElement };
 
 /** Only explicitly marked theme scopes are eligible; no document-wide DOM discovery. */
@@ -64,12 +66,30 @@ function fieldAction(node: Element): 'fill' | 'select' | null {
   return UNFILLABLE_INPUTS.has((attr({ element: node, name: 'type' }) ?? 'text').toLowerCase()) ? null : 'fill';
 }
 
+function textOf(node: DefaultTreeAdapterMap['node']): string {
+  if (node.nodeName === '#text') return (node as DefaultTreeAdapterMap['textNode']).value;
+  return 'childNodes' in node ? node.childNodes.map(textOf).join('') : '';
+}
+
+/** The value of a radio or checkbox that stands for one choice, plus the words the visitor sees
+ * beside it. A group shares one name, so the value is what tells its choices apart. */
+function choiceOf(node: Element): { value: string; text: string } | undefined {
+  const value = attr({ element: node, name: 'value' });
+  if (node.tagName !== 'input' || value === undefined || !CHOICE_INPUTS.has((attr({ element: node, name: 'type' }) ?? '').toLowerCase())) return undefined;
+  const wrapper = node.parentNode && 'tagName' in node.parentNode && node.parentNode.tagName === 'label' ? textOf(node.parentNode).trim() : '';
+  return { value, text: wrapper || value };
+}
+
 function formField({ node, prefix }: { node: Element; prefix: string }): Declared | null {
   const action = fieldAction(node);
   const name = attr({ element: node, name: 'name' });
   if (!action || !name || attr({ element: node, name: 'data-agent-element' }) !== undefined) return null;
-  const label = ['toolparamtitle', 'aria-label', 'placeholder'].map(key => attr({ element: node, name: key })).find(Boolean) ?? name;
-  return { node, entry: { handle: `${prefix}-${agentHandleSegment({ value: name })}`, label: label.slice(0, 240), action } };
+  const title = ['toolparamtitle', 'aria-label', 'placeholder'].map(key => attr({ element: node, name: key })).find(Boolean) ?? name;
+  const choice = choiceOf(node);
+  // A group's choices share its title, so each one names itself; and its handle, or all would collide away.
+  const label = choice ? `${title}: ${choice.text}` : title;
+  const handle = `${prefix}-${agentHandleSegment({ value: name })}${choice ? `-${agentHandleSegment({ value: choice.value })}` : ''}`;
+  return { node, entry: { handle, label: label.slice(0, 240), action } };
 }
 
 /** Fields of every Tovu form on the page, so the assistant can fill them without theme markup. No

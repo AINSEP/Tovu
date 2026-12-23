@@ -6,9 +6,9 @@ import { createVisitorToolsManagement, type VisitorToolsServiceDeps } from "@jin
 import { VISITOR_TOOLS_HOST, SETTINGS_WRITE_POLICIES } from "#src/features/settings/settings-write-policies";
 import type { VisitorToolDescriptor } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
 
-/** Seven reviewed page tools, three CMS reads and site_guide. Later visitor-source declarations extend listCatalog,
+/** Eight reviewed page tools, three CMS reads and site_guide. Later visitor-source declarations extend listCatalog,
  * never by enumerating the admin registry. Page actions affect only the visitor's current page.
- * @complexity O(1), eleven fixed entries. @example builtinVisitorToolsCatalog({});
+ * @complexity O(1), twelve fixed entries. @example builtinVisitorToolsCatalog({});
  */
 export function builtinVisitorToolsCatalog(_required: Record<string, never>, _options = {}): readonly VisitorToolDescriptor[] {
   return [...VISITOR_PAGE_CAPABILITIES.map(capability => ({ id: capability.id, description: capability.description, ...VISITOR_TOOL_PRESENTATION[capability.id as keyof typeof VISITOR_TOOL_PRESENTATION] })), ...SITE_ASSISTANT_TOOL_SCHEMAS.map(schema => ({ id: schema.name, description: schema.description, ...VISITOR_TOOL_PRESENTATION[schema.name] })),
