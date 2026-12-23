@@ -191,6 +191,9 @@ test("every wired settings registration publishes its catalog contract and visit
     const entry = id === "settings_reset" ? settingsResetCatalog[0]! as SettingsAgentToolDefinition : catalogEntry(id);
     let inputSchema = entry.inputSchema;
     let description = entry.description;
+    if (id === "settings_get_effective" || id === "settings_get_raw") {
+      description += " For core.site title, an unsaved title is reported as the name the site really shows without one. To undo a title that was not saved before, use settings_clear_value; do not save that name.";
+    }
     if (id === "settings_get_effective") {
       description += " Use namespace site.assistant for visitor assistant availability, widget, workspaceId and per-key revisions.";
     }
@@ -199,6 +202,7 @@ test("every wired settings registration publishes its catalog contract and visit
       inputSchema = { ...base, properties: {
         ...base.properties, workspaceId: { type: "string" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
       } };
+      description += " Saving core.site title changes the browser title, feeds and search results. A theme's own files can hold the site name as plain text, which this does not change: check them, tell the person where the old name still shows, and offer to change it.";
       description += " For site.assistant, first read settings_get_effective. Pass its workspaceId and the key's expectedRevisionSeq from revisions. Set public_enabled (boolean) or widget (react or vanilla).";
     }
     const expected = publishedCatalogDescriptor({ registration, entry: { inputSchema, description } }, { readsCollapsed: false });

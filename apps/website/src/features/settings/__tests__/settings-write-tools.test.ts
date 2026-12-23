@@ -839,3 +839,32 @@ test("visitor settings keep the revision guard inside the write when readiness r
   assert.equal(current?.valueJson, false);
   assert.equal(current?.seq, 1);
 });
+
+test("an unsaved site title is reported as the name the site shows, so undo never saves the legacy default", async () => {
+  const f = fixture("core.site", "title");
+  let pinPending = false;
+  Object.assign(f.deps, {
+    siteTitlePreservationStore: { isPending: async () => pinPending },
+    workspaceRepo: { findById: async () => ({ name: "Workspace name" }) },
+    siteDisplayName: { read: () => "Garden Notes" },
+  });
+  const raw = () => f.call("settings_get_raw", { namespace: "core.site", key: "title" });
+  const effective = async () => (await f.call("settings_get_effective", { namespace: "core.site" }) as { data: { key: string; value: unknown; sourceLayer: string }[] }).data
+    .map(({ key, value, sourceLayer }) => ({ key, value, sourceLayer }));
+
+  assert.deepEqual(await raw(), { key: "core.site.title", global: null, workspace: null, user: null, default: "Garden Notes" });
+  assert.deepEqual(await effective(), [{ key: "title", value: "Garden Notes", sourceLayer: "default" }]);
+
+  await f.call("settings_set_value", { namespace: "core.site", key: "title", value: "New title" });
+  assert.deepEqual(await raw(), { key: "core.site.title", global: null, workspace: "New title", user: null, default: "Garden Notes" });
+  assert.deepEqual(await effective(), [{ key: "title", value: "New title", sourceLayer: "workspace" }]);
+
+  await f.call("settings_clear_value", { namespace: "core.site", key: "title" });
+  assert.deepEqual(await effective(), [{ key: "title", value: "Garden Notes", sourceLayer: "default" }]);
+
+  pinPending = true;
+  assert.deepEqual(await effective(), [{ key: "title", value: "Tovu Demo Site", sourceLayer: "default" }]);
+
+  f.deny();
+  await assert.rejects(raw());
+});
