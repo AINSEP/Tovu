@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Icon as UiIcon, useT as useUiT, SETTINGS_DIALOG_DICTIONARIES, DEFAULT_NOTIFICATIONS_PREFERENCES } from "@jini-ai/ui";
-import { UNREACHABLE_RETRY_DELAYS_MS, LOCAL_BACKUP_PRINCIPAL_ID } from "@jini-ai/ui/panel-kit";
+import { LoadFailureNotice, UNREACHABLE_RETRY_DELAYS_MS, LOCAL_BACKUP_PRINCIPAL_ID } from "@jini-ai/ui/panel-kit";
 import { defaultConversationListHooks, useT as useChatT } from "@jini-ai/chat/react";
 import { Icon, IconButton, SettingsDialogShell, useAdminKitValues, type SettingsDialogTab as KitSettingsDialogTab } from "@jini-ai/admin/react/kit";
 import { SettingsDialogShell as UiSettingsDialogShell, type SettingsDialogTab as UiSettingsDialogTab, type TabbedDialogTab } from "@jini-ai/ui";
@@ -24,6 +24,10 @@ describe("Tovu's admin kit: Icon, UI translator and values", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
     expect(onPress).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it("supplies ui's load-failure notice, so admin screens offer a retry when a load fails", () => {
+    expect(adminKit.components.LoadFailureNotice).toBe(LoadFailureNotice);
   });
 
   it("supplies the UI translator, never chat's", () => {

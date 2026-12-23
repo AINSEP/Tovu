@@ -9,7 +9,7 @@ import { SecretInput, useAgentHandle, useMediaProvidersTab, sortProvidersByConfi
   sourceDisplayLabel, SearchableModelSelect, FileDropzone, RecurringSchedulePicker, DEFAULT_SCHEDULE_KINDS } from '@jini-ai/ui';
 import { startVisibleInterval } from '@jini-ai/ui/visible-interval';
 import { useAgentPluginFileTree } from '@jini-ai/admin/agent-plugins/react';
-import { ErrorNotice, useAsyncAction, useDirtyGuard, useFocusTrap, useSettlementGeneration, UNREACHABLE_RETRY_DELAYS_MS,
+import { ErrorNotice, LoadFailureNotice, useAsyncAction, useDirtyGuard, useFocusTrap, useSettlementGeneration, UNREACHABLE_RETRY_DELAYS_MS,
   LOCAL_BACKUP_PRINCIPAL_ID, useSerialWrites, hasPermission, standingDraftRecoveryMessage, createStandingDraftLocalBackup,
   createFailureChannel, canAcceptRefresh, mergeSaveStates, SAVE_DEBOUNCE_MS, useSettingsSlice, useStandingDraftAutosave, retryWhileUnreachable } from '@jini-ai/ui/panel-kit';
 import { useCursorPages } from '@jini-ai/ui/fetch-query';
@@ -87,7 +87,7 @@ export const adminKit = {
   components: { Button, IconButton, TextField, TextArea, Select, Switch, Dialog, ConfirmDialog, Tabs, Menu, Notice, Spinner, Badge,
     InfoTip, Lightbox, WidgetSelect, TabBar, HtmlEditor: InteractiveHtmlEditor, ErrorNotice, Icon, SecretInput,
     RemixIcon, Toast, I18nProvider, SettingsDialogShell, CodeWithLines, CodeWrapToggle, PreviewModalShell,
-    SeeMore, SearchableModelSelect, FileDropzone },
+    SeeMore, SearchableModelSelect, FileDropzone, LoadFailureNotice },
   // `useT` is ui's translator (Settings-dialog and panel copy). Chat's `useT` from `@jini-ai/chat/react`
   // reads a different dictionary and stays a separate binding; swapping them would mistranslate silently.
   // The host's one locale hook; App's required `useAdminLocaleHook` prop references the same function.

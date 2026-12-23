@@ -2,6 +2,7 @@ import ReactDOM from "react-dom/client";
 // Settings-dialog chrome stylesheet: loaded from the host entry (not from individual screens) so it
 // keeps its place ahead of every feature stylesheet in the cascade.
 import "@jini-ai/ui/settings-dialog.css";
+import "@jini-ai/ui/load-failure.css";
 import { mountAdminRoot } from "./admin-root";
 import { FetchQueryProvider } from "./lib/fetch-query/provider";
 import { redirectLegacyHashUrl } from "@jini-ai/admin/shell/lib/router";
