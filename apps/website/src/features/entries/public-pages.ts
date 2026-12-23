@@ -18,8 +18,12 @@ import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { SeoHostBindings } from "#src/features/seo/index";
 
-/** First address segments whose two-segment paths another route answers, so no entry can live there. */
-const SEGMENTS_OF_OTHER_ROUTES: ReadonlySet<string> = new Set(["admin", "api", "internal", "products"]);
+/**
+ * First address segments whose two-segment paths another route answers, so no entry can live there.
+ * "post" and "page" are the built-in content kinds (plugins may not declare them either), and
+ * `/page/<n>` is the numbered-listing route.
+ */
+const SEGMENTS_OF_OTHER_ROUTES: ReadonlySet<string> = new Set(["admin", "api", "internal", "products", "post", "page"]);
 
 export function entryPublicPath({ type, slug }: { type: string; slug: string }, _optional: Record<string, never> = {}): string | null {
   if (SYSTEM_CONTENT_TYPES.includes(type) || SEGMENTS_OF_OTHER_ROUTES.has(type)) return null;
