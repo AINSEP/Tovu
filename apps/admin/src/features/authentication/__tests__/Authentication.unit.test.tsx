@@ -30,14 +30,14 @@ describe("Authentication", () => {
     );
 
     // Registry pages now mount through Suspense; assert the real screen after its lazy entry resolves.
-    expect(await screen.findByRole("note")).toHaveTextContent(/provider authentication backend/i);
+    expect(await screen.findByRole("note")).toHaveTextContent(/Signing in with another provider is not available yet/i);
   });
 
   it("states the current backend boundary on the Home tab", () => {
     render(<Authentication />);
 
-    expect(screen.getByRole("note")).toHaveTextContent(/local username and password/i);
-    expect(screen.getByRole("note")).toHaveTextContent(/provider authentication backend/i);
+    expect(screen.getByRole("note")).toHaveTextContent(/Tovu signs administrators in with a local username and password/i);
+    expect(screen.getByRole("note")).toHaveTextContent(/Signing in with another provider is not available yet/i);
   });
 
   it.each([
@@ -50,7 +50,8 @@ describe("Authentication", () => {
 
     await user.click(screen.getByRole("button", { name: tabLabel }));
 
-    expect(screen.getByRole("note")).toHaveTextContent(/not connected to a provider authentication backend/i);
+    expect(screen.getByRole("note")).toHaveTextContent(`${tabLabel} sign-in is not available yet.`);
+    expect(screen.getByRole("note")).toHaveTextContent("Tovu does not save them.");
     const [identityInput, secretInput] = fieldLabels.map((fieldLabel) =>
       screen.getByLabelText(new RegExp(`^${fieldLabel}`, "i")),
     );
