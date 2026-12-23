@@ -46,15 +46,16 @@ export const themesApi = {
     } }),
   /** Raw source of one file inside a theme, relative to the theme root (`pages/about.html`). */
   getThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
-    request<{ path: string; content: string }>(
+    request<{ path: string; content: string; hash?: string; supportsExpectedHash?: true }>(
       { path: themePath({ themeId }, { suffix: `/file?path=${encodeURIComponent(path)}` }) }
     ),
   /** Overwrite one file inside a theme. Refused for catalog originals — those are never editable —
-   *  and for read-only groups (scripts, `other`); see `ApiError.code === "READ_ONLY_FILE"`. */
-  putThemeFile: ({ themeId, path, content }: { themeId: string; path: string; content: string }, _optional: Record<string, never> = {}) =>
-    request<{ path: string; bytes: number }>(
+   *  and for read-only groups (scripts, `other`); see `ApiError.code === "READ_ONLY_FILE"`. With
+   *  `expectedHash`, also refused (409 `VERSION_CONFLICT`) when the file no longer holds that text. */
+  putThemeFile: ({ themeId, path, content }: { themeId: string; path: string; content: string }, { expectedHash }: { expectedHash?: string } = {}) =>
+    request<{ path: string; bytes: number; hash?: string }>(
       { path: themePath({ themeId }, { suffix: `/file` }) },
-      { init: { method: "PUT", body: JSON.stringify({ path, content }) } }
+      { init: { method: "PUT", body: JSON.stringify({ path, content, expectedHash }) } }
     ),
   /**
    * Duplicate one file inside a theme. The server computes the destination name (`about.html` ->

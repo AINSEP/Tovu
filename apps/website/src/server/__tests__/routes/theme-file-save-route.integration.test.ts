@@ -113,3 +113,25 @@ test("reading a theme file back after saving returns what was written, not the b
   assert.ok(body.content.includes(MARKER_AFTER));
   assert.equal(body.content, `<p>${MARKER_AFTER}</p>`);
 });
+
+test("a save based on text that has since changed is refused and the newer text stays", async (t) => {
+  const themesRoot = makeThemesRoot();
+  const deps = testDeps(themesRoot);
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const url = fileUrl(baseUrl, deps.workspaceId, "scratch");
+  const put = (body: object) => fetch(url, { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ path: "pages/index.html", ...body }) });
+
+  const read = await (await fetch(`${url}?path=pages/index.html`, { headers: { cookie } })).json() as { hash: string; supportsExpectedHash?: boolean };
+  assert.equal(read.supportsExpectedHash, true);
+  const first = await put({ content: "<p>first</p>", expectedHash: read.hash });
+  assert.equal(first.status, 200);
+  const { hash } = await first.json() as { hash: string };
+
+  const stale = await put({ content: "<p>stale</p>", expectedHash: read.hash });
+  assert.equal(stale.status, 409);
+  const file = path.join(themesRoot, "static", "scratch", "pages", "index.html");
+  assert.equal(fs.readFileSync(file, "utf8"), "<p>first</p>");
+
+  assert.equal((await put({ content: "<p>second</p>", expectedHash: hash })).status, 200);
+  assert.equal(fs.readFileSync(file, "utf8"), "<p>second</p>");
+});

@@ -1365,6 +1365,33 @@ describe("useThemeExplore — save", () => {
     expect(result.current.saving).toBe(false);
   });
 
+  it("saves against the text it loaded, then against its own last save, and keeps the edit when refused", async () => {
+    const port = createFakeThemeExplorePort({ contents: { "pages/index.html": "one" } });
+    let onServer = "one";
+    port.getThemeFile = async () => ({ content: onServer, hash: `hash of ${onServer}`, supportsExpectedHash: true });
+    port.putThemeFile = vi.fn(async ({ path, content }: { path: string; content: string }, { expectedHash }: { expectedHash?: string } = {}) => {
+      if (expectedHash !== `hash of ${onServer}`) throw new Error("This file changed or was removed. Reload it before saving.");
+      onServer = content;
+      return { path, bytes: content.length, hash: `hash of ${content}` };
+    });
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(result.current.source).toBe("one"));
+    for (const text of ["two", "three"]) {
+      act(() => result.current.setSource(text));
+      await act(() => result.current.save());
+      expect(onServer).toBe(text);
+      expect(result.current.dirty).toBe(false);
+    }
+
+    onServer = "written by the assistant";
+    act(() => result.current.setSource("four"));
+    await act(() => result.current.save());
+    expect(onServer).toBe("written by the assistant");
+    expect(result.current.error).toMatch(/changed or was removed/);
+    expect(result.current.source).toBe("four");
+    expect(result.current.dirty).toBe(true);
+  });
+
   it("surfaces an Error rejection from putThemeFile as error and stops saving", async () => {
     const port = createFakeThemeExplorePort({
       files: [{ path: "pages/index.html", group: "page", readable: true, editable: true, resettable: true }],

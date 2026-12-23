@@ -514,6 +514,11 @@ function readPathFor(
   return pending !== null && pending.themeId === themeId ? pending.path : selected;
 }
 
+/** The hash to save against, or none when the server cannot check one. */
+function loadedThemeFileVersion({ content, hash, supportsExpectedHash }: Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>, _optional = {}) {
+  return { content, hash: supportsExpectedHash ? hash : undefined };
+}
+
 /** `OpenFileSnapshot` plus the view: what a `?file=`/`?page=` reselect decides against (see {@link requestedSelectionMove}). */
 export interface SelectionHoldSnapshot extends OpenFileSnapshot {
   view: ThemeExploreView;
@@ -844,6 +849,9 @@ export function useThemeExplore(
   const [view, setView] = useState<ThemeExploreView>("preview");
   const [source, setSource] = useState("");
   const [savedSource, setSavedSource] = useState("");
+  // The server's hash of the last text it read or wrote, kept with that text. Save sends it only while
+  // that text is still `savedSource`, so a buffer from anywhere else is never checked against it.
+  const savedVersionRef = useRef<{ content: string; hash: string | undefined }>({ content: "", hash: undefined });
   // The theme and path `source`/`savedSource` were last set from by a read, save or text-returning
   // reset (see `sourceLoaded`). Keyed by theme too, so opening another theme at the same path does not
   // count as loaded before that theme's own read lands. A rename of that file moves it along (see
@@ -1038,6 +1046,7 @@ export function useThemeExplore(
         setPendingSelection(null);
         setSource(r.content);
         setSavedSource(r.content);
+        savedVersionRef.current = loadedThemeFileVersion(r);
         setLoadedFile({ themeId, path: readPath });
       })
       .catch((e) => {
@@ -1123,11 +1132,13 @@ export function useThemeExplore(
     if (path === null) return;
     const generation = openFileTextSettlement.next();
     try {
-      const { content } = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const read = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const { content } = read;
       if (!openFileTextSettlement.isCurrent({ generation })) return;
       if (!shouldAdoptRefreshedText({ started, current: openFileRef.current, content })) return;
       setSource(content);
       setSavedSource(content);
+      savedVersionRef.current = loadedThemeFileVersion(read);
     } catch (e) {
       if (!openFileTextSettlement.isCurrent({ generation }) || !isSameOpenFile(openFileRef.current, started)) return;
       setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
@@ -1155,7 +1166,11 @@ export function useThemeExplore(
     setSaving(true);
     setError(null);
     try {
-      await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
+      const { content: basis, hash: expectedHash } = savedVersionRef.current;
+      // Without the hash, a file the assistant or another tab changed since it was opened would be overwritten.
+      const checked = basis === savedSource && expectedHash !== undefined ? { expectedHash } : {};
+      const saved = await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }, checked) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
+      savedVersionRef.current = { content: source, hash: expectedHash === undefined ? undefined : saved.hash };
       setSavedSource(source);
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
@@ -1165,7 +1180,7 @@ export function useThemeExplore(
       setSaving(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, sourceLoaded, selectedReadable, source, port, refreshModifiedState]);
+  }, [themeId, selected, sourceLoaded, selectedReadable, source, savedSource, port, refreshModifiedState]);
 
   /**
    * Restore the open file to its catalog original.
