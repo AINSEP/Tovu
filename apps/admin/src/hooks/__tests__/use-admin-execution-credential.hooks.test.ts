@@ -729,8 +729,8 @@ describe("useAdminExecutionCredential — credentialRead", () => {
     );
     expect(result.current.credentialRead).toEqual({ status: "pending", missingKey: false });
 
-    await waitFor(() => expect(result.current.credentialRead.status).toBe("settled"));
-    expect(result.current.credentialRead.missingKey).toBe(true);
+    await waitFor(() => expect(result.current.credentialRead?.status).toBe("settled"));
+    expect(result.current.credentialRead?.missingKey).toBe(true);
   });
 
   it("reports no missing key once a key is stored, or typed", async () => {
@@ -738,14 +738,14 @@ describe("useAdminExecutionCredential — credentialRead", () => {
     const first = renderHook(() =>
       useAdminExecutionCredential({ input: { byok: byok(), onByokChange: vi.fn() }, port: stored, useExecutionCredentialHook: useExecutionCredential }, {}),
     );
-    await waitFor(() => expect(first.result.current.credentialRead.status).toBe("settled"));
-    expect(first.result.current.credentialRead.missingKey).toBe(false);
+    await waitFor(() => expect(first.result.current.credentialRead?.status).toBe("settled"));
+    expect(first.result.current.credentialRead?.missingKey).toBe(false);
 
     const typed = renderHook(() =>
       useAdminExecutionCredential({ input: { byok: byok({ apiKey: "sk-typed" }), onByokChange: vi.fn() }, port: createFakeAdminExecutionCredentialPort(), useExecutionCredentialHook: useExecutionCredential }, {}),
     );
-    await waitFor(() => expect(typed.result.current.credentialRead.status).toBe("settled"));
-    expect(typed.result.current.credentialRead.missingKey).toBe(false);
+    await waitFor(() => expect(typed.result.current.credentialRead?.status).toBe("settled"));
+    expect(typed.result.current.credentialRead?.missingKey).toBe(false);
   });
 
   it("settles even when the first lookup fails, so model discovery is not held back for ever", async () => {
@@ -756,7 +756,7 @@ describe("useAdminExecutionCredential — credentialRead", () => {
     const { result } = renderHook(() =>
       useAdminExecutionCredential({ input: { byok: byok(), onByokChange: vi.fn() }, port: port, useExecutionCredentialHook: useExecutionCredential }, {}),
     );
-    await waitFor(() => expect(result.current.credentialRead.status).toBe("settled"));
+    await waitFor(() => expect(result.current.credentialRead?.status).toBe("settled"));
   });
 });
 
