@@ -43,7 +43,7 @@ test("L6: the run calls sit where their entries sat", () => {
 
 test("L6: each run returns its keys in tip order", () => {
   const file = parse(RUNS);
-  const keys: Record<string, readonly string[]> = {"routeDepsPublishCredentials":["listPublishedPosts","publishHistoryStore","publishExecutionMode","publishOutputRootDir","loadDeployTargets","loadInstalledDeployTargets","loadDeployWorkflowFiles","loadDeployOps","loadSourceControlProviders","loadPluginCredentialCards","loadAuthSchemes","publishCredentialVerificationCache","sourceControlCredentialSetRepo","sourceControlExportRootDir","vendorCredentialSetRepo","customCredentialSetRepo","customCredentialsHttpClient","siteBackupHttpClient","deployOpsHttpClient","mediaImportHttpClient"]};
+  const keys: Record<string, readonly string[]> = {"routeDepsPublishCredentials":["listPublishedPosts","listPublishedEntryPages","publishHistoryStore","publishExecutionMode","publishOutputRootDir","loadDeployTargets","loadInstalledDeployTargets","loadDeployWorkflowFiles","loadDeployOps","loadSourceControlProviders","loadPluginCredentialCards","loadAuthSchemes","publishCredentialVerificationCache","sourceControlCredentialSetRepo","sourceControlExportRootDir","vendorCredentialSetRepo","customCredentialSetRepo","customCredentialsHttpClient","siteBackupHttpClient","deployOpsHttpClient","mediaImportHttpClient"]};
   for (const [name, expected] of Object.entries(keys)) {
     const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
     assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);
