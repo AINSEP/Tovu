@@ -81,7 +81,7 @@ function buildMissingTemplateHtml({ apiVersion }: { apiVersion: 2 | undefined },
   ].join("\n");
 }
 
-export async function renderViaTemplate({ deps, theme, post, staticMenus }: { deps: TemplateRenderDeps; theme: DiscoveredTheme; post: PostRecord; staticMenus: StaticMenuMap | undefined }, { pendingBodyJson, pendingBodyHtml, extraHead, siteAssistantEnabled = false, postPreviewsAccess }: { pendingBodyJson?: JsonObject; pendingBodyHtml?: string; extraHead?: string; siteAssistantEnabled?: SiteChatSelection; /* Post-previews marker (2026-09-03) — the member-access resolver/context for THIS request, ALREADY built by the caller (`registerSiteRoutes` reuses the same instances it built for the home/related-posts listing gate; the admin preview supplies anonymous visitor access). A direct caller that omits it leaves any `{"type":"post-previews"}` marker's authored fallback untouched, byte-identical to before this marker existed, rather than querying with no way to gate the result correctly. Preview used to omit it too, which hid real lists and their See more button. */ postPreviewsAccess?: PostPreviewsAccess } = {}): Promise<string> {
+export async function renderViaTemplate({ deps, theme, post, staticMenus }: { deps: TemplateRenderDeps; theme: DiscoveredTheme; post: PostRecord; staticMenus: StaticMenuMap | undefined }, { pendingBodyJson, pendingBodyHtml, extraHead, siteAssistantEnabled = false, postPreviewsAccess, publicPath }: { pendingBodyJson?: JsonObject; pendingBodyHtml?: string; extraHead?: string; siteAssistantEnabled?: SiteChatSelection; /* Post-previews marker (2026-09-03) — the member-access resolver/context for THIS request, ALREADY built by the caller (`registerSiteRoutes` reuses the same instances it built for the home/related-posts listing gate; the admin preview supplies anonymous visitor access). A direct caller that omits it leaves any `{"type":"post-previews"}` marker's authored fallback untouched, byte-identical to before this marker existed, rather than querying with no way to gate the result correctly. Preview used to omit it too, which hid real lists and their See more button. */ postPreviewsAccess?: PostPreviewsAccess; /* The page's address when it is not `/slug`, i.e. a collection entry. */ publicPath?: string } = {}): Promise<string> {
   return renderTemplateDocument<StaticMenuMap[string], PostPreviewsAccess>({ deps: {
     resolveTemplate: ({ templateChoice }) => resolveTemplate({ theme, templateChoice }),
     /**
@@ -109,7 +109,7 @@ export async function renderViaTemplate({ deps, theme, post, staticMenus }: { de
     }),
     renderHtmlPageBody,
     finishStaticTierDocument: ({ input }, optional) => finishStaticTierDocument({ deps, input: { ...input, theme } }, optional),
-    postPublicPath,
+    postPublicPath: publicPath === undefined ? postPublicPath : () => publicPath,
     resolveFeaturedImageForRender: ({ post }) => resolveFeaturedImageForRender({ deps, post }),
     injectSiteAssistantIntoStaticPage,
     renderCommentsMarkers: ({ html, entry }) => renderCommentsMarkers({ html,

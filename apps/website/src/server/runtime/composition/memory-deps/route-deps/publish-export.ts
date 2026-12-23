@@ -16,6 +16,7 @@ import { isAdminAssistantEnabled } from "../../admin-assistant-enabled.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
 import { listPublishedPosts } from "#src/features/post/index";
+import { listEntryPageLinks } from "#src/features/entries/public-pages";
 import { InMemoryPublishHistoryStore } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { InMemoryPublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { executionModeFromEnv } from "@jini-ai/devops/deploy/site/publish-credentials/execution-mode";
@@ -156,6 +157,8 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     resolveActiveThemeId: () => resolveActiveThemeId(routeDeps()),
     listPublishedPosts: () =>
       listPublishedPosts({ deps: { repo: routeDeps().postRepo }, input: { workspaceId: routeDeps().workspaceId } }),
+    listPublishedEntryPages: () =>
+      listEntryPageLinks({ entryRepo: routeDeps().entryRepo, contentTypeRepo: routeDeps().contentTypeRepo, workspaceId: routeDeps().workspaceId }),
   } satisfies Partial<MemoryRouteDeps>;
 }
 

@@ -1396,6 +1396,8 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * re-threading `postRepo`/`workspaceId` as two more `RouteManifestDeps` reads at the call site.
    */
   listPublishedPosts: () => Promise<{ posts: PostRecord[] }>;
+  /** Published collection entry pages (`features/entries/public-pages.ts`), for the static export. */
+  listPublishedEntryPages?: () => Promise<{ path: string; title: string }[]>;
   /**
    * 2026-08-16 rework of the original flat-JSON-file design (see `static-publish/publish-history.ts`'s
    * own header) — the append-only `publish_history` table backing `deployment_get_static_publish_capabilities`'s

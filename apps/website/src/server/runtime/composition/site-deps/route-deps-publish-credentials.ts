@@ -19,6 +19,7 @@ import { VendorCredentialSetVaultRepo } from "#src/features/vendor-credentials/v
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { executionModeFromEnv } from "@jini-ai/devops/deploy/site/publish-credentials/execution-mode";
 import { listPublishedPosts } from "#src/features/post/index";
+import { listEntryPageLinks } from "#src/features/entries/public-pages";
 import { loadCredentialSchemeRegistry } from "@jini-ai/agent-plugins/site/auth-schemes";
 import { parseCredentialSchemesFile } from "@jini-ai/integrations/credentialed-http";
 import { loadDeployOpsRegistry } from "#src/features/deployments/deploy-ops/registry";
@@ -51,12 +52,14 @@ interface RouteDepsPublishCredentialsRequired {
   routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
-export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
+export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "listPublishedPosts" | "listPublishedEntryPages" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
   const { resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, kernel, clock, idGen, siteAssistantSecretKeyring, siteAssistantSecretSealer, projectVault, customCredentialSetRepo, observability, customCredentialsHttpClient, siteBackupHttpClient, mediaImportHttpClient, routeDeps } = required;
   const loadSourceControlProviders = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   return {
     listPublishedPosts: () =>
       listPublishedPosts({ deps: { repo: routeDeps().postRepo }, input: { workspaceId: routeDeps().workspaceId } }),
+    listPublishedEntryPages: () =>
+      listEntryPageLinks({ entryRepo: routeDeps().entryRepo, contentTypeRepo: routeDeps().contentTypeRepo, workspaceId: routeDeps().workspaceId }),
     // 2026-08-16 rework — see `routes/types.ts`'s `publishHistoryStore` doc. Real, DB-backed;
     // `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition uses `InMemoryPublishHistoryStore` instead.
     publishHistoryStore: new SqlitePublishHistoryStore({ store: kernel }),
