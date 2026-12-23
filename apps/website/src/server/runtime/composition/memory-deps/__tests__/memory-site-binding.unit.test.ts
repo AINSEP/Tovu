@@ -1,3 +1,4 @@
+import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,8 @@ test("in-memory route deps stay inside the throwaway site folder a test run name
   const deps = createRouteDeps();
 
   assert.equal(deps.siteBinding?.dir, siteDir);
+  assert.equal(deps.siteStoragePaths?.mediaUploadsDir, path.join(siteDir, "uploads"));
+  assert.equal(deps.siteStoragePaths?.chatAttachmentsDir, path.join(siteDir, "uploads", "chat-attachments"));
   for (const dir of [deps.exportOutputRootDir, deps.publishOutputRootDir, deps.sourceControlExportRootDir]) {
     assert.ok(dir?.startsWith(siteDir + path.sep), `${dir} is outside ${siteDir}`);
   }
