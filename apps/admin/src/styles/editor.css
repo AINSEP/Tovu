@@ -123,8 +123,6 @@
  * currently owned by another agent's concurrent edit; see this file's header for the same reasoning
  * the Preview-tab rules above already follow). Indented to sit under the row it belongs to, same
  * `.menu-item-row[style*="margin-left"]` left-border convention `styles.css` uses for nested rows. */
-/* The widget region row the operator last pressed or focused: what "this one" means to the chat. */
-.jini-widget-region-placements .menu-item-row[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent-ring); }
 .jini-menu-item-advanced { margin: 0.35rem 0 0; font-size: 0.85rem; }
 .jini-menu-item-advanced > summary { cursor: pointer; color: var(--muted); width: fit-content; }
 .jini-menu-item-advanced-fields {
@@ -139,6 +137,9 @@
 .jini-menu-item-advanced-fields input:not([type]) { flex: 1 1 9rem; min-width: 7rem; font-size: 0.85rem; padding: 0.35rem 0.55rem; }
 /* Same shape as `styles.css`'s `.term-picker-checkbox` — inline-flex row, small gap, no box. */
 .jini-menu-item-advanced-checkbox { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+/* The widget region row the operator last pressed or focused: what "this one" means to the chat. */
+.jini-widget-region-placements .menu-item-row[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent-ring); }
 
 /* Preview fullscreen control. A translucent symbol floating on the preview itself (owner's ask,
    2026-09-15) rather than a labelled button in the toolbar: the same control in the same place
