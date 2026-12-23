@@ -15,7 +15,7 @@ test("the mounted original route names the requested media ID in its 404", async
     workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "test" }), mediaRepo: { findById: async () => null, findBySlug: async () => null },
   } as never });
   const response = await dispatchJsonRequest(app, "GET", "/api/admin/v1/workspaces/ws/media/cover-87/original");
-  assert.deepEqual(response, { status: 404, body: { error: "media 'cover-87' was not found" } });
+  assert.deepEqual(response, { status: 404, body: { error: { code: "NOT_FOUND", message: "media 'cover-87' was not found" } } });
 });
 
 test("the mounted replace route exposes an actionable validation refusal without an incident", async () => {
