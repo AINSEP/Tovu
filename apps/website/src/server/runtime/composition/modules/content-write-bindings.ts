@@ -231,6 +231,9 @@ export function pageUpdateInverse({ prior }: { prior: PostRecord }, _optional = 
     status: prior.status,
     publishAt: prior.publishAt ?? null,
     featuredMediaId: prior.featuredMediaId ?? null,
+    // The reverter restores `ext` from the pre-image only (see `postUpdateInverse`), so leaving it
+    // out made undoing a page edit delete the page's plugin data.
+    ...(prior.ext !== undefined ? { ext: prior.ext } : {}),
   };
 }
 
