@@ -1,10 +1,7 @@
 {
-  "apps/website/src/features/permanent-delete/tool-registrations.ts": {
-    "prepare": 1
-  },
   "apps/website/src/platform/db/migration/manifest.ts": {
-    "autoincrement": 8,
-    "fts5": 7
+    "autoincrement": 6,
+    "fts5": 4
   },
   "apps/website/src/platform/db/migrations/0003_coercion_json_as_json.ts": {
     "sqlite-json": 2
@@ -13,13 +10,10 @@
     "autoincrement": 12,
     "sqlite-json": 2
   },
-  "apps/website/src/platform/db/sqlite/chat-db.ts": {
-    "pragma": 3
-  },
   "apps/website/src/platform/db/sqlite/content-db.ts": {
     "$client": 1,
     "better-sqlite3-import": 2,
-    "pragma": 4
+    "pragma": 1
   },
   "apps/website/src/platform/db/sqlite/database-journal-db.ts": {
     "pragma": 1
