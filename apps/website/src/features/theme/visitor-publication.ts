@@ -15,6 +15,11 @@ const snapshots = new Map<string, { publication: Publication; expires: number }>
 const ACTIONS = new Set<PublishedPageAction>(['read', 'menu', 'tab', 'accordion', 'carousel', 'media', 'fill', 'select', 'submit', 'navigate']);
 const excluded = (node: Element) => ['script', 'style', 'template', 'noscript'].includes(node.tagName) ||
   node.attrs.some(a => ['data-agent-private', 'data-agent-personalized', 'data-member-nav'].includes(a.name));
+/** Hook every Tovu-rendered form carries (builder, embed and contact widget). */
+const TOVU_FORM_HOOK = 'data-tovu-form';
+/** Jini refuses to fill these; checkboxes and radios need a publication class it does not offer yet. */
+const UNFILLABLE_INPUTS = new Set(['hidden', 'file', 'password', 'image', 'checkbox', 'radio', 'submit', 'reset', 'button']);
+type Declared = { node: Element; entry: PublishedPageElement };
 
 /** Only explicitly marked theme scopes are eligible; no document-wide DOM discovery. */
 function* annotated({ html }: { html: string }, _options = {}): Generator<Element> {
@@ -43,12 +48,71 @@ function declaration({ node, pagePath }: { node: Element; pagePath?: string }, _
   return { handle, label: label.slice(0, 240), action, ...(target ? { target } : {}), ...(attr({ element: node, name: 'href' }) ? { href: attr({ element: node, name: 'href' }) } : {}) };
 }
 
+/** Elements under `node` in document order, leaving out private and non-rendered subtrees. */
+function* formElements(node: Element): Generator<Element> {
+  for (const child of node.childNodes) {
+    if (!('tagName' in child) || excluded(child) || attr({ element: child, name: 'hidden' }) !== undefined) continue;
+    yield child;
+    yield* formElements(child);
+  }
+}
+
+function fieldAction(node: Element): 'fill' | 'select' | null {
+  if (node.tagName === 'select') return 'select';
+  if (node.tagName === 'textarea') return 'fill';
+  if (node.tagName !== 'input') return null;
+  return UNFILLABLE_INPUTS.has((attr({ element: node, name: 'type' }) ?? 'text').toLowerCase()) ? null : 'fill';
+}
+
+function formField({ node, prefix }: { node: Element; prefix: string }): Declared | null {
+  const action = fieldAction(node);
+  const name = attr({ element: node, name: 'name' });
+  if (!action || !name || attr({ element: node, name: 'data-agent-element' }) !== undefined) return null;
+  const label = ['toolparamtitle', 'aria-label', 'placeholder'].map(key => attr({ element: node, name: key })).find(Boolean) ?? name;
+  return { node, entry: { handle: `${prefix}-${agentHandleSegment({ value: name })}`, label: label.slice(0, 240), action } };
+}
+
+/** Fields of every Tovu form on the page, so the assistant can fill them without theme markup. No
+ * submit action is published for them: the visitor presses Send. The same form placed twice gets
+ * numbered handles. O(n) over the parsed document. */
+function tovuFormFields({ html }: { html: string }): Declared[] {
+  const fields: Declared[] = [];
+  const placed = new Map<string, number>();
+  const root = parse(html, { sourceCodeLocationInfo: true }).childNodes.find(node => 'tagName' in node) as Element | undefined;
+  for (const form of root ? formElements(root) : []) {
+    const slug = form.tagName === 'form' ? attr({ element: form, name: TOVU_FORM_HOOK }) : undefined;
+    if (slug === undefined) continue;
+    const nth = (placed.get(slug) ?? 0) + 1;
+    placed.set(slug, nth);
+    const prefix = `visitor-form_${agentHandleSegment({ value: slug })}${nth > 1 ? `-${nth}` : ''}`;
+    for (const node of formElements(form)) {
+      const field = formField({ node, prefix });
+      if (field) fields.push(field);
+    }
+  }
+  return fields;
+}
+
+/** A theme cannot publish the Send action of a Tovu form. */
+function sendsTovuForm({ node, entry }: Declared): boolean {
+  const form = entry.action === 'submit' ? owningForm(node) : undefined;
+  return form !== undefined && attr({ element: form, name: TOVU_FORM_HOOK }) !== undefined;
+}
+
+/** A theme's own declarations, plus Tovu form fields. A theme declaration wins on the same node. */
+function declarations({ html, path }: { html: string; path?: string }): Declared[] {
+  const themed = Array.from(annotated({ html })).map(node => ({ node, entry: declaration({ node, pagePath: path }) }))
+    .filter((item): item is Declared => item.entry !== null && !sendsTovuForm(item as Declared));
+  const taken = new Set(themed.map(item => item.node.sourceCodeLocation?.startOffset));
+  return [...themed, ...tovuFormFields({ html }).filter(item => !taken.has(item.node.sourceCodeLocation?.startOffset))];
+}
+
 /** Existing HTML response transform calls this after theme rendering. Source offsets preserve
  * scripts/formatting. Manifest snapshots are bounded, process-local and expire with bindings.
  * O(n + p log p) server parse/projection over HTML bytes and <=256 reviewed annotations. */
 export function publishVisitorPage({ html, path, workspaceId }: { html: string; path?: string; workspaceId?: string }, _options = {}): string {
   if (!html.includes('tovu-site-assistant-root') || html.includes('id="tovu-visitor-publication"')) return html;
-  const declared = Array.from(annotated({ html })).map(node => ({ node, entry: declaration({ node, pagePath: path }) })).filter((item): item is { node: Element; entry: PublishedPageElement } => item.entry !== null);
+  const declared = declarations({ html, path });
   const counts = new Map<string, number>();
   for (const { entry } of declared) counts.set(entry.handle, (counts.get(entry.handle) ?? 0) + 1);
   const unique = declared.filter(({ entry }) => counts.get(entry.handle) === 1).slice(0, 256).map(item => ({ ...item, mainMenu: inMainMenu(item.node) }));

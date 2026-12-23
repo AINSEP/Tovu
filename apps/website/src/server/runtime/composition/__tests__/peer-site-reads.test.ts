@@ -191,7 +191,8 @@ test('local-host/name/trash/live-db-alias/storage/schema refusals are fixed and 
   fs.writeFileSync(meta, JSON.stringify({ siteId: 'B', storage: { kind: 'sqlite' } }));
   // ADR-066: adopted sites track pending steps in the TS ledger; the frozen Drizzle chain stays intact.
   await f.b.kernel.execute(sql`DELETE FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${CONTENT_MIGRATIONS.at(-1)!.id}`);
-  await rejects(f.peer, 'B', 'Open B in Tovu once to upgrade it.');
+  assert.notEqual(await f.peer.resolve(required), 'current', 'an out-of-date site is upgraded, then read');
+  assert.equal((await f.b.kernel.query(sql`SELECT id FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${CONTENT_MIGRATIONS.at(-1)!.id}`)).length, 1);
 });
 
 test('peer content/chat/journal connections reject writes; missing dependencies poison every operation except await', async t => {

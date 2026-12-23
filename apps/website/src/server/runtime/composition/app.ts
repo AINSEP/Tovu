@@ -27,7 +27,7 @@ import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/r
 import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { bindSiteConsentService } from "./site-consent.js";
 import { createTovuPluginHost } from "./plugin-host.js";
-import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
+import { entryCollectionListPort } from "#src/features/entries/public-pages";
 import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
@@ -317,7 +317,7 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
       host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, mediaRepo, transformRepo: deferred.transformDefinitionRepo(), mediaContentTypeStore: deferred.mediaContentTypeStore(),
     } }),
     menus: { resolveMenuDoc },
-    collectionList: widgetCollectionListPort,
+    collectionList: entryCollectionListPort,
     resolveMenuTargetHref: createMenuPageTargetResolver({ postRepo }),
     entryList: entryRepo,
     navMenuReadModel: createNavMenuReadModel({ menuRepo, bindingRepo: navLocationBindingRepo }),

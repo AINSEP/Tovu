@@ -53,7 +53,8 @@ const nodeRoutineTimers: RoutineTimers = createTimeoutScheduler({});
 const logRoutineEvent = ({ event, error }: { event: string; error: unknown }): void => { console.warn(`[routines] ${event}`, error); };
 
 type OwnerAuthorityDeps = Parameters<typeof holdsSiteOwnerAuthority>[0]["deps"];
-export type ServingRoutineDeps = OwnerAuthorityDeps & { workspaceId: string; adminAssistantEnabled: boolean; authorize: AdminJsonRoutePortDeps["authorize"] };
+export type ServingRoutineDeps = OwnerAuthorityDeps & { workspaceId: string; adminAssistantEnabled: boolean; authorize: AdminJsonRoutePortDeps["authorize"];
+  agentPauseGate?: ComposeAssistantRoutinesRequired["agentPauseGate"] };
 
 /** Mounted workspace + live `*` holder, re-read per command; any lookup failure denies. */
 export function ownerAccessFor(routeDeps: ServingRoutineDeps): RoutineAccess {
@@ -147,6 +148,7 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
     launch: { desktopEligible }, workspaceId: routeDeps.workspaceId, openSqlite: openNativeSqlite,
     ...routineStorePorts({ hooks }),
     assistantEnabled: routeDeps.adminAssistantEnabled,
+    agentPauseGate: routeDeps.agentPauseGate,
     runStarter: optional.runStarter ?? createRoutinesNotReadyStarter(),
     mountAdminRoute, now: Date.now, newId: randomUUID, timers: nodeRoutineTimers, log: logRoutineEvent, writeBeacon: writeRoutineBeaconAtomically,
     policy: { releaseEnabled, access }, reporter: required.reporter, ...optional.composeOverrides,

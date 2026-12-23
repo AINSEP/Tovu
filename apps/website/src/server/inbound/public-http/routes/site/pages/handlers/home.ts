@@ -22,6 +22,7 @@ import { serveHomePage } from "@jini-ai/cms/public-http/routes/site/pages/handle
 import { listingBatchNotFound } from "./listing.js";
 import { renderTemplateBranchIfEligible, renderGenericPostPage } from "./post.js";
 import { sendNoThemesInstalled } from "./virtual-page.js";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /** `GET /`. */
 export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
@@ -29,7 +30,7 @@ export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
     preRedirect: () => tryRedirectPhase({ phase: "pre_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }), rootPath: "/",
     context: bindPageRouteContext({ deps, req, res }),
     noThemeId: NO_THEME_ID, resolveActiveTheme: ({ activeThemeId }) => resolveActiveTheme({ deps, activeThemeId }), sendNoThemesInstalled: () => sendNoThemesInstalled(res),
-    readHomePage: () => getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug: ROOT_SLUG } }), decidePostMemberAccess,
+    readHomePage: () => getPublishedPostBySlug({ deps: { repo: publicPostRepo(deps) }, input: { workspaceId: deps.workspaceId, slug: ROOT_SLUG } }), decidePostMemberAccess,
     resolveStaticMenusForRender: required => resolveStaticMenusForRender({ deps, ...required }),
     renderTemplateBranchIfEligible: (required, optional) => renderTemplateBranchIfEligible({ deps, ...required }, optional),
     renderGenericPostPage: required => renderGenericPostPage({ deps, ...required }),

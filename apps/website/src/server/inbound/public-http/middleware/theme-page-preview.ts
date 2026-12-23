@@ -18,6 +18,7 @@ import { renderSite } from "../http/site/render-site.js";
 import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRender } from "../routes/site/pages/render-context/media-metadata.js";
 import { resolveWidgetsForRender, resolveHtmlEmbedsForRender } from "../routes/site/pages/render-context/widgets.js";
 import { resolveSiteTitleForRender, resolveSiteTimeZoneForRender } from "../routes/site/pages/render-context/site-title.js";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /**
  * @file Express adapter for the theme Explore preview routes (`/theme-explore/{themeId}/{pageId}`,
@@ -94,7 +95,7 @@ async function renderTemplatedPreview(required: { req: Request; res: Response; d
 function templatedPreviewDeps(deps: RouteDeps) {
   return {
     findTheme: themeLookup(deps),
-    listPublishedPosts: () => listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
+    listPublishedPosts: () => listPublishedPosts({ deps: { repo: publicPostRepo(deps) }, input: { workspaceId: deps.workspaceId } }),
     resolveWidgets: ({ theme }: { theme: DiscoveredTheme }, optional: Parameters<typeof resolveWidgetsForRender>[1]) =>
       resolveWidgetsForRender({ deps, theme }, optional),
     resolveMediaTransformVersions: () => resolveMediaTransformVersionsForRender(deps),

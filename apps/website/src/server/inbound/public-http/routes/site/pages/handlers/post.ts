@@ -19,13 +19,13 @@ import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRen
 import { buildExtraHead } from "../extra-head.js";
 import { renderViaTemplate } from "../template-render.js";
 
-function postRenderPorts({ deps }: { deps: RouteDeps }, _optional = {}) {
+function postRenderPorts({ deps }: { deps: RouteDeps }, { publicPath }: { publicPath?: string } = {}) {
   return {
     resolveSiteTitleForRender: () => resolveSiteTitleForRender(deps),
     resolveHtmlEmbedsForRender: ({ post }: { post: PostRecord }) => resolveHtmlEmbedsForRender({ deps, post }),
     resolveMediaTransformVersionsForRender: () => resolveMediaTransformVersionsForRender(deps),
     resolveMediaAssetMetadataForRender: ({ post }: { post: PostRecord }, optional: { listed?: readonly PostRecord[] } = {}) => resolveMediaAssetMetadataForRender({ deps, post }, optional),
-    buildExtraHead: (required: { route: "post"; siteTitle: string; post: PostRecord }) => buildExtraHead({ deps, ...required }),
+    buildExtraHead: (required: { route: "post"; siteTitle: string; post: PostRecord }) => buildExtraHead({ deps, ...required }, { publicPath }),
   };
 }
 
@@ -43,15 +43,15 @@ export async function renderTemplateBranchIfEligible({ deps, theme, post, static
   });
 }
 
-export async function renderGenericPostPage({ deps, theme, post, posts, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — `renderSite` renders the page unstyled. */ theme: DiscoveredTheme | null; post: PostRecord; posts: PostRecord[]; siteAssistantEnabled: SiteChatSelection }, _optional = {}): Promise<string> {
+export async function renderGenericPostPage({ deps, theme, post, posts, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — `renderSite` renders the page unstyled. */ theme: DiscoveredTheme | null; post: PostRecord; posts: PostRecord[]; siteAssistantEnabled: SiteChatSelection }, { publicPath }: { /* Set for a collection entry, which does not live at `/slug`. */ publicPath?: string } = {}): Promise<string> {
   return renderGenericPage({ deps: {
-    ...postRenderPorts({ deps }),
+    ...postRenderPorts({ deps }, { publicPath }),
     resolveWidgetsForRender: ({ post }) => resolveWidgetsForRender({ deps, theme }, { post }),
     resolveAssignedTermsForRender: ({ post }) => resolveAssignedTermsForRender({ deps, post }),
     resolveSiteTimeZoneForRender: () => resolveSiteTimeZoneForRender(deps),
     get documentAssets() { return deps.documentAssets; },
     renderCommentsMarkers: ({ html }) => renderCommentsMarkers({ html, providers: deps.commentsProviders, siteId: deps.workspaceId,
-      entry: { id: post.id, slug: post.slug, title: post.title, status: post.status, canonicalUrl: postPublicPath({ slug: post.slug }) },
+      entry: { id: post.id, slug: post.slug, title: post.title, status: post.status, canonicalUrl: publicPath ?? postPublicPath({ slug: post.slug }) },
     }, { cursor: deps.commentsCursor, scripts: ({ scripts }) => deps.declaredScripts?.push(...scripts) }),
     renderSite: (required) => renderSite({ ...required, theme }),
   }, post, posts, siteAssistantEnabled });
