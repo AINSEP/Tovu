@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Request, Response } from "express";
 import { createFormsAdmissionMiddleware } from "./forms-admission.js";
 import { captureVisitorEvent, visitorAnalyticsProvenance } from "@jini-ai/analytics/site/visitor-analytics";
@@ -142,11 +143,9 @@ function sendFormSubmitFailure({ req, res, error }: { req: Request; res: Respons
     return;
   }
   markTerminalResponse({ res }, { errorId });
-  res.status(500).set("Cache-Control", "no-store").json({
-    code: "INTERNAL_ERROR",
-    error: `${FORM_SUBMIT_FAILURE.message} ${FORM_SUBMIT_FAILURE.action} ${errorId}`,
-    errorId,
-  });
+  res.set("Cache-Control", "no-store");
+  respondToApiError({ res, code: "INTERNAL_ERROR", message: `${FORM_SUBMIT_FAILURE.message} ${FORM_SUBMIT_FAILURE.action} ${errorId}` },
+    { status: 500, details: { errorId } });
 }
 
 /** Keep refusal reasons bounded; field names, answers, slugs and exception messages stay local.

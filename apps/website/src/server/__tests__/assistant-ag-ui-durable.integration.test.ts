@@ -385,7 +385,7 @@ test("a durable start carries the chosen agent only when one was sent, and a con
 
   const missing = await postAttachment(ctx, agUiBody({ conversationId: "conv-not-created", messageId: "msg-missing-1", agentId: "claude" }));
   assert.equal(missing.status, 404);
-  assert.deepEqual(await missing.json(), { error: "not found", code: "NOT_FOUND" });
+  assert.deepEqual(await missing.json(), { error: { code: "NOT_FOUND", message: "not found" } });
   assert.equal(await ledger.load({ messageId: "msg-missing-1" }, {}), null, "nothing is accepted for a conversation the owner does not have");
   assert.equal(launches.length, 2, "the refused start launches nothing");
 });

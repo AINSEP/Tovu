@@ -74,6 +74,8 @@ import { markTerminalResponse } from "#src/server/inbound/shared/request-admissi
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import type { ServerModuleHandle } from "./types.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { respondToApiError } from "#src/server/error-mapping/respond";
+import { decodeApiError } from "@jini-ai/protocol";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
@@ -207,7 +209,7 @@ async function handleDurableAgUiRun(
   const accepted = await acceptOwnedAssistantRun({ principalId, workspaceId: deps.workspaceId, ports,
     conversationId: identity.conversationId, messageId: identity.assistantMessageId,
     request: { ...(run.agentId ? { agentId: run.agentId } : {}), contextRef: agUiContextRef({ run, principalId }, { identity }) } }, {});
-  if (!accepted) { res.status(404).json({ error: "not found", code: "NOT_FOUND" }); return; }
+  if (!accepted) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }); return; }
   if (accepted.message.runStatus === "canceled") { answerStoppedAgUiRun({ req, res, run, accepted }, {}); return; }
   await followDaemonRun({ req, res, requestId: run.requestId, threadId: accepted.conversationId, runId: accepted.runId, daemonRunId: accepted.runId,
     owner: principalId, observability: deps.observability, ...(approvals ? { approvals } : {}) }, {});
@@ -331,7 +333,7 @@ async function handleAdminAgUiResume(
   res.setHeader("Cache-Control", "no-store");
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
-  if (result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
+  if (result === "expired") { if (!res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED }); return; }
   const { checkpoint, runId } = result;
   await followDaemonRun({ req, res, requestId: randomUUID(), threadId: checkpoint.threadId, runId, parentRunId: checkpoint.parentRunId,
     daemonRunId: checkpoint.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals },
@@ -401,8 +403,8 @@ async function readDaemonRefusal({ response }: { response: globalThis.Response }
       if (bytes > 4096) return undefined;
       text += decoder.decode(chunk.value, { stream: true });
     }
-    const code: unknown = (JSON.parse(text + decoder.decode()) as { code?: unknown } | null)?.code;
-    return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
+    const { code } = decodeApiError({ body: JSON.parse(text + decoder.decode()) as unknown });
+    return code !== undefined && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
   } catch {
     return undefined;
   } finally {
@@ -415,9 +417,9 @@ async function refuseDaemonStart(
   { res, upstream, reporter }: { res: Response; upstream: globalThis.Response; reporter: Pick<ErrorReporter, "record"> }, _optional = {},
 ): Promise<void> {
   const reason = await readDaemonRefusal({ response: upstream });
-  const failure = { error: AG_UI_START_REFUSAL_MESSAGE, code: "DAEMON_START_FAILED" };
+  const code = "DAEMON_START_FAILED";
   if (reason) {
-    res.status(upstream.status).json({ ...failure, reason });
+    respondToApiError({ res, code, message: AG_UI_START_REFUSAL_MESSAGE }, { status: upstream.status, details: { reason } });
     return;
   }
   // Daemon bodies may include invocation data. Status is enough to triage an unrecognized refusal.
@@ -425,7 +427,7 @@ async function refuseDaemonStart(
     error: new Error(`AG-UI daemon start refused: HTTP ${upstream.status}`), operation: "assistant.daemon-start",
   }, { reporter, res });
   markTerminalResponse({ res }, { errorId });
-  res.status(upstream.status).json({ ...failure, error: `${failure.error} Reference ${errorId}.`, reportId: errorId });
+  respondToApiError({ res, code, message: `${AG_UI_START_REFUSAL_MESSAGE} Reference ${errorId}.` }, { status: upstream.status, details: { reportId: errorId } });
 }
 
 /** Subscribes to one daemon run's native SSE stream, returning a reader ready for
@@ -441,7 +443,7 @@ async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId:
   if (!eventsUpstream) return null; // fetchAgentDaemonEventStream already wrote a 503/502.
   if (eventsUpstream.statusCode < 200 || eventsUpstream.statusCode >= 300) {
     await eventsUpstream.body.cancel().catch(() => undefined);
-    res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
+    respondToApiError({ res, code: "BAD_GATEWAY", message: DAEMON_NOT_RESPONDING }, { status: 502 });
     return null;
   }
   return eventsUpstream.body.getReader();
@@ -460,7 +462,7 @@ async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, {
   const body = (req.body ?? {}) as AgUiRunBody;
   const run = resolveAgUiRunInput({ body, maxHistoryMessages: MAX_HISTORY_MESSAGES, ids: { newId: randomUUID } });
   if (!run) {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
     return undefined;
   }
   const durable = resolveDurableStart({ body, res, deps }, {});

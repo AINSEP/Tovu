@@ -62,7 +62,7 @@ test("open passive streams do not prevent park", () => {
   assert.equal(frontend.ended(), true); assert.equal(replay.ended(), true);
   const refused = h.request("/api/runs", "POST");
   assert.equal(refused.status(), 503); assert.equal(refused.admitted(), false);
-  assert.equal((refused.body() as { code: string }).code, "AGENT_DAEMON_PARKED");
+  assert.equal((refused.body() as { error: { code: string } }).error.code, "AGENT_DAEMON_PARKED");
 });
 
 test("run without conversationId prevents park", async () => {
@@ -129,7 +129,7 @@ test("an unwritable passive observer neither strands other streams nor accepts n
   const refused = h.request("/api/attachments", "POST");
   assert.equal(refused.status(), 503);
   assert.equal(refused.admitted(), false);
-  assert.deepEqual(refused.body(), { error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+  assert.deepEqual(refused.body(), { error: { code: "AGENT_DAEMON_PARKED", message: "the agent daemon is parked" } });
   assert.deepEqual(Object.fromEntries(refused.headers), {
     connection: "close", "x-tovu-daemon-parked": "1", "x-tovu-daemon-pid": String(process.pid),
   });

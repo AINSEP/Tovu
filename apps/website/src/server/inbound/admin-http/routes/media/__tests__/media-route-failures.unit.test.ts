@@ -106,6 +106,11 @@ for (const thrown of [new Error('private fetch failure'), new EgressRefusedError
   });
 }
 
+test('media original: a missing asset is the shared NOT_FOUND envelope', async () => {
+  const { app } = fixture(registerAdminMediaOriginalRoute, { mediaRepo: { findBySlug: async () => null, findById: async () => null } });
+  assert.deepEqual(await dispatchJsonRequest(app, 'GET', `${BASE}/media/media/original`), { status: 404, body: { error: { code: 'NOT_FOUND', message: "media 'media' was not found" } } });
+});
+
 for (const [label, sizeOf, bytes] of [
   ['no size capability', undefined, Buffer.from('hello')],
   ['unknown size', async () => null, Buffer.from('hello')],

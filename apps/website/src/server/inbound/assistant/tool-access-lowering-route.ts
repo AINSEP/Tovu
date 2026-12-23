@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Express } from 'express';
 import { z } from 'zod/v3';
 import type { ToolAccessStopResult } from '@jini-ai/daemon';
@@ -23,7 +24,7 @@ export function registerToolAccessLoweringRoute({ app, lower, reporter }: {
   app.post(TOOL_ACCESS_LOWERING_PATH, async (req, res) => {
     const parsed = changeSchema.safeParse(req.body);
     if (!parsed.success || Buffer.byteLength(JSON.stringify(req.body)) > 1024) {
-      res.status(400).json({ error: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.' }); return;
+      respondToApiError({ res, code: "BAD_REQUEST", message: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.' }); return;
     }
     try {
       const result = await lower(parsed.data);

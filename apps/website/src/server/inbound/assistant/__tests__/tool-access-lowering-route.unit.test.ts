@@ -68,7 +68,7 @@ test('the lowering route accepts exactly 1 KiB but does not dispatch a one-byte-
     return { bytes: Buffer.byteLength(body), status: response.status, body: await response.json() };
   };
   assert.deepEqual(await send(tailLength + 1), { bytes: 1025, status: 400, body: {
-    error: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.',
+    error: { code: 'BAD_REQUEST', message: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.' },
   } });
   assert.deepEqual(lowered, []);
   assert.deepEqual(await send(tailLength), { bytes: 1024, status: 200, body: {
@@ -92,7 +92,7 @@ test('empty lowering selectors are rejected without dispatching cleanup', async 
       headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), {
-      error: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.',
+      error: { code: 'BAD_REQUEST', message: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.' },
     });
     assert.deepEqual(lowered, []);
   }

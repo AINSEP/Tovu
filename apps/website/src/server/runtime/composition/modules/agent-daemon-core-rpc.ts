@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { admittedDiagnosticAttributes, admittedOperation } from "../../../inbound/shared/diagnostic-metadata.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
@@ -33,7 +34,7 @@ export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: I
     const parsed = daemonCoreRequest.safeParse(req.body);
     const playbook = parsed.success ? false : daemonPlaybookRequest.safeParse(req.body).success;
     const peer = daemonPeerRequest.safeParse(req.body);
-    if (!parsed.success && !playbook && !peer.success) { res.status(400).json({ error: "invalid retained-state request" }); return; }
+    if (!parsed.success && !playbook && !peer.success) { respondToApiError({ res, code: "BAD_REQUEST", message: "invalid retained-state request" }); return; }
     const work: Promise<unknown> = parsed.success ? dispatch({ deps, request: parsed.data })
       : peer.success ? appendPeerMessage({ deps, input: peer.data.input }) : sitePlaybook({ deps });
     void work.then(value => {
