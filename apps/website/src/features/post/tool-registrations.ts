@@ -11,7 +11,7 @@ const postTools = bindPostTools<PostToolDeps>({ host: POST_TOOL_HOST });
 export const buildPostRegistrations: typeof postTools.buildPostRegistrations = (routeDeps, surfaces) =>
   postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun);
 
-export const contributePostTools: typeof postTools.contributePostTools = () => {
-  const contributor = postTools.contributePostTools();
-  return { ...contributor, build: (deps, surfaces) => contributor.build(deps, surfaces).map(withPageNotFoundNoun) };
-};
+export const contributePostTools: typeof postTools.contributePostTools = () => ({
+  ...postTools.contributePostTools(),
+  build: buildPostRegistrations,
+});
