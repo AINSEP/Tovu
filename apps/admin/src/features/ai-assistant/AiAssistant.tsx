@@ -12,6 +12,7 @@ import { isDesktopAdmin, scopeKeys } from '../settings/ai-agent-presentation';
 import { localCliScopeCopy } from '@jini-ai/chat/react/admin-execution/ai-agent-presentation';
 import { hostLocalCliScopeLabel } from '../../integrations/jini-admin/settings-execution-copy';
 import {
+  AgentIcon,
   ByokProviderForm,
   ExecutionTab,
   SETTINGS_DIALOG_DICTIONARIES,
@@ -189,6 +190,8 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         onConfigChange={executionPolicy.onConfigChange}
         localCliUnavailableReason={executionPolicy.unavailableReason}
         port={port.current}
+        // Without this the CLI cards draw the first letter of each tool's name instead of its mark.
+        renderAgentIcon={(agent) => <AgentIcon id={agent.id} />}
         // Detection runs wherever the Tovu SERVER runs. On desktop that is this computer;
         // on a deployed CMS it is a different one. Share Settings' bridge-based scope copy
         // so neither mount makes a false claim about whose CLIs these are.

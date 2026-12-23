@@ -404,3 +404,14 @@ describe("nav wiring", () => {
     expect(item?.href).toBe(`/${item?.id}`);
   });
 });
+
+it("draws each Local CLI card with the tool's mark, not the first letter of its name", async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).includes("/assistant/execution/detect-agents")
+      ? jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] })
+      : jsonResponse({ data: { publicEnabled: false } }),
+  );
+  const { container } = render(<AiAssistant {...requiredAiAssistantHooks} tabId="admin" />);
+
+  await waitFor(() => expect(container.querySelector(".jini-agent-card-icon .agent-icon")).not.toBeNull());
+});
