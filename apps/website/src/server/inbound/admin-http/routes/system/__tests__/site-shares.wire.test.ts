@@ -178,7 +178,7 @@ test("site-shares wire: backend refusals keep their status and step; unexpected 
 
 test("site-shares wire: download refusals, acknowledgement and the ZIP itself", async (t) => {
   const { call, registry } = await serve(t);
-  assert.deepEqual(await call("GET", `/${UUID}/download`), wire(404, { code: "NOT_FOUND", message: "Export download failed: this export is missing or was revoked." }));
+  assert.deepEqual(await call("GET", `/${UUID}/download`), wire(404, { error: { code: "NOT_FOUND", message: "Export download failed: this export is missing or was revoked." } }));
   const row = await createSiteShare({ registry, site: "ws", name: "site", archive: ZIP });
   const got = await call("GET", `/${row.shareId}/download`);
   assert.equal(got.status, 200); assert.equal(got.type, "application/zip");
@@ -190,7 +190,7 @@ test("P11 ST-12b: the owner download of an expired export answers the expired me
   const row = await createSiteShare({ registry, site: "ws", name: "site", archive: ZIP });
   await registry.markExpired({ shareId: row.shareId, expiresAt: "2026-11-20T00:00:00.000Z" });
   await registry.put({ record: { ...row, expiresAt: "2026-11-20T00:00:00.000Z" } });
-  assert.deepEqual(await call("GET", `/${row.shareId}/download`), wire(410, { code: "EXPIRED", message: "This link expired on 2026-11-20 and its file was removed." }));
+  assert.deepEqual(await call("GET", `/${row.shareId}/download`), wire(410, { error: { code: "EXPIRED", message: "This link expired on 2026-11-20 and its file was removed." } }));
 });
 
 /** Streams `bytes` bytes (a ZIP signature, then zeros), stopping once the server closes or answers. */

@@ -106,7 +106,7 @@ test("export keeps database values and complete plugin packages; download requir
   allowed = true;
   const blocked = await dispatchJsonRequest(app, "GET", root + "/download");
   assert.equal(blocked.status, 403, "the owner must acknowledge warned bytes before downloading");
-  assert.deepEqual(blocked.body, { code: "ACKNOWLEDGE_CREDENTIALS", message: "This export may contain credentials. Review the warnings and acknowledge that you understand before downloading.", credentialWarnings: created.credentialWarnings });
+  assert.deepEqual(blocked.body, { error: { code: "ACKNOWLEDGE_CREDENTIALS", message: "This export may contain credentials. Review the warnings and acknowledge that you understand before downloading.", details: { credentialWarnings: created.credentialWarnings } } });
   const acknowledged = await dispatchJsonRequest(app, "POST", root + "/acknowledge", {});
   assert.equal(acknowledged.status, 200, "the owner can acknowledge the private download");
   const reopened = new SiteShareRegistry({ directory, now: () => Date.now() });
