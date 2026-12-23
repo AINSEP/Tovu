@@ -765,7 +765,9 @@ export function logFrontendSessionError({ error }: { error: unknown }, _options:
     const source = error.target as { readyState?: unknown } | null;
     if (source?.readyState === EventSource.CLOSED) {
       // Native Events stringify to "[object Event]" in desktop logs. Keep the actionable fact.
-      console.warn("[admin] frontend session stream closed; reopen the admin to reconnect");
+      // Usual cause: the page loaded while the agent daemon was asleep (503). Opening the dock or
+      // sending a message wakes the daemon and rebinds the bridge, so no reload is needed.
+      console.warn("[admin] the assistant is not connected to this page right now; it reconnects when you open the assistant or send a message");
     }
     return;
   }
