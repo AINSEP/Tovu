@@ -51,7 +51,8 @@ async function verify({ deps, ctx }: { deps: PublishCredentialVerifyToolDeps; ct
   const key = pickKey({ keys: await listPublishCredentials(read, { workspaceId: deps.workspaceId }), providerId, label });
   ctx.signal.throwIfAborted();
   const verification = await verifyPublishCredentialById(
-    { ...read, cache: deps.publishCredentialVerificationCache, clock: deps.clock, observability: deps.observability, fetchFn: deps.fetchFn },
+    { ...read, cache: deps.publishCredentialVerificationCache, clock: deps.clock,
+      ...(deps.observability ? { observability: deps.observability } : {}), ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) },
     { workspaceId: deps.workspaceId, id: key.id },
     // The error's class only: its message can carry the provider account login.
     { onHealError: error => console.warn(`[publish-credentials] account-label heal skipped: ${error instanceof Error ? error.constructor.name : "unknown error"}`) },
