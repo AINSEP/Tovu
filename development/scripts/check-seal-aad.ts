@@ -90,7 +90,17 @@ const NON_SECRET_SEAL_CALLS: Readonly<Record<string, string>> = {
   "apps/website/src/server/runtime/composition/plugin-runtime.ts": "capture.seal({ sdk: scopedSdk })",
 };
 
-export const isNonSecretSealCall = createNonSecretSealCallPredicate({ exemptions: NON_SECRET_SEAL_CALLS });
+// A credential seal the scan cannot read: the sign-in secret recovery seals through Jini's MfaSecretPort,
+// which takes no aad argument because its adapter binds the row identity itself (user-management
+// `createSealedMfaSecrets` passes `["owner-totp-v1", workspaceId, principalId]`, and its sealer type
+// requires `aad: string`). `seal-aad-invariant.test.ts` pins that binding. Exact path and exact call
+// text, like the exemptions above, so no other seal in the file or on another receiver rides it.
+const AAD_BOUND_PORT_SEAL_CALLS: Readonly<Record<string, string>> = {
+  "apps/website/src/platform/db/sealed-secret-recovery.ts": "deps.target.seal({ ...scope, secret })",
+};
+const EXEMPT_SEAL_CALLS: Readonly<Record<string, string>> = { ...NON_SECRET_SEAL_CALLS, ...AAD_BOUND_PORT_SEAL_CALLS };
+
+export const isNonSecretSealCall = createNonSecretSealCallPredicate({ exemptions: EXEMPT_SEAL_CALLS });
 export const findSealCallsWithoutAad = (_required: Record<string, never> = {}, { scanRoot = DEFAULT_SCAN_ROOT }: { scanRoot?: string } = {}) =>
   find({ repoRoot: REPO_ROOT, scanRoot, fs, ast: ts, isExempt: isNonSecretSealCall });
 
@@ -101,7 +111,7 @@ export const findSealCallsWithoutAad = (_required: Record<string, never> = {}, {
 const entry = process.argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
   process.exitCode = runSealAadCheck({ repoRoot: REPO_ROOT, scanRoot: DEFAULT_SCAN_ROOT, fs, ast: ts,
-    exemptions: NON_SECRET_SEAL_CALLS, stdout: text => console.log(text), stderr: text => console.error(text),
+    exemptions: EXEMPT_SEAL_CALLS, stdout: text => console.log(text), stderr: text => console.error(text),
     copy: {
       clean: "check:seal-aad — OK: every SecretSealerPort.seal() call site under apps/website/src supplies aad.",
       findings: count => `check:seal-aad — ${count} .seal() call site(s) do not verifiably supply aad:`,
