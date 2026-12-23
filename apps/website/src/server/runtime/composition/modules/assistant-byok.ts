@@ -167,8 +167,10 @@ function createByokContributions(_required: Record<string, never>, _optional = {
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
   { routeDeps, reporter }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
+  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, followPluginChanges, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
     federationConnect?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
+    /** `false` for an app built for one check or export: its tool registry must not stay subscribed to the site's plugin changes. */
+    followPluginChanges?: boolean;
     /** The serving site's bound routine commands; supplied only when the routines release flag is on. Absent, no routine tool exists. */
     routines?: RoutineToolHost;
     localAccess?: Pick<LocalAccessToolHost, "mode" | "set"> & LocalAccessShell;
@@ -197,7 +199,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor, followPluginChanges }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } }, {
     // The system prompt already carries the playbook.
@@ -271,7 +273,7 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor, followPluginChanges }: {
   localAccess: LocalAccessToolHost | undefined;
   reporter: ErrorReporter;
   routines?: RoutineToolHost;
@@ -279,6 +281,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
   federationConnect: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
   attachmentLookup: AttachmentLookup | undefined;
   automaticPluginRuns: () => ReturnType<typeof createAutomaticPluginRuns>;
+  followPluginChanges: boolean | undefined;
 }): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
@@ -300,7 +303,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
       toolAttemptAudit: { sink: routeDeps.toolAttemptAuditSink, workspaceId: routeDeps.workspaceId },
       // Feature registrars `assistant/` must not import by value (module cycles) — injected here.
       registerInstalledExtensions: async ({ registry, deps, log }, _optional = {}) => {
-        await registerInstalledExtensionTools({ registry, deps, log, reporter });
+        await registerInstalledExtensionTools({ registry, deps, log, reporter }, { followPluginChanges });
         // The awaited extension pass also lets the run controller bind to this surface below.
         registry.register(automaticPluginRuns().loadRegistration);
       },
