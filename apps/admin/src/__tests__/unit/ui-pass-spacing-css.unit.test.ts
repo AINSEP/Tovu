@@ -29,6 +29,28 @@ describe("admin spacing and heading rules", () => {
     expect(tip).toContain("margin-left: 0;");
   });
 
+  it("keeps the dock's failure line its own height, below the bar's buttons", () => {
+    const notice = rule("styles/assistant.css", ".admin-chat-dock > .jini-chat-pane__notice");
+    expect(notice).toContain("flex: 0 0 auto;");
+    expect(notice).toContain("margin: 48px 12px 0;");
+  });
+
+  it("draws one box around a failed chat turn, not a filled wrapper around the notice", () => {
+    const wrapper = rule("styles/assistant.css", ".admin-chat-dock .jini-agent-failure");
+    expect(wrapper).toContain("padding: 0;");
+    expect(wrapper).toContain("background: none;");
+  });
+
+  it("keeps Retry turn and Copy details quiet beside the 24px message icons", () => {
+    for (const selector of [
+      ".admin-chat-dock .jini-message-actions > button:not([class])",
+      ".admin-chat-dock .jini-agent-failure details > button:not([class])",
+    ]) {
+      expect(rule("styles/assistant.css", selector)).toContain("min-height: 24px;");
+      expect(rule("styles/assistant.css", selector)).toContain("background: transparent;");
+    }
+  });
+
   it("writes a neutral status pill in the darker text, which passes contrast on its grey fill", () => {
     expect(rule("styles.css", ".status-neutral")).toContain("color: var(--fg-2);");
   });

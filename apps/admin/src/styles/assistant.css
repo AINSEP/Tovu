@@ -150,6 +150,21 @@ operator may never open would leave the dropdown unstyled exactly when it is use
   padding: 0.5rem 1rem;
 }
 
+/* The dock's own failure line (assistant could not start, chat could not be copied). As a direct child
+   it took the dock's `flex: 1` and half its height; the top margin clears the bar's 48px of buttons. */
+.admin-chat-dock > .jini-chat-pane__notice {
+  flex: 0 0 auto;
+  margin: 48px 12px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .admin-chat-dock > .chat-sheet-bar,
 .admin-chat-dock .jini-chat-pane__header,
 .admin-chat-dock .jini-chat-pane__controls {
@@ -1890,6 +1905,9 @@ button.jini-composer-leading,
 .admin-chat-dock .jini-message-assistant:has(.jini-agent-failure) > .jini-message-error {
   display: none;
 }
+/* The notice inside draws the box; the wrapper's own `.jini-message-error` fill drew a second one. */
+.admin-chat-dock .jini-agent-failure { padding: 0; background: none; }
+.admin-chat-dock .jini-agent-failure > button { margin-top: 8px; }
 .admin-chat-dock .jini-agent-failure p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 .admin-chat-dock .jini-agent-failure summary { cursor: pointer; }
 .admin-chat-dock .jini-agent-failure pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
@@ -1946,6 +1964,24 @@ button.jini-composer-leading,
   padding-left: 0;
   border-left: 0;
 }
+
+/* Jini gives "Retry turn" and "Copy details" no class, so they took the admin's filled primary button
+   and towered over the 24px icons beside them. */
+.admin-chat-dock .jini-message-actions > button:not([class]),
+.admin-chat-dock .jini-agent-failure details > button:not([class]) {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.admin-chat-dock .jini-message-actions > button:not([class]) { margin-left: 4px; }
+.admin-chat-dock .jini-message-actions > button:not([class]):hover,
+.admin-chat-dock .jini-agent-failure details > button:not([class]):hover { background: var(--surface-2); }
 
 /* #6 (spacing half): the stop/error line sat flush under the footer. */
 .jini-chat-pane .jini-message-usage + .jini-message-error { margin-top: 8px; }
