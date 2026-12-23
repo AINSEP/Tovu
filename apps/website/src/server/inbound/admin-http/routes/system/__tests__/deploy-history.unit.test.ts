@@ -54,3 +54,16 @@ test("the assistant reads deploys and static publishes from the same history", a
   const result = await tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input: {} } as never) as { entries: Array<Record<string, unknown>> };
   assert.deepEqual(result.entries.map(row => [row.kind, row.status]), [["deploy", "accepted"], ["static", "ready"], ["deploy", "accepted"]]);
 });
+
+test("the assistant is told when older publishes were left out", async () => {
+  const tool = buildDeploymentsRegistrations({
+    workspaceId: WS, publishHistoryStore: await seeded(), clock: { nowMs: () => 0 }, exportOutputRootDir: "unused",
+    authorize: async () => ({ allowed: true, reason: "test-grant" }), exportSiteBound: async () => assert.fail("must not export"),
+  }).find(registration => registration.descriptor.id === "deployment_get_publish_history");
+  assert.ok(tool);
+  const call = (input: object) => tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input } as never) as Promise<{ entries: unknown[]; more?: string }>;
+  const shortened = await call({ limit: 2 });
+  assert.equal(shortened.entries.length, 2);
+  assert.match(shortened.more ?? "", /newest 2 /);
+  assert.equal((await call({ limit: 3 })).more, undefined);
+});
