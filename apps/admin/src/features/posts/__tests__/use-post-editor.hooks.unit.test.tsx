@@ -835,7 +835,7 @@ describe("usePostEditor — save", () => {
     expect(result.current.message).toMatch(/^Published/);
   });
 
-  it("a server failure shows a short plain line, not the raw server string the failure notice already carries", async () => {
+  it("a server failure shows a short plain line, then the server's own text and code (Jini 0.7.48)", async () => {
     const port = createFakePostEditorPort({ post: POST });
     port.updatePost = async () => { throw Object.assign(new Error("boom"), { status: 500 }); };
     const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
@@ -843,7 +843,7 @@ describe("usePostEditor — save", () => {
     act(() => result.current.setSlug({ value: "new-slug" }));
     await waitFor(() => expect(result.current.dirty).toBe(true));
     await act(async () => { await result.current.save({}); });
-    expect(result.current.error).toBe("Not saved. Your edits are still here.");
+    expect(result.current.error).toBe("Not saved. Your edits are still here. boom (500)");
     expect(result.current.dirty).toBe(true);
   });
 
