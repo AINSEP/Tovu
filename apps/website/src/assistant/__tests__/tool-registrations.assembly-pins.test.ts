@@ -20,11 +20,13 @@ function contributions(_required: object, _optional = {}): AssistantToolContribu
   };
 }
 
-function registration({ id }: { id: string }, _optional = {}): ToolRegistration {
+// `owner` lets a test tell rows apart by what their handler returns: assembly wraps every handler
+// (target scoping, 2184d37a9d), so a row's handler is no longer reference-equal to the one registered.
+function registration({ id }: { id: string }, { owner }: { owner?: string } = {}): ToolRegistration {
   return {
     descriptor: { id, description: id, inputSchema: { type: "object", properties: {} },
       metadata: { approval: { class: "read", confirmation: "direct" } } },
-    handler: async () => ({ ok: true }), policy: { authorize: () => "allow" },
+    handler: async () => ({ ok: true, ...(owner === undefined ? {} : { owner }) }), policy: { authorize: () => "allow" },
   };
 }
 
@@ -56,25 +58,27 @@ for (const phase of ["domain", "derived"] as const) {
 }
 
 for (const phase of ["domain", "derived"] as const) {
-  test(`${phase} collisions keep the first owner and later sibling, reporting each rejected row safely`, t => {
+  test(`${phase} collisions keep the first owner and later sibling, reporting each rejected row safely`, async t => {
     const catalog = contributions({});
     const reporter = testToolReporter();
     const record = t.mock.method(reporter, "record");
     // Built from parts so the secret scanner does not flag this fake key shape.
     const secret = ["tovu", "ak", "0123456789ab"].join("_") + "." + "a1-b_".repeat(5);
     const id = `pin_shared_${secret}`;
-    const first = registration({ id });
-    const duplicate = registration({ id });
-    const sibling = registration({ id: "pin_sibling" });
-    const rows = [duplicate, registration({ id }), sibling];
+    const first = registration({ id }, { owner: "first" });
+    const duplicate = registration({ id }, { owner: "duplicate" });
+    const sibling = registration({ id: "pin_sibling" }, { owner: "sibling" });
+    const rows = [duplicate, registration({ id }, { owner: "second duplicate" }), sibling];
     catalog.contributors.register({ contribution: { domain: `first_${secret}`, risk: new Map(), build: () => [first] } });
     const source = { domain: `second_${secret}`, risk: new Map() };
     if (phase === "domain") catalog.contributors.register({ contribution: { ...source, build: () => rows } });
     else catalog.derivedContributors.register({ contribution: { ...source, derive: () => rows } });
 
     const result = buildAssistantToolRegistrations(deps({}), { options: { contributions: catalog, reporter } });
-    assert.deepEqual(result.filter(row => [id, "pin_sibling"].includes(row.descriptor.id)).map(row => row.handler),
-      [first.handler, sibling.handler]);
+    const kept = result.filter(row => [id, "pin_sibling"].includes(row.descriptor.id));
+    assert.deepEqual(kept.map(row => row.descriptor.id), [id, "pin_sibling"]);
+    assert.deepEqual(await Promise.all(kept.map(row => row.handler({ input: {} } as never))),
+      [{ ok: true, owner: "first" }, { ok: true, owner: "sibling" }]);
     assert.equal(record.mock.callCount(), 2);
     for (const { arguments: [incident] } of record.mock.calls) {
       assert.equal(incident.step, "Duplicate command");
