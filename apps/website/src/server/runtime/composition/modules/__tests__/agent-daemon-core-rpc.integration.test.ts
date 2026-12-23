@@ -127,6 +127,9 @@ test("core RPC authenticates before parsing and refuses caller-selected workspac
   for (const body of [{ operation: "accept", input: {} }, { operation: "find", input: { runId: "daemon-test-run", workspaceId: "foreign" } }]) {
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     assert.equal(response.status, 400);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "BAD_REQUEST");
+    assert.equal(error.message, "invalid retained-state request");
   }
 });
 
