@@ -1,7 +1,8 @@
 import { useAssistantTransport, useLocalCliDaemonPrewarm, type AssistantTransportInput, type AssistantTransportOptions } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
 
 import { activateAssistantDaemon } from "@/lib/assistant-daemon-activation";
-import { createTovuAssistantTransport } from "@/lib/assistant-transport";
+import { createTovuAssistantTransport, type CreateTovuAssistantTransportOptions } from "@/lib/assistant-transport";
+import { withRunAlerts } from "@/lib/assistant-run-alerts";
 import { isAgUiTransportEnabled } from "@/lib/assistant-transport-ag-ui";
 import { selectedLocalCliReasoning } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 import { localCliSelectionFromConfig } from "../execution-config-write";
@@ -14,7 +15,8 @@ const tovuAssistantTransportOptions: AssistantTransportOptions = {
   // a message delta that does not exist yet when `runContext` is frozen. See
   // `CreateTovuAssistantTransportOptions.ensureConversationId` for the full mechanism and the
   // amnesia it caused.
-  createTransport: createTovuAssistantTransport,
+  // The dock is where the Notifications settings take effect.
+  createTransport: (options: CreateTovuAssistantTransportOptions) => withRunAlerts({ transport: createTovuAssistantTransport(options) }),
   activate: activateAssistantDaemon,
   getAgUiEnabled: isAgUiTransportEnabled,
   // Which Local CLI agentIds carry their own multi-turn memory — see this file's own
