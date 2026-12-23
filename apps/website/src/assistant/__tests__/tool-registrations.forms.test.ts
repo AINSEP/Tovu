@@ -837,6 +837,6 @@ test("form status refuses a stale panel version without overwriting the newer ro
   assert.ok(before);
   const expectedVersion = before.version;
   await status.handler(executionContext({ formId: id, status: "disabled", expectedVersion }));
-  await assert.rejects(() => status.handler(executionContext({ formId: id, status: "active", expectedVersion })), /changed.*get_page_context/);
+  await assert.rejects(() => status.handler(executionContext({ formId: id, status: "active", expectedVersion })), /This item changed since it was opened, so nothing was changed\. Open it again to see the latest version, then retry\./);
   assert.equal((await repo.findById({ id, workspaceId: WORKSPACE_ID }))?.status, "disabled");
 });

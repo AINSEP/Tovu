@@ -45,7 +45,7 @@ const TYPED_ERRORS: ReadonlyArray<[Error, number, string, string]> = [
   [new PublishTrustHandshakeError({ message: "live.example does not accept publishes from this computer yet", failure: "not-connected" }), 502, "PUBLISH_TRUST_HANDSHAKE_FAILED", "Could not confirm publishing access with the destination. Check the connection on both sites."],
   [new PublishContentPeerCredentialMissingError({ message: "peer 'peer-1' has no saved credential" }), 409, "PEER_CREDENTIAL_MISSING", "peer 'peer-1' has no saved credential"],
   [new PublishContentPeerSecretStoreUnconfiguredError({ message: "peer 'Live' credential could not be opened" }), 503, "SECRET_STORE_UNCONFIGURED", "Set up or restore the site key before reconnecting the destination."],
-  [new PublishContentPeerTransportError({ message: "peer answered 401", code: "PEER_REJECTED", redact: ({ text }) => ({ text }) }, { peerStatus: 401 }), 502, "PEER_REJECTED", "Could not complete the request to the destination. Check the destination and connection."],
+  [new PublishContentPeerTransportError({ message: "peer answered 401", code: "PEER_REJECTED", redact: ({ text }) => ({ text }) }, { peerStatus: 401 }), 502, "PEER_REJECTED", "peer answered 401"],
 ];
 
 for (const [route, body] of Object.entries(SEND_BODIES)) {
@@ -190,7 +190,7 @@ test("live restriction wins over workspace mismatch and credential opening follo
 
 test('peer transport refusal retains the typed code and leaves unknown errors to the incident writer', () => {
   const err = new PublishContentPeerTransportError({ message: 'peer answered 401', code: 'PEER_REJECTED', redact: ({ text }) => ({ text }) }, { peerStatus: 401 });
-  assert.deepEqual(knownPeerActionRefusal({ err }), { status: 502, body: { error: 'Could not complete the request to the destination. Check the destination and connection.', code: 'PEER_REJECTED' } });
+  assert.deepEqual(knownPeerActionRefusal({ err }), { status: 502, body: { error: 'peer answered 401', code: 'PEER_REJECTED' } });
   assert.equal(knownPeerActionRefusal({ err: new Error('private network detail') }), undefined);
 });
 

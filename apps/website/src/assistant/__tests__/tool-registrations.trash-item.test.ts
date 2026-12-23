@@ -762,7 +762,7 @@ test("menu Trash checks the panel version and reuses reversible removal with the
   const [registration] = deriveTrashItemRegistrations({ registrations: [], routeDeps: h.routeDeps });
   const trash = applyToolApprovalPolicy({ registration, surfaces: h.surfaces });
   const input = { entityType: "menu", entityId: "m1" };
-  await assert.rejects(call(trash, { ...input, expectedVersion: 1 }), /changed.*get_page_context/);
+  await assert.rejects(call(trash, { ...input, expectedVersion: 1 }), /This item changed since it was opened, so nothing was changed\. Open it again to see the latest version, then retry\./);
   const rows = async () => (await h.routeDeps.trash.list({ workspaceId: h.routeDeps.workspaceId, now: NOW, limit: 50 })).items;
   assert.deepEqual(await rows(), []);
   await call(trash, { ...input, expectedVersion: 2 });
