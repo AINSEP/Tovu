@@ -55,15 +55,44 @@ test("the assistant reads deploys and static publishes from the same history", a
   assert.deepEqual(result.entries.map(row => [row.kind, row.status]), [["deploy", "accepted"], ["static", "ready"], ["deploy", "accepted"]]);
 });
 
-test("the assistant is told when older publishes were left out", async () => {
+function historyTool(store: InMemoryPublishHistoryStore) {
   const tool = buildDeploymentsRegistrations({
-    workspaceId: WS, publishHistoryStore: await seeded(), clock: { nowMs: () => 0 }, exportOutputRootDir: "unused",
+    workspaceId: WS, publishHistoryStore: store, clock: { nowMs: () => 0 }, exportOutputRootDir: "unused",
     authorize: async () => ({ allowed: true, reason: "test-grant" }), exportSiteBound: async () => assert.fail("must not export"),
   }).find(registration => registration.descriptor.id === "deployment_get_publish_history");
   assert.ok(tool);
-  const call = (input: object) => tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input } as never) as Promise<{ entries: unknown[]; more?: string }>;
+  return (input: object) => tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input } as never) as Promise<{ entries: unknown[]; more?: string }>;
+}
+
+test("the assistant is told when older publishes were left out", async () => {
+  const call = historyTool(await seeded());
   const shortened = await call({ limit: 2 });
   assert.equal(shortened.entries.length, 2);
-  assert.match(shortened.more ?? "", /newest 2 /);
+  assert.match(shortened.more ?? "", /newest 2 .*larger limit/);
   assert.equal((await call({ limit: 3 })).more, undefined);
+});
+
+/** `count` app deploys; with `confirmed`, each also has the confirmation row that hides its acceptance row. */
+async function deploysStore({ count, confirmed }: { count: number; confirmed: boolean }): Promise<InMemoryPublishHistoryStore> {
+  const store = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
+  for (let i = 0; i < count; i++) {
+    const entry = { kind: "deploy" as const, target: "host-a", projectName: "app", deploymentId: `d${i}`, url: "", reachable: false,
+      triggeredBy: "agent_tool" as const, publishedAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString() };
+    await store.recordSuccess({ workspaceId: WS, entry: { ...entry, status: "started" } });
+    if (confirmed) await store.recordSuccess({ workspaceId: WS, entry: { ...entry, status: "confirmed" } });
+  }
+  return store;
+}
+
+test("a history longer than the store's page says so even at the largest limit", async () => {
+  const atMaximum = await historyTool(await deploysStore({ count: 201, confirmed: false }))({ limit: 200 });
+  assert.equal(atMaximum.entries.length, 200);
+  assert.match(atMaximum.more ?? "", /newest 200 history records.*larger limit will not/);
+  assert.equal((await historyTool(await deploysStore({ count: 199, confirmed: false }))({ limit: 200 })).more, undefined);
+});
+
+test("a full page whose repeated acceptance rows are hidden still says older publishes may exist", async () => {
+  const result = await historyTool(await deploysStore({ count: 101, confirmed: true }))({ limit: 150 });
+  assert.equal(result.entries.length, 100);
+  assert.match(result.more ?? "", /older publishes may exist/);
 });

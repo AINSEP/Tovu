@@ -36,24 +36,32 @@ function toRow(entry: PublishHistoryEntry): PublishHistoryRow {
 
 const deployKey = (entry: PublishHistoryEntry) => JSON.stringify([entry.target, entry.projectName, entry.deploymentId]);
 
+/** The rows left after filtering, plus whether the store's page was full, so records past it may exist unseen. */
+async function readHistoryPage(
+  { store, workspaceId }: { store: Pick<PublishHistoryStore, "list">; workspaceId: string },
+  { kind }: { kind?: "deploy" } = {},
+): Promise<{ rows: PublishHistoryRow[]; pageFull: boolean }> {
+  const entries = await store.list({ workspaceId, limit: MAX_PUBLISH_HISTORY_LIST_LIMIT });
+  // The ledger is append-only, so a confirmed deploy still has its earlier acceptance row.
+  const confirmed = new Set(entries.filter(entry => entry.status === "confirmed").map(deployKey));
+  const rows = entries.filter(entry => kind === undefined || entry.kind === kind)
+    .filter(entry => !(entry.status === "started" && entry.deploymentId && confirmed.has(deployKey(entry)))).map(toRow);
+  return { rows, pageFull: entries.length >= MAX_PUBLISH_HISTORY_LIST_LIMIT };
+}
+
 /** Newest first. The store cannot filter by kind, so a kind is picked out of its largest bounded page. */
 export async function readPublishHistory(
   { store, workspaceId }: { store: Pick<PublishHistoryStore, "list">; workspaceId: string },
   { kind, limit = DEFAULT_PUBLISH_HISTORY_LIST_LIMIT }: { kind?: "deploy"; limit?: number } = {},
 ): Promise<PublishHistoryRow[]> {
-  const entries = await store.list({ workspaceId, limit: MAX_PUBLISH_HISTORY_LIST_LIMIT });
-  // The ledger is append-only, so a confirmed deploy still has its earlier acceptance row.
-  const confirmed = new Set(entries.filter(entry => entry.status === "confirmed").map(deployKey));
-  return entries.filter(entry => kind === undefined || entry.kind === kind)
-    .filter(entry => !(entry.status === "started" && entry.deploymentId && confirmed.has(deployKey(entry))))
-    .slice(0, limit).map(toRow);
+  return (await readHistoryPage({ store, workspaceId }, { kind })).rows.slice(0, limit);
 }
 
 export const PUBLISH_HISTORY_TOOL_ID = "deployment_get_publish_history";
 
 export const publishHistoryCatalog: readonly AgentToolDefinition[] = [{
   name: PUBLISH_HISTORY_TOOL_ID,
-  description: "List this site's recent publishes and app deploys, newest first. A deploy with status 'accepted' means the hosting platform took the request; it is not proof the app is live. Check it with deployment_ops_status. When the result has `more`, older ones were left out: call again with a larger limit.",
+  description: "List this site's recent publishes and app deploys, newest first. A deploy with status 'accepted' means the hosting platform took the request; it is not proof the app is live. Check it with deployment_ops_status. When the result has `more`, the list may be incomplete; `more` says why and whether a larger limit helps.",
   sideEffects: "none",
   authorization: { permission: "system.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {
@@ -75,10 +83,13 @@ function requestedLimit(input: Record<string, unknown>): number {
   throw new ToolInputError({ message: `limit must be a whole number from 1 to ${MAX_PUBLISH_HISTORY_LIST_LIMIT}.` });
 }
 
-/** One row past the limit is read so a shortened list can say so. */
+/** Says when the list was cut: by the caller's limit, or by the store's bounded page, which no limit can get past. */
 async function listForTool({ store, workspaceId }: { store: Pick<PublishHistoryStore, "list">; workspaceId: string }, { limit }: { limit: number }) {
-  const rows = await readPublishHistory({ store, workspaceId }, { limit: limit + 1 });
-  if (rows.length <= limit) return { ok: true, entries: rows };
+  const { rows, pageFull } = await readHistoryPage({ store, workspaceId });
+  if (rows.length <= limit) {
+    if (!pageFull) return { ok: true, entries: rows };
+    return { ok: true, entries: rows, more: `Only the newest ${MAX_PUBLISH_HISTORY_LIST_LIMIT} history records are read, so older publishes may exist that are not listed. A larger limit will not show them.` };
+  }
   return { ok: true, entries: rows.slice(0, limit), more: `Only the newest ${limit} are listed. Call again with a larger limit (up to ${MAX_PUBLISH_HISTORY_LIST_LIMIT}) to see older ones.` };
 }
 
