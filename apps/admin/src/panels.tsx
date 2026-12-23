@@ -765,7 +765,10 @@ const PANELS: readonly TovuAdminPanel[] = [
     // "access-tokens"` labelled "Secrets" is the same call, made for the same reason).
     id: "providers",
     description: "Connect integrations and configure provider access. Tabs: External MCP, Always allow, MCP Server and Webhooks.",
-    allowedQueryParams: {"tab": null},
+    // `server` is the id Tovu's own "reconnect this server" link carries (`externalMcpSettingsDeepLink`);
+    // the assistant's navigate tool refuses any query name not listed here, so leaving it out made
+    // that link unfollowable. The screen reads only `tab` today.
+    allowedQueryParams: {"tab": null, "server": null},
     // Every tab that reads anything — External MCP (the landing tab), Always allow, Webhooks — checks
     // `admin.integrations.manage` (`routes/external-mcp/guard.ts`, `routes/integrations/*.ts`); MCP
     // Server is a coming-soon placeholder. Without this an editor saw the row and landed on a 403.
