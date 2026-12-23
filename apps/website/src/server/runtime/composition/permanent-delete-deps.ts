@@ -4,7 +4,8 @@ import { OwnerRequiredError } from "@jini-ai/user-management";
 import { assertUserAccountAction, SelfDeleteError, callerMayManageUserTrash } from "@jini-ai/user-management/identity/delete-user-service";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { isDeepStrictEqual } from "node:util";
-import { ToolInputError } from "@jini-ai/core";
+import { redactSecrets, ToolInputError } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { MediaNotFoundError, MediaStillReferencedError } from "@jini-ai/cms/media";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { deleteCustomCredential, describeCredential as describeCustomCredential } from "#src/features/custom-credentials/index";
@@ -264,7 +265,9 @@ async function dropFromRunningAssistant({ serverId }: { serverId: string }, _opt
   try {
     await notifyExternalMcpRosterChanged({ lowered: { serverIds: [serverId] } });
     return false;
-  } catch {
+  } catch (error) {
+    const text = `[permanent-delete] MCP connection "${serverId}" was removed but the running assistant did not drop it; a restart ends it. ${String(error)}`;
+    console.warn(redactSecrets({ input: text }, TOVU_ERROR_REDACTION_OPTIONS));
     return true;
   }
 }

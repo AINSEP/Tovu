@@ -237,14 +237,19 @@ test("media purge refuses a missing asset, a live asset, and an edit during conf
 test("removing an MCP server drops it from the running assistant, and asks for a restart only if that fails", async (t) => {
   t.after(() => resetExternalMcpRosterChangeListenersForTests());
   const dropped: unknown[] = [];
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); });
   onExternalMcpRosterChanged({ key: "permanent-delete-observer", listener: (lowered) => { dropped.push(lowered); } });
   const plan = await harness().deps.prepare("external_mcp_delete", "target", "owner");
   assert.deepEqual(await plan.execute(), { removed: true, id: "target", restartRequired: false });
   assert.deepEqual(dropped, [{ serverIds: ["target"] }]);
+  assert.deepEqual(warnings, [], "a clean reload logs nothing");
 
   onExternalMcpRosterChanged({ key: "permanent-delete-observer", listener: () => { throw new Error("reload failed"); } });
   const failing = await harness().deps.prepare("external_mcp_delete", "target", "owner");
   assert.deepEqual(await failing.execute(), { removed: true, id: "target", restartRequired: true });
+  assert.equal(warnings.length, 1, "the restart notice can be explained from the log");
+  assert.match(warnings[0] ?? "", /"target".*restart/);
 });
 
 test("an unlabeled MCP server is identified on the card by its saved server id", async () => {
