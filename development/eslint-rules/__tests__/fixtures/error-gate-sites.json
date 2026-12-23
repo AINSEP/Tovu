@@ -9,7 +9,7 @@
   "code": "try {\n    parsed = new URL(url);\n  } catch {\n    throw new Error(\"This link is not a valid https:// address, so it was not opened.\");\n  }"
  },
  {
-  "site": "@jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks:35",
+  "site": "@jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks.ts:35",
   "kind": "parse-refusal",
   "expect": "passes",
   "catchLine": 3,
@@ -27,13 +27,15 @@
   "code": "try {\n      secrets = JSON.parse(input.value);\n      if (!secrets || Array.isArray(secrets) || typeof secrets !== 'object' || !Object.values(secrets).every(value => typeof value === 'string')) throw new Error();\n    } catch { input.setCustomValidity('Enter a JSON object with secret field names and their new text values.'); input.reportValidity(); return; }"
  },
  {
-  "site": "apps/website/src/assistant/byok-meta-tool-result.ts:93",
+  "site": "@jini-ai/daemon/byok-meta-tool-result.js:72",
   "kind": "parse-refusal",
   "expect": "passes",
-  "catchLine": 5,
+  "catchLine": 7,
   "findings": [],
-  "imports": [],
-  "code": "try {\n    const parsed: unknown = JSON.parse(trimmed);\n    if (isRecord(parsed)) return { ok: true, input: parsed };\n    return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n  } catch {\n    return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n  }"
+  "imports": [
+   "import { isNonArrayRecord } from \"@jini-ai/core/records\";"
+  ],
+  "code": "try {\n        const parsed = JSON.parse(trimmed);\n        if (isNonArrayRecord({ value: parsed }))\n            return { ok: true, input: parsed };\n        return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n    }\n    catch {\n        return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n    }"
  },
  {
   "site": "apps/website/src/assistant/credential-chat-intake.ts:7",
@@ -243,16 +245,16 @@
   "code": "try { body.contextRef = redactAdminRunContextRef({ contextRef: body.contextRef }, {}); }\n      catch { res.status(400).json({ error: \"The run context must be a JSON object.\", code: \"VALIDATION_ERROR\" }); return; }"
  },
  {
-  "site": "apps/website/src/server/runtime/boot/local-owner-signin.ts:81",
+  "site": "apps/website/src/server/runtime/boot/local-owner-signin.ts:91",
   "kind": "parse-refusal",
   "note": "needs a reviewed pure helper",
   "expect": "passes",
   "catchLine": 3,
   "findings": [],
   "imports": [
-   "import { isLoopbackHost, resolveBindHost } from \"./bind-host.js\";"
+   "import { isLoopbackHost, resolveBindHost } from \"@jini-ai/devops/local-dev\";"
   ],
-  "code": "try {\n    if (!isLoopbackHost({ host: resolveBindHost({ raw: env.TOVU_HOST, fallback: undefined }) })) return \"listener is not loopback-only\";\n  } catch { return \"listener address is invalid\"; }"
+  "code": "try {\n    if (!isLoopbackHost({ host: resolveBindHost({ raw: env.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) })) return \"listener is not loopback-only\";\n  } catch { return \"listener address is invalid\"; }"
  },
  {
   "site": "apps/website/src/server/runtime/boot/local-owner-signin.ts:90",
