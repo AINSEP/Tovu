@@ -68,7 +68,7 @@ test("failed boot recovery carries one reference on history reads and preserves 
   storeOffline = true;
   const unavailable = await read();
   assert.equal(unavailable.status, 503);
-  assert.equal((await unavailable.json()).errorId, errorId);
+  assert.equal((await unavailable.json()).error.details.errorId, errorId);
   assert.equal(incidents.reports.length, 1);
   assert.equal(incidents.forwarded.length, 1);
   assert.equal(incidents.forwarded[0]?.context?.operation, "assistant.chat-recovery");

@@ -232,7 +232,7 @@ function componentCatalogHandler({ runStore, workspaceId, components, plugins }:
     if (typeof runId !== "string" || !runId || req.query.principalId !== undefined || !runStore) { refuse(); return; }
     void (async () => {
       if (!(await findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }))) { refuse(); return; }
-      if (!components?.chartProviderSnapshot) { res.status(503).json({ error: "component catalog is unavailable", code: "COMPONENT_CATALOG_UNAVAILABLE" }); return; }
+      if (!components?.chartProviderSnapshot) { respondToApiError({ res, code: "COMPONENT_CATALOG_UNAVAILABLE", message: "component catalog is unavailable" }, { status: 503 }); return; }
       await Promise.all([components.pluginRuntimeReady, components.siteTitleReady]);
       if (!(await findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }))) { refuse(); return; }
       const snapshot = await components.chartProviderSnapshot({});

@@ -40,10 +40,10 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   for (const entry of cases) {
     const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(entry.body) });
     assert.equal(response.status, 400);
-    const body = await response.json() as { error: string; code: string };
-    assert.equal(body.code, "VALIDATION_ERROR");
-    if (entry.error instanceof RegExp) assert.match(body.error, entry.error);
-    else assert.equal(body.error, entry.error);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "VALIDATION_ERROR");
+    if (entry.error instanceof RegExp) assert.match(error.message, entry.error);
+    else assert.equal(error.message, entry.error);
   }
 });
 
@@ -292,7 +292,7 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   });
   assert.equal(response.status, 400);
   assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
-  assert.deepEqual(await response.json(), { error: "Invalid picked folders", code: "VALIDATION_ERROR" });
+  assert.deepEqual(await response.json(), { error: { code: "VALIDATION_ERROR", message: "Invalid picked folders" } });
   assert.equal(providerCalls, 0);
 });
 

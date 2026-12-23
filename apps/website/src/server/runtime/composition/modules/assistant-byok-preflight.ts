@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
@@ -136,14 +137,14 @@ async function resolveTurnInputsOrRespond(
   const body = (req.body ?? {}) as { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
   const history = resolveMessages({ raw: body.messages });
   if (history.length === 0 || history[history.length - 1]?.role !== "user") {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
     return null;
   }
   // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
   // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
   let folders: string[];
   try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
+  catch { respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid picked folders" }, { status: 400 }); return null; }
   const messages = [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
 
   const authed = getAuthedPrincipal(res);
@@ -153,11 +154,11 @@ async function resolveTurnInputsOrRespond(
     principalId: authed.id,
   });
   if (!credential) {
-    res.status(400).json({
-      error:
+    respondToApiError({
+      res, code: "VALIDATION_ERROR",
+      message:
         "no usable BYOK credential — supply 'byok' with a supported protocol, a non-empty apiKey, and a model, or save one first in Settings",
-      code: "VALIDATION_ERROR",
-    });
+    }, { status: 400 });
     return null;
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
@@ -186,7 +187,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
   if (attachmentIds === undefined) return true;
   const refs = readAttachmentRefs({ value: attachmentIds });
   if (!refs) {
-    res.status(400).json({ error: "Invalid message attachments", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid message attachments" }, { status: 400 });
     return false;
   }
   try {
@@ -195,7 +196,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
     if (!last) throw new Error("assistant attachment preparation has no message");
     messages[messages.length - 1] = { ...last, content: last.content + prepared.notice, images: prepared.images };
   } catch (error) {
-    if (error instanceof AttachmentUnavailableError) res.status(400).json({ error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" });
+    if (error instanceof AttachmentUnavailableError) respondToApiError({ res, code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." }, { status: 400 });
     else sendAdminFailure({ res, error, reporter }, { operation: "assistant-byok:attachments", message: "The attachment could not be prepared." });
     return false;
   }

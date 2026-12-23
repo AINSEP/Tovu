@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
@@ -166,7 +167,8 @@ function readChatRecoveryFailure({ finalizer }: { finalizer: AssistantRunFinaliz
 
 function sendChatRecoveryUnavailable({ res, failure }: { res: Response; failure: BootRecoveryFailure }, _optional = {}): void {
   markTerminalResponse({ res }, { errorId: failure.errorId });
-  res.status(503).set("Cache-Control", "no-store").json({ code: failure.code, error: failure.message, errorId: failure.errorId });
+  res.set("Cache-Control", "no-store");
+  respondToApiError({ res, code: failure.code, message: failure.message }, { status: 503, details: { errorId: failure.errorId } });
 }
 
 function startBootReconcile({ finalizer, options, reporter }: {
@@ -385,7 +387,7 @@ async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRout
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
+    if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     const store = storeFor({ deps: context.deps, res });
     cancelUnfinishedRuns({ context, store, id })
       .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
@@ -442,7 +444,7 @@ async function sendChatMessagesDuringRecovery({ store, id, recovery, res, next }
 function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional = {}): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
+    if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     const recovery = readChatRecoveryFailure({ finalizer });
     if (recovery) {
       void Promise.resolve()
@@ -492,10 +494,10 @@ async function afterMessageSaved({ context, res, id, saved, message, store }: { 
 function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const { id, messageId } = req.params;
-    if (id === undefined || messageId === undefined) { res.status(404).json({ error: "not found" }); return; }
+    if (id === undefined || messageId === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     const parsed = parseSavedMessage({ body: chatPatchFields({ body: req.body }), messageId });
     if ("error" in parsed) {
-      res.status(400).json({ error: parsed.error, code: "VALIDATION_ERROR" });
+      respondToApiError({ res, code: "VALIDATION_ERROR", message: parsed.error }, { status: 400 });
       return;
     }
     const { message } = parsed;
@@ -504,7 +506,7 @@ function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
       .appendMessage({ conversationId: id, message })
       .then(async (saved) => {
         if (!saved) {
-          res.status(404).json({ error: "not found" });
+          respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 });
           return;
         }
         await afterMessageSaved({ context, res, id, saved, message, store });
