@@ -324,7 +324,7 @@ test("security header: plugin-export hosts are added to the page's report-only p
   pin("plugin-export hosts: row", after.row);
 });
 
-test("route table: five GET routes in registration order", () => {
+test("route table: six GET routes in registration order", () => {
   const routes: string[] = [];
   const app = { get: (path: string | RegExp, ...handlers: unknown[]) => { routes.push(`${typeof path === "string" ? path : path.toString()} (${handlers.length})`); } };
   registerSiteRoutes({ app: app as never, deps: createRouteDeps() }, {});
