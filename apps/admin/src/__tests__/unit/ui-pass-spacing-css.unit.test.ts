@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { effectiveDeclarationsFor } from "./css-declarations.test-helper";
@@ -59,6 +60,14 @@ describe("admin spacing and heading rules", () => {
       expect(rule("styles/email.css", selector)).toContain("flex-direction: column;");
     }
     expect(rule("styles/email.css", ".email-list")).toContain("list-style: none;");
+  });
+
+  it("draws no outer frame around an Email tab's section, under the wrapper class the view renders", () => {
+    const card = rule("styles/email.css", ".email-sections .jini-settings-section-card.jini-admin-email-card");
+    expect(card).toContain("border: 0;");
+    expect(card).toContain("padding: 0;");
+    const view = readFileSync(createRequire(import.meta.url).resolve("@jini-ai/user-management/react/mail/Email"), "utf8");
+    expect(view).toMatch(/className: "[^"]*\bemail-sections\b/);
   });
 
   it("keeps the observability buttons at their own width", () => {
