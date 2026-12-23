@@ -115,6 +115,29 @@ test("a taken name (same kind, provider and label) is a conflict; another provid
   assert.deepEqual(f.puts.map(put => put.id), ["netlify-deploy", "repo-gitlab", "repo-2"]);
 });
 
+// bug#1053: two new legacy rows with one (kind, provider, label) both planned "new", the dry run promised both,
+// and the write then hit the project's label index and rolled the whole import back.
+test("two new entries with one kind, provider and label: the later one is label-taken, in the dry run and the apply", async () => {
+  const first = legacy();
+  const second = legacy({ id: "deploy-copy" });
+  const otherProvider = legacy({ id: "deploy-netlify", provider: "netlify" });
+  for (const apply of [false, true]) {
+    const f = target();
+    const report = await importLegacyKeys({ snapshot: snapshot([first, second, otherProvider]), target: f.target }, { apply });
+    assert.deepEqual(report.items, [item(first, apply ? "imported" : "new"), item(second, "conflict", "label-taken"),
+      item(otherProvider, apply ? "imported" : "new")]);
+    assert.deepEqual(f.puts.map(put => put.id), apply ? ["deploy", "deploy-netlify"] : []);
+  }
+});
+
+test("an entry that is refused does not hold its label: a later entry with that label is still new", async () => {
+  const refused = legacy({ id: "plugin", ownerKey: "plugin-x" });
+  const later = legacy({ id: "deploy-later" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([refused, later]), target: f.target });
+  assert.deepEqual(report.items, [item(refused, "unsupported", "owner"), item(later, "new")]);
+});
+
 test("media-provider and publish-peer keys are listed as unsupported, not imported: no project reader uses them yet", async () => {
   const entries = [legacy({ id: "photos", kind: "media-provider", label: "Photos", provider: "s3", meta: {} }),
     legacy({ id: "peer", kind: "publish-peer", label: "Staging peer", provider: null, meta: {} })];

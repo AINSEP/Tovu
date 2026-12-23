@@ -48,6 +48,7 @@ export function ownerStoreFailure<A extends OwnerStoreAction>({ action, code }: 
     'cancelled': 'The import was cancelled.',
     'timeout': 'The shared-key operation timed out. Refresh before retrying.',
     'source-changed': 'The import source changed after it was reviewed. Run the import again.',
+    'legacy-key-unreadable': 'This older source-control key cannot be imported. Save a replacement in Shared Keys. Details: P25_IMPORT_SOURCE_CONTROL_PAYLOAD; secret values omitted.',
   };
   const safeCode = Object.hasOwn(messages, code) ? code : 'operation-failed';
   return { version: 1, ok: false, action, error: { code: safeCode,

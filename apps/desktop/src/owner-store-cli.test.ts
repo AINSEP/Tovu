@@ -131,6 +131,15 @@ test('S3 recovery/CLI failure surfaces fixed codes without child messages or std
   assert.ok(!refused.ok && refused.error.code === 'source-changed' && /changed/.test(refused.error.message));
 });
 
+test('an older source-control key the import cannot read keeps its own code and fixed sentence, not the child text (bug#1053)', async () => {
+  const f = fixture({ output: { version: 1, action: 'import', ok: false, error: { code: 'legacy-key-unreadable', message: secret } }, code: 1 });
+  const result = await runOwnerStoreCli({ repoRoot, userDataDir, action: 'import', fields: { source: 'owner-store', apply: false } }, f.options);
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, 'legacy-key-unreadable');
+  assert.match(result.error.message, /Save a replacement in Shared Keys/);
+  assert.ok(!JSON.stringify(result).includes(secret));
+});
+
 test('S3 malformed, mismatched, extra-line and nonzero-success replies never leak diagnostics', async () => {
   for (const [output, code] of [
     [secret, 1],

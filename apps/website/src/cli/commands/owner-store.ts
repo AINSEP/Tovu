@@ -28,7 +28,7 @@ import { assertCredentialFreeField } from "#src/contracts/core/credential-token"
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { assertTestHomeIsolation, createSitesWorkspace, type SitesWorkspace } from "#src/platform/site-dir/index";
-import { mapOwnerApiKey } from './owner-store-mapping.js';
+import { LegacySourceControlKeyError, mapOwnerApiKey } from './owner-store-mapping.js';
 import { openProjectStore } from '#src/server/runtime/composition/project-store';
 import { EMPTY_IMPORT, importLegacyKeys, type LegacyImportReport } from "./owner-store-import.js";
 
@@ -102,7 +102,7 @@ export async function runOwnerStoreCommand(required: { action: OwnerStoreAction 
     };
     reply = { version: 1, ok: true, action: required.action, data: await handlers[required.action]() };
   } catch (error) {
-    reply = { version: 1, ok: false, action: required.action, error: safeError({ error }) };
+    reply = { version: 1, ok: false, action: required.action, error: ownerStoreSafeError({ error }) };
   }
   // The reply itself is the CLI's structured operation signal. No raw errors, request dumps,
   // database diagnostics or additional logs may share this channel with the desktop protocol.
@@ -333,10 +333,14 @@ function sharedOAuthActionError({ error }: { error: unknown }, _options = {}): {
   return undefined;
 }
 
-/** Never forward Error.message/cause/stack: JSON, crypto and SQLite can embed secret input. */
-function safeError({ error }: { error: unknown }, _options = {}): { code: string; message: string } {
+/** Never forward Error.message/cause/stack: JSON, crypto and SQLite can embed secret input. The one
+ * exception is LegacySourceControlKeyError, whose text is a fixed sentence with nothing from the row.
+ * @complexity O(1); no effects.
+ */
+export function ownerStoreSafeError({ error }: { error: unknown }, _options = {}): { code: string; message: string } {
   const connectionError = sharedOAuthActionError({ error: error });
   if (connectionError) return connectionError;
+  if (error instanceof LegacySourceControlKeyError) return { code: "legacy-key-unreadable", message: error.message };
   if (error instanceof SharedKeyInUseError) return { code: "key-in-use", message: "This key is still granted to a site. Revoke its site grants before deleting it. Details: P25_KEY_IN_USE; secret values omitted." };
   if (error instanceof OwnerStoreInputError) return { code: "invalid-input", message: error.message };
   if (error instanceof OwnerStoreRecoveryError) return { code: "recovery-required", message: "The older shared-key store cannot be opened. Restore its original owner.key." };

@@ -17,6 +17,7 @@ function failureText({ code, errorId }: { code: string; errorId?: string }, _opt
     cancelled: 'The import was cancelled.',
     'source-changed': 'This saved connection or its sites changed. Refresh and review the disconnect again.',
     timeout: 'The operation timed out. Refresh before retrying.',
+    'legacy-key-unreadable': 'This older source-control key cannot be imported. Save a replacement in Shared Keys. Details: P25_IMPORT_SOURCE_CONTROL_PAYLOAD; secret values omitted.',
   };
   const text = messages[code] ?? FAILED;
   return errorId && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? `${text} Reference ${errorId}.` : text;
