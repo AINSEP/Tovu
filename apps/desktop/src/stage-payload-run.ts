@@ -441,9 +441,12 @@ function stagePtyHelpers({ layout, ports }: { layout: StageLayout; ports: StageP
  *  names under `staging/licenses/` (electron-builder.yml ships that folder as `Resources/licenses`). */
 const ELECTRON_NOTICES = [["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]] as const;
 
+/** Tovu's own licence and attribution file, from the repository root, and their staged names. */
+const TOVU_NOTICES = [["LICENSE", "LICENSE.tovu.txt"], ["NOTICE", "NOTICE.tovu.txt"]] as const;
+
 /**
- * Copy Electron's license notices into `staging/licenses/`, so electron-builder.yml names a staged
- * folder instead of assuming where npm installed electron. Downloads the Electron dist first when
+ * Copy Electron's license notices and Tovu's own into `staging/licenses/`, so electron-builder.yml
+ * names a staged folder instead of assuming where npm installed electron. Downloads the Electron dist first when
  * it is missing (see `installElectronDist`), and refuses rather than ship without the notices.
  */
 function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: StagePorts }, _options = {}): void {
@@ -458,6 +461,7 @@ function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: 
   ports.fs.rmSync(outDir, { recursive: true, force: true });
   ports.fs.mkdirSync(outDir, { recursive: true });
   for (const [from, to] of ELECTRON_NOTICES) ports.fs.cpSync(path.join(dist, from), path.join(outDir, to));
+  for (const [from, to] of TOVU_NOTICES) ports.fs.cpSync(path.join(layout.repoRoot, from), path.join(outDir, to));
   const { version } = JSON.parse(String(ports.fs.readFileSync(path.join(electronDir, "package.json"), "utf8")));
   ports.stdout.write(`stage-payload: staged Electron ${version}'s license notices -> ${outDir}\n`);
 }

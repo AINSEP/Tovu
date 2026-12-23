@@ -126,7 +126,7 @@ function sitesHomeWindowOptions<W extends SitesHomeWindow>(
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       preload: ports.sitesPreloadPath,
       webviewTag: true,
     },

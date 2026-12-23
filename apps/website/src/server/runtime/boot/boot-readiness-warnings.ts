@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 import { resolveAgentPermissionMode, type AgentPermissionMode } from "#src/contracts/core/agent-permission-mode";
@@ -109,7 +110,9 @@ export function warnOnBootReadinessGaps(
       agentPermissionMode: resolveAgentPermissionMode({ env }, { hostSignals }),
     }, { hostSignals });
     for (const line of warnings) log(line);
-  } catch {
-    /* nothing here is worth failing a boot over */
+  } catch (error) {
+    // Not worth failing a boot over, but silence would read as "no warnings". `console` rather than
+    // `log`, which may be what threw.
+    console.warn(`[boot-readiness] the readiness check did not finish: ${describeErrorForLog({ err: error })}`);
   }
 }

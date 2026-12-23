@@ -226,11 +226,9 @@ test("a file present in the archive but deleted from source is reported as missi
 // comment for why they belong in the same "shell's own code" scope rather than the staged Tovu payload. ------
 
 /** Same file shape as {@link buildFixture} plus a `dist/` tree mirroring apps/desktop's real
- *  compiled-preload layout: `dist/preload/preload.mjs`, `dist/speech/preload-speech.cjs`, and
- *  `dist/contracts/x.js` (a shared module the compiled preload imports at runtime — the main process loads
- *  dist/renderer too, but one representative nested dist/ file per real shipped subdirectory is enough
- *  to prove the tree-walk, which is already covered generically by the "nested directory prefix" test
- *  above).
+ *  compiled-preload layout: `dist/preload/preload.cjs`, `dist/speech/preload-speech.cjs`, and
+ *  `dist/renderer/assets/x.js` (the sites home window's UI): one representative file per real shipped
+ *  subdirectory is enough; the tree-walk itself is covered by the "nested directory prefix" test above.
  *
  *  Unlike {@link buildFixture} (packed once, never touched again), several tests below add MORE files
  *  to `root` after this returns and re-pack. `buildFixture` writes its archive to `path.join(root,
@@ -248,16 +246,16 @@ async function buildFixtureWithDist() {
   mkdirSync(path.join(root, "bin"), { recursive: true });
   mkdirSync(path.join(root, "dist", "preload"), { recursive: true });
   mkdirSync(path.join(root, "dist", "speech"), { recursive: true });
-  mkdirSync(path.join(root, "dist", "contracts"), { recursive: true });
+  mkdirSync(path.join(root, "dist", "renderer", "assets"), { recursive: true });
 
   const files = {
     "src/a.js": "// fixture file A ".repeat(20) + "UNIQUE-MARKER-AAAA\n",
     "src/sub/b.js": "// fixture file B ".repeat(20) + "UNIQUE-MARKER-BBBB\n",
     "bin/c.mjs": "// fixture bin C ".repeat(20) + "UNIQUE-MARKER-CCCC\n",
     "src/main/index.ts": "// fixture main ".repeat(20) + "UNIQUE-MARKER-MMMM\n",
-    "dist/preload/preload.mjs": "// fixture compiled preload ".repeat(20) + "UNIQUE-MARKER-PPPP\n",
+    "dist/preload/preload.cjs": "// fixture compiled preload ".repeat(20) + "UNIQUE-MARKER-PPPP\n",
     "dist/speech/preload-speech.cjs": "// fixture compiled speech preload ".repeat(20) + "UNIQUE-MARKER-SSSS\n",
-    "dist/contracts/x.js": "// fixture compiled contract ".repeat(20) + "UNIQUE-MARKER-CCCC2\n",
+    "dist/renderer/assets/x.js": "// fixture renderer asset ".repeat(20) + "UNIQUE-MARKER-RRRR\n",
   };
   for (const [rel, content] of Object.entries(files)) {
     writeFileSync(path.join(root, rel), content);
@@ -275,7 +273,7 @@ test("VERIFIED_PREFIXES includes dist — the compiled preloads and the contract
 test("a corrupted compiled preload under dist/ IS caught, using the real production prefix list", async () => {
   const { root, asarPath, files, teardown } = await buildFixtureWithDist();
   try {
-    const target = "dist/preload/preload.mjs";
+    const target = "dist/preload/preload.cjs";
     const originalContent = Buffer.from(files[target]);
 
     const archiveBuf = readFileSync(asarPath);
@@ -298,7 +296,7 @@ test("a corrupted compiled preload under dist/ IS caught, using the real product
 test("REGRESSION DOCUMENTATION: the pre-fix prefix list (src, bin and the entry only, no dist) misses the same corruption", async () => {
   const { root, asarPath, files, teardown } = await buildFixtureWithDist();
   try {
-    const target = "dist/preload/preload.mjs";
+    const target = "dist/preload/preload.cjs";
     const originalContent = Buffer.from(files[target]);
     const archiveBuf = readFileSync(asarPath);
     const at = archiveBuf.indexOf(originalContent);
@@ -322,10 +320,10 @@ test("a .map file present in dist/ on disk but excluded from packing is never ch
   try {
     // electron-builder.yml's `!**/*.map` means a .map never enters the packed tree, even though `tsc`'s
     // `sourceMap: true` always emits one next to its .mjs/.cjs/.js sibling on disk (the real repo has
-    // dist/preload/preload.mjs.map right now). Written AFTER buildFixtureWithDist already packed
+    // dist/preload/preload.cjs.map right now). Written AFTER buildFixtureWithDist already packed
     // asarPath, so it exists under `root` (what this test's sourceRoot inspects) but was never part of
     // what got packed — the exact shape electron-builder's own exclusion leaves behind.
-    writeFileSync(path.join(root, "dist", "preload", "preload.mjs.map"), '{"version":3,"fixture":true}\n');
+    writeFileSync(path.join(root, "dist", "preload", "preload.cjs.map"), '{"version":3,"fixture":true}\n');
 
     const { checkedCount, mismatches } = verifyAsarAgainstSource({ asarPath, sourceRoot: root, prefixes: VERIFIED_PREFIXES });
     // filesUnderPrefixes walks the ARCHIVE header only (never scans the source directory), so a file
@@ -340,14 +338,10 @@ test("a .map file present in dist/ on disk but excluded from packing is never ch
 test("a stale dist/ file left behind by an incremental build (no current .ts source) still verifies cleanly — dead code, not a false gate failure", async () => {
   const { root, asarPath, files, teardown } = await buildFixtureWithDist();
   try {
-    // Mirrors what the real repo has right now: apps/desktop/dist/contracts/ contains BOTH
-    // fleet-conversations.js and workspace-conversations.js after the fleet -> workspace rename, because
-    // `tsc -p tsconfig.preload.json` (plain, non-incremental-cache, non-composite) recompiles every
-    // matched input on each run but never deletes an outDir file whose source was renamed or removed —
-    // `npm run build` does not clean dist/ first. Add one such orphan straight into root/dist (no .ts
-    // sibling needed: this module only ever compares dist/ to itself, never to src/contracts) and repack,
-    // exactly as `npm run build` -> `electron-builder` would leave it.
-    const orphanRel = "dist/contracts/orphaned-old-name.js";
+    // A build can leave behind a file no current source produces. Add one straight into root/dist (no
+    // .ts sibling needed: this module only ever compares dist/ to itself) and repack, as a build
+    // followed by `electron-builder` would.
+    const orphanRel = "dist/renderer/assets/orphaned-old-name.js";
     writeFileSync(path.join(root, orphanRel), "// orphaned build output, no current .ts source\n");
     await packArchive(root, asarPath);
 

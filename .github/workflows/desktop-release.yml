@@ -227,11 +227,11 @@ jobs:
           EOF
       # 0.1.33 shipped WITHOUT these on all three builds: electron-builder only logged "file source
       # doesn't exist" for node_modules/electron/dist/LICENSE*. Staging now copies them; prove they ship.
-      - name: Electron's license notices ship in Resources/licenses
+      - name: License notices ship in Resources/licenses
         working-directory: apps/desktop
         run: |
           dir="$(dirname "${{ matrix.asar }}")/licenses"
-          test -s "$dir/LICENSE.electron.txt" && test -s "$dir/LICENSES.chromium.html" && ls -l "$dir"
+          test -s "$dir/LICENSE.electron.txt" && test -s "$dir/LICENSES.chromium.html" && test -s "$dir/LICENSE.tovu.txt" && test -s "$dir/NOTICE.tovu.txt" && ls -l "$dir"
       - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release

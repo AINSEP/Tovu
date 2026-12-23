@@ -1,4 +1,5 @@
 import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -107,7 +108,10 @@ export function listSiteTrash({ base }: { base: string }, { limit, ...optional }
     if (name === undefined) continue;
     try {
       rows.push({ id, name, displayName: readSiteDir({ dir: trashDir({ root, id }) }).config.name });
-    } catch { /* A malformed or externally edited Trash entry is never offered for deletion. */ }
+    } catch (error) {
+      // A malformed or externally edited Trash entry is never offered for deletion; say why it is not listed.
+      console.warn(`[site-trash] entry ${id} is not listed: ${describeErrorForLog({ err: error })}`);
+    }
   }
   return rows;
 }

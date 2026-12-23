@@ -34,13 +34,19 @@ function toRow(entry: PublishHistoryEntry): PublishHistoryRow {
   };
 }
 
+const deployKey = (entry: PublishHistoryEntry) => JSON.stringify([entry.target, entry.projectName, entry.deploymentId]);
+
 /** Newest first. The store cannot filter by kind, so a kind is picked out of its largest bounded page. */
 export async function readPublishHistory(
   { store, workspaceId }: { store: Pick<PublishHistoryStore, "list">; workspaceId: string },
   { kind }: { kind?: "deploy" } = {},
 ): Promise<PublishHistoryRow[]> {
   const entries = await store.list({ workspaceId, limit: MAX_PUBLISH_HISTORY_LIST_LIMIT });
-  return entries.filter(entry => kind === undefined || entry.kind === kind).slice(0, DEFAULT_PUBLISH_HISTORY_LIST_LIMIT).map(toRow);
+  // The ledger is append-only, so a confirmed deploy still has its earlier acceptance row.
+  const confirmed = new Set(entries.filter(entry => entry.status === "confirmed").map(deployKey));
+  return entries.filter(entry => kind === undefined || entry.kind === kind)
+    .filter(entry => !(entry.status === "started" && entry.deploymentId && confirmed.has(deployKey(entry))))
+    .slice(0, DEFAULT_PUBLISH_HISTORY_LIST_LIMIT).map(toRow);
 }
 
 export const PUBLISH_HISTORY_TOOL_ID = "deployment_get_publish_history";
