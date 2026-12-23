@@ -170,7 +170,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control, in a single folder you can copy, back up, or hand to someone else."
+                "text": "Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control."
               }
             ]
           },
@@ -191,7 +191,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Most content platforms rent you a database and a dashboard. Tovu inverts that. The whole site — the database, your uploads, your themes, and your plugins — lives in one directory. Move it, version it in git, or export it as a standalone binary. Nothing phones home."
+                "text": "Most content platforms rent you a database and a dashboard. Tovu inverts that. By default the whole site — the database, your uploads, your themes, and your plugins — lives in one folder that you can back up or move while the site is stopped. Tovu sends no usage statistics or crash reports unless you turn that on; the desktop app does check GitHub for new versions."
               }
             ]
           },
@@ -220,7 +220,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "One portable SQLite file today; Postgres-ready behind the same interface."
+                        "text": "A SQLite database by default, or Postgres if you choose it."
                       }
                     ]
                   }
@@ -234,7 +234,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "An audited change-set gateway, so every edit can be reviewed and reverted."
+                        "text": "Edits the assistant makes to your posts and pages are recorded, so it can undo them."
                       }
                     ]
                   }

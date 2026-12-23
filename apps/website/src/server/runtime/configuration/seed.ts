@@ -153,13 +153,13 @@ const blogDoc: JsonObject = doc({ kids: [
 // --- Site explainer pages (content, not theme-baked) ---
 
 const aboutDoc = doc({ kids: [
-  p({ kids: ["Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control, in a single folder you can copy, back up, or hand to someone else."] }),
+  p({ kids: ["Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control."] }),
   h({ level: 2, text: "The idea" }),
-  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. The whole site — the database, your uploads, your themes, and your plugins — lives in one directory. Move it, version it in git, or export it as a standalone binary. Nothing phones home."] }),
+  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. By default the whole site — the database, your uploads, your themes, and your plugins — lives in one folder that you can back up or move while the site is stopped. Tovu sends no usage statistics or crash reports unless you turn that on; the desktop app does check GitHub for new versions."] }),
   ul({ items: [
     "No lock-in and no per-seat pricing.",
-    "One portable SQLite file today; Postgres-ready behind the same interface.",
-    "An audited change-set gateway, so every edit can be reviewed and reverted.",
+    "A SQLite database by default, or Postgres if you choose it.",
+    "Edits the assistant makes to your posts and pages are recorded, so it can undo them.",
   ] }),
   h({ level: 2, text: "Why it reads like this" }),
   p({ kids: ["The page you're reading is itself content rendered through a theme. Change the theme in the admin and this same text re-skins instantly — because in Tovu, ", t({ text: "content is data and the theme is arrangement" }, { marks: ["italic"] }), "."] }),
