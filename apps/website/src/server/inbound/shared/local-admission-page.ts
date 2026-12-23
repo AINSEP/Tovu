@@ -28,6 +28,19 @@ export function wantsRefusalPage({ req }: { req: Request }, _options = {}): bool
   return (req.method === "GET" || req.method === "HEAD") && Boolean(req.headers.accept?.includes("text/html"));
 }
 
+const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i;
+
+/**
+ * Where to send a person who opened the admin at this computer's other name (127.0.0.1 for
+ * localhost). Admission checks the new request in full, so a link from another site is still refused
+ * there. Only a loopback name moves, and only to the listener's own address.
+ */
+export function listenerAddressFor({ req, bound }: { req: Request; bound: SiteListener }, _options = {}): string | undefined {
+  const asked = req.headers.host?.toLowerCase();
+  if (!asked || !LOOPBACK_HOST.test(asked) || !isLoopbackAddress({ address: bound.address })) return undefined;
+  return asked === new URL(bound.origin).host ? undefined : new URL(req.originalUrl, bound.origin).href;
+}
+
 /**
  * The button is a same-origin link, which admission accepts, so another site must never be able to
  * frame this page and borrow the click. The address is the listener's own, never the Host header's.

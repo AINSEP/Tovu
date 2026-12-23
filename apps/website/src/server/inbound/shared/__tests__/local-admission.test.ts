@@ -109,6 +109,31 @@ test("a person whose admin link is refused reads a page with a button that opens
   assert.equal(pressed.status, 204);
 });
 
+test("the admin opened at this computer's other name goes to the address it is served from", async t => {
+  const app = express();
+  let origin = "";
+  applyLocalAdmission({ app, localAccess: openAccess, listener: () => ({ origin, address: "127.0.0.1" }) });
+  app.use((_req, res) => { res.sendStatus(204); });
+  const base = await startTestServer(app, t);
+  const { port } = new URL(base);
+  const other = `http://127.0.0.1:${port}`;
+  origin = `http://localhost:${port}`;
+  const accept = fromAnotherSite.accept;
+
+  const typed = await fetch(`${other}/admin/pages?tab=1`, { headers: { accept, "sec-fetch-site": "none" }, redirect: "manual" });
+  assert.equal(typed.status, 302);
+  assert.equal(typed.headers.get("location"), `${origin}/admin/pages?tab=1`);
+  assert.equal(typed.headers.get("cache-control"), "no-store");
+
+  // Moving to the right address admits nobody: a link from another site is refused again there.
+  const linked = await fetch(`${other}/admin/`, { headers: fromAnotherSite, redirect: "manual" });
+  assert.equal(linked.headers.get("location"), `${origin}/admin/`);
+  origin = other;
+  const arrived = await fetch(`${other}/admin/`, { headers: fromAnotherSite, redirect: "manual" });
+  assert.equal(arrived.status, 403);
+  assert.match(await arrived.text(), /opened from another website or address/);
+});
+
 test("scripts, admin API calls and writes keep the JSON refusal", async t => {
   const app = admittingApp();
   app.use((_req, res) => { res.sendStatus(204); });
