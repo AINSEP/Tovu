@@ -18,7 +18,7 @@ import { loginAsOwner } from "#src/server/__tests__/helpers/http-test-server";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
-import { FETCH_POLL_TIMEOUT_MS, loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
+import { BASE_READY_BUDGET_MS, FETCH_POLL_TIMEOUT_MS, loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
@@ -588,7 +588,9 @@ test("an identity re-seed failure from a non-built-in owner role conflict must b
   });
 
   try {
-    const deadline = Date.now() + 20_000 * loadFactor();
+    // The line is logged when boot finishes seeding, so it needs the same cold-boot budget as readiness:
+    // a flat 20 s sat on the edge of a normal CI boot (about 19 s on main) and missed it on a slower one.
+    const deadline = Date.now() + BASE_READY_BUDGET_MS * loadFactor();
     while (!stderrBuf.includes("seedIdentity: a non-built-in role named 'owner'") && !exited && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
