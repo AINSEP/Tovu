@@ -38,6 +38,7 @@ export function LoadFailed({ message, detail, requestPath, onRetry = reloadPage 
   // Also shown before sign-in settles settings; use the document's locale, like the page-wide notice.
   const locale = document.documentElement.lang || "en";
   const t = (key: string) => tLoadFailed({ locale, key });
+  const headline = t(message);
   const [reported, setReported] = useState<UserFacingError | null>(null);
 
   useEffect(() => {
@@ -48,11 +49,11 @@ export function LoadFailed({ message, detail, requestPath, onRetry = reloadPage 
   return (
     <div>
       {reported ? (
-        <ReportedFailure headline={t(message)} detail={detail} reported={reported} t={t} />
+        <ReportedFailure headline={headline} detail={detail} reported={reported} t={t} />
       ) : (
         <div className="notice error" role="alert">
-          <p>{t(message)}</p>
-          <p>{detail}</p>
+          <p>{headline}</p>
+          {detail !== message && detail !== headline && <p>{detail}</p>}
         </div>
       )}
       <button type="button" className="btn" onClick={onRetry} {...agentHandle({ handle: "load-try-again" }, { role: "button", label: "Try again" })}>
