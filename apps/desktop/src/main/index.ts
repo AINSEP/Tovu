@@ -1224,8 +1224,8 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
       const entry = openSites.get(siteDir);
       if (!window || window.isDestroyed() || !entry) return;
       entry.window = window;
-      await window.loadURL(entry.server.adminUrl).catch(() => {
-        console.warn("tovu desktop: the site restarted, but its window could not load. Reopen the site.");
+      await window.loadURL(entry.server.adminUrl).catch((error: unknown) => {
+        console.warn(`tovu desktop: the site restarted, but its window could not load. Reopen the site. (${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)})`);
       });
     },
     // The other half of what a card reads as a site's status: `openSites` says whether its
