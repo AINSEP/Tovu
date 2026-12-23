@@ -94,7 +94,7 @@ export const registerSkillFilesRoute: SkillsRouteRegistrar = ({ errors, app, dep
 /** Session-gated routes; one validator/service owns every installation transport. Same order as before:
  *  install, enable/disable, remove, guidance. */
 export const registerSkillsManagementRoutes = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: SkillsManagementDeps }, _optional = {}): void => {
-  const options = adminRouteMountOptions({ operation: "routes/skills/manage", authorization: "guarded" }, { message: "Could not change skills. Try again." });
+  const options = adminRouteMountOptions({ operation: "routes/skills/manage", authorization: "guarded" }, { message: "Could not change skills." });
   const isSkillInputError = ({ err }: { err: unknown }) => err instanceof SkillInputError;
   const port = adminRoutePortDeps({ deps });
   mountAdminJsonRoute({ errors, app, spec: skillInstallRoute, deps: { ...port, isSkillInputError,
