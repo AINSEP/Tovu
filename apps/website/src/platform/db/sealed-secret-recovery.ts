@@ -53,18 +53,40 @@ async function resealRow({ deps, table, row }: { deps: ResealSealedSecretsDeps; 
   return { resealed: written.length, unreadable: 0 };
 }
 
+/** How many `sealed_secret` values open, and how many people have an enrolled sign-in factor that
+ *  does not. `undefined` when there are none. Changes nothing.
+ *  @complexity O(r) opens for r sealed rows, plus one catalog read. */
+export async function checkSealedSecrets(deps: Pick<ResealSealedSecretsDeps, "kernel"> & { port: Pick<SealedSecretPort, "open"> }, _options = {}): Promise<{ opens: number; lockedPeople: number } | undefined> {
+  const locked = new Set<string>();
+  let opens = 0;
+  let seen = 0;
+  for (const { table, row } of await sealedSecretRows({ kernel: deps.kernel })) {
+    seen += 1;
+    const scope = { workspaceId: row.workspace_id, principalId: row.principal_id };
+    if (await openedBy({ port: deps.port, scope, sealedSecret: row.sealed_secret }) !== undefined) opens += 1;
+    else if (table === "owner_mfa_factors") locked.add(JSON.stringify([row.workspace_id, row.principal_id]));
+  }
+  return seen === 0 ? undefined : { opens, lockedPeople: locked.size };
+}
+
+async function sealedSecretRows({ kernel }: { kernel: ContentKernel }, _options = {}): Promise<Array<{ table: string; row: SealedSecretRow }>> {
+  const existing = new Set(await listTables({ kernel }));
+  const found: Array<{ table: string; row: SealedSecretRow }> = [];
+  for (const table of SEALED_SECRET_TABLES.filter(name => existing.has(name))) {
+    const rows = await kernel.query<SealedSecretRow>(sql`SELECT workspace_id, principal_id, sealed_secret FROM ${sql.id(table)} WHERE sealed_secret IS NOT NULL`);
+    for (const row of rows) found.push({ table, row });
+  }
+  return found;
+}
+
 /** Moves every `sealed_secret` value onto the new key. The caller owns the transaction.
  *  @complexity O(r) seal/open calls and writes for r sealed rows, plus one catalog read. */
 export async function resealSealedSecrets(deps: ResealSealedSecretsDeps, _options = {}): Promise<Counts> {
   const counts: Counts = { resealed: 0, unreadable: 0 };
-  const existing = new Set(await listTables({ kernel: deps.kernel }));
-  for (const table of SEALED_SECRET_TABLES.filter(name => existing.has(name))) {
-    const rows = await deps.kernel.query<SealedSecretRow>(sql`SELECT workspace_id, principal_id, sealed_secret FROM ${sql.id(table)} WHERE sealed_secret IS NOT NULL`);
-    for (const row of rows) {
-      const moved = await resealRow({ deps, table, row });
-      counts.resealed += moved.resealed;
-      counts.unreadable += moved.unreadable;
-    }
+  for (const { table, row } of await sealedSecretRows({ kernel: deps.kernel })) {
+    const moved = await resealRow({ deps, table, row });
+    counts.resealed += moved.resealed;
+    counts.unreadable += moved.unreadable;
   }
   return counts;
 }

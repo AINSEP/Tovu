@@ -282,10 +282,11 @@ test("import rejects malformed keys before checking or writing", async t => {
   assert.deepEqual(f.events, []);
 });
 
-for (const proof of ["none", "value", "storage", "stamp"] as const) {
+for (const proof of ["none", "value", "storage", "stamp", "sign-in", "waiting-token"] as const) {
   test(`import preserves ${proof} proof before writes`, async t => {
     const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
-    f.setCheck({ value: { sealed: 1, opens: proof === "value" ? 1 : 0, storageSecret: proof === "storage" ? "opens" : "absent" } });
+    f.setCheck({ value: { sealed: 1, opens: proof === "value" ? 1 : 0, storageSecret: proof === "storage" ? "opens" : "absent",
+      ...(proof === "sign-in" ? { signIn: { opens: 1, lockedPeople: 0 } } : {}), ...(proof === "waiting-token" ? { waitingTokens: { opens: 1 } } : {}) } });
     f.meta({ fingerprint: proof === "stamp" ? fingerprintSiteKeyHex({ hex }) : undefined });
     const result = await f.post({ verb: "import", body: { siteKey: hex } });
     assert.equal(result.status, proof === "none" ? 409 : 200); assert.equal(result.cache, "no-store");

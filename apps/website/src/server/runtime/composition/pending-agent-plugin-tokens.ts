@@ -107,6 +107,25 @@ export async function resealPendingAgentPluginTokens(
   return { resealed, unreadable };
 }
 
+/** How many waiting tokens open under this sealer; `undefined` when none are waiting. A file that
+ *  cannot be read proves nothing and counts none. Changes nothing.
+ *  @complexity One open per pending token. */
+export async function checkPendingAgentPluginTokens({ siteDir, sealer }: { siteDir: string; sealer: SecretSealerPort }, _optional = {}): Promise<{ opens: number } | undefined> {
+  let found: ReturnType<typeof readPendingTokens>;
+  try {
+    found = readPendingTokens({ siteDir });
+  } catch {
+    return undefined;
+  }
+  if (typeof found === "string") return undefined;
+  const entries = Object.entries(found);
+  let opens = 0;
+  for (const [pluginId, sealed] of entries) {
+    if (await openedToken({ sealer, sealed, aad: pendingTokenAad({ pluginId }) }) !== undefined) opens += 1;
+  }
+  return entries.length === 0 ? undefined : { opens };
+}
+
 /** The file's sealed tokens by plugin id; `invalid` when its text is not a pending-tokens file.
  *  @throws The file is there but could not be read. */
 function readPendingTokens({ siteDir }: { siteDir: string }, _optional = {}): PendingTokensFile["tokens"] | "absent" | "invalid" {

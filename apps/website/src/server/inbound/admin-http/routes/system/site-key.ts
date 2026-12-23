@@ -349,6 +349,8 @@ export interface SiteKeyKeyCheck {
   readonly storageSecret: "absent" | "opens" | "locked";
   readonly metadataOnly?: number;
   readonly legacy?: number;
+  readonly signIn?: { readonly opens: number; readonly lockedPeople: number };
+  readonly waitingTokens?: { readonly opens: number };
 }
 
 /** The site's store plus a candidate key, as the recovery helpers take it. */
@@ -504,7 +506,8 @@ function resealUnfinished({ unfinished, restorePointId }: { unfinished: readonly
 
 function keyOpensSite(required: { check: SiteKeyKeyCheck; siteDir: string; fingerprint: string }, _options = {}): boolean {
   const { check, siteDir, fingerprint } = required;
-  return check.opens > 0 || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
+  const opened = [check.opens, check.signIn?.opens, check.waitingTokens?.opens].some(count => (count ?? 0) > 0);
+  return opened || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
 }
 
 async function resealForImport(required: {
@@ -524,7 +527,7 @@ async function resealForImport(required: {
 
 /**
  * `POST .../import` — "Paste your old token". The token is installed only once it is proven to be
- * this site's: it opens at least one sealed value or the sealed connection string, or it is the key
+ * this site's: it opens at least one sealed value (the sealed connection string included), or it is the key
  * `.site-meta.json` is stamped with. Values saved meanwhile under the key currently in place are
  * moved onto the token first (after a restore point), so switching strands nothing. When no other
  * key is in place nothing in the database changes, so no restore point is needed.

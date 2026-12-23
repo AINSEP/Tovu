@@ -276,3 +276,19 @@ for (const [shape, text] of [["null", "null"], ["an array", "[]"], ["tokens as t
     assert.equal(readFileSync(file, "utf8"), text);
   });
 }
+
+test("checkKey counts sign-in secrets and waiting tokens apart from the values Start fresh removes", async t => {
+  const dir = await siteWithSealedKey(t, A);
+  const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(dir, CONTENT_DB_FILENAME) });
+  t.after(() => kernel.close());
+  for (const principalId of ["principal-1", "principal-2"]) {
+    const sealed = await signInSecrets(A).seal({ ...owner(principalId), secret: `made-up-${principalId}` });
+    await kernel.execute(sql`INSERT INTO owner_mfa_factors (workspace_id, principal_id, sealed_secret, last_step) VALUES (${WS}, ${principalId}, ${sealed}, 0)`);
+  }
+  await writePendingTokens(dir, A);
+  const rest = { sealed: 1, storageSecret: "absent", metadataOnly: 0, legacy: 0 } as const;
+  assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, contentKernel: kernel, hex: A }),
+    { ...rest, opens: 1, signIn: { opens: 2, lockedPeople: 0 }, waitingTokens: { opens: 1 } });
+  assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, contentKernel: kernel, hex: B }),
+    { ...rest, opens: 0, signIn: { opens: 0, lockedPeople: 2 }, waitingTokens: { opens: 0 } });
+});

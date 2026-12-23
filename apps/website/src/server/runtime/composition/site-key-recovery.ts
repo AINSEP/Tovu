@@ -10,7 +10,7 @@ import { STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/layout";
 import { FixedSiteKeyKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { createSealedMfaSecrets } from "@jini-ai/user-management/server";
-import { resealSealedSecrets } from "#src/platform/db/sealed-secret-recovery";
+import { checkSealedSecrets, resealSealedSecrets } from "#src/platform/db/sealed-secret-recovery";
 import { installSiteKey, mintSiteKeyHex } from "#src/server/runtime/composition/site-key-write-bindings";
 import { readSealedConnectionString, writeSealedConnectionString } from "./storage-secret.js";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
@@ -26,7 +26,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { inventoryVaultCredentials } from "#src/platform/db/vault-credential-inventory";
 import { legacyVaultAad } from "@jini-ai/platform/secrets/legacy-codecs";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
-import { PENDING_AGENT_PLUGIN_TOKENS_FILENAME, resealPendingAgentPluginTokens } from "./pending-agent-plugin-tokens.js";
+import { checkPendingAgentPluginTokens, PENDING_AGENT_PLUGIN_TOKENS_FILENAME, resealPendingAgentPluginTokens } from "./pending-agent-plugin-tokens.js";
 import { legacyContext, loadSiteVaultKinds, recoverLegacyVaultRecord, TOVU_VAULT_OWNER_KEY } from "./vault-boot.js";
 
 /**
@@ -51,6 +51,10 @@ export interface SiteKeyKeyCheck {
   readonly storageSecret: StorageSecretCheck;
   readonly metadataOnly: number;
   readonly legacy: number;
+  /** Present when the site has sign-in secrets; `lockedPeople` have a factor this key cannot open. */
+  readonly signIn?: { readonly opens: number; readonly lockedPeople: number };
+  /** Present when access tokens wait for the site's first start. */
+  readonly waitingTokens?: { readonly opens: number };
 }
 
 export interface SiteKeyRecoveryInput {
@@ -60,17 +64,21 @@ export interface SiteKeyRecoveryInput {
   readonly hex: string;
 }
 
-/** Counts sealed values (and the storage secret) that open under `input.hex`.
- *  @complexity {@link inventoryVaultCredentials}'s cost plus one small file read. */
+/** Counts what opens under `input.hex`. Sign-in secrets and waiting tokens are counted apart from
+ *  `sealed`/`opens`, which are the values Start fresh removes.
+ *  @complexity {@link inventoryVaultCredentials}'s cost, one open per other sealed value, and two
+ *  small file reads. */
 async function checkKey(input: SiteKeyRecoveryInput): Promise<SiteKeyKeyCheck> {
-  const sealer = new AesGcmSecretSealer({ keyring: new FixedSiteKeyKeyring({ hex: input.hex }) });
   const keyring = new FixedSiteKeyKeyring({ hex: input.hex });
+  const sealer = new AesGcmSecretSealer({ keyring });
   const counts = await withSiteKernel({ input, use: async kernel => {
     const inventory = await inventoryVaultCredentials({ kernel, sealer, keyring, hasSiteKeySource: () => true, aadFor: recoveryAad });
+    const signIn = await checkSealedSecrets({ kernel, port: createSealedMfaSecrets({ keyring, sealer }) });
     return { sealed: inventory.totals.sealed, opens: inventory.totals.opens, metadataOnly: inventory.metadataOnly.length,
-      legacy: inventory.legacySealed };
+      legacy: inventory.legacySealed, ...(signIn === undefined ? {} : { signIn }) };
   }, empty: { sealed: 0, opens: 0, metadataOnly: 0, legacy: 0 } });
-  return { ...counts, storageSecret: await checkStorageSecret({ siteDir: input.siteDir, sealer }) };
+  const waitingTokens = await checkPendingAgentPluginTokens({ siteDir: input.siteDir, sealer });
+  return { ...counts, storageSecret: await checkStorageSecret({ siteDir: input.siteDir, sealer }), ...(waitingTokens === undefined ? {} : { waitingTokens }) };
 }
 
 /** Removes every sealed value that does not open under `input.hex`. The caller takes a restore point
