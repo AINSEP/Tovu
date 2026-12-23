@@ -74,7 +74,7 @@ describe("PluginProviderSettingsDialog", () => {
     ] }) } }), { onSaved });
     expect((await findControl(/^Authentication/)).value).toBe('bearer');
     const token = control(/^Token/);
-    expect(token.closest('.provider-settings-field')!.querySelector('.provider-settings-required')).toBeNull();
+    expect(token.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required')).toBeNull();
     expect(control(/^Headers/).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
@@ -89,7 +89,7 @@ describe("PluginProviderSettingsDialog", () => {
     ] }) } }), { onSaved });
     await findControl(/^Authentication/);
     const token = control(/^Token/);
-    expect(token.closest('.provider-settings-field')!.querySelector('.provider-settings-required')).toBeNull();
+    expect(token.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required')).toBeNull();
     expect(token.hasAttribute('aria-required')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
@@ -115,7 +115,7 @@ describe("PluginProviderSettingsDialog", () => {
     const auth = await findControl(/^Authentication/);
     const instance = control(/^Instance ID/);
     const token = control(/^Token/);
-    const hasMark = (input: HTMLInputElement) => input.closest('.provider-settings-field')!.querySelector('.provider-settings-required') !== null;
+    const hasMark = (input: HTMLInputElement) => input.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required') !== null;
     expect(auth.value).toBe('grafana-cloud');
     expect(hasMark(instance)).toBe(true);
     expect(instance.getAttribute('aria-required')).toBe('true');
@@ -145,7 +145,7 @@ describe("PluginProviderSettingsDialog", () => {
     expect(token.value).toBe("");
     fireEvent.change(auth, { target: { value: "none" } });
     expect(token.hasAttribute("aria-required")).toBe(false);
-    expect(screen.getByLabelText(/^Token/, { selector: "input" }).closest(".provider-settings-field")!.querySelector(".provider-settings-required")).toBeNull();
+    expect(screen.getByLabelText(/^Token/, { selector: "input" }).closest(".jini-admin-provider-settings-field")!.querySelector(".jini-admin-provider-settings-required")).toBeNull();
     fireEvent.change(auth, { target: { value: "token" } });
     expect(token.getAttribute("aria-required")).toBe("true");
   });
