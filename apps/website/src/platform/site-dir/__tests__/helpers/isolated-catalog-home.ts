@@ -9,6 +9,17 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 
+/** Where Playwright keeps its downloaded browsers on this OS, resolved from `home` the way Playwright does. */
+export function playwrightBrowsersPath({ home }: { home: string }, _optional = {}): string {
+  const cache = process.platform === "linux" ? process.env.XDG_CACHE_HOME || path.join(home, ".cache")
+    : process.platform === "darwin" ? path.join(home, "Library", "Caches")
+      : process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+  return path.join(cache, "ms-playwright");
+}
+// Playwright derives its browser folder from HOME, so pin it from the real home before HOME is replaced below;
+// otherwise a test that imports this helper and launches Chromium looks for the browser inside the empty temporary home.
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= playwrightBrowsersPath({ home: os.homedir() });
+
 export const isolatedCatalogHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-test-catalog-")));
 // A fresh OS temp home has no Documents folder; the default sites home requires that parent.
 fs.mkdirSync(path.join(isolatedCatalogHome, "Documents"));
