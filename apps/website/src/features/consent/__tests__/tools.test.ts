@@ -153,14 +153,32 @@ test('consent_publish_settings refuses a missing or stale draft id before asking
   assert.equal(f.surfaceExchanges.size(), 0);
 });
 
-for (const enabled of [true, false]) test(`the publish approval card warns about the ${enabled ? 'new prompt' : 'disabled enforcement'} for an ${enabled ? 'enabled' : 'disabled'} policy`, async t => {
+/** What the publish approval card tells the owner will happen to visitors. Jini words it by the policy's banner
+ *  mode and by whether this replaces a published one, and by whether optional scripts are held while the banner is off. */
+const PUBLISH_CARD_CASES = [
+  { name: 'a first enabled policy asks visitors for consent', enabled: true, alreadyPublished: false, warning: 'Visitors will be asked for their consent.' },
+  { name: 'an enabled policy replacing a published one asks visitors again', enabled: true, alreadyPublished: true, warning: 'Visitors will be asked again for this policy revision.' },
+  { name: 'a disabled policy turns the banner off and holds optional scripts', enabled: false, alreadyPublished: false, warning: 'The banner will be off. Optional declared scripts will be held.' },
+  { name: 'a disabled policy that does not hold scripts says they may run without a visitor choice', enabled: false, alreadyPublished: false, heldWhenConsentOff: false,
+    warning: 'The banner will be off. Optional declared scripts may run without a visitor choice.' },
+] as const;
+for (const { name, enabled, alreadyPublished, warning, ...rest } of PUBLISH_CARD_CASES) test(`the publish approval card says ${name}`, async t => {
   const f = tools({ t });
-  const saved = await f.service.saveDraft({ principalId: 'owner', config: { ...f.config, enabled }, expectedDraftId: null });
+  let expectedPublishedId: string | null = null;
+  let expectedDraftId: string | null = null;
+  if (alreadyPublished) {
+    const first = await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null });
+    await f.call('consent_publish_settings', { draftId: first.revision.id, expectedPublishedId: null }, f.answer('consent_publish_settings'));
+    expectedPublishedId = (await f.store.read({})).published?.id ?? null;
+    expectedDraftId = first.revision.id;
+    assert.ok(expectedPublishedId, 'the first policy is published before the replacement card is shown');
+  }
+  const config = { ...f.config, enabled, ...('heldWhenConsentOff' in rest ? { heldWhenConsentOff: rest.heldWhenConsentOff } : {}), title: alreadyPublished ? 'Second revision' : f.config.title };
+  const saved = await f.service.saveDraft({ principalId: 'owner', config, expectedDraftId });
   const surfaces: unknown[] = [];
   const confirm = f.answer('consent_publish_settings');
-  await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId: null }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
+  await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
   const card = JSON.stringify(surfaces);
-  const warning = enabled ? 'Visitors will be asked again for this policy revision.' : 'The banner and declared-script consent will be disabled. Optional scripts may run without a visitor choice.';
   assert.ok(card.includes(warning), card);
   assert.equal((await f.store.read({})).published?.config.enabled, enabled);
 });
