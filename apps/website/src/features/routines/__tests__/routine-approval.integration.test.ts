@@ -204,14 +204,23 @@ test("a closed routine invocation is not restored or retried after a late answer
   assert.deepEqual([h.retries(), h.effects()], [0, 0]);
 });
 
-test("a nonroutine invocation keeps normal restoration (retry runs)", async () => {
+test("a nonroutine invocation keeps live reconnect, and a closed card is never restarted", async () => {
+  // Jini's requireHumanConfirm swaps the lease's retry for a no-op for every confirmation card, so a
+  // late click can never reissue a cancelled write. Only the live card can be rejoined.
   const h = harness({ tracked: false });
   const pending = h.call();
   await flush();
+  const seen: SurfaceEmission[] = [];
+  const reconnect = h.exchanges.restore!({ exchangeId: "card-1", principalId: OWNER, emit: async (emission) => { seen.push(emission); } }, {});
+  await flush();
+  assert.equal(seen.length, 1);
+  assert.deepEqual((seen[0]!.payload as { surfaceExchange?: unknown }).surfaceExchange, { exchangeId: "card-1", toolId: "routine_delete", runId: "run-1" });
   h.abort.abort();
   await pending;
-  await h.exchanges.restore!({ exchangeId: "card-1", principalId: OWNER, emit: async () => {} }, {});
-  assert.equal(h.retries(), 1);
+  assert.deepEqual(await reconnect, { ok: true });
+  const late = await h.exchanges.restore!({ exchangeId: "card-1", principalId: OWNER, emit: async () => {} }, { params: { decision: "confirm" } });
+  assert.equal(late.ok, false);
+  assert.deepEqual([h.retries(), h.effects()], [0, 0]);
   assert.equal((await h.row()).approvalState, "none");
 });
 
