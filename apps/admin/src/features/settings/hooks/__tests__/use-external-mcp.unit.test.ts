@@ -545,7 +545,8 @@ describe("useExternalMcp — updateSource", () => {
 
     const outcome = await result.current.dependencies.port.updateSource!("local-fs", { enabled: false });
 
-    expect(outcome).toEqual({ ...previous, statusMessage: "That server could not be saved." });
+    // The refusal travels twice: `statusMessage` stays on the row, `updateError` tells the card that asked why its save failed.
+    expect(outcome).toEqual({ ...previous, statusMessage: "That server could not be saved.", updateError: "That server could not be saved." });
     expect(saveExternalMcpServer).toHaveBeenCalledTimes(1);
   });
 
