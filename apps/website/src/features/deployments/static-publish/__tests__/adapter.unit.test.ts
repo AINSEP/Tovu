@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 
 import express from "express";
+import { set as setSetting } from "@jini-ai/core/settings";
+import { SITE_CONSENT_NAMESPACE } from "@jini-ai/cookie-consent/site/config";
 
 import type { DeployFile, DeployPublishInput, DeployPublishResult, DeployTarget } from "@jini-ai/devops/deploy";
 
@@ -930,6 +932,31 @@ test("publishStaticSite: a provider's failed status is refused, never a publishe
   assert.equal(result.code, "PROVIDER_ERROR");
   // The provider's status text ("Build failed...") goes to the incident record; the answer names the target and deployment.
   assert.equal(result.message, "Publishing to s3-compatible failed. Check the provider dashboard before publishing again. Deployment ID: dpl_failed.");
+});
+
+test('publishStaticSite succeeds through the real export and reports the owner-enabled banner that has no privacy link', async () => {
+  const captured: { value: DeployFile[] | null } = { value: null };
+  const deps = testRouteDeps();
+  await deps.siteConsentReady;
+  const principalId = await deps.ownerPrincipalId;
+  for (const [key, value] of [["enabled", true], ["privacyPolicyUrl", ""]] as const) {
+    await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
+      input: { namespace: SITE_CONSENT_NAMESPACE, key, value, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
+  }
+  let report: Awaited<ReturnType<typeof deps.exportSiteBound>> | undefined;
+  const result = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets,
+    credentialSource: { async resolve() { return { ok: true, basis: { kind: "env" as const }, token: 'fixture-token' }; }, async isConfigured() { return { configured: true, basis: { kind: "env" as const } }; } },
+    buildTarget: () => fakeDeployTarget(captured),
+  }, {
+    workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen,
+    exportSiteBound: async (options) => (report = await deps.exportSiteBound(options)),
+    config: { target: 'vercel' }, projectName: 'fixture',
+  });
+  // Other export warnings may share the string, so match the consent sentence rather than the whole field.
+  const message = /Link a published privacy page or a credential-free HTTPS privacy policy\./;
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.match(report?.consentWarning ?? "", message);
+  assert.match(result.consentWarning ?? "", message);
 });
 
 test('publishStaticSite carries the export cookie preferences warning through a successful result', async () => {
