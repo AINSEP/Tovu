@@ -37,27 +37,32 @@ describe("reply length through the runtime preferences hook", () => {
     const previous = result.current.preferences;
     act(() => result.current.update({ replyLength: "short" }));
     expect(result.current.preferences).toEqual({ ...previous, replyLength: "short" });
-    expect(port.save).toHaveBeenCalledWith({ previous, next: { ...previous, replyLength: "short" } }, {});
+    // Jini 0.7.48 saves edits in order through a queue, so the write starts a tick after the change.
+    await waitFor(() => expect(port.save).toHaveBeenCalledWith({ previous, next: { ...previous, replyLength: "short" } }, {}));
   });
 
-  it("keeps the optimistic reply until stored reply length agrees, then accepts external changes", async () => {
+  it("keeps the optimistic reply until its save settles and a later read answers, then accepts external changes", async () => {
     vi.useFakeTimers();
     const { port, refresh } = fakePort();
-    // Simulate a successful save whose effective read is briefly stale.
-    port.save = vi.fn(async () => {});
+    // The save stays open, so a read made meanwhile began before the save settled.
+    const pending: (() => void)[] = [];
+    port.save = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)));
     const { result, unmount } = renderHook(() => useAssistantRuntimePreferences({ port, namespace: CHAT_DISPLAY_NAMESPACE, defaults: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, useFetchQuery, useInvalidate }));
-    // TanStack batches query notifications on timers. Empty act() calls can let the Detailed
-    // refresh overtake the Short acknowledgement, so the hook never sees stored values agree.
+    // TanStack batches query notifications on timers, so every step is followed by a timer flush.
     const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
     try {
       await flush();
-      act(() => result.current.update({ replyLength: "short" }));
+      act(() => result.current.update({ replyLength: "detailed" }));
       await flush();
+      expect(port.save).toHaveBeenCalledTimes(1);
       act(() => refresh({ replyLength: "normal" }));
       await flush();
-      expect(result.current.preferences.replyLength).toBe("short");
-      act(() => refresh({ replyLength: "short" }));
+      expect(result.current.preferences.replyLength).toBe("detailed");
+      // Jini 0.7.48: the first read begun after the save settles replaces the optimistic copy whatever
+      // it says, so a value the store adjusted or another writer set is not hidden.
+      await act(async () => { pending.splice(0).forEach(resolve => resolve()); await vi.advanceTimersByTimeAsync(0); });
       await flush();
+      expect(result.current.preferences.replyLength).toBe("normal");
       act(() => refresh({ replyLength: "detailed" }));
       await flush();
       expect(result.current.preferences.replyLength).toBe("detailed");
@@ -80,9 +85,13 @@ describe("reply length through the runtime preferences hook", () => {
       result.current.update({ replyLength: "normal" });
     });
     const short = { ...normal, replyLength: "short" };
-    expect(port.save).toHaveBeenNthCalledWith(1, { previous: normal, next: short }, {});
-    expect(port.save).toHaveBeenNthCalledWith(2, { previous: short, next: normal }, {});
-    await act(async () => pending.forEach(resolve => resolve()));
+    // Jini 0.7.48 saves edits in order: the reversal waits for the Short save to settle, and still
+    // diffs against Short (the last requested value), not a copy the settings feed has not re-read.
+    await waitFor(() => expect(port.save).toHaveBeenNthCalledWith(1, { previous: normal, next: short }, {}));
+    expect(port.save).toHaveBeenCalledTimes(1);
+    await act(async () => pending.splice(0).forEach(resolve => resolve()));
+    await waitFor(() => expect(port.save).toHaveBeenNthCalledWith(2, { previous: short, next: normal }, {}));
+    await act(async () => pending.splice(0).forEach(resolve => resolve()));
     expect(result.current.preferences.replyLength).toBe("normal");
   });
 

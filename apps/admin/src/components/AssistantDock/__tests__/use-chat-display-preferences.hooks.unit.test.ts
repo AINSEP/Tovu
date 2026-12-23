@@ -106,7 +106,8 @@ describe("useChatDisplayPreferences", () => {
 
     // Optimistic: the pane gets the new mode before the save settles.
     expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" });
-    expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" }, previous: DEFAULT_CHAT_DISPLAY }]);
+    // Jini 0.7.48 saves edits in order through a queue, so the write starts a tick after the change.
+    await waitFor(() => expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" }, previous: DEFAULT_CHAT_DISPLAY }]));
     await waitFor(() => expect(result.current.preferences.toolCalls).toBe("hidden"));
     expect(result.current.saveFailed).toBe(false);
   });
@@ -135,11 +136,14 @@ describe("useChatDisplayPreferences", () => {
         result.current.update(patch);
         result.current.update(reversal);
       });
-      expect(port.saves).toEqual([
-        { next: { ...DEFAULT_CHAT_DISPLAY, ...patch }, previous: DEFAULT_CHAT_DISPLAY },
-        { next: DEFAULT_CHAT_DISPLAY, previous: { ...DEFAULT_CHAT_DISPLAY, ...patch } },
-      ]);
-      await act(async () => pending.forEach((resolve) => resolve()));
+      const flipSave = { next: { ...DEFAULT_CHAT_DISPLAY, ...patch }, previous: DEFAULT_CHAT_DISPLAY };
+      const reversalSave = { next: DEFAULT_CHAT_DISPLAY, previous: { ...DEFAULT_CHAT_DISPLAY, ...patch } };
+      // Jini 0.7.48 saves edits in order: the reversal waits for the flip's save to settle, and still
+      // diffs against the flip (the last requested value), not a copy the settings feed has not re-read.
+      await waitFor(() => expect(port.saves).toEqual([flipSave]));
+      await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+      await waitFor(() => expect(port.saves).toEqual([flipSave, reversalSave]));
+      await act(async () => pending.splice(0).forEach((resolve) => resolve()));
       expect(port.stored).toEqual(DEFAULT_CHAT_DISPLAY);
       expect(result.current.preferences).toEqual(DEFAULT_CHAT_DISPLAY);
     },
@@ -153,7 +157,7 @@ describe("useChatDisplayPreferences", () => {
     act(() => result.current.update({ showThinking: true }));
 
     expect(result.current.preferences).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: true });
-    expect(port.saves.at(-1)?.previous).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: false });
+    await waitFor(() => expect(port.saves.at(-1)?.previous).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: false }));
   });
 
   it("reports a failed save and still applies the choice for the session", async () => {
