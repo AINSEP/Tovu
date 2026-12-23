@@ -23,7 +23,7 @@ import { readVisitorToolPolicy } from "#src/assistant/site/visitor-tool-settings
 import { type createVisitorConfirmations, VISITOR_CONFIRMATION_WAIT_MS } from "#src/assistant/site/visitor-confirmations";
 import { readVisitorToolsSnapshot } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { VISITOR_TOOLS_HOST } from "#src/features/settings/settings-write-policies";
-import { agUiApprovalChannel, createVisitorTurnSegments, type VisitorSegment, type VisitorTurnSegments } from "./site-assistant-ag-ui-approval.js";
+import { agUiApprovalChannel, createVisitorTurnSegments, type VisitorSegment, type VisitorTurnSegments, watchSegmentClose } from "./site-assistant-ag-ui-approval.js";
 import type { Request, Response } from "express";
 import { currentPageNote } from "#src/assistant/site/current-page";
 import { createPublishedTextRanker } from "#src/assistant/site/published-search";
@@ -136,6 +136,11 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
         const { message, priorTurns, provider, pageSlug } = preflight;
         secrets.push(provider.apiKey);
         const provenance = await visitorAnalyticsProvenance({ deps, request: req });
+        // Request close can mean the inbound body was read. Response close identifies a visitor
+        // who left mid-reply so the provider and its held tools can stop.
+        const abort = new AbortController();
+        watchSegmentClose({ segment: segments.current, abort });
+        if (abort.signal.aborted) return;
         const logicalRunId = deps.idGen.newId();
         const navigation = { terminalNavigation: false };
         const capture = async ({ name, properties }: { name: string; properties: Record<string, string | number | boolean> }, _optional = {}) => {
@@ -146,10 +151,6 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
           sessions: deps.memberSessionRepo, subscriptions: deps.memberSubscriptionRepo, tiers: deps.memberTierRepo,
         });
 
-        // Request close can mean the inbound body was read. Response close identifies a visitor
-        // who left mid-reply so the provider and its held tools can stop.
-        const abort = new AbortController();
-        res.on("close", () => { if (!res.writableEnded) abort.abort(); });
         // Only the AG-UI `/chat` path opts into run-specific delivery; the legacy SSE path keeps the session stream.
         const deliverInvocation = context.stream.wire === "ag-ui" ? visitorInvocationDelivery({ segments, logicalRunId }) : undefined;
         const binding = await frontend.bindRequest({ req, signal: abort.signal, runId: logicalRunId }, deliverInvocation ? { deliverInvocation } : {});
@@ -340,8 +341,11 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, sy
   await tracker.trace({ name: "assistant.visitor-run", run: async span => {
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
     try {
-      providerStarted();
-      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, system, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      // The visitor can leave during any await above; nobody is left to pay for an answer.
+      if (!abort.signal.aborted) {
+        providerStarted();
+        await runProviderToolTurn(...visitorProviderTurnOptions({ provider, system, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      }
     } catch (error) {
       terminal.fail({ error });
     } finally {

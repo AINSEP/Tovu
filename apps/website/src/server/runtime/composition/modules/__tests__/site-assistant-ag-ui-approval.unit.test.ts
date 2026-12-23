@@ -194,3 +194,12 @@ test("a resume while visitor chat is turned off is the 404 refusal before the or
   const answer = await resumeRoute(t, { allowed: true, enabled: false });
   assert.deepEqual(answer, { status: 404, cache: "no-store", body: { error: VISITOR_TOOL_REFUSAL }, reached: ["limiter:ip", "enabled"] });
 });
+
+test("a segment whose visitor already left is aborted when it is watched", () => {
+  const { segment } = fakeSegment({ runId: "run-gone" });
+  // Node emits `close` once; this response emitted it before the listener below existed.
+  Object.assign(segment.res, { destroyed: true });
+  const abort = new AbortController();
+  watchSegmentClose({ segment, abort });
+  assert.equal(abort.signal.aborted, true);
+});

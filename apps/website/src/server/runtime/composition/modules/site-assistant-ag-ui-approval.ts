@@ -41,7 +41,10 @@ export function createVisitorTurnSegments({ initial }: { initial: VisitorSegment
 
 /** Ends the turn's run when its CURRENT segment is dropped by the visitor (not by us). */
 export function watchSegmentClose({ segment, abort }: { segment: VisitorSegment; abort: AbortController }, _optional = {}): void {
-  segment.res.on("close", () => { if (!segment.res.writableEnded) abort.abort(); });
+  const { res } = segment;
+  res.on("close", () => { if (!res.writableEnded) abort.abort(); });
+  // `close` fires once: a visitor who left during an earlier await never reaches that listener.
+  if ((res.destroyed || res.closed) && !res.writableEnded) abort.abort();
 }
 
 /**
