@@ -1,7 +1,7 @@
 import type { ChatPaneAgent, ChatTransport } from "@jini-ai/chat/react";
 import { renderHook } from "@/__tests__/fetch-query-render";
 import type { CreateTovuAssistantTransportOptions } from "@/lib/assistant-transport";
-import { DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
+import { createExecutionPort, DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
 import type { CachedLoader } from "@jini-ai/core/fetch";
 import { useAgentsLoader } from "../hooks/agents-inventory.hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +37,17 @@ it("does not cache an empty inventory during restart", async () => {
   const { result } = renderHook(() => useAgentsLoader({}));
   await expect(result.current.load()).rejects.toThrow("answered with no agents");
   expect(result.current.peek()).toBeUndefined();
+});
+
+it("re-reads the dock's inventory after a Settings rescan", async () => {
+  let listed = agentsList();
+  vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) =>
+    Response.json(String(url).includes("detect-agents") ? { data: [] } : { agents: listed })));
+  const { result } = renderHook(() => useAgentsLoader({}));
+  await result.current.load();
+  listed = [...agentsList(), { id: "claude", name: "Claude" } as ChatPaneAgent];
+  await createExecutionPort().rescanLocalAgents!();
+  await vi.waitFor(() => expect(result.current.peek()).toEqual(listed));
 });
 
 function agentsList(): ChatPaneAgent[] {

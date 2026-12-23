@@ -44,8 +44,9 @@ test('admin route CLI resolves nested placeholders and reports the unmatched con
   f.write('apps/admin/src/features/zed/api/zed-api.ts', [
     'function base(id): string { return `/workspaces/${WORKSPACE_ID}/items/${id}`; }',
     'request(`${base(id)}/${action}${query ? "?q=" + ({ nested: true }).nested : ""}`);',
-    'request("/missing\\\"quote");',
   ].join('\n'));
+  // The check refuses to run on fewer than two client files.
+  f.write('apps/admin/src/features/yak/api/yak-api.ts', 'request("/missing\\\"quote");');
   const result = f.run('check-admin-api-routes.ts');
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stdout, /checked 2 admin request\(\) calls/);

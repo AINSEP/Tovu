@@ -932,6 +932,11 @@
       ],
       "note": "partial: route also takes publishAt, featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them"
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html-conversion": {
+      "tools": [
+        "pages_read_html"
+      ]
+    },
     "PUT /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html": {
       "tools": [
         "pages_write_html"
@@ -1650,6 +1655,12 @@
       "assistedBy": [
         "assistant_admin_screen_link"
       ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
+      "tools": [
+        "chat_settings_get"
+      ],
+      "note": "chat_settings_get reports the same host lock as alwaysOn source host_locked"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
       "chatless": "human-act",
@@ -3770,6 +3781,7 @@
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
+    "apps/admin/src/components/LoadFailed/LoadFailed.tsx#button:3cfbf73e4ee0": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#button:b6d1e7e998d2": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:062b6a8caca3": "tool:page.click",
@@ -3797,6 +3809,9 @@
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3": "tool:admin.publish_content",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3.2": "tool:admin.publish_content",
     "apps/admin/src/features/menus/menus-panel.tsx#PublishSectionButton:c43120720e7e": "tool:admin.publish_content",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onCancel:de45d89cd60a": "tool:page.click",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onConfirm:5b8af9f4369f": "tool:pages_write_html",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#button:21aae5ec3c75": "tool:pages_write_html",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#a:823b1f95438d": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#button:99d0ac1210b2": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#dialog:339f1106ab1a": "tool:page.click",
@@ -3829,7 +3844,7 @@
     "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "tool:site_transfer_context",
     "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#InfoTip:b0d13f211672": "tool:page.hover",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "tool:site_transfer_update",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:1b602c2ac80e": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#StaticExportPicker:214a43bfc234": "tool:site_export_static",
     "apps/admin/src/features/sites/SiteExportTab.tsx#a:060cdd3405a1": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:167262d11900": "chatless:password handling stays in the owner’s private browser.",
@@ -4070,7 +4085,7 @@
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onPlanned:4f1da81e8508": "A25",
     "apps/admin/src/App.chrome.tsx#Toast.onDismiss:f9e825bae20c": "A05",
     "apps/admin/src/App.chrome.tsx#a:5d7ed3540b66": "A03",
-    "apps/admin/src/App.chrome.tsx#aside:ecf0cc38c5b7": "A07",
+    "apps/admin/src/App.chrome.tsx#aside:0cf8b4c97e48": "A07",
     "apps/admin/src/App.chrome.tsx#button:7159cb45219e": "A01",
     "apps/admin/src/App.chrome.tsx#button:98d8f577b7c0": "A01",
     "apps/admin/src/App.chrome.tsx#button:b39c02a0276e": "A02",

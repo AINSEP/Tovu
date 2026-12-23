@@ -67,6 +67,8 @@ const EXPIRY_KIT = {
   Button: (props: ButtonHTMLAttributes<HTMLButtonElement>) => <button className="btn-secondary" {...props} />,
   Select: (props: SelectHTMLAttributes<HTMLSelectElement>) => <select className="field-input" {...props} />,
 };
+/** Jini always draws Dismiss, its only button; with no expired notice there is nothing to dismiss. */
+const EXPIRY_KIT_NOTHING_EXPIRED = { ...EXPIRY_KIT, Button: () => null };
 
 /**
  * The next export's link expiry (Never by default) and the expired-row filter. The required
@@ -76,11 +78,12 @@ const EXPIRY_KIT = {
 function ShareExpiry({ controller, t }: { controller: SiteExportController; t: Translate }) {
   const { shareExpiry } = controller;
   const newest = controller.shares?.find(share => share.file.endsWith(".tovu.zip"));
+  const status = expiryNoticeStatus({ share: newest, acknowledgedId: shareExpiry.acknowledgedId });
   return (
     <div className="site-export-expiry">
       <ShareExpiryControls
         useShareExpiry={shareExpiry.useShareExpiry}
-        kit={EXPIRY_KIT}
+        kit={status === "expired" ? EXPIRY_KIT : EXPIRY_KIT_NOTHING_EXPIRED}
         copy={{
           never: t("Never expires"),
           days: (days) => interpolate({ template: t("Expires after {days} days"), vars: { days: String(days) } }),
@@ -89,7 +92,7 @@ function ShareExpiry({ controller, t }: { controller: SiteExportController; t: T
           acknowledge: t("Dismiss"),
         }}
         choices={shareExpiry.choices}
-        status={expiryNoticeStatus({ share: newest, acknowledgedId: shareExpiry.acknowledgedId })}
+        status={status}
         expiresAt={newest?.expiresAt ?? null}
         showExpired={shareExpiry.showExpired}
       />

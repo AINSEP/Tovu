@@ -42,7 +42,7 @@ card identity, product copy and the bindings that hand them to the portable Jini
   injects `analytics` (`@jini-ai/analytics`'s forwarder/ingest-hook contracts, `asAnalyticsForwarderModule`,
   `asAnalyticsIngestHook`, `createAnalyticsForwarderRegistry`, and Tovu's `tovu-analytics-forwarders.json` /
   `tovu-analytics-hooks.json` manifest filenames) next to `loadContributions` into `loadAnalyticsProviders`.
-- `@jini-ai/agent-plugins/site/host-signals`: `server/runtime/composition/host-signals.ts` and
+- `@jini-ai/agent-plugins/site/host-signals`: `features/agent-plugins/host-signals.ts` and
   `apps/desktop/src/desktop-host-signals.ts` inject `sources` (`bundled-contribution-sources.ts`'s
   `bundledContributionSources`) and `@tovu/contracts/host-signals`' `evaluateHostSignals` /
   `selectCoreHostSignalDeclaration` (the core security fallback owner) into `resolveBundledHostSignals`.
@@ -86,8 +86,8 @@ take `AgentPluginConnectResult`, `ResolvedAgentPluginForConnect`, `InstalledAgen
 keeps its two error re-exports (`AgentPluginLinkedError`, `AgentPluginNotInstalledError`) only because
 the route registration
 `server/inbound/admin-http/routes/agent-plugins/set-enabled.ts` still imports them from here.
-`AgentPluginNotReadyError` is no longer re-exported: its owner is `@jini-ai/agent-plugins/site/soon-lock`
-(the Soon gate, fed Tovu's `HOST_SOON_AGENT_PLUGINS` as `hostSoonPluginIds`), and readers import it there.
+"Soon" is only a label: a manifest flag or Tovu's `HOST_SOON_AGENT_PLUGINS` shows it in the plugin list and
+search, and nothing refuses or switches off such a plugin.
 
 ## Wiring (uninstall branch)
 

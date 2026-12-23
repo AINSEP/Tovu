@@ -1,6 +1,6 @@
 import { describeApiError } from "@/lib/admin-http/request";
 import { requestAssistantPrompt } from "@jini-ai/admin/shell/lib/assistant-prompt-bus";
-import { liveImportPrompt, validWebsiteAddress } from "./site-transfer-rules";
+import { liveImportPrompt, validWebsiteAddress, importUnsupported } from "./site-transfer-rules";
 import type { passwordProblemFor } from "./site-transfer-rules";
 import type { SiteImportController, useSiteImport } from "./use-site-transfer.hooks";
 import type { useSiteImportState } from "./use-site-import-state.hooks";
@@ -34,6 +34,7 @@ export function createSiteImportController(
     canImport: !unavailable && (Boolean(file) || link.trim().length > 0),
     importing,
     importError: importError ?? unavailable,
+    unsupportedHere: importUnsupported({ error: list.error }),
     startImport,
     current,
     password, setPassword, confirm, setConfirm, passwordProblem, settingOwner, ownerError, completeOwner,

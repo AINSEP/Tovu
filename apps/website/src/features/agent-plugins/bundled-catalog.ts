@@ -50,9 +50,9 @@ export const SELECTED_AGENT_PLUGIN_PACKAGES: ReadonlyMap<string, string> = new M
 
 /**
  * Bundled plugins Tovu marks "soon" although their Jini manifest carries no maturity flag (owner,
- * 2026-11-10). They are the assistant faces of provider plugins the owner has not tested. The Soon lock
- * (`soon-lock.ts`) reads this list beside the manifest flag, so they are locked off exactly like a
- * manifest-flagged Soon plugin. Drop an id here once it is tested; a manifest flag still wins.
+ * 2026-11-10). They are the assistant faces of provider plugins the owner has not tested. "Soon" is only
+ * a label (the plugin list and search show it, like a manifest-flagged one); it never blocks or switches
+ * anything. Drop an id here once it is tested; a manifest flag still wins.
  */
 export const HOST_SOON_AGENT_PLUGINS: ReadonlySet<string> = new Set(["posthog", "opentelemetry", "stripe", "sentry", "google-forms"]);
 

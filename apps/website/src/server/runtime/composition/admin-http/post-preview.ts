@@ -17,9 +17,13 @@ import { resolveSiteTitleForRender } from "#src/server/inbound/public-http/route
 
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
 
-export async function renderPostPreview({ deps, input }: { deps: ContentRouteDeps; input: PostPreviewRenderInput }, _optional = {}): Promise<PostPreviewRenderResult> {
+/** `optional.themeId` previews through that installed theme instead of the active one. */
+export async function renderPostPreview({ deps, input }: { deps: ContentRouteDeps; input: PostPreviewRenderInput }, { themeId }: { themeId?: string } = {}): Promise<PostPreviewRenderResult> {
   return createPostPreviewRenderer({
-    getPresentationSettings: () => getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
+    getPresentationSettings: async () => {
+      const { settings } = await getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } });
+      return { settings: themeId ? { ...settings, activeThemeId: themeId } : settings };
+    },
     isBarePageChoice,
     resolveSiteTitle: () => resolveSiteTitleForRender(deps),
     resolveWidgetsForRender: (required, optional) => resolveWidgetsForRender({ deps, ...required }, optional),

@@ -15,6 +15,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "token guardado. Elige cuál usa Tovu para publicar.",
     "Save your {credential} so Tovu can publish on your behalf.": "Guarda tu {credential} para que Tovu pueda publicar en tu nombre.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Se almacena cifrado en el servidor. Una vez guardado, Tovu nunca vuelve a mostrarlo.",
+    "Forms on these pages will not send on a static host: {pages}": "Los formularios de estas páginas no se enviarán en un alojamiento estático: {pages}",
+    "If this is not set, a public default password is used.": "Si no está configurada, se usa una contraseña pública predeterminada.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "El sitio la necesita para arrancar en producción. En tu ordenador, la pantalla del asistente de IA no puede iniciarse sin ella.",
   },
   id: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Masih default — atur TOVU_ADMIN_PASSWORD.",
@@ -23,6 +26,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "token tersimpan. Pilih token yang digunakan Tovu untuk menerbitkan.",
     "Save your {credential} so Tovu can publish on your behalf.": "Simpan {credential} Anda agar Tovu dapat memublikasikan atas nama Anda.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Disimpan terenkripsi di server. Setelah disimpan, Tovu tidak akan pernah menampilkannya lagi.",
+    "Forms on these pages will not send on a static host: {pages}": "Formulir di halaman berikut tidak akan terkirim di hosting statis: {pages}",
+    "If this is not set, a public default password is used.": "Jika tidak diatur, kata sandi bawaan yang diketahui umum akan dipakai.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Situs memerlukannya untuk berjalan di produksi. Di komputer Anda, layar Asisten AI tidak dapat dimulai tanpanya.",
   },
   de: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Noch der Standard — TOVU_ADMIN_PASSWORD setzen.",
@@ -31,6 +37,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "Token. Wählen Sie, welchen Tovu zum Veröffentlichen verwendet.",
     "Save your {credential} so Tovu can publish on your behalf.": "Speichern Sie die Zugangsdaten ({credential}), damit Tovu in Ihrem Namen veröffentlichen kann.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Wird verschlüsselt auf dem Server gespeichert. Nach dem Speichern zeigt Tovu es nie wieder an.",
+    "Forms on these pages will not send on a static host: {pages}": "Formulare auf diesen Seiten werden auf einem statischen Host nicht gesendet: {pages}",
+    "If this is not set, a public default password is used.": "Wenn nichts gesetzt ist, wird ein öffentlich bekanntes Standardpasswort verwendet.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Die Website braucht diesen Wert, um in Produktion zu starten. Auf deinem eigenen Computer kann der KI-Assistent ohne ihn nicht starten.",
   },
   "zh-CN": {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "仍是默认值 — 请设置 TOVU_ADMIN_PASSWORD。",
@@ -39,6 +48,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "令牌。请选择 Tovu 用于发布的令牌。",
     "Save your {credential} so Tovu can publish on your behalf.": "保存您的{credential}，以便 Tovu 代表您发布。",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "以加密方式存储在服务器上。保存后，Tovu 将不再显示它。",
+    "Forms on these pages will not send on a static host: {pages}": "以下页面上的表单在静态主机上无法提交：{pages}",
+    "If this is not set, a public default password is used.": "如果未设置，将使用公开的默认密码。",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "网站在生产环境中启动需要此值。在你自己的电脑上，没有它，AI 助手页面无法启动。",
   },
   "zh-TW": {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "仍為預設值 — 請設定 TOVU_ADMIN_PASSWORD。",
@@ -47,6 +59,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "權杖。請選擇 Tovu 用於發佈的權杖。",
     "Save your {credential} so Tovu can publish on your behalf.": "儲存您的{credential}，讓 Tovu 能代表您發布。",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "以加密方式儲存於伺服器。儲存後，Tovu 將不再顯示它。",
+    "Forms on these pages will not send on a static host: {pages}": "以下頁面上的表單在靜態主機上無法送出：{pages}",
+    "If this is not set, a public default password is used.": "如果未設定，將使用公開的預設密碼。",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "網站在正式環境中啟動需要此值。在你自己的電腦上，沒有它，AI 助理頁面無法啟動。",
   },
   "pt-BR": {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Ainda é a padrão — defina TOVU_ADMIN_PASSWORD.",
@@ -55,6 +70,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "token salvo. Escolha qual o Tovu usa para publicar.",
     "Save your {credential} so Tovu can publish on your behalf.": "Salve sua credencial ({credential}) para que o Tovu possa publicar em seu nome.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Armazenado criptografado no servidor. Depois de salvo, o Tovu nunca mais o exibe.",
+    "Forms on these pages will not send on a static host: {pages}": "Os formulários destas páginas não serão enviados em uma hospedagem estática: {pages}",
+    "If this is not set, a public default password is used.": "Se não for definida, uma senha padrão pública será usada.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "O site precisa disto para iniciar em produção. No seu computador, a tela do Assistente de IA não inicia sem isto.",
   },
   ru: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Всё ещё стандартный — задайте TOVU_ADMIN_PASSWORD.",
@@ -63,6 +81,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "— выберите, каким из них Tovu публикует.",
     "Save your {credential} so Tovu can publish on your behalf.": "Сохраните учётные данные ({credential}), чтобы Tovu мог публиковать от вашего имени.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Хранится в зашифрованном виде на сервере. После сохранения Tovu больше никогда его не покажет.",
+    "Forms on these pages will not send on a static host: {pages}": "Формы на этих страницах не будут отправляться на статическом хостинге: {pages}",
+    "If this is not set, a public default password is used.": "Если значение не задано, используется общеизвестный пароль по умолчанию.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Без этого значения сайт не запустится в рабочей среде. На вашем компьютере без него не запустится экран ИИ-ассистента.",
   },
   fa: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "هنوز مقدار پیش‌فرض است — TOVU_ADMIN_PASSWORD را تنظیم کنید.",
@@ -71,6 +92,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "دارد. انتخاب کنید Tovu با کدام منتشر کند.",
     "Save your {credential} so Tovu can publish on your behalf.": "{credential} خود را ذخیره کنید تا Tovu بتواند از طرف شما منتشر کند.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "به‌صورت رمزنگاری‌شده روی سرور ذخیره می‌شود. پس از ذخیره، Tovu دیگر هرگز آن را نمایش نمی‌دهد.",
+    "Forms on these pages will not send on a static host: {pages}": "فرم‌های این صفحه‌ها روی میزبان ایستا ارسال نمی‌شوند: {pages}",
+    "If this is not set, a public default password is used.": "اگر تنظیم نشود، یک گذرواژهٔ پیش‌فرضِ عمومی استفاده می‌شود.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "سایت برای راه‌اندازی در محیط عملیاتی به این مقدار نیاز دارد. روی رایانهٔ خودتان، صفحهٔ دستیار هوش مصنوعی بدون آن اجرا نمی‌شود.",
   },
   ar: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "ما زالت الافتراضية — اضبط TOVU_ADMIN_PASSWORD.",
@@ -79,6 +103,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "— اختر الرمز الذي ينشر به Tovu.",
     "Save your {credential} so Tovu can publish on your behalf.": "احفظ {credential} حتى يتمكن Tovu من النشر نيابةً عنك.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "يُخزَّن مشفّرًا على الخادم. بعد الحفظ، لن تعرضه Tovu مرة أخرى أبدًا.",
+    "Forms on these pages will not send on a static host: {pages}": "لن تُرسَل النماذج في هذه الصفحات على استضافة ثابتة: {pages}",
+    "If this is not set, a public default password is used.": "إذا لم تُضبط، فستُستخدم كلمة مرور افتراضية معروفة للعموم.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "يحتاج الموقع إلى هذه القيمة ليبدأ في بيئة الإنتاج. وعلى حاسوبك، لا يمكن تشغيل شاشة المساعد الذكي بدونها.",
   },
   ja: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "まだデフォルトのままです — TOVU_ADMIN_PASSWORD を設定してください。",
@@ -87,6 +114,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "トークンがあります。Tovu が公開に使うものを選んでください。",
     "Save your {credential} so Tovu can publish on your behalf.": "Tovu があなたに代わって公開できるよう、{credential}を保存してください。",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "サーバー上に暗号化して保存されます。保存後、Tovu が再び表示することはありません。",
+    "Forms on these pages will not send on a static host: {pages}": "次のページのフォームは静的ホストでは送信されません: {pages}",
+    "If this is not set, a public default password is used.": "設定されていない場合は、公開されている既定のパスワードが使われます。",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "本番環境でサイトを起動するには、この値が必要です。お使いのコンピューターでは、これがないと AI アシスタントの画面が起動しません。",
   },
   ko: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "아직 기본값입니다 — TOVU_ADMIN_PASSWORD를 설정하세요.",
@@ -95,6 +125,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "토큰이 둘 이상 있습니다. Tovu가 게시에 사용할 토큰을 선택하세요.",
     "Save your {credential} so Tovu can publish on your behalf.": "Tovu가 대신 게시할 수 있도록 {credential}을(를) 저장하세요.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "서버에 암호화되어 저장됩니다. 저장 후에는 Tovu가 다시는 표시하지 않습니다.",
+    "Forms on these pages will not send on a static host: {pages}": "다음 페이지의 양식은 정적 호스트에서 전송되지 않습니다: {pages}",
+    "If this is not set, a public default password is used.": "설정하지 않으면 공개된 기본 비밀번호가 사용됩니다.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "프로덕션에서 사이트를 시작하려면 이 값이 필요합니다. 내 컴퓨터에서는 이 값이 없으면 AI 어시스턴트 화면이 시작되지 않습니다.",
   },
   pl: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Nadal domyślne — ustaw TOVU_ADMIN_PASSWORD.",
@@ -103,6 +136,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "— wybierz, którym Tovu ma publikować.",
     "Save your {credential} so Tovu can publish on your behalf.": "Zapisz dane uwierzytelniające ({credential}), aby Tovu mógł publikować w Twoim imieniu.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Przechowywany zaszyfrowany na serwerze. Po zapisaniu Tovu nigdy więcej go nie wyświetli.",
+    "Forms on these pages will not send on a static host: {pages}": "Formularze na tych stronach nie będą wysyłane na hostingu statycznym: {pages}",
+    "If this is not set, a public default password is used.": "Jeśli nie jest ustawione, używane jest publicznie znane hasło domyślne.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Witryna potrzebuje tej wartości, aby uruchomić się w środowisku produkcyjnym. Na twoim komputerze ekran asystenta AI bez niej nie wystartuje.",
   },
   hu: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Még mindig az alapértelmezett — állítsd be a TOVU_ADMIN_PASSWORD-öt.",
@@ -111,6 +147,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "token van. Válassza ki, melyikkel tegyen közzé a Tovu.",
     "Save your {credential} so Tovu can publish on your behalf.": "Mentse el a hitelesítő adatot ({credential}), hogy a Tovu az Ön nevében publikálhasson.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Titkosítva tárolva a szerveren. Mentés után a Tovu többé nem jeleníti meg.",
+    "Forms on these pages will not send on a static host: {pages}": "Az alábbi oldalak űrlapjai statikus tárhelyen nem küldődnek el: {pages}",
+    "If this is not set, a public default password is used.": "Ha nincs beállítva, egy nyilvánosan ismert alapértelmezett jelszó lép életbe.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "A webhelynek erre szüksége van az éles indításhoz. A saját gépeden az AI-asszisztens képernyője nem indul el nélküle.",
   },
   fr: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Toujours celui par défaut — définissez TOVU_ADMIN_PASSWORD.",
@@ -119,6 +158,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "jeton enregistré. Choisissez celui que Tovu utilise pour publier.",
     "Save your {credential} so Tovu can publish on your behalf.": "Enregistrez vos identifiants ({credential}) pour que Tovu puisse publier en votre nom.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Stocké chiffré sur le serveur. Une fois enregistré, Tovu ne l'affiche plus jamais.",
+    "Forms on these pages will not send on a static host: {pages}": "Les formulaires de ces pages ne seront pas envoyés sur un hébergement statique : {pages}",
+    "If this is not set, a public default password is used.": "Si elle n'est pas définie, un mot de passe par défaut connu de tous est utilisé.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Le site en a besoin pour démarrer en production. Sur votre ordinateur, l'écran de l'assistant IA ne peut pas démarrer sans elle.",
   },
   uk: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Досі стандартний — встановіть TOVU_ADMIN_PASSWORD.",
@@ -127,6 +169,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "— виберіть, яким із них Tovu публікує.",
     "Save your {credential} so Tovu can publish on your behalf.": "Збережіть облікові дані ({credential}), щоб Tovu міг публікувати від вашого імені.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Зберігається в зашифрованому вигляді на сервері. Після збереження Tovu більше ніколи його не покаже.",
+    "Forms on these pages will not send on a static host: {pages}": "Форми на цих сторінках не надсилатимуться на статичному хостингу: {pages}",
+    "If this is not set, a public default password is used.": "Якщо не задано, використовується загальновідомий пароль за замовчуванням.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Без цього значення сайт не запуститься в робочому середовищі. На вашому комп’ютері без нього не запуститься екран ШІ-асистента.",
   },
   tr: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Hâlâ varsayılan — TOVU_ADMIN_PASSWORD'ü ayarlayın.",
@@ -135,6 +180,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "tokenı var. Tovu'nun hangisiyle yayımlayacağını seçin.",
     "Save your {credential} so Tovu can publish on your behalf.": "Tovu'nun sizin adınıza yayınlayabilmesi için kimlik bilgisini ({credential}) kaydedin.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Sunucuda şifrelenmiş olarak saklanır. Kaydedildikten sonra Tovu onu bir daha göstermez.",
+    "Forms on these pages will not send on a static host: {pages}": "Bu sayfalardaki formlar statik barındırmada gönderilmez: {pages}",
+    "If this is not set, a public default password is used.": "Ayarlanmazsa herkesçe bilinen varsayılan bir parola kullanılır.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Sitenin üretim ortamında başlaması için bu gereklidir. Kendi bilgisayarınızda Yapay Zekâ Asistanı ekranı bu olmadan başlayamaz.",
   },
   th: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "ยังคงเป็นค่าเริ่มต้น — ตั้งค่า TOVU_ADMIN_PASSWORD",
@@ -143,6 +191,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "ที่บันทึกไว้มากกว่าหนึ่งรายการ เลือกว่าจะให้ Tovu เผยแพร่ด้วยรายการใด",
     "Save your {credential} so Tovu can publish on your behalf.": "บันทึก {credential} เพื่อให้ Tovu เผยแพร่แทนคุณได้",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "จัดเก็บแบบเข้ารหัสไว้บนเซิร์ฟเวอร์ เมื่อบันทึกแล้ว Tovu จะไม่แสดงอีก",
+    "Forms on these pages will not send on a static host: {pages}": "แบบฟอร์มในหน้าเหล่านี้จะส่งไม่ได้บนโฮสต์แบบสแตติก: {pages}",
+    "If this is not set, a public default password is used.": "หากไม่ได้ตั้งค่า จะใช้รหัสผ่านเริ่มต้นที่เป็นที่รู้กันทั่วไป",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "ไซต์ต้องใช้ค่านี้เพื่อเริ่มทำงานในระบบจริง บนคอมพิวเตอร์ของคุณ หน้าผู้ช่วย AI จะเริ่มไม่ได้หากไม่มีค่านี้",
   },
   it: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "Ancora quella predefinita — imposta TOVU_ADMIN_PASSWORD.",
@@ -151,6 +202,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "token salvato. Scegli quale usa Tovu per pubblicare.",
     "Save your {credential} so Tovu can publish on your behalf.": "Salva le credenziali ({credential}) così Tovu può pubblicare per tuo conto.",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "Archiviato in modo crittografato sul server. Una volta salvato, Tovu non lo mostra mai più.",
+    "Forms on these pages will not send on a static host: {pages}": "I moduli di queste pagine non verranno inviati su un hosting statico: {pages}",
+    "If this is not set, a public default password is used.": "Se non è impostata, viene usata una password predefinita pubblica.",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Il sito ne ha bisogno per avviarsi in produzione. Sul tuo computer, senza di essa la schermata dell'assistente IA non può avviarsi.",
   },
   hi: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "अभी भी डिफ़ॉल्ट है — TOVU_ADMIN_PASSWORD सेट करें।",
@@ -159,6 +213,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "टोकन हैं। चुनें कि Tovu किससे प्रकाशित करे।",
     "Save your {credential} so Tovu can publish on your behalf.": "अपना {credential} सहेजें ताकि Tovu आपकी ओर से प्रकाशित कर सके।",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "सर्वर पर एन्क्रिप्टेड रूप में संग्रहीत। सहेजे जाने के बाद, Tovu इसे फिर कभी नहीं दिखाएगा।",
+    "Forms on these pages will not send on a static host: {pages}": "इन पेजों के फ़ॉर्म स्टैटिक होस्ट पर सबमिट नहीं होंगे: {pages}",
+    "If this is not set, a public default password is used.": "यह सेट न होने पर एक सार्वजनिक डिफ़ॉल्ट पासवर्ड इस्तेमाल होता है।",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "प्रोडक्शन में साइट शुरू होने के लिए यह ज़रूरी है। आपके कंप्यूटर पर इसके बिना AI सहायक स्क्रीन शुरू नहीं हो सकती।",
   },
   ur: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "ابھی بھی ڈیفالٹ ہے — TOVU_ADMIN_PASSWORD سیٹ کریں۔",
@@ -167,6 +224,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "ٹوکن ہیں۔ منتخب کریں کہ Tovu کس سے شائع کرے۔",
     "Save your {credential} so Tovu can publish on your behalf.": "اپنا {credential} محفوظ کریں تاکہ Tovu آپ کی طرف سے شائع کر سکے۔",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "سرور پر خفیہ کاری کے ساتھ محفوظ ہوتا ہے۔ محفوظ ہونے کے بعد، Tovu اسے دوبارہ کبھی نہیں دکھائے گا۔",
+    "Forms on these pages will not send on a static host: {pages}": "ان صفحات کے فارم اسٹیٹک ہوسٹ پر ارسال نہیں ہوں گے: {pages}",
+    "If this is not set, a public default password is used.": "اگر یہ سیٹ نہ ہو تو ایک عوامی طے شدہ پاس ورڈ استعمال ہوتا ہے۔",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "پروڈکشن میں سائٹ شروع ہونے کے لیے یہ ضروری ہے۔ آپ کے کمپیوٹر پر اس کے بغیر AI معاون کی اسکرین شروع نہیں ہو سکتی۔",
   },
   bn: {
     "Still the default — set TOVU_ADMIN_PASSWORD.": "এখনও ডিফল্ট রয়েছে — TOVU_ADMIN_PASSWORD সেট করুন।",
@@ -175,6 +235,9 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "token. Pick which one Tovu publishes with.": "টোকেন আছে। Tovu কোনটি দিয়ে প্রকাশ করবে বেছে নিন।",
     "Save your {credential} so Tovu can publish on your behalf.": "আপনার {credential} সংরক্ষণ করুন যাতে Tovu আপনার পক্ষ থেকে প্রকাশ করতে পারে।",
     "Stored encrypted on the server. Once saved, Tovu never displays it again.": "সার্ভারে এনক্রিপ্ট করা অবস্থায় সংরক্ষিত থাকে। সংরক্ষণের পর, Tovu এটি আর কখনো দেখাবে না।",
+    "Forms on these pages will not send on a static host: {pages}": "এই পৃষ্ঠাগুলোর ফর্ম স্ট্যাটিক হোস্টে জমা হবে না: {pages}",
+    "If this is not set, a public default password is used.": "এটি সেট না থাকলে একটি সর্বজনবিদিত ডিফল্ট পাসওয়ার্ড ব্যবহার করা হয়।",
+    "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "প্রোডাকশনে সাইট চালু হতে এটি দরকার। আপনার নিজের কম্পিউটারে এটি ছাড়া AI সহায়ক স্ক্রিন চালু হতে পারে না।",
   },
 };
 

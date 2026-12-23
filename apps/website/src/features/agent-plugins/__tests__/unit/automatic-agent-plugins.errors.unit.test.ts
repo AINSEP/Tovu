@@ -28,6 +28,6 @@ test('tool guidance failure leaves the run usable and logs a redacted cause', as
   // Why: Jini 0.7.43 logs the fixed sentence plus an error id; the failure (message and stack) goes to the incident record with the key redacted.
   assert.match(String(warnings.mock.calls[0]?.arguments[1]), /^Could not prepare plugin guidance\. The tool call can proceed\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
   assert.doesNotMatch(JSON.stringify([warnings.mock.calls, records]), /SECRETSECRETSECRETSECRET/);
-  assertReporterDiagnostics({ records, operation: 'application.error', diagnostics: [/boom/] });
+  assertReporterDiagnostics({ records, operation: 'Prepare plugin guidance', diagnostics: [/boom/] });
   runs.forget({ runId: 'run' });
 });

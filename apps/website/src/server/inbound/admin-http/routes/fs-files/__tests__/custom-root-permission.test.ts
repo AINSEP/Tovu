@@ -219,10 +219,9 @@ test(adminChangesTheRoot, async (t) => {
   const baseUrl = await mountRoute(chain, t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-custom-root-perm-"));
 
-  // The trap, asserted rather than assumed: in this workspace admin does NOT hold workspace.manage,
-  // so a gate on it would 403 here while every stubbed-authorize test stayed green.
+  // The fixture removed workspace.manage from the seeded policy; the boot grants must bring it back.
   const workspaceManage = await chain.can(chain.principals.admin, "workspace.manage");
-  assert.equal(workspaceManage.allowed, false, "sanity: the shipping vintage's admin policy has no workspace.manage row");
+  assert.equal(workspaceManage.allowed, true, "the boot grants restore workspace.manage to an older site's admin");
 
   const putRes = await fetch(`${baseUrl}${BASE}`, { method: "PUT", headers: asRole(chain, "admin"), body: JSON.stringify({ path: dir }) });
   assert.equal(putRes.status, 200, "the owner ruling is that admin may change the folder");
@@ -279,14 +278,16 @@ test("a 'viewer' is refused both writing verbs", async (t) => {
   assert.equal(deleteRes.status, 403);
 });
 
-test("the backfill reaches ONLY the admin policy — it never invents rows for editor, viewer, or the permissions this workspace deliberately lacks", async (t) => {
+test("the backfill reaches ONLY the admin policy — it restores the late admin permissions there and never invents rows for editor or viewer", async (t) => {
   const chain = await buildChain();
   await mountRoute(chain, t);
 
   for (const role of ["editor", "viewer"] as const) {
-    const decision = await chain.can(chain.principals[role], "fs_files.custom_root.manage");
-    assert.equal(decision.allowed, false, `whatever grants admin the capability must not reach the ${role} role`);
-    assert.equal(decision.reason, "no_grant");
+    for (const permission of ["fs_files.custom_root.manage", ...ABSENT_IN_SHIPPING_WORKSPACE]) {
+      const decision = await chain.can(chain.principals[role], permission);
+      assert.equal(decision.allowed, false, `granting admin '${permission}' must not reach the ${role} role`);
+      assert.equal(decision.reason, "no_grant");
+    }
   }
 
   const policy = await chain.repos.policies.findByName({ workspaceId: WORKSPACE_ID, name: "admin-builtin-policy" });
@@ -295,9 +296,8 @@ test("the backfill reaches ONLY the admin policy — it never invents rows for e
     (row) => row.permission,
   );
   assert.ok(held.includes("fs_files.custom_root.manage"), "the one capability under discussion is granted");
-  // Restoring any of these to an already-deployed workspace is a separate operator decision — a fix
-  // scoped to one folder control must not make it as a side effect.
+  // Each arrives exactly once, from `admin-role-backfill.ts`, on the first boot after the upgrade.
   for (const permission of ABSENT_IN_SHIPPING_WORKSPACE) {
-    assert.ok(!held.includes(permission), `the backfill must not silently restore '${permission}'`);
+    assert.equal(held.filter((name) => name === permission).length, 1, `the boot grants must restore '${permission}' once`);
   }
 });

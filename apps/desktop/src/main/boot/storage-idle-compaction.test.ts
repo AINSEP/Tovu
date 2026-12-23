@@ -19,8 +19,8 @@ function deps(over: Partial<IdleCompactionRequired> = {}, operations: StorageOpe
     lastAttempt: ({ dir }) => attempts.get(dir),
     recordAttempt: ({ dir, at }) => { attempts.set(dir, at); },
     now: () => 1_000_000_000,
-    setInterval: (_run, ms) => { timers.push(ms); return timers.length; },
-    clearInterval: () => {},
+    setTimeout: (_run, ms) => { timers.push(ms); return timers.length; },
+    clearTimeout: () => {},
     ...over,
   };
   return { d, spawned, timers };
@@ -63,27 +63,37 @@ test("one child at a time", async () => {
   assert.deepEqual(spawned, ["/sites/a"]);
 });
 
-test("the scheduled tick records a failed child once and clears its own interval on dispose", async () => {
-  type Interval = { run: () => void; ms: number };
-  const intervals = new Set<Interval>();
+test("the scheduled tick records a failed child once and clears its own timer on dispose", async () => {
+  type Timer = { run: () => void; ms: number };
+  const armed = new Set<Timer>();
   const attempts: { dir: string; at: number }[] = [];
   const spawns: { dir: string }[] = [];
   const { d } = deps({
-    setInterval: (run, ms) => { const handle = { run, ms }; intervals.add(handle); return handle; },
-    clearInterval: (handle) => { assert.equal(intervals.delete(handle as Interval), true); },
+    setTimeout: (run, ms) => { const handle = { run, ms }; armed.add(handle); return handle; },
+    clearTimeout: (handle) => { assert.equal(armed.delete(handle as Timer), true); },
     recordAttempt: (input) => attempts.push(input),
     lastAttempt: ({ dir }) => attempts.find((attempt) => attempt.dir === dir)?.at,
     spawnCompact: async (input) => { spawns.push(input); throw new Error("CLI refused compaction"); },
   });
   const trigger = createStorageIdleCompaction(d, { tickMs: 73 })!;
-  assert.deepEqual([...intervals].map(({ ms }) => ms), [73]);
-  for (const { run } of intervals) run();
+  assert.deepEqual([...armed].map(({ ms }) => ms), [73]);
+  // A fired one-shot timer is spent; only the re-armed one may remain afterwards.
+  for (const timer of [...armed]) { armed.delete(timer); timer.run(); }
   await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual([...armed].map(({ ms }) => ms), [73], "a refused compaction still schedules the next check");
   assert.deepEqual(attempts, [{ dir: "/sites/a", at: 1_000_000_000 }]);
   assert.equal(await trigger.tick(), "skipped");
   assert.deepEqual(spawns, [{ dir: "/sites/a" }]);
   trigger.dispose();
-  assert.equal(intervals.size, 0);
+  assert.equal(armed.size, 0);
+});
+
+test("a machine in use is not checked again before it could have been idle long enough", () => {
+  for (const [idle, expected] of [[0, 600_000], [590, 60_000], [900, 60_000], ["unknown", 60_000]] as const) {
+    const { d, timers } = deps({ idleSeconds: () => idle });
+    createStorageIdleCompaction(d)!.dispose();
+    assert.deepEqual(timers, [expected], `idle ${idle}`);
+  }
 });
 
 test("overlapping site selection cannot launch two compaction children", async () => {

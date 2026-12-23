@@ -43,6 +43,7 @@ import { DOMAIN_DNS_EGRESS_POLICY } from "../domain-dns-adapters.js";
 import { assistantDaemonRestartRoute, type AdminAssistantDaemonDeps } from "@jini-ai/cms/admin-http/routes/system/assistant-daemon";
 import { restartAssistantDaemon as restartAssistantDaemonReal } from "#src/server/runtime/lifecycle/daemon-supervisor";
 import { registerAdminAssistantPermanentDeletesRoutes, registerAdminAssistantSubagentsRoutes } from "../modules/system-assistant.js";
+import { registerAdminAssistantLiveChatsRoute } from "../../../inbound/admin-http/routes/system/assistant-live-chats.js";
 import { registerAdminDeploymentOverviewRoute, registerAdminExportSiteRoutes, registerAdminPublishSiteRoutes } from "../modules/system-deploy.js";
 import { registerAdminSitesRoutes } from "../modules/sites.js";
 import { registerAdminSiteProfileRoute } from "../modules/site.js";
@@ -193,6 +194,7 @@ function mountSiteAdmin({ app, routeDeps, errors, reporter }: ErrorBoundMountInp
   // own header for why its response never claims the daemon is healthy again.
   registerAdminAssistantDaemonRoutes({ errors, app, deps: routeDeps });
   registerAdminAssistantSubagentsRoutes({ errors, app, deps: routeDeps });
+  registerAdminAssistantLiveChatsRoute({ errors, app, deps: routeDeps });
   registerAdminAssistantPermanentDeletesRoutes({ errors, app, deps: routeDeps });
   // Admin Deployment panel (Overview + Dockerfile tabs) — same `system.read`-gated shape as the
   // module-status route just above; see each route file's own header for why they share it.

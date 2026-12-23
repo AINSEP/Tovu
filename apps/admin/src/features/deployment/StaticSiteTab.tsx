@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { bindStaticSiteTab, createStaticSiteTabProps } from "@jini-ai/devops/deploy/react/StaticSiteTab";
 import { Icon, useWiredCopyToClipboard } from "@jini-ai/ui";
 import { PUBLISH_RUN_RESULT_CLASSES } from "./deployment-classes";
@@ -45,4 +46,42 @@ export const STATIC_SITE_TAB_PROPS = createStaticSiteTabProps({
   },
 });
 
-export const StaticSiteTab = bindStaticSiteTab(STATIC_SITE_TAB_PROPS);
+type TabProps = typeof STATIC_SITE_TAB_PROPS;
+type ExportRun = ReturnType<TabProps["hooks"]["useStaticExportHook"]>["run"];
+
+/** Pages whose form lost its server route in the export, as one comma-separated line. O(n) references. */
+function serverFormPages({ run }: { run: ExportRun }, _options = {}): string {
+  const dropped = run?.droppedReferences ?? [];
+  const forms = dropped.filter(reference => reference.reason === "needs-server" && reference.attribute === "action");
+  return [...new Set(forms.map(reference => reference.page))].join(", ");
+}
+
+/** The engine's export card shows counts and failures only, so the tab adds the server-form warning itself.
+ * It reads the run by observing the tab's own controller rather than polling a second time. */
+export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps }, _options = {}) {
+  return function StaticSiteTabWithFormWarning() {
+    const [pages, setPages] = useState("");
+    const locale = props.hooks.useAdminLocale();
+    // Built once: a new hook or component identity on each render would remount the tab.
+    const [Tab] = useState(() => {
+      function useReportingExport() {
+        const controller = props.hooks.useStaticExportHook();
+        useEffect(() => setPages(serverFormPages({ run: controller.run })), [controller.run]);
+        return controller;
+      }
+      return bindStaticSiteTab({ ...props, hooks: { ...props.hooks, useStaticExportHook: useReportingExport } });
+    });
+    return (
+      <>
+        {pages ? (
+          <div className="notice warning" role="status">
+            {t({ locale, key: "Forms on these pages will not send on a static host: {pages}" }).replace("{pages}", () => pages)}
+          </div>
+        ) : null}
+        <Tab />
+      </>
+    );
+  };
+}
+
+export const StaticSiteTab = bindStaticSiteTabWithFormWarning({ props: STATIC_SITE_TAB_PROPS });

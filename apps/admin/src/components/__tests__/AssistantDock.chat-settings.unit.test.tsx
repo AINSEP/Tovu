@@ -1,4 +1,5 @@
 import { CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
 import { screen, waitFor, within } from "@testing-library/react";
 import { render as renderWithoutProvider } from "@/__tests__/chat-surfaces-render";
 import userEvent from "@testing-library/user-event";
@@ -110,7 +111,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
     const request = String(url);
     if (request.includes("assistant-full-cli")) return Response.json(fullCliBody);
-    if (request.endsWith(`/settings/effective?namespace=${CHAT_HISTORY_COMPACTION_NAMESPACE}`)) {
+    if ([CHAT_HISTORY_COMPACTION_NAMESPACE, ASSISTANT_LIVE_CHATS_NAMESPACE].some((namespace) => request.endsWith(`/settings/effective?namespace=${namespace}`))) {
       return Response.json({ data: [] });
     }
     return Response.json({});
@@ -269,6 +270,11 @@ describe("AssistantDock Chat settings", () => {
     fullCliBody = { enabled: false, canEdit: true, unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." };
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
-    for (const toggle of within(modal).getAllByRole("switch")) expect(toggle).toBeDisabled();
+    // Always on shares the tab but is not a permission: it has its own host lock, so this one leaves it usable.
+    const alwaysOn = await within(modal).findByRole("switch", { name: /Always on/i });
+    const permissions = within(modal).getAllByRole("switch").filter((toggle) => toggle !== alwaysOn);
+    expect(permissions.length).toBeGreaterThanOrEqual(9); // the master and its eight capabilities
+    for (const toggle of permissions) expect(toggle).toBeDisabled();
+    expect(alwaysOn).toBeEnabled();
   });
 });

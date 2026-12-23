@@ -42,7 +42,7 @@ import { ensureAgentDaemonToken, ensureToolExecToken } from "./assistant/index.j
 import { initializeStartupSecrets } from './platform/secrets/startup-secrets.js';
 import { registerAdminDevProxyUpgrade } from "./server/inbound/admin-http/admin-dev-proxy.js";
 import { resolveBindHost, reserveBootListener } from "@jini-ai/devops/local-dev";
-import { bindSiteListener, pinSiteListenerOrigin } from "./server/runtime/boot/site-listener-origin.js";
+import { bindSiteListener, pinSiteListenerOrigin, LOCAL_SITE_ADVERTISED_HOST } from "./server/runtime/boot/site-listener-origin.js";
 import { startSiteDaemonListener } from "./server/runtime/boot/site-daemon-listener.js";
 import { resolveCheckoutRoot } from "./platform/site-dir/product-root.js";
 // The parent-watchdog doc (why, checks, escape hatch, platform posture) moved with the code.
@@ -83,10 +83,10 @@ const useMemory = bootEnv.TOVU_DB === "memory";
 // narrow it, the same resolver `tovu serve` uses (`cli/commands/serve.ts`) for its own, opposite,
 // default.
 const bindHost = resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) });
-// The dev launcher and its local site children open localhost in the browser. Their readiness
-// probes use the bound IPv4 address.
+// The dev launcher and its local site children open localhost in the browser. Parent calls connect
+// to the bound IPv4 address but must name the advertised host.
 const advertisedHost = bindHost === "127.0.0.1"
-  && (process.env.TOVU_DEV_SUPERVISOR_PID || process.env.TOVU_LOCAL_SITE_OWNER_PID) ? "localhost" : bindHost;
+  && (process.env.TOVU_DEV_SUPERVISOR_PID || process.env.TOVU_LOCAL_SITE_OWNER_PID) ? LOCAL_SITE_ADVERTISED_HOST : bindHost;
 
 // Same repo-root `.certs/` cert pair `apps/admin/vite.config.ts`'s gate reads — found by walking up
 // from this module's own location (`resolveCheckoutRoot`), not `process.cwd()`, per the daemon-cwd

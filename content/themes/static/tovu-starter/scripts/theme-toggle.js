@@ -27,10 +27,25 @@
   var chosen = saved === "light" || saved === "dark";
   apply({ mode: chosen ? saved : byClock() });
 
-  // A page left open across 6 am or 6 pm flips by itself until the visitor picks a mode.
-  setInterval(function () {
+  // A page left open across 6 am or 6 pm flips by itself until the visitor picks a mode. One timer
+  // to the next boundary, not a poll, so an open page does no work in between.
+  function followClock() {
     if (!chosen) apply({ mode: byClock() });
-  }, 60000);
+  }
+  function armNextFlip() {
+    var now = new Date();
+    var next = new Date(now);
+    var hour = now.getHours();
+    // Hour 30 is 6 am tomorrow.
+    next.setHours(hour < 6 ? 6 : hour < 18 ? 18 : 30, 0, 0, 0);
+    setTimeout(function () {
+      followClock();
+      if (!chosen) armNextFlip();
+    }, next - now);
+  }
+  if (!chosen) armNextFlip();
+  // A sleeping computer can hold that timer back, so also check when the page is shown again.
+  document.addEventListener("visibilitychange", followClock);
 
   // Every [data-theme-toggle] is wired, not only the first: the header has one and the mobile menu
   // drawer (nav.html's <dialog class="mnav">) has another, and both must stay in step.

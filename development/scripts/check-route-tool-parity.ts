@@ -33,6 +33,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { createChatSettingsGetRegistration } from "@jini-ai/daemon/chat-settings";
+
 import { createApp, createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
 import { ADMIN_SCREENS } from "../../apps/website/src/features/site-inspection/admin-screens.generated.js";
 import { FRONTEND_CONTROL_CAPABILITIES, READ_ONLY_FRONTEND_CAPABILITY_IDS } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
@@ -74,7 +76,9 @@ async function liveTools(_required: Record<string, never> = {}, _optional = {}):
   const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
-  const tools = registry.list({}).map((d) => ({
+  // Each chat run registers this one itself (`agent-daemon-scope-tools.ts`), so the site catalog lacks it.
+  const runTool = createChatSettingsGetRegistration({ readSnapshot: () => undefined }).descriptor;
+  const tools = [...registry.list({}), runTool].map((d) => ({
     id: d.id, readOnly: d.readOnly === true, inputSchema: d.inputSchema, surfaces: ["server"],
   }));
   const frontend = FRONTEND_CONTROL_CAPABILITIES.map((c) => ({

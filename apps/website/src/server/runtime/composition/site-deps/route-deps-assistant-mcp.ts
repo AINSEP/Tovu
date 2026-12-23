@@ -14,6 +14,8 @@ import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
 import type { createFormCollectionRegistry } from "@jini-ai/cms/forms";
 import { INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY } from "@tovu/contracts/assistant-live-chat-policy";
+import { closeAssistantLiveChats } from "../modules/assistant-daemon-client.js";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
 import { SqlAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo";
 import { SqliteExternalMcpToolApprovalRepo } from "#src/platform/db/sqlite/external-mcp-tool-approval-repo.sqlite";
@@ -95,6 +97,15 @@ interface RouteDepsExecutionPluginsRequired {
   pluginExports: ReturnType<typeof composePreAssembly>["pluginExports"];
 }
 
+/** Switching "Always on" off closes the processes already up; a busy one closes after its answer. */
+async function closingLiveChatsWhenOff<T>({ input, done }: { input: { namespace: string; key: string; value: unknown; callerPrincipalId: string }; done: Promise<T> }): Promise<T> {
+  const result = await done;
+  if (input.namespace === ASSISTANT_LIVE_CHATS_NAMESPACE && input.key === ASSISTANT_ALWAYS_ON_KEY && input.value === false) {
+    await closeAssistantLiveChats({ principalId: input.callerPrincipalId, body: { everyone: true } });
+  }
+  return result;
+}
+
 export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "presentationRepo" | "settingsRepo" | "getEffective" | "set" | "instructionsNamespace" | "seoReady" | "seoDeps" | "sitemapService" | "settingsReady" | "assistantSettingsReady" | "visitorToolsManagement" | "adminAssistantEnabled" | "agentPauseGate" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "databaseTransferChatSnapshot" | "databaseTransferDestinationStore" | "adminExecutionCredentialRepo" | "mediaProviderCredentialRepo" | "externalMcpServerRepo" | "bundledSourceRoot" | "mcp" | "preferences" | "providerFaces" | "notifyRosterChanged" | "builtInExternalMcpServerIds" | "externalMcpToolApprovalRepo"> {
   const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
   // See `routes/types.ts`'s `adminAssistantEnabled` field doc — read once here, mirroring
@@ -110,13 +121,13 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
     presentationRepo,
     settingsRepo,
     getEffective,
-    set: (required, optional) => set(required, {
+    set: (required, optional) => closingLiveChatsWhenOff({ input: required.input, done: set(required, {
       ...optional,
       preparePreviewSwitcherWrite: async write => preparePreviewSwitcherWrite({ write, themes: siteThemes, workspaceId: workspaceId, activeThemeId: await resolveActiveThemeId({ presentationRepo, workspaceId: workspaceId }) }),
       canEnablePublicAssistant: async ({ workspaceId }) => (await resolvePublicAssistantAvailability({
         repo: siteAssistantCredentialRepo, sealer: siteAssistantSecretSealer, workspaceId,
       })).ready,
-    }),
+    }) }),
     instructionsNamespace: INSTRUCTIONS_NAMESPACE,
     seoReady,
     seoDeps,

@@ -1,12 +1,12 @@
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { buildAssistantFilesystemNotices } from "./assistant-filesystem-notices.js";
 import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { createToolRegistry } from "@jini-ai/core";
-import { type WarmClaudeOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
+import { type LiveChatsOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { formatBridgePreflightLogLine } from "./run-log-lines.js";
 // @jini-ai/agent-runtime owns this seam; @jini-ai/daemon accepts it as an option.
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
@@ -133,9 +133,9 @@ export function warmClaudeEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean 
   return env.TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
 }
 
-export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console = globalThis.console }: {
+export function createScopeAgentExecutor({ liveChats, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console = globalThis.console }: {
   lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>;
-  warmClaude?: WarmClaudeOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
+  liveChats: LiveChatsOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
   console?: Pick<Console, 'error'>;
 }, _optional = {}) {
 const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostEnv });
@@ -146,7 +146,7 @@ const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostE
 const agentRuntime = createAgentRuntimeBindings({ runtime: assistantRuntime }) satisfies AgentRuntimePort;
 const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, hostEnv: assistantRuntime.hostEnv, agentRuntime }, {
   onCleanupFailure: ({ runId }) => { cleanupFailures.add(runId); console.error('[agent-daemon] CLI cleanup failed'); },
-  ...(warmClaude ? { warmClaude } : {}),
+  liveChats,
   mcpJsonInjection: bridgeInjection,
   promptAugmenter: assistantPromptAugmenter,
   delegatedResultCorrelation,

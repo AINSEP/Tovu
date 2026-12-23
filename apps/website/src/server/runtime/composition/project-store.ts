@@ -1,7 +1,6 @@
 import { providerKeyId } from "@jini-ai/user-management/project-keys/service";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import { sql, type RawBuilder } from "kysely";
-import { DEFAULT_PRAGMAS } from "@jini-ai/db/sqlite";
 import type { KeyAttachments, ProjectKeyTransaction } from "@jini-ai/core/contracts/site/project-key-attachments";
 import { createKeyAttachments, type AttachmentSqlPort } from "@jini-ai/user-management/project-keys/sql/attachments";
 import { createHash } from "node:crypto";
@@ -21,7 +20,7 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { FixedSiteKeyKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { atomicCreateSiteKeyFile, mintSiteKeyHex } from "#src/server/runtime/composition/site-key-write-bindings";
-import { closeSqliteConnection, openNativeSqlite, sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
+import { applyDefaultPragmasRetryingBusy, closeSqliteConnection, openNativeSqlite, sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
 import { migrateProjectDatabase } from "#src/platform/db/migrations/index";
 import { createVaultProviderConfigSource } from "./provider-config-source.js";
 import type { ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
@@ -159,33 +158,12 @@ function openProjectDb({ dbPath }: { dbPath: string }, _optional: Record<string,
     // The same pragmas every site database opener sets (`chat-db.ts`, `content-db.ts`): web and desktop
     // hold this file open together, so WAL readers never block on a writer, and a briefly held lock is
     // retried rather than thrown.
-    enableProjectWal({ db });
+    applyDefaultPragmasRetryingBusy({ db });
   } catch (error) {
     closeSqliteConnection({ source: db });
     throw error;
   }
   return db;
-}
-
-/**
- * WAL setup on a newly created project file can return SQLITE_BUSY without calling SQLite's busy
- * handler. Web and desktop first boots retry that lock only; other errors and exhausted retries
- * propagate to openProjectDb's close-on-error boundary.
- * @complexity O(1): at most 21 attempts and twenty 50 ms sleeps, plus driver lock waits.
- */
-function enableProjectWal({ db }: { db: ReturnType<typeof openNativeSqlite> }, _optional: Record<string, never> = {}): void {
-  const pause = new Int32Array(new SharedArrayBuffer(4));
-  for (let attempt = 0; ; attempt++) {
-    try {
-      // Applied to the retained handle: Jini's openSqliteConnection (0.7.5) closes the handle on a
-      // pragma failure, which would turn this retry into "database connection is not open".
-      for (const pragma of DEFAULT_PRAGMAS) db.pragma(pragma);
-      return;
-    } catch (error) {
-      if ((error as { code?: string } | null)?.code !== "SQLITE_BUSY" || attempt >= 20) throw error;
-      Atomics.wait(pause, 0, 0, 50);
-    }
-  }
 }
 
 /**

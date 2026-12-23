@@ -1,4 +1,5 @@
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -642,7 +643,18 @@ export function AiAssistant(props: AiAssistantProps) {
   const locale = props.useWiredAdminLocaleHook();
   const t = createAiAssistantTranslator({ locale });
 
-  if (loadError) return <div className="notice error">{loadError}</div>;
+  if (loadError) {
+    return (
+      <div className="page ai-assistant-page">
+        <div className="page-header">
+          <div className="page-header-text">
+            <h1 className="page-title">{translateAdminNavLabel({ locale: document.documentElement.lang || "en", key: "AI Assistant" })}</h1>
+          </div>
+        </div>
+        <LoadFailed message="Couldn't load these settings." detail={loadError} requestPath="/assistant/settings" />
+      </div>
+    );
+  }
   if (!settings) return <div className="notice">{t("Loading AI assistant settings…")}</div>;
 
   // Visitor and admin credentials stay on separate tabs; planned controls have their own disclosure.
@@ -745,11 +757,9 @@ export function AiAssistant(props: AiAssistantProps) {
       <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
         <AiAssistantLocaleSync locale={locale} useAiAssistantLocaleSyncHook={props.useAiAssistantLocaleSyncHook} />
         {/*
-          Classic's light pin is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
-          through to its dark variant, which is why this panel rendered dark inside an otherwise-light
-          admin. Pinned to light rather than wired to a setting because this screen has no appearance
-          control of its own and Classic's dark paint here was never verified. Glass follows the
-          document's resolved scheme through the shared controller at this same boundary.
+          The theme boundary is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
+          through to its dark variant, which is why this panel once rendered dark inside an otherwise-light
+          admin. It follows the document's resolved scheme through the shared controller.
 
           `--page-flow` opts out of `.settings-ui-section`'s full-height layout; see that modifier's
           comment in styles.css for the nested-scroller trap it exists to avoid.
