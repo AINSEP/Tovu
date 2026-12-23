@@ -215,6 +215,8 @@ test("production extraResources copies Electron notices, npm CLIs, dependencies 
     // became a workspace), so the config no longer assumes apps/desktop/node_modules.
     ["staging/licenses/LICENSE.electron.txt", "licenses/LICENSE.electron.txt"],
     ["staging/licenses/LICENSES.chromium.html", "licenses/LICENSES.chromium.html"],
+    ["staging/licenses/LICENSE.tovu.txt", "licenses/LICENSE.tovu.txt"],
+    ["staging/licenses/NOTICE.tovu.txt", "licenses/NOTICE.tovu.txt"],
     ["staging/npm/bin/npx-cli.js", "npm/bin/npx-cli.js"],
     ["staging/npm/bin/npm-cli.js", "npm/bin/npm-cli.js"],
     ["staging/npm/package.json", "npm/package.json"],
