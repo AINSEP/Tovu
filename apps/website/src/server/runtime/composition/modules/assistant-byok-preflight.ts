@@ -156,8 +156,7 @@ async function resolveTurnInputsOrRespond(
   if (!credential) {
     respondToApiError({
       res, code: "VALIDATION_ERROR",
-      message:
-        "no usable BYOK credential — supply 'byok' with a supported protocol, a non-empty apiKey, and a model, or save one first in Settings",
+      message: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again.",
     }, { status: 400 });
     return null;
   }

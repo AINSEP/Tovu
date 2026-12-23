@@ -33,7 +33,7 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   const cases = [
     { body: {}, error: "'messages' must end with a non-empty user message" },
     { body: { messages: [{ role: "assistant", content: "Hello" }] }, error: "'messages' must end with a non-empty user message" },
-    { body: { messages, attachmentIds: false }, error: /no usable BYOK credential/ },
+    { body: { messages, attachmentIds: false }, error: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again." },
     ...[null, false, Array(11).fill("file"), [""], [7]].map(attachmentIds => ({ body: { messages, byok, attachmentIds }, error: "Invalid message attachments" })),
     { body: { messages, byok, attachmentIds: ["missing.png"] }, error: "Attachment is unavailable. Reattach it before sending." },
   ];
