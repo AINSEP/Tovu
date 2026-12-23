@@ -4,6 +4,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { isDaemonRunId } from "#src/contracts/core/assistant-run-events";
 import { createChatRunLedger as createLedger } from "@jini-ai/chat/store/runtime";
 import { chatKernel, type ChatKernel } from "#src/platform/db/chat-kernel";
+import { redactAssistantReply } from "./reply-redaction.js";
 import type { SqliteConnectionSource } from "@jini-ai/db/kernel/sqlite";
 import type { ChatRunLedger } from "@jini-ai/chat/store/runtime";
 export type { ChatRunLedger, RunSettlement, RunRef } from "@jini-ai/chat/store/runtime";
@@ -12,7 +13,8 @@ export type { ChatRunLedger, RunSettlement, RunRef } from "@jini-ai/chat/store/r
  * @complexity O(1) indexed reads/writes; event projection remains with the shared ledger.
  */
 export function createChatRunLedger({ store }: { store: ChatKernel | SqliteConnectionSource }, { tracker }: { tracker?: Tracker } = {}): ChatRunLedger {
-  const ledger = createLedger({ kernel: chatKernel({ store }), isDaemonRunId }, {});
+  // The ledger hands the same policy to its durable run store, so saved progress is scrubbed too.
+  const ledger = createLedger({ kernel: chatKernel({ store }), isDaemonRunId }, { redactAssistantReply });
   return { ...ledger,
     async settle(required, optional) {
       const changed = await ledger.settle(required, optional);
