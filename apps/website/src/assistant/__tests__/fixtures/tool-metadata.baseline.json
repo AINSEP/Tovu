@@ -7,6 +7,7 @@
     }
   },
   "keywords": {
+    "theme_save_original": "save store keep current theme files as its original baseline for reset",
     "fs_files_get_custom_root": "which extra custom folder root on this computer is open to file access",
     "deployment_verify_publish_credential": "verify check test saved publish key credential still works with host",
     "skills_list": "list show installed skills enabled disabled",
@@ -405,6 +406,9 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "theme_save_original": [
+      "Save this theme as its original."
+    ],
     "fs_files_get_custom_root": [
       "Which folder on my computer can you read?"
     ],
@@ -2216,6 +2220,10 @@
     ]
   },
   "approvals": {
+    "theme_save_original": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "fs_files_get_custom_root": {
       "class": "read",
       "confirmation": "direct"

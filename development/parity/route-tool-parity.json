@@ -1795,8 +1795,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL"
+      "tools": [
+        "theme_save_original"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/page/publish": {
       "tools": [

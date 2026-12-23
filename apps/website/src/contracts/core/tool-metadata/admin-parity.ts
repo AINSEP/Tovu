@@ -138,3 +138,11 @@ export const fsCustomRootMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+/** Explore's "Save as original" button. */
+export const themeSaveOriginalMetadata = {
+  theme_save_original: {
+    search: { keywords: "save store keep current theme files as its original baseline for reset", queries: ["Save this theme as its original."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
