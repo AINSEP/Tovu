@@ -112,4 +112,9 @@ describe("admin spacing and heading rules", () => {
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });
+
+  it("writes the credential Warning word in the theme's own warning colour", () => {
+    // A lightness fixed for white paper was 1.9:1 on the dark theme's background.
+    expect(rule("styles/site-transfer.css", ".site-transfer-notice-word")).toContain("color: var(--warning);");
+  });
 });
