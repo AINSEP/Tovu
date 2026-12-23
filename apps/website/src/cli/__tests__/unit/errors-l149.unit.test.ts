@@ -44,3 +44,13 @@ test("an error name cannot impersonate a domain class", () => {
   error.name = "ValidationError";
   assert.deepEqual(mapErrorToCliOutcome({ err: error }), { exitCode: 1, stderrLine: "tovu: INTERNAL: foreign" });
 });
+
+test("a secret quoted by a failing command is redacted from the terminal line", () => {
+  const keySecret = "SECRETSECRETSECRETSECRET";
+  const message = `upload refused for tovu_ak_0123456789ab.${keySecret}`;
+  for (const err of [new Error(message), new ValidationError({ message })]) {
+    const line = mapErrorToCliOutcome({ err }).stderrLine ?? "";
+    assert.ok(!line.includes(keySecret), line);
+    assert.match(line, /upload refused for tovu_ak_0123456789ab\.\[REDACTED:tovu_api_key\]$/);
+  }
+});
