@@ -275,7 +275,7 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
-    assert.equal(result.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+    assert.equal(result.error.message, 'Invalid command arguments. Field "/limit" has the wrong type. Expected integer and received number. Resend the corrected input shown in the command contract.');
     const { command: _command, ...perField } = (result.error as unknown as { details: { command: unknown } }).details;
     assert.match(JSON.stringify(perField), /"path":"\/limit"/, "the refusal names the bad field");
   }

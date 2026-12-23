@@ -84,7 +84,9 @@ async function buildHarness(deps: PostToolDeps) {
 
 type Harness = Awaited<ReturnType<typeof buildHarness>>;
 
-const INVALID_ARGUMENTS = "Invalid command arguments. Resend the corrected input shown in the command contract.";
+/** The contract's refusal names each bad field (never its value) and what was wrong with it. */
+const invalidArguments = (issue: string) => `Invalid command arguments. ${issue} Resend the corrected input shown in the command contract.`;
+const EXPECTED_VERSION_NOT_AN_INTEGER = invalidArguments('Field "/expectedVersion" has the wrong type. Expected integer and received string.');
 
 /** The field paths a contract refusal names. */
 function refusedFields(error: unknown) {
@@ -169,7 +171,7 @@ test("invalid templates reach the model as BAD_REQUEST with valid choices and no
       assert.match(result.error.message, /Valid templates: \["page.html","shared.html"\]/);
     } else {
       // A value outside the published type is refused by the contract, before the handler runs.
-      assert.equal(result.error.message, INVALID_ARGUMENTS);
+      assert.equal(result.error.message, invalidArguments(`Field "/template" has the wrong type. Expected the type declared in the schema and received ${typeof template}.`));
       assert.deepEqual(refusedFields(result.error), ["/template"]);
     }
     assert.deepEqual(await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" }), before);
@@ -363,7 +365,7 @@ test("a shape rejection keeps its schema decoration and gains no second code pre
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.deepEqual([result.error.code, result.error.message], ["BAD_REQUEST", INVALID_ARGUMENTS]);
+  assert.deepEqual([result.error.code, result.error.message], ["BAD_REQUEST", EXPECTED_VERSION_NOT_AN_INTEGER]);
   assert.deepEqual(refusedFields(result.error), ["/expectedVersion"]);
 
   // The contract stops this value first; the handler's own wrapping is exercised directly.

@@ -306,7 +306,7 @@ test("a malformed expectedVersion reaches the model as a DIFFERENT, shape-flavou
   assert.equal(res.ok, false, JSON.stringify(res));
   if (res.ok) return;
   assert.equal(res.error.code, "BAD_REQUEST");
-  assert.equal(res.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+  assert.equal(res.error.message, 'Invalid command arguments. Field "/expectedVersion" has the wrong type. Expected integer and received string. Resend the corrected input shown in the command contract.');
   const { command: _command, ...perField } = (res.error as unknown as { details: { command: unknown } }).details;
   assert.match(JSON.stringify(perField), /expectedVersion/);
   // NOT a bare `!includes("VERSION_CONFLICT")` — the schema this rejection is decorated with quotes
