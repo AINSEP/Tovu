@@ -4,6 +4,7 @@ import { MEDIA_DESCRIPTION_STATEMENTS } from '../migrations/0046_media_descripti
 import { CHANGE_SET_ACTOR_KIND_STATEMENTS } from '../migrations/0047_change_set_actor_kind.js';
 import { BLOB_GC_JOURNAL_STATEMENTS } from '../migrations/0048_blob_gc_journal.js';
 import { LEDGER_ACTOR_KIND_STATEMENTS } from '../migrations/0050_ledger_actor_kind.js';
+import { MAIL_SEND_LEDGER_ERROR_MESSAGE_STATEMENTS } from '../migrations/0052_mail_send_ledger_error_message.js';
 import { WEBHOOK_SUBSCRIPTION_CREATOR_KIND_STATEMENTS } from '../migrations/0043_webhook_subscription_creator_kind.js';
 import { OPTIMISTIC_CONCURRENCY_VERSIONS_STATEMENTS } from '../migrations/0042_optimistic_concurrency_versions.js';
 import { OWNER_PASSKEYS_SQL } from '../migrations/0041_owner_passkeys.js';
@@ -242,6 +243,7 @@ function freshSiteOperations({ client }: { client: ReturnType<typeof sqliteClien
     "0047_change_set_actor_kind": CHANGE_SET_ACTOR_KIND_STATEMENTS,
     "0048_blob_gc_journal": BLOB_GC_JOURNAL_STATEMENTS,
     "0050_ledger_actor_kind": LEDGER_ACTOR_KIND_STATEMENTS,
+    "0052_mail_send_ledger_error_message": MAIL_SEND_LEDGER_ERROR_MESSAGE_STATEMENTS,
     "0018_form_submission_remote_receipts": FORM_SUBMISSION_REMOTE_RECEIPTS_STATEMENTS,
     "0019_form_delivery_plans": FORM_DELIVERY_PLANS_STATEMENTS,
     "0020_vault_api_connection_kind": () => {
