@@ -661,3 +661,9 @@ test('without an explicit export decision the boot asks this launch environment,
     await f.close();
   }
 });
+
+test('every declared product event name is lowercase words joined by underscores', () => {
+  const names = Object.keys(PRODUCT_EVENTS);
+  assert.ok(names.length > 0, 'the catalog declares no events');
+  assert.deepEqual(names.filter((name) => !/^[a-z]+(?:_[a-z]+)+$/.test(name)), []);
+});
