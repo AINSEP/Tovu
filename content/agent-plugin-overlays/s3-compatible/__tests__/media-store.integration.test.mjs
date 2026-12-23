@@ -223,6 +223,8 @@ test("env-selected S3 media store end to end: uploadMedia() writes to S3-compati
 
   const { media: uploaded } = await uploadMedia({
     deps: {
+      // Jini's uploadMedia now takes the hasher as a dependency instead of importing it.
+      createHash,
       clock: deps.clock,
       idGen: deps.idGen,
       mediaRepo: deps.mediaRepo,
