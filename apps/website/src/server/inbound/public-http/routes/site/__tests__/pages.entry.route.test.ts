@@ -28,7 +28,7 @@ async function composedSite() {
   const { workspaceId } = deps;
   const gadgetType: ContentTypeRecord = {
     workspaceId, key: "gadget", label: "Gadget", status: "active", version: 1,
-    fields: [{ name: "colour", kind: "text", required: false }],
+    fields: [{ name: "colour", kind: "text", required: false, queryable: false }],
   };
   await contentTypeRepo.save(gadgetType);
   const entry = (slug: string, overrides: Partial<EntryRecord> = {}): EntryRecord => ({

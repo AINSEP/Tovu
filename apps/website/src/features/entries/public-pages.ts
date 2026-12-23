@@ -136,11 +136,7 @@ export function toEntryPageRecord({ entry, contentType }: { entry: EntryRecord; 
 export function entryPageSeoDeps({ seoDeps, record, path }: { seoDeps: SeoHostBindings; record: PublicPostRecord; path: string }, _optional: Record<string, never> = {}): SeoHostBindings {
   return {
     ...seoDeps,
-    postRepo: {
-      findById: async () => record,
-      extractPlainText: seoDeps.postRepo.extractPlainText.bind(seoDeps.postRepo),
-      isTrashed: seoDeps.postRepo.isTrashed.bind(seoDeps.postRepo),
-    },
+    postRepo: { ...seoDeps.postRepo, findById: async () => record },
     urls: { postPublicPath: () => path, urlFor: async () => null },
   };
 }

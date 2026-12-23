@@ -70,7 +70,7 @@ test('a backup that cannot be written leaves the database unchanged', async t =>
   const ops = path.join(path.dirname(f.b.paths.contentDbPath), 'ops');
   fs.chmodSync(ops, 0o500);
   try {
-    await rejectsWith(readB(f), /nothing in it was changed/);
+    await rejectsWith(readB(f), /its content was left as it was/);
   } finally {
     fs.chmodSync(ops, 0o700);
   }

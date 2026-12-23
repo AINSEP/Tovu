@@ -77,6 +77,7 @@ async function upgradeContent({ filePath, copies }: { filePath: string; copies: 
   const db = openSqliteContentConnection({ filePath });
   try {
     const kernel = contentKernel({ store: db });
+    // Before the copy, as at boot: it only closes the records of interrupted plugin changes, never content.
     await recoverIncompleteDataModuleMigrations({ store: kernel });
     const journalPath = defaultDatabaseJournalDbPath({}, { contentDbPath: filePath });
     await migrateSqliteContentFile(
@@ -105,7 +106,7 @@ async function putBack({ name, dir, copies, error }: { name: string; dir: string
     const next = error instanceof DatabaseDiskSpaceError
       ? 'There is not enough free disk space for the backup. Free some up, then try again.'
       : `Open ${name} in Tovu to see why.`;
-    return `Tovu could not back up and upgrade ${name}'s database, so nothing in it was changed. ${next}`;
+    return `Tovu could not back up and upgrade ${name}'s database, so its content was left as it was. ${next}`;
   }
   const where = copies.map(copy => describeCopy({ name, dir, backupPath: copy.backupPath })).join(' and ');
   try {

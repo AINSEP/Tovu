@@ -10,9 +10,9 @@ const form = renderHtmlForm({
   hooks: { field: 'data-tovu-field', form: 'data-tovu-form', success: 'data-jini-form-success', error: 'data-tovu-form-error' },
   fields: [
     { id: 'name', label: 'Your name', type: 'text', required: true },
-    { id: 'message', label: 'Message', type: 'textarea' },
-    { id: 'topic', label: 'Topic', type: 'select', options: [{ value: 'a', label: 'A' }] },
-    { id: 'agree', label: 'Agree', type: 'checkbox' },
+    { id: 'message', label: 'Message', type: 'textarea', required: false },
+    { id: 'topic', label: 'Topic', type: 'select', required: false, options: [{ value: 'a', label: 'A' }] },
+    { id: 'agree', label: 'Agree', type: 'checkbox', required: false },
   ],
 });
 const page = (body: string) => `<html><body>${body}<div id="tovu-site-assistant-root"></div></body></html>`;
