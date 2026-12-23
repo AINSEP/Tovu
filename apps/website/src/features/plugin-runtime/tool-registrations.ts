@@ -12,7 +12,8 @@ import type { PluginDiscoveryRecord, PluginInstallerPort } from '@jini-ai/plugin
 import type { PluginProviderFacesPort } from '@jini-ai/plugins/runtime/service-ports';
 import { buildPluginManagementRegistrations, pluginManagementDerivedRiskFor } from '@jini-ai/plugins/host/tools';
 import { bindPluginManagementTools } from './host-tool-binding.js';
-import type { InstalledAgentPlugin, SetAgentPluginEnabledResult } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+import type { SetAgentPluginEnabledResult } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+import type { listInstalledPlugins } from "#src/features/agent-plugins/lifecycle";
 
 
 /** Host dependency slice kept structural so tool wiring does not import the server RouteDeps composition root. */
@@ -37,7 +38,7 @@ export interface PluginsToolDeps extends OperatorLocaleDeps {
   assertAgentPluginActivationsWritable?: (required: { workspaceRoot: string }) => Promise<void>;
   /** Bind the same lifecycle owner with host effects; no module replacement is needed for failures. */
   setAgentPluginEnabled?: (required: SetAgentPluginEnabledInput) => Promise<SetAgentPluginEnabledResult>;
-  listInstalledAgentPlugins?: (required: { workspaceRoot: string }, optional?: Record<string, never>) => Promise<readonly InstalledAgentPlugin[]>;
+  listInstalledAgentPlugins?: typeof listInstalledPlugins;
   /** Bound to the existing remembered-approval store; only enable escalations get reusable keys. */
   nativeApprovalMemory?: RememberedApprovalPort;
   uninstallAgentPlugin?: AgentPluginUninstallToolDeps["uninstallAgentPlugin"];

@@ -943,13 +943,15 @@ test('publishStaticSite succeeds through the real export and reports the owner-e
     await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
       input: { namespace: SITE_CONSENT_NAMESPACE, key, value, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
   }
-  let report: Awaited<ReturnType<typeof deps.exportSiteBound>> | undefined;
+  // Named through RouteDeps: the composed bag also carries Jini's narrower export-run signature.
+  const exportSiteBound: RouteDeps["exportSiteBound"] = deps.exportSiteBound;
+  let report: Awaited<ReturnType<typeof exportSiteBound>> | undefined;
   const result = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets,
     credentialSource: { async resolve() { return { ok: true, basis: { kind: "env" as const }, token: 'fixture-token' }; }, async isConfigured() { return { configured: true, basis: { kind: "env" as const } }; } },
     buildTarget: () => fakeDeployTarget(captured),
   }, {
     workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen,
-    exportSiteBound: async (options) => (report = await deps.exportSiteBound(options)),
+    exportSiteBound: async (options) => (report = await exportSiteBound(options)),
     config: { target: 'vercel' }, projectName: 'fixture',
   });
   // Other export warnings may share the string, so match the consent sentence rather than the whole field.

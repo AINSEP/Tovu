@@ -96,6 +96,7 @@ function mediaController(overrides: Partial<MediaController> = {}): MediaControl
     fileInputRef: { current: null },
     selectedFileName: "",
     onFileChange: vi.fn(),
+    takeFiles: vi.fn(),
     upload: vi.fn(async () => {}),
     editingId: null,
     setEditingId: vi.fn(),
