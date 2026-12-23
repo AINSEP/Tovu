@@ -42,8 +42,7 @@ test("BYOK pins history, credential and attachment validation before opening SSE
     assert.equal(response.status, 400);
     const { error } = await response.json() as { error: { code: string; message: string } };
     assert.equal(error.code, "VALIDATION_ERROR");
-    if (entry.error instanceof RegExp) assert.match(error.message, entry.error);
-    else assert.equal(error.message, entry.error);
+    assert.equal(error.message, entry.error);
   }
 });
 
