@@ -302,7 +302,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "A theme decides how your site looks. Your content, meaning pages, posts, menus and media, is stored separately, so you can switch themes without rewriting anything."
+                "text": "A theme decides how your site looks and how its content is arranged. Tovu themes come in tiers, which differ in how much a theme is allowed to do."
               }
             ]
           },
@@ -314,7 +314,16 @@
             "content": [
               {
                 "type": "text",
-                "text": "What a theme is made of"
+                "text": "Kinds of theme"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "The same content renders through whichever theme you choose. What changes from tier to tier is how much a theme can do."
               }
             ]
           },
@@ -329,7 +338,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Templates:",
+                        "text": "Static",
                         "marks": [
                           {
                             "type": "bold"
@@ -338,7 +347,7 @@
                       },
                       {
                         "type": "text",
-                        "text": " the layouts your pages and posts are shown in."
+                        "text": ": plain HTML, CSS and JavaScript, with every file editable. New sites start on one, Tovu Starter. Its scripts run in your visitors' browsers, so use static themes from authors you trust."
                       }
                     ]
                   }
@@ -352,7 +361,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "A header and footer",
+                        "text": "Declarative",
                         "marks": [
                           {
                             "type": "bold"
@@ -361,7 +370,7 @@
                       },
                       {
                         "type": "text",
-                        "text": ", shared by every page."
+                        "text": ": pure data, meaning design tokens, JSON templates and a stylesheet. No code runs, so it is safe to install from anyone."
                       }
                     ]
                   }
@@ -375,7 +384,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Styles:",
+                        "text": "Templated",
                         "marks": [
                           {
                             "type": "bold"
@@ -384,7 +393,7 @@
                       },
                       {
                         "type": "text",
-                        "text": " a stylesheet, plus a short list of colors, fonts and spacing you can change in one place."
+                        "text": ": adds loops and conditions through Liquid, a sandboxed template language. It cannot run code on your server."
                       }
                     ]
                   }
@@ -398,7 +407,7 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Extras:",
+                        "text": "Handlebars",
                         "marks": [
                           {
                             "type": "bold"
@@ -407,7 +416,30 @@
                       },
                       {
                         "type": "text",
-                        "text": " images, fonts and scripts the theme needs."
+                        "text": ": the same idea with the Handlebars template language."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Code",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": planned for full JavaScript and frameworks. It is not built yet."
                       }
                     ]
                   }
@@ -416,11 +448,143 @@
             ]
           },
           {
-            "type": "paragraph",
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
             "content": [
               {
                 "type": "text",
-                "text": "Most themes are plain HTML, CSS and JavaScript, so you can read and edit every file. Some are written in a template language (Liquid or Handlebars) that can use loops and conditions but cannot run code on your server."
+                "text": "What ships in a theme"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "theme.json",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": the manifest, with the theme's id, version, fonts and tier."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "tokens.json",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": design tokens for color, type, spacing and radii."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "render/pages/",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": the templates, which arrange each kind of page."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "render/partials/",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": shared pieces such as navigation and footer."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "css/theme.css",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ": the stylesheet."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "content": [
+              {
+                "type": "text",
+                "text": "themes/static/tovu-starter/\n  theme.json           # id, version, fonts, tier\n  tokens.json\n  render/\n    pages/index.html   # templates and pages, full HTML\n    partials/nav.html  # nav, footer, ...\n  css/theme.css\n  scripts/"
               }
             ]
           },
@@ -668,11 +832,36 @@
             ]
           },
           {
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Where behavior comes from"
+              }
+            ]
+          },
+          {
             "type": "paragraph",
             "content": [
               {
                 "type": "text",
-                "text": "You can also ask the assistant to do any of this in plain words. To go further, such as adding features a theme cannot provide, see "
+                "text": "Whatever the tier, a theme gains new capability from a "
+              },
+              {
+                "type": "text",
+                "text": "plugin",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": ", the trusted plane where code lives with its permissions shown up front. See "
               },
               {
                 "type": "text",
@@ -682,6 +871,22 @@
                     "type": "link",
                     "attrs": {
                       "href": "/how-plugins-work"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "text": "The Plugin API",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "/plugin-api"
                     }
                   }
                 ]
