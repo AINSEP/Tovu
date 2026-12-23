@@ -19,6 +19,7 @@
     "pretest": "npm run build:preload",
     "test": "node scripts/test.ts",
     "gates": "node scripts/check-gates.ts",
+    "smoke:speech-helper": "node --import ./scripts/resolve-ts-ext.ts --test scripts/smoke-speech-helper.ts",
     "smoke:packaged-chat": "node scripts/smoke-packaged-chat.ts",
     "smoke:packaged-embedded-chat": "node scripts/smoke-packaged-embedded-chat.ts",
     "probe:partition-cache:package": "electron-builder --mac dir --config scripts/measure-partition-cache/electron-builder.probe.yml",

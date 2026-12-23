@@ -1400,7 +1400,7 @@ When the Codex child process exits before reporting a result, the adapter emits 
 - Found by: tovu-8f, on the third pre-push attempt. Layer: Tovu desktop tests (`src/speech/mac-on-device-transcriber.test.ts`, "the real Swift helper (darwin toolchain)").
 - Symptom: `swiftc` hit its 110 s timeout at load ~30, so "check command emits the availability JSON contract" failed. Run on its own, it passes (21/21).
 - Root: the unit gate does real toolchain work, a full Swift compile, with a fixed timeout, and the gate shares the machine with several Electron apps and agents. This is the same class as the CLI boundary timeouts fixed in e6413765f6.
-- Fix (proposed): move the real-toolchain contract test into a separate darwin smoke lane (the packaged-speech smoke). Keep only the hermetic contract tests in the unit gate.
+- Fixed 2026-12-23: the test moved to `apps/desktop/scripts/smoke-speech-helper.ts` (`npm run smoke:speech-helper`), run by the Mac `assistant-gate` job in `desktop-release.yml`. Linux CI had always skipped it, so no CI job ran it before. Not run in CI yet.
 
 ## Route coverage CI hangs in "Route tests + coverage (src/server-scoped)" (found 2026-12-09 by tovu-8f)
 - Runs on main hang in `npm run test:cov:server` until GitHub's 6 h limit; 3 of the last 6 runs were cancelled after hours (48007428987, 48122745635, 48436587158) and the other 2 that finished failed. The job has no `timeout-minutes`, so a hang burns a runner for 6 h.

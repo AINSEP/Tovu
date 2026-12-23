@@ -82,6 +82,9 @@ jobs:
         run: |
           npm run quality:site-identity
           node --import tsx --test --test-timeout=60000 --test-concurrency=2 development/eslint-rules/__tests__/site-identity-keys.unit.test.ts development/scripts/__tests__/desktop-assistant-release-gate.unit.test.ts
+      - name: Real Swift speech helper compiles and answers its availability check
+        working-directory: apps/desktop
+        run: npm run smoke:speech-helper
       - name: Build the shipping payload and both admin surfaces
         run: |
           npm run build

@@ -23,6 +23,16 @@ test('release and release-branch pushes require the packaged two-site gate', () 
   assert.ok(!gate['continue-on-error'], 'gate failures must block release');
 });
 
+// bug#1185: the desktop unit suite compiled the real Swift helper and timed out on busy machines,
+// while Linux CI skipped it. The Mac release gate is the only place that has to run it.
+test('the Mac release gate, not the desktop unit suite, compiles the real Swift speech helper', () => {
+  const step = workflow.jobs['assistant-gate'].steps.find((entry: any) => /smoke:speech-helper/.test(String(entry.run ?? '')));
+  assert.equal(step?.['working-directory'], 'apps/desktop');
+  assert.equal(step['continue-on-error'], undefined, 'a broken helper must block the release');
+  const unitTest = readFileSync(new URL('../../../apps/desktop/src/speech/mac-on-device-transcriber.test.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(unitTest, /node:child_process/, 'the unit test must not start a real compiler');
+});
+
 test('manual dispatch from main with a desktop tag runs the gate and every release job', () => {
   for (const job of ['assistant-gate', 'gates', 'build', 'store-identity', 'release']) {
     assert.match(workflow.jobs[job].if, /github.event_name == 'workflow_dispatch' && startsWith\(inputs.tag, 'desktop-v'\)/);
