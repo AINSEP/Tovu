@@ -31,8 +31,7 @@ import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collect
  * placeholder is the post editor's, copy and default class names included: `.editor-body .is-empty`
  * in `styles.css` draws it.
  */
-function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
-  const locale = useAdminLocale();
+function useCollectionEntryBodyEditor({ ariaLabel, locale }: { ariaLabel: string; locale: string }, _optional = {}): Editor | null {
   return useEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false }),
@@ -45,17 +44,26 @@ function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _opt
   });
 }
 
-/** The host-owned collaborators every `useCollectionEntryEditor` mount here receives. */
-export const collectionEntryEditorHostDeps: Pick<
+/**
+ * The host-owned collaborators every `useCollectionEntryEditor` mount here receives. The body
+ * editor takes the same `locale` the hook was given: Jini hands `useBodyEditor` only the label, so
+ * reading the locale again inside it made a second, unrelated source for it (and a second fetch
+ * when the hook runs on an injected port).
+ */
+export function collectionEntryEditorHostDeps({ locale }: { locale: string }, _optional = {}): Pick<
   CollectionEntryEditorDependencies<Editor>,
   "kit" | "entryLifecycleFailureMessage" | "versionConflictMessage" | "slugRedirectPath" | "useBodyEditor"
-> = {
-  kit: collectionsHostKit,
-  entryLifecycleFailureMessage,
-  versionConflictMessage: VERSION_CONFLICT_MESSAGE,
-  slugRedirectPath,
-  useBodyEditor: useCollectionEntryBodyEditor,
-};
+> {
+  return {
+    kit: collectionsHostKit,
+    entryLifecycleFailureMessage,
+    versionConflictMessage: VERSION_CONFLICT_MESSAGE,
+    slugRedirectPath,
+    useBodyEditor: function useBodyEditor({ ariaLabel }) {
+      return useCollectionEntryBodyEditor({ ariaLabel, locale });
+    },
+  };
+}
 
 const navigateToEntry: CollectionEntryEditorDependencies<Editor>["navigate"] = (routePath, ...options) =>
   defaultNavigate({ routePath }, ...options);
@@ -73,7 +81,7 @@ export function useWiredCollectionEntryEditor(props: {
 }): JiniCollectionEntryEditorController<Editor> {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
+  const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps({ locale }) });
   const { entry, contentType, loaded, loadError } = controller;
   const base = "/collections/" + encodeURIComponent(props.contentTypeKey);
   const active = loaded && !loadError && contentType?.key === props.contentTypeKey;
