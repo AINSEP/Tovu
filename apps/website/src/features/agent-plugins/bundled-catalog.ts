@@ -63,12 +63,14 @@ export const HOST_SOON_AGENT_PLUGINS: ReadonlySet<string> = new Set(["posthog", 
  * `tovu-deploy-fly` -> `deploy` (2026-09-29): one deploy plugin for every host; the fly.io server
  * procedure moved again to `fly` in Phase B, so it now retires straight into `fly`.
  *
- * `deploy` -> every plugin split out of it (Phase B7, 2026-10-12): `fly`, `render`, `railway`, `github`
- * (GitHub Actions deploys) and Phase A's static hosts. All of them, not just `fly`: Jini keeps a
+ * `deploy` -> every hosting plugin split out of it (Phase B7, 2026-10-12): `fly`, `render`, `railway`
+ * and Phase A's static hosts. All of them, not just `fly`: Jini keeps a
  * retired plugin until EVERY listed successor is installed at its seeded digest
  * (@jini-ai/agent-plugins 0.4.5, R6), and a workspace whose installed `deploy` predates the split still
  * carries what each of them took over; one failed seed must not cost that capability. Fly is first:
  * it is the outcome's `successorId` and the name `deploy` answers to (`RETIRED_PLUGIN_REPLACEMENTS`).
+ * `github` took over Actions deploys but is not listed: Jini also carries an owner's "off" from
+ * `deploy` to every successor, and turning hosting off must not turn source control off.
  *
  * `create-tovu-theme` and `tovuize-site` -> `tovu-theme` (2026-10-06): one theme plugin for both
  * jobs, a new theme or a converted static site. They shared the theme-format rules and had started
@@ -81,7 +83,7 @@ export const HOST_SOON_AGENT_PLUGINS: ReadonlySet<string> = new Set(["posthog", 
  */
 export const RETIRED_BUNDLED_AGENT_PLUGINS: ReadonlyMap<string, string | readonly string[]> = new Map<string, string | readonly string[]>([
   ["tovu-deploy-fly", "fly"],
-  ["deploy", ["fly", "render", "railway", "github", "vercel", "netlify", "cloudflare", "github-pages", "s3-compatible"]],
+  ["deploy", ["fly", "render", "railway", "vercel", "netlify", "cloudflare", "github-pages", "s3-compatible"]],
   ["cloudflare-pages", "cloudflare"],
   ["create-tovu-theme", "tovu-theme"],
   ["tovuize-site", "tovu-theme"],

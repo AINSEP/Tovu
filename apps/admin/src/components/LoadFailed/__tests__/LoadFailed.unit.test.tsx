@@ -15,6 +15,14 @@ function report(path: string): void {
 }
 
 describe("LoadFailed", () => {
+  it("shows a fallback reason that matches the headline only once and keeps retry available", () => {
+    const message = "Couldn't load exports.";
+    render(<LoadFailed message={message} detail={message} requestPath="/site-shares" />);
+
+    expect(screen.getByRole("alert").textContent).toBe(message);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
   it("shows a refusal's reason in plain view, asks for no report, and retries on request", () => {
     const onRetry = vi.fn();
     render(<LoadFailed message="Couldn't load this post." detail="You don't have permission to see this post." requestPath="/posts/" onRetry={onRetry} />);

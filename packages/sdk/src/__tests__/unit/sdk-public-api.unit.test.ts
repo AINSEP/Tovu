@@ -141,7 +141,7 @@ test('SDK external type contracts are declared package dependencies for standalo
   const root = path.resolve(import.meta.dirname, '../../..');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   // Keep standalone SDK consumers on the same published contracts as the host.
-  assert.equal(manifest.dependencies['@jini-ai/core'], '0.7.43');
+  assert.equal(manifest.dependencies['@jini-ai/core'], '0.7.46');
   const hostManifest = JSON.parse(fs.readFileSync(path.join(root, '../../package.json'), 'utf8'));
   assert.equal(hostManifest.dependencies['@jini-ai/core'], manifest.dependencies['@jini-ai/core']);
   const tree = ts.createSourceFile('index.ts', fs.readFileSync(path.join(root, 'src/index.ts'), 'utf8'), ts.ScriptTarget.Latest, true);

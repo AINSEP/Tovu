@@ -238,7 +238,7 @@ for (const removal of ["delete", "trash"] as const) {
     assert.equal(result.ok, false, JSON.stringify(result));
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
-    assert.equal(result.error.message, "CONTENT_POST_NOT_FOUND: post 'p1' was not found");
+    assert.equal(result.error.message, "CONTENT_POST_NOT_FOUND: post 'p1' was not found. Use content_post_list to find the right id, then try again.");
     const stored = await repo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
     if (removal === "delete") assert.equal(stored, null);
     else { assert.equal(stored?.deletedAt, NOW); assert.equal(stored?.title, "Shared Post"); }

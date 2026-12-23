@@ -53,7 +53,7 @@
 
 :where(.jini-consent-page) .jini-status { padding: 0.15rem 0.55rem; border-radius: var(--r-pill); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 :where(.jini-consent-page) .jini-status-ok { background: var(--ok-bg); color: var(--ok); }
-:where(.jini-consent-page) .jini-status-neutral { background: var(--surface-3); color: var(--muted); }
+:where(.jini-consent-page) .jini-status-neutral { background: var(--surface-3); color: var(--fg-2); }
 
 /* The Jini consent sheet reads its paint through `--jini-admin-*` names (each falls back to a shared
    `--jini-*` token for hosts that map nothing). Map every one to the admin's own name, declared on

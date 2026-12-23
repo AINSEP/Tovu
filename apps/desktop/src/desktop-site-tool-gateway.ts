@@ -124,14 +124,14 @@ async function readApprovalReply({ response }: { response: Response }, _optional
 }
 
 function rejectApprovalReply({ status, body }: { status: number; body: ReturnType<typeof decodeApprovalFailure> }, _optional = {}): never {
-  if (status === 409 && body?.code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
+  const { code, errorId, reason } = body ?? {};
+  if (status === 409 && code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
   // This response came through the captured generation's authenticated loopback session.
-  const errorId = body?.errorId;
   if (status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
     throw new RecordedDesktopIpcError({ errorId });
   }
-  const reason = body?.reason ? `: ${body.reason}` : "";
-  throw new Error(`Could not deliver site approval (HTTP ${status})${reason}`);
+  const suffix = reason ? `: ${reason}` : "";
+  throw new Error(`Could not deliver site approval (HTTP ${status})${suffix}`);
 }
 
 /** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */

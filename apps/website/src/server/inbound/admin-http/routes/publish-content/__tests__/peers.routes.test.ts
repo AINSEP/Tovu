@@ -263,6 +263,7 @@ test("a private-address peer answers 502 with the allowed-development-hosts diag
   const body = (await res.json()) as { error: string; code: string };
   assert.equal(body.code, "EGRESS_REFUSED");
   assert.match(body.error, /allowed development hosts/);
+  assert.match(body.error, /TOVU_PUBLISH_CONTENT_DEV_HOSTS/, "the owner is told which setting allows the address");
   assert.equal(body.error.includes("10.1.2.3"), false, "the resolved address must not be echoed to a caller");
   assert.equal(body.error.includes(API_KEY), false);
 });

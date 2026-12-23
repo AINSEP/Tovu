@@ -211,7 +211,7 @@ test("an authentication failure keeps its partial answer and never launches a co
     assert.equal(saved.runStatus, "canceled");
     assert.equal(saved.content, "Partial");
     assert.equal(saved.events?.at(-1)?.kind, "status");
-    assert.deepEqual(saved.events?.at(-1), { kind: "status", label: "Not logged in. Saved work is above." });
+    assert.deepEqual(saved.events?.at(-1), { kind: "status", label: "Not logged in. Saved work is above.", detail: "Not logged in" });
     assert.equal(launches, 0);
   } finally { db.close(); }
 });

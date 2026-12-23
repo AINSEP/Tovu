@@ -412,10 +412,9 @@ test("overwrite live: ticks sent through the relay to an OLD-build live are refu
     }),
     502
   );
-  assert.deepEqual(refused, {
-    error: "https://peer.example.com is on an older Tovu, so it can't overwrite these yet. Update https://peer.example.com, then publish again.",
-    code: "PEER_CANNOT_OVERWRITE",
-  });
+  const { error, ...rest } = refused;
+  assert.deepEqual(rest, { code: "PEER_CANNOT_OVERWRITE" });
+  assert.match(error, /^The destination runs an older version that cannot overwrite content\. Update it before publishing again\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
   assert.equal(peerClient.calls.some((call) => call.url.endsWith("/publish-content/bundles")), false, "nothing may be staged on the old live");
 });
 

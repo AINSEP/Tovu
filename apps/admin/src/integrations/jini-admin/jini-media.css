@@ -467,7 +467,7 @@
    existing published/active/trashed vocabulary above. */
 :is(.jini-page, .jini-dialog) .jini-status-ok { background: var(--ok-bg); color: var(--ok); }
 :is(.jini-page, .jini-dialog) .jini-status-warning { background: var(--warning-bg); color: var(--warning); }
-:is(.jini-page, .jini-dialog) .jini-status-neutral { background: var(--surface-3); color: var(--muted); }
+:is(.jini-page, .jini-dialog) .jini-status-neutral { background: var(--surface-3); color: var(--fg-2); }
 
 /* Editor */
 /* `.editor-page` (the old `display:flex;flex-direction:column;gap:0.9rem` outer wrapper) is

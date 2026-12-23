@@ -194,7 +194,8 @@ async function prepareAccountKeyFixture() {
   });
   const oldRow = await repo.findByServerId({ workspaceId, serverId: "resend" });
   assert.equal(oldRow?.authMode, "oauth");
-  await repo.upsert({ ...oldRow, enabled: true, allowedToolNames: JSON.stringify(["list-domains"]), writeAllowedToolNames: "[]" });
+  // A real edit advances the version, which is what marks the grants as the operator's.
+  assert.equal(await repo.updateIfVersion({ record: { ...oldRow, enabled: true, allowedToolNames: JSON.stringify(["list-domains"]), writeAllowedToolNames: "[]" }, expectedVersion: oldRow.version, replaces: { sealedEnv: oldRow.sealedEnv, sealedOAuth: oldRow.sealedOAuth } }), true);
   return { deps, surfaces, card, repo, credentials, sealer, label, workspaceId, sendingBefore, requests };
 }
 

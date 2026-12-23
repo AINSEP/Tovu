@@ -53,22 +53,36 @@ describe("abandoned run subscriptions", () => {
 
   it("records a refused cancel of a run that is still starting", async () => {
     const logged = vi.spyOn(adminLogger, "error").mockImplementation(() => undefined);
-    let resolveBody!: (value: { run: { id: string } }) => void;
-    const body = new Promise<{ run: { id: string } }>((resolve) => { resolveBody = resolve; });
-    const json = vi.fn(() => body);
-    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
-      url === "/api/runs/pending/cancel" ? { ok: false, status: 500 } : { ok: true, json }));
-    const controller = new AbortController();
+    let accept!: () => void;
+    const pending = new Promise<void>((resolve) => { accept = resolve; });
+    const json = vi.fn(async () => ({ run: { id: "late-run" } }));
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/runs/pending/cancel") return { ok: false, status: 500 };
+      await pending;
+      return { ok: true, json };
+    });
+    vi.stubGlobal("fetch", request);
+    const stop = new AbortController();
+    const detach = new AbortController();
     const started = createLocalCliTransport().startRun({
       agentId: "claude-code",
       history: [{ id: "user-1", role: "user", content: "hello" }],
-      signal: controller.signal,
+      assistantMessageId: "assistant-1",
+      signal: detach.signal,
+      cancelSignal: stop.signal,
     }, handlers());
-    await vi.waitFor(() => expect(json).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith("/api/runs", expect.anything()));
 
-    controller.abort();
-    resolveBody({ run: { id: "late-run" } });
+    // Acceptance ends when the POST resolves, before the client reads its body.
+    stop.abort();
+    detach.abort();
+    expect(json).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith("/api/runs/pending/cancel", expect.objectContaining({
+      body: JSON.stringify({ messageId: "assistant-1" }),
+    }));
+    accept();
     await started;
+    expect(json).toHaveBeenCalledTimes(1);
 
     await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
       { message: "[assistant] Could not cancel the accepted run" },

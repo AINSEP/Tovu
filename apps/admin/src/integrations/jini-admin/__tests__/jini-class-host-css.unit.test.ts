@@ -112,6 +112,12 @@ describe('host CSS for the Jini screens keeps the generic look', () => {
     }
   });
 
+  it('keeps neutral status text and fill consistent in shared pages and dialogs', () => {
+    expectParity('src/integrations/jini-admin/jini-media.css', [
+      [['.status-neutral'], [':is(.jini-page, .jini-dialog) .jini-status-neutral']],
+    ]);
+  });
+
   it('cookie consent page (integrations/jini-admin/consent-screen.css)', () => {
     const scope = ':where(.jini-consent-page)';
     const buttonShape = `${scope} :is(.jini-btn-primary, .jini-btn-secondary)`;
