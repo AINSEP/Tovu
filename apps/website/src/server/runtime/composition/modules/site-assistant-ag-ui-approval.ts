@@ -11,6 +11,7 @@ import type { RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { requestHookInput } from "#src/platform/express/request-facts";
 import type { VisitorAgUiWriter, VisitorTurnWriter } from "./site-assistant-ag-ui.js";
+import { abortIfAlreadyClosed } from "../stream-response.js";
 
 /**
  * @file AG-UI visitor approvals (P6-T2.T): one logical turn may span several HTTP segments. The
@@ -43,8 +44,7 @@ export function createVisitorTurnSegments({ initial }: { initial: VisitorSegment
 export function watchSegmentClose({ segment, abort }: { segment: VisitorSegment; abort: AbortController }, _optional = {}): void {
   const { res } = segment;
   res.on("close", () => { if (!res.writableEnded) abort.abort(); });
-  // `close` fires once: a visitor who left during an earlier await never reaches that listener.
-  if ((res.destroyed || res.closed) && !res.writableEnded) abort.abort();
+  abortIfAlreadyClosed({ res, abort });
 }
 
 /**
