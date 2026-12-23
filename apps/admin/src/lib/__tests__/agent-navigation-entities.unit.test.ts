@@ -94,7 +94,8 @@ it.each([
   ["collections", "collection-type", "events", contentTypes, "/collections/events"],
   ["collections", "collection-entry", "e1", { ...contentTypes, "/entries": { items: [{ id: "e1", type: "events" }] } }, "/collections/events/e1"],
   ["widgets", "widget-region", "footer", { [`${WS}/widgets/regions/footer`]: { id: "area-1" } }, "/widgets/regions/footer"],
-  ["integrations", "webhook-subscription", "s1", { [`${WS}/integrations/subscriptions`]: { subscriptions: [{ id: "s1" }] } }, "/addons/integrations/s1"],
+  // The screen's own path carries `?tab=webhooks` (ADDONS_PANEL_PATHS), and page navigation keeps a screen's query on its entity routes.
+  ["integrations", "webhook-subscription", "s1", { [`${WS}/integrations/subscriptions`]: { subscriptions: [{ id: "s1" }] } }, "/addons/integrations/s1?tab=webhooks"],
   ["email", "email-template", "t1", { [`${WS}/email-templates/t1`]: { id: "t1" } }, "/email/templates/t1"],
 ] as const)("%s opens an existing %s and refuses a missing one", async (screen, type, id, responses, routePath) => {
   serve(responses);
