@@ -68,7 +68,7 @@ test("an oversized body is a JSON 413 and never reaches the handler", async (t) 
   const base = await serve(t, route);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", headers: { "content-type": "text/plain" }, body: "x".repeat(100) });
   assert.equal(response.status, 413);
-  assert.deepEqual(await response.json(), { ok: false, error: "body too large" });
+  assert.deepEqual(await response.json(), { error: { code: "PAYLOAD_TOO_LARGE", message: "body too large" } });
   assert.equal(route.seen.length, 0);
 });
 
@@ -77,7 +77,7 @@ test("an undecodable body is a 400", async (t) => {
   const base = await serve(t, route);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", headers: { "content-type": "text/plain", "content-encoding": "gzip" }, body: "not gzip" });
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { ok: false, error: "unreadable body" });
+  assert.deepEqual(await response.json(), { error: { code: "BAD_REQUEST", message: "unreadable body" } });
 });
 
 test("a handler failure is a redacted 500 whose error ID matches one redacted server log", async (t) => {
@@ -87,15 +87,16 @@ test("a handler failure is a redacted 500 whose error ID matches one redacted se
   const base = await serve(t, route, incidents);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
   assert.equal(response.status, 500);
-  const body = await response.json() as { ok: boolean; error: string; errorId: string };
-  assert.deepEqual({ ...body, errorId: "ID" }, { ok: false, error: "The mail provider's delivery report could not be recorded. The provider retries it.", errorId: "ID" });
-  assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+  const body = await response.json() as { error: { code: string; message: string; details: { errorId: string } } };
+  const { errorId } = body.error.details;
+  assert.deepEqual(body, { error: { code: "INTERNAL_ERROR", message: "The mail provider's delivery report could not be recorded. The provider retries it.", details: { errorId } } });
+  assert.match(errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   // The caller is unauthenticated: the reply carries the ID only, never the cause.
   assert.doesNotMatch(JSON.stringify(body), /store failed/);
   assert.equal(incidents.entries.length, 1);
   const line = JSON.stringify(incidents.entries[0]);
   assert.match(line, /mail-feedback:record/);
-  assert.ok(line.includes(body.errorId), "the log carries the same error ID");
+  assert.ok(line.includes(errorId), "the log carries the same error ID");
   assert.match(line, /store failed near/, "the log keeps the message");
   assert.match(line, /mail-feedback\.unit\.test/, "the log keeps the stack");
   assert.ok(!line.includes(secret), "secrets are redacted from the log");
@@ -152,9 +153,8 @@ for (const kind of ["Error", "non-Error"] as const) {
     const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
     assert.equal(response.status, 500);
     assert.deepEqual(await response.json(), {
-      ok: false,
-      error: "The mail provider's delivery report could not be recorded. The provider retries it.",
-      errorId: "ERR-7E57-0000-0000-0000",
+      error: { code: "INTERNAL_ERROR", message: "The mail provider's delivery report could not be recorded. The provider retries it.",
+        details: { errorId: "ERR-7E57-0000-0000-0000" } },
     });
     assert.deepEqual(records, [{
       required: { error: failure, operation: "mail-feedback:record", step: "mail-feedback:record" },
