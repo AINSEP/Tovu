@@ -336,6 +336,51 @@ exports[`request-shape table: what every fetching member sends > clearFsFilesCus
 }
 `;
 
+exports[`request-shape table: what every fetching member sends > clearTrace 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "POST",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/clear",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "POST",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/clear",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
 exports[`request-shape table: what every fetching member sends > completeMfa 1`] = `
 {
   "full": {
@@ -4839,6 +4884,51 @@ exports[`request-shape table: what every fetching member sends > listCustomCrede
 }
 `;
 
+exports[`request-shape table: what every fetching member sends > listDeployHistory 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/deploy-history",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/deploy-history",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
 exports[`request-shape table: what every fetching member sends > listDocuments 1`] = `
 {
   "full": {
@@ -6422,7 +6512,7 @@ exports[`request-shape table: what every fetching member sends > mediaContentTyp
         "body": undefined,
         "cache": undefined,
         "credentials": "same-origin",
-        "hasSignal": false,
+        "hasSignal": true,
         "headers": [],
         "keepalive": undefined,
         "method": "HEAD",
@@ -6437,7 +6527,7 @@ exports[`request-shape table: what every fetching member sends > mediaContentTyp
         "body": undefined,
         "cache": undefined,
         "credentials": "same-origin",
-        "hasSignal": false,
+        "hasSignal": true,
         "headers": [],
         "keepalive": undefined,
         "method": "HEAD",
@@ -7072,6 +7162,186 @@ exports[`request-shape table: what every fetching member sends > readDocumentTex
         "keepalive": undefined,
         "method": "GET",
         "url": "/api/admin/v1/workspaces/workspace-local/media/%3Cid%3E/text",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
+exports[`request-shape table: what every fetching member sends > readExamples 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/examples?kind=%3Ckind%3E&name=%3Cname%3E&since=7&appVersion=%3CappVersion%3E&arch=%3Carch%3E",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/examples?kind=%3Ckind%3E&name=%3Cname%3E",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
+exports[`request-shape table: what every fetching member sends > readLaunches 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/launches?since=7&appVersion=%3CappVersion%3E&arch=%3Carch%3E",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/launches",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
+exports[`request-shape table: what every fetching member sends > readTimings 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings?since=7&kind=%3Ckinds%3E&sort=count&appVersion=%3CappVersion%3E&arch=%3Carch%3E",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings",
+      },
+    ],
+    "outcome": "resolved",
+  },
+}
+`;
+
+exports[`request-shape table: what every fetching member sends > readTraceSpans 1`] = `
+{
+  "full": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/spans?traceId=%3CtraceId%3E",
+      },
+    ],
+    "outcome": "resolved",
+  },
+  "min": {
+    "calls": [
+      {
+        "body": undefined,
+        "cache": undefined,
+        "credentials": "same-origin",
+        "hasSignal": true,
+        "headers": [
+          [
+            "content-type",
+            "application/json",
+          ],
+        ],
+        "keepalive": undefined,
+        "method": "GET",
+        "url": "/api/admin/v1/workspaces/workspace-local/system/timings/spans?traceId=%3CtraceId%3E",
       },
     ],
     "outcome": "resolved",
