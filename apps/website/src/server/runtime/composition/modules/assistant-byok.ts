@@ -4,10 +4,10 @@ import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/se
 import { registerAdminToolCallRoute, type LocalAccessShell } from "#src/server/inbound/admin-http/routes/tools/call";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import type { SiteStoragePort } from "./storage-routes.js";
 import { admittedToolSources, stopRunsForToolAccessChange } from '@jini-ai/daemon';
 import type { ToolAccessChange } from '@jini-ai/core/contracts/site/daemon';
+import { loweringFailure } from "./assistant-tool-access-lowering.js";
 import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { askAgentPluginChoice } from "#src/assistant/ask-choice-tool";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -121,6 +121,9 @@ interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly activateServerFederation: (required: { readonly router: InternalRouteTarget }, optional?: Record<string, never>) => void;
 }
 
+/** How long a stopped provider turn gets to finish its cleanup. */
+const BYOK_CLEANUP_MS = 4_000;
+
 /** A provider ignoring Stop must produce a failure rather than leave the OFF request hanging.
  * Existing handlers receive the aborted turn signal; this deadline never claims they completed.
  * @complexity O(1), one cleared timer per affected live provider turn. */
@@ -128,7 +131,7 @@ async function awaitByokCleanup({ done }: { done: Promise<void> }, _optional = {
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([done, new Promise<void>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new ToolAccessLoweringError()), 4_000);
+      timer = setTimeout(() => reject(new Error('the provider answer did not finish stopping')), BYOK_CLEANUP_MS);
     })]);
   } finally { if (timer) clearTimeout(timer); }
 }
@@ -330,5 +333,6 @@ async function lowerLocal(change: ToolAccessChange, { liveToolRuns, resolvedTool
       waitForCleanup: ({ runId }) => { const entry = selectedRun({ runId, action: "await" }); return awaitByokCleanup({ done: entry.done }); },
       notice: async ({ runId, message }) => { const entry = selectedRun({ runId, action: "notify" }); const response = entry.res; writeStreamEvent({ res: response, event: 'agent', data: { type: 'status', label: message } }); writeStreamEvent({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
     }, {});
-    if (result.failedRunIds.length) throw new ToolAccessLoweringError();
+    const failed = result.failedRunIds.length;
+    if (failed) throw loweringFailure({ cause: new Error(`${failed} provider answer(s) did not finish stopping within ${BYOK_CLEANUP_MS / 1000} s`) });
   }

@@ -24,7 +24,7 @@ const MAX_LOWERING_REPLY_BYTES = 1024 * 1024;
 /** The one public error, carrying why. Logged here because the roster-change bus replaces a
  * listener's error with its own, so no later handler sees the cause.
  * @complexity O(n) in the message length. */
-function loweringFailure({ cause }: { cause: unknown }): ToolAccessLoweringError {
+export function loweringFailure({ cause }: { cause: unknown }): ToolAccessLoweringError {
   console.warn('[assistant] tool access was not lowered:', redactedFailureText({ error: cause }));
   return Object.assign(new ToolAccessLoweringError(), { cause });
 }

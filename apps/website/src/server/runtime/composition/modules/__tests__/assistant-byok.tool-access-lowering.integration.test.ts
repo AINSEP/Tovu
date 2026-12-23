@@ -71,3 +71,30 @@ test('plugin OFF aborts an affected provider stream, awaits cleanup, and preserv
   await providerClosed;
   assert.equal(disconnected, true);
 });
+
+test('plugin OFF says why in the log when a provider answer ignores Stop', { timeout: 45_000 }, async t => {
+  resetExternalMcpRosterChangeListenersForTests(); resetAssistantDaemonSingletonForTests();
+  t.after(() => { resetExternalMcpRosterChangeListenersForTests(); resetAssistantDaemonSingletonForTests(); });
+  const warn = t.mock.method(console, 'warn', () => {});
+  const deps = createRouteDeps();
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
+  surface.registry.register({ descriptor: { id: 'mcp__mail__read', description: 'Read mail', inputSchema: { type: 'object' }, metadata: { mcpSource: { id: 'mail', host: 'mail.example', pluginId: 'mail-plugin' } } }, policy: { authorize: async () => "allow" as const }, handler: async () => ({ ok: true }) });
+  let started!: () => void; let release!: () => void;
+  const providerStarted = new Promise<void>(resolve => { started = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  t.after(() => release());
+  const module = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: surface, runProvider: async () => {
+    started();
+    await held;
+    throw new Error('released by the test');
+  } });
+  const app = express(); app.use(express.json()); registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+  module.registerRoutes?.({ app }); module.activateServerFederation?.({ router: app });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const turn = fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Please answer.' }], byok: { protocol: 'anthropic', apiKey: 'fixture-test-key', model: 'fixture', baseUrl: 'http://127.0.0.1:9' } }) }).then(response => response.text());
+  await providerStarted;
+  await assert.rejects(notifyExternalMcpRosterChanged({ lowered: { pluginIds: ['mail-plugin'] } }), { code: 'TOOL_ACCESS_STOP_FAILED' });
+  assert.match(warn.mock.calls.map(call => call.arguments.join(' ')).join('\n'), /tool access was not lowered: .*1 provider answer\(s\) did not finish stopping within 4 s/);
+  release();
+  await turn;
+});
