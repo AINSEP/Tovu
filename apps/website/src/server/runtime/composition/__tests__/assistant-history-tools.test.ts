@@ -64,10 +64,15 @@ test('the shared daemon/BYOK manifest installs both tools with projected read me
   const deps: AssistantHistoryHostDeps = { workspaceId: 'site', authorize: async () => ({ allowed: true, reason: 'matched' }), chatHistory: () => { throw new Error('no eager read'); } };
   const tools = buildAssistantHistoryTools({ deps }, {});
   assert.deepEqual(tools.map(tool => tool.descriptor.id), ['assistant_chats_list', 'assistant_chat_read']);
+  // Jini's catalog now words resume guidance as a "Use when:" line per tool (it once said "summarise the state").
+  const resumeGuidance: Record<string, RegExp> = {
+    assistant_chats_list: /Use when: The user wants to find or resume previous work/,
+    assistant_chat_read: /Use when: You have a chat id and need the messages, such as when continuing interrupted work\./,
+  };
   for (const tool of tools) {
     assert.deepEqual(tool.descriptor.metadata, nativeToolMetadata.byId[tool.descriptor.id]);
     assert.equal(tool.descriptor.metadata?.approval?.class, 'read');
-    assert.match(tool.descriptor.description ?? '', /summarise the state/);
+    assert.match(tool.descriptor.description ?? '', resumeGuidance[tool.descriptor.id]!);
     assert.equal((tool.descriptor.inputSchema as { additionalProperties: boolean }).additionalProperties, false);
   }
 });
