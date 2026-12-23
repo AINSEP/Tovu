@@ -8,6 +8,9 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock } from "@jini-ai/platform/system";
 import { createPublishContentPeer, saveConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { AesGcmSecretSealer, fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
+import { set } from "@jini-ai/core/settings";
+import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 
 import { setExecutionCredential } from "#src/assistant/execution-credential-store";
 import { setSiteAssistantCredential } from "#src/assistant/site-credential-store";
@@ -52,10 +55,10 @@ async function harness() {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
   const registrations: ToolRegistration[] = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
     { surfaces: { surfaceExchanges }, options: { contributions } });
-  const call = async (toolId: string, as: string = principalId): Promise<any> => {
+  const call = async (toolId: string, as: string = principalId, input: Record<string, unknown> = {}): Promise<any> => {
     const registration = registrations.find((candidate) => candidate.descriptor.id === toolId);
     assert.ok(registration, `expected '${toolId}' to be wired`);
-    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input: {} });
+    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input });
   };
   const keyring = new InMemoryKeyring();
   const secrets = { sealer: new AesGcmSecretSealer({ keyring }), keyring, clock: deps.clock };
@@ -111,4 +114,22 @@ test("publishing destinations are listed with their connection state and no key"
   assert.deepEqual(state, { Staging: [false, true], Live: [true, false] });
   assertNoPartOf(answer, PEER_KEY);
   await assert.rejects(() => call("publish_content_list_peers", "nobody"));
+});
+
+test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
+  const { deps, principalId, call } = await harness();
+  await deps.settingsUiTabsReady;
+  await deps.siteTitleReady;
+  const prefer = (value: boolean) => call("settings_set_value", principalId, { namespace: "core.interface", key: "preferSubagents", scope: "user", value });
+  const read = () => call("assistant_get_subagents_status");
+  assert.deepEqual(await read(), { on: true, permissionAllowed: true, preferSubagents: true });
+  await prefer(false);
+  assert.deepEqual(await read(), { on: false, permissionAllowed: true, preferSubagents: false });
+  await prefer(true);
+  await set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.settingsPrincipals, authorize: deps.authorize },
+    input: { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_CLI_PERMISSIONS_KEY, scope: "user", workspaceId: deps.workspaceId,
+      principalId, callerPrincipalId: principalId, authWorkspaceId: deps.workspaceId,
+      value: { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true, capabilities: { subagents: false } }).capabilities } } } });
+  assert.deepEqual(await read(), { on: false, permissionAllowed: false, preferSubagents: true });
+  await assert.rejects(() => call("assistant_get_subagents_status", "nobody"));
 });

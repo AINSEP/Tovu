@@ -11,6 +11,7 @@
     "system_get_site_key_status": "site key encryption key source file environment healthy missing mismatch status",
     "assistant_get_key_status": "assistant ai api key saved configured visitor chat provider model status",
     "publish_content_list_peers": "publish destinations peers saved sites connected list targets",
+    "assistant_get_subagents_status": "subagents on off agent behavior delegate prefer subagents permission status",
     "newsletter_import_subscriptions": "import bulk add many subscribers members mailing list newsletter batch upload signups",
     "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
     "theme_save_original": "save store keep current theme files as its original baseline for reset",
@@ -423,6 +424,9 @@
     ],
     "publish_content_list_peers": [
       "Which sites can I publish to, and which is connected?"
+    ],
+    "assistant_get_subagents_status": [
+      "Are subagents turned on?"
     ],
     "newsletter_import_subscriptions": [
       "Add all of these members to the newsletter list at once."
@@ -2260,6 +2264,10 @@
       "confirmation": "direct"
     },
     "publish_content_list_peers": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_subagents_status": {
       "class": "read",
       "confirmation": "direct"
     },

@@ -195,4 +195,8 @@ export const adminStatusMetadata = {
     search: { keywords: "publish destinations peers saved sites connected list targets", queries: ["Which sites can I publish to, and which is connected?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_get_subagents_status: {
+    search: { keywords: "subagents on off agent behavior delegate prefer subagents permission status", queries: ["Are subagents turned on?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
 } as const satisfies ToolMetadataById;
