@@ -140,3 +140,14 @@ test("purging a selected row removes its index entry and invalidates media evide
   assert.deepEqual(invalidations, [{ owner: posts }, { owner: posts }]);
   assert.equal(postRepoReads(), 2, "each completed transaction reads the current post repo");
 });
+
+test("an assistant's move records the agent as actor_kind; a principal-only move records none", async () => {
+  const { deps, db } = rig();
+  await deps.trash.trash({ ...trashInput("w-ai"), actor: { principalId: "owner-1", pluginId: "assistant" } });
+  await deps.trash.trash(trashInput("w-hand"));
+  const actorOf = (entityId: string) => ({
+    ...(db.$client.prepare("SELECT actor_kind, actor_id FROM trashed_items WHERE entity_id = ?").get(entityId) as object),
+  });
+  assert.deepEqual(actorOf("w-ai"), { actor_kind: "agent", actor_id: "owner-1" });
+  assert.deepEqual(actorOf("w-hand"), { actor_kind: null, actor_id: null });
+});

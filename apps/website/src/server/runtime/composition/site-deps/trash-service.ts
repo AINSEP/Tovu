@@ -7,7 +7,7 @@ import { createContentDbTransactionRunner } from "#src/features/trash/index";
 import { createTrashService } from "@jini-ai/cms/trash";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { unhideIfRemoveThrows, type createDirectoryTrashAdapter } from "@jini-ai/cms/trash/adapters/directory";
-import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
+import { attributeAssistantTrash, reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import type { SiteStore } from "../open-site-store.js";
 import type { SqliteTrashRepo } from "#src/features/trash/index";
 import type { TrashAdapter } from "@jini-ai/cms/trash";
@@ -31,7 +31,7 @@ export function composeTrashService(required: ComposeTrashServiceRequired, _opti
   // "marker + revision append", and `remove` is called from inside it (a nested one joins). Named (not inlined) because
   // the comments moderation service needs the SAME runner to wrap its own two writes.
   const trashTransaction = createContentDbTransactionRunner({ store: kernel });
-  const trash = createTrashService({
+  const trash = attributeAssistantTrash({ trash: createTrashService({
     repo: trashRepo,
     adapters: trashAdapters,
     idGen,
@@ -42,7 +42,7 @@ export function composeTrashService(required: ComposeTrashServiceRequired, _opti
     entityPolicy: ({ entityType }) => (trashAdapters).has(entityType)
   }, {
     retentionDays: TRASH_RETENTION_DAYS,
-  });
+  }) });
   // Folder moves before the Trash row is written; if that write throws, move the folder back.
   const removePlugin: RemovePluginFn = unhideIfRemoveThrows({ onRollbackError: reportDirectoryRollbackFailure, adapter: pluginTrashAdapter, remove: bindRemoveEntity({
     trash: trash,
