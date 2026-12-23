@@ -20,11 +20,11 @@
             "content": [
               {
                 "type": "text",
-                "text": "This editor is now using a real "
+                "text": "This is your first post. It is listed on your Blog page. To change it, open "
               },
               {
                 "type": "text",
-                "text": "TipTap",
+                "text": "Posts",
                 "marks": [
                   {
                     "type": "bold"
@@ -33,21 +33,24 @@
               },
               {
                 "type": "text",
-                "text": " document with styled prose instead of an empty demo box."
+                "text": " in the admin and choose Welcome to Tovu. When you no longer need it, delete it."
               }
             ]
           },
           {
-            "type": "paragraph",
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
             "content": [
               {
                 "type": "text",
-                "text": "Use it to pressure-test the shell before we fill in the rest of the CMS."
+                "text": "Three things to do first"
               }
             ]
           },
           {
-            "type": "bulletList",
+            "type": "orderedList",
             "content": [
               {
                 "type": "listItem",
@@ -57,7 +60,11 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Bold",
+                        "text": "Change the text on your home page: open "
+                      },
+                      {
+                        "type": "text",
+                        "text": "Pages",
                         "marks": [
                           {
                             "type": "bold"
@@ -66,20 +73,47 @@
                       },
                       {
                         "type": "text",
-                        "text": " and "
+                        "text": " and edit Home."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pick a look for your site: open "
                       },
                       {
                         "type": "text",
-                        "text": "italic",
+                        "text": "Themes",
                         "marks": [
                           {
-                            "type": "italic"
+                            "type": "bold"
                           }
                         ]
                       },
                       {
                         "type": "text",
-                        "text": " formatting should be obvious immediately."
+                        "text": " and choose "
+                      },
+                      {
+                        "type": "text",
+                        "text": "Activate",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": "."
                       }
                     ]
                   }
@@ -93,48 +127,24 @@
                     "content": [
                       {
                         "type": "text",
-                        "text": "Lists, quotes, and code blocks should round-trip through the API."
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "type": "listItem",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "content": [
+                        "text": "Write your first post: open "
+                      },
                       {
                         "type": "text",
-                        "text": "Switch themes in Appearance to verify the frontend actually changes."
+                        "text": "Posts",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ", create a post and publish it."
                       }
                     ]
                   }
                 ]
-              }
-            ]
-          },
-          {
-            "type": "blockquote",
-            "content": [
-              {
-                "type": "paragraph",
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "Build the skateboard first, but make sure it actually rolls."
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "codeBlock",
-            "content": [
-              {
-                "type": "text",
-                "text": "console.log('Tovu shell is live');"
               }
             ]
           }

@@ -114,18 +114,18 @@ function seededPost(
   };
 }
 
-// --- The original welcome post (a route test depends on id "post-home" / slug "welcome") ---
+// --- The welcome post a new site starts with, written for its owner ---
+//
+// A route test depends on id "post-home" / slug "welcome".
 
 const welcomeDoc: JsonObject = doc({ kids: [
-  p({ kids: ["This editor is now using a real ", t({ text: "TipTap" }, { marks: ["bold"] }), " document with styled prose instead of an empty demo box."] }),
-  p({ kids: ["Use it to pressure-test the shell before we fill in the rest of the CMS."] }),
-  ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "Bold" }, { marks: ["bold"] }), t({ text: " and " }), t({ text: "italic" }, { marks: ["italic"] }), t({ text: " formatting should be obvious immediately." })] })] }),
-    "Lists, quotes, and code blocks should round-trip through the API.",
-    "Switch themes in Appearance to verify the frontend actually changes.",
+  p({ kids: ["This is your first post. It is listed on your Blog page. To change it, open ", t({ text: "Posts" }, { marks: ["bold"] }), " in the admin and choose Welcome to Tovu. When you no longer need it, delete it."] }),
+  h({ level: 2, text: "Three things to do first" }),
+  ol({ items: [
+    li({ kids: [p({ kids: ["Change the text on your home page: open ", t({ text: "Pages" }, { marks: ["bold"] }), " and edit Home."] })] }),
+    li({ kids: [p({ kids: ["Pick a look for your site: open ", t({ text: "Themes" }, { marks: ["bold"] }), " and choose ", t({ text: "Activate" }, { marks: ["bold"] }), "."] })] }),
+    li({ kids: [p({ kids: ["Write your first post: open ", t({ text: "Posts" }, { marks: ["bold"] }), ", create a post and publish it."] })] }),
   ] }),
-  quote({ lines: ["Build the skateboard first, but make sure it actually rolls."] }),
-  code({ text: "console.log('Tovu shell is live');" }),
 ] });
 
 // --- Content-owned homepage (`post.ts`'s `ROOT_SLUG`) ---
@@ -135,7 +135,7 @@ const welcomeDoc: JsonObject = doc({ kids: [
 // always falling back to the active theme's own `index.html` — the theme's stock `basic` demo
 // page describes a fictional product named "Basic", which is misleading as a brand-new site's
 // front door. Kept deliberately short and honest (unlike the fictional stock demo) rather than
-// duplicating `welcomeDoc`'s longer walkthrough, which stays reachable at its own `/welcome` slug.
+// duplicating `welcomeDoc`'s first steps, which stay reachable at its own `/welcome` slug.
 
 const rootDoc: JsonObject = doc({ kids: [
   p({ kids: ["This is your home page. The heading, buttons, cards and latest posts around this text come from your theme; this paragraph is yours to change under Pages in the admin."] }),
