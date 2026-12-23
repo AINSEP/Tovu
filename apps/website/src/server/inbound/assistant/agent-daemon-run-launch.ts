@@ -55,7 +55,7 @@ export async function launchAgentRun(ports: RunPorts & {
   ports.runState.startupStage = 'shell environment';
   const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
     excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
-    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
+    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };
