@@ -406,11 +406,13 @@ describe("nav wiring", () => {
 });
 
 it("draws each Local CLI card with the tool's mark, not the first letter of its name", async () => {
-  fetchMock.mockImplementation(async (url: string) =>
-    String(url).includes("/assistant/execution/detect-agents")
-      ? jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] })
-      : jsonResponse({ data: { publicEnabled: false } }),
-  );
+  // Local CLI cards only show where the server says it runs on this computer; an unanswered
+  // deployment check keeps them hidden (the deployed-site rule), so the stub answers it.
+  fetchMock.mockImplementation(async (url: string) => {
+    if (String(url).includes("/assistant/execution/detect-agents")) return jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] });
+    if (String(url).includes("/system/deployment-overview")) return jsonResponse({ data: { mode: "local" } });
+    return jsonResponse({ data: { publicEnabled: false } });
+  });
   const { container } = render(<AiAssistant {...requiredAiAssistantHooks} tabId="admin" />);
 
   await waitFor(() => expect(container.querySelector(".jini-agent-card-icon .agent-icon")).not.toBeNull());
