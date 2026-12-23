@@ -1132,16 +1132,23 @@ test("publish-site: consent never blocks a static publish, whether the banner is
   assert.ok(deps.siteConsent);
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   t.after(() => rmSync(publishOutputDir, { recursive: true, force: true }));
-  const trigger = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target: "github-pages", owner: "octo", repo: "demo-repo", projectName: "demo" }) });
-  assert.equal(trigger.status, 202, JSON.stringify(await trigger.clone().json()));
-  for (let attempt = 0, status = "running"; attempt < 200 && status === "running"; attempt++) {
-    await delay(20);
-    status = (await (await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { headers: { cookie } })).json()).status;
-  }
+  const publishOnce = async () => {
+    const trigger = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target: "github-pages", owner: "octo", repo: "demo-repo", projectName: "demo" }) });
+    assert.equal(trigger.status, 202, JSON.stringify(await trigger.clone().json()));
+    for (let attempt = 0, status = "running"; attempt < 200 && status === "running"; attempt++) {
+      await delay(20);
+      status = (await (await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { headers: { cookie } })).json()).status;
+    }
+  };
+  await publishOnce();
   const principalId = await deps.ownerPrincipalId;
   await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
     input: { namespace: SITE_CONSENT_NAMESPACE, key: "enabled", value: true, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
   assert.equal(await deps.siteConsent.deploymentCheck({ principalId, permission: "system.publish" }), null);
+  assert.deepEqual(await deps.siteConsent.deploymentWarnings({ principalId, permission: "system.publish" }),
+    [{ code: "PRIVACY_PAGE_MISSING", field: "privacyPolicyUrl", message: "Publish the linked privacy page before enabling consent." }]);
+  // The publish still starts with that warning outstanding.
+  await publishOnce();
 });
 
 
