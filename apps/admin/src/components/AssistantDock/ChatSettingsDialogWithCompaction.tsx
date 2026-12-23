@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChatSettingsDialog } from "@jini-ai/chat/react";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
 import { ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
+import { describeApiError } from "../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../lib/admin-http/assistant-live-chats-api";
 import { settingsApi } from "../../lib/admin-http/settings-api";
 
@@ -31,7 +32,7 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     try {
       await settingsApi.setSetting({ namespace, key: settingKey, scope: "workspace", valueJson: next });
       setOn(next);
-    } catch { setError("Could not save the change. Try again."); } finally { setBusy(false); }
+    } catch (e) { setError(describeApiError({ e, fallback: "Could not save the change. Try again." })); } finally { setBusy(false); }
   };
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
 }

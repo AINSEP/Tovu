@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
+import { ApiError } from "../../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../../lib/admin-http/assistant-live-chats-api";
 import { settingsApi } from "../../../lib/admin-http/settings-api";
 import { ChatSettingsDialogWithCompaction } from "../ChatSettingsDialogWithCompaction";
@@ -52,4 +53,12 @@ it("shows Always on as off and locked when the host has turned it off", async ()
   const box = await alwaysOnSwitch();
   await waitFor(() => expect(box).not.toBeChecked());
   expect(box).toBeDisabled();
+});
+
+it("says why a switch could not be saved", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  vi.spyOn(settingsApi, "setSetting").mockRejectedValue(new ApiError({ message: "You cannot change workspace settings.", status: 403 }));
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  fireEvent.click(await toggle());
+  expect(await screen.findByText("You cannot change workspace settings.")).toBeInTheDocument();
 });
