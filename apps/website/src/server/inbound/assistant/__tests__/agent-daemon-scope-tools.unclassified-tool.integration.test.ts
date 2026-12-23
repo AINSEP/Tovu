@@ -47,7 +47,10 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
   const result = await createToolExecutor({ registry }).execute({
     principal: { id: "owner" }, run: { id: "run-unclassified" }, toolId: UNCLASSIFIED, input: {},
   }, { emitSurface: async () => { cards++; } });
-  assert.deepEqual(result, { executionId: result.executionId, status: "denied" });
+  // The refusal must say why, so the assistant can tell the person to open the admin.
+  const { error, ...refusal } = result;
+  assert.deepEqual(refusal, { executionId: result.executionId, status: "denied", errorCode: "TOOL_OPERATION_DENIED" });
+  assert.match(String(error), /^frontend_disconnected \(retryable\): no admin tab is connected/);
   assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 
