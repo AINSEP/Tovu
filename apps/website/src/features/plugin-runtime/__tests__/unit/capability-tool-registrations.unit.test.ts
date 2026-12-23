@@ -186,9 +186,9 @@ const WORD_COUNT_SOURCE: PluginCapabilityToolSource = {
   pluginName: "Word Count",
   description:
     "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. " +
-    "This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled. " +
+    "This post's word count — computed and stored automatically every time the post is saved while this plugin is enabled. " +
     "Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one.",
-  fields: [{ path: "ext.word-count.count", fieldKey: "count", type: "integer", description: "word count and reading time" }],
+  fields: [{ path: "ext.word-count.count", fieldKey: "count", type: "integer", description: "word count" }],
   runsFresh: false,
 };
 
@@ -222,7 +222,7 @@ test("the tool description contains the real user vocabulary this fix targets", 
   });
   const [registration] = pluginCapabilityTools.buildRegistrations({ sources: sources, deps: deps(), applyApprovalPolicy: withExtensionApprovalPolicy });
   const description = registration?.descriptor.description ?? "";
-  for (const term of ["word count", "reading time", "content metrics", "post"]) {
+  for (const term of ["word count", "content metrics", "post"]) {
     assert.ok(description.toLowerCase().includes(term), `description must contain '${term}': ${description}`);
   }
 });

@@ -9,7 +9,7 @@ import { localSiteChildEnv } from '../../../apps/website/src/server/runtime/life
 import { resolveAgentPluginLayout } from '../../../apps/website/src/features/agent-plugins/layout.ts';
 import { resolveSkillLayout } from '@jini-ai/agentic/skills/site/layout';
 import { SKILL_SITE_HOST } from '../../../apps/website/src/features/skills/site-host.ts';
-import { pluginsInstallDir } from '../../../apps/website/src/server/runtime/composition/deps.ts';
+import { pluginsInstallDir } from '../../../apps/website/src/server/runtime/composition/site-paths.ts';
 
 const repoRoot = path.join(os.tmpdir(), 'plugdir-product');
 const overrides = Object.freeze({
