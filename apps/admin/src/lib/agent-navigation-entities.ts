@@ -10,8 +10,6 @@ import { formsHostPorts } from "../integrations/jini-admin/forms-ports";
 import { widgetsHostPorts } from "../integrations/jini-admin/widgets-ports";
 import { ApiError } from "./admin-http/request";
 
-/** Product lookups use the same authenticated read APIs as each editor. A missing row refuses
- * navigation; an authorization or transport error propagates. No handle suffix is constructed. */
 /** A single-record read answers a deleted record with 404: that is "not found", not a failure. */
 async function unlessMissing<T>({ read }: { read: Promise<T> }): Promise<T | null> {
   try {
@@ -37,6 +35,8 @@ async function collectionEntryRoute({ id }: { id: string }): Promise<ResolvedPag
   return { params: { contentTypeKey: entry.type, entryId: entry.id } };
 }
 
+/** Product lookups use the same authenticated read APIs as each editor. A missing row refuses
+ * navigation; an authorization or transport error propagates. No handle suffix is constructed. */
 const lookups: Readonly<Record<string, (required: { id: string }) => Promise<ResolvedPageEntity | null>>> = {
   "agent-plugin": async ({ id }, _options = {}) => {
     const { agentPlugins } = await integrationsApi.listAgentPlugins();
