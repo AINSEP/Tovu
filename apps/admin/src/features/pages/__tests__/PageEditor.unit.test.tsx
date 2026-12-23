@@ -211,14 +211,24 @@ describe("View Template button and modal", () => {
     vi.unstubAllGlobals();
   });
 
-  it("disables the View Template button when no template is chosen", () => {
+  // Jini 0.7.48 shows the button only when the page uses a named template (a theme default that
+  // resolves to a real file counts), so there is nothing to disable for these two choices.
+  it("shows no View Template button when no template is chosen and the theme ships no page shell", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: null });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("Theme default");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
   });
 
-  it("disables the View Template button for the explicit bare 'No template' choice", () => {
+  it("shows no View Template button for the explicit bare 'No template' choice", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: "" });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("No template — HTML only");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an enabled View Template button when the theme default resolves to the theme's page shell", () => {
+    renderEditor({ availableTemplates: ["pages-default.html", "blog-post.html"], templateChoice: null });
+    expect(templateSelect()).toHaveValue("pages-default.html");
+    expect(screen.getByRole("button", { name: /view template/i })).toBeEnabled();
   });
 
   it("enables the button once a template is chosen, and clicking it calls onViewTemplateClick", async () => {
