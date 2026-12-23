@@ -562,9 +562,11 @@ test("a connection that fails again on every reload is listed once, with its lat
 });
 
 test("a boot pass rejecting with a non-Error value logs that raw value and still settles", async (t) => {
-  const warnLines: string[] = [];
+  // Jini keeps the cause out of the line text and hands it to the host sink as `{ error }`; Tovu's console
+  // sink passes it as the second console argument, so the exact words and the raw value are checked apart.
+  const warnCalls: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => {
-    warnLines.push(args.map(String).join(" "));
+    warnCalls.push(args);
   });
   const runtime = createFederationRuntime({
     registry: fakeRegistry(),
@@ -574,9 +576,10 @@ test("a boot pass rejecting with a non-Error value logs that raw value and still
   });
   await runtime.start();
   assert.equal(runtime.started, true);
-  assert.ok(
-    warnLines.includes("[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools — roster locked"),
-    `expected the exact warn line; got: ${JSON.stringify(warnLines)}`,
+  assert.deepEqual(
+    warnCalls,
+    [["[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools", "roster locked"]],
+    "expected the exact warn line and the raw rejection value as its second argument",
   );
 });
 
