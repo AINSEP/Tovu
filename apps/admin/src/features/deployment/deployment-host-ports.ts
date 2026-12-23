@@ -23,5 +23,5 @@ export interface DeployHistoryRow {
 /** The admin API calls of the deployment feature, over this host's requests. */
 export const deploymentApi = {
   ...createDeploymentApi({ request, authenticatedRequest: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }),
-  listDeployHistory: () => request<{ deploys: DeployHistoryRow[] }>(`/api/admin/v1/workspaces/${WORKSPACE_ID}/system/deploy-history`),
+  listDeployHistory: () => request<{ deploys: DeployHistoryRow[] }>({ path: `/workspaces/${WORKSPACE_ID}/system/deploy-history` }),
 };

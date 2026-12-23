@@ -14,7 +14,7 @@ const WS = "ws-history";
 const PATH = "/api/admin/v1/workspaces/:workspaceId/system/deploy-history";
 
 async function seeded(): Promise<InMemoryPublishHistoryStore> {
-  const store = new InMemoryPublishHistoryStore();
+  const store = new InMemoryPublishHistoryStore({});
   const row = { reachable: false, status: "started", url: "", triggeredBy: "agent_tool" as const };
   await store.recordSuccess({ workspaceId: WS, entry: { ...row, kind: "deploy", target: "host-a", projectName: "first", publishedAt: "2026-12-01T00:00:00.000Z" } });
   await store.recordSuccess({ workspaceId: WS, entry: { target: "host-b", projectName: "site", url: "https://example.test", reachable: true, status: "ready", publishedAt: "2026-12-02T00:00:00.000Z", triggeredBy: "admin_ui" } });
