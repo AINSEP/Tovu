@@ -14,10 +14,12 @@ import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "./media-url-bi
 import { exportHtml } from "@jini-ai/cms/html/site/export-html-policy";
 import { EXPORT_PREFLIGHT_COPY } from "./export-preflight-copy.js";
 import { disableServerForms } from "./server-forms.js";
+import { addConsentWarnings, type ConsentWarningDeps } from "./consent-export-warnings.js";
 
 /** Shared render ports retain consent assets and outbound tracing; composition injects the real app. */
 export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHostDeps,
-  Pick<EngineRouteDeps, "clock" | "cookieConsent" | "createSiteApp" | "observability"> {
+  Pick<EngineRouteDeps, "clock" | "cookieConsent" | "createSiteApp" | "observability">,
+  Pick<ConsentWarningDeps, "siteConsent" | "ownerPrincipalId"> {
   readonly settingsRepo?: SettingsRepoPort;
   readonly siteTitleReady?: Promise<void>;
 }
@@ -38,7 +40,7 @@ export function exportSite(
     declaredThemeAssets: ({ activeThemeId }) => selectDeclaredThemeScripts({ themes: routeDeps.themes, activeThemeId }),
     requestHeaders: { "x-tovu-static-export": "1" }, exportHtml, withoutNativeFormTools, publicPageSecurityHeaders,
     extractListingMoreHrefs, extractListingPageHrefs, listingJsonNextPath, themePreviewExportSize, reportInfo: message => console.info(message),
-  } });
+  } }).then(report => addConsentWarnings({ report, deps: routeDeps }));
 }
 
 /** `exportSite` for a folder the owner uploads themselves (Deployment > Static Site). */

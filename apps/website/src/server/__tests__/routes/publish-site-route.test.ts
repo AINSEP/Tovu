@@ -1126,9 +1126,8 @@ test("publish-site: enabled consent returns 409 with explicit choices before sta
   assert.deepEqual(body.choices.map((choice: { id: string }) => choice.id), ['fix-now', 'publish-without-banner']);
 });
 
-test("publish-site: a fresh site's default-off banner does not block a static publish; an owner's explicit ON still refuses", async t => {
-  // Real consent preflight (no stub): consent is off by default (owner, 2026-11-02; it was on for live
-  // serving since 0e2090872), and only an owner's choice or a published policy refuses a static export (028a0b9b4).
+test("publish-site: consent never blocks a static publish, whether the banner is default-off or the owner turned it on", async t => {
+  // Real consent preflight (no stub). Since Jini 0.7.47 consent problems are warnings, not refusals.
   const deps = testRouteDeps();
   assert.ok(deps.siteConsent);
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
@@ -1142,8 +1141,7 @@ test("publish-site: a fresh site's default-off banner does not block a static pu
   const principalId = await deps.ownerPrincipalId;
   await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
     input: { namespace: SITE_CONSENT_NAMESPACE, key: "enabled", value: true, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
-  const refusal = await deps.siteConsent.deploymentCheck({ principalId, permission: "system.publish" });
-  assert.equal(refusal?.code, "CONSENT_REVIEW_REQUIRED");
+  assert.equal(await deps.siteConsent.deploymentCheck({ principalId, permission: "system.publish" }), null);
 });
 
 
