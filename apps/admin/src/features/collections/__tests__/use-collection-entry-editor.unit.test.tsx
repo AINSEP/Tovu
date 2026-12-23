@@ -138,6 +138,18 @@ async function mountLoaded(opts: Parameters<typeof queueLoad>[0]) {
   return view;
 }
 
+describe("body placeholder", () => {
+  it("shows the post editor's hint in an empty body, and drops it once there is text", async () => {
+    const { result } = await mountLoaded({ entryId: null });
+    const body = result.current.editor!.view.dom;
+    expect(body.querySelector("p.is-empty")?.getAttribute("data-placeholder")).toBe("Start writing…");
+
+    act(() => { result.current.editor!.commands.setContent("<p>Hello</p>"); });
+    expect(body.querySelector("[data-placeholder]")).toBeNull();
+    expect(JSON.stringify(result.current.editor!.getJSON())).not.toContain("Start writing");
+  });
+});
+
 describe("initial load — new entry (entryId null)", () => {
   it("resolves contentType from the matching key and does NOT call listEntries", async () => {
     const { result } = await mountLoaded({ entryId: null });

@@ -8,11 +8,13 @@ import {
 } from "@jini-ai/admin/screens/collections/hooks/use-collection-entry-editor.hooks";
 import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
 import TextAlign from "@tiptap/extension-text-align";
+import { Placeholder } from "@tiptap/extensions";
 import { CONTENT_BODY_EXTENSIONS } from "@/lib/content-body-extensions";
 import { navigate as defaultNavigate } from "@jini-ai/admin/shell/lib/router";
 import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { entryLifecycleFailureMessage, t as translate } from "../collections-i18n";
+import { t as postT } from "../../posts/posts-i18n";
 import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collections-host-ports";
 
 /**
@@ -25,13 +27,17 @@ import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collect
 /**
  * This host's body editor for a collection entry: the post editor's body vocabulary. StarterKit's
  * `codeBlock` is off because the shared list registers its own node of that name. `role` is
- * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives.
+ * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives. The
+ * placeholder is the post editor's, copy and default class names included: `.editor-body .is-empty`
+ * in `styles.css` draws it.
  */
 function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
+  const locale = useAdminLocale();
   return useEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
+      Placeholder.configure({ placeholder: postT({ locale, key: "Start writing…" }) }),
       ...CONTENT_BODY_EXTENSIONS,
     ],
     content: "",
