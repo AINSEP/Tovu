@@ -122,7 +122,7 @@ test("a handler failure through the composed reporter is one incident id, one ho
   const base = await startTestServer(app, t);
   const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
   assert.equal(response.status, 500);
-  const { errorId } = await response.json() as { errorId: string };
+  const { errorId } = (await response.json() as { error: { details: { errorId: string } } }).error.details;
   assert.equal(records.length, 1, "one host record");
   assert.equal(reports.length, 1, "one tracker report");
   assert.equal(consoleLines.length, 0, "no legacy console sink");
