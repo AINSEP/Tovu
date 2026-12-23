@@ -104,3 +104,43 @@ test("two connections: a concurrent appendRevision waits for the open one and ch
   const chain = await repoB.listRevisions({ workspaceId: WS, postId: "p1" });
   assert.deepEqual(chain.map((row) => row.seq), [1, 2, 3]);
 });
+
+test("two connections: two saveIfVersion calls from one version — B waits for A, then is refused", async () => {
+  const repoA = postRepoFor({ kernel: first, mediaAccessEvidence: createMediaAccessEvidence() }, {});
+  const repoB = postRepoFor({ kernel: second, mediaAccessEvidence: createMediaAccessEvidence() }, {});
+  const post = (title: string, version: number): PostRecord => ({ ...revision(version).stateJson, id: "p2", slug: "p2", title });
+  await repoA.save(post("Original", 1));
+
+  let saved!: () => void;
+  const savedInA = new Promise<void>((resolve) => (saved = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const inA = first.transaction(async () => {
+    const result = await repoA.saveIfVersion({ record: post("Writer A", 2), ifVersion: 1 });
+    saved();
+    await released;
+    return result;
+  });
+  await savedInA;
+
+  const inB = repoB.saveIfVersion({ record: post("Writer B", 2), ifVersion: 1 });
+  inB.catch(() => {});
+  let waited = false;
+  try {
+    const deadline = Date.now() + 5000;
+    while (!waited && Date.now() < deadline) {
+      const [{ blocked }] = await observer.query(sql<{ blocked: boolean }>`SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') AS blocked`);
+      waited = blocked;
+      if (!waited) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  } finally {
+    release();
+  }
+
+  assert.deepEqual(await inA, { applied: true });
+  assert.deepEqual(await inB, { applied: false });
+  assert.equal(waited, true, "B must have waited for A's uncommitted write");
+  const stored = await repoB.findById({ workspaceId: WS, id: "p2" });
+  assert.deepEqual([stored?.title, stored?.version], ["Writer A", 2]);
+});
