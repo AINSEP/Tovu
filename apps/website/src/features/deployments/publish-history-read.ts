@@ -65,7 +65,7 @@ export const publishHistoryCatalog: readonly AgentToolDefinition[] = [{
   sideEffects: "none",
   authorization: { permission: "system.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {
-    limit: { type: "integer", minimum: 1, maximum: MAX_PUBLISH_HISTORY_LIST_LIMIT, description: `How many to list, newest first. Default ${DEFAULT_PUBLISH_HISTORY_LIST_LIMIT}.` },
+    limit: { type: "integer", minimum: 1, maximum: MAX_PUBLISH_HISTORY_LIST_LIMIT, clamp: true, description: `How many to list, newest first. Default ${DEFAULT_PUBLISH_HISTORY_LIST_LIMIT}.` },
   } },
 }];
 

@@ -96,6 +96,11 @@ import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { pluginAgentToolCatalog, pluginsInstallCatalog, pluginSourceAgentToolCatalog } from "../../features/plugin-runtime/plugin-host-copy.js";
 import { catalog as skillsInstallCatalog } from "@jini-ai/agentic/skills/site/install-tool";
+import { skillsManageCatalog } from "../../features/skills/manage-tools.js";
+import { fsCustomRootCatalog } from "../../features/fs-files/custom-root-tool.js";
+import { pluginPreviewCatalog } from "../../features/plugin-runtime/preview-tool.js";
+import { publishCredentialVerifyCatalog } from "../../features/deployments/publish-credential-verify-tool.js";
+import { themeSaveOriginalCatalog } from "../../features/theme/save-original-tool.js";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { recoveryAgentToolCatalog } from "../../features/recovery/tool-copy.js";
 import { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
@@ -331,6 +336,11 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "plugins-install": pluginsInstallCatalog,
   'plugin-source': pluginSourceAgentToolCatalog,
   "skills-install": skillsInstallCatalog,
+  "skills-manage": skillsManageCatalog as unknown as AgentToolDefinition[],
+  "fs-custom-root": fsCustomRootCatalog as unknown as AgentToolDefinition[],
+  "plugin-preview": pluginPreviewCatalog as unknown as AgentToolDefinition[],
+  "publish-credential-verify": publishCredentialVerifyCatalog as unknown as AgentToolDefinition[],
+  "theme-save-original": themeSaveOriginalCatalog as unknown as AgentToolDefinition[],
   workspace: getWorkspaceAgentToolCatalog() as unknown as AgentToolDefinition[],
   settings: getSettingsAgentToolCatalog() as unknown as AgentToolDefinition[],
   "settings-ui-locales": uiLocalesAgentToolCatalog as unknown as AgentToolDefinition[],
