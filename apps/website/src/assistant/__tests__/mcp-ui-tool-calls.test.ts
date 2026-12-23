@@ -256,10 +256,24 @@ const EXPECTED_ALLOWLIST = [
   // mcp-ui-tool-calls-route.test.ts ("routine writers on the dark surface") and at composition by
   // create-app-routine-wiring.test.ts.
   "routine_delete",
+  // The confirmation cards the chat gained with their tools: a plan card per call (subscriber import, settings group
+  // reset, skill removal) and Jini's own plan approval for emptying the local trace. All four are exchange-only:
+  // the next test pins that none can run from a fresh callback.
+  "newsletter_import_subscriptions",
+  "settings_reset",
+  "skills_uninstall",
+  "observability_clear_trace",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {
   assert.deepEqual([...MCP_UI_REDEEMABLE_TOOL_IDS].sort(), [...EXPECTED_ALLOWLIST].sort());
+});
+
+test("the confirmation cards added with their tools can only answer a parked exchange, never run a fresh callback", () => {
+  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace"]) {
+    assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
+    assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
+  }
 });
 
 test('revoking a saved-key grant opens no exchange and cannot execute from a card callback', () => {

@@ -3956,6 +3956,10 @@
       "confirmation": "plan",
       "input": "human-form"
     },
+    "observability_clear_trace": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
     "observability_send_test_error": {
       "class": "edit",
       "confirmation": "direct"
@@ -4198,6 +4202,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4303,6 +4308,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4391,6 +4397,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
