@@ -16,7 +16,8 @@ import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-eviden
 import { COMMENTS_TABLES, FORMS_TABLES, NAVIGATION_TABLES, TAXONOMY_TABLES, WIDGETS_TABLES } from "#src/platform/db/content-tables";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-/** Write-free host composition for owner-only reads of registered local SQLite sites. */
+/** Host composition for owner-only reads of registered local SQLite sites. Reads are write-free; the
+ * one exception is upgrading an out-of-date site first (`peer-site-upgrade.ts`). */
 import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,6 +67,7 @@ import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect"
 import { buildGatewayDeps, buildOwnerOnlyInstanceAuthorize } from "#src/contracts/core/gated-mutations/composition";
 import { createAppPermissionGrants } from "./app-permission-grants.js";
 import { registeredSources, isLocalTovuHost, type RegisteredSiteSource } from "./registered-sites.js";
+import { upgradePeerSite } from "./peer-site-upgrade.js";
 import { warnRestorePointPruneFailed } from "#src/platform/db/sqlite/restore-point-prune-warning";
 
 const CHAT_SURFACE_DESCRIPTION = "Chat UI surface, independent of site data.";
@@ -388,7 +390,7 @@ export function createPeerSiteReads({ currentSiteDir }: { currentSiteDir: string
     }, idleMs);
     entry.timer.unref();
   };
-  const openPeer = createPeerReadOpener(openContent, openChat, now);
+  const openPeer = createPeerReadOpener(openContent, openChat, now, catalog);
   /** Expire idle bags, then evict the least recently used idle bag only for a cold open. O(cache size). */
   const cachedOrMakeRoom = async ({ key }: { key: string }, _options = {}): Promise<PeerBag | undefined> => {
     for (const [id, entry] of cache) if (now() - entry.usedAt >= idleMs) await remove({ key: id, entry });
@@ -435,7 +437,20 @@ async function readPeerOwner(kernel: ReturnType<typeof openSqliteFileKernel<Cont
   return owner;
 }
 
-function createPeerReadOpener(openContent: typeof openSqliteFileKernel, openChat: typeof openNativeSqlite, now: () => number) {
+/** Read-only content handle plus its schema state; closes the handle if the state cannot be read. */
+async function openPeerContent(openContent: typeof openSqliteFileKernel, filePath: string) {
+  const kernel = openContent<ContentDatabase>({ filePath }, { readOnly: true });
+  try {
+    const introspection = new SqliteDatabaseIntrospectionAdapter({ db: kernel, dbPath: filePath });
+    const schema = await introspection.getSchemaState(), pendingMigrations = await introspection.listPendingMigrations();
+    return { kernel, introspection, status: schema.status, outOfDate: schema.status === 'behind' || pendingMigrations.items.length > 0 };
+  } catch (error) {
+    await kernel.close();
+    throw error;
+  }
+}
+
+function createPeerReadOpener(openContent: typeof openSqliteFileKernel, openChat: typeof openNativeSqlite, now: () => number, catalog: () => SitesWorkspace) {
   /** Open and compose one read-only peer; failed provisional opens close all acquired handles.
    * @complexity O(t + f) for t registrations and f theme files, plus bounded schema/owner reads. */
   return async ({ source, paths, request }: {
@@ -443,13 +458,17 @@ function createPeerReadOpener(openContent: typeof openSqliteFileKernel, openChat
     paths: ReturnType<typeof resolveSiteDatabasePaths>;
     request: Parameters<PeerSiteReads['resolve']>[0];
   }, _options = {}): Promise<PeerBag> => {
-    const kernel = openContent<ContentDatabase>({ filePath: paths.contentDbPath }, { readOnly: true });
+    let content = await openPeerContent(openContent, paths.contentDbPath);
+    if (content.outOfDate) {
+      await content.kernel.close();
+      await upgradePeerSite({ name: source.name, dir: source.dir, paths, workspace: catalog() });
+      content = await openPeerContent(openContent, paths.contentDbPath);
+    }
+    const { kernel, introspection } = content;
     let chat: ReturnType<typeof openChat> | undefined, journal: ReturnType<typeof openContent<JournalDatabase>> | undefined;
     try {
-      const introspection = new SqliteDatabaseIntrospectionAdapter({ db: kernel, dbPath: paths.contentDbPath });
-      const schema = await introspection.getSchemaState(), pendingMigrations = await introspection.listPendingMigrations();
-      if (schema.status === 'behind' || pendingMigrations.items.length > 0) throw new ToolInputError({ message: `Open ${source.name} in Tovu once to upgrade it.` });
-      if (schema.status !== 'in-sync') throw new ToolInputError({ message: 'This site has an unsupported database schema. Open it in Tovu first.' });
+      if (content.outOfDate) throw new ToolInputError({ message: `Open ${source.name} in Tovu once to upgrade it.` });
+      if (content.status !== 'in-sync') throw new ToolInputError({ message: 'This site has an unsupported database schema. Open it in Tovu first.' });
       const workspaceId = (await resolveWorkspace({ kernel })).id;
       const owner = await readPeerOwner(kernel, workspaceId);
       if (!fs.existsSync(paths.chatDbPath)) throw new ToolInputError({ message: "This site's chat database is missing. Open the site in Tovu first." });

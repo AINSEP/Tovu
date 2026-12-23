@@ -190,9 +190,12 @@ export function migrateContentDatabase({ kernel }: { kernel: KyselyKernel<unknow
  * kernel; tables and ledger `tovu_chat_migrations` in the `ai_chat` schema. SQLite: `kernel` is the
  * site's `chat.db`; same ledger, no schema.
  */
-export function migrateChatDatabase({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): Promise<MigrationReport> {
+export function migrateChatDatabase({ kernel }: { kernel: KyselyKernel<unknown> }, optional: {
+  backupPath?: string;
+  onBackupComplete?: (input: { backupPath: string }) => Promise<void>;
+} = {}): Promise<MigrationReport> {
   const schema = kernel.dialect === "postgres" ? AI_CHAT_SCHEMA : undefined;
-  return runMigrations({ kernel, steps: CHAT_MIGRATIONS }, { ledgerTable: CHAT_LEDGER_TABLE, schema });
+  return runMigrations({ kernel, steps: CHAT_MIGRATIONS }, { ...optional, ledgerTable: CHAT_LEDGER_TABLE, schema });
 }
 
 export { type MigrationReport } from "./runner.js";
