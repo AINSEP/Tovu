@@ -323,7 +323,7 @@ it("an unanswered approval ends the turn when its card expires, not 30 seconds l
   t.mock.timers.tick(59_999);
   assert.deepEqual(errors, []);
   t.mock.timers.tick(1);
-  assert.deepEqual(errors, ["Couldn't get an answer: the site took too long to respond. Try again."]);
+  assert.deepEqual(errors, ["Couldn't get an answer: the confirmation expired. Try again."]);
 });
 
 it("an answered approval gets the full reply wait back", { timeout: 3_000 }, async t => {

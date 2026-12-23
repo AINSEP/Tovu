@@ -57,6 +57,8 @@ const UNCONSULTED_CUSTOM_EVENT_NAMES = { usage: "usage", status: "status", exten
  *  content, so this is generous; any received chunk restarts it. */
 const IDLE_TIMEOUT_MS = 90_000;
 const TIMEOUT_REASON = "the site took too long to respond";
+/** The wait ran out on the visitor's own confirmation card, so the site is not to blame. */
+const APPROVAL_EXPIRED_REASON = "the confirmation expired";
 /** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
  *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
  *  the actual enforcement point; see this file's header). */
@@ -221,15 +223,15 @@ function createRunApprovalSlot({ approvals }: { approvals: Approvals }, _optiona
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
-  const flags = { settled: false, failed: false, replied: false, timedOut: false };
+  const flags = { settled: false, failed: false, replied: false, timedOut: "" };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = ({ waitMs = idleTimeoutMs }: { waitMs?: number } = {}): void => {
+  const armIdleTimer = ({ waitMs = idleTimeoutMs, reason = TIMEOUT_REASON }: { waitMs?: number; reason?: string } = {}): void => {
     if (flags.settled) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, waitMs);
+    idleTimer = setTimeout(() => { flags.timedOut = reason; controller.abort(); }, waitMs);
   };
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
@@ -253,7 +255,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
     void approvalSlot.current()?.answer({ choice: "cancelled" }, {});
-    if (flags.timedOut) fail({ error: TIMEOUT_REASON });
+    if (flags.timedOut) fail({ error: flags.timedOut });
     finish({ expectReply: false });
   };
   controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -319,7 +321,8 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
   }, {});
   life.setApproval({ approval: { challengeId, ...answer } });
   // Nothing more arrives while parked, so the turn waits only as long as the card can be answered.
-  life.armIdleTimer({ waitMs: Math.min(args.idleTimeoutMs, VISITOR_APPROVAL_WAIT_MS) });
+  // A host whose reply wait is shorter than the card's still reports an ordinary timeout.
+  life.armIdleTimer(args.idleTimeoutMs < VISITOR_APPROVAL_WAIT_MS ? {} : { waitMs: VISITOR_APPROVAL_WAIT_MS, reason: APPROVAL_EXPIRED_REASON });
   args.options.onToolConfirmation?.({ directive });
 }
 
