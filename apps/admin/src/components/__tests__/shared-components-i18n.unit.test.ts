@@ -132,7 +132,7 @@ describe("SHARED_COMPONENTS_DICT: cross-locale key parity", () => {
     "{field} (ascending)",
     "{field} (descending)",
     "Layout",
-    "Default (cards)",
+    "Default (list)",
     "Cards",
     "List",
     "Columns",
