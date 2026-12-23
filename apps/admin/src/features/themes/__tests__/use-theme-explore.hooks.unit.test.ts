@@ -3061,7 +3061,7 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
     });
 
     expect(putSpy).toHaveBeenCalledTimes(1);
-    expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<h1>Home</h1><p>typed</p>" });
+    expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<h1>Home</h1><p>typed</p>" }, {});
   });
 
   it("still lands a file whose read failed unloaded, with Save refused", async () => {
@@ -3420,7 +3420,7 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
       await act(async () => {
         await result.current.save();
       });
-      expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "css/b.css", content: "body{color:red}" });
+      expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "css/b.css", content: "body{color:red}" }, {});
     });
 
     it("R3: a rename that settles after the operator opened another file does not pull the selection back", async () => {
