@@ -66,6 +66,8 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
   const deps = {
     workspaceId: WORKSPACE_ID,
     ownerPrincipalId: Promise.resolve(PRINCIPAL_ID),
+    // The component-catalog tools read the site's chart providers per call and fail in plain words without this host read.
+    chartProviderSnapshot: async () => ({ generation: "authorization-fixture", siteProvider: "plugin.recharts", providers: [] }),
     clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => "2026-07-29T00:00:00.000Z" },
     idGen: { newId: () => "id-1" },
     authorize: async (params: AuthorizeCall) => {
