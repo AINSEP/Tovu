@@ -318,6 +318,15 @@ for (const current of ["absent", "same", "different"] as const) {
   }
 }
 
+test("import passes on how many saved values neither key could open", async t => {
+  const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
+  f.currentKey({ hex: randomBytes(32).toString("hex") });
+  f.setReseal({ value: { resealed: 2, unreadable: 3 } });
+  const result = await f.post({ verb: "import", body: { siteKey: hex } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.unreadable, 3);
+});
+
 test("import does not install the pasted key while a file is still left to rewrite", async t => {
   const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
   f.currentKey({ hex: randomBytes(32).toString("hex") });

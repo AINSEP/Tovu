@@ -79,7 +79,7 @@ export const sitesApi = {
    *  a plain `.body.detail`: `TOKEN_INVALID` (400), `TOKEN_DOES_NOT_OPEN`, `ENV_KEY_SET`,
    *  `RESTORE_POINT_UNAVAILABLE`, `SITE_META_UNREADABLE` (409). */
   importSiteKey: (input: { siteKey: string }, _optional = {}) =>
-    request<AdminImportedSiteKey>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/import` }, { init: { method: "POST", body: JSON.stringify(input) } }),
+    request<AdminImportedSiteKey & { unreadable?: number }>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/import` }, { init: { method: "POST", body: JSON.stringify(input) } }),
   /** What "Start fresh" would remove and which webhooks get a new signing secret. Changes nothing. */
   previewSiteKeyStartFresh: () =>
     request<AdminSiteKeyStartFreshPreview>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/start-fresh` }),

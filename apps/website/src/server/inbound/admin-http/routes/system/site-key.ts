@@ -513,14 +513,14 @@ function keyOpensSite(required: { check: SiteKeyKeyCheck; siteDir: string; finge
 async function resealForImport(required: {
   deps: AdminSiteKeyDeps; siteKey: SiteKeyKeyWriter; store: SiteKeyStoreInput;
   current: { hex?: string; fingerprint?: string }; fingerprint: string; check: SiteKeyKeyCheck; actorId: string;
-}, _options = {}): Promise<RouteResult | { restorePointId?: string; resealed: number }> {
+}, _options = {}): Promise<RouteResult | { restorePointId?: string; resealed: number; unreadable?: number }> {
   const { deps, siteKey, store, current, fingerprint, check, actorId } = required;
   if ((current.hex !== undefined && current.fingerprint !== fingerprint) || (check.legacy ?? 0) > 0) {
     const restorePointId = await takeRestorePoint({ deps, actorId, trigger: "site-key-import" });
     if (restorePointId === undefined) return refusal({ code: "RESTORE_POINT_UNAVAILABLE" });
-    const { resealed, unfinished } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
+    const { resealed, unreadable, unfinished } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
     if (unfinished !== undefined) return resealUnfinished({ unfinished, restorePointId });
-    return { restorePointId, resealed };
+    return { restorePointId, resealed, ...(unreadable > 0 ? { unreadable } : {}) };
   }
   return { resealed: 0 };
 }
@@ -548,11 +548,11 @@ async function importSiteKey({ deps, siteKey, input }: { deps: AdminSiteKeyDeps;
 
   const recovery = await resealForImport({ deps, siteKey, store, current, fingerprint, check, actorId: input.actorId });
   if ("status" in recovery) return recovery;
-  const { restorePointId, resealed } = recovery;
+  const { restorePointId, resealed, unreadable } = recovery;
   const installed = siteKey.installSiteKey({ siteDir, hex: parsed.hex });
   if (installed === undefined) return refusal({ code: "SITE_META_UNREADABLE" });
   if (installed.outcome === "env-key-set") return refusal({ code: "ENV_KEY_SET" });
-  return { status: 200, body: { outcome: "unlocked", fingerprint, keyFilePath: installed.keyFilePath, resealed, restorePointId } };
+  return { status: 200, body: { outcome: "unlocked", fingerprint, keyFilePath: installed.keyFilePath, resealed, unreadable, restorePointId } };
 }
 
 interface AffectedWebhook {
