@@ -8,6 +8,7 @@ import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
+import { withNextAction } from "./next-action";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
@@ -217,7 +218,7 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     resolveBasePath: ({ basePath }) => basePath ?? BASE,
     isUpstreamRefused: ({ response }) => response.headers.get(UPSTREAM_REFUSED_HEADER) === UPSTREAM_REFUSED_VALUE,
     decodeApiError: (required, optional) => decodeApiError(required, optional),
-    createError: (required, optional) => new ApiError(required, optional),
+    createError: (required, optional) => new ApiError({ ...required, message: withNextAction({ message: required.message, body: optional?.body }) }, optional),
     isRequestError: (required): required is { error: ApiError } => required.error instanceof ApiError,
     messages: {
       timeout: timeoutApiMessage,
