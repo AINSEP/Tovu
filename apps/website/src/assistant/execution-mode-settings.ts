@@ -3,7 +3,7 @@ import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/cata
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
 import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
-import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY } from "@tovu/contracts/assistant-live-chat-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_STOP_ON_EXIT_KEY } from "@tovu/contracts/assistant-live-chat-policy";
 import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
@@ -203,9 +203,11 @@ export async function ensureExecutionSettingDefinitions(
     systemPrincipalId: input.systemPrincipalId,
   });
   // "Always on" keeps a chat's agent process up between messages. Default ON.
+  // "Stop on exit" stops the running reply when the assistant dock closes. Default OFF.
   await deps.ensureSettingDefinitions(deps, {
     namespace: ASSISTANT_LIVE_CHATS_NAMESPACE,
-    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true }],
+    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true },
+      { key: ASSISTANT_STOP_ON_EXIT_KEY, schema: { type: "boolean" }, defaultValue: false }],
     systemPrincipalId: input.systemPrincipalId,
   });
   await deps.ensureSettingDefinitions(deps, {

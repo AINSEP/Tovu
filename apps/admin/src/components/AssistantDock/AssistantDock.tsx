@@ -22,6 +22,7 @@ import { VOICE_INPUT_ENABLED } from "../../features/voice-input/voice-input-conf
 import { useComposerVoiceInput } from "@jini-ai/voice/react";
 import { createExecutionPort } from "../../lib/execution-settings";
 import { useAssistantDockChrome, resolveAssistantConversationTitle, useChatsSeam } from "./hooks/dock-chrome.hooks";
+import { useStopRunOnDockClose } from "./hooks/use-stop-run-on-dock-close.hooks";
 import { useAttachmentUploaderSeam, useAttachmentValidatorSeam, useFolderDropBridge, TOVU_LEGACY_MANIFEST_NAMES } from "./hooks/composer-files.hooks";
 import { useComposerCapabilitiesSeam, useComposerDiscoverySelect } from "./hooks/composer-discovery.hooks";
 import { useTovuAssistantTransport, useTovuLocalCliDaemonPrewarm } from "./hooks/assistant-transport.binding";
@@ -38,6 +39,13 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
+/** Jini's composer voice hook, which owns the composer handle "Stop on exit" needs. */
+const useDockComposerVoiceInput: typeof useComposerVoiceInput<ChatPaneComposerHandle> = function useDockComposerVoiceInput(...args) {
+  const voiceInput = useComposerVoiceInput<ChatPaneComposerHandle>(...args);
+  useStopRunOnDockClose({ composerHandle: voiceInput.composerHandle });
+  return voiceInput;
+};
+
 const DockShell = bindAssistantDockShell({
   state: {
     kit: { ChatPane }, hooks: {
@@ -46,7 +54,7 @@ const DockShell = bindAssistantDockShell({
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,
       useLocalCliSelectionSeam, useChatsSeam, useAssistantTransport: useTovuAssistantTransport, useAttachmentUploaderSeam, useAttachmentValidatorSeam,
       useSkillInstall, useRuntimeAccess, useAgentsPlaceholder, useComposerCapabilitiesSeam, useDiscoverySelect: useComposerDiscoverySelect,
-      useComposerVoiceInput: useComposerVoiceInput<ChatPaneComposerHandle>, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
+      useComposerVoiceInput: useDockComposerVoiceInput, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
     deps: { agUiApprovals: agUiApprovalPoster, translateMedia, legacyManifestNames: TOVU_LEGACY_MANIFEST_NAMES, createExecutionPort,
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
