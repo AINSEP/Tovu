@@ -1478,8 +1478,9 @@
       "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
-      "gap": "no tool re-verifies a saved static-publish credential against its host",
-      "issue": "TOVU-PARITY-POST-SYSTEM-PUBLISH-CREDENTIALS-ID-VERIFY"
+      "tools": [
+        "deployment_verify_publish_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/preview": {
       "tools": [

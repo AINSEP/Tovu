@@ -122,3 +122,11 @@ export const skillsManageMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+/** The publish screen's "Verify" button. */
+export const publishCredentialVerifyMetadata = {
+  deployment_verify_publish_credential: {
+    search: { keywords: "verify check test saved publish key credential still works with host", queries: ["Is my saved publishing key still working?"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;

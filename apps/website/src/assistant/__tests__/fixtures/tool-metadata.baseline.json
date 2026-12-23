@@ -7,6 +7,7 @@
     }
   },
   "keywords": {
+    "deployment_verify_publish_credential": "verify check test saved publish key credential still works with host",
     "skills_list": "list show installed skills enabled disabled",
     "skills_set_enabled": "turn skill on off enable disable installed skill",
     "skills_uninstall": "uninstall remove delete installed skill",
@@ -403,6 +404,9 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "deployment_verify_publish_credential": [
+      "Is my saved publishing key still working?"
+    ],
     "skills_list": [
       "Which skills are installed?"
     ],
@@ -2208,6 +2212,10 @@
     ]
   },
   "approvals": {
+    "deployment_verify_publish_credential": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
     "skills_list": {
       "class": "read",
       "confirmation": "direct"
