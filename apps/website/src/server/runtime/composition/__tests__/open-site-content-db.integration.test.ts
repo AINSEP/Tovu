@@ -34,12 +34,12 @@ function tableNames(dbPath: string): string[] {
   }
 }
 
-test("openSiteContentDb restores a crash-interrupted dataModule attempt, then prepares the restored file", async () => {
+test("openSiteContentDb settles a crash-interrupted dataModule attempt without overwriting the file, and logs what it did", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-open-site-content-db-"));
   const dbPath = path.join(dir, "content.db");
 
   // A prior legacy boot (frozen Drizzle chain, no Tovu ledger or seeded/watermark rows), then a
-  // crash mid-DDL. The watermark row after reopening proves the store was prepared on the restored file.
+  // crash mid-DDL. The watermark row after reopening proves the boot carried on to prepare the store.
   closeSqliteConnection({ source: openLegacyContentDb({ filePath: dbPath }) });
   const raw = new Database(dbPath);
   const snapshotPath = await snapshotDb({ db: contentKernel({ store: raw }), dbPath, label: "crashed-plugin" });
@@ -48,14 +48,19 @@ test("openSiteContentDb restores a crash-interrupted dataModule attempt, then pr
   raw.prepare(`CREATE TABLE "p_crashed_plugin__half_created" (id TEXT PRIMARY KEY)`).run();
   raw.close();
 
+  const log = t.mock.method(console, "error", () => {});
   const db = await openSiteContentDb({ dbPath });
+  const journalPhases = db.$client.prepare(`SELECT phase FROM _plugin_migration_journal`).all();
   const watermark = db.$client.prepare(`SELECT id, value FROM database_write_watermark`).all();
   const workspaces = db.$client.prepare(`SELECT slug FROM workspaces`).all();
   closeSqliteConnection({ source: db });
 
   const tables = tableNames(dbPath);
-  assert.equal(tables.includes("p_crashed_plugin__half_created"), false, "the half-created table is gone: the snapshot was restored");
-  assert.equal(tables.includes("_plugin_migration_journal"), false, "the restored file predates the interrupted attempt");
+  assert.ok(tables.includes("p_crashed_plugin__half_created"), "no snapshot is copied over the database");
+  assert.deepEqual(journalPhases, [{ phase: "ROLLED_BACK" }]);
+  const lines = log.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.startsWith("[migration-recovery]"));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /rolled-back: .*'crashed-plugin'.*has no row for this attempt/);
   assert.deepEqual(watermark, [{ id: 1, value: 0 }]);
   assert.deepEqual(workspaces, [{ slug: "local-tovu" }]);
   fs.rmSync(dir, { recursive: true, force: true });
