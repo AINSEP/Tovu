@@ -71,7 +71,7 @@ async function savedValues({ deps, target, principalId }: { deps: SettingsToolDe
 function refuseProtected({ saved, denied }: { saved: Saved[]; denied: readonly AgentSettingWriteRule[] }): void {
   for (const { definition } of saved) {
     const rule = findAgentWriteRule({ rules: denied, target: definition });
-    if (rule) throw new ToolInputError({ message: `${RESET}: '${definition.namespace}.${definition.key}' can't be changed by the assistant: ${rule.reason}. Nothing was changed. Reset other settings one at a time with settings_clear_value.` });
+    if (rule) throw new ToolInputError({ message: `${RESET}: '${definition.namespace}.${definition.key}' can't be changed by the assistant: ${rule.reason.replace(/\.$/, "")}. Nothing was changed. Reset other settings one at a time with settings_clear_value.` });
   }
 }
 
