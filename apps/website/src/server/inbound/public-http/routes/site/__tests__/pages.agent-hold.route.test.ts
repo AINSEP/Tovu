@@ -34,7 +34,7 @@ test("a held assistant-scheduled post has no public address; a person's does", a
   });
   await agentPauseGate.recordSwitchState();
   const server = createServer(createApp({ ...deps, agentPauseGate, postRepo: new InMemoryPostRepo({}, { initialRows: rows }) }));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
