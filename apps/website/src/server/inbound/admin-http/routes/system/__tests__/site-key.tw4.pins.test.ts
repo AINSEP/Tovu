@@ -31,13 +31,14 @@ async function fixture({ t }: { t: TestContext }, { credentialKind = "session", 
   let check: SiteKeyKeyCheck = { sealed: 1, opens: 1, storageSecret: "absent" };
   let installed: SiteKeyInstallOutcome | undefined = { outcome: "installed", keyFilePath: "/fixture/key", fingerprint: "fingerprint" };
   let available = true;
+  let resealOutcome: Awaited<ReturnType<SiteKeyKeyWriter["resealFrom"]>> = { resealed: 2, unreadable: 0 };
   let ensureError: Error | undefined;
   const recoveryWrites: unknown[] = [];
   let discard: SiteKeyKeyWriter["discardNotOpening"] = async () => { throw new Error("unexpected discard"); };
   const writer: SiteKeyKeyWriter = {
     ensureSiteKeyForSite: async () => { events.push("ensure"); if (ensureError) throw ensureError; return ensured; },
     checkKey: async () => { events.push("check"); return check; },
-    resealFrom: async input => { events.push(`reseal:${input.previousHex}`); return { resealed: 2, unreadable: 0 }; },
+    resealFrom: async input => { events.push(`reseal:${input.previousHex}`); return resealOutcome; },
     installSiteKey: input => { events.push("install"); recoveryWrites.push({ operation: "install", input }); return installed; },
     mintSiteKeyHex: () => { throw new Error("unexpected mint"); },
     discardNotOpening: async input => {
@@ -74,6 +75,7 @@ async function fixture({ t }: { t: TestContext }, { credentialKind = "session", 
   };
   return { post, events, dir, meta, currentKey, base, recoveryWrites, savedPoints,
     setDiscard: (fn: SiteKeyKeyWriter["discardNotOpening"]) => { discard = fn; },
+    setReseal: ({ value }: { value: typeof resealOutcome }, _options = {}) => { resealOutcome = value; },
     setEnsure: ({ value }: { value: SiteKeyEnsureOutcome | undefined }, _options = {}) => { ensured = value; },
     setCheck: ({ value }: { value: SiteKeyKeyCheck }, _options = {}) => { check = value; },
     setInstalled: ({ value }: { value: SiteKeyInstallOutcome | undefined }, _options = {}) => { installed = value; },
@@ -314,6 +316,17 @@ for (const current of ["absent", "same", "different"] as const) {
     });
   }
 }
+
+test("import does not install the pasted key while a file is still left to rewrite", async t => {
+  const f = await fixture({ t }), hex = randomBytes(32).toString("hex");
+  f.currentKey({ hex: randomBytes(32).toString("hex") });
+  f.setReseal({ value: { resealed: 1, unreadable: 0, unfinished: ["made-up-file.json (EACCES)"] } });
+  const result = await f.post({ verb: "import", body: { siteKey: hex } });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.error, "RESEAL_UNFINISHED");
+  assert.match(result.body.detail, /made-up-file\.json \(EACCES\)/);
+  assert.equal(f.events.includes("install"), false);
+});
 
 test("import refuses unavailable restore points and preserves installation refusals", async t => {
   const f = await fixture({ t }), hex = randomBytes(32).toString("hex");

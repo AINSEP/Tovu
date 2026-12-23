@@ -374,7 +374,7 @@ export interface SiteKeyKeyWriter {
   }) => Promise<SiteKeyEnsureOutcome | undefined>;
   readonly checkKey: (input: SiteKeyStoreInput) => Promise<SiteKeyKeyCheck>;
   readonly discardNotOpening: (input: SiteKeyStoreInput) => Promise<{ discarded: number; kept: number }>;
-  readonly resealFrom: (input: SiteKeyStoreInput & { previousHex: string }) => Promise<{ resealed: number; unreadable: number }>;
+  readonly resealFrom: (input: SiteKeyStoreInput & { previousHex: string }) => Promise<{ resealed: number; unreadable: number; unfinished?: readonly string[] }>;
   readonly installSiteKey: (input: { siteDir: string; hex: string }) => SiteKeyInstallOutcome | undefined;
   readonly mintSiteKeyHex: () => string;
 }
@@ -495,6 +495,13 @@ async function takeRestorePoint({ deps, actorId, trigger }: { deps: AdminSiteKey
   return restorePointId;
 }
 
+/** The database moved but a sealed file did not, so the pasted key is not installed yet: the key in
+ *  place stays the one a second attempt moves from. */
+function resealUnfinished({ unfinished, restorePointId }: { unfinished: readonly string[]; restorePointId: string }, _options = {}): RouteResult {
+  const detail = `The database was updated, but these files could not be: ${unfinished.join(", ")}. The pasted key is not in place yet. Fix the problem, then paste the same key again to finish.`;
+  return { status: 409, body: { error: "RESEAL_UNFINISHED", detail, restorePointId } };
+}
+
 function keyOpensSite(required: { check: SiteKeyKeyCheck; siteDir: string; fingerprint: string }, _options = {}): boolean {
   const { check, siteDir, fingerprint } = required;
   return check.opens > 0 || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
@@ -508,7 +515,8 @@ async function resealForImport(required: {
   if ((current.hex !== undefined && current.fingerprint !== fingerprint) || (check.legacy ?? 0) > 0) {
     const restorePointId = await takeRestorePoint({ deps, actorId, trigger: "site-key-import" });
     if (restorePointId === undefined) return refusal({ code: "RESTORE_POINT_UNAVAILABLE" });
-    const { resealed } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
+    const { resealed, unfinished } = await siteKey.resealFrom({ ...store, previousHex: current.hex ?? store.hex });
+    if (unfinished !== undefined) return resealUnfinished({ unfinished, restorePointId });
     return { restorePointId, resealed };
   }
   return { resealed: 0 };

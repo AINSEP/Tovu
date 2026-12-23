@@ -1,9 +1,12 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+
+import { sql } from "kysely";
+import { createSealedMfaSecrets } from "@jini-ai/user-management/server";
 
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { secretSealerContractViolations } from "@jini-ai/platform/secrets/testing";
@@ -19,6 +22,7 @@ import { openSqliteFileKernel } from "#src/platform/db/kernel/drivers/sqlite";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { CONTENT_DB_FILENAME } from "#src/platform/site-dir/layout";
 import { buildMediaProviderCredentialAad } from "@jini-ai/platform/secrets/legacy-codecs";
+import { applyPendingAgentPluginTokens, sealPendingAgentPluginTokensForNewSite } from "../pending-agent-plugin-tokens.js";
 import { siteKeyRecovery } from "../site-key-recovery.js";
 import { readSealedConnectionString, writeSealedConnectionString } from "../storage-secret.js";
 
@@ -26,7 +30,7 @@ import { readSealedConnectionString, writeSealedConnectionString } from "../stor
  * @file The admin Site key route's recovery services (`site-key-recovery.ts`) against a real site
  * directory: a real `content.db` holding one sealed media key, and a real `.storage-secret.json`.
  * Covers the three store sources (the running site's kernel, the site's own file, no database yet),
- * the storage secret's absent/opens/locked states, and resealing both stores onto a new key.
+ * the storage secret's absent/opens/locked states, and resealing every store onto a new key.
  */
 
 const WS = "ws-site-key";
@@ -188,3 +192,77 @@ for (const target of [A, B]) {
     assert.equal((await siteKeyRecovery.checkKey({ siteDir: dir, contentKernel: kernel, hex: target })).legacy, 0);
   });
 }
+
+const owner = (principalId: string) => ({ workspaceId: WS, principalId });
+// The owner package's own writer, so the stored form and binding are never restated here.
+const signInSecrets = (hex: string) => createSealedMfaSecrets(keyed(hex));
+
+async function storedSignInSecrets(kernel: ContentKernel, table: "owner_mfa_factors" | "owner_mfa_pending") {
+  const rows = await kernel.query<{ principal_id: string; sealed_secret: string }>(sql`SELECT principal_id, sealed_secret FROM ${sql.id(table)}`);
+  return new Map(rows.map(row => [row.principal_id, row.sealed_secret]));
+}
+
+test("resealFrom moves the owner sign-in secrets with the other sealed values", async t => {
+  const dir = await siteWithSealedKey(t, A);
+  const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(dir, CONTENT_DB_FILENAME) });
+  t.after(() => kernel.close());
+  // principal-1 is under the previous key, principal-2 already under the new one, principal-3 under neither.
+  for (const [principalId, hex] of [["principal-1", A], ["principal-2", B], ["principal-3", C]] as const) {
+    const sealed = await signInSecrets(hex).seal({ ...owner(principalId), secret: `made-up-${principalId}` });
+    await kernel.execute(sql`INSERT INTO owner_mfa_factors (workspace_id, principal_id, sealed_secret, last_step) VALUES (${WS}, ${principalId}, ${sealed}, 0)`);
+  }
+  const pending = await signInSecrets(A).seal({ ...owner("principal-1"), secret: "made-up-pending" });
+  await kernel.execute(sql`INSERT INTO owner_mfa_pending (workspace_id, principal_id, purpose, token_hash, expires_at, attempts, sealed_secret)
+    VALUES (${WS}, ${"principal-1"}, ${"enroll"}, ${"made-up-hash"}, 0, 0, ${pending})`);
+  const before = await storedSignInSecrets(kernel, "owner_mfa_factors");
+
+  assert.deepEqual(await siteKeyRecovery.resealFrom({ siteDir: dir, contentKernel: kernel, hex: B, previousHex: A }), { resealed: 3, unreadable: 1 });
+
+  const factors = await storedSignInSecrets(kernel, "owner_mfa_factors");
+  assert.equal(await signInSecrets(B).open({ ...owner("principal-1"), sealedSecret: factors.get("principal-1")! }), "made-up-principal-1");
+  assert.equal(factors.get("principal-2"), before.get("principal-2"));
+  assert.equal(factors.get("principal-3"), before.get("principal-3"));
+  const moved = (await storedSignInSecrets(kernel, "owner_mfa_pending")).get("principal-1")!;
+  assert.equal(await signInSecrets(B).open({ ...owner("principal-1"), sealedSecret: moved }), "made-up-pending");
+});
+
+/** A pending-token file written by its real writer, sealed under `hex`. */
+async function writePendingTokens(dir: string, hex: string): Promise<void> {
+  await sealPendingAgentPluginTokensForNewSite({ siteDir: dir, siteKeyId: "made-up-key-id", tokens: { "acme-office": "made-up-token" } },
+    { ensure: async () => ({ action: "noop" }) as never, sealerFor: () => keyed(hex) });
+}
+
+async function importedTokens(dir: string, hex: string): Promise<string[]> {
+  const tokens: string[] = [];
+  await applyPendingAgentPluginTokens({ siteDir: dir, sealer: keyed(hex).sealer,
+    importToken: async ({ token }) => { tokens.push(token); return "saved"; }, log: { info: () => {}, warn: () => {} } });
+  return tokens;
+}
+
+test("resealFrom moves the access tokens waiting for the site's first start", async t => {
+  const dir = siteDir(t);
+  await writePendingTokens(dir, A);
+  assert.deepEqual(await siteKeyRecovery.resealFrom({ siteDir: dir, hex: B, previousHex: A }), { resealed: 1, unreadable: 0 });
+  assert.deepEqual(await importedTokens(dir, B), ["made-up-token"]);
+});
+
+test("a file that cannot be rewritten keeps the database result and is named; a second run finishes it", { skip: process.getuid?.() === 0 }, async t => {
+  const database = await siteWithSealedKey(t, A);
+  const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(database, CONTENT_DB_FILENAME) });
+  t.after(() => kernel.close());
+  const dir = siteDir(t);
+  await writePendingTokens(dir, A);
+  const run = () => siteKeyRecovery.resealFrom({ siteDir: dir, contentKernel: kernel, hex: B, previousHex: A });
+  chmodSync(dir, 0o500);
+  let first: Awaited<ReturnType<typeof run>>;
+  try {
+    first = await run();
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  assert.equal(first.resealed, 1);
+  assert.equal(first.unfinished?.length, 1);
+  assert.match(first.unfinished![0]!, /^\.pending-agent-plugin-tokens\.json \(/);
+  assert.deepEqual(await run(), { resealed: 1, unreadable: 0 });
+  assert.deepEqual(await importedTokens(dir, B), ["made-up-token"]);
+});

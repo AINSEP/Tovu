@@ -67,6 +67,69 @@ export async function sealPendingAgentPluginTokensForNewSite(
   writePendingTokensFile({ siteDir, file });
 }
 
+/**
+ * Site key recovery: moves the waiting tokens onto the new key. A token that already opens stays, one
+ * that opens under the previous key moves (opened again before it is written), anything else is
+ * counted and left in the file. No file means nothing to do.
+ *
+ * @throws The file could not be read or rewritten; it is then unchanged.
+ * @complexity At most two opens and one seal per token, one small file rewrite.
+ */
+export async function resealPendingAgentPluginTokens(
+  required: {
+    siteDir: string;
+    sealer: SecretSealerPort;
+    key: Awaited<ReturnType<SiteSecretSealer["keyring"]["activeKey"]>>;
+    previous: SecretSealerPort;
+  },
+  _optional: Record<string, never> = {},
+): Promise<{ resealed: number; unreadable: number }> {
+  const file = readPendingTokensForRecovery({ siteDir: required.siteDir });
+  if (file === "absent") return { resealed: 0, unreadable: 0 };
+  if (file === "invalid") return { resealed: 0, unreadable: 1 };
+  const tokens: Record<string, SealedSecret> = { ...file.tokens };
+  let resealed = 0;
+  let unreadable = 0;
+  for (const [pluginId, sealed] of Object.entries(tokens)) {
+    const aad = pendingTokenAad({ pluginId });
+    if (await openedToken({ sealer: required.sealer, sealed, aad }) !== undefined) continue;
+    const token = await openedToken({ sealer: required.previous, sealed, aad });
+    if (token === undefined) {
+      unreadable += 1;
+      continue;
+    }
+    const moved = await required.sealer.seal({ plaintext: token, key: required.key, aad });
+    if (await required.sealer.open({ sealed: moved }, { aad }) !== token) throw new Error("Credential recovery verification failed");
+    tokens[pluginId] = moved;
+    resealed += 1;
+  }
+  if (resealed > 0) writePendingTokensFile({ siteDir: required.siteDir, file: { ...file, tokens } });
+  return { resealed, unreadable };
+}
+
+function readPendingTokensForRecovery({ siteDir }: { siteDir: string }, _optional = {}): PendingTokensFile | "absent" | "invalid" {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw err;
+  }
+  try {
+    return JSON.parse(raw) as PendingTokensFile;
+  } catch {
+    return "invalid";
+  }
+}
+
+async function openedToken({ sealer, sealed, aad }: { sealer: SecretSealerPort; sealed: SealedSecret; aad: string }, _optional = {}): Promise<string | undefined> {
+  try {
+    return await sealer.open({ sealed }, { aad });
+  } catch {
+    return undefined;
+  }
+}
+
 /** Writes the file 0600 via a temp file and rename, so a rewrite never leaves it half-written and
  *  never inherits a wider mode from the file it replaces. */
 function writePendingTokensFile({ siteDir, file }: { siteDir: string; file: PendingTokensFile }, _optional = {}): void {
