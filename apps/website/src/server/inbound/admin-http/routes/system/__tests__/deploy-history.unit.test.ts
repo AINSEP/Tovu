@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { InMemoryPublishHistoryStore } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
+import { resolvePublishHistoryListLimit } from "@tovu/contracts/publish-history-list-limit";
 import express from "express";
 
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
@@ -14,7 +15,7 @@ const WS = "ws-history";
 const PATH = "/api/admin/v1/workspaces/:workspaceId/system/deploy-history";
 
 async function seeded(): Promise<InMemoryPublishHistoryStore> {
-  const store = new InMemoryPublishHistoryStore({});
+  const store = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
   const row = { reachable: false, status: "started", url: "", triggeredBy: "agent_tool" as const };
   await store.recordSuccess({ workspaceId: WS, entry: { ...row, kind: "deploy", target: "host-a", projectName: "first", publishedAt: "2026-12-01T00:00:00.000Z" } });
   await store.recordSuccess({ workspaceId: WS, entry: { target: "host-b", projectName: "site", url: "https://example.test", reachable: true, status: "ready", publishedAt: "2026-12-02T00:00:00.000Z", triggeredBy: "admin_ui" } });
