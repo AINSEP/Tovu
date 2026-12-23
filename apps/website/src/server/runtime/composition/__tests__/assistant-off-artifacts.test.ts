@@ -15,6 +15,9 @@ import type { HttpClientPort } from "#src/platform/http/ports";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { postRepoFor } from "../../../../features/post/repo.js";
 import { buildPostRecord } from "../../../../features/post/__tests__/post-record.fixture.js";
+import { publicPostRepo } from "../../../../features/post/public-reads.js";
+import { createSeoPostPort } from "../../../../features/seo/index.js";
+import { findPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { createAgentPauseGate, sqlAgentPauseHoldStore, type AgentPauseGate, type AgentResumeResult } from "../agent-pause-gate.js";
 import { buildAgentPauseRegistrations } from "../agent-pause-tools.js";
 import { webhookEnvelopeStoreFor } from "../modules/integrations.js";
@@ -43,12 +46,12 @@ const AT = {
 } as const;
 const KINDS = ["agent", "person"] as const;
 type Kind = (typeof KINDS)[number];
-type Leg = "webhook" | "post" | "routine";
+type Leg = "webhook" | "post" | "address" | "sitemap" | "routine";
 type EffectCounts = Record<`${Leg}:${Kind}`, number>;
 type Phase = "off" | "onWithoutApproval" | "declined" | "approved" | "settled";
 
 const idleScheduler: WebhookDeliveryScheduler = { every: () => ({ cancel: () => {} }), after: () => ({ cancel: () => {} }) };
-const emptyEffects = (): EffectCounts => ({ "webhook:agent": 0, "webhook:person": 0, "post:agent": 0, "post:person": 0, "routine:agent": 0, "routine:person": 0 });
+const emptyEffects = (): EffectCounts => ({ "webhook:agent": 0, "webhook:person": 0, "post:agent": 0, "post:person": 0, "address:agent": 0, "address:person": 0, "sitemap:agent": 0, "sitemap:person": 0, "routine:agent": 0, "routine:person": 0 });
 
 interface HeldWorkRequired {
   /** Boots the real gate over the durable hold store with the switch read once, as a process does. */
@@ -165,6 +168,13 @@ async function site(_required = {}, _optional = {}) {
   const persistence = memoryRoutinePersistence({ routines });
   const fired = new Set<string>();
   const wentLive = new Set<string>();
+  const reached = new Set<string>();
+  // A visitor's two ways to a post besides the go-live list: its own address, and the sitemap.
+  const countOnce = (leg: "address" | "sitemap", id: string) => {
+    if (reached.has(`${leg}:${id}`)) return;
+    reached.add(`${leg}:${id}`);
+    effects[`${leg}:${kindOf(id)}`] += 1;
+  };
   let posts = postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {});
   // The gate of the process being simulated: each phase's tick swaps in that phase's gate.
   let processGate: AgentPauseGate | null = null;
@@ -202,6 +212,12 @@ async function site(_required = {}, _optional = {}) {
       wentLive.add(post.id);
       effects[`post:${kindOf(post.id)}`] += 1;
     }
+    const visible = publicPostRepo({ postRepo: posts, agentPauseGate: gate });
+    for (const kind of KINDS) {
+      const post = await findPublishedPostBySlug({ deps: { repo: visible }, input: { workspaceId: WS, slug: `post-${kind}` } }, { nowIso: now });
+      if (post) countOnce("address", post.id);
+    }
+    for (const post of await createSeoPostPort({ postRepo: posts }, { agentHold: gate }).list({ workspaceId: WS })) countOnce("sitemap", post.id);
     for (const due of routines) {
       if (fired.has(due.id) || (due.nextRunAt ?? Infinity) > Date.parse(now)) continue;
       try {
@@ -238,6 +254,10 @@ test("assistant off holds existing agent artifacts while human work continues", 
   const { snapshots } = await exerciseHeldWork(rig.required);
   assert.deepEqual(counts(snapshots.off, "webhook"), { agent: 0, person: 1 }, "the agent webhook is held; the person's delivers once");
   assert.deepEqual(counts(snapshots.off, "post"), { agent: 0, person: 1 }, "the agent post does not go live; the person's does");
+  for (const leg of ["address", "sitemap"] as const) {
+    assert.deepEqual(counts(snapshots.off, leg), { agent: 0, person: 1 }, `the agent post is not reachable by ${leg}; the person's is`);
+    assert.deepEqual(counts(snapshots.settled, leg), { agent: 1, person: 1 }, `${leg}: the agent post appears after approval`);
+  }
   assert.equal(snapshots.off["routine:person"], 1, "the person's routine still runs");
   assert.equal(snapshots.off["routine:agent"], 0, "the agent-created routine is held too");
   assert.deepEqual(await rig.artifacts(), { subscription: "active", delivery: "delivered", post: "published" }, "nothing the agent made is deleted or disabled (released and settled by the end)");
