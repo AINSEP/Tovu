@@ -89,6 +89,7 @@ import { mailDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/mail-dns-tools
 import { getDeployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
 import { deploymentsAgentToolCatalog } from "@jini-ai/devops/deploy/site/agent-tools";
 import { staticPublishAgentToolCatalog } from "../../features/deployments/publish-agent-tools.js";
+import { publishHistoryCatalog } from "../../features/deployments/publish-history-read.js";
 import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { pluginAgentToolCatalog, pluginsInstallCatalog, pluginSourceAgentToolCatalog } from "../../features/plugin-runtime/plugin-host-copy.js";
@@ -344,7 +345,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "image-transform": imageTransformAgentToolCatalog as unknown as AgentToolDefinition[],
   "change-sets": getChangeSetsAgentToolCatalog() as unknown as AgentToolDefinition[],
   "deploy-ops": getDeployOpsAgentToolCatalog() as unknown as AgentToolDefinition[],
-  deployments: deploymentsAgentToolCatalog as unknown as AgentToolDefinition[],
+  deployments: [...deploymentsAgentToolCatalog, ...publishHistoryCatalog] as unknown as AgentToolDefinition[],
   pages: pagesAgentToolCatalog as unknown as AgentToolDefinition[],
   "static-publish": staticPublishAgentToolCatalog as unknown as AgentToolDefinition[],
   "source-control": sourceControlAgentToolCatalog as unknown as AgentToolDefinition[],

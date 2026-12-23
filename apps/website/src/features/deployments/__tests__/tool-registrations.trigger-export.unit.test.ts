@@ -67,7 +67,7 @@ test("contributeDeploymentsTools contributes the deployments registrations with 
   const contributor = contributeDeploymentsTools();
   assert.equal(contributor.domain, "deployments");
   assert.equal(contributor.build, buildDeploymentsRegistrations);
-  assert.equal(contributor.risk, deploymentsDerivedRisk);
+  assert.deepEqual(contributor.risk, new Map([...deploymentsDerivedRisk, ["deployment_get_publish_history", "none"]]));
 });
 
 test("pickExportSiteOptions omits an absent clean/basePath and never copies extra keys such as routeDeps", () => {

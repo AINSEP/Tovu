@@ -725,6 +725,11 @@
       ],
       "note": "Lists or reads assets. The grid response is shaped for the admin picker."
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/deploy-history": {
+      "tools": [
+        "deployment_get_publish_history"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
       "tools": [
         "media_where_used"
