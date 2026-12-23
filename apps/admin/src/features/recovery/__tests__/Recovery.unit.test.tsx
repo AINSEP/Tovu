@@ -400,7 +400,7 @@ describe("DisclosurePanel", () => {
 
   it("shows the baseline-unavailable warning when watermarkBaselineAvailable is false", async () => {
     await renderFlowWithDisclosure({ partial: true, watermarkBaselineAvailable: false, counts: {} });
-    expect(screen.getByRole("alert")).toHaveTextContent(/could not be computed/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Restoring may discard changes. We can’t tell how many.");
   });
 
   it("omits the baseline-unavailable warning when watermarkBaselineAvailable is true", async () => {
