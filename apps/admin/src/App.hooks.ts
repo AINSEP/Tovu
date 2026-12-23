@@ -23,7 +23,6 @@ import {
   captureAdminScreenshotToolResult,
   type RenderElementToCanvas,
 } from "@jini-ai/admin/shell/lib/agent-screenshot";
-import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
 import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_BASE, currentRoutePath, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
@@ -692,6 +691,10 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }
 
+/** Loads the screenshot library (about 250 KB) when the assistant takes its first screenshot, not with the admin. */
+const renderScreenshotOnDemand: RenderElementToCanvas = async (element) =>
+  (await import("./lib/agent-screenshot")).renderAdminScreenshotCanvas(element);
+
 /**
  * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
  * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
@@ -719,7 +722,7 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
  */
 export function buildAdminCapabilityExecutors(
   { contentEl }: { contentEl: HTMLElement | null },
-  { renderElementToCanvas = renderAdminScreenshotCanvas, requestPublishFn = requestPublish }: {
+  { renderElementToCanvas = renderScreenshotOnDemand, requestPublishFn = requestPublish }: {
     renderElementToCanvas?: RenderElementToCanvas;
     requestPublishFn?: (criteria: PublishCriteria) => Promise<PublishRequestResult>;
   } = {},

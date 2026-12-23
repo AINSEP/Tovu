@@ -44,17 +44,17 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/taxonomy/TaxonomyScreen", moduleId: "taxonomy", exports: ["Taxonomy"] },
   { modulePath: "../../features/trash/Trash", moduleId: "trash", exports: ["Trash"] },
   { modulePath: "../../features/email/email-panel", moduleId: "email", exports: ["EmailPanel", "EmailTemplateEditorPanel"] },
-  { modulePath: "../../features/database/Database", moduleId: "database", exports: ["Database"] },
+  { modulePath: "../../features/database/database-panel", moduleId: "database", exports: ["DatabasePanel"] },
   { modulePath: "../../features/recovery/recovery-panel", moduleId: "recovery", exports: ["Recovery"] },
   { modulePath: "../../features/deployment/deployment-panel", moduleId: "deployment", exports: ["Deployment"] },
   { modulePath: "../../features/source-control/source-control-panel", moduleId: "source-control", exports: ["SourceControl"] },
   { modulePath: "../../features/security/Security", moduleId: "security", exports: ["Security"] },
   { modulePath: "../../features/observability", moduleId: "observability", exports: ["Observability"] },
   { modulePath: "@jini-ai/admin/screens/widgets", moduleId: "widgets", exports: ["WidgetsLibrary", "WidgetInstanceEditor", "WidgetRegions", "WidgetRegionEditor"] },
-  { modulePath: "../../features/ai-assistant", moduleId: "ai-assistant", exports: ["AiAssistant"] },
+  { modulePath: "../../features/ai-assistant/ai-assistant-panel", moduleId: "ai-assistant", exports: ["AiAssistantPanel"] },
   { modulePath: "../../features/playground", moduleId: "playground", exports: ["Playground"] },
   { modulePath: "../../features/sites", moduleId: "sites", exports: ["Sites"] },
-  { modulePath: "@jini-ai/admin/screens/media/Media", moduleId: "media", exports: ["Media"] },
+  { modulePath: "../../media-panel", moduleId: "media", exports: ["MediaPanel"] },
   { modulePath: "../../features/integrations/integration-deliveries-panel", moduleId: "integrations", exports: ["IntegrationDeliveries"] },
 ];
 
@@ -66,7 +66,9 @@ const routeProbes = {
   PostEditor: ({ postId }: { postId: string }) => createElement("h1", null, `Post ${postId}`),
   Pages: () => createElement("h1", null, "Pages list"),
   PageEditor: ({ slug }: { slug: string }) => createElement("h1", null, `Page ${slug}`),
-  Media: ({ tabId, itemId }: { tabId: string | null; itemId: string | null }) =>
+  DatabasePanel: () => createElement("h1", null, "Database"),
+  AiAssistantPanel: () => createElement("h1", null, "AiAssistant"),
+  MediaPanel: ({ tabId, itemId }: { tabId: string | null; itemId: string | null }) =>
     createElement("h1", null, `Media ${tabId} ${itemId}`),
   SettingsUi: ({ tabId }: { tabId: string | null }) => createElement("h1", null, `Settings ${tabId}`),
   Collections: () => createElement("h1", null, "Collections list"),

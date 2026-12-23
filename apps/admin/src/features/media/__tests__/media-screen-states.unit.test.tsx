@@ -13,8 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__
 import { describe, expect, it, vi } from "vitest";
 
 import { cloneElement, Suspense } from "react";
-import { renderMediaPanel } from "@/media-panel";
-import type { PanelRouteContext } from "@/panel-contracts";
+import { MediaPanel } from "@/media-panel";
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
 import { useMedia, type MediaController } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
@@ -229,7 +228,7 @@ describe("Media screen states", () => {
 });
 
 it("the admin media mount passes a distinct injected hook state to the screen", async () => {
-  const mount = renderMediaPanel({ query: new URLSearchParams() } as PanelRouteContext);
+  const mount = MediaPanel({ tabId: null, itemId: null });
   const useMediaHook = vi.fn(() => mediaController({ media: null, error: "Injected mount state 731" }));
   const { container } = render(<FetchQueryProvider><Suspense fallback={null}>{cloneElement(mount, { hooks: { ...mount.props.hooks, useMediaHook } })}</Suspense></FetchQueryProvider>);
   await screen.findByText("Injected mount state 731");

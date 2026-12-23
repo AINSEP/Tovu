@@ -626,7 +626,7 @@ interface AiAssistantProps extends Pick<AdminExecutionModeProps, "useAdminLocale
   useAiAssistantTabHook: typeof useAiAssistantTab;
   useWiredAdminLocaleHook: typeof useWiredAdminLocale;
   useAiAssistantLocaleSyncHook: typeof useWiredSettingsLocaleSync;
-  /** Required controller hook; panels.tsx supplies the live binding and tests inject a fake. */
+  /** Required controller hook; ai-assistant-panel.tsx supplies the live binding and tests inject a fake. */
   useAiAssistantHook: typeof useWiredAiAssistant;
   /**
    * The `?tab=` query value from `panels.tsx`'s `ai-assistant` route (`URLSearchParams.get` returns

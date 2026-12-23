@@ -1,27 +1,3 @@
-import { useWiredTimelineSection } from "@/features/database/hooks/timeline-section-dependencies.hooks";
-import { useWiredMigrateForwardSection } from "@/features/database/hooks/migrate-forward-section-dependencies.hooks";
-import { useWiredSchemaStateSection } from "@/features/database/hooks/schema-state-section-dependencies.hooks";
-import { useWiredAgentPluginDetailsModal } from "@/features/plugins/hooks/use-agent-plugin-details-modal.hooks";
-import { useAgentPluginDetailsView } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-details-modal.hooks";
-import { useWiredAgentPluginMemory } from "@/features/plugins/hooks/use-agent-plugin-memory.hooks";
-import { useAgentPluginSurfaces } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-surfaces.hooks";
-import { useAgentPluginUpdate } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-update.hooks";
-import { useWiredAgentPlugins } from "@/features/plugins/hooks/use-agent-plugins.hooks";
-import { useAgentPluginTab } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-tab.hooks";
-import { useAgentPluginInstall } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-install.hooks";
-import { useAgentPluginConfirmation } from "@jini-ai/admin/screens/plugins/AgentPlugins.hooks";
-import { useWiredCollectionEntryEditor } from "@/features/collections/hooks/use-collection-entry-editor.hooks";
-import { useJsonFieldControl } from "@jini-ai/admin/screens/collections/hooks/use-json-field-control.hooks";
-import { useWiredPageEditor } from "@/features/pages/hooks/use-page-editor.hooks";
-import { useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
-import { useThemePreviewFrame } from "@/features/themes/hooks/use-theme-preview-refresh.hooks";
-import { useAdminExecutionMode } from "@/features/ai-assistant/hooks/use-admin-execution-mode.hooks";
-import { useWiredAdminExecutionCredential } from "@/hooks/use-admin-execution-credential.hooks";
-import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
-import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
-import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
-import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { Suspense, type ReactNode } from "react";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
@@ -32,7 +8,6 @@ import { createPostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-
 import { Members } from "@jini-ai/user-management/react";
 import { membersScreenProps } from "./features/members";
 import { useRouteGuardedMenuEditor } from "./features/menus/hooks/use-menu-editor.hooks";
-import { renderMediaPanel } from "./media-panel";
 import {
   Skills,
   Themes,
@@ -72,6 +47,7 @@ import {
   WidgetsLibrary, WidgetInstanceEditor, WidgetRegions, WidgetRegionEditor,
   WorkspaceRedirect,
   AiAssistant,
+  Media,
   Routines,
   Playground,
   Sites,
@@ -80,7 +56,6 @@ import { commentsMount, formsMount, widgetsMount } from "./integrations/jini-adm
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { t as tApp } from "./app-i18n";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
-import { useLivePreviewEmbedIds } from "./features/pages/hooks/page-editor-dependencies.hooks";
 
 /**
  * @file The single declaration of every Tovu admin section — one `AdminPanel` per screen, in one
@@ -233,10 +208,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `AiAssistant`'s `tabId` prop) — same `?tab=` deep-linking convention as `settings`'s and
     // `deployment`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => {
-      const useLocale = () => ctx.useAdminLocaleHook({}, {});
-      return <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />;
-    },
+    render: (ctx, _options = {}) => <AiAssistant useAdminLocaleHook={ctx.useAdminLocaleHook} tabId={ctx.query.get("tab")} />,
     nav: {
       // Fourth in the ungrouped top row (third on desktop, which hides Sites), below Overview,
       // Sites, and Import & Export (owner moved Sites above this entry 2026-09-05 — see Sites' own
@@ -270,7 +242,7 @@ const PANELS: readonly TovuAdminPanel[] = [
         // Guaranteed present: this view only fires when `/:slug` matched. Despite the name, the
         // server-side lookup this feeds (`getAdminPostByIdOrSlug`) accepts either a slug or a
         // real id, so an old id-based bookmark still resolves — see that function's own doc.
-        return <PageEditor usePageEditorHook={useWiredPageEditor} useTabBarKeyboardHook={useTabBarKeyboard} useThemePreviewFrameHook={useThemePreviewFrame} usePreviewEmbedIds={useLivePreviewEmbedIds} key={ctx.params.slug} slug={ctx.params.slug} />;
+        return <PageEditor key={ctx.params.slug} slug={ctx.params.slug} />;
       }
       return <Pages />;
     },
@@ -321,7 +293,8 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "media",
     description: "Upload and organize images, videos and other media. Tabs: All, Images, Videos, External Providers and Trash.",
     anyOfPermissions: ["media.read"],
-    render: renderMediaPanel,
+    // `?id=` names one item whose detail dialog opens (use-media-item-link.hooks.ts).
+    render: (ctx, _options = {}) => <Media tabId={ctx.query.get("tab")} itemId={ctx.query.get("id")} />,
     routes: [
       // TEMPORARY (2026-10-03): side-by-side visual parity with legacy; the Jini page takes over /admin/media after owner sign-off
       // PARKED 2026-10-03 (owner): Jini media at parity; re-enable to switch over
@@ -361,7 +334,7 @@ const PANELS: readonly TovuAdminPanel[] = [
       switch (ctx.view) {
         case "collection-entry-editor":
           return (
-            <CollectionEntryEditor useCollectionEntryEditorHook={useWiredCollectionEntryEditor} useJsonFieldControlHook={useJsonFieldControl}
+            <CollectionEntryEditor
               key={`${contentTypeKey}:${ctx.params.entryId}`}
               contentTypeKey={contentTypeKey}
               entryId={ctx.params.entryId === "new" ? null : ctx.params.entryId}
@@ -760,7 +733,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     allowedQueryParams: {"tab": ["installed", "downloaded", "add", "marketplace"]},
     agentEntities: [{"type": "agent-plugin", "pattern": ""}],
     anyOfPermissions: ["plugin.read"],
-    render: (ctx, _options = {}) => <AgentPlugins useDetails={useWiredAgentPluginDetailsModal} useAgentPluginMemoryHook={useWiredAgentPluginMemory} useAgentPluginDetailsViewHook={useAgentPluginDetailsView} useAgentPluginSurfacesHook={useAgentPluginSurfaces} useAgentPluginUpdateHook={useAgentPluginUpdate} useAgentPluginsHook={useWiredAgentPlugins} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAgentPluginTabHook={useAgentPluginTab} useAgentPluginInstallHook={useAgentPluginInstall} useAgentPluginConfirmationHook={useAgentPluginConfirmation} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <AgentPlugins tabId={ctx.query.get("tab")} />,
     nav: {
       // Sibling row alongside Plugins: surfaces the Agent Plugins open standard
       // (agent-plugins.org, published 2026-08-06) — portable skills/MCP-server bundles, distinct
@@ -958,7 +931,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `Database`'s `tabId` prop) — same `?tab=` deep-linking convention as `deployment`'s and
     // `settings`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <Database useAdminLocaleHook={() => ctx.useAdminLocaleHook({}, {})} useTimelineSectionHook={useWiredTimelineSection} useMigrateForwardSectionHook={useWiredMigrateForwardSection} useSchemaStateSectionHook={useWiredSchemaStateSection} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <Database useAdminLocaleHook={ctx.useAdminLocaleHook} tabId={ctx.query.get("tab")} />,
     nav: {
       // Renamed from "storage" to "database" (ADR-041 naming-correction note, 2026-07): "Storage"
       // read as ambiguous next to the Media/Assets subsystem's own file/blob storage — this

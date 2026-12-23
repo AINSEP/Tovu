@@ -13,7 +13,6 @@ import { ErrorNotice, LoadFailureNotice, useAsyncAction, useDirtyGuard, useFocus
   LOCAL_BACKUP_PRINCIPAL_ID, useSerialWrites, hasPermission, standingDraftRecoveryMessage, createStandingDraftLocalBackup,
   createFailureChannel, canAcceptRefresh, mergeSaveStates, SAVE_DEBOUNCE_MS, useSettingsSlice, useStandingDraftAutosave, retryWhileUnreachable } from '@jini-ai/ui/panel-kit';
 import { useCursorPages } from '@jini-ai/ui/fetch-query';
-import { findEditorBlockOpening, InteractiveHtmlEditor } from '@jini-ai/canvas/adapters/grapesjs';
 import { isEditorSourceError } from '@jini-ai/canvas/html-editor';
 import { renderMarkdownToSafeHtml } from '@jini-ai/ui/renderers';
 import { InfoTip, Lightbox, Select as WidgetSelect, useInfoTip, usePanelPosition, useSelectDropdown, openLightboxDialog,
@@ -36,6 +35,7 @@ import { createAgentInventorySnapshot } from '@jini-ai/chat/browser/agent-invent
 import { adminSurfaceFrameAttributes, readAdminSurfaceTheme, adminSurfaceThemeMessage, adminSurfaceInitMessage, adminSurfaceActionResponse, createAdminSurfaceMount,
   openAdminSurfaceLink, readAdminSurfaceResize, validateAdminSurfaceMessage } from '@jini-ai/agent-plugins/admin-surfaces';
 import { isProviderSettingRequired } from '@jini-ai/plugins/host';
+import { findEditorBlockOpening, HtmlEditor } from './html-editor-slot';
 import type { AdminKit, KitConversationListProps } from '@jini-ai/admin/react/kit';
 import { createElement, type ComponentProps } from 'react';
 import { useHostAdminLocale } from '../hooks/admin-locale-dependencies.hooks';
@@ -85,7 +85,7 @@ function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: Compone
  *  A ui/ui-kit prop change that breaks admin fails typecheck HERE, at `satisfies`. */
 export const adminKit = {
   components: { Button, IconButton, TextField, TextArea, Select, Switch, Dialog, ConfirmDialog, Tabs, Menu, Notice, Spinner, Badge,
-    InfoTip, Lightbox, WidgetSelect, TabBar, HtmlEditor: InteractiveHtmlEditor, ErrorNotice, Icon, SecretInput,
+    InfoTip, Lightbox, WidgetSelect, TabBar, HtmlEditor, ErrorNotice, Icon, SecretInput,
     RemixIcon, Toast, I18nProvider, SettingsDialogShell, CodeWithLines, CodeWrapToggle, PreviewModalShell,
     SeeMore, SearchableModelSelect, FileDropzone, LoadFailureNotice },
   // `useT` is ui's translator (Settings-dialog and panel copy). Chat's `useT` from `@jini-ai/chat/react`
