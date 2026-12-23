@@ -8,6 +8,7 @@ import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention, type 
 import { createMediaBytesPolicy } from "./retention-policies/media-bytes.js";
 import { mediaBytesDeps, servingRecoveryArtifacts } from "./retention-policies/media-bytes-deps.js";
 import { servingStoragePaths, type SiteStoragePort } from "./modules/storage-routes.js";
+import { withLowSpaceWarning } from "#src/features/storage/low-space";
 import { measureSiteStorage } from "#src/features/storage/measure";
 import { stat, unlink } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -175,7 +176,7 @@ function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteD
     }, { observability: routeDeps.observability })
     : undefined;
   const siteStorage: SiteStoragePort | undefined = siteRetention && {
-    measure: () => measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }),
+    measure: async () => withLowSpaceWarning({ report: await measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }) }),
     runOnce: siteRetention.runOnce, lastPass: siteRetention.lastReport,
     // One grant store for the HTTP cleanup route and the assistant tool (Codex FIX 5).
     cleanupPreviews: createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() }),

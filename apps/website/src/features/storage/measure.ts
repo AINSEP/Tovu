@@ -57,6 +57,8 @@ export interface SiteStorageReport {
   readonly databases: readonly SiteDatabaseSize[];
   readonly skippedSymlinks: readonly string[];
   readonly unknownPaths: readonly string[];
+  /** Present only while the volume is nearly full; added by the serving process (`low-space.ts`). */
+  readonly lowSpace?: { readonly freeBytes: number };
 }
 
 const DATABASE_CATEGORIES: ReadonlySet<SiteStorageLocationCategory> = new Set(["content-database", "chat-database"]);
