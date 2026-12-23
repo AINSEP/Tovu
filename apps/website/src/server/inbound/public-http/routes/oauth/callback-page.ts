@@ -36,7 +36,7 @@ const FAILURE_BODY: Record<OAuthCallbackFailureReason, string> = {
   state_expired: "This connection attempt is no longer valid — it may have expired, already been used, or been started from another window. Close this window and try again from Tovu in the same browser, with cookies enabled. Details: OAUTH_INVALID_STATE.",
   browser_mismatch: "This sign-in did not return to the browser that started it, or its cookie is missing. Close this window, return to Tovu in the same browser with cookies enabled, and start connecting again. Details: MCP_OAUTH_BROWSER_BINDING.",
   provider_denied: "The request was declined on the provider’s side. Approve the request on their consent screen, then try again from Tovu.",
-  exchange_failed: "Something went wrong finishing the connection. Close this window and try again from Tovu.",
+  exchange_failed: "Tovu could not finish signing in to this service, so it is not connected. Close this window and try again from Tovu.",
   server_unknown: `This connection could not be found. Close this window and check ${EXTERNAL_MCP_SCREEN}.`,
   account_unchanged: "This account is already connected to Tovu, so there is nothing to switch. Close this window and use Reconnect in Tovu instead.",
 };
