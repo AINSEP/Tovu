@@ -92,7 +92,7 @@ test("backfill-media-slugs: a slug assigned after planning survives and is repor
     const capture = SqliteDbOpsAdapter.prototype.captureRestorePoint;
     SqliteDbOpsAdapter.prototype.captureRestorePoint = async function (...args) {
       const point = await capture.apply(this, args);
-      const db = openContentDb(${JSON.stringify(dbPath)});
+      const db = openContentDb({ filePath: ${JSON.stringify(dbPath)} });
       try { db.$client.prepare("UPDATE media SET slug = 'editor-chosen-slug' WHERE id = 'row-race'").run(); }
       finally { db.$client.close(); }
       return point;
