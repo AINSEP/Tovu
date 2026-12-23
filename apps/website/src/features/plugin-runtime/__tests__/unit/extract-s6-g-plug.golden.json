@@ -914,13 +914,13 @@
         "id": "plugin_capability_word_count",
         "pluginId": "word-count",
         "pluginName": "Word Count",
-        "description": "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled. Plugin discovery: tovu/word-count word count reading-time content-metrics. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Word Count' was enabled), plus a note explaining why, rather than failing the call.",
+        "description": "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. This post's word count — computed and stored automatically every time the post is saved while this plugin is enabled. Plugin discovery: tovu/word-count word count content-metrics. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Word Count' was enabled), plus a note explaining why, rather than failing the call.",
         "fields": [
           {
             "path": "ext.word-count.count",
             "fieldKey": "count",
             "type": "integer",
-            "description": "This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled."
+            "description": "This post's word count — computed and stored automatically every time the post is saved while this plugin is enabled."
           }
         ],
         "runsFresh": false
@@ -1003,7 +1003,7 @@
     "descriptors": [
       {
         "id": "plugin_capability_word_count",
-        "description": "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled. Plugin discovery: tovu/word-count word count reading-time content-metrics. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Word Count' was enabled), plus a note explaining why, rather than failing the call.",
+        "description": "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. This post's word count — computed and stored automatically every time the post is saved while this plugin is enabled. Plugin discovery: tovu/word-count word count content-metrics. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Word Count' was enabled), plus a note explaining why, rather than failing the call.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
