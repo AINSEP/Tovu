@@ -26,6 +26,7 @@
  * and what each validated event means for the visitor. Old loaded bundles keep the legacy wire,
  * which the server still serves to any request without the AG-UI range.
  */
+import { currentPageSlug } from "./visitor-site-path";
 import { EventType } from "@ag-ui/core";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
@@ -103,7 +104,7 @@ type VisitorRunHandlers = RunHandlers & { onDuplicate?: (outcome: VisitorDuplica
  * @complexity O(n) in the history length.
  */
 export function buildVisitorRunInput(
-  { input, threadId, runId, turnId }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string },
+  { input, threadId, runId, turnId, pageSlug }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string; pageSlug?: string },
   _optional: Record<string, never> = {},
 ): RunAgentInput {
   const history = input.history as ChatMessage[];
@@ -114,6 +115,8 @@ export function buildVisitorRunInput(
       turnId: input.userMessageId ?? turnId ?? history[latest]!.id,
       // An explicit Retry has a new assistant attempt; repeating a POST keeps these fields intact.
       attemptId: input.attemptId ?? input.assistantMessageId ?? runId,
+      // The server treats this as an untrusted hint about what "this page" means.
+      ...(pageSlug === undefined ? {} : { pageSlug }),
     },
     messages: [
       ...boundHistoryForRequest({ prior: history.slice(0, latest) }),
@@ -579,8 +582,10 @@ function createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTi
     const controller = new AbortController();
     activeRuns.set(runId, controller);
     const latest = input.history[latestUserTurnIndex({ history: input.history })]!;
-    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId() });
-    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
+    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId(),
+      pageSlug: currentPageSlug({ path: globalThis.location?.pathname }) });
+    const { turnId, attemptId } = runInput.forwardedProps as { turnId: string; attemptId: string };
+    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, turnId, attemptId };
     const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, identity, pageRun: { runId: undefined } };
     void performRun({ args, life: createRunLifecycle(args), runInput });
     return { runId };
