@@ -367,7 +367,7 @@ function threePublishedGadgetsPlusOneDraft(): readonly EntryRecord[] {
   ];
 }
 
-test("GET /:slug (template branch): a bare collection marker in a Post's OWN body_html renders 3 published cards, newest first, titles unlinked", async (t) => {
+test("GET /:slug (template branch): a bare collection marker in a Post's OWN body_html renders 3 published cards, newest first, each title linked to its entry page", async (t) => {
   const contentTypeRepo = await seededContentTypeRepo([gadgetContentType()]);
   const entryRepo = await seededEntryRepo(threePublishedGadgetsPlusOneDraft());
   const post = templatedPost({
@@ -389,7 +389,10 @@ test("GET /:slug (template branch): a bare collection marker in a Post's OWN bod
   assert.match(html, /Widget Alpha/);
   assert.doesNotMatch(html, /Widget Draft/, "a draft entry must never appear in a resolved collection list");
   assert.doesNotMatch(html, /No gadgets yet/, "a successful resolution replaces the marker's authored fallback");
-  assert.doesNotMatch(html, /<a[^>]*>Widget/, "D1: entry pages are off, so a title must render as plain text, never a link");
+  // Entry pages are on (bb0b49cadf): each published entry's title links to its own page, a draft has no card.
+  for (const slug of ["alpha", "beta", "gamma"]) {
+    assert.match(html, new RegExp(`<a href="/${GADGET_TYPE_KEY}/gadget-${slug}">Widget ${slug[0]!.toUpperCase()}${slug.slice(1)}</a>`));
+  }
   const gammaIndex = html.indexOf("Widget Gamma");
   const betaIndex = html.indexOf("Widget Beta");
   const alphaIndex = html.indexOf("Widget Alpha");

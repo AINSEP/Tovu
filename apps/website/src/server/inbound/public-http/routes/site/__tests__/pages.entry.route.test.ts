@@ -91,7 +91,7 @@ test("the sitemap and the static export list published entries only", async (t) 
 
 test("a collection list links each entry to its page", async () => {
   const { deps } = await composedSite();
-  const marker = `<section data-embed-config='{"type":"collection","typeKey":"gadget"}'><template><a href="{{href}}">{{title}}</a></template>No gadgets</section>`;
+  const marker = `<section data-embed-config='{"type":"collection","typeKey":"gadget"}'><template><a href="{{url}}">{{title}}</a></template>No gadgets</section>`;
   const theme = {
     manifest: { id: "entry-links", name: "Entry Links", version: "1.0.0", tier: "static" as const, engine: 1 as const, templates: [], publishedPages: ["pricing"] },
     dir: "/nonexistent/entry-links", tokens: {}, tokensLight: {}, templates: {}, liquidTemplates: {}, handlebarsTemplates: {},
