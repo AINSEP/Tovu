@@ -63,6 +63,7 @@ const CASES: readonly ModuleCase[] = [
     routes: [
       `GET ${W}/agent-plugins`,
       `PATCH ${W}/agent-plugins/:pluginId`,
+      `DELETE ${W}/agent-plugins/:pluginId`,
       `GET ${W}/agent-plugins/:pluginId/files`,
       `POST ${W}/agent-plugins/install/zip`,
       `POST ${W}/agent-plugins/:pluginId/update/zip`,

@@ -301,6 +301,11 @@
         "plugins_set_enabled"
       ]
     },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId": {
+      "tools": [
+        "plugins_uninstall"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/files": {
       "tools": [
         "fs_list_files",
