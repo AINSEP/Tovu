@@ -57,8 +57,10 @@ test("a bind token the daemon does not know is reported for that run and its pag
   // Why: Jini 0.7.13 throws a named FrontendBindingRefusal instead of a plain Error, so the log prefix is the error name.
   assert.match(errors[0] ?? "", new RegExp(`^\\[agent-daemon\\] run ${run.id}: could not bind to a frontend surface FrontendBindingRefusal: .*unknown or expired bind token`));
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
-  assert.equal(result.status, "failed");
-  assert.equal(result.status === "failed" ? result.error : undefined, LOST_FRONTEND_BINDING_MESSAGE);
+  // Why: Jini's frontend control answers a page tool that no attached tab offers as a policy denial (nothing ran), not a failure.
+  assert.equal(result.status, "denied");
+  assert.equal(result.errorCode, "TOOL_OPERATION_DENIED");
+  assert.equal(result.error, LOST_FRONTEND_BINDING_MESSAGE);
 });
 
 test("a contextRef that is not JSON binds no tab and reports no bind error", async t => {
@@ -69,8 +71,9 @@ test("a contextRef that is not JSON binds no tab and reports no bind error", asy
   assert.deepEqual(errors, []);
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
   // An unbound run gets the recoverable "no tab connected" error, never the restart reload message.
-  assert.equal(result.status, "failed");
-  assert.match(result.status === "failed" ? result.error ?? "" : "", /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
+  assert.equal(result.status, "denied");
+  assert.equal(result.errorCode, "TOOL_OPERATION_DENIED");
+  assert.match(result.error ?? "", /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
 });
 
 for (const [label, token] of [['missing', undefined], ['empty', ''], ['numeric', 7], ['null', null]] as const) {
@@ -81,8 +84,9 @@ for (const [label, token] of [['missing', undefined], ['empty', ''], ['numeric',
     try {
       frontendControl.bindOnStarted({ request: { contextRef: JSON.stringify({ principalId: 'owner', frontendBindToken: token }) }, run, lifecycle });
       const result = await executor.execute({ principal: { id: 'owner' }, run: { id: run.id }, toolId: 'page.scroll_to', input: { handle: 'top' } });
-      assert.equal(result.status, 'failed');
-      assert.match(result.status === 'failed' ? result.error ?? '' : '', /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
+      assert.equal(result.status, 'denied');
+      assert.equal(result.errorCode, 'TOOL_OPERATION_DENIED');
+      assert.match(result.error ?? '', /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
       assert.deepEqual(errors, []);
     } finally { await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); }
   });
