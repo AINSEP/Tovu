@@ -70,8 +70,8 @@ test("a plugin preparation the site refuses fails the run's preparation", async 
   const preparing = site.preflight({ runId: "live" });
   await nextTick();
   assert.equal(held[1]?.path, "/internal/agent-plugin-preflight");
-  held[1]!.release(new Response("{}", { status: 503 }));
-  await assert.rejects(preparing, { message: "site plugin preparation is unavailable" });
+  held[1]!.release(Response.json({ code: "NOT_READY", message: "plugins are still loading" }, { status: 503 }));
+  await assert.rejects(preparing, { message: "site plugin preparation is unavailable (503): NOT_READY: plugins are still loading" });
 });
 
 test("a plugin preparation whose run ended while it was in flight is refused even when the site answered", async () => {
@@ -157,11 +157,11 @@ test('a lost guidance receipt is retried once with the same delivered ids', asyn
 });
 
 test('a refused guidance commit is never retried', async () => {
-  const { site, sent } = pluginSite({ reply: () => new Response('{}', { status: 503 }) });
+  const { site, sent } = pluginSite({ reply: () => new Response('{"error":"the offer expired"}', { status: 503 }) });
   await site.start({ runId: 'live', principalId: 'member' });
   try {
     await assert.rejects(site.commitPluginGuidance({ runId: 'live', offerId: 'offer-7', deliveredIds: [] }),
-      { message: 'site plugin guidance could not be recorded' });
+      { message: 'site plugin guidance could not be recorded (503): the offer expired' });
     assert.deepEqual(sent, [{ op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: [] }]);
   } finally { site.finish({ runId: 'live' }); }
 });

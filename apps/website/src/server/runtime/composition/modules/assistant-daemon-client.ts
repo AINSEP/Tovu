@@ -32,6 +32,7 @@ import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
+import { responseRefusalReason } from "#src/server/inbound/shared/refusal-reason";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import {
   createNoopObservabilityPort,
@@ -53,26 +54,31 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
 }
 
 // Closing a chat must not wake a parked daemon. A browser disconnect never calls this.
-async function postChatClose({ principalId, body }: { principalId: string; body: ChatCloseBody }): Promise<boolean> {
-  if (!isAssistantDaemonReady()) return true;
+async function postChatClose({ principalId, body }: { principalId: string; body: ChatCloseBody }, { isReady = isAssistantDaemonReady }: Pick<DaemonCallOptions, "isReady"> = {}): Promise<string | null> {
+  if (!isReady()) return null;
   const response = await daemonFetch()(`${getAgentDaemonUrl()}/api/chat-session/close`, {
     method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
     body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
   });
-  return response.ok;
+  if (response.ok) return null;
+  return `chat close refused (${response.status})${await responseRefusalReason({ response })}`;
 }
 
-export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
-  if (!(await postChatClose({ principalId, body: { conversationId } }))) throw new Error("The assistant is still connected to this chat. Try closing it again.");
+export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }, optional: Pick<DaemonCallOptions, "isReady"> = {}): Promise<void> {
+  const refusal = await postChatClose({ principalId, body: { conversationId } }, optional);
+  if (refusal === null) return;
+  console.warn("[assistant] a chat was not closed:", refusal);
+  throw new Error("Closing this chat's assistant failed. Try closing it again.", { cause: new Error(refusal) });
 }
 
 type ChatCloseBody = { conversationId: string } | { conversationIds: readonly string[] } | { allMine: true } | { everyone: true };
 
 /** Best effort, for work already done (a bulk delete, a sign-out, Always on switched off): a failure
  * is logged, and the idle time still closes the process. */
-export async function closeAssistantLiveChats({ principalId, body }: { principalId: string; body: ChatCloseBody }): Promise<void> {
+export async function closeAssistantLiveChats({ principalId, body }: { principalId: string; body: ChatCloseBody }, optional: Pick<DaemonCallOptions, "isReady"> = {}): Promise<void> {
   try {
-    if (!(await postChatClose({ principalId, body }))) console.warn("[assistant] live chats were not closed; the idle time will close them");
+    const refusal = await postChatClose({ principalId, body }, optional);
+    if (refusal !== null) console.warn("[assistant] live chats were not closed; the idle time will close them", refusal);
   } catch (error) {
     console.warn("[assistant] live chats were not closed; the idle time will close them", describeErrorForLog({ err: error }));
   }

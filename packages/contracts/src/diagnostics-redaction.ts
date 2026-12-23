@@ -1,3 +1,5 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { maskLocalPaths } from "@jini-ai/diagnostics";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { redactedError } from "@jini-ai/diagnostics/observability/node";
 
@@ -26,6 +28,16 @@ export function redactTovuLocalText({ text }: { text: string }, optional: LocalT
  */
 export function redactedTovuError({ error }: { error: unknown }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Error {
   return redactedError({ error }, { exactSecrets, extraPatterns: TOVU_ERROR_REDACTION_OPTIONS.extraPatterns });
+}
+
+/**
+ * Why something failed, as one log-safe piece of text: the message with secrets and local paths
+ * masked, then the class and code of the error and of its direct cause.
+ * @complexity O(n) in the message length.
+ */
+export function redactedFailureText({ error }: { error: unknown }, optional: { exactSecrets?: readonly string[] | undefined } = {}): string {
+  const { message } = redactedTovuError({ error }, optional);
+  return `${maskLocalPaths({ text: message })} [${describeErrorForLog({ err: error })}]`;
 }
 
 /** Jini 0.7.5 deduplicates by thrown object. Independent work needs its own identity at the reporter. */

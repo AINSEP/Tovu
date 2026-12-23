@@ -3,6 +3,9 @@ import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
+import { redactedFailureText } from "@tovu/contracts/diagnostics-redaction";
+
+import { responseRefusalReason } from "../../../inbound/shared/refusal-reason.js";
 
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
@@ -55,6 +58,13 @@ type Send = (url: string, init?: RequestInit) => Promise<Response>;
 /** What every request of one client shares. */
 interface ClientContext { readonly send: Send; readonly origins: RunDaemonOrigins; readonly optional: HttpRunDaemonClientOptions }
 
+/** A caller's own abort is not a failure. The run id and token never reach the log. */
+function logStatusFailure({ error, runId, token }: { error: unknown; runId: string; token: string | undefined }, { signal }: { signal?: AbortSignal | undefined } = {}): void {
+  if (signal?.aborted) return;
+  const exactSecrets = [runId, encodeURIComponent(runId), ...(token ? [token] : [])];
+  console.warn("[assistant] run status could not be read:", redactedFailureText({ error }, { exactSecrets }));
+}
+
 async function statusAt(
   { send, url, token, runId, principalId }: RunDaemonRequest & RunDaemonAddress & { send: Send },
   { signal }: { signal?: AbortSignal } = {},
@@ -67,7 +77,8 @@ async function statusAt(
     // The status is already known; disposing the unused response body is best effort.
     releaseUnreadBody({ response });
     return response.status;
-  } catch {
+  } catch (error) {
+    logStatusFailure({ error, runId, token }, { signal });
     return null;
   }
 }
@@ -84,7 +95,7 @@ async function launch({ context, run, request }: { context: ClientContext; run: 
       body: JSON.stringify({ ...request, runId: run.runId, idempotencyKey: run.runId }), signal: AbortSignal.timeout(10_000),
     });
   } }, optional);
-  if (!response.ok) throw new Error(`continuation rejected (${response.status})`);
+  if (!response.ok) throw new Error(`continuation rejected (${response.status})${await responseRefusalReason({ response })}`);
   await response.body?.cancel();
 }
 
@@ -116,7 +127,8 @@ async function runStatus({ context, run }: { context: ClientContext; run: RunDae
     if (currentStatus === 200) origins.retainLive({ run, address: replacement, status: currentStatus }, requestOptions);
     else origins.release(run);
     return currentStatus;
-  } catch {
+  } catch (error) {
+    logStatusFailure({ error, runId: run.runId, token: undefined }, requestOptions);
     return null;
   }
 }
