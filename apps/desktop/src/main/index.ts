@@ -300,9 +300,9 @@ const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-s
  *  absence rather than opening a blank window on a source-only checkout. */
 const SITES_RENDERER_PATH = path.join(DESKTOP_ROOT, "dist", "renderer", "index.html");
 
-/** Electron's ESM loader requires an unsandboxed renderer and a .mjs preload.
- *  Only Projects needs it. Admin windows and guests keep the sandboxed speech bundle. */
-const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.mjs");
+/** Bundled to one CommonJS file because the sites home window is sandboxed. Only that window needs
+ *  it; admin windows and guests keep the speech bundle. */
+const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.cjs");
 
 /** The Tovu mark for the macOS dock tile — see {@link applyDockIcon}. Copied into this directory
  *  from the tovu-theme theme rather than referenced out of `sites/tovu-dev/`, which is a user's live
