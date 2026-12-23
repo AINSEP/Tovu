@@ -25,6 +25,7 @@ import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import type { PostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
 import { editorTemplateOptions } from "@jini-ai/admin/shell/lib/editor-template-options.rules";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import { useTrashedRecord } from "@/lib/trashed-record.hooks";
 import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useExternalEntryRefresh } from "@jini-ai/admin/shell/hooks/use-external-entry-refresh.hooks";
@@ -684,11 +685,17 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // its row, so it kept showing — and would have saved over — the old text, with the old slug in
   // the address bar. Same clean/dirty/saving rule the Pages editor applies
   // (`use-external-entry-refresh.hooks.ts`): a clean editor takes the new row; a dirty one is left alone.
+  // A post trashed elsewhere (the assistant, another tab) shows up as a 404 on the same re-read.
+  const trashed = useTrashedRecord({
+    recordId: savedPost?.id ?? null,
+    isDirty: () => isDirty,
+    leave: () => navigate(savedPost?.kind === "page" ? "/pages" : "/posts"),
+  });
   const externalRefresh = useExternalEntryRefresh<AdminPost>({
     routeIdentity: postId,
     saveSettlement,
     loaded: savedPost,
-    fetchLatest: ({ id }, _options = {}) => port.getPost({ id }).then((loaded) => loaded.post),
+    fetchLatest: ({ id }, _options = {}) => trashed.watch({ id, read: port.getPost({ id }).then((loaded) => loaded.post) }),
     isDirty: () => isDirty,
     isSaving: () => saving,
     applyLatest: applyExternalPost,
@@ -1051,7 +1058,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     togglePreviewExpanded,
     setStatus,
     message,
-    error,
+    error: trashed.trashedWithEdits ? t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") : error,
     saving,
     confirmingDelete,
     confirmingUnchangedSave,
