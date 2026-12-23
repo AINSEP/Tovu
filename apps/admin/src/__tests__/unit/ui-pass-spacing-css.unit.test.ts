@@ -35,6 +35,11 @@ describe("admin spacing and heading rules", () => {
     expect(notice).toContain("margin: 48px 12px 0;");
   });
 
+  it("paints the floating failure card opaque, so the text under it never shows through", () => {
+    expect(rule("styles.css", ".jini-admin-failure-notice > .notice.error"))
+      .toContain("background: linear-gradient(var(--danger-bg), var(--danger-bg)) var(--bg);");
+  });
+
   it("draws one box around a failed chat turn, not a filled wrapper around the notice", () => {
     const wrapper = rule("styles/assistant.css", ".admin-chat-dock .jini-agent-failure");
     expect(wrapper).toContain("padding: 0;");
