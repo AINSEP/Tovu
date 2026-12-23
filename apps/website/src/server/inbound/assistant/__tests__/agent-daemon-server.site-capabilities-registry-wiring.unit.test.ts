@@ -4,6 +4,8 @@ import test from "node:test";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createAssistantByokModule } from "#src/server/runtime/composition/modules/assistant-byok";
 import { ALL_CHAT_DELETE_TOOLS } from "#src/assistant/permanent-delete-tool-gate";
+import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
+import { toolSearchAliasTargets } from "@jini-ai/registry/tool-catalog-builder";
 import { statementsFor, daemonSource, daemonManifest, daemonInitializer } from "./helpers/daemon-source.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
@@ -31,7 +33,14 @@ test("the server's actual catalog reader exposes a late tool and applies the dae
   assert.equal(tools.status, "ok");
   const ids = tools.data.domains.flatMap(domain => domain.tools.map(tool => tool.id));
   assert.ok(ids.includes("audit_distinctive_late_tool"));
-  assert.deepEqual([...ids].sort(), toolSurface.registry.list({}).map(tool => tool.id).sort());
+  // The overview lists each action once: Jini folds a canonical tool's `search.aliases` (e.g. the old
+  // per-status comment tools into comments_moderate_comment) into it, and the host keeps the local
+  // access switches out of the assistant's view. Everything else the registry holds must be listed.
+  const registered = toolSurface.registry.list({});
+  const folded = toolSearchAliasTargets(registered);
+  assert.ok(folded.has("taxonomy_assign_terms"), "folded aliases stay registered, so describe and execute still reach them");
+  const expectedIds = registered.map(tool => tool.id).filter(id => !folded.has(id) && !LOCAL_ACCESS_TOOL_IDS.has(id));
+  assert.deepEqual([...ids].sort(), expectedIds.sort());
   for (const toolId of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(ids.includes(toolId), false, `${toolId} stays hidden without a fresh grant`);
   const ownerResult = await toolSurface.daemonCalls.executor.execute(call);
   assert.equal(ownerResult.status, "completed");
