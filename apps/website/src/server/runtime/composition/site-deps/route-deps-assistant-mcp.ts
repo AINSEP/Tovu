@@ -1,3 +1,4 @@
+import { observed } from "@jini-ai/core/errors/idioms";
 import { createAgentPauseGate, sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
@@ -117,6 +118,9 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
   // Boot IS the switch-off transition (the env var is read once per process), so the hold is recorded
   // here, in the readiness every route awaits, not lazily by whichever worker happens to tick first.
   const assistantReadyWithHold = assistantSettingsReady.then(async (ready) => { await agentPauseGate.recordSwitchState(); return ready; });
+  // Nothing awaits this at boot, so a settings registration that failed during the provider-boot pause would leave
+  // it an unhandled rejection that ends the process. Only marks it handled; every route that awaits it still gets the rejection.
+  observed({ promise: assistantReadyWithHold });
   return {
     presentationRepo,
     settingsRepo,
