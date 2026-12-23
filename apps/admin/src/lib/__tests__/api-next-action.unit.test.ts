@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { authenticatedAdminRequest, type ApiError } from "../admin-http/request";
+import { apiErrorIdOf, authenticatedAdminRequest, type ApiError } from "../admin-http/request";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -18,4 +18,11 @@ it("does not repeat a next step the message already carries", async () => {
   const error = `The post save could not be completed. ${action} (error ERR-1)`;
   const body = { code: "INTERNAL_ERROR", errorId: "ERR-1", error, details: { failure: { action } } };
   expect((await failed({ body })).message).toBe(error);
+});
+
+it("reads the next step and the error ID from the shared envelope's details", async () => {
+  const body = { error: { code: "INTERNAL_ERROR", message: "The post could not be saved. (error ERR-1)", details: { errorId: "ERR-1", failure: { action } } } };
+  const error = await failed({ body });
+  expect(error.message).toBe(`The post could not be saved. ${action} (error ERR-1)`);
+  expect(apiErrorIdOf({ error })).toBe("ERR-1");
 });

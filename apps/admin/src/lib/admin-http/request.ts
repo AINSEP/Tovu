@@ -8,7 +8,7 @@ import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
-import { withNextAction } from "./next-action";
+import { errorIdOfBody, withNextAction } from "./next-action";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
@@ -304,5 +304,5 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
 
 /** The server incident reference, available only on a host API error with a string id. */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+  return error instanceof ApiError ? errorIdOfBody({ body: error.body }) : undefined;
 }

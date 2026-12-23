@@ -565,7 +565,7 @@ test("server shutdown abandons every parked visitor and admin approval once", { 
   const adminLate = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: admin.runId, interruptId: admin.finished.outcome!.interrupts[0]!.id }) });
   assert.deepEqual([adminLate.status, adminLate.text, answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");
   const visitorLate = await visitor.lateAllow();
-  assert.deepEqual([visitorLate.status, (await visitorLate.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED], "the visitor approval is gone after shutdown");
+  assert.deepEqual([visitorLate.status, (await visitorLate.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED], "the visitor approval is gone after shutdown");
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(providerRequests.length, 1, "the held visitor call ended: no continuation ran");
 });

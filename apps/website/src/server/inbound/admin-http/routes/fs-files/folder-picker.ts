@@ -30,7 +30,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  *
  * The route itself is Jini's `createFsFolderPickerRoutes`; this file is its host binding: it binds
  * `isLocalAdminRequest` and the credential kind to each request, injects the permission and copy,
- * and owns the foreign-workspace `{ error: "not found" }` 404 and the fixed `picker-failed` 500.
+ * and owns the foreign-workspace NOT_FOUND 404 and the fixed `picker-failed` 500.
  */
 type AdminFsFilesFolderPickerDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & {
   readonly localHost: boolean;
@@ -75,7 +75,7 @@ export function registerAdminFsFilesFolderPickerRoutes({ errors, app, deps }: { 
       forwardUncaughtErrors: true,
       // A missing session reaches the spec, whose local-request check still answers first.
       deferMissingPrincipal: true,
-      workspaceRefusal: () => ({ status: 404, body: { error: "not found" } }),
+      workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "not found" } } }),
       failureFor: (error) => {
         if (!pickerFailures.delete(error)) return undefined;
         // Never echo the chooser's stderr: it can carry local paths and account names.

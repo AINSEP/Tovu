@@ -395,10 +395,10 @@ test("a saved message needs string content; a non-object body is refused on its 
   await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id: "c-content" }) });
   const noContent = await api(baseUrl, cookie, "/c-content/messages/m1", { method: "PUT", body: JSON.stringify({ role: "user", content: ["hi"] }) });
   assert.equal(noContent.status, 400);
-  assert.deepEqual(await noContent.json(), { error: "'content' must be a string", code: "VALIDATION_ERROR" });
+  assert.deepEqual(await noContent.json(), { error: { code: "VALIDATION_ERROR", message: "'content' must be a string" } });
   const arrayBody = await api(baseUrl, cookie, "/c-content/messages/m1", { method: "PUT", body: JSON.stringify([{ role: "user", content: "hi" }]) });
   assert.equal(arrayBody.status, 400);
-  assert.deepEqual(await arrayBody.json(), { error: "'role' must be 'user' or 'assistant'", code: "VALIDATION_ERROR" });
+  assert.deepEqual(await arrayBody.json(), { error: { code: "VALIDATION_ERROR", message: "'role' must be 'user' or 'assistant'" } });
   const { messages } = (await (await api(baseUrl, cookie, "/c-content/messages")).json()) as { messages: unknown[] };
   assert.deepEqual(messages, []);
 });

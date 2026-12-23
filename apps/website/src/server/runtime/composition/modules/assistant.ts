@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
 import { maskLocalPaths } from '@jini-ai/diagnostics';
@@ -148,12 +149,12 @@ async function proxyRunStart(req: Request, res: Response, daemon: DaemonCallOpti
   try {
     parsed = JSON.parse(redactAdminRunContextRef({ contextRef: typeof body.contextRef === "string" ? body.contextRef : "{}" }, {})) as Record<string, unknown>;
   } catch {
-    res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" }, { status: 400 });
     return;
   }
 
   if (!isNonArrayRecord({ value: parsed })) {
-    res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" }); return;
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" }, { status: 400 }); return;
   }
   // Recovery session choices and the routine marker are server decisions, never client-controlled
   // fields; stripped here so the non-durable proxy fallback below cannot forward them either.
@@ -178,7 +179,7 @@ async function proxyAcceptedRun(
   const run = await acceptance.acceptOwnerChatRun({ principalId: principal.id, workspaceId: deps.workspaceId,
     conversationId: decoded.conversationId, messageId: decoded.assistantMessageId, context: decoded },
     typeof body.agentId === "string" ? { agentId: body.agentId } : {});
-  if (!run) { res.status(404).json({ error: "not found" }); return true; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return true; }
   res.status(201).json({ run: { id: run.runId }, messageId: run.messageId, conversationId: run.conversationId });
   return true;
 }
@@ -244,24 +245,24 @@ async function readDurableCheckpoint({ req, res, deps }: { req: Request; res: Re
     const cursor = etag?.match(/^"([a-zA-Z0-9%:-]{1,256})"$/)?.[1];
     const result = await store.poll({ messageId, principalId: getAuthedPrincipal(res).id, workspaceId: deps.workspaceId },
       cursor === undefined ? {} : { cursor });
-    if (!result) { res.status(404).json({ error: 'not found' }); return; }
+    if (!result) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     sendDurableCheckpoint({ res, result });
     return;
   }
   const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   res.json({ message: run.message, conversationId: run.conversationId });
 }
 
 async function recoverDurableRun({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<void> {
   const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {});
   await finalizer.recover({ messageId: run.messageId, trigger: "browser" }, {});
   const store = deps.chatRunLedger.durable;
   if (!store) throw new Error("assistant recovery has no durable run store");
   const current = await (store.head ?? store.load)({ messageId: run.messageId }, {});
-  if (!current) { res.status(404).json({ error: "not found" }); return; }
+  if (!current) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   res.json({ message: current.message, conversationId: current.conversationId });
 }
 
@@ -329,7 +330,7 @@ export async function respondWithEnrichedAgentList(
 ): Promise<void> {
   if (respondIfDaemonKnownFailed(res)) return;
   const inventory = routeDeps.assistantAgentInventory;
-  if (!inventory) { res.status(503).json({ error: "the agent inventory is not configured", code: "AGENT_DAEMON_UNAVAILABLE" }); return; }
+  if (!inventory) { respondToApiError({ res, code: "AGENT_DAEMON_UNAVAILABLE", message: "the agent inventory is not configured" }, { status: 503 }); return; }
   const agents = await (req.method === "POST" ? inventory.rescanAssistantAgents({}, {}) : inventory.listAssistantAgents({}, {}));
 
   const principal = getAuthedPrincipal(res);
@@ -550,7 +551,7 @@ async function forwardAttachmentUpload(req: Request, res: Response, daemon: Daem
     } as RequestInit);
   } catch (error) {
     console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
-    res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
+    respondToApiError({ res, code: "BAD_GATEWAY", message: DAEMON_NOT_RESPONDING }, { status: 502 });
     return;
   }
   await relayResponse({ upstream, res });

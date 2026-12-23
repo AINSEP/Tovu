@@ -292,11 +292,11 @@ test("site assistant: a workspace configured for anthropic with no anthropic key
 
   assert.equal(stub.requests.length, 0, "no provider call may be made at all — least of all to Google with a Google key");
   assert.equal(raw.status, 503, `expected a 503 refusal, got ${raw.status} with body ${raw.text}`);
-  const body = JSON.parse(raw.text) as { error?: string; code?: string; errorId?: string };
-  assert.equal(body.code, "NOT_CONFIGURED");
-  assert.match(body.error ?? "", /^The assistant couldn't answer right now/);
-  assert.ok(body.errorId);
-  assert.doesNotMatch(body.error ?? "", /provider|model|key/i);
+  const body = JSON.parse(raw.text) as { error: { code?: string; message?: string; details?: { errorId?: string; retryAfterSeconds?: number } } };
+  assert.equal(body.error.code, "NOT_CONFIGURED");
+  assert.match(body.error.message ?? "", /^The assistant couldn't answer right now/);
+  assert.ok(body.error.details?.errorId);
+  assert.doesNotMatch(body.error.message ?? "", /provider|model|key/i);
 });
 
 /**
@@ -314,10 +314,10 @@ test("site assistant: a non-google provider with no model configured refuses wit
 
   assert.equal(stub.requests.length, 0, "no provider call may be made without a model to call");
   assert.equal(raw.status, 503, `expected a 503 refusal, got ${raw.status} with body ${raw.text}`);
-  const body = JSON.parse(raw.text) as { error?: string; code?: string; errorId?: string };
-  assert.equal(body.code, "MODEL_NOT_CONFIGURED");
-  assert.match(body.error ?? "", /^The assistant couldn't answer right now/);
-  assert.ok(body.errorId);
+  const body = JSON.parse(raw.text) as { error: { code?: string; message?: string; details?: { errorId?: string; retryAfterSeconds?: number } } };
+  assert.equal(body.error.code, "MODEL_NOT_CONFIGURED");
+  assert.match(body.error.message ?? "", /^The assistant couldn't answer right now/);
+  assert.ok(body.error.details?.errorId);
 });
 
 /**
@@ -334,11 +334,11 @@ test("site assistant: an unsupported stored provider refuses safely instead of f
 
   assert.equal(stub.requests.length, 0, "an unsupported provider must not reach any provider at all");
   assert.equal(raw.status, 503, `expected a 503 refusal, got ${raw.status} with body ${raw.text}`);
-  const body = JSON.parse(raw.text) as { error?: string; code?: string; errorId?: string };
-  assert.equal(body.code, "PROVIDER_UNSUPPORTED");
-  assert.match(body.error ?? "", /^The assistant couldn't answer right now/);
-  assert.ok(body.errorId);
-  assert.doesNotMatch(body.error ?? "", /cohere|command-r|provider/);
+  const body = JSON.parse(raw.text) as { error: { code?: string; message?: string; details?: { errorId?: string; retryAfterSeconds?: number } } };
+  assert.equal(body.error.code, "PROVIDER_UNSUPPORTED");
+  assert.match(body.error.message ?? "", /^The assistant couldn't answer right now/);
+  assert.ok(body.error.details?.errorId);
+  assert.doesNotMatch(body.error.message ?? "", /cohere|command-r|provider/);
 });
 
 /**
@@ -384,8 +384,8 @@ test("site assistant: a stored ANTHROPIC key with no stored model or endpoint do
 
   assert.equal(stub.requests.length, 0, "no provider call may be made without a stored model");
   assert.equal(raw.status, 503, `expected a 503 refusal, got ${raw.status} with body ${raw.text}`);
-  const body = JSON.parse(raw.text) as { error?: string; code?: string; errorId?: string };
-  assert.equal(body.code, "MODEL_NOT_CONFIGURED");
+  const body = JSON.parse(raw.text) as { error: { code?: string; message?: string; details?: { errorId?: string; retryAfterSeconds?: number } } };
+  assert.equal(body.error.code, "MODEL_NOT_CONFIGURED");
 });
 
 /**
@@ -431,7 +431,7 @@ test("site assistant: a keyless stored GOOGLE row's stored baseUrl never receive
   assert.equal(adminStoredEndpoint.requests.length, 0, "the admin-stored endpoint must never receive the env key");
   assert.equal(envEndpoint.requests.length, 0, "a missing saved key must not consume the env key");
   assert.equal(raw.status, 503);
-  assert.equal(JSON.parse(raw.text).code, "NOT_CONFIGURED");
+  assert.equal(JSON.parse(raw.text).error.code, "NOT_CONFIGURED");
 });
 
 test("site assistant: a stored GOOGLE key saved then DELETED leaves the stored baseUrl behind, which must not receive the env GEMINI_API_KEY either", async (t) => {
@@ -453,7 +453,7 @@ test("site assistant: a stored GOOGLE key saved then DELETED leaves the stored b
   assert.equal(adminStoredEndpoint.requests.length, 0, "the leftover stored baseUrl must never receive the env key");
   assert.equal(envEndpoint.requests.length, 0, "a missing saved key must not consume the env key");
   assert.equal(raw.status, 503);
-  assert.equal(JSON.parse(raw.text).code, "NOT_CONFIGURED");
+  assert.equal(JSON.parse(raw.text).error.code, "NOT_CONFIGURED");
 });
 
 test("site assistant CONTROL: a stored key WITH a stored baseUrl still dials the stored endpoint, even with an env key and a different env baseUrl also present", async (t) => {
@@ -493,7 +493,7 @@ test("site assistant: env key and endpoint cannot revive a site with no saved cr
 
   assert.equal(envEndpoint.requests.length, 0, "with no saved key/model, the visitor route must refuse even with env defaults");
   assert.equal(raw.status, 503);
-  assert.equal(JSON.parse(raw.text).code, "NOT_CONFIGURED");
+  assert.equal(JSON.parse(raw.text).error.code, "NOT_CONFIGURED");
 });
 
 async function postChatWithTurn(siteUrl: string, turnId: string | undefined): Promise<Response> {
@@ -521,7 +521,7 @@ test("site assistant: a retry carrying the same turnId reaches the provider ONCE
   assert.equal(first.status, 200);
   assert.equal(sseTextOf(first.text), "One reply.");
   assert.equal(retry.status, 409, "the repeat is refused in plain words, not billed again");
-  assert.equal((JSON.parse(retry.text) as { code?: string }).code, "DUPLICATE_TURN");
+  assert.equal((JSON.parse(retry.text) as { error: { code?: string } }).error.code, "DUPLICATE_TURN");
   assert.equal(stub.requests.length, 1, `same message ID must cost one provider call, got ${stub.requests.length}`);
 });
 
@@ -558,7 +558,7 @@ for (const agUi of [false, true]) {
     assert.match(first.text, agUi ? /RUN_ERROR/ : /event: error/);
     const repeat = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
     assert.equal(repeat.status, 409);
-    assert.equal(JSON.parse(repeat.text).code, "DUPLICATE_TURN");
+    assert.equal(JSON.parse(repeat.text).error.code, "DUPLICATE_TURN");
     assert.equal(starts, 1);
     const retry = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0002", agUi }));
     assert.equal(retry.status, 200);

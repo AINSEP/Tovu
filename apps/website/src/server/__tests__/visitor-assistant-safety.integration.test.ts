@@ -151,27 +151,27 @@ test("visitorsafe: preflight errors preserve 413/429 friendly text, codes, retry
   const f = await boot({ t, reply: () => { providerCalls++; return googleReply({ parts: [{ text: "unused" }] }); } });
   const tooLong = await post({ ...f, message: "x".repeat(2001) });
   assert.equal(tooLong.status, 413);
-  const lengthError = await tooLong.json();
+  const { error: lengthError } = await tooLong.json();
   assert.equal(lengthError.code, "TOO_LARGE");
-  assert.match(lengthError.error, /message is too long/);
-  assert.ok(f.logs.some(entry => entry.errorId === lengthError.errorId));
+  assert.match(lengthError.message, /message is too long/);
+  assert.ok(f.logs.some(entry => entry.errorId === lengthError.details.errorId));
   // A failing configuration still spends only the existing IP request slot, never provider tokens.
   await deleteSiteAssistantCredential({ deps: { repo: f.deps.siteAssistantCredentialRepo, clock: f.deps.clock }, workspaceId: f.deps.workspaceId });
   for (let i = 0; i < 10; i++) {
     const unavailable = await post(f);
     assert.equal(unavailable.status, 503);
-    const body = await unavailable.json();
-    assert.match(body.error, /^The assistant couldn't answer right now/);
-    assert.ok(f.logs.some(entry => entry.errorId === body.errorId));
-    assert.doesNotMatch(body.error, /provider|model|key|environment/i);
+    const { error: body } = await unavailable.json();
+    assert.match(body.message, /^The assistant couldn't answer right now/);
+    assert.ok(f.logs.some(entry => entry.errorId === body.details.errorId));
+    assert.doesNotMatch(body.message, /provider|model|key|environment/i);
   }
   const limited = await post(f);
   assert.equal(limited.status, 429);
   assert.ok(limited.headers.get("retry-after"));
-  const rateError = await limited.json();
+  const { error: rateError } = await limited.json();
   assert.equal(rateError.code, "RATE_LIMIT_EXCEEDED");
-  assert.match(rateError.error, /wait before trying again/);
-  assert.ok(f.logs.some(entry => entry.errorId === rateError.errorId));
+  assert.match(rateError.message, /wait before trying again/);
+  assert.ok(f.logs.some(entry => entry.errorId === rateError.details.errorId));
   assert.equal(providerCalls, 0);
 });
 
@@ -215,12 +215,12 @@ test("visitorsafe: JSON parser errors use the same safe error contract before pr
       method: "POST", headers: { "content-type": "application/json" }, body,
     });
     assert.equal(response.status, status);
-    const error = await response.json();
+    const { error } = await response.json();
     assert.equal(error.code, code);
-    assert.ok(error.errorId);
-    assert.ok(error.error.includes(error.errorId));
-    assert.ok(f.logs.some(entry => entry.errorId === error.errorId));
-    assert.doesNotMatch(error.error, /malformed|SyntaxError|stack/);
+    assert.ok(error.details.errorId);
+    assert.ok(error.message.includes(error.details.errorId));
+    assert.ok(f.logs.some(entry => entry.errorId === error.details.errorId));
+    assert.doesNotMatch(error.message, /malformed|SyntaxError|stack/);
   }
   assert.equal(calls, 0);
 });
@@ -230,11 +230,11 @@ test("visitorsafe: an unexpected preflight exception is redacted in logs and saf
   f.deps.siteAssistantRateLimiter = { check: async () => { throw new Error("Gemini internal-model diagnostic"); } } as typeof f.deps.siteAssistantRateLimiter;
   const response = await post(f);
   assert.equal(response.status, 500);
-  const error = await response.json();
+  const { error } = await response.json();
   assert.equal(error.code, "unavailable");
-  assert.ok(error.errorId);
-  assert.doesNotMatch(error.error, /Gemini|internal-model|diagnostic/);
-  const log = f.logs.find(entry => entry.errorId === error.errorId);
+  assert.ok(error.details.errorId);
+  assert.doesNotMatch(error.message, /Gemini|internal-model|diagnostic/);
+  const log = f.logs.find(entry => entry.errorId === error.details.errorId);
   assert.ok(log);
   assert.match(log.diagnostic, /Gemini internal-model diagnostic/);
 });
@@ -249,11 +249,11 @@ test("visitorsafe: credential decryption failures retain the real operator reaso
   };
   const response = await post(f);
   assert.equal(response.status, 503);
-  const error = await response.json();
+  const { error } = await response.json();
   assert.equal(error.code, "NOT_CONFIGURED");
-  assert.ok(error.errorId);
-  assert.doesNotMatch(error.error, /authentication|server-key|credential/);
-  const log = f.logs.find(entry => entry.errorId === error.errorId);
+  assert.ok(error.details.errorId);
+  assert.doesNotMatch(error.message, /authentication|server-key|credential/);
+  const log = f.logs.find(entry => entry.errorId === error.details.errorId);
   assert.ok(log);
   assert.match(log.diagnostic, /authentication-tag failure with server-key context/);
   assert.equal(calls, 0);

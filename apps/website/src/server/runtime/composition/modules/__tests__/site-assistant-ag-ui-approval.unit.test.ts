@@ -187,12 +187,12 @@ async function resumeRoute(t: import("node:test").TestContext, gates: { allowed:
 
 test("a rate-limited resume is the 429 refusal before the enabled check, the owner lookup or any claim", async (t) => {
   const answer = await resumeRoute(t, { allowed: false, enabled: true });
-  assert.deepEqual(answer, { status: 429, cache: "no-store", body: { error: VISITOR_TOOL_REFUSAL }, reached: ["limiter:ip"] });
+  assert.deepEqual(answer, { status: 429, cache: "no-store", body: { error: { code: "RATE_LIMITED", message: VISITOR_TOOL_REFUSAL } }, reached: ["limiter:ip"] });
 });
 
 test("a resume while visitor chat is turned off is the 404 refusal before the origin check, the owner lookup or any claim", async (t) => {
   const answer = await resumeRoute(t, { allowed: true, enabled: false });
-  assert.deepEqual(answer, { status: 404, cache: "no-store", body: { error: VISITOR_TOOL_REFUSAL }, reached: ["limiter:ip", "enabled"] });
+  assert.deepEqual(answer, { status: 404, cache: "no-store", body: { error: { code: "NOT_FOUND", message: VISITOR_TOOL_REFUSAL } }, reached: ["limiter:ip", "enabled"] });
 });
 
 test("a segment whose visitor already left is aborted when it is watched", () => {

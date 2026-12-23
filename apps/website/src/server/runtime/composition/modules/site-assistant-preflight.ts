@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import type { Request, Response } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -65,7 +66,7 @@ async function guardMessageAndRateLimit(
   // budget never reaches the provider call (or its 501/503 config-error branches either) —
   // the 429 is the cheapest possible response to an excess request. A clean JSON error here
   // (not an SSE frame — `beginStream` has not run yet) is what lets the widget's transport
-  // read `body.error` off a normal failed `fetch()` the same way it already does for 4xx/5xx.
+  // decode it off a normal failed `fetch()` the same way it already does for 4xx/5xx.
   const rateLimitResult = await deps.siteAssistantRateLimiter.check({ key: resolveClientIp(req) });
   if (!rateLimitResult.allowed) {
     res.setHeader("Retry-After", String(rateLimitResult.retryAfterSeconds));
@@ -79,7 +80,7 @@ async function guardMessageAndRateLimit(
   return { ok: true, message, priorTurns, turnId: input.turnId, attemptId: input.attemptId, wireIds: input.wireIds, pageSlug: input.pageSlug ?? null };
 }
 
-/** Keep JSON errors in the widget's existing body.error contract, with a stable code and lookup id. */
+/** The visitor's JSON error: the shared envelope with a stable code; the lookup id is `details.errorId`. */
 export function respondPublicError(
   { res, status, reportError, code, diagnostic, details, credentialFailure }: {
     res: Response; status: number; reportError: SiteAssistantErrorReporter; code: string;
@@ -87,9 +88,9 @@ export function respondPublicError(
   },
   _options = {},
 ): void {
-  const { message, ...metadata } = reportError({ code, diagnostic, ...(credentialFailure ? { credentialFailure } : {}) });
-  markTerminalResponse({ res }, { errorId: metadata.errorId });
-  res.status(status).json({ error: message, ...metadata, ...(details ? { details } : {}) });
+  const failure = reportError({ code, diagnostic, ...(credentialFailure ? { credentialFailure } : {}) });
+  markTerminalResponse({ res }, { errorId: failure.errorId });
+  respondToApiError({ res, code: failure.code, message: failure.message }, { status, details: { errorId: failure.errorId, ...details } });
 }
 
 /** Readiness validates the saved key, provider and model before any stream opens. */

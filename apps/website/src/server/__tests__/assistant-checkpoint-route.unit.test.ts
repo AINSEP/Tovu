@@ -25,7 +25,7 @@ test("checkpoint GET follows the saved message without recovery and denies other
       const res = { locals: { principal: { id: "owner" } }, status: (value: number) => { code = value; return res; }, json: resolve } as unknown as Response;
       routes.get("/api/runs/:runId/checkpoint")!({ method: "GET", params: { runId: "old" }, query: { messageId: "answer" } } as unknown as Request, res, reject);
     });
-    assert.equal(code, status); assert.deepEqual(result, status === 200 ? { message, conversationId: "chat" } : { error: "not found" });
+    assert.equal(code, status); assert.deepEqual(result, status === 200 ? { message, conversationId: "chat" } : { error: { code: "NOT_FOUND", message: "not found" } });
   }
   assert.equal(recoveries, 0); assert.deepEqual(loads, [{ messageId: "answer" }, { messageId: "answer" }, { messageId: "answer" }]);
 });
@@ -58,12 +58,12 @@ test("recover POST runs the finalizer for an owned run and answers the post-reco
   assert.deepEqual(calls, [["load", { messageId: "answer" }], ["recover", { messageId: "answer", trigger: "browser" }], ["load", { messageId: "answer" }]]);
 
   calls.length = 0;
-  assert.deepEqual(await post({ body: undefined }, "intruder"), { code: 404, body: { error: "not found" } });
+  assert.deepEqual(await post({ body: undefined }, "intruder"), { code: 404, body: { error: { code: "NOT_FOUND", message: "not found" } } });
   assert.deepEqual(calls, [["find", { runId: "run-1", principalId: "intruder" }]], "a run another principal owns is never recovered");
 
   calls.length = 0;
   afterRecovery = null;
-  assert.deepEqual(await post({ body: {} }), { code: 404, body: { error: "not found" } });
+  assert.deepEqual(await post({ body: {} }), { code: 404, body: { error: { code: "NOT_FOUND", message: "not found" } } });
   assert.deepEqual(calls.map((call) => (call as unknown[])[0]), ["find", "recover", "load"]);
 });
 
@@ -141,7 +141,7 @@ test('a changed checkpoint streams the saved message JSON verbatim under its new
 
   const missing = await pollCheckpoint(handler, '"boot:12:1"');
   assert.equal(missing.status, 404);
-  assert.deepEqual(missing.json, { error: 'not found' });
+  assert.deepEqual(missing.json, { error: { code: "NOT_FOUND", message: "not found" } });
   assert.deepEqual(options, [{}, {}, { cursor: 'boot:12:1' }], 'only a well-formed quoted cursor is handed to the store');
 });
 
@@ -190,7 +190,7 @@ test('a durable run start answers 201 with the accepted run, 404 when the ledger
   assert.deepEqual(await send({ contextRef }), { code: 201, body: { run: { id: 'run-7' }, messageId: 'answer', conversationId: 'chat' } });
   assert.equal('agentId' in accepted[1]!.request, false, 'a missing agentId is not forwarded');
 
-  assert.deepEqual(await send({ contextRef, agentId: 'claude' }), { code: 404, body: { error: 'not found' } });
+  assert.deepEqual(await send({ contextRef, agentId: 'claude' }), { code: 404, body: { error: { code: "NOT_FOUND", message: "not found" } } });
   assert.deepEqual(await send({ contextRef, agentId: 'claude' }), { code: 409, body: { error: RUN_SLOT_BUSY, code: 'CHAT_RUN_BUSY' } });
   const failed = await send({ contextRef, agentId: 'claude' });
   assert.equal((failed.error as Error).message, 'ledger offline');
