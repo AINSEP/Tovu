@@ -4,9 +4,10 @@ import { sourceControlSavedApiKeyLabels } from '@jini-ai/devops/source-control/s
 import { loadBundledSourceControlProviderRegistry } from '#src/features/source-control/provider-registry';
 import { bundledAgentPluginsDir } from '#src/server/runtime/composition/site-paths';
 
-/** A legacy source-control row that cannot become a key (no bundled provider, or no token). Its text is
- * fixed and carries nothing from the row, which is the only reason the CLI may forward it: any other
- * error text can quote input. Still a ToolInputError, so existing `instanceof` checks keep working.
+/** A legacy source-control row that cannot become a key (no bundled provider, or no token). The import
+ * catches this one class to set that row aside (reported "unreadable") and carry on with the others;
+ * any other mapping failure still rejects the import. Its text is fixed and carries nothing from the
+ * row. Still a ToolInputError, so existing `instanceof` checks keep working.
  */
 export class LegacySourceControlKeyError extends ToolInputError {
   constructor() {

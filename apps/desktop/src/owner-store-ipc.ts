@@ -157,6 +157,7 @@ const SKIPPED: Record<NonNullable<LegacyImportReport['items'][number]['reason']>
   'label-taken': 'another project key already uses its name',
   kind: 'this kind of key cannot be a project key yet',
   owner: 'it belongs to another app',
+  unreadable: 'it cannot be read here; save a replacement in Shared Keys',
 };
 
 /** The native confirmation's text for a dry run: what imports, what does not and why, which sites

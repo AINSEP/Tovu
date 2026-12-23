@@ -102,7 +102,7 @@ export async function runOwnerStoreCommand(required: { action: OwnerStoreAction 
     };
     reply = { version: 1, ok: true, action: required.action, data: await handlers[required.action]() };
   } catch (error) {
-    reply = { version: 1, ok: false, action: required.action, error: ownerStoreSafeError({ error }) };
+    reply = { version: 1, ok: false, action: required.action, error: safeError({ error }) };
   }
   // The reply itself is the CLI's structured operation signal. No raw errors, request dumps,
   // database diagnostics or additional logs may share this channel with the desktop protocol.
@@ -214,7 +214,8 @@ function legacyFiles({ userDataDir }: { userDataDir: string }, _options = {}) {
 
 /** Read-only state for the desktop's start-up cleanup: only `empty` (0 entries AND 0 grants) may be
  * deleted. A store holding entries is `available` while the dry run would import something new, and
- * `settled` once nothing is new (so the notice stops after an import). No key is read for counting,
+ * `settled` once nothing is new (so the notice stops after an import, and when the only keys left are
+ * older ones the import cannot read). No key is read for counting,
  * and nothing is deleted here: the desktop removes an `empty` store after this process has exited.
  * @complexity Two count queries; a dry-run plan only when the store holds entries.
  */
@@ -243,10 +244,30 @@ async function importRequest({ request, userDataDir }: { request: Record<string,
   // The legacy readers order every row, so the same source always serializes the same way.
   const sourceDigest = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
   if (request.apply && request.expectedDigest !== sourceDigest) throw new ImportSourceChangedError();
-  const entries = await Promise.all(snapshot.entries.map(async entry => entry.ownerKey === 'tovu'
-    ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry));
-  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean }) }, optional);
+  const { entries, unreadable } = await mapLegacyEntries({ entries: snapshot.entries });
+  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean, unreadable }) }, optional);
   return { ...report, sourceDigest };
+}
+
+/** Map each Tovu-owned entry to the key it becomes. An older source-control key the host cannot map
+ * (no bundled provider, or no token) is set aside by id and imported by nothing, so one bad row no
+ * longer stops the readable ones; any other failure still rejects the whole import.
+ * @returns The entries (an unmappable one stays as read) and the ids of the unmappable ones.
+ * @complexity O(entries); one provider-registry load per source-control entry.
+ */
+async function mapLegacyEntries({ entries }: { entries: LegacyOwnerSnapshot["entries"] }, _options = {}): Promise<{ entries: LegacyOwnerSnapshot["entries"]; unreadable: Set<string> }> {
+  const unreadable = new Set<string>();
+  const mapped = await Promise.all(entries.map(async entry => {
+    if (entry.ownerKey !== 'tovu') return entry;
+    try {
+      return { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) };
+    } catch (error) {
+      if (!(error instanceof LegacySourceControlKeyError)) throw error;
+      unreadable.add(entry.id);
+      return entry;
+    }
+  }));
+  return { entries: mapped, unreadable };
 }
 
 /** owner.db read-only; its key is only read. An empty store needs no key and yields nothing. */
@@ -333,14 +354,10 @@ function sharedOAuthActionError({ error }: { error: unknown }, _options = {}): {
   return undefined;
 }
 
-/** Never forward Error.message/cause/stack: JSON, crypto and SQLite can embed secret input. The one
- * exception is LegacySourceControlKeyError, whose text is a fixed sentence with nothing from the row.
- * @complexity O(1); no effects.
- */
-export function ownerStoreSafeError({ error }: { error: unknown }, _options = {}): { code: string; message: string } {
+/** Never forward Error.message/cause/stack: JSON, crypto and SQLite can embed secret input. */
+function safeError({ error }: { error: unknown }, _options = {}): { code: string; message: string } {
   const connectionError = sharedOAuthActionError({ error: error });
   if (connectionError) return connectionError;
-  if (error instanceof LegacySourceControlKeyError) return { code: "legacy-key-unreadable", message: error.message };
   if (error instanceof SharedKeyInUseError) return { code: "key-in-use", message: "This key is still granted to a site. Revoke its site grants before deleting it. Details: P25_KEY_IN_USE; secret values omitted." };
   if (error instanceof OwnerStoreInputError) return { code: "invalid-input", message: error.message };
   if (error instanceof OwnerStoreRecoveryError) return { code: "recovery-required", message: "The older shared-key store cannot be opened. Restore its original owner.key." };

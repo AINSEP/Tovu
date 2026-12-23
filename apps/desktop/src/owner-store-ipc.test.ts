@@ -222,6 +222,16 @@ test('the confirmation names what imports, what does not and why, and which site
     '', 'No site is changed, no default key changes, and the source is never modified.'].join('\n'));
 });
 
+test('the confirmation lists an older key the import could not read, next to the key that does import, and tells the person what to do', () => {
+  const { message, detail } = importConfirmation({ report: { applied: false, pending: [], items: [
+    { id: 'a', label: 'Mail', kind: 'vendor', provider: 'resend', status: 'new' },
+    { id: 'g', label: 'Old GitHub', kind: 'source-control', provider: 'github', status: 'unsupported', reason: 'unreadable' }] } });
+  assert.equal(message, 'Import 1 key into your project?');
+  assert.equal(detail, ['Imports into your project:', '• Mail (resend)', '', 'Not imported:',
+    '• Old GitHub (github): it cannot be read here; save a replacement in Shared Keys',
+    '', 'No site is changed, no default key changes, and the source is never modified.'].join('\n'));
+});
+
 function settleFixture(status: OwnerStoreReply<'status'> | Error) {
   const events: string[] = [];
   const run: Run = async input => {

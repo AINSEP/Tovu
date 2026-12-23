@@ -29,12 +29,13 @@ interface OwnerStorePutEntry {
 /** backup: a passphrase file main picks; owner-store: this profile's legacy owner.db. */
 export type LegacyImportSource = 'backup' | 'owner-store';
 /** new → imported on apply. already-imported: same id and same secret. conflict: same id with a
- * different secret, or the label is taken. unsupported: a kind or owner project keys cannot hold.
+ * different secret, or the label is taken. unsupported: a kind or owner project keys cannot hold, or an
+ * older key the import could not read (reason 'unreadable'); it is listed, never written.
  */
 export interface LegacyImportItem {
   id: string; label: string; kind: OwnerStoreKind; provider: string | null;
   status: 'new' | 'imported' | 'already-imported' | 'conflict' | 'unsupported';
-  reason?: 'different-secret' | 'label-taken' | 'kind' | 'owner';
+  reason?: 'different-secret' | 'label-taken' | 'kind' | 'owner' | 'unreadable';
 }
 /** A site the legacy store copied a key to. Import never touches sites: each keeps its own copy. */
 export interface LegacyImportPending { entryId: string; site: string; reason: 'keeps-copy' | 'revoked-copy' }

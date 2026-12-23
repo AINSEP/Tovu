@@ -138,6 +138,35 @@ test("an entry that is refused does not hold its label: a later entry with that 
   assert.deepEqual(report.items, [item(refused, "unsupported", "owner"), item(later, "new")]);
 });
 
+test("an unreadable entry is reported by name and never written, and the readable entries still import", async () => {
+  const bad = legacy({ id: "old-git", kind: "source-control", provider: "github", label: "Old GitHub", meta: {} });
+  const good = legacy({ id: "mail", label: "Mail key", provider: "resend" });
+  const unreadable = new Set([bad.id]);
+  const dry = target();
+  const dryReport = await importLegacyKeys({ snapshot: snapshot([bad, good]), target: dry.target }, { unreadable });
+  assert.deepEqual(dryReport.items, [item(bad, "unsupported", "unreadable"), item(good, "new")]);
+  const applied = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([bad, good]), target: applied.target }, { apply: true, unreadable });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable"), item(good, "imported")]);
+  assert.deepEqual(applied.puts.map(put => put.id), ["mail"], "the unreadable entry is never written");
+});
+
+test("an unreadable entry does not hold its label: a later entry with that label is still new", async () => {
+  const bad = legacy({ id: "old-git", label: "Shared label" });
+  const later = legacy({ id: "later", label: "Shared label" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([bad, later]), target: f.target }, { unreadable: new Set([bad.id]) });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable"), item(later, "new")]);
+});
+
+test("an unreadable entry is refused before any stored key is compared, even when its id is already in the project", async () => {
+  const bad = legacy({ id: "old-git" });
+  const f = target({ rows: [row(bad)], stored: { "old-git": bad.payload } });
+  const report = await importLegacyKeys({ snapshot: snapshot([bad]), target: f.target }, { unreadable: new Set([bad.id]) });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable")]);
+  assert.deepEqual(f.gets, [], "no stored secret is read for a refused entry");
+});
+
 test("media-provider and publish-peer keys are listed as unsupported, not imported: no project reader uses them yet", async () => {
   const entries = [legacy({ id: "photos", kind: "media-provider", label: "Photos", provider: "s3", meta: {} }),
     legacy({ id: "peer", kind: "publish-peer", label: "Staging peer", provider: null, meta: {} })];

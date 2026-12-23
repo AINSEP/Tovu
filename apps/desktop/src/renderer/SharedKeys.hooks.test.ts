@@ -81,14 +81,6 @@ test('failed inventory reads clear old entries; unmounted completions do not rea
   assert.equal(f.reads(), 2);
 });
 
-test('an older source-control key that cannot be imported shows its own sentence, not the generic failure (bug#1053)', async t => {
-  const f = fixture();
-  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();
-  await act(async () => { await hook.current().run({ action: async () => ({ version: 1, ok: false, action: 'import',
-    error: { code: 'legacy-key-unreadable', message: 'unused' } }) }); });
-  assert.equal(hook.current().error, 'This older source-control key cannot be imported. Save a replacement in Shared Keys. Details: P25_IMPORT_SOURCE_CONTROL_PAYLOAD; secret values omitted.');
-});
-
 test('stale preload offers an unavailable state without any operation', async t => {
   const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: undefined }) }); await settle();
   assert.equal(hook.current().available, false); assert.equal(hook.current().busy, false);
