@@ -6,7 +6,7 @@ import { SecretInput, useAgentHandle, useMediaProvidersTab, sortProvidersByConfi
   useTabbedDialog, useCopyToClipboard, findActiveTab, resolveInitialActiveTabId, readableTextColor,
   nextConfigForAgentSelect, nextConfigForAgentModel, nextConfigForAgentReasoning, resolveSelectedPreset, createExecutionHttpAdapter, requireExecutionResponseData,
   useExecutionCredential, useWiredCopyToClipboard, createBrowserViewerClipboard, folderPathsFromDataTransfer, useI18n, resolveAccentColor, normalizeAccentColor,
-  sourceDisplayLabel, SearchableModelSelect, FileDropzone, RecurringSchedulePicker, DEFAULT_SCHEDULE_KINDS } from '@jini-ai/ui';
+  sourceDisplayLabel, SearchableModelSelect, FileDropzone, RecurringSchedulePicker } from '@jini-ai/ui';
 import { startVisibleInterval } from '@jini-ai/ui/visible-interval';
 import { useAgentPluginFileTree } from '@jini-ai/admin/agent-plugins/react';
 import { ErrorNotice, LoadFailureNotice, useAsyncAction, useDirtyGuard, useFocusTrap, useSettlementGeneration, UNREACHABLE_RETRY_DELAYS_MS,
@@ -24,7 +24,6 @@ import { applyAdminTheme, defaultAdminTheme, resolveColorScheme } from '@jini-ai
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog as AdminConfirmDialog, RowMenu, DataTable } from '@jini-ai/admin/react';
 import type { RoutinesKit } from '@jini-ai/admin/screens/routines/Routines';
-import { isPickerKind, isPickerSchedule, toPickerSchedule } from '../features/routines/routine-schedule-picker';
 import { ChatPane, ChatSettingsDialog, JiniChatProvider, ConversationList as ChatConversationList, defaultConversationListHooks, ChatSettingsSegmented, McpUiSurfaceCard, A2uiSurfaceCard, createDaemonAttachmentUploader,
   useT as useChatT, createExtEventRendererRegistry, createLastConversationStore, createAssistantChatsClient, createMidRunMessagePoster, createTypedAnswerPoster, useFabPosition, resolveChatPaneSelection,
   mcpUiSurfaceSlotKey, midRunUserMessageSlotKey, MCP_UI_EXT_EVENT_NAME, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from '@jini-ai/chat/react';
@@ -37,7 +36,7 @@ import { adminSurfaceFrameAttributes, readAdminSurfaceTheme, adminSurfaceThemeMe
 import { isProviderSettingRequired } from '@jini-ai/plugins/host';
 import { findEditorBlockOpening, HtmlEditor } from './html-editor-slot';
 import type { AdminKit, KitConversationListProps } from '@jini-ai/admin/react/kit';
-import { createElement, type ComponentProps } from 'react';
+import { createElement } from 'react';
 import { useHostAdminLocale } from '../hooks/admin-locale-dependencies.hooks';
 import type { UserManagementKit } from '@jini-ai/user-management/react/kit';
 import type { UiKit } from '@jini-ai/ui/react-kit';
@@ -52,32 +51,6 @@ function ConversationList({ hooks, ...props }: KitConversationListProps) {
 
 function isConversationListHooks(value: unknown): value is ConversationListHooks {
   return typeof value === 'object' && value !== null && 'useConversationListView' in value && 'useT' in value;
-}
-
-const ROUTINE_SCHEDULE_KINDS = DEFAULT_SCHEDULE_KINDS.filter(({ kind }) => isPickerKind(kind));
-
-/** Bridge admin's smaller hook contract to ui's picker without discarding a supplied close. */
-function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: ComponentProps<RoutinesKit['RecurringSchedulePicker']>, _optional: Record<string, never> = {}) {
-  const usePicker: NonNullable<ComponentProps<typeof RecurringSchedulePicker>['useRecurringSchedulePicker']> = (required, _optional = {}) => {
-    const picker = useRecurringSchedulePicker({ value: required.value, onChange: (next) => { if (isPickerSchedule(next)) required.onChange(next); } });
-    const close = 'close' in picker ? picker.close : undefined;
-    const kind = picker.state.kind === 'once' || picker.state.kind === 'cron' ? 'daily' : picker.state.kind;
-    return {
-      ...picker,
-      state: { ...picker.state, kind },
-      // The Routines hook handles only the recurring tabs supplied below.
-      setOnceAt: () => {},
-      setCronExpression: () => {},
-      close: () => {
-        if (typeof close === 'function') close();
-        else if (picker.open) picker.toggleOpen();
-      },
-    };
-  };
-  // A once/cron routine opens on the picker's daily default, as in routine-schedule-picker.ts.
-  return createElement(RecurringSchedulePicker, {
-    ...props, value: toPickerSchedule(props.value), kinds: ROUTINE_SCHEDULE_KINDS, useRecurringSchedulePicker: usePicker,
-  });
 }
 
 /** Tovu picks the implementations; @jini-ai/admin only states what it renders. ui-kit facades (not
@@ -119,8 +92,14 @@ export const adminKit = {
     midRunUserMessageSlotKey, MCP_UI_EXT_EVENT_NAME, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME, SECRET_REDACTED_NOTICE, CREDENTIAL_CARD_GUIDANCE },
 } satisfies AdminKit;
 
-/** The Routines screen's kit, with ui's schedule picker adapted to admin's structural hook contract. */
-export const routinesKit = { DataTable, RowMenu, ConfirmDialog: AdminConfirmDialog, RecurringSchedulePicker: RoutineSchedulePicker } satisfies RoutinesKit;
+/** The Routines screen's kit. ui's picker is used as is: the Routines form passes `allowOnceAndCron` and
+ *  the bound hook edits once and cron, so a once or cron routine opens and saves with its own schedule.
+ *  The cast covers one type gap only: admin's `SchedulePickerHook` result has no `close`, which ui's
+ *  hook type requires; the real hook returns it and ui's popover closes through `commit` anyway. */
+export const routinesKit = {
+  DataTable, RowMenu, ConfirmDialog: AdminConfirmDialog,
+  RecurringSchedulePicker: RecurringSchedulePicker as RoutinesKit['RecurringSchedulePicker'],
+} satisfies RoutinesKit;
 
 /** ui's own kit (selects and secret inputs): ui-kit's real implementations. The alias keeps ui-kit's
  *  `SecretInput` apart from ui's own component of the same name. ui-kit's `useOverlayContainer` keeps
