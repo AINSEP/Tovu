@@ -10,6 +10,7 @@ import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/prefere
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
 import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
+import { pageWindowMenus } from "../windows/page-window-menu.ts";
 import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 
@@ -113,6 +114,7 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
       ],
     },
     { role: "editMenu" },
+    ...pageWindowMenus({}),
     settings,
     { role: "windowMenu" },
   ];
