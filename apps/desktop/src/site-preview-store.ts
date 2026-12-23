@@ -146,7 +146,7 @@ function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; si
     return fs.statSync(filePath).mtimeMs;
   } catch (error) {
     // Class and code only: a filesystem error's message carries the local path.
-    reporter?.record({ error: new Error(`site preview write failed: ${describeErrorForLog(error)}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
+    reporter?.record({ error: new Error(`site preview write failed: ${describeErrorForLog({ err: error })}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
     try {
       fs.rmSync(tempPath, { force: true });
     } catch {

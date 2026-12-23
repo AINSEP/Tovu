@@ -22,7 +22,7 @@ type NoteFailure = (required: { stage: string }, optional?: { error?: unknown })
 
 function failureNote({ reporter }: { reporter: OwnerStoreCliOptions['reporter'] }, _options = {}): NoteFailure {
   return ({ stage }, { error } = {}) => {
-    const detail = error === undefined ? '' : `: ${describeErrorForLog(error)}`;
+    const detail = error === undefined ? '' : `: ${describeErrorForLog({ err: error })}`;
     reporter?.record({ error: new Error(`owner-store ${stage} failed${detail}`), operation: 'desktop.owner-store.cli', step: `Run the shared-key command (${stage})` });
   };
 }
