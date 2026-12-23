@@ -25,6 +25,8 @@ import { readVisitorToolsSnapshot } from "@jini-ai/cms/settings/site/visitor-too
 import { VISITOR_TOOLS_HOST } from "#src/features/settings/settings-write-policies";
 import { agUiApprovalChannel, createVisitorTurnSegments, type VisitorSegment, type VisitorTurnSegments } from "./site-assistant-ag-ui-approval.js";
 import type { Request, Response } from "express";
+import { currentPageNote } from "#src/assistant/site/current-page";
+import { createPublishedTextRanker } from "#src/assistant/site/published-search";
 import { createSiteCapabilityRegistry, type SiteAssistantErrorReporter, type SiteAssistantHistoryTurn } from "#src/assistant/index";
 import { providerTurnAdapters, runProviderToolTurn, type ProviderToolCall, type ProviderToolResult } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
@@ -125,13 +127,13 @@ export function createVisitorAgUiSegmentWriter(
 export async function handleAdmittedChat({ req, res, context, writer: initialWriter, preflight, turn }: {
   req: Request; res: Response; context: SiteAssistantTurnContext & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream };
   writer: VisitorSegment["writer"];
-  preflight: { message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig };
+  preflight: { message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig; pageSlug: string | null };
   turn: { providerStarted(): void };
 }, _optional = {}): Promise<void> {
         const { deps, frontend, reportError, secrets } = context;
         const segments = createVisitorTurnSegments({ initial: { res, writer: initialWriter, runId: context.stream.wireIds?.runId ?? "" } });
         const writer = segments.writer;
-        const { message, priorTurns, provider } = preflight;
+        const { message, priorTurns, provider, pageSlug } = preflight;
         secrets.push(provider.apiKey);
         const provenance = await visitorAnalyticsProvenance({ deps, request: req });
         const logicalRunId = deps.idGen.newId();
@@ -160,7 +162,13 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
           recordVisitorToolFailure({ error, executionId, reporter: context.siteReporter, runId: logicalRunId, secrets });
         const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure, secrets }, { navigation });
 
-        await runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted(), tracker: deps.tracker });
+        const pageNote = await currentPageNote({ slug: pageSlug, toolNames: capabilities.schemas.map(({ name }) => name), deps: {
+          postRepo: deps.postRepo, workspaceId: deps.workspaceId, listPublishedPosts,
+          memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
+        } }, { reportError: ({ error }) => { context.siteReporter.record({ error, step: "current-page", operation: "assistant.visitor-page" }); } });
+        const system = pageNote ? `${SYSTEM_PREAMBLE} ${pageNote}` : SYSTEM_PREAMBLE;
+
+        await runVisitorProviderTurn({ req, res, segments, writer, provider, system, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted(), tracker: deps.tracker });
       }
 
 /** Each execution owns its incident and gives the model only its reference and fixed copy. */
@@ -307,6 +315,10 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
+          rankByText: createPublishedTextRanker({ workspaceId: deps.workspaceId, postSearch: deps.postSearch }, {
+            siteSearch: deps.siteSearch,
+            reportError: ({ error }) => { siteReporter.record({ error, step: "site-search", operation: "assistant.visitor-search" }); },
+          }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,
@@ -314,8 +326,8 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
   return capabilities;
 }
 
-async function runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted, tracker }: {
-  req: Request; res: Response; segments: VisitorTurnSegments; writer: VisitorTurnWriter; provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
+async function runVisitorProviderTurn({ req, res, segments, writer, provider, system, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted, tracker }: {
+  req: Request; res: Response; segments: VisitorTurnSegments; writer: VisitorTurnWriter; provider: SiteAssistantProviderConfig; system: string; priorTurns: SiteAssistantHistoryTurn[]; message: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   abort: AbortController; releaseFrontend: () => void; capture: (required: { name: string; properties: Record<string, string | number | boolean> }) => Promise<void>;
   logicalRunId: string; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean }; providerStarted: () => void; tracker: RouteDeps["tracker"];
@@ -329,7 +341,7 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
     try {
       providerStarted();
-      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, system, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
     } catch (error) {
       terminal.fail({ error });
     } finally {
@@ -370,8 +382,8 @@ function createVisitorProviderEvents({ abort, writer, reportError, navigation }:
   };
 }
 
-function visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, onEvent, abort }: {
-  provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
+function visitorProviderTurnOptions({ provider, system, priorTurns, message, capabilities, executeTool, onEvent, abort }: {
+  provider: SiteAssistantProviderConfig; system: string; priorTurns: SiteAssistantHistoryTurn[]; message: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   onEvent: Parameters<typeof runProviderToolTurn>[0]["onEvent"]; abort: AbortController;
 }, _optional = {}): Parameters<typeof runProviderToolTurn> {
@@ -380,7 +392,7 @@ function visitorProviderTurnOptions({ provider, priorTurns, message, capabilitie
           adapters: providerTurnAdapters,
           apiKey: provider.apiKey,
           model: provider.model,
-          system: SYSTEM_PREAMBLE,
+          system,
           // SPEC-046 REQ-3: bounded prior turns (if any) precede the live message as real multi-turn
           // entries, each keeping its own `role` — not a flattened transcript string the way a
           // coding-agent host's `buildTranscript` would build one. Every provider adapter takes an

@@ -22,7 +22,7 @@ export interface SiteAssistantProviderConfig {
 
 type MessageGuardResult =
   | { ok: false }
-  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; turnId: string | null; attemptId: string | null; wireIds: { threadId: string; runId: string } | undefined };
+  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; turnId: string | null; attemptId: string | null; wireIds: { threadId: string; runId: string } | undefined; pageSlug: string | null };
 
 type SiteAssistantPreflight = { ok: false } | (Extract<MessageGuardResult, { ok: true }> & { provider: SiteAssistantProviderConfig });
 
@@ -76,7 +76,7 @@ async function guardMessageAndRateLimit(
     return { ok: false };
   }
 
-  return { ok: true, message, priorTurns, turnId: input.turnId, attemptId: input.attemptId, wireIds: input.wireIds };
+  return { ok: true, message, priorTurns, turnId: input.turnId, attemptId: input.attemptId, wireIds: input.wireIds, pageSlug: input.pageSlug ?? null };
 }
 
 /** Keep JSON errors in the widget's existing body.error contract, with a stable code and lookup id. */
