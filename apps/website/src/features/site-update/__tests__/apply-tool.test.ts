@@ -335,7 +335,8 @@ for (const { label, failure } of [
   { label: "an Error", failure: new Error("owner store unavailable at /private/owner-record") },
   { label: "a non-Error rejection", failure: "owner-store-private-details" },
 ]) {
-  test(`owner lookup failing with ${label} refuses a confirmed update before any update effects`, async () => {
+  test(`owner lookup failing with ${label} refuses a confirmed update before any update effects`, async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
     const { tool, deps, fake, surfaceExchanges, finished } = setup();
     const events: unknown[] = [];
     deps.authorize = async ({ permission }) => { events.push(["authorize", permission]); };
@@ -350,8 +351,11 @@ for (const { label, failure } of [
 
     assert.deepEqual(await pending, {
       applied: false, outcome: "refused", runningVersion: "1.2.0",
-      message: "Only this site's installation owner can approve an update. Nothing was changed.",
+      message: "The site's owner could not be checked, so the update was not approved. Nothing was changed. Try again.",
     });
+    const line = warn.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+    assert.match(line, /owner could not be checked/);
+    assert.doesNotMatch(line, /\/private\/owner-record/);
     assert.deepEqual(events, [["authorize", "system.write"], ["authorize", "system.write"], ["read-owner", {}, undefined]]);
     assert.deepEqual(fake.calls, []);
     assert.deepEqual(finished, []);

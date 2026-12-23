@@ -4,6 +4,7 @@
  * the running release: only the candidate can say whether its migrations accept this site's data.
  */
 import type { MigrationReadiness, SiteUpdateCallOptions } from "@jini-ai/devops/deploy";
+import { redactedFailureText } from "../../platform/failure-text.js";
 
 /** Rehearses `toVersion`'s migrations on a copy of the snapshot at `artifactRef`, taken of `fromVersion`. */
 export type RehearseMigration = (required: { artifactRef: string; fromVersion: string; toVersion: string }, optional?: SiteUpdateCallOptions) => Promise<MigrationReadiness>;
@@ -18,13 +19,16 @@ export const rehearsalUnavailable: RehearseMigration = async () => blocked({ rea
 
 /**
  * @returns `checkCandidate`, which answers ok only on the rehearsal's exact `{ status: "ok" }`; a throw, an
- *   unrecognised answer or a blocked rehearsal blocks. The thrown message is not shown: it may name host paths.
+ *   unrecognised answer or a blocked rehearsal blocks. The thrown message is only logged, masked: it may name host paths.
  * @complexity O(1) besides the rehearsal.
  */
 export function createCandidateReadiness({ rehearseMigration }: { rehearseMigration: RehearseMigration }, _optional = {}): { checkCandidate: RehearseMigration } {
   return {
     checkCandidate: async (required, optional) => {
-      const answer = await rehearseMigration(required, optional).catch(() => null);
+      const answer = await rehearseMigration(required, optional).catch((error: unknown) => {
+        console.warn("[site-update] the new version's database changes could not be tried:", redactedFailureText({ error }));
+        return null;
+      });
       if (answer?.status === "ok") return { status: "ok" };
       return answer?.status === "blocked" && typeof answer.reason === "string" ? blocked({ reason: answer.reason }) : blocked({ reason: NOT_TRIED });
     },
