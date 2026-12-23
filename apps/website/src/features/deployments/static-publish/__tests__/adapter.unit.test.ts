@@ -890,14 +890,19 @@ test("publishStaticSite: a form receiver that cannot be prepared stops the publi
 
   const warnings: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
-  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }),
+  const incidents: { error: unknown; step: string; operation: string }[] = [];
+  const reporter = { record: (failure: { error: unknown; step: string; operation: string }) => { incidents.push(failure); return { errorId: "ERR-0123-4567-89ab-cdef" }; } };
+  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }), reporter,
     formDestination: port(async () => ({ save: async () => { throw Object.assign(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "EIO" }); } })) }, input);
   assert.equal(stillPublished.ok, true);
-  const warning = warnings.find(args => args[0] === "[static-publish] the form receiver key could not be saved; the next publish will replace it");
-  assert.ok(warning);
-  assert.match(String(warning[1]), /Error/);
-  assert.match(String(warning[1]), /EIO/);
-  assert.doesNotMatch(JSON.stringify(warning), /boom|SECRETSECRETSECRETSECRET/);
+  // The log line is plain words and an error reference; the failure itself goes to the incident record.
+  assert.deepEqual(warnings.filter(args => String(args[0]).includes("form receiver key")),
+    [["[static-publish] The form receiver key could not be saved. The next publish will replace it. (error ERR-0123-4567-89ab-cdef)"]]);
+  assert.doesNotMatch(JSON.stringify(warnings), /boom|SECRETSECRETSECRETSECRET|EIO/);
+  const saveIncidents = incidents.filter(incident => incident.step === "Save form receiver key");
+  assert.equal(saveIncidents.length, 1);
+  assert.equal(saveIncidents[0]!.operation, "site.publish");
+  assert.equal((saveIncidents[0]!.error as { code?: string }).code, "EIO");
 });
 
 test("publishStaticSite: a connection changed after domain review is refused before export, and registry refusals are logged", async (t) => {
