@@ -1,5 +1,5 @@
 /** Tovu mounts Jini's raw webhook adapter before JSON, then its member/catalog HTTP adapters. */
-import express, { type Express } from "express";
+import express, { type Express, type Request } from "express";
 import { registerPaymentsWebhookRoute } from "@jini-ai/commerce/http";
 import { COMMERCE_CHECKOUT_SCRIPT } from "@jini-ai/commerce/checkout-browser";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -17,6 +17,11 @@ import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shar
 export function registerCommerceWebhooks({ app, deps }: { app: Express; deps: RouteDeps }, _optional = {}): void {
   if (!deps.commerce) return;
   registerPaymentsWebhookRoute({ app, deps: { resolveReceiver: () => deps.commerce?.resolveReceiver() ?? null } }, { prefix: "/api" });
+}
+
+/** A provider sends the buyer back with their order ID. They may already have paid, so these answer even with the shop off. */
+function isCheckoutReturn({ path, req }: { path: string; req: Request }, _optional = {}): boolean {
+  return (path === "/commerce/return" || path === "/commerce/cancel") && typeof req.query.orderId === "string";
 }
 
 /** Off commerce has no public storefront; payment webhooks keep their separate drain route.
@@ -45,10 +50,11 @@ export function registerCommerceHttp({ app, deps }: { app: Express; deps: RouteD
     if (requestPath.startsWith("/api/commerce/v1/")) { storefront(req, res, next); return; }
     // The router below ignores one trailing slash, so this gate must too or the route is never reached.
     const productPath = requestPath === "/products" || requestPath.startsWith("/products/");
-    if (!productPath && !["/commerce/return", "/commerce/cancel", "/commerce/checkout.js"].includes(requestPath.replace(/\/$/, ""))) { next(); return; }
+    const path = requestPath.replace(/\/$/, "");
+    if (!productPath && !["/commerce/return", "/commerce/cancel", "/commerce/checkout.js"].includes(path)) { next(); return; }
     try {
       const status = await commerce.storefrontStatus();
-      if (!status.active) { next(); return; }
+      if (!status.active && !isCheckoutReturn({ path, req })) { next(); return; }
       if (productPath && !status.ready) {
         res.status(404).type("html").send("<h1>This shop is not accepting purchases.</h1>"); return;
       }

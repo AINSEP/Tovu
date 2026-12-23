@@ -51,6 +51,7 @@ import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/agent-plugins/site/automatic-agent-plugins";
 import { getAgentDef } from "@jini-ai/agent-runtime";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -208,7 +209,7 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
   const { emit, pluginContext: baseContext } = sitePluginContext({ run, context, signal: abort.signal, plugins, lookup });
   const pluginContext: AutomaticPluginRun = {
     ...baseContext,
-    maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? 'claude' })?.maxPromptArgBytes,
+    maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? DEFAULT_AGENT_ID })?.maxPromptArgBytes,
   };
   try {
     const automaticPrefix = await plugins.controller.start({ runId, messageId: run.messageId, context: pluginContext });

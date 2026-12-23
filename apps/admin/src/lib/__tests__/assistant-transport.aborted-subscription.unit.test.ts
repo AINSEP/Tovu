@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunHandlers } from "@jini-ai/chat/react";
 import { createLocalCliTransport, FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
+import { adminLogger } from "../shell-collaborators";
 
 beforeEach(() => {
   resetFakeEventSource();
@@ -48,5 +49,45 @@ describe("abandoned run subscriptions", () => {
     expect(callbacks.onEvent).not.toHaveBeenCalled();
     expect(callbacks.onError).not.toHaveBeenCalled();
     expect(callbacks.onDone).not.toHaveBeenCalled();
+  });
+
+  it("records a refused cancel of a run that is still starting", async () => {
+    const logged = vi.spyOn(adminLogger, "error").mockImplementation(() => undefined);
+    let accept!: () => void;
+    const pending = new Promise<void>((resolve) => { accept = resolve; });
+    const json = vi.fn(async () => ({ run: { id: "late-run" } }));
+    const request = vi.fn(async (url: string) => {
+      if (url === "/api/runs/pending/cancel") return { ok: false, status: 500 };
+      await pending;
+      return { ok: true, json };
+    });
+    vi.stubGlobal("fetch", request);
+    const stop = new AbortController();
+    const detach = new AbortController();
+    const started = createLocalCliTransport().startRun({
+      agentId: "claude-code",
+      history: [{ id: "user-1", role: "user", content: "hello" }],
+      assistantMessageId: "assistant-1",
+      signal: detach.signal,
+      cancelSignal: stop.signal,
+    }, handlers());
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith("/api/runs", expect.anything()));
+
+    // Acceptance ends when the POST resolves, before the client reads its body.
+    stop.abort();
+    detach.abort();
+    expect(json).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith("/api/runs/pending/cancel", expect.objectContaining({
+      body: JSON.stringify({ messageId: "assistant-1" }),
+    }));
+    accept();
+    await started;
+    expect(json).toHaveBeenCalledTimes(1);
+
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
+      { message: "[assistant] Could not cancel the accepted run" },
+      { error: new Error("Stopping the assistant failed (HTTP 500).") },
+    ));
+    logged.mockRestore();
   });
 });

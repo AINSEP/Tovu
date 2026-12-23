@@ -16,6 +16,8 @@ import {
   type ToolRegistration,
   type ToolRegistry,
 } from "@jini-ai/core";
+import { forbiddenRule, withModelFacingRegistrationErrors } from "@jini-ai/core/model-facing-tool-errors";
+import { ForbiddenError } from "@jini-ai/cms/core";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
@@ -265,6 +267,10 @@ export function surfacesWithReceipts({ surfaceExchanges }: { surfaceExchanges: S
   return approvalReceiptsFor ? { surfaceExchanges, approvalReceiptsFor } : { surfaceExchanges };
 }
 
+/** The daemon executor redacts every other throw as an internal fault, so a missing permission reached
+ * chat with no name. Domains that word their own refusal have already converted theirs by here. */
+const REFUSAL_RULES = [forbiddenRule({ domainPrefix: "TOOL", error: ForbiddenError })];
+
 /** Register the assistant's own tools, then any the host adds after seeing them. O(t) in tools. */
 function registerSurfaceTools(
   { registry, deps, surfaceExchanges, reporter }: {
@@ -274,8 +280,9 @@ function registerSurfaceTools(
   options: Pick<AdminCommandSurfaceOptions, "contributions" | "hostRegistrations" | "approvalReceiptsFor"> = {},
 ): void {
   const registrations = buildAssistantToolRegistrations(deps, { surfaces: surfacesWithReceipts({ surfaceExchanges }, options), options: { reporter, contributions: options.contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } });
-  for (const registration of registrations) registry.register(registration);
-  for (const registration of options.hostRegistrations?.({ registrations }) ?? []) {
+  const sayingWhy = (added: readonly ToolRegistration[]) => withModelFacingRegistrationErrors({ registrations: added, rules: REFUSAL_RULES });
+  for (const registration of sayingWhy(registrations)) registry.register(registration);
+  for (const registration of sayingWhy(options.hostRegistrations?.({ registrations }) ?? [])) {
     const toolId = registration.descriptor.id;
     if (registry.has({ toolId })) {
       reportDuplicateCommand({ reporter, toolId, owner: "registered command", source: "supplemental registration" });

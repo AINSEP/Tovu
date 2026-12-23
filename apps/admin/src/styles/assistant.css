@@ -583,11 +583,14 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-po
   color: var(--muted);
 }
 
-.jini-chat-pane__error {
+/* Two classes: the chat package injects its own one-class rule with fixed light colours after this
+   file, so a one-class rule here loses and dark mode showed a pink banner. */
+.jini-chat-pane .jini-chat-pane__error {
   padding: 8px 16px;
   font-size: 13px;
   color: var(--danger);
   background: var(--danger-bg);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
 }
 
 .jini-chat-pane__suggestions {

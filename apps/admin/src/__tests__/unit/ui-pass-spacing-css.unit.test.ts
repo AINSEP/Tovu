@@ -23,6 +23,83 @@ describe("admin spacing and heading rules", () => {
     expect(rule("styles.css", ".empty-state > p")).toContain("margin: 0;");
   });
 
+  it("keeps a step heading's info icon clear of its label and focus ring", () => {
+    const tip = rule("features/ai-assistant/ai-assistant.css", ".jini-visitor-step-head > .jini-ui-info-tip");
+    expect(tip).toContain("margin-left: 0;");
+  });
+
+  it("writes a neutral status pill in the darker text, which passes contrast on its grey fill", () => {
+    expect(rule("styles.css", ".status-neutral")).toContain("color: var(--fg-2);");
+  });
+
+  it("pads the closed password recovery card evenly above and below its summary", () => {
+    expect(rule("styles.css", "details.login-card:not([open])")).toContain("gap: 0;");
+  });
+
+  it("gives a connection form's password box the same width as its other fields", () => {
+    expect(rule("styles.css", ".jini-source-config-field-row > .jini-secret")).toContain("flex: 1 1 auto;");
+  });
+
+  it("sets the form editor's unclassed notes as hints under a standard field label", () => {
+    for (const selector of ['.field-group > label[for="form-provider"] ~ p', ".field-group > p.muted"]) {
+      expect(rule("styles/forms.css", selector)).toContain("margin: 0;");
+      expect(rule("styles/forms.css", selector)).toContain("color: var(--muted);");
+    }
+    expect(rule("styles.css", '.field-group > label[for="form-provider"]')).toContain("text-transform: uppercase;");
+  });
+
+  it("lets the memory card's controls wrap so the switch stays inside the card", () => {
+    const controls = rule("styles.css", ".jini-ui-memory-panel-head-card > .jini-ui-memory-panel-head-controls");
+    expect(controls).toContain("flex: 0 1 auto;");
+    expect(controls).toContain("flex-wrap: wrap;");
+  });
+
+  it("spaces the email provider and sender forms, whose package classes ship unstyled", () => {
+    for (const selector of [".email-provider-form", ".email-field", ".email-list", ".email-provider"]) {
+      expect(rule("styles/email.css", selector)).toContain("flex-direction: column;");
+    }
+    expect(rule("styles/email.css", ".email-list")).toContain("list-style: none;");
+  });
+
+  it("keeps the observability buttons at their own width", () => {
+    const button = rule("styles.css", ".jini-observability-section .jini-settings-section > .jini-button");
+    expect(button).toContain("align-self: flex-start;");
+  });
+
+  it("breaks a long script path inside the consent cards", () => {
+    const code = rule("integrations/jini-admin/consent-screen.css", ".jini-consent-page .jini-card code");
+    expect(code).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("stretches the password field of a measured form like its other fields", () => {
+    const wrapper = rule("styles.css", ".form-measure.integrations-form > div:has(> .jini-secret)");
+    expect(wrapper).toContain("align-self: stretch;");
+    expect(wrapper).toContain("flex-direction: column;");
+  });
+
+  it("draws the media picker's Cancel as a secondary button", () => {
+    const cancel = rule("integrations/jini-admin/jini-media.css", ".jini-media-picker-dialog .jini-media-picker-footer > button:not(.jini-media-picker-back)");
+    expect(cancel).toContain("background: var(--jini-control-bg);");
+    expect(cancel).toContain("color: var(--fg-2);");
+  });
+
+  it("lets a media card's date wrap so the file size stays readable", () => {
+    expect(rule("styles/media.css", ".media-card-size")).toContain("flex-wrap: wrap;");
+  });
+
+  it("leaves link-styled buttons in list tables unboxed", () => {
+    const selector = 'td button:not([class*="btn-"]):not(.link-button, .jini-link-button)';
+    expect(rule("styles.css", `.list-table ${selector}`)).toContain("border: 1px solid var(--border-strong);");
+    const css = readFileSync(resolve(root, "styles.css"), "utf8");
+    // Excluding only one of the two class names lets this rule box the other.
+    expect(css).not.toContain('.list-table td button:not([class*="btn-"]):not(.jini-link-button)');
+  });
+
+  it("does not re-apply only the select arrow in dark mode", () => {
+    // On a select whose own `background` shorthand reset the repeat, that tiles the arrow across it.
+    expect(readFileSync(resolve(root, "styles.css"), "utf8")).not.toContain(':root[data-theme="dark"] select:not(');
+  });
+
   it("sets the media edit dialog's heading in the display font", () => {
     expect(rule("styles/media.css", ".media-edit-dialog h2")).toContain("font-family: var(--font-display);");
   });

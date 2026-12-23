@@ -113,3 +113,9 @@ test("site_update_check keeps a safely projected last attempt when the feed fail
     runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed.",
   });
 });
+
+test("site_update_check names the running build, so two deploys of one version can be told apart", async () => {
+  const { toolDeps } = deps({ running: "1.3.0", build: "tovu@1.3.0+abc1234" });
+  const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { build?: string };
+  assert.equal(result.build, "tovu@1.3.0+abc1234");
+});

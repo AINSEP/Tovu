@@ -1,6 +1,7 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
+import { redactSecrets } from "@jini-ai/core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
@@ -97,11 +98,19 @@ async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   return line.result;
 }
 
-function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown } | undefined {
+function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown; reason: string } | undefined {
   if (!isNonArrayRecord(input)) return undefined;
-  const { code, error, errorId } = input.value;
-  const nested = { value: error };
-  return { code, errorId: errorId ?? (isNonArrayRecord(nested) ? nested.value.errorId : undefined) };
+  const { code, error, errorId, message } = input.value;
+  const wrapper = { value: error };
+  const nested = isNonArrayRecord(wrapper) ? wrapper.value : {};
+  return { code, errorId: errorId ?? nested.errorId, reason: refusalReason({ parts: [code ?? nested.code, message ?? nested.message ?? error] }) };
+}
+
+/** The site's own code and message, for the log; secrets are masked first.
+ * @complexity O(n) in the reply text. */
+function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
+  const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
+  return redactSecrets({ input: text });
 }
 
 async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
@@ -115,13 +124,14 @@ async function readApprovalReply({ response }: { response: Response }, _optional
 }
 
 function rejectApprovalReply({ status, body }: { status: number; body: ReturnType<typeof decodeApprovalFailure> }, _optional = {}): never {
-  if (status === 409 && body?.code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
+  const { code, errorId, reason } = body ?? {};
+  if (status === 409 && code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
   // This response came through the captured generation's authenticated loopback session.
-  const errorId = body?.errorId;
   if (status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
     throw new RecordedDesktopIpcError({ errorId });
   }
-  throw new Error(`Could not deliver site approval (HTTP ${status})`);
+  const suffix = reason ? `: ${reason}` : "";
+  throw new Error(`Could not deliver site approval (HTTP ${status})${suffix}`);
 }
 
 /** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */

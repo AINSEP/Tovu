@@ -152,7 +152,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
   assert.ok(Number(resource?._meta?.[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the notice must carry its countdown deadline");
   const html = resource?.text ?? "";
   assert.match(html, /Higgsfield \(test\)/, "the dialog must name the actual server, not a generic message");
-  assert.match(html, /Settings.*External MCP/, "the dialog must point at the existing Settings authorize flow");
+  assert.match(html, /Integrations → External MCP/, "the dialog must point at the existing Integrations authorize flow");
 
   // Deliver the acknowledgement so the parked call resolves and the test does not leak a timer.
   const exchangeId = exchangeIdFromEmission(emitted[0]!);
@@ -168,7 +168,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
     currentStatus: "needs_reauth",
     note:
       "The administrator acknowledged the reconnect notice for \"Higgsfield (test)\". Its status is still " +
-      "'needs_reauth' — ask them to confirm they finished in Settings → External MCP before retrying, or " +
+      "'needs_reauth' — ask them to confirm they finished in Integrations → External MCP before retrying, or " +
       "call this tool again once they say they have.",
   });
 });
@@ -217,7 +217,7 @@ test("without a dialog channel, an unlabelled OAuth server returns reconnect ins
     promptShown: false,
     serverId: SERVER_ID,
     label: SERVER_ID,
-    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Settings → External MCP and click Reconnect on higgsfield-test.',
+    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Integrations → External MCP and click Reconnect on higgsfield-test.',
   });
   assert.equal(surfaceExchanges.size(), 0);
 });

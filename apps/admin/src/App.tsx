@@ -161,6 +161,8 @@ export function parseRoute({ routePath }: { routePath: string }, _options: Recor
  * routes (`widget-regions`, `jini-media`) where the two diverge.
  */
 function currentPanelId(route: Route): string {
+  // `/appearance` shows the Themes screen and has no sidebar row of its own.
+  if (route.panelId === "appearance") return "themes";
   return route.unknownSectionId ?? route.panelId ?? "dashboard";
 }
 

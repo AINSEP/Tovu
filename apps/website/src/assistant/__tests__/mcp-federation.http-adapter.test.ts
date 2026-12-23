@@ -271,7 +271,7 @@ test("a 401 names the real cause — the authorization expired — and points at
     session.listTools(),
     (error: unknown) => {
       assert.ok(error instanceof McpAuthFailedError);
-      assert.match(error.message, /refused 'tools\/list' with 401 — its authorization has expired or been revoked, reconnect it in Settings → External MCP/);
+      assert.match(error.message, /refused 'tools\/list' with 401 — its authorization has expired or been revoked, reconnect it in Integrations → External MCP/);
       return true;
     },
   );

@@ -344,7 +344,7 @@ describe("AssistantDock", () => {
     ]);
   });
 
-  it("routes the truthful MCP navigation command to existing External MCP settings", async () => {
+  it("routes the MCP navigation command to the External MCP tab in Integrations", async () => {
     render(<AssistantDock {...DOCK_DEEP_LINK_OFF} useChats={() => fakeChats()} />);
     await waitFor(() => {
       const props = chatPaneSpy.mock.calls.at(-1)?.[0] as {
@@ -368,7 +368,7 @@ describe("AssistantDock", () => {
     expect(mcpItem).toEqual(expect.objectContaining({ id: "mcp:settings" }));
     expect(mcpItem).not.toHaveProperty("argumentHint");
     await props.composerSlots.onDiscoverySelect({ item: mcpItem!, source: "slash" });
-    expect(window.location.pathname).toBe("/admin/settings");
+    expect(window.location.pathname).toBe("/admin/addons/integrations");
     expect(window.location.search).toBe("?tab=external-mcp");
   });
 

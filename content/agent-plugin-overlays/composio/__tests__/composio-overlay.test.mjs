@@ -15,7 +15,7 @@ const readGuidance = () => readFile(path.resolve(import.meta.dirname, '../GUIDAN
 
 test('the Tovu sign-in fallback, grant screen and restart live here', async () => {
   const guidance = await readGuidance();
-  assert.match(guidance, /`TOVU_PUBLIC_URL` is unset, send the user to \*\*Settings > External MCP\*\*/);
+  assert.match(guidance, /`TOVU_PUBLIC_URL` is unset, send the user to \*\*Integrations > External MCP\*\*/);
   assert.match(guidance, /second \*\*"may write"\*\* tick/);
   assert.match(guidance, /`COMPOSIO_MULTI_EXECUTE_TOOL` and\s+`COMPOSIO_MANAGE_CONNECTIONS`/);
   assert.match(guidance, /remote-declares-not-read-only/);

@@ -467,7 +467,7 @@
    existing published/active/trashed vocabulary above. */
 :is(.jini-page, .jini-dialog) .jini-status-ok { background: var(--ok-bg); color: var(--ok); }
 :is(.jini-page, .jini-dialog) .jini-status-warning { background: var(--warning-bg); color: var(--warning); }
-:is(.jini-page, .jini-dialog) .jini-status-neutral { background: var(--surface-3); color: var(--muted); }
+:is(.jini-page, .jini-dialog) .jini-status-neutral { background: var(--surface-3); color: var(--fg-2); }
 
 /* Editor */
 /* `.editor-page` (the old `display:flex;flex-direction:column;gap:0.9rem` outer wrapper) is
@@ -1322,6 +1322,11 @@
   font-size: 1.4rem; line-height: 1; color: var(--fg-2);
 }
 .jini-media-picker-dialog .jini-media-picker-footer > .jini-media-picker-back:hover { color: var(--fg); background: transparent; }
+/* Cancel arrives with no class, so it took the bare button's primary fill and read as the main
+   action. Same secondary look as Cancel in the other dialogs. */
+.jini-media-picker-dialog .jini-media-picker-footer > button:not(.jini-media-picker-back) {
+  background: var(--jini-control-bg); color: var(--fg-2); border-color: var(--jini-control-border);
+}
 .jini-media-picker-dialog > .jini-dialog-close { display: none; }
 
 /* ============================================================

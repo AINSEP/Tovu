@@ -1,3 +1,4 @@
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { useLiveTransfer } from "./hooks/use-live-transfer.hooks";
 import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { StaticExportPicker } from "./StaticExportPicker";
@@ -127,7 +128,7 @@ function ExportPassword({ controller, t }: { controller: SiteExportController; t
 }
 
 function ExportList({ controller, t }: { controller: SiteExportController; t: Translate }) {
-  if (controller.listError) return <div className="notice error">{controller.listError}</div>;
+  if (controller.listError) return <LoadFailed message="Couldn't load exports." detail={controller.listError} requestPath="/site-shares" />;
   if (!controller.shares) return <div className="notice">{t("Loading exports…")}</div>;
   return (
     <DataTable

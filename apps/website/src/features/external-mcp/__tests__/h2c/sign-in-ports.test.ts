@@ -33,12 +33,13 @@ import {
   createTovuSignInPorts,
 } from "../../external-mcp-oauth.js";
 import { createDeviceAuthorizationStore, createHostedMcpSignInService } from "@jini-ai/integrations/api-connections/hosted-mcp";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 const WS = "22222222-2222-4222-8222-222222222222" as never;
 const SERVER = "docs";
 const clock = { nowMs: () => Date.parse("2026-09-27T12:00:00.000Z"), nowIso: () => "2026-09-27T12:00:00.000Z" };
 const CANARY = "/srv/secret/vault.db sk-CANARY-91 https://canary.invalid/leak?token=at-CANARY";
-const TOVU_WORDS = ["Settings → External MCP", "Tovu", "tovu", "TOVU_PUBLIC_URL", "[external-mcp]", "/oauth/external-mcp", "this Mac"];
+const TOVU_WORDS = ["Integrations → External MCP", "Tovu", "tovu", "TOVU_PUBLIC_URL", "[external-mcp]", "/oauth/external-mcp", "this Mac"];
 const provider: OAuthProviderDescriptor = { providerId: "acme-idp", label: "Acme IdP", supportedGrants: ["authorization_code"],
   authorizationEndpoint: "https://idp.acme.example/authorize", tokenEndpoint: "https://idp.acme.example/token", defaultScopes: [], usesPkce: true, clientAuth: "none" };
 // Immutable source bytes from c3801c833; provenance.json records the original git blobs.
@@ -196,7 +197,8 @@ test("Tovu's binding uses its real implementations and hosted adapter, and its c
   const sharedBaseline = readFileSync(BASELINE_SHARED, "utf8");
   assert.equal(createHash("sha256").update(oauthBaseline).digest("hex"), "37403ba581a374961e1435bfe86cafc1abe4db479869107fc3dd45e762811415");
   assert.equal(createHash("sha256").update(sharedBaseline).digest("hex"), "acec0a97bad6443817cf56ab6df38da02db00d9bedd063d4c4e36bc783b4cc32");
-  const baseline = oauthBaseline + sharedBaseline;
+  // The fixtures are pre-extraction bytes and stay unedited; only the screen's later rename is applied to them here.
+  const baseline = (oauthBaseline + sharedBaseline).replaceAll("Settings → External MCP", EXTERNAL_MCP_SCREEN);
   for (const text of [...Object.values(p.copy.actions), p.copy.sharedLocalOnly, p.copy.sharedUnavailable, p.copy.sharedOwnerOnly]) {
     assert.ok(baseline.includes(text), `copy not byte-identical to the baseline: ${text}`);
   }
@@ -205,7 +207,7 @@ test("Tovu's binding uses its real implementations and hosted adapter, and its c
   const origin = p.copy.noPublicOrigin({ serverId: "x" });
   assert.ok(origin.startsWith("external MCP server 'x' uses the authorization_code grant, which needs an absolute callback URL Tovu can be reached at"));
   assert.ok(origin.endsWith("which derives the origin from the browser's own request. Nothing was changed."));
-  for (const fragment of ["TOVU_PUBLIC_URL is not set, and this execution context has no ", "https://your-site.example.com) and try again, or start this connection from Settings → External MCP, which derives "]) {
+  for (const fragment of ["TOVU_PUBLIC_URL is not set, and this execution context has no ", "https://your-site.example.com) and try again, or start this connection from Integrations → External MCP, which derives "]) {
     assert.ok(baseline.includes(fragment) && origin.includes(fragment));
   }
 });

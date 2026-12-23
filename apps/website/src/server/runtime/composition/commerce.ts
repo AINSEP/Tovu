@@ -133,7 +133,10 @@ function createCommerceActivation(required: ComposeCommerceRequired, warn: (mess
       activationUnreadable = true; return false;
     }
   }
-  return isActive;
+  /** "Off" and "could not be read" both pause checkout, but the owner fixes them differently. */
+  const unreadableReason = (): string | null => activationUnreadable
+    ? 'The Commerce on/off setting could not be read, so checkout is paused. Re-enable Commerce in plugin settings; the server log has the cause.' : null;
+  return Object.assign(isActive, { unreadableReason });
 }
 
 function createCommercePorts(required: ComposeCommerceRequired) {
@@ -439,10 +442,10 @@ function createCommerceAttentionReader(required: ComposeCommerceRequired, { stor
 }
 
 function createCommerceStatusReader(required: ComposeCommerceRequired, { resolve, isActive, poolProblem }: {
-  resolve: () => Promise<Binding | null>; isActive: () => Promise<boolean>; poolProblem: string | null;
+  resolve: () => Promise<Binding | null>; isActive: ReturnType<typeof createCommerceActivation>; poolProblem: string | null;
 }) {
   /** Current checkout admission and merchant binding, without operator attention scans. O(1) reads. */
-  return async function readStatus(): ReturnType<CommerceRuntime['status']> { try { const current = await resolve();
+  async function readConfigured(): ReturnType<CommerceRuntime['status']> { try { const current = await resolve();
         if (!current) return { active: await isActive(), ready: false, reason: 'Commerce has no configured payment account and deployed HTTPS site.' };
         const status = await current.server.status();
         const problem = status.active ? poolProblem ?? await current.problem() : null;
@@ -450,6 +453,11 @@ function createCommerceStatusReader(required: ComposeCommerceRequired, { resolve
         const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: required.siteId, config: current.config });
         return problem ? { ...status, ready: false, reason: problem, webhookUrl, checkoutOrigin } : { ...status, webhookUrl, checkoutOrigin }; }
         catch (error) { console.warn('[commerce] Commerce configuration could not be read; checkout remains unavailable.', describeErrorForLog({ err: error })); return unavailableCommerceStatus(); }
+  }
+  return async function readStatus(): ReturnType<CommerceRuntime['status']> {
+    const status = await readConfigured();
+    const unreadable = isActive.unreadableReason();
+    return !status.active && unreadable ? { ...status, ready: false, reason: unreadable } : status;
   };
 }
 

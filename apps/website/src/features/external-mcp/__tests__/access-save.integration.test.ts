@@ -152,7 +152,7 @@ test('credential setup discloses fixed grant lists without editable access field
 
 // Exact, because this sentence is how the person learns where to go: a local command can be checked
 // first, and a connection that is off is turned on in Settings.
-const NO_CHECKED_LIST = "The 'source' connection has no checked list of tools for this change. If it is a local command, test it first (external_mcp_probe_connection), then ask again with the tool names it lists. Otherwise open Settings → External MCP, turn the connection on, then choose its allowed tools in Tools after it connects. Nothing was changed.";
+const NO_CHECKED_LIST = "The 'source' connection has no checked list of tools for this change. If it is a local command, test it first (external_mcp_probe_connection), then ask again with the tool names it lists. Otherwise open Integrations → External MCP, turn the connection on, then choose its allowed tools in Tools after it connects. Nothing was changed.";
 
 for (const reason of ['catalog', 'approver'] as const) test(`configuration details still require current ${reason} before a card`, async t => {
   const f = await fixture({ configuration: true, knownNames: reason === 'catalog' ? null : ['read', 'write'] });

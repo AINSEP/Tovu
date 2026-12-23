@@ -63,7 +63,7 @@ async function postChatClose({ principalId, body }: { principalId: string; body:
 }
 
 export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
-  if (!(await postChatClose({ principalId, body: { conversationId } }))) throw new Error("Claude is still connected to this chat. Try closing it again.");
+  if (!(await postChatClose({ principalId, body: { conversationId } }))) throw new Error("The assistant is still connected to this chat. Try closing it again.");
 }
 
 type ChatCloseBody = { conversationId: string } | { conversationIds: readonly string[] } | { allMine: true } | { everyone: true };

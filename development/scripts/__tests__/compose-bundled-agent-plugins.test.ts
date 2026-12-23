@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { composeBundledAgentPluginRoot, composeDevBundledAgentPlugins, DEV_COMPOSED_AGENT_PLUGINS_DIR } from '../compose-bundled-agent-plugins.mjs';
+import { composeBundledAgentPluginRoot, composeDevBundledAgentPlugins, DEV_COMPOSED_AGENT_PLUGINS_DIR, swapInFolder } from '../compose-bundled-agent-plugins.mjs';
 
 // Agent plugins ship as subpaths of one package: `@jini-ai/agent-plugins/<id>`.
 const PACKAGE = '@jini-ai/agent-plugins/jev';
@@ -64,6 +64,36 @@ test('repeat composition follows unchanged packages, changed bytes and a changed
   assert.deepEqual(composeBundledAgentPluginRoot(input, { selection: new Map() }).pluginIds, ['fly', 'how-tovu-works']);
   assert.equal(fs.existsSync(path.join(f.outputRoot, 'jev')), false);
   assert.deepEqual(f.siblings(), ['agent-plugins']);
+});
+
+test('swapping the folder in never deletes the shared one in place, survives a parallel run and restores on failure', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'tovu-swap-in-folder-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const folder = (name: string, text: string) => {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+    fs.writeFileSync(path.join(root, name, 'v'), text);
+    return path.join(root, name);
+  };
+  const [to, asideRoot] = [folder('shared', 'old'), folder('work', '')];
+  const current = () => fs.readFileSync(path.join(to, 'v'), 'utf8');
+
+  // A parallel run puts its copy back between our two renames.
+  let parallelRuns = 0;
+  const raced = (source: fs.PathLike, target: fs.PathLike) => {
+    if (target === to && parallelRuns++ === 0) folder('shared', 'parallel');
+    fs.renameSync(source, target);
+  };
+  swapInFolder({ from: folder('new', 'new'), to, asideRoot }, { rename: raced });
+  assert.equal(current(), 'new');
+  assert.deepEqual(['previous-1', 'previous-2'].map(name => fs.readFileSync(path.join(asideRoot, name, 'v'), 'utf8')), ['old', 'parallel']);
+
+  const from = folder('next', 'next');
+  const refused = (source: fs.PathLike, target: fs.PathLike) => {
+    if (source === from) throw Object.assign(new Error('disk refused'), { code: 'EIO' });
+    fs.renameSync(source, target);
+  };
+  assert.throws(() => swapInFolder({ from, to, asideRoot: folder('work-2', '') }, { rename: refused }), /disk refused/);
+  assert.equal(current(), 'new', 'the old folder is put back');
 });
 
 test('an id in both content and a selected package fails and keeps the previous output', t => {

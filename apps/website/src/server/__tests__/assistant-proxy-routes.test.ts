@@ -68,6 +68,8 @@ let demandOverride: (() => Promise<void>) | undefined;
 let activeRefusal: number | undefined;
 /** Resolves when the stand-in's abandoned SSE response is torn down by the proxy (see its branch below). */
 let abandonedStreamClosed: Promise<void> = Promise.resolve();
+/** Same, for a stream whose headers the stand-in sends only after the browser has already left. */
+let lateStreamClosed: Promise<void> = Promise.resolve();
 
 /** The stand-in agent daemon: records every inbound request, then answers in the shape the real route would. */
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
@@ -102,6 +104,14 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
         abandonedStreamClosed = new Promise<void>((resolve) => res.on("close", () => resolve()));
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.write(`id: chunk-1\ndata: {"kind":"first"}\n\n`);
+        return;
+      }
+      if ((req.url ?? "").includes("/runs/run-late/events")) {
+        lateStreamClosed = new Promise<void>((resolve) => res.on("close", () => resolve()));
+        setTimeout(() => {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(`id: chunk-1\ndata: {"kind":"first"}\n\n`);
+        }, 200);
         return;
       }
       if ((req.url ?? "") === "/api/runs/run-empty") {
@@ -946,6 +956,20 @@ test("a browser that disconnects mid-stream cancels the proxy's upstream read, c
     new Promise<false>((resolve) => { const timer = setTimeout(() => resolve(false), 3_000); timer.unref(); }),
   ]);
   assert.equal(closed, true, "the daemon's stream stayed open after the browser left: the proxy never cancelled its read");
+});
+
+test("a browser that leaves before the daemon answers still has the daemon's stream cancelled", async (t) => {
+  const { baseUrl, cookie } = await bootProxy(t);
+  const controller = new AbortController();
+  const pending = fetch(`${baseUrl}/api/runs/run-late/events`, { headers: { cookie }, signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(pending);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const closed = await Promise.race([
+    lateStreamClosed.then(() => true),
+    new Promise<false>((resolve) => { const timer = setTimeout(() => resolve(false), 3_000); timer.unref(); }),
+  ]);
+  assert.equal(closed, true, "the daemon's stream stayed open for a browser that had already left");
 });
 
 test("a non-JSON activation refusal still reports the daemon's status and a structured detail", async (t) => {

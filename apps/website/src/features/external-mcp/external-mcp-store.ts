@@ -8,6 +8,7 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import * as hosted from "@jini-ai/mcp/federation/hosted";
 import type { HostedMcpStorePorts } from "@jini-ai/mcp/federation/hosted";
 import { externalMcpVaultPorts } from "./external-mcp-vault.js";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 // The operator-editable MCP roster store moved to `@jini-ai/mcp/federation/hosted` (EXTRACT-S5 H1b, source
 // blob 23042de1). This path binds Tovu's credential policy, vault ports and settings path ONCE and keeps
@@ -18,7 +19,7 @@ export const externalMcpStorePorts: HostedMcpStorePorts = {
   assertFreeField: assertCredentialFreeField,
   credential: { normalize: normalizeCredentialToken, assert: assertCredentialToken, hint: credentialTokenHint,
     messages: CREDENTIAL_MESSAGES, limit: CREDENTIAL_TOKEN_LIMIT, InputError: CredentialInputError },
-  settingsLink: "Settings → External MCP",
+  settingsLink: EXTERNAL_MCP_SCREEN,
   reauthRequiredCode: "EXTERNAL_MCP_REAUTH_REQUIRED",
 };
 

@@ -11,7 +11,12 @@ function endFrame(payload: Record<string, unknown>): string {
 describe("terminalOutcomeNotice", () => {
   test("a failed end gives the user recovery guidance", () => {
     const notice = terminalOutcomeNotice({ raw: endFrame({ status: "failed", code: 1, signal: null, resumable: false }) });
-    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again." });
+    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. Details: exit code 1, resumable no." });
+  });
+
+  test("a failed end that a signal stopped names the signal and no exit code", () => {
+    const notice = terminalOutcomeNotice({ raw: endFrame({ status: "failed", code: null, signal: "SIGKILL", resumable: true }) });
+    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before asking the assistant to continue. Details: signal SIGKILL, resumable yes." });
   });
 
   test("a canceled end payload is labelled as a cancellation, not a failure", () => {
@@ -21,7 +26,7 @@ describe("terminalOutcomeNotice", () => {
 
   test("a resumable failure suggests continuing the session", () => {
     const notice = terminalOutcomeNotice({ raw: endFrame({ status: "failed", code: 2, signal: null, resumable: true }) });
-    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before asking the assistant to continue." });
+    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before asking the assistant to continue. Details: exit code 2, resumable yes." });
   });
 
   test("a succeeded run produces no extra event — a normal turn is unchanged", () => {

@@ -81,23 +81,29 @@ function defaultAgentPluginTokenBootSteps(deps: NewsletterRouteDeps): AgentPlugi
  * token goes first and the env import skips every plugin that had one: the person chose that token
  * for this site, and an ambient env token (possibly another account's) saved first would make the
  * pending import find the row connected and drop it. Neither overwrites a connection the site
- * already has, and neither can fail boot.
+ * already has, and neither can fail boot. When the pending file cannot be read, the env import waits
+ * for a later start, since any plugin might be named in it.
  */
 export async function importAgentPluginTokensAtBoot(
   { deps, options }: { deps: NewsletterRouteDeps; options: BuildBootModulesOptions },
   { steps = defaultAgentPluginTokenBootSteps(deps) }: { steps?: AgentPluginTokenBootSteps } = {},
 ): Promise<void> {
-  let pending: ReadonlySet<string> = new Set();
+  let pending: ReadonlySet<string> | undefined = new Set();
   if (!options.useMemory) {
     const siteDir = path.dirname(options.defaultContentDbPath());
-    pending = steps.pendingPluginIds({ siteDir });
+    try {
+      pending = steps.pendingPluginIds({ siteDir });
+    } catch (err) {
+      pending = undefined;
+      bootLog.warn(`[agent-plugins] could not tell which plugins have a pending access token, so no env token is copied this start: ${err instanceof Error ? err.message : String(err)}`);
+    }
     try {
       await steps.applyPending({ siteDir });
     } catch (err) {
       bootLog.warn(`[agent-plugins] could not apply this site's pending access tokens: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  await steps.importFromEnv({ skipPluginIds: pending });
+  if (pending) await steps.importFromEnv({ skipPluginIds: pending });
 }
 
 function logBundledPluginRetirements(

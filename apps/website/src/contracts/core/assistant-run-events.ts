@@ -19,6 +19,16 @@ export function isDaemonRunId({ runId }: { runId: string }, _options = {}): bool
 /** `carry`: one fresh `{}` per daemon connection, so a split echo line's later chunks are dropped too. */
 export function translateRunFrame({ kind, raw }: { kind: string; raw: string | undefined }, { carry }: { carry?: RunFrameCarry } = {}): RunFrameOutcome { return owner.translateRunFrame({ kind, raw, notices: RUN_NOTICES }, carry ? { carry } : {}); }
 
+/** What a report about a failed run needs. Only a well-formed code or signal is shown, so the notice
+ * never prints "none" or other daemon text. */
+function exitDetails({ outcome }: { outcome: { code: string; signal: string; resumable: string } }, _options = {}): string {
+  return [
+    /^-?\d{1,10}$/.test(outcome.code) ? `exit code ${outcome.code}` : "",
+    /^SIG[A-Z0-9]{2,12}$/.test(outcome.signal) ? `signal ${outcome.signal}` : "",
+    `resumable ${outcome.resumable === "yes" ? "yes" : "no"}`,
+  ].filter(Boolean).join(", ");
+}
+
 export const RUN_NOTICES: owner.RunNotices = {
   toolStepLimit: { kind: "status", label: "Stopped early — tool-step limit reached", detail: "This turn used all the tool steps allowed for one message, so it may be unfinished. Ask it to continue to pick up where it left off." },
   interrupted: { kind: "status", label: "Run interrupted" },
@@ -27,7 +37,8 @@ export const RUN_NOTICES: owner.RunNotices = {
   failedLabel: "Run failed — the agent process exited without answering",
   terminalDetail: ({ outcome }) => {
     if (outcome.status === "canceled") return "Any changes already made are still in place.";
-    return outcome.resumable === "yes" ? "Check what finished before asking the assistant to continue."
+    const guidance = outcome.resumable === "yes" ? "Check what finished before asking the assistant to continue."
       : "Check what finished before trying again.";
+    return `${guidance} Details: ${exitDetails({ outcome })}.`;
   },
 };

@@ -30,7 +30,9 @@ const client = createAssistantTransportClient({ ports: {
   cancel: async () => {
    // New conversations can be queued before they have an ID; Stop still needs the message ID.
    if (typeof messageId !== "string") return;
-   await sendPendingRunCancellation({ messageId, conversationId });
+   const response = await sendPendingRunCancellation({ messageId, conversationId });
+   // A refused cancel still resolves; without this the run keeps going and nothing records why.
+   if (!response.ok) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
   },
   logger: adminLogger,
  }, {}),

@@ -11,7 +11,7 @@ import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
 import { resolvePublishContentPeerHttpClient } from "../../publish-content-http.js";
 import { resolveExportOutputRootDir, resolvePublishOutputRootDir, bundledAgentPluginsDir, resolveSourceControlExportRootDir } from "../../site-paths.js";
-import { describeSiteBinding } from "#src/platform/site-dir/index";
+import { describeMemorySiteBinding } from "../memory-site-binding.js";
 import { isAdminAssistantEnabled } from "../../admin-assistant-enabled.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
@@ -127,9 +127,9 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     runExportSite,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `apps/website/src/server/runtime/composition/deps.ts`'s `resolveExportOutputRootDir` doc and `routes/types.ts`'s
-    // `exportOutputRootDir` doc. Rooted at the same `describeSiteBinding()` this root reports as
+    // `exportOutputRootDir` doc. Rooted at the same `describeMemorySiteBinding()` this root reports as
     // `siteBinding`, as are the publish and source-control roots below.
-    exportOutputRootDir: resolveExportOutputRootDir({ siteDir: describeSiteBinding().dir }),
+    exportOutputRootDir: resolveExportOutputRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // Read ONCE here — see `routes/types.ts`'s `adminAssistantEnabled` doc. This module's own
     // mount-gating code below reads THIS field rather than calling `isAdminAssistantEnabled()` a
     // second time, so the value never disagrees with which admin-assistant routes are actually live.
@@ -172,7 +172,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     publishExecutionMode: executionModeFromEnv({ env: process.env, envVarName: "TOVU_EXECUTION_MODE" }),
     // Read ONCE here rather than deep in `static-publish/adapter.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s
     // `resolvePublishOutputRootDir` doc and `routes/types.ts`'s `publishOutputRootDir` doc.
-    publishOutputRootDir: resolvePublishOutputRootDir({ siteDir: describeSiteBinding().dir }),
+    publishOutputRootDir: resolvePublishOutputRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // Hermetic: every bundled plugin's own source directory (each hosting plugin ships its own
     // targets), no install or activation step — see `routes/types.ts`'s `loadDeployTargets` doc.
     loadDeployTargets: () =>
@@ -200,7 +200,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // Read ONCE here rather than deep in `source-control/commit-site.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s
     // `resolveSourceControlExportRootDir` doc and `routes/types.ts`'s `sourceControlExportRootDir`
     // doc.
-    sourceControlExportRootDir: resolveSourceControlExportRootDir({ siteDir: describeSiteBinding().dir }),
+    sourceControlExportRootDir: resolveSourceControlExportRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // 2026-08-16 (Phase 3) — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real
     // `SqlVendorCredentialSetRepo`; see `routes/types.ts`'s `vendorCredentialSetRepo` doc.
     vendorCredentialSetRepo: new InMemoryVendorCredentialSetRepo({}),

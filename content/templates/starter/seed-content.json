@@ -1027,7 +1027,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "export default definePlugin({\n  id: \"acme/word-count\",\n  hooks: {\n    \"content.entry.beforeSave\": (entry) => {\n      entry.ext[\"acme/word-count\"] = countWords(entry.bodyJson);\n      return entry;\n    },\n  },\n});"
+                "text": "import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from \"@tovu/sdk\";\n\nexport default definePlugin({\n  setup(sdk) {\n    sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, (entry) => ({\n      wordCount: countWords(entry.bodyJson),\n    }));\n  },\n});"
               }
             ]
           },
@@ -1085,7 +1085,7 @@
                       },
                       {
                         "type": "text",
-                        "text": " — declare id, hooks, and requested capabilities."
+                        "text": " — a setup(sdk) function that attaches your hooks. The plugin's id and capabilities live in its manifest."
                       }
                     ]
                   }

@@ -126,7 +126,7 @@ test("no_state: an empty state is refused before the service is ever called", as
 test("state_expired: OAUTH_INVALID_STATE from the service — covers tampered, expired and wrongly-bound state", async (t) => {
   const deps: ExternalMcpOAuthCallbackRouteDeps = {
     oauth: fakeOAuthService(async () => {
-      throw new OAuthError({ code: "OAUTH_INVALID_STATE", message: "the authorization request could not be matched — it may have expired or already been used", operatorAction: "Start the connection again from Settings → External MCP." });
+      throw new OAuthError({ code: "OAUTH_INVALID_STATE", message: "the authorization request could not be matched — it may have expired or already been used", operatorAction: "Start the connection again from Integrations → External MCP." });
     }),
     callbackLimiter: fixedRateLimiter({ allowed: true }),
   };

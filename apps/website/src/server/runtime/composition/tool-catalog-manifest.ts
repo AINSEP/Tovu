@@ -3,6 +3,7 @@ import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
 import { bindSitesAdminTools, listToolSiteTrash } from "./modules/sites.js";
 import { buildSitesAdminRegistrations, sitesAdminDerivedRisk } from "#src/features/sites/tool-registrations";
 import { bindHeldBackTools } from "./modules/theme-held-back.js";
+import { processBuildRelease } from "./build-release.js";
 import { bindMediaUsage } from "./modules/media.js";
 import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
@@ -525,6 +526,7 @@ function installSiteUpdateTools({ contributions }: { contributions: AssistantToo
     readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
     runtime: deps.siteUpdateRuntime ?? null,
     reportStatusFailure: ({ error }) => deps.tracker?.error({ error: redactedTovuError({ error }) }, { context: { operation: "site-update:status" } }),
+    build: processBuildRelease({}),
   }, surfaces) } });
 }
 

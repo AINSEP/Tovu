@@ -358,6 +358,32 @@ describe("useSites — activate race safety", () => {
 });
 
 describe("useSites — write error precedence", () => {
+  it.each([
+    { inFlight: "createSite" as const, second: "activate" as const },
+    { inFlight: "activate" as const, second: "createSite" as const },
+  ])("still reports a $inFlight failure that lands after $second was started", async ({ inFlight }) => {
+    let fail: (error: Error) => void = () => {};
+    const pending = () => new Promise<never>((_resolve, reject) => { fail = reject; });
+    const succeed = {
+      createSite: vi.fn().mockResolvedValue({ site: { name: "gamma", dir: "/repo/sites/gamma", siteId: "id-1" } }),
+      activateSite: vi.fn().mockResolvedValue({ ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart beta." }),
+    };
+    const writes = inFlight === "createSite"
+      ? { createSite: vi.fn(pending), activateSite: succeed.activateSite }
+      : { createSite: succeed.createSite, activateSite: vi.fn(pending) };
+    const port = createFakeSitesPort({ snapshot: snapshotFixture() }, writes);
+    const { result } = renderHook(() => useSites(port, fakeT), { wrapper });
+    await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
+    act(() => result.current.setCreateName("gamma"));
+    const start = { createSite: () => result.current.createSite(), activate: () => result.current.activate("beta") };
+
+    await act(async () => { start[inFlight](); });
+    await act(async () => { start[inFlight === "createSite" ? "activate" : "createSite"](); });
+    await act(async () => { fail(new ApiError({ message: "dir not empty", status: 409 }, { code: "SITE_ALREADY_EXISTS" })); });
+
+    await waitFor(() => expect(result.current.writeError).not.toBeNull());
+  });
+
   it("does not let a stale Create failure mask a later, successful Activate", async () => {
     const createSite = vi.fn().mockRejectedValue(new ApiError({ message: "dir not empty", status: 409 }, { code: "SITE_ALREADY_EXISTS" }));
     const activateSite = vi

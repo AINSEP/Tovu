@@ -21,9 +21,10 @@ import { createExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } fro
 import { readEnabledExternalMcpConfigs } from "./external-mcp-store.js";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import type { ExternalMcpToolDeps } from "@jini-ai/core/contracts/site/external-mcp-tool-ports";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 export const EXTERNAL_MCP_HOST_COPY: ExternalMcpHostCopy = {
-  settingsLocation: "Settings → External MCP",
+  settingsLocation: EXTERNAL_MCP_SCREEN,
   listToolName: "content_read.external_mcp",
 };
 

@@ -150,7 +150,7 @@ export const heldBackCatalog: readonly AgentToolDefinition[] = [
   { name: "theme_list_held_back", description: "List quarantined themes and the held-back theme the imported site had selected.",
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "theme_check_held_back", description: "Check one quarantined theme and return its digest and restore plan if the check passes.",
+  { name: "theme_check_held_back", description: "Check one quarantined theme and return its problems, or the digest theme_restore_held_back needs if it passes.",
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputExample: { themeId: "studio-old" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID } } },
   { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme after the human approves the exact digest returned by theme_check_held_back.",
@@ -216,11 +216,8 @@ export function buildHeldBackRegistrations(
         const input = requireInputRecord({ input: ctx.input });
         refuseUnexpectedKeys({ input, allowed: ["themeId"] });
         await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
-        const checked = deps.operations.check({ themeId: requireString({ input, key: "themeId" }) });
-        if (!checked.passes || !checked.digest) return { ...checked, approval: null };
-        const { planId, planHash } = await deps.operations.plan({ actor: { principalId: ctx.principal.id, principalKind: "agent" },
-          themeId: checked.themeId, digest: checked.digest });
-        return { ...checked, approval: { planId, planHash } };
+        // No approval plan here: theme_restore_held_back takes the digest and opens its own.
+        return deps.operations.check({ themeId: requireString({ input, key: "themeId" }) });
       },
       [HELD_BACK_RESTORE_ID]: heldBackRestoreHandler({ deps, surfaces }),
     },

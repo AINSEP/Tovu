@@ -64,7 +64,7 @@ const widgetJsonRoutePorts: JsonRoutePorts<AdminJsonRoutePortDeps, OperatorPrinc
   onError: ({ res, error }) => {
     if (error instanceof RouteRefusalError) { res.status(error.response.status).json(error.response.body); return; }
     if (error instanceof WidgetToolPlacementFailedError) {
-      const { status, body } = widgetErrorToResponse({ err: error.cause }, { reporter: failureReporterOf({ res }) });
+      const { status, body } = widgetErrorToResponse({ err: error.cause }, { reporter: failureReporterOf({ res }), res });
       res.status(status).json(widgetToolPlacementFailedBody({ widget: error.widget, errorBody: body }));
       return;
     }

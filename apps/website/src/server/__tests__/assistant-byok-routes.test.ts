@@ -31,6 +31,7 @@ import { createToolExecutor } from "@jini-ai/daemon";
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 import { createAssistantByokModule } from "../runtime/composition/modules/assistant-byok.js";
 import { FEDERATION_STILL_CONNECTING_NOTE, SYSTEM_PREAMBLE } from "../runtime/composition/modules/assistant-byok-preflight.js";
+import { DETAILED_REPLY_GUIDANCE } from "../inbound/assistant/assistant-runtime-guidance.js";
 import { registerAuthRoutes } from "../inbound/admin-http/dev-auth.js";
 import type { DerivedToolContributor, ToolContributor } from "@jini-ai/core";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
@@ -449,6 +450,39 @@ test(`${BYOK_TURN_PATH} puts the how-tovu-works playbook in 'system' once, even 
   }
 });
 
+test(`${BYOK_TURN_PATH} adds the detailed-reply sentence only for a person who chose Detailed`, async t => {
+  const deps = await playbookRouteDeps(t);
+  const { baseUrl } = await bootAuthenticated(createApp(deps), t);
+  // The in-memory settings repo is not reentrant, so wait for every boot chain that writes settings.
+  await Promise.all([deps.identityReady, deps.siteTitleReady, deps.settingsUiTabsReady, deps.assistantSettingsReady,
+    deps.analyticsSettingsReady, deps.siteConsentReady, deps.newsletterReady, deps.commentsReady, deps.pluginRuntimeReady]);
+  const { id: principalId, username } = await principalWithPermissions({ deps, permissions: ["workspace.manage"] });
+  const login = await fetch(`${baseUrl}/api/admin/v1/auth/login`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password: "grant-pw" }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const systems: string[] = [];
+  const providerUrl = await stubProvider(t, (_count, body) => {
+    systems.push(String(body.system));
+    return sseBody(messageStart(), textBlock(0, "Done."), messageDelta("end_turn"), messageStop());
+  });
+  const turn = async () => {
+    const res = await postByokTurn(baseUrl, cookie, { ...BYOK_BODY, byok: { ...BYOK_BODY.byok, baseUrl: providerUrl } });
+    assert.equal(res.status, 200);
+    await res.text();
+  };
+  await turn();
+  await setSiteSetting({ deps: toWriteServiceDeps(deps), input: {
+    namespace: "core.interface", key: "replyLength", scope: "user", value: "detailed", principalId,
+    workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId,
+  } });
+  await turn();
+  const playbook = await sitePlaybook(deps);
+  assertSystemWithDateLine(systems[0], `${SYSTEM_PREAMBLE}\n\n${playbook}`);
+  assertSystemWithDateLine(systems[1], `${SYSTEM_PREAMBLE}\n\n${playbook}\n\n${DETAILED_REPLY_GUIDANCE}`);
+});
+
 test(`${BYOK_TURN_PATH} requires a session — an unauthenticated caller never reaches it`, async (t) => {
   const deps = createRouteDeps();
   const app = createApp(deps);
@@ -573,7 +607,8 @@ test(`${BYOK_TURN_PATH} refuses a workspace mutation by a content.read-only sess
   assert.ok(before);
   const providerUrl = await stubProvider(t, (callCount) => callCount === 1
     ? sseBody(messageStart(), toolUseBlock(0, "denied-call", "execute_delegated_tool", {
-      toolId: "workspace_update", input: { name: "Unauthorized rename" },
+      // expectedVersion is required input; without it the call stops at validation, not at permission.
+      toolId: "workspace_update", input: { expectedVersion: 1, name: "Unauthorized rename" },
     }), messageDelta("tool_use"), messageStop())
     : sseBody(messageStart("msg_2"), textBlock(0, "Refused."), messageDelta("end_turn"), messageStop()));
 

@@ -4449,3 +4449,59 @@ describe("dispatchPublishToggle", () => {
     expect(setPagePublished).not.toHaveBeenCalled();
   });
 });
+
+describe("useThemeExplore — rename while a clicked file is still loading", () => {
+  const FILES = [
+    { path: "pages/index.html", group: "page" as const, readable: true, editable: true, resettable: true },
+    { path: "css/a.css", group: "style" as const, readable: true, editable: true, resettable: true },
+    { path: "css/b.css", group: "style" as const, readable: true, editable: true, resettable: true },
+  ];
+
+  /** A port whose read of `css/b.css` stays in flight until the test releases it. */
+  async function clickBWhileItsReadIsInFlight() {
+    // Every read of b.css, so a release cannot miss one the cache started again.
+    const releases: Array<() => void> = [];
+    const port = createFakeThemeExplorePort({
+      files: FILES,
+      contents: { "pages/index.html": "<html></html>", "css/b.css": ".b {}" },
+    });
+    const readNow = port.getThemeFile.bind(port);
+    port.getThemeFile = vi.fn((input: { themeId: string; path: string }) =>
+      input.path === "css/b.css"
+        ? new Promise<{ content: string }>((resolve) => {
+            releases.push(() => resolve({ content: ".b {}" }));
+          })
+        : readNow(input)
+    );
+    const rendered = renderHook(() => useThemeExplore({ themeId: "t", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(rendered.result.current.source).toBe("<html></html>"));
+    act(() => rendered.result.current.select("css/b.css"));
+    await waitFor(() => expect(releases.length).toBeGreaterThan(0));
+    return { ...rendered, releases };
+  }
+
+  it("still opens the clicked file when another file's rename lands first", async () => {
+    const { result, releases } = await clickBWhileItsReadIsInFlight();
+
+    act(() => result.current.startRename("css/a.css"));
+    act(() => result.current.setRenameDraft("a2.css"));
+    act(() => result.current.commitRename());
+    await waitFor(() => expect(result.current.notice).toBe("Renamed to css/a2.css"));
+
+    await act(async () => releases.forEach((release) => release()));
+
+    await waitFor(() => expect(result.current.selected).toBe("css/b.css"));
+    expect(result.current.source).toBe(".b {}");
+  });
+
+  it("opens the clicked file under its new name when it is the one renamed", async () => {
+    const { result } = await clickBWhileItsReadIsInFlight();
+
+    act(() => result.current.startRename("css/b.css"));
+    act(() => result.current.setRenameDraft("b2.css"));
+    act(() => result.current.commitRename());
+
+    await waitFor(() => expect(result.current.selected).toBe("css/b2.css"));
+    expect(result.current.source).toBe(".b {}");
+  });
+});

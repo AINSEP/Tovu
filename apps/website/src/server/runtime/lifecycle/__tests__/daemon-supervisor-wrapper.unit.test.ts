@@ -245,6 +245,26 @@ test("desktop mode registers signal handlers that withdraw the scope and then ex
   } finally { removeListeners(added); }
 });
 
+test("a bind failure names the port chosen at demand time, not the one known at boot", async t => {
+  const child = fakeChild();
+  const previousPort = process.env.JINI_AGENT_DAEMON_PORT;
+  delete process.env.JINI_AGENT_DAEMON_PORT;
+  t.after(() => {
+    if (previousPort === undefined) delete process.env.JINI_AGENT_DAEMON_PORT;
+    else process.env.JINI_AGENT_DAEMON_PORT = previousPort;
+  });
+  startAssistantDaemon(SITE, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    refreshPort: async () => { process.env.JINI_AGENT_DAEMON_PORT = "4555"; },
+    readDiscovery: async () => ({ pid: FAKE_PID, url: "http://127.0.0.1:4555" }),
+    spawnDaemonProcess: () => child.handle,
+  });
+  await ensureAssistantDaemonReady({}, {});
+  child.emitExit(AGENT_DAEMON_EXIT_CODE.PORT_IN_USE, null);
+  assert.match(getAssistantDaemonFailureReasonCode() ?? "", /could not bind 127\.0\.0\.1:4555 /);
+  shutdownAssistantDaemon();
+});
+
 test("site-local mode registers exit and signal handlers that shut the daemon down", async t => {
   const child = fakeChild();
   const before = snapshotListeners(["exit", ...SIGNALS]);

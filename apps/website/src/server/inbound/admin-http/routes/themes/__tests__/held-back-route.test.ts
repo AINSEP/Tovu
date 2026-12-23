@@ -429,7 +429,9 @@ test("held-back restore tool refuses stale, replayed and wrong-actor approval", 
   const ctx = { executionId: "e", run: { id: "r" }, principal: { id: "test-principal" }, signal: new AbortController().signal };
   const check = tools.find(tool => tool.descriptor.id === "theme_check_held_back")!;
   const restore = tools.find(tool => tool.descriptor.id === "theme_restore_held_back")!;
-  const { digest } = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
+  const checked = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
+  assert.equal("approval" in checked, false, "the check must not hand out an approval plan no tool can redeem");
+  const { digest } = checked;
   let exchangeId: string | undefined;
   const options = { toolId: restore.descriptor.id };
   const params = { decision: "confirm" };

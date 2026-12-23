@@ -220,6 +220,20 @@ test("content_post_get for an unknown id is BAD_REQUEST with the real not-found 
   });
 });
 
+test("a missing page is called a page, not a post", async () => {
+  const { deps } = makeRouteDeps();
+  const harness = await buildHarness(deps);
+
+  const result = await call(harness, "content_post_get", { id: "999999", kind: "page" });
+
+  assert.equal(result.ok, false, JSON.stringify(result));
+  if (result.ok) return;
+  assert.deepEqual(result.error, {
+    code: "BAD_REQUEST",
+    message: "CONTENT_POST_NOT_FOUND: page '999999' was not found. Use content_post_list to find the right id, then try again.",
+  });
+});
+
 test("content_post_delete for an unknown id says not-found rather than 'an internal error occurred'", async () => {
   const { deps } = makeRouteDeps();
   const harness = await buildHarness(deps);

@@ -59,6 +59,9 @@ export interface SiteUpdateToolDeps {
    */
   runtime: SiteUpdateCheckRuntime | null;
   reportStatusFailure?: ReadSiteUpdateStatusRequired["reportFailure"];
+  /** The running build's label (version and source commit). A version alone cannot tell two deploys of
+   *  the same version apart, so "did that change anything?" needs the commit. */
+  build?: string;
 }
 
 const NO_INPUT = { type: "object", additionalProperties: false, properties: {} } as const;
@@ -66,7 +69,7 @@ const NO_INPUT = { type: "object", additionalProperties: false, properties: {} }
 export const siteUpdateCatalog: AgentToolDefinition[] = [
   {
     name: SITE_UPDATE_CHECK_TOOL_ID,
-    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything.",
+    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything. Also returns `build`, the running version and source commit, to tell whether a deploy changed what is live.",
     sideEffects: "none", authorization: { permission: "system.read" }, inputSchema: NO_INPUT,
   },
   {
@@ -88,6 +91,11 @@ function refuseInput({ input }: { input: unknown }, _optional = {}): void {
 async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<unknown> {
   refuseInput({ input: ctx.input });
   await deps.authorize({ ctx, permission: "system.read" });
+  const checked = await checkResult({ deps, ctx });
+  return deps.build === undefined ? checked : { ...checked, build: deps.build };
+}
+
+async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<object> {
   const read = siteUpdateStatusRead({ runtime: deps.runtime, reportFailure: deps.reportStatusFailure ?? (() => {}) });
   let runningVersion: string | undefined;
   const runtime = read.runtime;

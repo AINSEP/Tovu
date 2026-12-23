@@ -22,7 +22,7 @@ import type { ExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-
 
 const now = '2026-11-25T04:00:00.000Z';
 const key = { workspaceId: 'save-refusals-site', serverId: 'source' };
-const STALE_COPY = 'This connection or your access approval is no longer current. Review the connection and its allowed tools in Settings → External MCP, then request the card again. Nothing was saved.';
+const STALE_COPY = 'This connection or your access approval is no longer current. Review the connection and its allowed tools in Integrations → External MCP, then request the card again. Nothing was saved.';
 // A capability URL: the secret is an opaque path segment that shape-based redaction cannot recognize,
 // so only the save path's refusal to interpolate submitted values keeps it out of the copy.
 const PATH_SECRET = 'k9Qz7Xw2Lp4Rt8Vn3Bm6Hy1Jc5Fd0Gs';

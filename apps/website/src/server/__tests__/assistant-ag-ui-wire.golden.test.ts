@@ -278,7 +278,11 @@ for (const [name, script] of Object.entries(SCRIPTS)) {
     activeScript = script;
     const captured = await postRun(baseUrl, cookie);
     if (name === "end with a failed status" || name === "end with a cancelled status") {
-      assert.doesNotMatch(captured.body, /exit code|SIGTERM|resumable|stderr|server log/);
+      const failedDetail = '"detail":"Check what finished before trying again. Details: exit code 1, resumable no."';
+      const failed = name === "end with a failed status";
+      assert.equal(captured.body.split(failedDetail).length - 1, failed ? 1 : 0);
+      // Only the failed status carries the structured outcome. Nothing else may echo diagnostics.
+      assert.doesNotMatch(captured.body.replace(failedDetail, ""), /exit code|SIGTERM|resumable|stderr|server log/);
       assert.equal(captured.body.match(/"type":"RUN_ERROR"/g)?.length ?? 0, name === "end with a failed status" ? 1 : 0);
     }
     actual[name] = { ...captured, headers: pinHeaders(captured.headers) };

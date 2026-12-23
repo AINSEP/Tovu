@@ -128,5 +128,8 @@ export function formatTokenCss(
 ): string {
   const darkLines = darkEntries.map(([key, value]) => `  ${key}: ${value};`);
   const lightLines = lightEntries.map(([key, value]) => `  ${key}: ${value};`);
-  return `:root {\n${darkLines.join("\n")}\n}\n:root[data-theme="light"] {\n${lightLines.join("\n")}\n}`;
+  const css = `:root {\n${darkLines.join("\n")}\n}\n:root[data-theme="light"] {\n${lightLines.join("\n")}\n}`;
+  // The result is placed inside a <style> element, where the HTML parser ends the block at the first
+  // "</style" wherever it sits. `\/` is a CSS escape for "/", so the value reads the same to CSS.
+  return css.replace(/<\/(?=style)/gi, "<\\/");
 }
