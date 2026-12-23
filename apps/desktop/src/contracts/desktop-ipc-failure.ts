@@ -4,7 +4,7 @@ import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 const COPY = {
   CHAT_START_FAILED: "The desktop assistant could not start the reply. Try sending again.",
   CHAT_ATTACH_FAILED: "Could not open the reply stream. Reopen the conversation to reconnect to the existing reply.",
-  CHAT_STOP_FAILED: "Could not stop the reply. It may still be running. Press Stop again; if it keeps running, stop the website in Projects.",
+  CHAT_STOP_FAILED: "Could not stop the reply. It may still be running. Press Stop again; if it keeps running, stop the site.",
   CHAT_STATUS_FAILED: "Could not check the reply status. Check the conversation again.",
   CHAT_INVENTORY_FAILED: "Could not list assistant runtimes. Try scanning again.",
   CHAT_CONVERSATION_FAILED: "Could not update or load the conversation. Reopen it to check its state.",
