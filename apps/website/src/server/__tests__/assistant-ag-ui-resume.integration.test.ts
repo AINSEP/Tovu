@@ -563,7 +563,10 @@ test("server shutdown abandons every parked visitor and admin approval once", { 
   serving.releaseOnShutdown();
 
   const adminLate = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: admin.runId, interruptId: admin.finished.outcome!.interrupts[0]!.id }) });
-  assert.deepEqual([adminLate.status, adminLate.text, answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");
+  // The serving app's request tracker adds its request id to the shared error envelope; the rest is the refusal.
+  const { requestId, ...adminRefusal } = (JSON.parse(adminLate.text) as { error: { requestId?: string } }).error;
+  assert.equal(typeof requestId, "string", "the refusal carries the request id");
+  assert.deepEqual([adminLate.status, JSON.stringify({ error: adminRefusal }), answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");
   const visitorLate = await visitor.lateAllow();
   assert.deepEqual([visitorLate.status, (await visitorLate.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED], "the visitor approval is gone after shutdown");
   await new Promise((resolve) => setTimeout(resolve, 100));
