@@ -1,5 +1,6 @@
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
 import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
+import { HostExecutionTab } from "../../components/HostExecutionTab";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -14,7 +15,6 @@ import { hostLocalCliScopeLabel } from '../../integrations/jini-admin/settings-e
 import {
   AgentIcon,
   ByokProviderForm,
-  ExecutionTab,
   SETTINGS_DIALOG_DICTIONARIES,
 } from "@jini-ai/ui";
 import { I18nProvider, SettingsDialogShell, type SettingsDialogTab } from "@jini-ai/admin/react/kit";
@@ -184,7 +184,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
       {execution.loadError ? <div className="save-error">{execution.loadError}</div> : null}
       <AdminByokMigrationPrompt useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-migration" />
       {executionPolicy.note && <p className="muted-cell" role="status">{executionPolicy.note}</p>}
-      <ExecutionTab
+      <HostExecutionTab
         presets={DEFAULT_PROVIDER_PRESETS}
         config={executionPolicy.config}
         onConfigChange={executionPolicy.onConfigChange}

@@ -1,8 +1,8 @@
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExecutionConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import { SettingsUi } from '@jini-ai/admin/screens/settings/SettingsUi';
 import { hooks as settingsHooks, kit as settingsKit, deps as settingsDeps } from '@/features/settings/SettingsUi';
@@ -127,6 +127,74 @@ it('deployed composer hides the portaled Local CLI row and code-agent list, even
   expect(screen.queryByText('Code agent')).not.toBeInTheDocument();
   expect(runtime.listAgents).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
+});
+
+/** A runtime read the test settles by hand, so the moment before the answer can be observed. */
+function heldRuntime() {
+  let settle!: { answer: (mode: 'local' | 'production') => void; fail: () => void };
+  const read = new Promise<{ mode: 'local' | 'production' }>((resolve, reject) => {
+    settle = { answer: (mode) => resolve({ mode }), fail: () => reject(new Error('offline')) };
+  });
+  const usePolicy: typeof useTovuExecutionPolicy = (input) => useTovuExecutionPolicy(input, { desktop: false, loadRuntime: () => read });
+  return { usePolicy, settle };
+}
+function settingsController({ port, execution }: { port: ExecutionPort; execution: SettingsSlice<ExecutionConfig> }) {
+  return {
+    memoryTopTab: 'memories', setMemoryTopTab: vi.fn(), port, execution,
+    instructions: slice(DEFAULT_INSTRUCTIONS), notifications: slice(DEFAULT_NOTIFICATIONS),
+    privacy: slice(DEFAULT_PRIVACY), appearance: slice(DEFAULT_APPEARANCE),
+    language: slice('en'), interface: slice(DEFAULT_INTERFACE),
+    loading: false, loadError: null, save: { status: 'idle' },
+  } as SettingsUiController;
+}
+const discoveringCredential = () => ({ ...credential(), apiKeyStoredExternally: true, canDiscoverModels: true });
+/** Both screens hold one controller across renders, as the real hooks do. */
+const screens = {
+  Settings: ({ port, usePolicy, config = saved }: { port: ExecutionPort; usePolicy: typeof useTovuExecutionPolicy; config?: ExecutionConfig }) => {
+    const controller = settingsController({ port, execution: slice<ExecutionConfig>(config) });
+    render(<SettingsUi kit={settingsKit} deps={settingsDeps} hooks={{ ...settingsHooks, useSettingsUiHook: () => controller, useAdminExecutionCredentialHook: discoveringCredential, useExecutionPolicy: usePolicy }} />);
+  },
+  'AI Assistant': ({ port, usePolicy, config = saved }: { port: ExecutionPort; usePolicy: typeof useTovuExecutionPolicy; config?: ExecutionConfig }) => {
+    const controller = { port: { current: port }, execution: slice<ExecutionConfig>(config) };
+    render(<AdminExecutionMode {...requiredAdminExecutionModeHooks} useAdminExecutionModeHook={() => controller} useAdminExecutionCredentialHook={discoveringCredential} useExecutionPolicy={usePolicy} />);
+  },
+};
+
+describe.each(Object.entries(screens))('%s asks a provider for models only for a mode that applies', (_name, mount) => {
+  const listingPort = () => {
+    const listModels = vi.fn(async () => ['model-a']);
+    return { port: { ...executionPort(), listModels }, listModels };
+  };
+
+  it('never asks when a saved Local CLI choice turns out to apply', async () => {
+    const { port, listModels } = listingPort();
+    const { usePolicy, settle } = heldRuntime();
+    mount({ port, usePolicy });
+    await screen.findByRole('tab', { name: /^BYOK/ });
+    await act(async () => {});
+    expect(listModels).not.toHaveBeenCalled();
+    await act(async () => settle.answer('local'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Local CLI/ })).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByText('Codex')).toBeVisible();
+    expect(port.detectLocalAgents).toHaveBeenCalledOnce();
+    expect(listModels).not.toHaveBeenCalled();
+  });
+
+  it.each(['production', 'failed'] as const)('asks once the BYOK fallback is certain (%s)', async (outcome) => {
+    const { port, listModels } = listingPort();
+    const { usePolicy, settle } = heldRuntime();
+    mount({ port, usePolicy });
+    await act(async () => {});
+    expect(listModels).not.toHaveBeenCalled();
+    await act(async () => { if (outcome === 'failed') settle.fail(); else settle.answer(outcome); });
+    await waitFor(() => expect(listModels).toHaveBeenCalledOnce());
+  });
+
+  it('does not wait when BYOK is the saved choice', async () => {
+    const { port, listModels } = listingPort();
+    mount({ port, usePolicy: heldRuntime().usePolicy, config: { ...saved, mode: 'byok' } });
+    await waitFor(() => expect(listModels).toHaveBeenCalledOnce());
+  });
 });
 
 it('has an explicit translation for the saved-choice note in every offered admin locale', () => {
