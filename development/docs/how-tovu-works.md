@@ -77,7 +77,7 @@ A separate chat for your visitors is optional. It has its own, much smaller set 
 Your work stays on your machine until you publish it. Ways to publish:
 
 - **Static export:** build plain web files and send them to a static host such as GitHub Pages,
-  Vercel, Netlify, Cloudflare Pages or S3-compatible storage. Set this up in **Deployment**.
+  Vercel, Netlify, Cloudflare or S3-compatible storage. Set this up in **Deployment**.
 - **Publish Content:** send pages and posts straight to another Tovu site, such as your own
   server. You see a plan and any conflicts first.
 
