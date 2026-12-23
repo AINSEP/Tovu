@@ -113,6 +113,7 @@ export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
   skill: 'Skills run installed code.',
   'fs-files': 'Filesystem roots are captured from the active installation.',
   'system-server-logs': 'Logs describe the active process.',
+  observability: 'The local trace is one file written by the process serving the active site; another site\'s trace is not read through a peer.',
   'tool-gaps': 'Tool gap observability reads the active site owner\'s native CLI audit.',
   'local-access': 'Local access is one Desktop setting shared by every site, so no other site has its own value to read.',
   web: 'Public web reads are site-agnostic.',
