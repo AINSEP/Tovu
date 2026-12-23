@@ -41,7 +41,7 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
+import { CUT_OFF_NOTE, NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, isVisitorNetworkFailure, visitorFacingError, visitorTranslator } from "./site-assistant-errors";
 import { parseToolConfirmation, VISITOR_APPROVAL_WAIT_MS } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -383,6 +383,19 @@ function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventC
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
+/** End reasons that mean the reply was stopped early: each provider's output-length limit, and the
+ *  cap on tool turns. */
+const CUT_OFF_REASONS: ReadonlySet<unknown> = new Set(["max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]);
+
+/** The server reports why a reply ended but sends no words for a cut-off one, so say it here. An
+ *  empty reply is left to the "sent no reply" error. */
+function noteCutOffReply({ reason, ctx }: { reason: unknown; ctx: EventContext }, _options = {}): void {
+  if (!CUT_OFF_REASONS.has(reason) || !ctx.life.flags.replied || ctx.life.flags.settled) return;
+  const note = { kind: "text" as const, text: `\n\n${visitorTranslator()(CUT_OFF_NOTE)}` };
+  ctx.life.collected.push(note);
+  ctx.args.handlers.onEvent(note);
+}
+
 function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>; ctx: EventContext }, _options = {}) {
   if (!ctx.wire.started || !matchesActiveRun({ event, wire: ctx.wire })) return;
   const { input, options, runId } = ctx.args;
@@ -395,9 +408,11 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
     if (directive) return parkApproval({ directive, ctx });
     life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
   }
+  const reason = (event.result as { reason?: unknown } | undefined)?.reason;
+  noteCutOffReply({ reason, ctx });
   life.finish();
-  // Only "navigation" releases the deferred page action; any other reason is server telemetry.
-  const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
+  // Only "navigation" releases the deferred page action.
+  const navigation = reason === "navigation";
   options.frontend?.finish({ navigation, messages: [
     ...input.history, { id: input.assistantMessageId ?? runId, role: 'assistant', content: assistantContentFromEvents({ events: life.collected }), events: life.collected, runStatus: 'succeeded' },
   ] });
