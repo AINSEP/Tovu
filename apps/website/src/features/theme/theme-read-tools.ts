@@ -12,6 +12,7 @@ import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_READ_PERMISSION } from "./agent-tools.js";
 import { listThemeFiles } from "./theme-file-listing.js";
 import { readThemeFile, resolveThemeFilePath } from "./theme-files.js";
+import { themeFileHash } from "./theme-file-hash.js";
 import { findStoredTheme, rescanThemes } from "./theme-discovery.js";
 import { isPublishableThemePageCandidate, isThemePagePublished } from "./theme-page-eligibility.js";
 import { loadTheme } from "./theme.js";
@@ -114,12 +115,14 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
         const theme = findThemeOrThrow({ routeDeps, themeId });
         const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
         const content = readThemeFile(file);
+        // Taken with no `await` since the read, so it names the bytes being returned.
+        const contentHash = themeFileHash(file);
         const invalidOffsetError = () => new ToolInputError({ message: "theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged." });
-        if (selection.mode === "full") return { themeId, path: relativePath, ...pageThemeReadContent({ content, offset, invalidOffsetError }) };
+        if (selection.mode === "full") return { themeId, path: relativePath, contentHash, ...pageThemeReadContent({ content, offset, invalidOffsetError }) };
         // Use the file's byte size, rather than decoded UTF-8 length (which differs for binary text).
         const totalBytes = statSync(resolveThemeFilePath(file)).size;
         const selected = selectThemeReadContent({ content, selection, truncationHint: "Search results were truncated; narrow the find pattern and reduce context." });
         const page = selection.mode === "window" ? pageThemeReadContent({ content: selected.content, offset, invalidOffsetError }) : {};
-        return { themeId, path: relativePath, ...selected, ...page, totalBytes };
+        return { themeId, path: relativePath, contentHash, ...selected, ...page, totalBytes };
       } });
     }

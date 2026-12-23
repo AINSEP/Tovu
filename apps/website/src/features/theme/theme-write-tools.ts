@@ -2,7 +2,7 @@ import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeR
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { describeHardcodedLinkList } from "./hardcoded-link-lists.js";
 import { assertNoRawExternalEmbeds } from "./raw-embed-policy.js";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { readThemeFile } from "./theme-files.js";
@@ -10,6 +10,7 @@ import { writeThemeFile } from "./theme-file-writing.js";
 import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 import { assertCompiledWriteBoundaryUnchanged, applyThemeFileEdit } from "./theme-tool-editing.js";
 import { toThemeToolView } from "./theme-tool-view.js";
+import { assertThemeFileUnchanged, themeFileHash } from "./theme-file-hash.js";
 
 
     export async function theme_write_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
@@ -19,6 +20,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       const content = requireString({ input: input, key: "content" });
       // Only the boolean `true` opts in, the same way `theme_edit_file` reads `replaceAll`.
       const overwriteOversized = input.overwriteOversized === true;
+      const expectedHash = optionalString({ input, key: "expectedHash" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
       return withSchemaOnRejection({ toolId: "theme_write_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
@@ -33,7 +35,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertNoRawExternalEmbeds({ relativePath, content });
         let previousRevision: { trashedPath: string; note: string } | undefined;
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized,
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
+        assertThemeFileUnchanged(file, { expectedHash });
+        writeThemeFile({ ...file, content }, { overwriteOversized,
           onRevision: ({ trashedPath }) => { previousRevision = { trashedPath,
             note: `Read the previous bytes with theme_read_file at '${trashedPath}' and write them back to '${relativePath}' with theme_write_file to undo.` }; },
         });
@@ -46,11 +50,13 @@ import { toThemeToolView } from "./theme-tool-view.js";
         // A warning, not a refusal: a hard-coded link list in a header/footer partial is a fixable
         // mistake, but plain links can be deliberate (see `hardcoded-link-lists.ts`).
         const warning = describeHardcodedLinkList({ path: relativePath, content });
+        const contentHash = themeFileHash(file);
 
         return {
           themeId,
           path: relativePath,
           bytesWritten: Buffer.byteLength(content, "utf8"),
+          contentHash,
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),
@@ -84,7 +90,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
         // A replacement can complete a URL already partly present in the file.
         assertNoRawExternalEmbeds({ relativePath, content: nextContent });
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
+        writeThemeFile({ ...file, content: nextContent });
+        const contentHash = themeFileHash(file);
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
         // Checked against the whole file after the edit, the same warning `theme_write_file` returns.
         const warning = describeHardcodedLinkList({ path: relativePath, content: nextContent });
@@ -94,6 +102,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
           path: relativePath,
           occurrencesReplaced,
           bytesWritten: Buffer.byteLength(nextContent, "utf8"),
+          contentHash,
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),

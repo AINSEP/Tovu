@@ -1520,6 +1520,7 @@
       "registry registry:theme_read_file.description (prose)",
       "registry registry:theme_reset_file.description (prose)",
       "registry registry:theme_write_file.description (prose)",
+      "registry registry:theme_write_file.inputSchema.expectedHash (prose)",
       "registry registry:theme_write_file.inputSchema.overwriteOversized (prose)"
     ],
     "theme_rescan": [
