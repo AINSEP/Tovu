@@ -70,13 +70,14 @@ function grantingDeps(): DeploymentsToolDeps {
   return { ...createRouteDeps(), exportOutputRootDir: exportOutputDir, authorize: async () => ({ allowed: true, reason: "test-always-allow" }) };
 }
 
-test("all 5 deployments tools are registered with input schemas the model needs", () => {
+test("all 6 deployments tools are registered with input schemas the model needs", () => {
   const registrations = buildDeploymentsRegistrations(grantingDeps());
   const ids = registrations.map((r) => r.descriptor.id).sort();
   assert.deepEqual(ids, [
     "deployment_diagnose_static_export",
     "deployment_get_dockerfile",
     "deployment_get_export_status",
+    "deployment_get_publish_history",
     "deployment_set_dockerfile",
     "deployment_trigger_export",
   ]);
