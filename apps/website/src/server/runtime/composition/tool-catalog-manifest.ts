@@ -143,6 +143,7 @@ import { contributePluginsTools } from "#src/features/plugin-runtime/tool-regist
 import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
+import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
@@ -686,6 +687,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
+  contributions.contributors.register({ contribution: contributeSkillsManageTools() });
   installPostTools({ contributions });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }

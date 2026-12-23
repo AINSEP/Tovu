@@ -103,3 +103,22 @@ export const operationsMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+/** The Skills screen's list, on/off switch and Remove button. */
+export const skillsManageMetadata = {
+  skills_list: {
+    search: { keywords: "list show installed skills enabled disabled", queries: ["Which skills are installed?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  skills_set_enabled: {
+    search: { keywords: "turn skill on off enable disable installed skill", queries: ["Turn off the incident response skill"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  skills_uninstall: {
+    title: "Remove an installed skill",
+    summary: "Deletes the files of one installed skill.",
+    search: { keywords: "uninstall remove delete installed skill", queries: ["Uninstall the incident response skill"] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

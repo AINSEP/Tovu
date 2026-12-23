@@ -1344,8 +1344,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills": {
-      "gap": "no tool lists installed skills with their enabled state",
-      "issue": "TOVU-PARITY-GET-SKILLS"
+      "tools": [
+        "skills_list"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/skills": {
       "tools": [
@@ -1353,12 +1354,14 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool uninstalls a skill",
-      "issue": "TOVU-PARITY-DELETE-SKILLS-TOOLID"
+      "tools": [
+        "skills_uninstall"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool enables/disables an installed skill",
-      "issue": "TOVU-PARITY-PATCH-SKILLS-TOOLID"
+      "tools": [
+        "skills_set_enabled"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/files": {
       "tools": [

@@ -7,6 +7,9 @@
     }
   },
   "keywords": {
+    "skills_list": "list show installed skills enabled disabled",
+    "skills_set_enabled": "turn skill on off enable disable installed skill",
+    "skills_uninstall": "uninstall remove delete installed skill",
     "library_list": "library documents document files markdown txt pdf docx csv json saved uploads earlier chat",
     "library_read": "library document read open source text markdown txt csv json saved file next page",
     "library_save_attachment": "library document save attachment attached file persist keep permanent markdown pdf docx generated text content write brand notes private",
@@ -400,6 +403,15 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "skills_list": [
+      "Which skills are installed?"
+    ],
+    "skills_set_enabled": [
+      "Turn off the incident response skill"
+    ],
+    "skills_uninstall": [
+      "Uninstall the incident response skill"
+    ],
     "library_save_attachment": [
       "Save this generated Markdown document to the private Library.",
       "Save the BRAND.md text you wrote to the Library."
@@ -2196,6 +2208,18 @@
     ]
   },
   "approvals": {
+    "skills_list": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "skills_set_enabled": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_uninstall": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
     "load_agent_plugin": {
       "class": "read",
       "confirmation": "direct"
@@ -4120,7 +4144,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "secretForms": {
     "credential_save": {
@@ -4231,7 +4256,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "exchangeOnlyIds": [
     "assistant_tool_access",
@@ -4309,7 +4335,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
@@ -4328,7 +4355,8 @@
       "identity_role_delete",
       "identity_policy_delete",
       "sites_delete_trashed_site",
-      "media_delete_provider_credential"
+      "media_delete_provider_credential",
+      "skills_uninstall"
     ],
     "alwaysForbiddenToolIds": [
       "workspace_delete",
