@@ -6,8 +6,8 @@ import { requireHumanConfirm } from "../../../contracts/core/human-confirm.js";
 import type { AgentPauseGate } from "./agent-pause-gate.js";
 
 /**
- * @file `resume_agent_work` (H4, owner decision 11-23): the only way agent-created webhooks, sends
- * and scheduled publishes resume after the admin assistant switch paused them. Never automatic —
+ * @file `resume_agent_work` (H4, owner decision 11-23): the only way agent-created webhooks, sends,
+ * routines and scheduled publishes resume after the admin assistant switch paused them. Never automatic —
  * the gate releases its hold only when this tool's approval card comes back confirmed.
  */
 
@@ -17,7 +17,7 @@ const EMPTY_SCHEMA = { type: "object", additionalProperties: false, properties: 
 
 export const catalog = indexCatalogById({ catalog: [{
   name: RESUME_AGENT_WORK_TOOL_ID,
-  description: "Resumes work an AGENT created (webhooks, scheduled posts and sends) that the admin assistant switch paused. Shows the owner an approval card and resumes only if they confirm; declining leaves everything paused. Takes no input.",
+  description: "Resumes work an AGENT created (webhooks, routines, scheduled posts and sends) that the admin assistant switch paused. Shows the owner an approval card and resumes only if they confirm; declining leaves everything paused. Takes no input.",
   sideEffects: "mutates-durable-state" as const, authorization: { permission: "admin.assistant.use" }, inputSchema: EMPTY_SCHEMA,
 }] });
 export const agentPauseDerivedRisk: DerivedRiskByToolId = new Map([[RESUME_AGENT_WORK_TOOL_ID, "mutates-durable-state"]]);
@@ -30,7 +30,7 @@ export interface AgentPauseToolDeps {
 
 const RESUME_SPEC = {
   toolId: RESUME_AGENT_WORK_TOOL_ID, errorCode: "RESUME_AGENT_WORK", title: "Resume paused agent work?",
-  description: "While the assistant was switched off, webhooks, sends and scheduled posts that an agent created were held. Resuming lets them run and go live again.",
+  description: "While the assistant was switched off, webhooks, sends, routines and scheduled posts that an agent created were held. Resuming lets them run and go live again.",
   details: [], confirmLabel: "Resume agent work", cancelLabel: "Keep paused",
 };
 
