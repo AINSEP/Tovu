@@ -230,7 +230,7 @@ test("a missing page is called a page, not a post", async () => {
   if (result.ok) return;
   assert.deepEqual(result.error, {
     code: "BAD_REQUEST",
-    message: "CONTENT_POST_NOT_FOUND: page '999999' was not found",
+    message: "CONTENT_POST_NOT_FOUND: page '999999' was not found. Use content_post_list to find the right id, then try again.",
   });
 });
 
