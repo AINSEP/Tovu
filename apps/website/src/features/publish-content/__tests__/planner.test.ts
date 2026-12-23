@@ -155,7 +155,7 @@ test("created: no destination row for the id", async () => {
   const report = await planImport({ bundle, deps: makeDeps({}) });
 
   assert.equal(report.refused, false);
-  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", outcome: "created", writes: true, reason: null, canOverwrite: false, retires: null }]);
+  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", destinationVersion: null, outcome: "created", writes: true, reason: null, canOverwrite: false, retires: null }]);
   assertUnchanged(destination, before, "created");
 });
 
@@ -182,7 +182,7 @@ test("applied: destination hash differs from source but matches the recorded bas
   const entity = makeEntity({ entityType: "widget", id: "w1", contentHash: "new-source-hash" });
   const report = await planImport({ bundle: { artifactFormatVersion: PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION, hashVersion: CONTENT_HASH_VERSION, entities: [entity] }, deps: makeDeps({ baselines }) });
 
-  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
+  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", destinationVersion: 5, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
   assertUnchanged(destination, before, "applied");
 });
 
@@ -241,7 +241,7 @@ test("applied (D1): no recorded baseline, but the destination hash matches the s
     }
   );
 
-  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
+  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", destinationVersion: 1, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
   assertUnchanged(destination, before, "applied (D1 seed match)");
 });
 
@@ -295,7 +295,7 @@ test("applied (S-F4): no baseline, no deps.getSeedHash, but the destination matc
     }
   );
 
-  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
+  assert.deepEqual(report.rows, [{ entityType: "widget", entityId: "w1", entityLabel: "w1", destinationVersion: 0, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null }]);
 });
 
 test("applied (S-F4): deps.getSeedHash answers null, so handler.seedHash is consulted and matches", async () => {
@@ -329,6 +329,7 @@ test("conflict (S-F4): no baseline and the destination differs from handler.seed
     entityType: "widget",
     entityId: "w1",
     entityLabel: "w1",
+    destinationVersion: 0,
     outcome: "conflict",
     writes: false,
     reason: "no prior sync baseline for widget 'w1' with this peer — the destination already holds different content",
