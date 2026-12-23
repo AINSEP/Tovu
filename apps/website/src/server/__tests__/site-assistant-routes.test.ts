@@ -290,7 +290,7 @@ test("POST /api/site-assistant/chat passes the gate once the workspace turns the
   const res = await postChat(baseUrl);
   // With the key explicitly cleared, passing the gate must reach the missing-key branch.
   assert.equal(res.status, 503);
-  assert.equal((await res.json()).code, "NOT_CONFIGURED");
+  assert.equal((await res.json()).error.code, "NOT_CONFIGURED");
 });
 
 /**
@@ -331,10 +331,10 @@ test("POST /api/site-assistant/chat: the 11th request from one IP within the win
   const eleventh = await postChat(baseUrl);
   assert.equal(eleventh.status, 429);
   assert.ok(eleventh.headers.get("retry-after"), "Retry-After header must be present so a well-behaved client can back off");
-  const body = (await eleventh.json()) as { error?: string; code?: string; details?: { retryAfterSeconds?: number } };
-  assert.equal(body.code, "RATE_LIMIT_EXCEEDED");
-  assert.ok(typeof body.error === "string" && body.error.length > 0, "a readable message the widget can render, not a bare status code");
-  assert.ok(Number.isInteger(body.details?.retryAfterSeconds) && (body.details?.retryAfterSeconds ?? 0) > 0);
+  const body = (await eleventh.json()) as { error: { code?: string; message?: string; details?: { errorId?: string; retryAfterSeconds?: number } } };
+  assert.equal(body.error.code, "RATE_LIMIT_EXCEEDED");
+  assert.ok(typeof body.error.message === "string" && body.error.message.length > 0, "a readable message the widget can render, not a bare status code");
+  assert.ok(Number.isInteger(body.error.details?.retryAfterSeconds) && (body.error.details?.retryAfterSeconds ?? 0) > 0);
 });
 
 /**
@@ -464,11 +464,11 @@ test("POST /api/site-assistant/chat answers a body over the public 128 KB limit 
   const history = Array.from({ length: 5000 }, (_, i) => ({ role: "user", content: `flood ${i}` }));
   const res = await postChatWithBody(baseUrl, { message: "hello", history });
   assert.equal(res.status, 413);
-  const error = await res.json();
+  const { error } = await res.json();
   assert.equal(error.code, "PAYLOAD_TOO_LARGE");
-  assert.ok(error.errorId);
-  assert.match(error.error, /chat history are too long/);
-  assert.ok(error.error.includes(error.errorId));
+  assert.ok(error.details.errorId);
+  assert.match(error.message, /chat history are too long/);
+  assert.ok(error.message.includes(error.details.errorId));
 });
 
 /** Real page.navigate calls must resolve published IDs through the publication and anonymous
@@ -640,7 +640,7 @@ test("site assistant cancels a pending upstream stream when the visitor disconne
       : { message: "pending question", turnId: "lost-message-0001", attemptId: "lost-attempt-0001" };
     const repeat = await postWire({ baseUrl, body, agUi });
     assert.equal(repeat.status, 409, "lost response after provider start must not spend twice");
-    assert.equal((await repeat.json() as { code: string }).code, "DUPLICATE_TURN");
+    assert.equal((await repeat.json() as { error: { code: string } }).error.code, "DUPLICATE_TURN");
   }
   // Normal completion is exercised by the streamed-text control in this same file.
 });
@@ -716,9 +716,9 @@ test("old and new visitor clients share gates and turn dedupe", async (t) => {
   for (const agUi of [true, false]) {
     const retry = await postWire({ baseUrl, body: agUi ? agUiBody({ turnId: "turn-shared-0001" }) : { message: "What posts are on this site?", turnId: "turn-shared-0001" }, agUi });
     assert.equal(retry.status, 409);
-    const refusal = await retry.json() as { code: string; error: string };
+    const { error: refusal } = await retry.json() as { error: { code: string; message: string } };
     assert.equal(refusal.code, "DUPLICATE_TURN");
-    assert.doesNotMatch(refusal.error, /visitor turn already/, "the diagnostic stays in the operator log");
+    assert.doesNotMatch(refusal.message, /visitor turn already/, "the diagnostic stays in the operator log");
   }
   assert.equal(providerStarts, 1);
 });
@@ -740,8 +740,8 @@ for (const agUi of [false, true]) {
     }));
     assert.deepEqual(delivered.map((r) => r.status).sort(), [200, 409]);
     const duplicate = JSON.parse(delivered.find((r) => r.status === 409)!.text);
-    assert.equal(duplicate.code, "DUPLICATE_TURN");
-    assert.doesNotMatch(duplicate.error, /send it again/i);
+    assert.equal(duplicate.error.code, "DUPLICATE_TURN");
+    assert.doesNotMatch(duplicate.error.message, /send it again/i);
     assert.equal(starts, 1);
     const retry = await postWire({ baseUrl, body: body("attempt-0002"), agUi });
     assert.equal(retry.status, 200, "explicit Retry is a fresh paid attempt");
@@ -751,7 +751,7 @@ for (const agUi of [false, true]) {
       : agUiBody({ turnId: "user-message-0001", attemptId: "attempt-0002" });
     const repeat = await postWire({ baseUrl, body: otherBody, agUi: !agUi });
     assert.equal(repeat.status, 409, "both wires use the same attempt key");
-    assert.equal((await repeat.json() as { code: string }).code, "DUPLICATE_TURN");
+    assert.equal((await repeat.json() as { error: { code: string } }).error.code, "DUPLICATE_TURN");
     assert.equal(starts, 2);
   });
 }

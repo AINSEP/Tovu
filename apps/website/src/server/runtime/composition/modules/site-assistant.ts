@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { beginStream } from "../stream-response.js";
@@ -248,9 +249,9 @@ function handleSiteAssistantRequest({ req, res, context }: {
             (stream.writer ?? createVisitorLegacyWriter({ res })).finish({ outcome: { kind: "error", ...publicError } });
             res.end();
           } else {
-            const { message, ...metadata } = publicError;
-            markTerminalResponse({ res }, { errorId: metadata.errorId });
-            res.status(500).json({ error: message, ...metadata });
+            const { code, message, errorId } = publicError;
+            markTerminalResponse({ res }, { errorId });
+            respondToApiError({ res, code, message }, { status: 500, details: { errorId } });
           }
         });
 }

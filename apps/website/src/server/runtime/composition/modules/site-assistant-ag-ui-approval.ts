@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Request, Response } from "express";
 import { confirmationInterrupt } from "@tovu/contracts/ag-ui-confirmation";
 import type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
@@ -107,6 +108,8 @@ export interface VisitorResumePorts {
   readonly openSegment: (required: { req: Request; res: Response; threadId: string; runId: string }) => VisitorSegment;
 }
 
+const RESUME_REFUSAL_CODES = { 429: "RATE_LIMITED", 404: "NOT_FOUND", 400: "BAD_REQUEST" } as const;
+
 /**
  * The resume's gates before any owner lookup or claim, in `/confirm`'s order (rate limit, enabled,
  * then closed shape/JSON/same-origin): the HTTP status of the first one refused, or undefined.
@@ -128,11 +131,11 @@ async function resumePreflightStatus({ req, ports }: { req: Request; ports: Visi
 export async function handleVisitorAgUiResume({ req, res, ports }: { req: Request; res: Response; ports: VisitorResumePorts }, optional: { onFault?: (required: { error: unknown }) => void } = {}): Promise<void> {
   res.setHeader("Cache-Control", "no-store");
   const refusedStatus = await resumePreflightStatus({ req, ports }, {});
-  if (refusedStatus) { res.status(refusedStatus).json({ error: VISITOR_TOOL_REFUSAL }); return; }
+  if (refusedStatus) { respondToApiError({ res, code: RESUME_REFUSAL_CODES[refusedStatus], message: VISITOR_TOOL_REFUSAL }, { status: refusedStatus }); return; }
   const owner = await ports.resolveApprovalOwner(requestHookInput({ req }));
   const result = await ports.resume.resumeVisitorApproval({ input: req.body, owner,
     attachResponse: ({ threadId, runId }) => ports.openSegment({ req, res, threadId, runId }) }, optional);
   // A Stop ended the held call: there is no segment to stream, only the acknowledgement.
   if (result === "stopped" && !res.headersSent) { res.status(204).end(); return; }
-  if (result === "expired" && !res.headersSent) res.status(400).json({ error: VISITOR_APPROVAL_EXPIRED });
+  if (result === "expired" && !res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: VISITOR_APPROVAL_EXPIRED });
 }

@@ -29,6 +29,7 @@
 import { currentPageSlug } from "./visitor-site-path";
 import { EventType } from "@ag-ui/core";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { decodeApiError } from "@jini-ai/protocol";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
@@ -462,7 +463,7 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
   const { life, args } = ctx;
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
   const message = `This site could not answer (HTTP ${response.status})`;
-  let body: { error?: string; errorId?: string; code?: string } | null = null;
+  let body: { errorId?: string } | null = null;
   try {
     body = await response.json();
   } catch (cause) {
@@ -472,12 +473,15 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
       return;
     }
   }
-  if (response.status === 409 && body?.code === "DUPLICATE_TURN") {
+  // Accepts the shared envelope and the older flat body (`errorId` beside `error`).
+  const refusal = decodeApiError({ body }, { fallbackMessage: message });
+  if (response.status === 409 && refusal.code === "DUPLICATE_TURN") {
     life.finish({ duplicate: args.identity });
     return;
   }
-  const reference = body?.errorId ? ` Error ID: ${body.errorId}` : '';
-  life.fail({ error: new Error((body?.error || message) + reference) });
+  const errorId = (refusal.details as { errorId?: string } | undefined)?.errorId ?? body?.errorId;
+  const reference = errorId ? ` Error ID: ${errorId}` : '';
+  life.fail({ error: new Error((refusal.message || message) + reference) });
   life.finish();
 }
 

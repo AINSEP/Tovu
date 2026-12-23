@@ -140,7 +140,7 @@ test("accept resumes the parked call exactly once (end to end)", { timeout: 10_0
   assert.equal(requests.length, 2, "one continuation of the SAME provider call, not a fresh run");
   assert.ok(toolResultSeen(requests[1]) && !JSON.stringify(requests[1]).includes("not allowed"));
   const replay = await resume(baseUrl, tab, interruptId, "allow", "run-3");
-  assert.deepEqual([replay.status, (await replay.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED]);
+  assert.deepEqual([replay.status, (await replay.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED]);
   assert.equal(requests.length, 2);
 });
 
@@ -174,7 +174,7 @@ test("resume on the route requires the authenticated owner and does not consume 
   const { cookie: _cookie, "x-frontend-tab": _tab, ...ownerless } = tab;
   for (const headers of [ownerless, stranger]) {
     const refused = await resume(baseUrl, headers, interruptId, "allow");
-    assert.deepEqual([refused.status, (await refused.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED]);
+    assert.deepEqual([refused.status, (await refused.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED]);
   }
   assert.equal(requests.length, 1);
   const resumed = await resume(baseUrl, tab, interruptId, "allow");
@@ -210,7 +210,7 @@ test("visitor Stop and a late answer cannot both settle the held call", { timeou
   assert.equal(stopped.status, 204);
   assert.equal(stopped.headers.get("content-type"), null, "a cancelled resume never opens an SSE segment");
   assert.equal(await stopped.text(), "");
-  assert.deepEqual([late.status, await late.json()], [400, { error: VISITOR_APPROVAL_EXPIRED }]);
+  assert.deepEqual([late.status, await late.json()], [400, { error: { code: "BAD_REQUEST", message: VISITOR_APPROVAL_EXPIRED, requestId: late.headers.get("x-request-id") } }]);
   assert.deepEqual(attempts, [{ challengeId: interruptId, allow: false }]);
   assert.deepEqual(logged, []);
   assert.equal(requests.length, 1, "the held call neither continued nor started over");
@@ -230,7 +230,7 @@ test("a visitor resume with new messages, multiple answers or a foreign origin d
     const refused = await post(baseUrl, headers, body);
     assert.equal(refused.status, 400);
     assert.equal(refused.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await refused.json(), { error: "I can't help with that request here." });
+    assert.deepEqual(await refused.json(), { error: { code: "BAD_REQUEST", message: "I can't help with that request here.", requestId: refused.headers.get("x-request-id") } });
   }
   assert.equal(requests.length, 1);
   const continued = await resume(baseUrl, tab, interruptId, "allow");
@@ -247,7 +247,7 @@ test("process shutdown denies a parked approval: the held call ends and a later 
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(requests.length, 1, "the held call ended: the model gets no continuation");
   const late = await resume(baseUrl, tab, interruptId, "allow");
-  assert.deepEqual([late.status, (await late.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED]);
+  assert.deepEqual([late.status, (await late.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED]);
   assert.equal(requests.length, 1);
   assert.deepEqual(logged, []);
 });
@@ -298,7 +298,7 @@ test("resume infrastructure faults return the recorded reference before or after
   const interruptId = await interruptOf(await start(baseUrl, tab));
   const expired = await resume(baseUrl, tab, "missing", "allow");
   assert.equal(expired.status, 400);
-  assert.deepEqual(await expired.json(), { error: VISITOR_APPROVAL_EXPIRED });
+  assert.deepEqual(await expired.json(), { error: { code: "BAD_REQUEST", message: VISITOR_APPROVAL_EXPIRED, requestId: expired.headers.get("x-request-id") } });
   assert.equal(incidents.reports.length, 0);
 
   clockDown = true;
@@ -307,7 +307,7 @@ test("resume infrastructure faults return the recorded reference before or after
   assert.equal(before.status, 500);
   const publicError = await before.json();
   const beforeId = assertRecordedIncidentId({ report: incidents.reports[0] });
-  assert.equal(publicError.errorId, beforeId);
+  assert.equal(publicError.error.details.errorId, beforeId);
   assert.doesNotMatch(JSON.stringify(publicError), /clock offline/);
   assert.equal(incidents.reports.length, 1, "the HTTP finish observer leaves the reported resume fault to the writer");
 
