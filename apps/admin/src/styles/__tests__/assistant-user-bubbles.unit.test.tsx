@@ -48,8 +48,8 @@ it.each([
   const rules = Array.from(container.querySelector<HTMLStyleElement>('.jini-chat-pane style')!.sheet!.cssRules) as CSSStyleRule[];
   const rule = rules.find(rule => rule.selectorText === '.jini-chat-pane .jini-message-user .jini-message-content')!;
   // The package rule consumes the host tokens for both DOM shapes; jsdom does not resolve var().
-  expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, #1a1b1c)');
-  expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, #fff)');
+  expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, var(--jini-chat-text))');
+  expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, var(--jini-chat-user-bubble-contrast, var(--jini-chat-bg)))');
   for (const bubble of bubbles) {
     expect(bubble.matches(rule.selectorText)).toBe(true);
   }
