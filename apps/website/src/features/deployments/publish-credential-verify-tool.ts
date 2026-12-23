@@ -14,21 +14,21 @@ import { verifyPublishCredentialById } from "./static-publish/verify.js";
 
 export type PublishCredentialVerifyToolDeps = Pick<
   StaticPublishToolDeps,
-  "workspaceId" | "authorize" | "clock" | "vendorCredentialSetRepo" | "siteAssistantSecretSealer" | "publishCredentialVerificationCache" | "observability" | "fetchFn"
-> & Pick<PublishCredentialReadDeps, "loadDeployTargets">;
+  "workspaceId" | "authorize" | "vendorCredentialSetRepo" | "siteAssistantSecretSealer" | "publishCredentialVerificationCache" | "observability" | "fetchFn"
+> & Pick<PublishCredentialReadDeps, "loadDeployTargets"> & Pick<Parameters<typeof verifyPublishCredentialById>[0], "clock">;
 
 const VERIFY = "deployment_verify_publish_credential";
 const PERMISSION = "system.publish";
 
 export const publishCredentialVerifyCatalog: readonly AgentToolDefinition[] = [
-  { name: VERIFY, sideEffects: "writes-durable-state", authorization: { permission: PERMISSION },
+  { name: VERIFY, sideEffects: "mutates-durable-state", authorization: { permission: PERMISSION },
     description: "Check with the host that a saved publish key still works. Arguments: providerId (a host from deployment_get_static_publish_capabilities) and, when that host has several saved keys, label.",
     inputExample: { providerId: "example-host" },
     inputSchema: { type: "object", additionalProperties: false, required: ["providerId"], properties: {
       providerId: { type: "string", minLength: 1, maxLength: 200 }, label: { type: "string", minLength: 1, maxLength: 200 },
     } } },
 ];
-export const publishCredentialVerifyRisk: DerivedRiskByToolId = new Map([[VERIFY, "writes-durable-state"]]);
+export const publishCredentialVerifyRisk: DerivedRiskByToolId = new Map([[VERIFY, "mutates-durable-state"]]);
 
 type SavedKey = Awaited<ReturnType<typeof listPublishCredentials>>[number];
 

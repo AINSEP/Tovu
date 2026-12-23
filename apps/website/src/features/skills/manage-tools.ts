@@ -30,7 +30,7 @@ export const skillsManageCatalog: readonly AgentToolDefinition[] = [
   { name: LIST, sideEffects: "none", authorization: { permission: PERMISSION },
     description: "List the skills installed on this site, with each one's toolId, name, description, whether it is on, and where it came from.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: SET_ENABLED, sideEffects: "writes-durable-state", authorization: { permission: PERMISSION },
+  { name: SET_ENABLED, sideEffects: "mutates-durable-state", authorization: { permission: PERMISSION },
     description: "Turn an installed skill on or off. Arguments: toolId from skills_list, enabled.",
     inputExample: { toolId: "skill_incident_response", enabled: false },
     inputSchema: { type: "object", additionalProperties: false, required: ["toolId", "enabled"], properties: { ...toolIdProperty, enabled: { type: "boolean" } } } },
@@ -40,7 +40,7 @@ export const skillsManageCatalog: readonly AgentToolDefinition[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["toolId"], properties: { ...toolIdProperty } } },
 ];
 export const skillsManageRisk: DerivedRiskByToolId = new Map([
-  [LIST, "none"], [SET_ENABLED, "writes-durable-state"], [UNINSTALL, "deletes-durable-state"],
+  [LIST, "none"], [SET_ENABLED, "mutates-durable-state"], [UNINSTALL, "deletes-durable-state"],
 ]);
 
 /** The service's refusals are about the caller's input; relay them as such. */

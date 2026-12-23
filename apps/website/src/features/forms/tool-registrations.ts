@@ -75,11 +75,11 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
 
 /** The saved form's editor address and the editor's own button label, beside the definition the
  * package returns. Without them a reply has to guess both, and guesses a link with no `/admin`. */
-function withEditorPointers(result: unknown): unknown {
+function withEditorPointers<T>(result: T): T {
   const definition = (result as { definition?: { id?: unknown; status?: unknown } } | null)?.definition;
   if (!definition || typeof definition.id !== "string") return result;
   return {
-    ...(result as object),
+    ...(result as T & object),
     adminUrl: "/admin/forms/" + encodeURIComponent(definition.id),
     statusButtonLabel: definition.status === "active" ? "Disable" : "Enable",
   };

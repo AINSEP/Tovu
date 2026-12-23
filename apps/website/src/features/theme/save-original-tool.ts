@@ -15,12 +15,12 @@ import { saveThemeAsOriginal } from "./save-theme-original.js";
 const SAVE = "theme_save_original";
 
 export const themeSaveOriginalCatalog: readonly AgentToolDefinition[] = [
-  { name: SAVE, sideEffects: "writes-durable-state", authorization: { permission: THEME_WRITE_PERMISSION },
+  { name: SAVE, sideEffects: "mutates-durable-state", authorization: { permission: THEME_WRITE_PERMISSION },
     description: "Keep a theme's current files as its stored original, so theme_reset_file can restore them later. Refused when the theme already has an original.",
     inputExample: { themeId: "my-theme" },
     inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: { type: "string", minLength: 1, maxLength: 200 } } } },
 ];
-export const themeSaveOriginalRisk: DerivedRiskByToolId = new Map([[SAVE, "writes-durable-state"]]);
+export const themeSaveOriginalRisk: DerivedRiskByToolId = new Map([[SAVE, "mutates-durable-state"]]);
 
 export function buildThemeSaveOriginalRegistrations(deps: ThemeToolDeps, _optional = {}): ToolRegistration[] {
   return buildDomainRegistrations({
