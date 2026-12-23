@@ -5,6 +5,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Express, Router } from "express";
 import type { RoutineRunHandler } from "@jini-ai/daemon";
+import type { AgentSummary } from "@jini-ai/daemon/http";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
@@ -89,6 +90,8 @@ interface ServingRoutinesOptional {
   runStarter?: RoutineRunHandler;
   /** The serving deps owner-chat acceptance needs (P3-T2.T); without a durable run store the not-ready fallback stays. */
   acceptanceDeps?: AssistantAcceptanceRouteDeps;
+  /** Test seam for the agent inventory a run is assigned from; production reads the process inventory of installed CLIs. */
+  agentList?: () => Promise<readonly AgentSummary[]>;
   channel?: RoutineWakeChannel;
   storeHooks?: SiteStoreHooks;
   /** Test seam for the clock, timers and opener; production uses the real ones. */
@@ -110,7 +113,7 @@ export const routineCatchUpText = ({ localTime }: { localTime: string }, _option
  * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused for routine runs.
  */
 export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingRoutineDeps; access: RoutineAccess },
-  optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
+  optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps" | "agentList"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
   const deps = optional.acceptanceDeps;
   const runStarter = optional.runStarter === undefined && deps ? ownerChatAcceptanceFor({ deps }, {}) : undefined;
   if (!deps || !runStarter) return {};
@@ -120,7 +123,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
       const actor = { principalId: creatorId, workspaceId };
       return (await access({ actor })) ? actor : null;
     } },
-    agents: { list: () => listAssistantAgents() }, chatHistory: deps.chatHistory, runStarter, updateRun,
+    agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
     approvals,
   }) };
