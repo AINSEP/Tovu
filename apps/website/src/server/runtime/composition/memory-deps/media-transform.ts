@@ -1,0 +1,22 @@
+import { ensureCoreMediaTransform } from "@jini-ai/cms/media/site/bootstrap";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+
+import type { RouteDeps } from "../../../routes/types.js";
+
+const consoleLogger = createConsoleLogger({ prefix: "" });
+
+type MediaTransformDeps = Pick<RouteDeps, "clock" | "idGen" | "transformDefinitionRepo" | "workspaceId">;
+
+/**
+ * Registers the core public image transform for a `TOVU_DB=memory` server. Without a row no image
+ * gets a public URL and `/m/` answers 404. The server entry point calls this, not `createRouteDeps`,
+ * so tests that build the composition directly still start with an empty registry.
+ */
+export async function seedMemoryMediaTransform(required: { deps: MediaTransformDeps }, _optional = {}): Promise<void> {
+  const { clock, idGen, transformDefinitionRepo, workspaceId } = required.deps;
+  try {
+    await ensureCoreMediaTransform({ deps: { clock, idGen, transformRepo: transformDefinitionRepo }, input: { workspaceId } });
+  } catch (error) {
+    consoleLogger.error({ message: `ensureCoreMediaTransform failed at boot: ${(error as Error).message}` });
+  }
+}
