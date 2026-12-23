@@ -1,0 +1,151 @@
+import {
+  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireToolPermission, ToolInputError,
+  type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
+} from "@jini-ai/core";
+import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
+import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
+import { SITE_KEY_MANAGE_PERMISSION } from "@jini-ai/user-management/identity/site-key-permission";
+
+import { ADMIN_ASSISTANT_PERMISSION, getExecutionCredential, getSiteAssistantCredential } from "#src/assistant/index";
+import { adminStatusMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
+import { readSiteKeyStatus } from "#src/server/inbound/admin-http/routes/system/site-key";
+import type { RouteDeps } from "#src/server/routes/types";
+import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
+
+/**
+ * @file Read-only status the admin screens show and chat could not: the deployment overview, the site
+ * key's source and health, which assistant keys are saved, and the publishing destinations. No key,
+ * token or secret value, nor any part of one, is in any answer: saved-key hints and fingerprints are
+ * left out, and a saved address is cut to its scheme and host.
+ */
+
+const DOMAIN = "admin-status";
+const OVERVIEW = "system_get_deployment_overview";
+const SITE_KEY = "system_get_site_key_status";
+const ASSISTANT_KEYS = "assistant_get_key_status";
+const PEERS = "publish_content_list_peers";
+const EMPTY_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
+
+function read(name: string, permission: string, description: string) {
+  return { name, description, sideEffects: "none" as const, authorization: { permission }, inputSchema: EMPTY_SCHEMA };
+}
+
+export const adminStatusCatalog = indexCatalogById({ catalog: [
+  read(OVERVIEW, "system.read", "Reads Deployment → Overview: runtime mode, whether the owner still uses the default password, whether the assistant's background service is known to have failed, database and uploads paths, and which required environment variables are set (never their values)."),
+  read(SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Reads where this site's key comes from (environment variable, key file or nowhere) and whether it is healthy. Never returns the key or any part of it; showing, pasting or creating a key stays on the Secrets screen."),
+  read(ASSISTANT_KEYS, "admin.assistant.use", "Reads whether your own assistant key and the visitor chat key are saved, with provider and model. Never returns a key or any part of it; entering or testing a key stays on the settings screen."),
+  read(PEERS, "publish_content.read", "Lists the publishing destinations: each one's name, address, whether it is the connected site and whether a key is saved for it. Never returns a key or any part of it."),
+] });
+
+export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"]]);
+
+type HostReads = Pick<RouteDeps, "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths" |
+  "contentKernel" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo">;
+
+/** Partial because the tool registry's type does not name these reads; the server always supplies them. */
+export type AdminStatusToolDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & Partial<HostReads>;
+
+function host<K extends keyof HostReads>(deps: AdminStatusToolDeps, keys: readonly K[]): AdminStatusToolDeps & Pick<HostReads, K> {
+  if (keys.some((key) => deps[key] === undefined)) {
+    throw new ToolInputError({ message: "This server was started without what this status check reads. Open the matching admin screen instead." });
+  }
+  return deps as AdminStatusToolDeps & Pick<HostReads, K>;
+}
+
+function allow(deps: AdminStatusToolDeps, principalId: string, permission: string, scope: { entityType?: string } = {}): Promise<void> {
+  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission }, scope);
+}
+
+/** Scheme and host only: a saved address can carry a token in its user part, path or query. */
+function originOf(url: string | null): string | null {
+  return url && URL.canParse(url) ? new URL(url).origin : null;
+}
+
+/** The overview route itself, so chat and the screen cannot answer differently. */
+function overviewHandler(deps: AdminStatusToolDeps): ToolHandler {
+  return async (ctx) => {
+    const h = host(deps, ["identityReady", "ownerPrincipalId", "userRepo", "passwordHasher", "siteBinding", "siteStoragePaths"]);
+    const result = await deploymentOverviewRoute.handle({
+      input: {},
+      authorize: ({ permission, entityType }) => allow(deps, ctx.principal.id, permission, entityType === undefined ? {} : { entityType }),
+      deps: {
+        workspaceId: h.workspaceId, identityReady: h.identityReady, ownerPrincipalId: h.ownerPrincipalId,
+        userRepo: { findByPrincipalId: (args) => h.userRepo.findByPrincipalId(args) },
+        passwordHasher: { verify: (args) => h.passwordHasher.verify(args) },
+        defaultOwnerPassword: DEFAULT_OWNER_PASSWORD,
+        buildSnapshot: ({ defaultOwnerPasswordUnsafe }) => readDeploymentOverviewSnapshot({ deps: h, defaultOwnerPasswordUnsafe }),
+      },
+    });
+    if (!result.ok) throw new ToolInputError({ message: "The deployment status could not be read. Open Deployment → Overview to see why." });
+    return result.value;
+  };
+}
+
+function siteKeyHandler(deps: AdminStatusToolDeps): ToolHandler {
+  return async (ctx) => {
+    await allow(deps, ctx.principal.id, SITE_KEY_MANAGE_PERMISSION);
+    const h = host(deps, ["siteBinding"]);
+    const { status, state, runtimeMode } = await readSiteKeyStatus({ siteBinding: h.siteBinding, contentKernel: h.contentKernel });
+    return {
+      state, healthy: state === "active", source: status.source, runtimeMode, problem: status.reason ?? null,
+      keyFilePath: status.source === "file" ? status.keyFilePath : null,
+    };
+  };
+}
+
+function savedKey(view: { isSet: boolean; model: string | null; baseUrl: string | null; updatedAt: string | null }) {
+  return { saved: view.isSet, model: view.model, endpoint: originOf(view.baseUrl), updatedAt: view.updatedAt };
+}
+
+async function visitorChatKey(deps: AdminStatusToolDeps, principalId: string) {
+  const { allowed } = await deps.authorize({ principalId, workspaceId: deps.workspaceId, permission: ADMIN_ASSISTANT_PERMISSION });
+  if (!allowed) return { note: "Only someone who can manage the assistant can see the visitor chat key." };
+  const h = host(deps, ["siteAssistantCredentialRepo"]);
+  const view = await getSiteAssistantCredential({ repo: h.siteAssistantCredentialRepo }, { workspaceId: deps.workspaceId });
+  return { ...savedKey(view), provider: view.provider };
+}
+
+function assistantKeysHandler(deps: AdminStatusToolDeps): ToolHandler {
+  return async (ctx) => {
+    const principalId = ctx.principal.id;
+    await allow(deps, principalId, "admin.assistant.use");
+    const h = host(deps, ["adminExecutionCredentialRepo"]);
+    // No sealer: without one the store never opens the key, so there is no hint to leak.
+    const own = await getExecutionCredential({ repo: h.adminExecutionCredentialRepo }, { workspaceId: deps.workspaceId, principalId });
+    return {
+      assistantKey: { ...savedKey(own), protocol: own.protocol, provider: own.providerId },
+      visitorChatKey: await visitorChatKey(deps, principalId),
+      verification: "No test result is stored for these keys. Test connection on the settings screen checks one.",
+    };
+  };
+}
+
+function peersHandler(deps: AdminStatusToolDeps): ToolHandler {
+  return async (ctx) => {
+    await allow(deps, ctx.principal.id, "publish_content.read", { entityType: "publish-content-peer" });
+    const h = host(deps, ["publishContentPeerRepo"]);
+    const rows = await h.publishContentPeerRepo.listByWorkspace({ workspaceId: deps.workspaceId });
+    const connectedId = selectConnectedDestination({ rows })?.id ?? null;
+    return { peers: rows.map((row) => ({
+      id: row.id, label: row.label, address: originOf(row.baseUrl), connected: row.id === connectedId, hasSavedKey: row.sealed !== null,
+    })) };
+  };
+}
+
+/** @complexity O(1) to build; each read is bounded by the workspace's saved destinations. */
+export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolDeps }): ToolRegistration[] {
+  return buildDomainRegistrations({
+    domain: DOMAIN, catalogModule: "server/runtime/composition/admin-status-tools.ts", catalog: adminStatusCatalog,
+    derivedRisk: adminStatusRisk, metadata: adminStatusMetadata,
+    handlers: {
+      [OVERVIEW]: overviewHandler(deps), [SITE_KEY]: siteKeyHandler(deps),
+      [ASSISTANT_KEYS]: assistantKeysHandler(deps), [PEERS]: peersHandler(deps),
+    },
+  });
+}
+
+/** Installed once by `tool-catalog-manifest.ts`, beside the other first-party contributors. */
+export function contributeAdminStatusTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<AdminStatusToolDeps, unknown> {
+  return { domain: DOMAIN, risk: adminStatusRisk, build: (deps) => buildAdminStatusRegistrations({ deps }) };
+}

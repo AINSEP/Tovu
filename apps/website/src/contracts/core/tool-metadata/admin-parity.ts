@@ -176,3 +176,23 @@ export const newsletterImportMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+/** Status the Deployment, Secrets, AI settings and Publishing screens show. */
+export const adminStatusMetadata = {
+  system_get_deployment_overview: {
+    search: { keywords: "deployment overview runtime mode production local default password environment variables database uploads path", queries: ["How is this site deployed right now?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  system_get_site_key_status: {
+    search: { keywords: "site key encryption key source file environment healthy missing mismatch status", queries: ["Is my site key healthy, and where does it come from?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_get_key_status: {
+    search: { keywords: "assistant ai api key saved configured visitor chat provider model status", queries: ["Is there an API key saved for the visitor chat?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_content_list_peers: {
+    search: { keywords: "publish destinations peers saved sites connected list targets", queries: ["Which sites can I publish to, and which is connected?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;

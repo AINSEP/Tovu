@@ -359,8 +359,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the signed-in operator’s execution.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
       "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
@@ -397,8 +398,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the workspace’s visitor assistant.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
@@ -1174,8 +1176,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_list_peers"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
       "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
@@ -1408,8 +1411,9 @@
       "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-DEPLOYMENT-OVERVIEW"
+      "tools": [
+        "system_get_deployment_overview"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1497,8 +1501,9 @@
       "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
-      "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY"
+      "tools": [
+        "system_get_site_key_status"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
       "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",

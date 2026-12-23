@@ -1,4 +1,4 @@
-import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, staticOptionsMetadata, newsletterImportMetadata } from "./admin-parity.js";
+import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, staticOptionsMetadata, newsletterImportMetadata, adminStatusMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -175,6 +175,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'seo', tools: seo },
   { domain: 'server-logs', tools: server_logs },
   { domain: "admin-operations", tools: operationsMetadata },
+  { domain: "admin-status", tools: adminStatusMetadata },
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: { ...settings, ...settingsResetMetadata } },
   { domain: 'visitor-tools', tools: visitor_tools },

@@ -7,6 +7,10 @@
     }
   },
   "keywords": {
+    "system_get_deployment_overview": "deployment overview runtime mode production local default password environment variables database uploads path",
+    "system_get_site_key_status": "site key encryption key source file environment healthy missing mismatch status",
+    "assistant_get_key_status": "assistant ai api key saved configured visitor chat provider model status",
+    "publish_content_list_peers": "publish destinations peers saved sites connected list targets",
     "newsletter_import_subscriptions": "import bulk add many subscribers members mailing list newsletter batch upload signups",
     "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
     "theme_save_original": "save store keep current theme files as its original baseline for reset",
@@ -408,6 +412,18 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "system_get_deployment_overview": [
+      "How is this site deployed right now?"
+    ],
+    "system_get_site_key_status": [
+      "Is my site key healthy, and where does it come from?"
+    ],
+    "assistant_get_key_status": [
+      "Is there an API key saved for the visitor chat?"
+    ],
+    "publish_content_list_peers": [
+      "Which sites can I publish to, and which is connected?"
+    ],
     "newsletter_import_subscriptions": [
       "Add all of these members to the newsletter list at once."
     ],
@@ -2231,6 +2247,22 @@
     ]
   },
   "approvals": {
+    "system_get_deployment_overview": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_site_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "publish_content_list_peers": {
+      "class": "read",
+      "confirmation": "direct"
+    },
     "newsletter_import_subscriptions": {
       "class": "escalation",
       "confirmation": "plan"

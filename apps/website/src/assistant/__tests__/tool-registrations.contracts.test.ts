@@ -73,6 +73,7 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { adminStatusCatalog } from "../../server/runtime/composition/admin-status-tools.js";
 import { assistantDaemonRestartCatalog, externalMcpGrantsCatalog, SERVER_LOGS_STATUS_SUFFIX } from "../../server/runtime/composition/admin-operations.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
@@ -363,6 +364,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "site-guide": [...siteGuideCatalog.values()] as unknown as AgentToolDefinition[],
   // 9ab2fbb4f (H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
   "agent-pause": [...agentPauseCatalog.values()] as unknown as AgentToolDefinition[],
+  "admin-status": [...adminStatusCatalog.values()] as unknown as AgentToolDefinition[],
   // bf3cea774 (bt2-todos): site-update tools (the runtime is host-composed; the catalog is fixed).
   "site-update": siteUpdateCatalog,
   // eae21fbc5 (ST-15c): `site_storage_report`/`site_storage_cleanup` over the serving storage port.
