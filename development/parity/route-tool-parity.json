@@ -544,8 +544,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "gap": "No tool reports whether the operator’s explicit filesystem boundary is configured, without altering it.",
-      "issue": "TOVU-PARITY-GET-FS-FILES-CUSTOM-ROOT"
+      "tools": [
+        "fs_files_get_custom_root"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
       "chatless": "human-act",

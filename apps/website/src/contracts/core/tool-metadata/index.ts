@@ -1,4 +1,4 @@
-import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, publishCredentialVerifyMetadata, staticOptionsMetadata } from "./admin-parity.js";
+import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, skillsManageMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, staticOptionsMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -150,7 +150,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   } },
   { domain: 'forms', tools: forms },
   { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
-  { domain: 'fs-files', tools: fs_files },
+  { domain: 'fs-files', tools: { ...fs_files, ...fsCustomRootMetadata } },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
@@ -203,3 +203,5 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
 ] });
 
 export { publishCredentialVerifyMetadata };
+
+export { fsCustomRootMetadata };

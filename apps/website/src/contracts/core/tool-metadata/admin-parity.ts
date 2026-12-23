@@ -130,3 +130,11 @@ export const publishCredentialVerifyMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+/** The extra-folder setting of the file tools, read only. */
+export const fsCustomRootMetadata = {
+  fs_files_get_custom_root: {
+    search: { keywords: "which extra custom folder root on this computer is open to file access", queries: ["Which folder on my computer can you read?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
