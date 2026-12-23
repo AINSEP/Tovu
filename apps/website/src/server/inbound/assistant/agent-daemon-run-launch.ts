@@ -78,7 +78,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
-    ...(ports.liveChat ? { liveChat: ports.liveChat } : {}),
+    liveChat: ports.liveChat,
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
