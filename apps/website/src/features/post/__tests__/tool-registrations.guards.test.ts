@@ -75,12 +75,12 @@ function call(registration: ToolRegistration, input: unknown) {
 
 test("content_post_update: an unknown id is not-found", async () => {
   const { update } = harness();
-  await assert.rejects(call(update, { id: "ghost", kind: "post", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: post 'ghost' was not found" });
+  await assert.rejects(call(update, { id: "ghost", kind: "post", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: post 'ghost' was not found. Use content_post_list to find the right id, then try again." });
 });
 
 test("content_post_update: kind page on a post row is not-found and writes nothing", async () => {
   const { postRepo, update } = harness();
-  await assert.rejects(call(update, { id: "post-1", kind: "page", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found" });
+  await assert.rejects(call(update, { id: "post-1", kind: "page", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found. Use content_post_list to find the right id, then try again." });
   assert.equal((await postRepo.findById({ workspaceId: WS, id: "post-1" }))?.version, 1);
 });
 
@@ -127,7 +127,7 @@ test("content_post_search: a missing query is a shape refusal", async () => {
 
 test("content_post_get: kind page on a post row is not-found", async () => {
   const { tool } = harness();
-  await assert.rejects(call(tool("content_post_get"), { id: "post-1", kind: "page" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found" });
+  await assert.rejects(call(tool("content_post_get"), { id: "post-1", kind: "page" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found. Use content_post_list to find the right id, then try again." });
 });
 
 test("contributePostTools installs the post builder under the post domain", () => {

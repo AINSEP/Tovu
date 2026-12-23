@@ -22,9 +22,8 @@ export function withExtensionApprovalPolicy(
 }
 
 /** Gives a tool the fields this site declares for it, also when its package already ships metadata.
- * Jini's `withToolMetadata` leaves such a tool alone, which lost its approval, title and summary as
- * soon as a package added its own search words. This site's declaration wins field by field; a field
- * only the package has stays. @complexity O(1) per registration. */
+ * Jini's `withToolMetadata` only fills fields the package left out; here this site's own approval,
+ * title and summary win over the package's, field by field. A field only the package has stays. @complexity O(1) per registration. */
 export function withDeclaredToolMetadata({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
   const { descriptor } = registration;
   if (!Object.hasOwn(nativeToolMetadata.byId, descriptor.id)) return registration;
