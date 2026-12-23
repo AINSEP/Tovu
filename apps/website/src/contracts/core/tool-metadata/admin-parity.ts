@@ -146,3 +146,11 @@ export const themeSaveOriginalMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+/** A plugin's "Preview" on a draft; nothing is saved. */
+export const pluginPreviewMetadata = {
+  plugins_preview_before_save: {
+    search: { keywords: "preview what a plugin would add to a draft before saving", queries: ["What would that plugin add to this draft?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;

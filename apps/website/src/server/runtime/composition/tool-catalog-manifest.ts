@@ -144,6 +144,7 @@ import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as 
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
+import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
 import { contributeThemeSaveOriginalTools } from "#src/features/theme/save-original-tool";
 import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
 import { contributePublishCredentialVerifyTools } from "#src/features/deployments/publish-credential-verify-tool";
@@ -691,6 +692,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
   contributions.contributors.register({ contribution: contributeSkillsManageTools() });
+  contributions.contributors.register({ contribution: contributePluginPreviewTools() });
   contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });
   contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
   contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });

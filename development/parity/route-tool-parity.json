@@ -966,12 +966,14 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-GET-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-POST-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/install": {
       "tools": [

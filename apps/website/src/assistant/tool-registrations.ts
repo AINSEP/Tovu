@@ -170,6 +170,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   SourceControlToolDeps &
   EntriesToolDeps &
   PluginsToolDeps &
+  Pick<import("../features/plugin-runtime/preview-tool.js").PluginPreviewToolDeps, "previewPluginBeforeSave"> &
   AgentPluginSearchToolDeps &
   Pick<import("../features/agent-plugins/access-token-tool.js").AgentPluginAccessTokenToolDeps, "mcp" | "preferences" | "notifyRosterChanged"> &
   PostToolDeps &
