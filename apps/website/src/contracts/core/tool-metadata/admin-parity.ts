@@ -111,13 +111,13 @@ export const skillsManageMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   skills_set_enabled: {
-    search: { keywords: "turn skill on off enable disable installed skill", queries: ["Turn off the incident response skill"] },
+    search: { keywords: "turn skill on off enable disable installed skill", queries: ["Turn off one of my skills"] },
     approval: { class: "edit", confirmation: "direct" },
   },
   skills_uninstall: {
     title: "Remove an installed skill",
     summary: "Deletes the files of one installed skill.",
-    search: { keywords: "uninstall remove delete installed skill", queries: ["Uninstall the incident response skill"] },
+    search: { keywords: "uninstall remove delete installed skill", queries: ["Uninstall a skill I added"] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
@@ -126,7 +126,7 @@ export const skillsManageMetadata = {
 /** The publish screen's "Verify" button. */
 export const publishCredentialVerifyMetadata = {
   deployment_verify_publish_credential: {
-    search: { keywords: "verify check test saved publish key credential still works with host", queries: ["Is my saved publishing key still working?"] },
+    search: { keywords: "verify check publishing host accepts saved key", queries: ["Check that my publishing host accepts the saved key."] },
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
@@ -134,7 +134,7 @@ export const publishCredentialVerifyMetadata = {
 /** The extra-folder setting of the file tools, read only. */
 export const fsCustomRootMetadata = {
   fs_files_get_custom_root: {
-    search: { keywords: "which extra custom folder root on this computer is open to file access", queries: ["Which folder on my computer can you read?"] },
+    search: { keywords: "which extra custom folder root setting for file access", queries: ["Which extra folder have I given access to?"] },
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
@@ -142,7 +142,7 @@ export const fsCustomRootMetadata = {
 /** Explore's "Save as original" button. */
 export const themeSaveOriginalMetadata = {
   theme_save_original: {
-    search: { keywords: "save store keep current theme files as its original baseline for reset", queries: ["Save this theme as its original."] },
+    search: { keywords: "save store keep theme files as its original baseline for reset", queries: ["Save this theme as its original."] },
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
@@ -160,7 +160,7 @@ export const settingsResetMetadata = {
   settings_reset: {
     title: "Reset a group of settings",
     summary: "Removes the saved values in one settings group, so each goes back to its inherited or default value.",
-    search: { keywords: "setting settings reset all defaults wipe clear everything bulk namespace", queries: ["Reset all the language settings to their defaults."] },
+    search: { keywords: "setting settings reset all defaults wipe everything bulk namespace", queries: ["Reset all the language settings to their defaults."] },
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
@@ -171,7 +171,7 @@ export const newsletterImportMetadata = {
   newsletter_import_subscriptions: {
     title: "Import newsletter subscribers",
     summary: "Adds many existing members to a subscriber list at once; each is emailed a confirmation link.",
-    search: { keywords: "import bulk add many subscribers members mailing list newsletter batch upload signups", queries: ["Add all of these members to the newsletter list at once."] },
+    search: { keywords: "import bulk many subscribers members newsletter batch", queries: ["Import all of these members as newsletter subscribers."] },
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
@@ -180,7 +180,7 @@ export const newsletterImportMetadata = {
 /** Status the Deployment, Secrets, AI settings and Publishing screens show. */
 export const adminStatusMetadata = {
   system_get_deployment_overview: {
-    search: { keywords: "deployment overview runtime mode production local default password environment variables database uploads path", queries: ["How is this site deployed right now?"] },
+    search: { keywords: "runtime mode production default password environment variables database storage paths", queries: ["Are we in production mode?"] },
     approval: { class: "read", confirmation: "direct" },
   },
   system_get_site_key_status: {
@@ -188,15 +188,15 @@ export const adminStatusMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   assistant_get_key_status: {
-    search: { keywords: "assistant ai api key saved configured visitor chat provider model status", queries: ["Is there an API key saved for the visitor chat?"] },
+    search: { keywords: "assistant own ai key visitor chat model status", queries: ["Does the visitor chat have its AI key?"] },
     approval: { class: "read", confirmation: "direct" },
   },
   publish_content_list_peers: {
-    search: { keywords: "publish destinations peers saved sites connected list targets", queries: ["Which sites can I publish to, and which is connected?"] },
+    search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
     approval: { class: "read", confirmation: "direct" },
   },
   assistant_get_subagents_status: {
-    search: { keywords: "subagents on off agent behavior delegate prefer subagents permission status", queries: ["Are subagents turned on?"] },
+    search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
