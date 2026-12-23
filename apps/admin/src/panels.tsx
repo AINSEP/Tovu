@@ -182,7 +182,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "sites",
-    description: "Manage sites and switch between connected workspaces.",
+    description: "Manage sites and switch between connected workspaces. Tabs: All sites, New site and Trash.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     // `?tab=<id>` picks the initially-active tab (All sites / New site) and stays in sync as the
@@ -210,7 +210,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "import-export",
-    description: "Import content and export a portable copy of your site.",
+    description: "Import content and export a portable copy of your site. Tabs: Export, Import and Other.",
     allowedQueryParams: {"tab": null},
     // Ungrouped, directly under Sites and above AI Assistant (owner, 2026-10-25 — supersedes the
     // earlier filing in "Operations" beside Database, Recovery, and Integrations as bulk data
@@ -226,7 +226,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "ai-assistant",
-    description: "Configure the assistant, agent runtimes and model access.",
+    description: "Configure the assistant, agent runtimes and model access. Tabs: Visitor's AI Assistant, Admin AI Assistant and Not built yet.",
     // `conversation` is the dock deep link (Routines' "Open conversation"): the dock applies it only
     // after checking the owner's own conversation list, so the panel itself ignores it.
     allowedQueryParams: {"tab": null, "conversation": null},
@@ -262,7 +262,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Content ---
   {
     id: "pages",
-    description: "Create and edit site pages and their content.",
+    description: "Create and edit site pages and their content. Tabs: My Pages and Theme Pages.",
     agentEntities: [{"type": "page", "pattern": "/:slug"}],
     anyOfPermissions: ["content.read"],
     render: (ctx, _options = {}) => {
@@ -319,7 +319,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "media",
-    description: "Upload and organize images, videos and other media.",
+    description: "Upload and organize images, videos and other media. Tabs: All, Images, Videos, External Providers and Trash.",
     anyOfPermissions: ["media.read"],
     render: renderMediaPanel,
     routes: [
@@ -335,7 +335,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "library",
-    description: "Browse saved assets and reusable content.",
+    description: "Browse saved assets and reusable content. Tabs: Upload and Documents.",
     allowedQueryParams: {"tab": null},
     // Library documents are `media` rows of kind "document"; the list route checks `media.read`.
     anyOfPermissions: ["media.read"],
@@ -550,7 +550,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "roles",
-    description: "Manage roles and the permissions they grant.",
+    description: "Manage roles and the permissions they grant. Tabs: Roles and Policies.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["role.manage"],
     // Two tabs (Roles, Policies) as of 2026-09-06 — same `?tab=` deep-linking convention
@@ -643,7 +643,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "admin-ui",
-    description: "Customize the admin interface and its appearance.",
+    description: "Customize the admin interface and its appearance. Tabs: Theme and Appearance.",
     allowedQueryParams: {"tab": null},
     render: (ctx, _options = {}) => <AdminUi tabId={ctx.query.get("tab")} />,
     nav: {
@@ -734,7 +734,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // explains what it is — an operator who doesn't know the acronym can still find the screen.
   {
     id: "plugins",
-    description: "Manage site plugins: install, inspect and turn them on or off.",
+    description: "Manage site plugins: install, inspect and turn them on or off. Tabs: Installed, Downloaded, Add a plugin and Marketplace.",
     allowedQueryParams: {"tab": null, "plugin": null},
     anyOfPermissions: ["plugin.read"],
     render: (ctx, _options = {}) => <Plugins tabId={ctx.query.get("tab")} focusPluginId={ctx.query.get("plugin")} />,
@@ -754,7 +754,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "agent-plugins",
-    description: "Manage agent plugins: install, view details, turn on/off.",
+    description: "Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Downloaded, Add a plugin and Marketplace.",
     allowedQueryParams: {"tab": ["installed", "downloaded", "add", "marketplace"]},
     agentEntities: [{"type": "agent-plugin", "pattern": ""}],
     anyOfPermissions: ["plugin.read"],
@@ -775,7 +775,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "skills",
-    description: "Manage the skills available to your agents.",
+    description: "Manage the skills available to your agents. Tabs: Skills and Add a skill.",
     anyOfPermissions: ["admin.assistant.use"],
     render: () => <Skills />,
     nav: { label: "Skills", group: "Add-Ons", icon: '<path d="M9 2.5l1.9 4 4.4.6-3.2 3.1.8 4.3L9 12.5l-3.9 2 .8-4.3L2.7 7.1l4.4-.6z"/>' },
@@ -789,7 +789,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // "route ids are independent of nav labels" rule this file applies everywhere else (`id:
     // "access-tokens"` labelled "Secrets" is the same call, made for the same reason).
     id: "providers",
-    description: "Connect integrations and configure provider access.",
+    description: "Connect integrations and configure provider access. Tabs: External MCP, Always allow, MCP Server and Webhooks.",
     allowedQueryParams: {"tab": null},
     // Every tab that reads anything — External MCP (the landing tab), Always allow, Webhooks — checks
     // `admin.integrations.manage` (`routes/external-mcp/guard.ts`, `routes/integrations/*.ts`); MCP
@@ -949,7 +949,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Operations ---
   {
     id: "database",
-    description: "Inspect database status, migrations and maintenance actions.",
+    description: "Inspect database status, migrations and maintenance actions. Tabs: Timeline and Migrate forward.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["database.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
@@ -968,7 +968,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "recovery",
-    description: "Review restore points and recover site data.",
+    description: "Review restore points and recover site data. Tabs: Restore points and Restore.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["backup.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
@@ -1001,7 +1001,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "deployment",
-    description: "Configure deployment targets and publish your site.",
+    description: "Configure deployment targets and publish your site. Tabs: Overview, Static Site, Dockerfile and History.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     // Five real tabs (Overview, Static Site, Full Site, Dockerfile, History) replaced the
@@ -1080,7 +1080,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // the route id are independent, same as every other panel here (e.g. `id: "themes"` labels
     // "Themes" while `id: "providers"` labels "Integrations").
     id: "access-tokens",
-    description: "Manage secrets, credentials and access tokens.",
+    description: "Manage secrets, credentials and access tokens. Tabs: Access Tokens and Site key.",
     allowedQueryParams: {"tab": null},
     render: (ctx, _options = {}) => <Security tabId={ctx.query.get("tab")} />,
     nav: {
@@ -1113,7 +1113,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // nobody can use yet" reasoning `deployment`'s own comment gives for its position relative to
     // Recovery.
     id: "observability",
-    description: "Inspect operational health, traces and errors.",
+    description: "Inspect operational health, traces and errors. Tabs: Overview, Recent errors, Providers, Tool gaps and Queries.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     render: (ctx, _options = {}) => <Observability tabId={ctx.query.get("tab")} />,
@@ -1148,7 +1148,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Administration ---
   {
     id: "settings",
-    description: "Configure site preferences and platform settings.",
+    description: "Configure site preferences and platform settings. Tabs: AI agent, Instructions, Notifications, Privacy, Language, User Interface, Memory, Workspace and Info.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["settings.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
@@ -1166,7 +1166,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "consent",
-    description: "Configure cookie consent and privacy preferences.",
+    description: "Configure cookie consent and privacy preferences. Tabs: Overview, Banner, Look & Position and Rules.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["settings.read"],
     // Administration, beside Settings (owner, 2026-10-21; the 2026-10-19 debate leaned Marketing, a
@@ -1218,7 +1218,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `GET …/system/mail-status`, which checks `admin.forms.manage`. Same `?tab=` deep-linking
     // convention as `admin-ui`'s and `consent`'s.
     id: "email",
-    description: "Manage email delivery and message templates.",
+    description: "Manage email delivery and message templates. Tabs: Overview, Provider, Sender, Templates and Activity.",
     allowedQueryParams: {"tab": null, "p": null},
     anyOfPermissions: ["admin.forms.manage"],
     // A template's editor is a full page like a Page's (owner, 2026-10-22): `/email/templates/:id`.
@@ -1266,7 +1266,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Marketing ---
   {
     id: "seo",
-    description: "Manage search metadata and site visibility.",
+    description: "Manage search metadata and site visibility. Tabs: Site defaults, Sitemap and Pages & posts.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["admin.seo.manage"],
     // Three tabs (Site defaults, Sitemap, Pages & posts) as of 2026-09-06 — same `?tab=`
