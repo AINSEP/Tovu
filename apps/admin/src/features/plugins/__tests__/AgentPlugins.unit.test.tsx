@@ -264,15 +264,86 @@ describe("AgentPlugins", () => {
     expect(within(row("Site Compliance")).getByRole("switch")).toHaveAttribute("aria-checked", "true");
   });
 
-  it("offers an uninstall affordance that is honestly disabled, with the reason in the accessibility tree", () => {
-    renderAgentPlugins();
+  describe("uninstalling", () => {
+    const BUILT_IN: AgentPluginListRow = { ...SITE_COMPLIANCE, origin: "bundled" };
+    const UPLOADED: AgentPluginListRow = {
+      ...SITE_COMPLIANCE, pluginId: "meal-planner", description: "Plans the week's meals.", keywords: [],
+      skills: [{ name: "meal-planner", summary: "Plans meals." }], origin: "operator-installed",
+    };
+    // The one note the screen states for every row, reached from each Uninstall button by aria-describedby.
+    const UNINSTALL_NOTE = /ship with Tovu can.t be uninstalled: they come back on the next restart\. To remove one you added, use its Uninstall button\./;
 
-    const uninstall = within(row("Site Compliance")).getByRole("button", { name: /Uninstall Site Compliance/ });
-    expect(uninstall).toBeDisabled();
-    expect(uninstall).toHaveAccessibleName("Uninstall Site Compliance — unavailable");
-    // A disabled control is not focusable, so the WHY has to reach the accessibility tree some
-    // other way — a described-by pointing at the section's own visible note.
-    expect(uninstall).toHaveAccessibleDescription(/ship with Tovu can.t be uninstalled: they come back on the next restart\. To remove one you added, ask the assistant\./);
+    function renderUninstallable({ uninstallAgentPlugin = vi.fn(async (_required: { pluginId: string; input: { deleteMemory?: boolean } }) => ({})) } = {}) {
+      // What the host lists after the call: the built-in plugin is always still there.
+      const listAgentPlugins = vi.fn(async () => ({ agentPlugins: [BUILT_IN] }));
+      // One array for every render: the screen compares it by identity to know its list was reloaded.
+      const listed = [BUILT_IN, UPLOADED];
+      function useFake(): AgentPluginsController {
+        return fakeController({ agentPlugins: listed });
+      }
+      render(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} agentPluginsPort={{ listAgentPlugins, uninstallAgentPlugin }}
+        hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: useFake }} />);
+      return { uninstallAgentPlugin, listAgentPlugins };
+    }
+
+    it("shows a built-in plugin as Built in with nothing to uninstall, and says how to remove one the owner added", () => {
+      renderUninstallable();
+
+      const builtIn = within(row("Site Compliance"));
+      expect(builtIn.getByText("Built in")).toBeInTheDocument();
+      expect(builtIn.queryByRole("button", { name: /Uninstall/ })).not.toBeInTheDocument();
+      expect(screen.getByText(UNINSTALL_NOTE)).toBeInTheDocument();
+    });
+
+    it("gives a plugin the owner added an Uninstall button, described by that same note", () => {
+      renderUninstallable();
+
+      const uninstall = within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" });
+      expect(uninstall).toBeEnabled();
+      expect(uninstall).toHaveAccessibleDescription(UNINSTALL_NOTE);
+    });
+
+    it.each([
+      { choice: "Uninstall · keep memory", deleteMemory: false },
+      { choice: "Uninstall and delete memory", deleteMemory: true },
+    ])("asks first, then uninstalls with \"$choice\" and drops only that row", async ({ choice, deleteMemory }) => {
+      const { uninstallAgentPlugin } = renderUninstallable();
+
+      await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
+      const dialog = screen.getByRole("dialog", { name: "Uninstall Meal Planner" });
+      expect(uninstallAgentPlugin).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole("button", { name: choice }));
+
+      await waitFor(() => expect(screen.queryByRole("listitem", { name: "Meal Planner" })).not.toBeInTheDocument());
+      expect(uninstallAgentPlugin).toHaveBeenCalledTimes(1);
+      expect(uninstallAgentPlugin).toHaveBeenCalledWith({ pluginId: "meal-planner", input: { deleteMemory } });
+      expect(row("Site Compliance")).toBeInTheDocument();
+    });
+
+    it("leaves the plugin alone when the owner cancels", async () => {
+      const { uninstallAgentPlugin } = renderUninstallable();
+
+      await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
+      await userEvent.click(within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getByRole("button", { name: "Cancel" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(uninstallAgentPlugin).not.toHaveBeenCalled();
+      expect(row("Meal Planner")).toBeInTheDocument();
+    });
+
+    it("keeps the row and shows the server's reason when the uninstall is refused", async () => {
+      const uninstallAgentPlugin = vi.fn(async (_required: { pluginId: string; input: { deleteMemory?: boolean } }) => {
+        throw new Error("this plugin can't be uninstalled");
+      });
+      const { listAgentPlugins } = renderUninstallable({ uninstallAgentPlugin });
+      listAgentPlugins.mockResolvedValue({ agentPlugins: [BUILT_IN, UPLOADED] });
+
+      await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
+      await userEvent.click(within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getByRole("button", { name: "Uninstall · keep memory" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("this plugin can't be uninstalled");
+      expect(row("Meal Planner")).toBeInTheDocument();
+    });
   });
 
   it("moves components behind the row's own expander and leaves keywords out", async () => {
