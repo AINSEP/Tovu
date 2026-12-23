@@ -521,8 +521,12 @@ test('the loader refuses another principal and exclusions, and reads revoked plu
 test('50 relevant ids are discoverable by paging the existing search tool and all load through the executor', async t => {
   const f = await fixture(t, { count: 50 });
   const note = await f.runs.start({ runId: 'paged', context: { ...f.context, pinned: ['pinned'] } });
-  assert.ok(new TextEncoder().encode(note).length <= 600);
-  assert.match(note, /\+\d+ more relevant: search_agent_plugin_local.*offset: 0.*nextOffset/);
+  // Jini lists every enabled, not-excluded plugin on purpose: a "+N more" line hid some of them. Full rows (the row with
+  // its "Use for" and "Load" lines) share an 8 KB budget; plugins past it are listed by id only, so only full rows are counted.
+  for (let i = 0; i < 50; i++) assert.ok(note.includes(`synthetic-${String(i).padStart(2, '0')}`), `plugin ${i} is listed in the note`);
+  const fullRows = note.match(/^- .+\n(?:  Use for: .+\n)?  Load: .+$/gm) ?? [];
+  assert.ok(fullRows.length > 0, 'the budget lists at least one plugin as a full row');
+  assert.ok(fullRows.reduce((bytes, row) => bytes + new TextEncoder().encode(row).length, 0) <= 8 * 1024, 'full rows stay within 8 KB');
   assert.equal(f.published.length, 0);
   const registry = createToolRegistry({});
   registry.register(f.runs.loadRegistration);
