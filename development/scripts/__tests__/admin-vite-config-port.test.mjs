@@ -34,8 +34,8 @@ const { resolveConfig } = await import(
  * Run with: `node --test development/scripts/__tests__/admin-vite-config-port.test.mjs` — plain
  * `node`, deliberately NOT vitest: `apps/admin/__tests__/vite-config-dev-tls.unit.test.ts`'s header
  * records that importing `vite.config.ts` from inside this repo's own (Vite-powered) vitest run
- * crashes on colliding esbuild service instances. Nothing in CI runs it, same as every other
- * `.test.mjs` in this directory.
+ * crashes on colliding esbuild service instances. The root `test`/`test:ci` scripts run it with the
+ * other `.test.mjs` files; it needs `apps/admin`'s dependencies installed.
  */
 
 /** Resolves the real `apps/admin/vite.config.ts` the way `vite` itself would. No server is started. */

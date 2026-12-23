@@ -26,9 +26,8 @@ const { waitForFileStable } = devDesktop;
  * Also covers the admin-Vite autostart helpers added later (second section below).
  *
  * Run with: `node --import tsx --test development/scripts/__tests__/dev-desktop.test.mjs` — `tsx` is
- * required because this file imports a `.ts` module for `DEFAULT_STOP_GRACE_MS`. Nothing in CI runs
- * it: the root `test`/`test:ci` scripts glob only `.test.ts` files under `development/scripts`, so
- * every `.test.mjs` in this directory is manual-run-only.
+ * required because this file imports a `.ts` module for `DEFAULT_STOP_GRACE_MS`. The root
+ * `test`/`test:ci` scripts run it too, with every other `.test.mjs` in this directory.
  */
 
 function delay(ms) {
