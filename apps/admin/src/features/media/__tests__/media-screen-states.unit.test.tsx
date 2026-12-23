@@ -164,8 +164,19 @@ describe("Media screen states", () => {
   });
 
   it("replaces the whole screen with the error when the first load failed", () => {
+    // Jini 0.7.47 says what failed, then the server's reason.
     const { container } = renderMedia({ media: null, error: "Media is unavailable." });
-    expect(container.textContent).toBe("Media is unavailable.");
+    expect(container.textContent).toBe("Could not load media.Media is unavailable.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load media.");
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("offers Try again beside the first-load error when the list can be reloaded", () => {
+    const reload = vi.fn();
+    renderMedia({ media: null, error: "Media is unavailable.", reload });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load media.Media is unavailable.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
@@ -233,5 +244,5 @@ it("the admin media mount passes a distinct injected hook state to the screen", 
   const { container } = render(<FetchQueryProvider><Suspense fallback={null}>{cloneElement(mount, { hooks: { ...mount.props.hooks, useMediaHook } })}</Suspense></FetchQueryProvider>);
   await screen.findByText("Injected mount state 731");
   expect(useMediaHook).toHaveBeenCalled();
-  expect(container.textContent).toBe("Injected mount state 731");
+  expect(container.textContent).toBe("Could not load media.Injected mount state 731");
 });
