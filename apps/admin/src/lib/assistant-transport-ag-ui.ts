@@ -107,8 +107,6 @@ export function createAdminAgUiRunClient(
   }, {});
 }
 
-/** Explicit Stop of an accepted AG-UI run: the same owned `/api/runs/:runId/cancel` the Local CLI
- *  path posts to, with the message binding so a Stop racing acceptance still lands. */
 /** The server's own sentence for a refused Stop, or the status when it sent none. Reads at most 4 KiB.
  * @complexity O(1). */
 async function stopRefusal({ response }: { response: Response }, _optional: Record<string, never> = {}): Promise<Error> {
@@ -121,6 +119,8 @@ async function stopRefusal({ response }: { response: Response }, _optional: Reco
   return new Error(redactSecretShapes({ text: decodeApiError({ body }, { fallbackMessage }).message }).text);
 }
 
+/** Explicit Stop of an accepted AG-UI run: the same owned `/api/runs/:runId/cancel` the Local CLI
+ *  path posts to, with the message binding so a Stop racing acceptance still lands. */
 export async function cancelAcceptedRunOverHttp({ runId, messageId, conversationId }: AcceptedAgUiRun, _optional: Record<string, never> = {}): Promise<void> {
   const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId, messageId, conversationId }) });
@@ -128,6 +128,7 @@ export async function cancelAcceptedRunOverHttp({ runId, messageId, conversation
   if (!response.ok && response.status !== 404) throw await stopRefusal({ response });
 }
 
+/** Stop pressed before the server accepted the run: cancels by message, as no run id exists yet. */
 export async function cancelPendingRunOverHttp({ messageId, conversationId }: { messageId: string; conversationId: string }, _optional: Record<string, never> = {}): Promise<void> {
   const response = await sendPendingRunCancellation({ messageId, conversationId });
   if (!response.ok) throw await stopRefusal({ response });
