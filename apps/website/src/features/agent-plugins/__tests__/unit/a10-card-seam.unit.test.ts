@@ -92,6 +92,10 @@ const b = require('@jini-ai/cms');`;
   assert.deepEqual(importedSpecifiers(source), ['@jini-ai/ui', '@jini-ai/daemon', '@jini-ai/integrations', '@jini-ai/mcp', '@jini-ai/cms']);
 });
 
+// connect-tool reads the plugin scope through this one in-package helper (per-scope plugin switches). It is allowed
+// by exact path, and only while the helper itself stays free of imports and of Tovu.
+const SCOPE_HELPER = '../lifecycle/host-tools/scope.js';
+
 test('no portable A10 body imports Tovu code (value or type) or a non-core Jini package', () => {
   // Published packages ship compiled bodies and declarations; neither check relies on a workspace src tree.
   const dir = dirname(fileURLToPath(import.meta.resolve('@jini-ai/agent-plugins/connect')));
@@ -102,9 +106,12 @@ test('no portable A10 body imports Tovu code (value or type) or a non-core Jini 
   for (const name of files) {
     const source = readFileSync(join(dir, name), 'utf8');
     for (const spec of importedSpecifiers(source)) {
-      const ok = /^@jini-ai\/core(\/|$)/.test(spec) || /^@jini-ai\/agent-plugins(\/|$)/.test(spec) || /^\.\/[^/]+\.js$/.test(spec) || spec === '../lifecycle/manifest.js' || spec === '../core/plugin-display-name.js' || spec === '../core/token-sign-in-list.js';
+      const ok = /^@jini-ai\/core(\/|$)/.test(spec) || /^@jini-ai\/agent-plugins(\/|$)/.test(spec) || /^\.\/[^/]+\.js$/.test(spec) || spec === '../lifecycle/manifest.js' || spec === '../core/plugin-display-name.js' || spec === '../core/token-sign-in-list.js' || spec === SCOPE_HELPER;
       assert.ok(ok, `${name} imports ${spec}`);
     }
     assert.doesNotMatch(source, /\bTovu\b|ui:\/\/tovu|'mcp-ui'/, name);
   }
+  const scopeSource = readFileSync(join(dir, SCOPE_HELPER), 'utf8');
+  assert.deepEqual(importedSpecifiers(scopeSource), [], 'the scope helper must import nothing');
+  assert.doesNotMatch(scopeSource, /\bTovu\b|ui:\/\/tovu|'mcp-ui'/, SCOPE_HELPER);
 });
