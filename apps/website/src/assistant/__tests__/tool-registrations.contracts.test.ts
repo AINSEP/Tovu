@@ -150,6 +150,7 @@ import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
 import { newsletterDeliveryAgentToolCatalog } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
+import { newsletterImportCatalog } from "../../features/newsletter/import-tool.js";
 import { getRedirectsAgentToolCatalog } from "@jini-ai/cms/redirects";
 import { buildTrashAgentToolCatalog } from "@jini-ai/cms/trash";
 import { trashListDescription } from "../../features/trash/tool-registrations.js";
@@ -315,6 +316,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   members: membersAgentToolCatalog,
   newsletter: newsletterAgentToolCatalog,
   "newsletter-delivery": newsletterDeliveryAgentToolCatalog,
+  "newsletter-import": newsletterImportCatalog as unknown as AgentToolDefinition[],
   // `media_convert_video` is Jini-owned and wired whenever the host injects a transcoder (the manifest does).
   media: [...mediaAgentToolCatalog, convertVideoToolDefinition],
   widgets: widgetsAgentToolCatalog,

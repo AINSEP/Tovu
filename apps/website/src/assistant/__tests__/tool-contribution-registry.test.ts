@@ -229,6 +229,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "menus",
     "newsletter",
     "newsletter-delivery",
+    // 2026-12-22: the card-gated subscriber import over the package's import service.
+    "newsletter-import",
     "pages",
     // 2026-10-22 (round 2): raw-HTML email templates on Pages storage (`features/email-templates`).
     "email-templates",

@@ -193,6 +193,7 @@ import { membersMailTransport } from "#src/features/members/mail-transport";
 import { contributeMenusTools } from "#src/features/navigation/tool-registrations";
 import { contributeNewsletterTools } from "#src/features/newsletter/tool-registrations";
 import { contributeNewsletterDeliveryTools } from "#src/features/newsletter/delivery/tool-registrations";
+import { contributeNewsletterImportTools } from "#src/features/newsletter/import-tool";
 import { contributeRedirectsTools } from "@jini-ai/cms/redirects/site/tool-registrations";
 import { toolMetadata as redirectsToolMetadata } from "@jini-ai/core/tool-metadata/redirects";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
@@ -668,6 +669,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
+  contributions.contributors.register({ contribution: contributeNewsletterImportTools() });
   contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;

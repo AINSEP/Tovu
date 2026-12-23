@@ -165,3 +165,14 @@ export const settingsResetMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+/** The admin's subscriber import (`POST .../subscriptions/import`). */
+export const newsletterImportMetadata = {
+  newsletter_import_subscriptions: {
+    title: "Import newsletter subscribers",
+    summary: "Adds many existing members to a subscriber list at once; each is emailed a confirmation link.",
+    search: { keywords: "import bulk add many subscribers members mailing list newsletter batch upload signups", queries: ["Add all of these members to the newsletter list at once."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

@@ -899,8 +899,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import": {
-      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)",
-      "issue": "TOVU-PARITY-POST-NEWSLETTER-LISTS-LISTID-SUBSCRIPTIONS-IMPORT"
+      "tools": [
+        "newsletter_import_subscriptions"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation": {
       "tools": [

@@ -7,6 +7,7 @@
     }
   },
   "keywords": {
+    "newsletter_import_subscriptions": "import bulk add many subscribers members mailing list newsletter batch upload signups",
     "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
     "theme_save_original": "save store keep current theme files as its original baseline for reset",
     "fs_files_get_custom_root": "which extra custom folder root on this computer is open to file access",
@@ -407,6 +408,9 @@
     "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
+    "newsletter_import_subscriptions": [
+      "Add all of these members to the newsletter list at once."
+    ],
     "settings_reset": [
       "Reset all the language settings to their defaults."
     ],
@@ -2227,6 +2231,10 @@
     ]
   },
   "approvals": {
+    "newsletter_import_subscriptions": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
     "settings_reset": {
       "class": "escalation",
       "confirmation": "plan"
@@ -4214,6 +4222,7 @@
     }
   },
   "redeemableIds": [
+    "newsletter_import_subscriptions",
     "settings_reset",
     "members_delete",
     "credential_save",
@@ -4300,6 +4309,7 @@
     "skills_uninstall"
   ],
   "exchangeOnlyIds": [
+    "newsletter_import_subscriptions",
     "settings_reset",
     "assistant_tool_access",
     "members_delete",
