@@ -397,7 +397,7 @@ function purgeSiteHandler({ deps, surfaces }: { deps: SitesAdminToolDeps; surfac
     },
     describe: ({ prepared }) => ({
       toolId: DELETE_TRASH, errorCode: "PERMANENT_DELETE", title: "Permanently delete this local site?",
-      details: [{ label: "Site", value: prepared.displayName }, { label: "Folder", value: prepared.name }, { label: "Trash ID", value: prepared.id }],
+      details: [{ label: "Site", value: prepared.displayName }, { label: "Folder", value: prepared.name }],
       warning: "This deletes the site folder and its unshared databases. It cannot be undone.",
       danger: true, confirmLabel: "Permanently delete site",
     }),

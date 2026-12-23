@@ -690,7 +690,9 @@ test("settings_reset: the card names the setting that loses its value, and confi
   const f = await resetFixture();
   const result = await f.answer("confirm");
   assert.equal(f.cards.length, 1);
-  assert.match(f.cards[0]!, /locale/);
+  assert.match(f.cards[0]!, /Admin language/);
+  // The card is for a person: neither the group nor the setting shows its ledger name.
+  assert.doesNotMatch(f.cards[0]!, /core\.language|\blocale\b/);
   assert.deepEqual(result, { reset: true, namespace: "core.language", scope: "workspace", clearedKeys: ["locale"], clearedCount: 1 });
   assert.notEqual(await f.stored(), "set");
 });

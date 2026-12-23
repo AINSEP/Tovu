@@ -18,6 +18,7 @@ import {
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { settingsResetMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
+import { plainSettingGroupName, plainSettingName } from "./plain-setting-names.js";
 
 const RESET = "settings_reset";
 type ResetScope = "workspace" | "user";
@@ -96,9 +97,9 @@ export function buildSettingsResetRegistrations(
     },
     describe: ({ prepared }) => ({ toolId: RESET, errorCode: "SETTINGS_RESET", title: "Reset these settings?",
       details: [
-        { label: "Settings group", value: prepared.target.namespace },
+        { label: "Settings group", value: plainSettingGroupName(prepared.target) },
         { label: "Scope", value: prepared.target.scope === "user" ? "Your own values" : "This site" },
-        { label: "Lose their saved value", value: prepared.saved.map(item => item.definition.key).join(", ") },
+        { label: "Lose their saved value", value: prepared.saved.map(item => plainSettingName(item.definition)).join(", ") },
       ],
       warning: "Each listed setting goes back to its inherited or default value.",
       danger: true, confirmLabel: "Reset settings",

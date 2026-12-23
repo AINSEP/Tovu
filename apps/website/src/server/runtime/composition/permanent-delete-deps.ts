@@ -133,13 +133,14 @@ async function trashPlan({ deps, toolId, items, principalId }: { deps: Deps; too
   const reviewedItems = items.map(item => ({
     kind: item.entityType === "post" ? postKinds.get(item.entityId) ?? item.entityType : item.entityType,
     title: item.displayTitle,
-    id: item.id,
+    // Tells two items with the same title apart, in words the person deciding can check in Trash.
+    trashed: `Moved to Trash ${item.trashedAt.slice(0, 16).replace("T", " at ")} UTC`,
   }));
   return {
     // Jini owns scrollable detail rendering; keep the complete reviewed list in its native code block.
     details: [{ label: "Count", value: String(items.length) }, ...(toolId === "trash_empty"
       ? [{ label: "Trash items", value: reviewedItems.map(item => `${item.kind}: ${item.title}`).join("\n"), format: "code" as const }]
-      : reviewedItems.map(item => ({ label: item.kind, value: item.title, description: `Trash ID: ${item.id}` })))],
+      : reviewedItems.map(item => ({ label: item.kind, value: item.title, description: item.trashed })))],
     execute: async () => {
       const current: TrashItem[] = [];
       for await (const item of listedTrashItems({ deps })) {

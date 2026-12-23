@@ -132,7 +132,7 @@ test("single and bulk Trash confirmations identify the page by kind and title", 
   const single = await deps.prepare("trash_purge_item", snapshot.id, "owner");
   assert.deepEqual(single.details, [
     { label: "Count", value: "1" },
-    { label: "page", value: "Deleted page", description: `Trash ID: ${snapshot.id}` },
+    { label: "page", value: "Deleted page", description: `Moved to Trash ${snapshot.trashedAt.slice(0, 10)} at ${snapshot.trashedAt.slice(11, 16)} UTC` },
   ]);
   const bulk = await deps.prepare("trash_empty", null, "owner");
   const [count, items] = bulk.details;
