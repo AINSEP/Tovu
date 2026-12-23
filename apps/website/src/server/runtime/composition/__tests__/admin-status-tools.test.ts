@@ -126,7 +126,7 @@ test("subagents read as on only when the owner's permission and the person's pre
   await prefer(false);
   assert.deepEqual(await read(), { on: false, permissionAllowed: true, preferSubagents: false });
   await prefer(true);
-  await set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.settingsPrincipals, authorize: deps.authorize },
+  await set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
     input: { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_CLI_PERMISSIONS_KEY, scope: "user", workspaceId: deps.workspaceId,
       principalId, callerPrincipalId: principalId, authWorkspaceId: deps.workspaceId,
       value: { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true, capabilities: { subagents: false } }).capabilities } } } });
