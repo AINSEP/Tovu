@@ -42,7 +42,8 @@ test("a repoint failure propagates before term updates or audit writes", async (
     taxonomyRevisionRepo: { insert: async (row) => { seen.push("revision"); return row; } },
   });
   await assert.rejects(hooks.executeMutation(await hooks.computePlan({})), { message: "storage failed" });
-  assert.deepEqual(seen, ["repoint"]);
+  // Jini cms 0.7.48 revalidates both terms (two reads) before it moves any assignment; no term or audit write may follow a failed repoint.
+  assert.deepEqual(seen, ["term-read", "term-read", "repoint"]);
 });
 
 test("an absent source term still returns the repointed count without inventing a revision", async () => {
