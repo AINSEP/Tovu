@@ -289,7 +289,7 @@
     "site_backup_plan": "backup back up save copy snapshot archive keep safe my site database content repository private repo",
     "site_backup_push": "backup back up save copy snapshot archive site database repository confirm push",
     "site_get_profile": "site overview summary snapshot everything about the site inventory status",
-    "site_describe_capabilities": "describe_site_capabilities capabilities capability capable what can this site do features abilities possible available tools admin screens content types",
+    "site_describe_capabilities": "describe_site_capabilities what this site can do site features site capabilities and abilities possible on this website",
     "site_collect_page_evidence": "evidence audit check compliance verify rendered really does prove tracking consent",
     "fetch_live_url": "live site production deployed check live is it updated did it publish public website domain online real site compare local",
     "content_post_preview": "preview draft before publishing how will it look render template unpublished see page unsaved edits",
@@ -586,11 +586,7 @@
     "site_describe_capabilities": [
       "What can this site do?",
       "What is this site capable of?",
-      "What features and tools does this site have?",
-      "What can I do with this site?",
-      "What is possible here?",
-      "What can you do on this site?",
-      "What can this website do for me?"
+      "What can this site offer?"
     ],
     "site_get_profile": [
       "Give me an overview of my site.",
