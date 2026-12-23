@@ -13,7 +13,7 @@ function fixture() {
     start: () => {}, text: () => {}, directive: () => {}, settle: () => {},
     finish: ({ outcome }) => { outcomes.push(outcome); },
   };
-  const reportError: SiteAssistantErrorReporter = () => ({ message: "The assistant is unavailable." });
+  const reportError: SiteAssistantErrorReporter = ({ code }) => ({ message: "The assistant is unavailable.", code, errorId: "test-error" });
   const events = createVisitorProviderEvents(
     { abort: new AbortController(), writer, reportError, navigation: { terminalNavigation: false } }, {},
   );
