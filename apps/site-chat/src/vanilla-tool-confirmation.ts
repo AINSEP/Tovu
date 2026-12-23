@@ -1,5 +1,5 @@
 /** Tovu's confirmation adapter for the human-only strip mounted by Jini's vanilla widget. */
-import type { AnswerToolConfirmation } from './tool-confirmation';
+import { VISITOR_APPROVAL_WAIT_MS, type AnswerToolConfirmation } from './tool-confirmation';
 import type { ToolConfirmationDirective } from '@jini-ai/core/contracts/site/client-directives';
 
 function toolConfirmationStrip({ element }: { element: HTMLElement }, _options = {}) {
@@ -33,7 +33,7 @@ function bindVanillaToolConfirmation(required: {
   const Observer = document.defaultView?.MutationObserver;
   const observer = Observer ? new Observer(() => { if (strip.hidden || label.textContent !== labelText()) render(); }) : null;
   observer?.observe(strip, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true });
-  const timer = setTimeout(() => clear(), 60_000);
+  const timer = setTimeout(() => clear(), VISITOR_APPROVAL_WAIT_MS);
   return () => {
     observer?.disconnect();
     clearTimeout(timer);

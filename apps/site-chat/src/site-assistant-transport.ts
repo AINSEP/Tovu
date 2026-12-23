@@ -41,7 +41,7 @@ import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, Ru
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
 import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
-import { parseToolConfirmation } from "./tool-confirmation";
+import { parseToolConfirmation, VISITOR_APPROVAL_WAIT_MS } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -223,10 +223,10 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = (): void => {
+  const armIdleTimer = ({ waitMs = idleTimeoutMs }: { waitMs?: number } = {}): void => {
     if (flags.settled) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, idleTimeoutMs);
+    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, waitMs);
   };
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
@@ -315,6 +315,8 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
     submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
   }, {});
   life.setApproval({ approval: { challengeId, ...answer } });
+  // Nothing more arrives while parked, so the turn waits only as long as the card can be answered.
+  life.armIdleTimer({ waitMs: Math.min(args.idleTimeoutMs, VISITOR_APPROVAL_WAIT_MS) });
   args.options.onToolConfirmation?.({ directive });
 }
 
@@ -557,6 +559,7 @@ function resumeApproval(
     void sendCancelledResume({ args, input: runInput }).catch(() => {});
     return Promise.resolve(false);
   }
+  life.armIdleTimer();
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
 }
 

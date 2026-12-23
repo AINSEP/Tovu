@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AnswerToolConfirmation } from './tool-confirmation';
+import { VISITOR_APPROVAL_WAIT_MS, type AnswerToolConfirmation } from './tool-confirmation';
 import type { ToolConfirmationDirective } from '@jini-ai/core/contracts/site/client-directives';
 
 /** Live prompt state has no persistence or message/history dependency. Native buttons provide
@@ -17,7 +17,7 @@ export function useSiteToolConfirmation({ confirm }: { confirm: AnswerToolConfir
     if (!pending) return undefined;
     const previous = document.activeElement as HTMLElement | null;
     cancelRef.current?.focus();
-    const timer = setTimeout(() => receive({ directive: null }), 60_000);
+    const timer = setTimeout(() => receive({ directive: null }), VISITOR_APPROVAL_WAIT_MS);
     return () => {
       clearTimeout(timer);
       if (previous?.isConnected) previous.focus();
