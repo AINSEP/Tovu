@@ -84,3 +84,60 @@ test("a site import's ZIP upload and owner form reach the registered routes thro
   assert.equal(owner.status, 200);
   assert.deepEqual(calls, ["upload", "owner"]);
 });
+
+const fromAnotherSite = { "sec-fetch-site": "cross-site", accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
+
+test("a person whose admin link is refused reads a page with a button that opens the admin", async t => {
+  const app = admittingApp();
+  app.use((_req, res) => { res.sendStatus(204); });
+  const base = await startTestServer(app, t);
+
+  const refused = await fetch(`${base}/admin/settings?from=<x>`, { headers: fromAnotherSite });
+  assert.equal(refused.status, 403);
+  assert.match(refused.headers.get("content-type") ?? "", /^text\/html/);
+  // The button is a same-origin click, so no other site may frame it.
+  assert.equal(refused.headers.get("content-security-policy"), "frame-ancestors 'none'");
+  assert.equal(refused.headers.get("x-frame-options"), "DENY");
+  assert.equal(refused.headers.get("cache-control"), "no-store");
+  const page = await refused.text();
+  assert.match(page, /opened from another website or address/);
+  assert.equal(/href="([^"]+)"/.exec(page)?.[1], `${base}/admin/`);
+  assert.ok(!page.includes("settings"), "the refused address is not repeated or offered");
+
+  // What the browser sends when the button on that page is pressed.
+  const pressed = await fetch(`${base}/admin/`, { headers: { ...fromAnotherSite, "sec-fetch-site": "same-origin" } });
+  assert.equal(pressed.status, 204);
+});
+
+test("scripts, admin API calls and writes keep the JSON refusal", async t => {
+  const app = admittingApp();
+  app.use((_req, res) => { res.sendStatus(204); });
+  const base = await startTestServer(app, t);
+  for (const [method, path, accept] of [
+    ["GET", "/admin/src/main.tsx", "*/*"],
+    ["GET", `${workspace}/posts`, fromAnotherSite.accept],
+    ["POST", "/admin/", fromAnotherSite.accept],
+  ] as const) {
+    const response = await fetch(base + path, { method, headers: { ...fromAnotherSite, accept } });
+    assert.equal(response.status, 403, `${method} ${path}`);
+    assert.deepEqual(await response.json(), { code: "LOCAL_ACCESS_REFUSED" }, `${method} ${path}`);
+  }
+});
+
+test("the refusal page says what to do on a network address and while access is still unknown", async t => {
+  const network = express();
+  applyLocalAdmission({ app: network, localAccess: openAccess, listener: () => ({ origin: "http://192.168.1.5:3000", address: "192.168.1.5" }) });
+  const networkBase = await startTestServer(network, t);
+  const onNetwork = await fetch(`${networkBase}/admin/`, { headers: { accept: "text/html" } });
+  assert.equal(onNetwork.status, 403);
+  const networkPage = await onNetwork.text();
+  assert.match(networkPage, /Start the site on localhost/);
+  assert.ok(!networkPage.includes("href="), "no button can open the admin from this address");
+
+  const starting = express();
+  applyLocalAdmission({ app: starting, localAccess: { ...openAccess, mode: () => undefined } });
+  const startingBase = await startTestServer(starting, t);
+  const early = await fetch(`${startingBase}/admin/`, { headers: { accept: "text/html" } });
+  assert.equal(early.status, 503);
+  assert.match(await early.text(), /not ready yet/);
+});

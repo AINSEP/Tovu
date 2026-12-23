@@ -6,6 +6,7 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+import { sendLocalRefusalPage, wantsRefusalPage } from "./local-admission-page.js";
 
 type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
 type Options = { listener?: () => SiteListener; localAccess?: Access };
@@ -113,7 +114,8 @@ export function applyLocalAdmission(
     if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
         !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();
     const refusal = check(req, path, bound, localAccess);
-    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
-    next();
+    if (!refusal) return next();
+    if (SHELL.test(path) && wantsRefusalPage({ req })) return sendLocalRefusalPage({ res, status: refusal.status, bound });
+    res.status(refusal.status).json({ code: refusal.code });
   });
 }
