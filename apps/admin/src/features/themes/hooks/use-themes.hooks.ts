@@ -179,7 +179,7 @@ function useThemeDuplicate({ port, t, write, loader, setError, themeNames }: The
     setDuplicateNotice(null);
     try {
       const sourceName = themeNames[themeId] ?? themeId;
-      const r = await write.mutate({ input: () => port.duplicateTheme({ themeId: themeId, newName: themeCopyName({ name: sourceName, t }) }) }) as Awaited<ReturnType<typeof port.duplicateTheme>>;
+      const r = await write.mutate({ input: () => port.duplicateTheme({ themeId: themeId, newName: themeCopyName({ name: sourceName, takenNames: Object.values(themeNames), t }) }) }) as Awaited<ReturnType<typeof port.duplicateTheme>>;
       loader.replace({ value: await loader.load() });
       setDuplicateNotice(interpolate({ template: t("Duplicated as \"{name}\""), vars: { name: r.theme.name } }));
     } catch (e) {

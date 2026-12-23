@@ -163,19 +163,19 @@ interface ThemesProps {
  * Delegates the validate-or-fallback check to the shared `../../lib/resolve-active-tab-id` guard
  * `Deployment.tsx`/`Security.tsx`/`SourceControl.tsx`/`Database.tsx` all use — this screen is the
  * one caller with a dynamic (not fixed-constant) default, computed here via
- * `defaultThemeTabGroup(settings, themeTiers)` before being handed in, so a stale link or typo
+ * `defaultThemeTabGroup({ settings, themeTiers, themes })` before being handed in, so a stale link or typo
  * opens on a sensible tab instead of a blank grid (an unrecognized id would otherwise flow into
  * `grouped[activeTab]`, which is `undefined` for anything but a real {@link ThemeTabGroup}). A
  * `?tab=marketplace` link from before the theme marketplace was deleted (2026-10-04) falls back the
  * same way.
  *
- * @complexity Time/space: O(1) — fixed-size id list (four tab groups), not caller-controlled.
+ * @complexity Time/space: O(n) in `themes.length` with no theme active, O(1) otherwise.
  */
 function resolveThemesActiveTabId(
-  { tabId, settings, themeTiers }: { tabId: string | null | undefined; settings: PresentationSettings; themeTiers: Record<string, ThemeTier> }, _optional = {},
+  { tabId, settings, themeTiers, themes }: { tabId: string | null | undefined; settings: PresentationSettings; themeTiers: Record<string, ThemeTier>; themes: readonly string[] }, _optional = {},
 ): string {
   const validTabIds: readonly string[] = THEME_TAB_GROUPS;
-  return resolveActiveTabId({ tabId: tabId, validIds: validTabIds, defaultId: defaultThemeTabGroup(settings, themeTiers) });
+  return resolveActiveTabId({ tabId: tabId, validIds: validTabIds, defaultId: defaultThemeTabGroup({ settings, themeTiers, themes }) });
 }
 
 /**
@@ -626,7 +626,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
   // `resolveThemesActiveTabId` folds in the same "fall back to the active theme's own tab group"
   // default `manualTab ?? defaultThemeTabGroup(...)` used before this prop existed, and
   // additionally guards against an unrecognized/stale query value (see that function's own doc).
-  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: { ...settings, activeThemeId: openedWithThemeId }, themeTiers: themeTiers });
+  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: { ...settings, activeThemeId: openedWithThemeId }, themeTiers: themeTiers, themes });
   // `?? []` is a guard, not a live branch: `resolveThemesActiveTabId` only returns a real
   // `ThemeTabGroup` now that the theme Marketplace tab is gone (2026-10-04).
   // The theme active when the screen opened first, then A-Z by display name (`sortThemesForDisplay`).

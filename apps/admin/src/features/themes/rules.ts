@@ -153,17 +153,20 @@ export function groupThemesByTabGroup(
  * on the tab that already shows what's live rather than always defaulting to the first group.
  *
  * With no theme active there is no "tab that shows what's live", so this opens on the first tab
- * instead. Without that case, {@link themeTabGroup} would run the sentinel through
- * {@link themeTier}'s absent-tier fallback and land on `"declarative"` — a real tab, chosen for no
- * reason, which reads to an operator as "your theme is a declarative one".
+ * that has a theme to turn on (the first tab when none has). Without that case, {@link themeTabGroup}
+ * would run the sentinel through {@link themeTier}'s absent-tier fallback and land on
+ * `"declarative"` — a real tab, chosen for no reason, which reads to an operator as "your theme is a
+ * declarative one".
  *
- * @complexity Time/space: O(1).
+ * @complexity Time/space: O(n) in `themes.length` with no theme active, O(1) otherwise.
  */
 export function defaultThemeTabGroup(
-  settings: PresentationSettings,
-  themeTiers: Record<string, ThemeTier>,
+  { settings, themeTiers, themes }: { settings: PresentationSettings; themeTiers: Record<string, ThemeTier>; themes: readonly string[] }, _optional = {},
 ): ThemeTabGroup {
-  if (isThemeDisabled(settings)) return THEME_TAB_GROUPS[0];
+  if (isThemeDisabled(settings)) {
+    const grouped = groupThemesByTabGroup({ themes, themeTiers });
+    return THEME_TAB_GROUPS.find((group) => grouped[group].length > 0) ?? THEME_TAB_GROUPS[0];
+  }
   return themeTabGroup({ themeId: settings.activeThemeId, themeTiers });
 }
 
@@ -189,12 +192,17 @@ export function themeDisplayName({ themeId, themeNames }: { themeId: string; the
 
 /**
  * The name a duplicated theme gets — "<name> copy", translated (the Themes screen's Duplicate
- * button).
+ * button). A name another theme already shows gets a number ("<name> copy 2"), so two copies of one
+ * theme can be told apart.
  *
- * @complexity Time/space: O(name length).
+ * @complexity Time/space: O(n) in `takenNames`.
  */
-export function themeCopyName(required: { name: string; t: Translate }): string {
-  return interpolate({ template: required.t("{name} copy"), vars: { name: required.name } });
+export function themeCopyName({ name, takenNames, t }: { name: string; takenNames: readonly string[]; t: Translate }, _options = {}): string {
+  const taken = new Set(takenNames.map((takenName) => takenName.trim().toLowerCase()));
+  const copy = interpolate({ template: t("{name} copy"), vars: { name } });
+  let candidate = copy;
+  for (let number = 2; taken.has(candidate.toLowerCase()); number += 1) candidate = `${copy} ${number}`;
+  return candidate;
 }
 
 /**

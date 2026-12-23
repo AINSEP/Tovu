@@ -43,6 +43,15 @@ test("requireShareSecretFree currently includes files with secret warnings (BK-R
   assert.deepEqual(bytes, Buffer.from(`export const token = "${key}";`));
 });
 
+// Regression (2026-12-22): every export warned about a "labeled secret" in Tovu's own guide, because
+// its text read "App secret: `deployment_ops_set_secret`", a label followed by a value.
+test("Tovu's own assistant guide raises no credential warning", async () => {
+  const credentialWarnings: CredentialWarning[] = [];
+  const guide = "content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md";
+  requireShareSecretFree({ path: guide, bytes: await readFile(guide) }, { credentialWarnings });
+  assert.deepEqual(credentialWarnings, []);
+});
+
 test("credential-looking files stay included and warnings contain only locations and match kinds", () => {
   const credentialWarnings: CredentialWarning[] = [];
   for (const [path, text] of [["themes/site/private-key.pem", ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ") + "\nfixture\n-----END PRIVATE KEY-----"],
