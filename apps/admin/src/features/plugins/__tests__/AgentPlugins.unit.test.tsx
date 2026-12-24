@@ -157,6 +157,13 @@ describe("AgentPlugins", () => {
     expect(screen.getByRole("button", { name: "Installed" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("an old link to the removed Downloaded tab lands on Installed with every plugin listed, not on a blank panel", () => {
+    render(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} tabId="downloaded" hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: () => fakeController() }} />);
+    expect(screen.getByRole("button", { name: "Installed" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Downloaded" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
   it("renders the first horizontal tab as Installed, ahead of Add a plugin and Marketplace, with no Downloaded tab, listing every installed plugin", () => {
     renderAgentPlugins();
     const installedTab = screen.getByRole("button", { name: "Installed" });
@@ -831,7 +838,7 @@ describe("assistant admin navigation regression", () => {
         expect(window.location.pathname).toBe("/admin/addons/agent-plugins");
         expect(window.location.search).toBe("?tab=installed");
         const found = await executePageCapability({ driver, capabilityId: "page.find_elements", input: { query: "ui-ux-design", withState: true } }) as FindElementsResult;
-        expect(found.pages.find(page => page.id === "agent-plugins")?.navigation?.description).toBe("Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Downloaded, Add a plugin and Marketplace.");
+        expect(found.pages.find(page => page.id === "agent-plugins")?.navigation?.description).toBe("Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Add a plugin and Marketplace.");
         const details = found.elements.find(element => element.handle.endsWith("-details"));
         expect(details, "use the handle published by the actual plugin row").toBeDefined();
         expect(directPageAction({ capabilityId: "page.click", input: { handle: details!.handle } })).toBe(true);

@@ -729,8 +729,8 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "agent-plugins",
-    description: "Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Downloaded, Add a plugin and Marketplace.",
-    allowedQueryParams: {"tab": ["installed", "downloaded", "add", "marketplace"]},
+    description: "Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Add a plugin and Marketplace.",
+    allowedQueryParams: {"tab": ["installed", "add", "marketplace"]},
     agentEntities: [{"type": "agent-plugin", "pattern": ""}],
     anyOfPermissions: ["plugin.read"],
     render: (ctx, _options = {}) => <AgentPlugins tabId={ctx.query.get("tab")} />,
