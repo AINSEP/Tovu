@@ -149,6 +149,7 @@ import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/vie
 import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-tool";
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
+import { withSiteTitleFacts } from "../../features/settings/site-title-read-tools.js";
 import { withVisitorAssistantSettings } from "../../features/settings/visitor-assistant-settings-tools.js";
 import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-registrations";
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
@@ -520,8 +521,10 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.
     // d2a385c79 (A212): the media build appends the large-upload routing sentence to `media_upload_asset`
     // before the batch pass — the same real helper, applied in the same order.
-    // The settings build adds the visitor assistant's keys to its tools: again the same real helper.
-    const settings = withVisitorAssistantSettings({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    // The settings build adds the site-title notes first and the visitor assistant's keys second: the same
+    // two real helpers, in the order features/settings/tool-registrations.ts applies them.
+    const titled = withSiteTitleFacts({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    const settings = withVisitorAssistantSettings({ registration: titled, deps: settingsDeps });
     const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
