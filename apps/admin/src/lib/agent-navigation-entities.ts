@@ -42,7 +42,7 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
     const { agentPlugins } = await integrationsApi.listAgentPlugins();
     const plugin = agentPlugins.find(row => row.pluginId === id);
     if (!plugin) return null;
-    return { params: {}, query: { tab: plugin.enabled ? "installed" : "downloaded" }, control: { query: plugin.pluginId, role: "button", intent: "details" } };
+    return { params: {}, query: { tab: "installed" }, control: { query: plugin.pluginId, role: "button", intent: "details" } };
   },
   page: async ({ id }, _options = {}) => {
     const { post } = await pagesApi.getPage({ id });

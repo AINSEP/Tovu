@@ -9,12 +9,13 @@ import * as router from "@jini-ai/admin/shell/lib/router";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/admin"); });
 
+// Installed lists every package, switched on or off, so a switched-off one is opened there too: there is no Downloaded tab.
 it("resolves the real plugin id, correct tab and a discovery query without clicking a made-up details handle", async () => {
   vi.spyOn(integrationsApi, "listAgentPlugins").mockResolvedValue({ agentPlugins: [{ pluginId: "ui-ux-design", enabled: false } as AgentPluginListRow] });
   const navigate = vi.spyOn(router, "navigate");
   const result = await buildAdminAgentPages()["agent-plugins"]!.navigate({ entity: { type: "agent-plugin", id: "ui-ux-design" } });
-  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/addons/agent-plugins?tab=downloaded" });
-  expect(result).toEqual({ path: "/addons/agent-plugins?tab=downloaded", selection: "unsupported", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/addons/agent-plugins?tab=installed" });
+  expect(result).toEqual({ path: "/addons/agent-plugins?tab=installed", selection: "unsupported", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
 });
 
 it("a missing plugin cannot navigate to a guessed destination", async () => {

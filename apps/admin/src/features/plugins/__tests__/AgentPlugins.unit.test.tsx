@@ -77,6 +77,11 @@ const requiredAgentPluginsHooks = {
  * construction, and Downloaded has no switch at all. Tests that need a disabled-plugin control now
  * navigate to Downloaded and use its Enable button; tests that need the switch stay on Installed
  * (the default tab, no navigation needed) and only ever see it in the "on" state.
+ *
+ * REWRITTEN 2026-12-23 (e), Jini 0.7.49 and later: the Downloaded tab is gone. The screen has
+ * Installed, Add a plugin and Marketplace; Installed lists every package, switched on or off, and
+ * every row carries the on/off switch (turning one off asks first). The Downloaded-tab tests now
+ * drive the same behaviours through Installed's switch.
  */
 
 const SITE_COMPLIANCE: AgentPluginListRow = {
@@ -142,9 +147,9 @@ describe("AgentPlugins", () => {
     const useFake = () => fakeController();
     const view = render(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} tabId="add" hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: useFake }} />);
     expect(screen.getByText("Drop a .zip here")).toBeInTheDocument();
-    view.rerender(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} tabId="downloaded" hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: useFake }} />);
+    view.rerender(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} tabId="marketplace" hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: useFake }} />);
     expect(screen.queryByText("Drop a .zip here")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Downloaded" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Marketplace/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([undefined, null, "unknown"])("guards invalid URL tab %s with Installed", (tabId) => {
@@ -152,14 +157,15 @@ describe("AgentPlugins", () => {
     expect(screen.getByRole("button", { name: "Installed" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("renders the first horizontal tab as Installed, ahead of Downloaded and Marketplace, listing every installed plugin", async () => {
+  it("renders the first horizontal tab as Installed, ahead of Add a plugin and Marketplace, with no Downloaded tab, listing every installed plugin", () => {
     renderAgentPlugins();
     const installedTab = screen.getByRole("button", { name: "Installed" });
-    const downloadedTab = screen.getByRole("button", { name: "Downloaded" });
+    const addTab = screen.getByRole("button", { name: /^Add a plugin/ });
     const marketplaceTab = screen.getByRole("button", { name: /^Marketplace/ });
     expect(installedTab).toHaveAttribute("aria-pressed", "true");
-    expect(installedTab.compareDocumentPosition(downloadedTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(downloadedTab.compareDocumentPosition(marketplaceTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(installedTab.compareDocumentPosition(addTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(addTab.compareDocumentPosition(marketplaceTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Downloaded" })).not.toBeInTheDocument();
 
     // Owner decision 2026-09-13: Installed lists every installed plugin, switched on or off —
     // TOVU_DEPLOY_EXAMPLE (`enabled: false`) is listed here too.
@@ -175,9 +181,6 @@ describe("AgentPlugins", () => {
     // No version chip for a plugin whose installed package carries none — honest omission, not a
     // stale placeholder (same "no invented value" rule the old card's own comment stated).
     expect(within(row("Tovu Deploy Example")).queryByText(/^v\d/)).not.toBeInTheDocument();
-
-    await userEvent.click(downloadedTab);
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("lists a switched-off bundled plugin on Installed with its switch off, so it can be turned on right there", async () => {
@@ -219,19 +222,19 @@ describe("AgentPlugins", () => {
     expect(within(row("Site Compliance")).getByText("Enabled")).toBeInTheDocument();
   });
 
-  it("Downloaded's Enable button names the disabled plugin it would enable", async () => {
+  it("Installed's switch names the disabled plugin it would enable", () => {
     renderAgentPlugins();
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    expect(within(row("Tovu Deploy Example")).getByRole("button", { name: "Enable Tovu Deploy Example" })).toBeInTheDocument();
+    const offSwitch = within(row("Tovu Deploy Example")).getByRole("switch");
+    expect(offSwitch).toHaveAccessibleName("Enable Tovu Deploy Example");
+    expect(offSwitch).toHaveAttribute("aria-checked", "false");
   });
 
-  it("calls the controller with the row's own plugin when Downloaded's Enable button is activated", async () => {
+  it("calls the controller with the row's own plugin when Installed's switch is turned on", async () => {
     const onToggleEnabled = vi.fn(async () => {});
     renderAgentPlugins({ onToggleEnabled });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    await userEvent.click(within(row("Tovu Deploy Example")).getByRole("button", { name: "Enable Tovu Deploy Example" }));
+    await userEvent.click(within(row("Tovu Deploy Example")).getByRole("switch"));
 
     expect(onToggleEnabled).toHaveBeenCalledTimes(1);
     expect(onToggleEnabled).toHaveBeenCalledWith(TOVU_DEPLOY_EXAMPLE);
@@ -245,14 +248,13 @@ describe("AgentPlugins", () => {
     expect(busy).toHaveAttribute("aria-busy", "true");
   });
 
-  it("marks Downloaded's Remove/Enable button busy while its own toggle is in flight, leaving other rows untouched", async () => {
+  it("marks a switched-off row's switch busy while its own toggle is in flight, leaving other rows untouched", () => {
     renderAgentPlugins({ togglingIds: new Set(["tovu-deploy-example"]) });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    const busy = within(row("Tovu Deploy Example")).getByRole("button", { name: "Enable Tovu Deploy Example" });
+    const busy = within(row("Tovu Deploy Example")).getByRole("switch");
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute("aria-busy", "true");
-    expect(within(row("Site Compliance")).getByRole("button", { name: "Turn off Site Compliance" })).toBeEnabled();
+    expect(within(row("Site Compliance")).getByRole("switch")).toBeEnabled();
   });
 
   it("keeps the switch on the server-confirmed position when a toggle failed, and says so", () => {
@@ -324,11 +326,20 @@ describe("AgentPlugins", () => {
       const { uninstallAgentPlugin } = renderUninstallable();
 
       await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
-      await userEvent.click(within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getByRole("button", { name: "Cancel" }));
+      // The dialog names its header close control "Cancel" as well as the action row's button, so both
+      // are asked: each one dismisses the dialog without uninstalling.
+      const closeControls = within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getAllByRole("button", { name: "Cancel" });
+      expect(closeControls).toHaveLength(2);
+      await userEvent.click(closeControls[1]!);
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(uninstallAgentPlugin).not.toHaveBeenCalled();
       expect(row("Meal Planner")).toBeInTheDocument();
+
+      await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
+      await userEvent.click(within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getAllByRole("button", { name: "Cancel" })[0]!);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(uninstallAgentPlugin).not.toHaveBeenCalled();
     });
 
     it("keeps the row and shows the server's reason when the uninstall is refused", async () => {
@@ -346,9 +357,8 @@ describe("AgentPlugins", () => {
     });
   });
 
-  it("moves components behind the row's own expander and leaves keywords out", async () => {
+  it("moves components behind the row's own expander and leaves keywords out", () => {
     const { rerender } = renderAgentPlugins();
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
     const summary = within(row("Site Compliance")).getByRole("button", { name: "Site Compliance v1.0.0" });
     expect(summary).toHaveAttribute("aria-expanded", "false");
@@ -358,9 +368,6 @@ describe("AgentPlugins", () => {
       return fakeController({ expandedIds: new Set(["site-compliance"]) });
     }
     rerender(<AgentPlugins {...HOST_AGENT_PLUGIN_SCREEN} hooks={{ ...requiredAgentPluginsHooks, useAgentPluginsHook: useExpanded }} />);
-    // Defensive re-click: the active tab is internal state in a child component that should
-    // survive this rerender, but re-clicking an already-active tab is a harmless no-op either way.
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
     const expandedRow = row("Site Compliance");
     expect(within(expandedRow).getByRole("button", { name: "Site Compliance v1.0.0" })).toHaveAttribute("aria-expanded", "true");
@@ -396,9 +403,8 @@ describe("AgentPlugins", () => {
     expect(summaryDescription).toHaveAttribute("title", "Evidence-based compliance screening.");
   });
 
-  it("renders no description line, tooltip, or expanded paragraph for a plugin whose manifest carries none", async () => {
+  it("renders no description line, tooltip, or expanded paragraph for a plugin whose manifest carries none", () => {
     renderAgentPlugins({ expandedIds: new Set(["tovu-deploy-example"]) });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
     const exampleRow = row("Tovu Deploy Example");
     expect(within(exampleRow).getByRole("button", { name: "Tovu Deploy Example" })).toHaveAttribute("aria-expanded", "true");
@@ -409,7 +415,6 @@ describe("AgentPlugins", () => {
   it("calls the controller with the row's own id when the expander is activated", async () => {
     const onToggleExpanded = vi.fn();
     renderAgentPlugins({ onToggleExpanded });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
     await userEvent.click(within(row("Tovu Deploy Example")).getByRole("button", { name: "Tovu Deploy Example" }));
 
@@ -442,7 +447,7 @@ describe("AgentPlugins", () => {
 
   it("keeps a tab button keyboard reachable", async () => {
     renderAgentPlugins();
-    const tab = screen.getByRole("button", { name: "Downloaded" });
+    const tab = screen.getByRole("button", { name: /^Add a plugin/ });
     const user = userEvent.setup();
     screen.getByRole("button", { name: "Installed" }).focus();
     await user.tab();
@@ -451,7 +456,7 @@ describe("AgentPlugins", () => {
     await user.keyboard("{Enter}");
     expect(tab).toHaveFocus();
     expect(tab).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Every package downloaded to this workspace.")).toBeInTheDocument();
+    expect(screen.getByText("Drop a .zip here")).toBeInTheDocument();
   });
 
   it("Installed's row keeps the switch, with no Remove action", async () => {
@@ -462,12 +467,13 @@ describe("AgentPlugins", () => {
     expect(within(complianceRow).queryByRole("button", { name: /^Remove /i })).not.toBeInTheDocument();
   });
 
-  it("Downloaded's row shows Remove/Enable, not a switch", async () => {
+  it("Installed's rows have the switch and no separate Turn off or Enable button", () => {
     renderAgentPlugins();
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
-    const complianceRow = row("Site Compliance");
-    expect(within(complianceRow).queryByRole("switch")).not.toBeInTheDocument();
-    expect(within(complianceRow).getByRole("button", { name: "Turn off Site Compliance" })).toBeInTheDocument();
+    for (const name of ["Site Compliance", "Tovu Deploy Example"]) {
+      const listed = row(name);
+      expect(within(listed).getByRole("switch")).toBeInTheDocument();
+      expect(within(listed).queryByRole("button", { name: new RegExp(`^(Turn off|Enable) ${name}$`) })).not.toBeInTheDocument();
+    }
   });
 
   it("keeps Marketplace explicitly future-only, with no listing and no install control", async () => {
@@ -486,6 +492,15 @@ describe("AgentPlugins", () => {
     }
     // The designed empty state must not have smuggled a live-looking control in with the artwork.
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("the production Marketplace tab does not send owners to a Downloaded tab that no longer exists", async () => {
+    render(<HostAgentPlugins useAgentPluginsHook={() => fakeController()} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /^Marketplace/ }));
+
+    expect(screen.getByRole("note")).not.toHaveTextContent(/Downloaded/);
+    expect(screen.queryByRole("button", { name: "Downloaded" })).not.toBeInTheDocument();
   });
 });
 
@@ -510,52 +525,50 @@ describe("AgentPlugins disable-confirm dialog", () => {
   });
 
   it("does not open a confirm dialog when enabling a disabled plugin — only disabling asks first", async () => {
-    // No switch is reachable for a disabled plugin anywhere anymore (Installed excludes it,
-    // Downloaded traded the switch for Remove/Enable) — this is now exercised through Downloaded's
-    // Enable button instead.
+    // Installed lists switched-off plugins too, so the disabled row's own switch is the way to enable it.
     const onToggleEnabled = vi.fn(async () => {});
     renderAgentPlugins({ onToggleEnabled });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    await userEvent.click(within(row("Tovu Deploy Example")).getByRole("button", { name: "Enable Tovu Deploy Example" }));
+    await userEvent.click(within(row("Tovu Deploy Example")).getByRole("switch"));
 
     expect(onToggleEnabled).toHaveBeenCalledTimes(1);
     expect(onToggleEnabled).toHaveBeenCalledWith(TOVU_DEPLOY_EXAMPLE);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("Downloaded's Turn off opens a matching confirm dialog and calls the controller once confirmed", async () => {
+  it("Installed's switch-off confirms with the plugin's own copy, calls the controller once, and keeps the row listed", async () => {
     const onToggleEnabled = vi.fn(async () => {});
     renderAgentPlugins({ onToggleEnabled });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    await userEvent.click(within(row("Site Compliance")).getByRole("button", { name: "Turn off Site Compliance" }));
+    await userEvent.click(within(row("Site Compliance")).getByRole("switch"));
 
     expect(onToggleEnabled).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("dialog", { name: "Turn off Site Compliance?" });
-    // Jini 0.7.5's turn-off body (pinned by its agent-plugin-rules test) says the package "stays on disk".
+    const dialog = screen.getByRole("dialog", { name: "Disable Site Compliance for this site?" });
+    // Jini 0.7.5's body (pinned by its agent-plugin-rules test) says the package "stays on disk".
     expect(within(dialog).getByText(/stays on disk and can be enabled again/)).toBeInTheDocument();
     expect(within(dialog).getByText(/ships with Tovu/)).toBeInTheDocument();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Disable" }));
 
     expect(onToggleEnabled).toHaveBeenCalledTimes(1);
     expect(onToggleEnabled).toHaveBeenCalledWith(SITE_COMPLIANCE);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Switching off does not remove the package from the list: Installed shows switched-off plugins too.
+    expect(row("Site Compliance")).toBeInTheDocument();
   });
 
-  it("Cancel on Downloaded's Turn off dialog closes it without ever calling the controller", async () => {
+  it("Cancel on Installed's switch-off dialog closes it without calling the controller, and offers no Turn off button", async () => {
     const onToggleEnabled = vi.fn(async () => {});
     renderAgentPlugins({ onToggleEnabled });
-    await userEvent.click(screen.getByRole("button", { name: "Downloaded" }));
 
-    await userEvent.click(within(row("Site Compliance")).getByRole("button", { name: "Turn off Site Compliance" }));
+    await userEvent.click(within(row("Site Compliance")).getByRole("switch"));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(onToggleEnabled).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    // The row itself is untouched — Turn off is still there, unfired.
-    expect(within(row("Site Compliance")).getByRole("button", { name: "Turn off Site Compliance" })).toBeInTheDocument();
+    // The row itself is untouched: still enabled, and the only control is the switch.
+    expect(within(row("Site Compliance")).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(within(row("Site Compliance")).queryByRole("button", { name: "Turn off Site Compliance" })).not.toBeInTheDocument();
   });
 
   it("calls the controller only once Confirm is pressed, then closes the dialog", async () => {

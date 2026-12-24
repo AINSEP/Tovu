@@ -30,7 +30,7 @@ export const AgentPlugins = bindAgentPlugins(createAgentPluginsBinding({
     agentPluginInstallPort: defaultAgentPluginInstallPort, defaultAgentPluginSurfacesPort,
     dictionaries: SETTINGS_DIALOG_DICTIONARIES,
     uninstallNote: "Plugins that ship with Tovu can't be uninstalled: they come back on the next restart. To remove one you added, use its Uninstall button.",
+    // No `downloadedNote`: the screen has no Downloaded tab any more (Installed lists every package), so a hint pointing there would send owners to a tab that does not exist.
     marketplaceNote: "Marketplace is planned for a future release. Tovu does not fetch, install, or list marketplace packages yet.",
-    downloadedNote: "Until then, the downloaded packages on the Downloaded tab are the ones Tovu ships.",
   },
 }));
