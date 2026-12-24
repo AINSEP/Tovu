@@ -9,6 +9,7 @@ import { buildServerLogsRegistrations, serverLogsDerivedRisk } from "@jini-ai/di
 import type { ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import { operationsMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
+import { toolMetadata as serverLogsMetadata } from "#src/contracts/core/tool-metadata/server-logs";
 import { assistantDaemonStatus, restartVerifiedDaemon } from "../lifecycle/daemon-supervisor.js";
 import { getReadinessSnapshot } from "../lifecycle/readiness-state.js";
 
@@ -132,7 +133,7 @@ function readStatus(deps: Diagnostics) {
 export function buildDiagnostics(deps: Diagnostics, _options = {}): ToolRegistration[] {
   const logs = buildServerLogsRegistrations(deps).map((tool): ToolRegistration => {
     const schema = tool.descriptor.inputSchema as { properties: Record<string, unknown> };
-    return { ...tool, descriptor: { ...tool.descriptor,
+    return { ...tool, descriptor: { ...tool.descriptor, metadata: serverLogsMetadata.system_read_server_logs,
       description: tool.descriptor.description + SERVER_LOGS_STATUS_SUFFIX,
       inputSchema: { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } } },
       handler: async (ctx, options) => {

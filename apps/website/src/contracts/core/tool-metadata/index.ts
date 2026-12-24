@@ -52,7 +52,7 @@ import { toolMetadata as localAccess } from "./local-access.js";
 import { toolMetadata as routines } from "@jini-ai/core/tool-metadata/routines";
 import { toolMetadata as search } from '@jini-ai/core/tool-metadata/search';
 import { toolMetadata as seo } from '@jini-ai/core/tool-metadata/seo';
-import { toolMetadata as server_logs } from '@jini-ai/core/tool-metadata/server-logs';
+import { toolMetadata as server_logs } from './server-logs.js';
 import { toolMetadata as observability } from '@jini-ai/core/tool-metadata/observability';
 import { toolMetadata as settings } from '@jini-ai/core/tool-metadata/settings';
 import { toolMetadata as visitor_tools } from '@jini-ai/core/tool-metadata/visitor-tools';

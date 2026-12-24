@@ -29,7 +29,7 @@
     "content_stats": "how many count number of posts pages articles statistics stats word count words long length percentage chart pie breakdown",
     "analytics_list_recent_hits": "analytics traffic visitors visits views page views hits who visited popular pages referrers where from recent",
     "system_get_mail_status": "email mail not arriving didn't get email sending configured smtp provider delivery magic link",
-    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500",
+    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500 module modules health telemetry export status assistant daemon readiness",
     "taxonomy_get_assigned_terms": "which tags categories does this post have assigned terms show tags of page",
     "media_list_providers": "image generation provider video generation which ai image provider configured set up api key available list providers images videos",
     "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
