@@ -102,17 +102,18 @@ test("an alias of the provider key is refused for clear, and for a reset of the 
   await assertStillDisabled(f, before);
 });
 
-test("a reset whose keys include the canonical provider is refused; one that clears no provider key is unchanged", async () => {
+test("a reset whose keys include the canonical provider is refused; one that reaches no provider key is unchanged", async () => {
   const f = await fixture();
   const before = await f.settingsRepo.maxRevisionSeq();
-  // The platform-partition provider is a global-scope reset's key.
-  const global = await f.request("post", "/reset", { namespace: "core.comments", scope: "global" });
-  assert.equal(global.statusCode, 403);
-  assert.match(String((global.jsonBody as { error: string }).error), /comments_set_provider/);
-  // A workspace-scope reset lists only this workspace's partition, which holds no provider key.
+  // The provider is a platform definition that holds a workspace-scope value, and a reset selects keys
+  // by the scope it clears, so this site's saved "off" choice is in a workspace-scope reset's reach.
   const workspace = await f.request("post", "/reset", { namespace: "core.comments", scope: "workspace" });
-  assert.equal(workspace.statusCode, 200);
-  assert.deepEqual(workspace.jsonBody, { namespace: "core.comments", clearedCount: 0, revisionSeqs: [] });
+  assert.equal(workspace.statusCode, 403);
+  assert.match(String((workspace.jsonBody as { error: string }).error), /comments_set_provider/);
+  // The provider definition has no global scope, so a global reset has no provider key to clear.
+  const global = await f.request("post", "/reset", { namespace: "core.comments", scope: "global" });
+  assert.equal(global.statusCode, 200);
+  assert.deepEqual(global.jsonBody, { namespace: "core.comments", clearedCount: 0, revisionSeqs: [] });
   await assertStillDisabled(f, before);
 });
 
