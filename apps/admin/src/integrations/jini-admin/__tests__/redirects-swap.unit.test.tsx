@@ -59,7 +59,8 @@ describe('Jini redirects host switch', () => {
     expect(hits).not.toHaveBeenCalled();
     const tableRow = screen.getByText('/old/<script>').closest('tr')!;
     // A newly mounted row paints before its effect-owned hit controller is attached.
-    await user.click(within(tableRow).getByRole('button', { name: 'Load hits' }));
+    // Jini 0.7.50 names the button for its rule ("Load hits: <from path>").
+    await user.click(within(tableRow).getByRole('button', { name: 'Load hits: /old/<script>' }));
     expect(await within(tableRow).findByText('0')).toBeInTheDocument();
     expect(hits).toHaveBeenCalledWith({ id: row.id });
     expect(view.container.querySelector('script')).toBeNull();
@@ -74,7 +75,7 @@ describe('Jini redirects host switch', () => {
     const raw = view.container.querySelector('#redirects-import-json')!;
     fireEvent.change(raw, { target: { value: '[{"draft":true}]' } });
     const row = screen.getByText('/old/<script>').closest('tr')!;
-    fireEvent.click(within(row).getByRole('button', { name: 'Load hits' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Load hits: /old/<script>' }));
     await within(row).findByText('0');
     locale = 'es';
     view.rerender(node());
