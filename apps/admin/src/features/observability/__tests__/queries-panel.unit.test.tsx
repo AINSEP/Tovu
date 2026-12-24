@@ -14,7 +14,8 @@ describe("Observability Queries (under the Database tab)", () => {
       QueriesPanelComponent={() => <p>Linked cache</p>} />);
     expect(screen.getByText("Linked cache")).toBeInTheDocument();
     // The Queries tab became a section of the Database tab (Jini 0.7.48); an old `?tab=queries` link opens it.
-    expect(container.querySelector('.page-description')).toHaveTextContent('How long database queries take, slowest first.');
+    // Tovu passes no `readSpeed` trace reads, so since Jini 0.7.50 the Database tab's subtitle describes only the live queries panel.
+    expect(container.querySelector('.page-description')).toHaveTextContent('A live view of the app’s queries.');
     expect(screen.getByRole("button", { name: "Database" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Observability Overview" })).not.toBeInTheDocument();
   });
@@ -48,7 +49,7 @@ describe("Observability Queries (under the Database tab)", () => {
     expect(mounts).toBeGreaterThan(0);
     expect(screen.getByText("Existing cache value")).toBeInTheDocument();
     expect(screen.getByText("Existing cache value")).toHaveAttribute("data-theme", "light");
-    expect(container.querySelector('.page-description')).toHaveTextContent('How long database queries take, slowest first.');
+    expect(container.querySelector('.page-description')).toHaveTextContent('A live view of the app’s queries.');
     const panelHost = container.querySelector('[aria-label="Queries"] > div');
     expect(panelHost?.hasAttribute("inert")).toBe(readOnly);
     expect(panelHost).toHaveClass("jini-observability-queries-scroll");
