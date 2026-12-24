@@ -2,7 +2,7 @@ import { useExecutionCredential } from "@jini-ai/ui";
 import { useWiredAdminExecutionCredential } from "@/hooks/use-admin-execution-credential.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
-import { render, screen } from "@/__tests__/fetch-query-render";
+import { render, screen, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -113,7 +113,11 @@ describe("D-21 execution detection scope", () => {
     );
     const expected = desktop ? "Detected on this computer." : "Detected on the Tovu server, not on your own computer.";
     const other = desktop ? "Detected on the Tovu server, not on your own computer." : "Detected on this computer.";
-    expect(screen.getByText(expected)).toBeInTheDocument();
+    // Jini shows the scope twice: under the "Local CLI" mode tab and as the hint above the detected CLIs.
+    const modeTab = screen.getByRole("tab", { name: /^Local CLI/ });
+    expect(within(modeTab).getByText(expected)).toBeInTheDocument();
+    expect(document.querySelector(".jini-local-cli-scope")).toHaveTextContent(expected);
+    expect(screen.getAllByText(expected)).toHaveLength(2);
     expect(screen.queryByText(other)).not.toBeInTheDocument();
   });
 });
