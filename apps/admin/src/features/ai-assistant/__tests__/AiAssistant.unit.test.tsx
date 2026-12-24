@@ -410,11 +410,14 @@ describe("nav wiring", () => {
 });
 
 it("draws each Local CLI card with the tool's mark, not the first letter of its name", async () => {
-  // Local CLI cards only show where the server says it runs on this computer; an unanswered
-  // deployment check keeps them hidden (the deployed-site rule), so the stub answers it.
+  // Local CLI cards only show where the server says it runs on this computer (the deployed-site
+  // rule). The deployment overview is NOT wrapped in `{ data }` (the route returns the snapshot
+  // itself and the admin's request does not unwrap it), so a wrapped stub reads as "mode unknown"
+  // and keeps the cards hidden; the settings ledger rows ARE wrapped, as an array.
   fetchMock.mockImplementation(async (url: string) => {
     if (String(url).includes("/assistant/execution/detect-agents")) return jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] });
-    if (String(url).includes("/system/deployment-overview")) return jsonResponse({ data: { mode: "local" } });
+    if (String(url).includes("/system/deployment-overview")) return jsonResponse({ mode: "local" });
+    if (String(url).includes("/settings/effective")) return jsonResponse({ data: [] });
     return jsonResponse({ data: { publicEnabled: false } });
   });
   const { container } = render(<AiAssistant {...requiredAiAssistantHooks} tabId="admin" />);
