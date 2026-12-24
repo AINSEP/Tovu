@@ -260,7 +260,7 @@ test("content_post_delete for an unknown id says not-found rather than 'an inter
  * assertion would not notice.
  * ---------------------------------------------------------------------------------------------- */
 
-test("a version conflict keeps the VERSION_CONFLICT code and its re-read guidance — the subclass rule is matched FIRST", async () => {
+test("a version conflict keeps its re-read guidance and answers CONFLICT — the subclass rule is matched FIRST", async () => {
   const { deps, postRepo } = makeRouteDeps();
   await seedPost(postRepo);
   const harness = await buildHarness(deps);
@@ -272,14 +272,16 @@ test("a version conflict keeps the VERSION_CONFLICT code and its re-read guidanc
 
   assert.equal(stale.ok, false, JSON.stringify(stale));
   if (stale.ok) return;
-  assert.equal(stale.error.code, "BAD_REQUEST");
+  // Jini's delegated-tool route answers a version conflict with the CONFLICT code and the text after the `VERSION_CONFLICT:` prefix.
+  assert.equal(stale.error.code, "CONFLICT");
   assert.equal(
     stale.error.message,
-    "VERSION_CONFLICT: post 'p1' was modified by another save (expected version 1, current version 2). " +
+    "post 'p1' was modified by another save (expected version 1, current version 2). " +
       "Someone else saved this post after you read it, so your edit was NOT applied and nothing was overwritten. " +
       "Re-read the post with content_post_get, reapply your change on top of the body you get back, and resend with " +
       "that row's `version` as `expectedVersion`. Do not resend this call unchanged."
   );
+  assert.equal((stale.error as { details?: { kind?: string } }).details?.kind, "conflict");
   // The failure mode a superclass-first list produces, named explicitly so the diagnosis is in the
   // assertion rather than in someone's head.
   assert.ok(
