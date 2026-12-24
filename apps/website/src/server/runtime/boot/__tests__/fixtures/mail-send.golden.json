@@ -33,14 +33,6 @@
         "timeoutMs": 2345
       },
       {
-        "request": {
-          "method": "GET",
-          "url": "https://api.resend.com/domains",
-          "headers": {
-            "Authorization": "Bearer golden-resend-key-1234"
-          },
-          "timeoutMs": 10000
-        },
         "method": "GET",
         "url": "https://api.resend.com/domains",
         "headers": {
