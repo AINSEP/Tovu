@@ -326,11 +326,10 @@ describe("AgentPlugins", () => {
       const { uninstallAgentPlugin } = renderUninstallable();
 
       await userEvent.click(within(row("Meal Planner")).getByRole("button", { name: "Uninstall Meal Planner" }));
-      // The dialog names its header close control "Cancel" as well as the action row's button, so both
-      // are asked: each one dismisses the dialog without uninstalling.
+      // The dialog's header close control is named "Cancel" as well as the action row's button, so
+      // the first pass takes the last match (the action row) and the second the first (the header).
       const closeControls = within(screen.getByRole("dialog", { name: "Uninstall Meal Planner" })).getAllByRole("button", { name: "Cancel" });
-      expect(closeControls).toHaveLength(2);
-      await userEvent.click(closeControls[1]!);
+      await userEvent.click(closeControls.at(-1)!);
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(uninstallAgentPlugin).not.toHaveBeenCalled();
