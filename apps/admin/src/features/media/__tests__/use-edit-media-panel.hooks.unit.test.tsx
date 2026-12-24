@@ -16,6 +16,7 @@ import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { mediaApi } from "@/features/media/api/media-api";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { createFakeMediaPort } from "@jini-ai/admin/screens/media/hooks/fake-media-port";
+import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
 import { useEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
 import { useWiredEditMediaPanel } from "@/features/media/hooks/media-dependencies.hooks";
 
@@ -99,7 +100,7 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     });
     await act(async () => { await result.current.save(); });
     expect(port.items).toEqual([{ ...ITEM, slug: "edited-slug", alt: "Accessible description", caption: "Photo caption",
-      credit: "Photographer", width: 640, height: 480, cssClass: " photo-frame " }]);
+      credit: "Photographer", width: 640, height: 480, cssClass: " photo-frame ", version: ITEM.version + 1 }]);
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
@@ -111,10 +112,12 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     expect(result.current.description).toBe("A red barn in snow.");
     act(() => { result.current.setTitle("Barn"); });
     await act(async () => { await result.current.save(); });
-    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { title: "Barn" });
+    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { title: "Barn", expectedVersion: item.version });
     act(() => { result.current.setDescription("  "); });
     await act(async () => { await result.current.save(); });
-    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { title: "Barn", description: "" });
+    // The first save moved the baseline to the stored record (Jini 0.7.50), so the title is no longer
+    // "changed" and only the cleared description goes out, guarded by the version the first save produced.
+    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { description: "", expectedVersion: item.version + 1 });
   });
 
   it("an undescribed asset gains a typed description and a blank one stays omitted", async () => {
@@ -129,7 +132,7 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     expect(onCancel).toHaveBeenCalledOnce();
     act(() => { result.current.setDescription("Two horses by a fence."); });
     await act(async () => { await result.current.save(); });
-    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { description: "Two horses by a fence." });
+    expect(update).toHaveBeenLastCalledWith({ id: "m1" }, { description: "Two horses by a fence.", expectedVersion: ITEM.version });
   });
 
   it("clears stored CSS, HTML attributes and dimensions when their inputs are blank", async () => {
@@ -144,7 +147,7 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     });
     expect(result.current.htmlAttributesError).toBeNull();
     await act(async () => { await result.current.save(); });
-    expect(port.items).toEqual([{ ...item, cssClass: null, htmlAttributes: null, width: null, height: null }]);
+    expect(port.items).toEqual([{ ...item, cssClass: null, htmlAttributes: null, width: null, height: null, version: item.version + 1 }]);
   });
 
   it("retains the creator principal when the injected port has no user-list capability", async () => {
@@ -411,9 +414,14 @@ describe("save() diffs against a frozen baseline, not the live `item` prop", () 
    * diffed `draft` against that live `item`, so `draft.alt`'s stale original value (never touched
    * by this operator) read as "changed" against the NEW live `alt` and got wrongly included in the
    * patch — silently reverting the other operator's committed write.
+   *
+   * Since Jini 0.7.50 the save also carries `expectedVersion` (the version the panel opened on), so a
+   * save made over a newer stored version is refused as an edit conflict instead of merged: the patch
+   * still holds only this operator's title, and nothing is written.
    */
   it("does not revert a field changed elsewhere while the panel stays open, when only a different field was edited here", async () => {
     const port = createFakeMediaPort({ media: [ITEM] });
+    const update = vi.spyOn(port, "updateMedia");
     const onSaved = vi.fn();
     const { result, rerender } = renderHook(
       ({ item }: { item: AdminMedia }) => useEditMediaPanel({ item, onSaved, onCancel: vi.fn(), hooks, deps: { ...deps, setTimeout, port, locale: "en" } }),
@@ -434,10 +442,13 @@ describe("save() diffs against a frozen baseline, not the live `item` prop", () 
       await result.current.save();
     });
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(port.items[0]?.title).toBe("New title");
+    // The patch holds only the edited title (never the untouched alt), guarded by the opened version.
+    expect(update).toHaveBeenLastCalledWith({ id: ITEM.id }, { title: "New title", expectedVersion: ITEM.version });
+    await waitFor(() => expect(result.current.error).toBe(VERSION_CONFLICT_MESSAGE));
+    expect(onSaved).not.toHaveBeenCalled();
     // The field this operator never touched must survive the concurrent write, not get silently
-    // reverted to its stale pre-edit value.
+    // reverted to its stale pre-edit value; the refused save stored nothing.
     expect(port.items[0]?.alt).toBe("Changed by operator B");
+    expect(port.items[0]?.title).toBe(ITEM.title);
   });
 });
