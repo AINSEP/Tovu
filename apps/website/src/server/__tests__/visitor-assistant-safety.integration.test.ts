@@ -105,7 +105,9 @@ for (const categoryNames of [[], ["Travel", "News"]]) {
   });
 }
 
-test("visitorsafe: an empty Google response is a correlated provider error before end, not a silent success", async t => {
+// Jini 0.7.49 reads MAX_TOKENS as the output limit even when thinking used all of it and no text came back;
+// the visitor widget shows its "not complete" note for that ending, so it is a named cut-off, not a silent success.
+test("visitorsafe: a Google reply cut off at the output limit with no text ends as output_limit, with no second paid request", async t => {
   let calls = 0;
   const f = await boot({ t, reply: () => {
     calls++;
@@ -114,14 +116,28 @@ test("visitorsafe: an empty Google response is a correlated provider error befor
   const response = await post(f);
   assert.equal(response.status, 200);
   const frames = (await response.text()).trim().split("\n\n");
-  assert.equal(frames.length, 2);
+  assert.deepEqual(frames, ['event: end\ndata: {"reason":"output_limit"}']);
+  assert.deepEqual(f.logs, []);
+  assert.equal(calls, 1, "a cut-off answer never triggers a second paid request");
+});
+
+// The error frame is the visitor turn's only terminal: the `end` Jini sends after an error is not written.
+test("visitorsafe: an empty Google response is a correlated provider error as the one terminal, not a silent success", async t => {
+  let calls = 0;
+  const f = await boot({ t, reply: () => {
+    calls++;
+    return { status: 200, body: 'data: {"candidates":[{"finishReason":"SAFETY"}]}\n\n' };
+  } });
+  const response = await post(f);
+  assert.equal(response.status, 200);
+  const frames = (await response.text()).trim().split("\n\n");
+  assert.equal(frames.length, 1, "the error is the only terminal frame; no end frame follows it");
   assert.ok(frames[0]!.startsWith("event: error\n"));
   const error = JSON.parse(frames[0]!.slice("event: error\ndata: ".length));
   assert.equal(error.code, "provider_error");
   assert.equal(error.message, `The assistant couldn't answer right now. Please try again. (error ${error.errorId})`);
   assert.deepEqual(f.logs, [{ errorId: error.errorId, code: "provider_error",
-    diagnostic: "Google returned no text or tool calls (MAX_TOKENS)" }]);
-  assert.equal(frames[1], 'event: end\ndata: {"reason":"error"}');
+    diagnostic: "Google returned no text or tool calls (SAFETY)" }]);
   assert.equal(calls, 1, "an empty answer never triggers a second paid request");
 });
 
