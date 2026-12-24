@@ -329,7 +329,7 @@ test("route table: six GET routes in registration order", () => {
   const app = { get: (path: string | RegExp, ...handlers: unknown[]) => { routes.push(`${typeof path === "string" ? path : path.toString()} (${handlers.length})`); } };
   registerSiteRoutes({ app: app as never, deps: createRouteDeps() }, {});
   pin("route table", routes);
-  assert.equal(routes.length, 5);
+  assert.equal(routes.length, 6);
 });
 
 /** Wraps every repository in `deps` so each call is logged as `<dep>.<method>`. */
