@@ -677,6 +677,25 @@ describe("usePostEditor — pending-content-preview debounce (2026-08-14, moved 
     expect(form.submit, "a clean draft's Preview tab must still POST its bodyJson through the real template — not silently do nothing").toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["author", (editor: PostEditorController) => editor.setAuthor("Someone Else")],
+    ["showAuthor", (editor: PostEditorController) => editor.setShowAuthor(true)],
+    ["featured image", (editor: PostEditorController) => editor.setFeaturedMediaId("m-new")],
+  ] as const)("re-submits a published post's preview when only its %s changed", async (_field, change) => {
+    const port = createFakePostEditorPort({ post: { ...POST, status: "published" } });
+    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+    await waitFor(() => expect(result.current.editor).not.toBeNull());
+    const form = attachFakeForm(result.current.previewFormRef);
+
+    vi.useFakeTimers();
+    act(() => result.current.setView("preview"));
+    vi.advanceTimersByTime(500);
+    expect(form.submit, "an unchanged published post shows the live page").not.toHaveBeenCalled();
+    act(() => change(result.current));
+    vi.advanceTimersByTime(500);
+    expect(form.submit).toHaveBeenCalledTimes(1);
+  });
+
   // 2026-10-05 owner bug: toggling full screen remounted the form + iframe pair without changing any
   // editor state, so the new, empty iframe was never submitted into and the draft preview went blank.
   it("re-submits into a NEWLY attached form when nothing else changed — a remounted iframe starts empty", async () => {
@@ -1472,6 +1491,23 @@ describe("usePostEditor — standing-draft autosave + recovery", () => {
         showAuthor: false,
         baseVersion: POST.version,
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not autosave when only the featured image changed: a parked draft carries no image", async () => {
+    vi.useFakeTimers();
+    try {
+      const port = createFakePostEditorPort({ post: POST });
+      const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+
+      act(() => result.current.setFeaturedMediaId("m-new"));
+      expect(result.current.contentDirty).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(3001));
+
+      expect(port.putAutosaveCalls).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }

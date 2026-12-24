@@ -89,6 +89,11 @@ describe("usePostEditorScreen", () => {
     expect(page.deleteDialog.kindLabel).toBe("page");
   });
 
+  it("hands the preview the unsaved byline and featured image", () => {
+    const { result } = render(() => controller({ author: "Ada", showAuthor: true, featuredMediaId: "m-1" }));
+    expect((result.current as PostEditorReadyScreen).preview.pendingFields).toEqual({ author: "Ada", showAuthor: true, featuredMediaId: "m-1" });
+  });
+
   it("takes the server timestamp for the notices and the post id for the preview and the body", () => {
     const ready = renderScreen({ post: POST });
     expect(ready.notices.serverUpdatedAt).toBe(POST.updatedAt);

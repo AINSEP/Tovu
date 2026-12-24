@@ -153,6 +153,7 @@ function previewBundle({ ctrl, post, device }: ReadyInput): PostEditorReadyScree
   return {
     postId: post.id,
     bodyJson: ctrl.bodyJson,
+    pendingFields: { author: ctrl.author, showAuthor: ctrl.showAuthor, featuredMediaId: ctrl.featuredMediaId },
     slug: ctrl.slug,
     status: ctrl.status,
     scheduled: ctrl.scheduled,

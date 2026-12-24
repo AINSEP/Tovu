@@ -82,11 +82,15 @@ describe("admin spacing and heading rules", () => {
     expect(controls).toContain("flex-wrap: wrap;");
   });
 
-  it("spaces the email provider and sender forms, whose package classes ship unstyled", () => {
+  it("loads the mail package's layout for its forms, before this app's own email rules", () => {
+    const packaged = readFileSync(createRequire(import.meta.url).resolve("@jini-ai/user-management/react/mail/email.css"), "utf8");
     for (const selector of [".email-provider-form", ".email-field", ".email-list", ".email-provider"]) {
-      expect(rule("styles/email.css", selector)).toContain("flex-direction: column;");
+      expect(effectiveDeclarationsFor(packaged, selector)).toContain("flex-direction: column;");
     }
-    expect(rule("styles/email.css", ".email-list")).toContain("list-style: none;");
+    const panel = readFileSync(resolve(root, "features/email/email-panel.tsx"), "utf8");
+    const packagedAt = panel.indexOf('import "@jini-ai/user-management/react/mail/email.css";');
+    expect(packagedAt).toBeGreaterThan(-1);
+    expect(panel.indexOf('import "../../styles/email.css";')).toBeGreaterThan(packagedAt);
   });
 
   it("draws no outer frame around an Email tab's section, under the wrapper class the view renders", () => {

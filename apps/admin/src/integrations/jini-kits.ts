@@ -93,12 +93,10 @@ export const adminKit = {
 } satisfies AdminKit;
 
 /** The Routines screen's kit. ui's picker is used as is: the Routines form passes `allowOnceAndCron` and
- *  the bound hook edits once and cron, so a once or cron routine opens and saves with its own schedule.
- *  The cast covers one type gap only: admin's `SchedulePickerHook` result has no `close`, which ui's
- *  hook type requires; the real hook returns it and ui's popover closes through `commit` anyway. */
+ *  the bound hook edits once and cron, so a once or cron routine opens and saves with its own schedule. */
 export const routinesKit = {
   DataTable, RowMenu, ConfirmDialog: AdminConfirmDialog,
-  RecurringSchedulePicker: RecurringSchedulePicker as RoutinesKit['RecurringSchedulePicker'],
+  RecurringSchedulePicker,
 } satisfies RoutinesKit;
 
 /** ui's own kit (selects and secret inputs): ui-kit's real implementations. The alias keeps ui-kit's

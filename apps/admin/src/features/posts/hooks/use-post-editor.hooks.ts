@@ -222,7 +222,7 @@ export interface PostEditorController extends PostEditorUiController {
   dirty: boolean;
   /**
    * Template-preview fix (2026-08-11) — `dirty` MINUS the `templateChoice` comparison: whether
-   * title/slug/status/body/`overridesThemePage` differ from what's saved. A post can be `dirty`
+   * title/slug/status/body/byline/featured image/`overridesThemePage` differ from what's saved. A post can be `dirty`
    * (Save button lit) while `contentDirty` is `false` — that's exactly "only the template picker
    * moved" — which is what lets `PostPreview` show a real template-applied render for the pending
    * choice instead of falling all the way back to a rendering of the raw TipTap buffer. Mirrors
@@ -351,6 +351,16 @@ function computeContentDirty(
   const fieldsChanged = (["title", "slug", "status", "overridesThemePage", "author", "showAuthor"] as const)
     .some((field) => current[field] !== original[field]);
   return fieldsChanged || JSON.stringify(current.bodyJson) !== JSON.stringify(original.bodyJson);
+}
+
+/** Whether the preview needs the unsaved values: the text differs, or the featured image does. Kept apart
+ *  from {@link computeContentDirty}, which gates autosave: a parked draft carries no image, so an image-only
+ *  change would park a draft identical to the saved post. */
+function computePreviewDirty(
+  { textDirty, featuredMediaId, original }: { textDirty: boolean; featuredMediaId: string | null; original: PostFormState | null },
+  _options: Record<string, never> = {},
+): boolean {
+  return textDirty || (original !== null && featuredMediaId !== original.featuredMediaId);
 }
 
 /**
@@ -678,7 +688,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // Inlined rather than a second `useDirtyGuard` call so this doesn't register its own redundant
   // `beforeunload` listener for a value nothing reads for that purpose — see `computeContentDirty`
   // above for the comparison itself.
-  const contentDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const textDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const contentDirty = computePreviewDirty({ textDirty, featuredMediaId, original });
 
   // Assistant edits (todos.md:367, 09-24): `content_post_update` and friends publish on the content
   // bus when a tool result or run lands (`AssistantDock.hooks.tsx`), and this editor never re-read
@@ -730,16 +741,16 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   }
 
   // Standing-draft autosave scheduling — fires a debounced write whenever the working copy actually
-  // differs from what's saved. Deliberately does NOT clear the draft when `contentDirty` goes back
+  // differs from what's saved. Deliberately does NOT clear the draft when `textDirty` goes back
   // to `false` on its own (e.g. the operator edits back to the original value): only a real
   // Save/Publish (`save`'s own `clearStandingDraft` call below) or an explicit Discard
   // (`discardRecoveredDraft`) ever clears a parked draft.
   useEffect(() => {
-    if (!post?.id || !contentDirty) return;
+    if (!post?.id || !textDirty) return;
     autosave.scheduleAutosave(
       buildPostAutosaveDraft(post, { title, slug, bodyJson: bodyJson as Record<string, unknown>, author, showAuthor })
     );
-  }, [post, contentDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
+  }, [post, textDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
 
   // Template-preview URL (moved from `PostEditor.tsx`/`PostPreview`, see `PostEditorController
   // .templatePreviewUrl`'s own doc) and the pending-content-preview's hidden form target (moved from
@@ -768,7 +779,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // itself is still read fresh via closure for the `active`/`null` check above, same as `postId`
     // is elsewhere in this hook — only the DEPENDENCY entry is narrowed.
     // `previewForm` (2026-10-05): a remounted form + iframe pair must be re-submitted into.
-    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, previewForm]
+    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, author, showAuthor, featuredMediaId, previewForm]
   );
 
   /**
