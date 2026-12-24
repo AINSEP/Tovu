@@ -74,6 +74,8 @@ test("provider cards read a replaced store, apply status and legacy-key port aft
   const path = `/api/admin/v1/workspaces/${WS}/plugins/obs/provider-settings`;
   const before = await dispatchJsonRequest(app, "GET", path);
   assert.equal(before.status, 200);
+  // The card's revision names the saved public values, so a later save can tell they changed underneath it.
+  assert.equal((before.body as { revision: string }).revision, JSON.stringify([["endpoint", "https://old.example.test"]]));
   assert.deepEqual((before.body as { fields: unknown[] }).fields, [
     { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: true, value: "https://old.example.test" },
     { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
@@ -84,7 +86,7 @@ test("provider cards read a replaced store, apply status and legacy-key port aft
   deps.legacyProviderCredential = async input => { reads.push(["legacy", input]); return true; };
   assert.deepEqual(await dispatchJsonRequest(app, "GET", path), { status: 200, body: {
     pluginId: "obs", store: "project", usedByThisSite: false, usedBy: [], projectAvailable: true,
-    appliesAt: "restart", legacyCredential: true, fields: [
+    appliesAt: "restart", legacyCredential: true, revision: "[]", fields: [
       { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: false },
       { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
     ],
@@ -156,7 +158,7 @@ test("GET lists the declared fields (first declaration of a name wins); nothing 
   const { call, permissions } = await serve(t);
   const { status, json } = await call("GET", `${WS}/plugins/obs/provider-settings`);
   assert.equal(status, 200);
-  assert.deepEqual(json, { pluginId: "obs", store: "project", usedByThisSite: false, usedBy: [], projectAvailable: true, appliesAt: "now", fields: [
+  assert.deepEqual(json, { pluginId: "obs", store: "project", usedByThisSite: false, usedBy: [], projectAvailable: true, appliesAt: "now", revision: "[]", fields: [
     { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: false },
     { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
   ] });
