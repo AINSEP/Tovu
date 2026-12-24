@@ -507,6 +507,9 @@ test("every wired registration publishes the inputSchema from its catalog entry 
   // Retired read tool ids in the catalog's prose point at their content_read cards, using the same
   // rewrite the collapse applies. Trash also supplies its own display-kind guidance.
   const rewrite = createRetiredReadToolIdRewriter({ retiredIds: new Set([...RETIRED_READ_TOOL_TO_CARD.keys()].filter((retired) => !registrations.has(retired))) });
+  // Name every entry without a schema first: comparing one fails as `"undefined" is not valid JSON`, with no tool id.
+  const compared = [...registrations.keys()].filter((id) => !DERIVED_CONTENT_READ_IDS.has(id) && !CATALOG_SCHEMA_OVERRIDE_IDS.has(id));
+  assert.deepEqual(compared.filter((id) => !catalogEntry(id).inputSchema), [], "these tools' catalog entries declare no inputSchema");
   for (const [id, registration] of registrations) {
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     if (DERIVED_CONTENT_READ_IDS.has(id)) continue; // union schema / concatenated description — see DERIVED_CONTENT_READ_IDS's own doc

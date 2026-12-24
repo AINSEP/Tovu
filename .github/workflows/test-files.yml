@@ -58,12 +58,16 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/site-chat/package-lock.json
+            apps/admin/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
         run: node development/scripts/install-without-desktop.mjs ci
       - name: Build packages/sdk
         run: npm run build --workspace=packages/sdk
       - name: Install site-chat dependencies
         run: npm ci --prefix apps/site-chat
+      # Some server tests load the admin's own package (editor schema, assistant activation).
+      - name: Install admin dependencies
+        run: npm ci --prefix apps/admin
       - name: Headless Chromium for the layout tests
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
