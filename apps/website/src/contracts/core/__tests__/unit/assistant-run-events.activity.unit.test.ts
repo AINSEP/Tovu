@@ -42,8 +42,10 @@ test("terminal notices use Tovu's actionable copy and keep failures distinct fro
   assert.deepEqual(terminalOutcomeNotice({ raw: JSON.stringify({ payload: { status: "canceled", signal: "SIGTERM" } }) }), {
     kind: "status", label: "Run canceled", detail: "Any changes already made are still in place.",
   });
-  assert.equal(terminalFailureError({ raw: raw })?.message,
-    "The agent process exited without answering (exit code 2, signal none, resumable yes).");
+  // The saved error is Jini chat's plain wording; the exit code stays on the error's `failure` evidence, and `resumable` picks the sentence.
+  assert.equal(terminalFailureError({ raw: raw })?.message, "The run stopped unexpectedly. You can continue it.");
+  assert.equal(terminalFailureError({ raw: JSON.stringify({ payload: { status: "failed", code: 2, signal: null, resumable: false } }) })?.message,
+    "The run stopped unexpectedly. You cannot continue it.");
   assert.equal(terminalFailureError({ raw: JSON.stringify({ payload: { status: "canceled" } }) }), null);
   assert.deepEqual(terminalReasonNotice({ reason: "max_tool_turns" }), {
     kind: "status", code: "max_tool_turns", label: "Stopped early — tool-step limit reached",
