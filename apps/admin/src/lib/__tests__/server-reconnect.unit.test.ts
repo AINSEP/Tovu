@@ -9,9 +9,17 @@ import { createServerReconnect, probeReadyz, shouldRetryAfterReconnect, type Ser
  * and the retry wrapper `request()` uses. Fakes only — no real server, no module mocks.
  */
 
+/** Jini's default wait between the slow probes that go on after a reconnect has given up. */
+const SLOW_POLL_MS = 5_000;
+
+/** Short waits end at once. The slow wait never ends: ending it at once would make the slow probe loop spin forever. */
 function fakeClock() {
   let now = 0;
-  return { now: () => now, sleep: async ({ ms }: { ms: number }) => void (now += ms) };
+  const sleep = async ({ ms }: { ms: number }) => {
+    if (ms >= SLOW_POLL_MS) return new Promise<void>(() => {});
+    now += ms;
+  };
+  return { now: () => now, sleep };
 }
 
 function fakeReconnect(back: boolean): ServerReconnect & { waits: number; reached: number } {
@@ -297,10 +305,9 @@ describe("browser reconnect wiring", () => {
       const clock = fakeClock();
       let serverUp = false;
       const reconnect = createServerReconnect({
-        ...browserServerReconnectDeps(), probe: async () => serverUp, now: clock.now,
-        // The slow wait never ends here, so only the visible tab can trigger the next probe.
-        sleep: ({ ms }) => (ms === 5_000 ? new Promise<void>(() => {}) : clock.sleep({ ms })),
-      }, { timeoutMs: 100, pollMs: 50, slowPollMs: 5_000 });
+        // The clock's slow wait never ends, so only the visible tab can trigger the next probe.
+        ...browserServerReconnectDeps(), probe: async () => serverUp, ...clock,
+      }, { timeoutMs: 100, pollMs: 50, slowPollMs: SLOW_POLL_MS });
       expect(await reconnect.waitUntilReachable()).toBe(false);
       expect(reconnect.getStatus()).toBe("unreachable");
       serverUp = true;
