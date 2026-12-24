@@ -160,7 +160,9 @@ describe("useChatDisplayPreferences", () => {
     await waitFor(() => expect(port.saves.at(-1)?.previous).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: false }));
   });
 
-  it("reports a failed save and still applies the choice for the session", async () => {
+  // Jini 0.7.49: a choice that could not be saved is not kept on screen as if it had been (the pane would
+  // disagree with what a reload shows); the last saved choice returns and the failure stays visible.
+  it("reports a failed save and shows the last saved choice again", async () => {
     const port = fakePort();
     port.failSaves = true;
     const { result } = renderHook(() => useChatDisplayPreferences(port));
@@ -168,13 +170,17 @@ describe("useChatDisplayPreferences", () => {
 
     await act(async () => result.current.update({ showUsageLine: false }));
 
-    expect(result.current.saveFailed).toBe(true);
-    expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, showUsageLine: false });
+    await waitFor(() => expect(result.current.saveFailed).toBe(true));
+    expect(result.current.preferences).toEqual(DEFAULT_CHAT_DISPLAY);
+    expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, showUsageLine: false }, previous: DEFAULT_CHAT_DISPLAY }]);
 
-    // The next save that works clears the error.
+    // The next save that works clears the error, builds on the last saved choice (the failed edit is not
+    // silently retried), and shows the new choice.
     port.failSaves = false;
-    await act(async () => result.current.update({ showThinking: true }));
+    await act(async () => result.current.update({ showThinking: false }));
     await waitFor(() => expect(result.current.saveFailed).toBe(false));
+    expect(port.saves.at(-1)).toEqual({ next: { ...DEFAULT_CHAT_DISPLAY, showThinking: false }, previous: DEFAULT_CHAT_DISPLAY });
+    await waitFor(() => expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, showThinking: false }));
   });
 
   it("drops the optimistic copy once stored values agree, so a change made elsewhere shows up", async () => {
