@@ -188,6 +188,7 @@ test("include mail: dns_plan adds the mail port's records and dns_verify saves t
   const planned = await h.call("dns_plan", { hostname: "example.com", include: ["mail"] });
   assert.deepEqual((planned.changes as Array<{ op: string; after: { name: string; values: string[] } }>).map(change => [change.op, change.after.name, change.after.values]), [["create", "example.com", ["v=spf1 include:resend.test ~all"]]]);
   await h.call("dns_verify", { hostname: "example.com", include: ["mail"] });
-  assert.deepEqual(h.bindings.rows.get("example.com")?.requirements, [mail], "the site's own DMARC is kept, so no hint is saved");
+  // The saved requirement carries Jini's `fromMailInclude` marker, which lets a later include replace it even if the provider changed.
+  assert.deepEqual(h.bindings.rows.get("example.com")?.requirements, [{ ...mail, fromMailInclude: true }], "the site's own DMARC is kept, so no hint is saved");
   await assert.rejects(harness().call("dns_plan", { hostname: "example.com", include: ["mail"] }), { name: "ToolInputError", message: "dns_plan: this site cannot report its mail provider's DNS records." });
 });

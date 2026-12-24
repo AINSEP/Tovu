@@ -35,7 +35,7 @@ test("no DMARC anywhere: the provider's records plus a monitoring-only DMARC hin
 
 test("an existing DMARC record is kept: no hint, and the provider's own DMARC is dropped rather than added beside it", async () => {
   const zone = manual({ "_dmarc.example.com|TXT": ['"v=DMARC1; p=reject"'] });
-  assert.deepEqual(await run("example.com", zone, port(resend())), [resend([DKIM, SPF], "example.com")]);
+  assert.deepEqual(await run("example.com", zone, port(resend())), [{ ...resend([DKIM, SPF], "example.com"), fromMailInclude: true }]);
   const withProviderDmarc = await run("example.com", zone, port(resend([DKIM, PROVIDER_DMARC])));
   assert.deepEqual(withProviderDmarc.map(requirement => requirement.records), [[DKIM]]);
   assert.deepEqual(await run("example.com", zone, port(resend([PROVIDER_DMARC]))), [], "nothing left to require");
