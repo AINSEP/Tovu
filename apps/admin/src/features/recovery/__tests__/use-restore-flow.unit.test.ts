@@ -78,7 +78,7 @@ describe("mount / point-change effect", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: "" }, 500));
     const { result } = renderHook(() => useWiredRestoreFlow({ point: POINT }));
     await waitFor(() => expect(result.current.error).not.toBeNull());
-    expect(result.current.error).toBe("Failed to compute the discarded-write-window disclosure");
+    expect(result.current.error).toBe("Couldn't work out what a restore would discard");
     expect(result.current.disclosure).toBeNull();
   });
 
@@ -453,7 +453,7 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
   it("surfaces a disclosure failure from the fake port's rejected computeRecoveryDisclosure", async () => {
     const port = createFakeRestoreFlowPort({ disclosureError: new Error("boom from fake") });
     const { result } = renderHook(() => useRestoreFlow({ point: POINT, port, host: RESTORE_FLOW_HOST }));
-    await waitFor(() => expect(result.current.error).toBe("Failed to compute the discarded-write-window disclosure"));
+    await waitFor(() => expect(result.current.error).toBe("Couldn't work out what a restore would discard"));
     expect(result.current.disclosure).toBeNull();
   });
 });
