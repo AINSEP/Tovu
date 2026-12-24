@@ -21,7 +21,8 @@ test("first-copy card pluralizes counts and sums every left-out table without ex
   assert.match(ui.resource.text, /<dt>Destination<\/dt><dd>catalog on db\.example<\/dd>/);
   assert.match(ui.resource.text, /<dt>Copies<\/dt><dd>1 table, 1 row, as of snapshot-one<\/dd>/);
   assert.match(ui.resource.text, /<dt>Replaces<\/dt><dd>Nothing\. This is the first copy\.<\/dd>/);
-  assert.match(ui.resource.text, /<dt>Left out<\/dt><dd>Logins and saved keys \(7 rows\); 1 row \(search indexes are rebuilt from the content, not copied\)\. Photos and files stay where they are\.<\/dd>/);
+  // A value over 80 characters is wrapped in the card's line-keeping span; this one lists two reasons, so it is.
+  assert.match(ui.resource.text, /<dt>Left out<\/dt><dd><span class="mcpui-detail-text" style="white-space:pre-wrap">Logins and saved keys \(7 rows\); 1 row \(search indexes are rebuilt from the content, not copied\)\. Photos and files stay where they are\.<\/span><\/dd>/);
   assert.doesNotMatch(ui.resource.text, /SECRET|postgres:\/\//);
   const match = ui.resource.text.match(/var PLAN = (.+);/);
   assert.ok(match);
