@@ -31,6 +31,7 @@ import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/si
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
 import { catalog as themePagePublishedCatalog } from "../../features/theme/page-publish-tool.js";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import test from "node:test";
 
 import { assertRepairKeywords } from "@jini-ai/core/tool-input-repairs";
@@ -504,6 +505,11 @@ const isPanelVersionTool = (id: string): id is PanelVersionToolId => (PANEL_VERS
 // 1. Published contracts
 // ---------------------------------------------------------------------------
 
+/** The two published fields as they go over the wire: Jini batch metadata uses Symbols (87a7e2e39). */
+function wireContract({ description, inputSchema }: ToolRegistration["descriptor"]) {
+  return { description, inputSchema: JSON.parse(JSON.stringify(inputSchema)) as unknown };
+}
+
 test("every wired registration publishes the inputSchema from its catalog entry — the descriptor no longer carries only {id, description}", () => {
   const registrations = registrationsById();
   const settingsDeps = toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() });
@@ -513,8 +519,11 @@ test("every wired registration publishes the inputSchema from its catalog entry 
   // Name every entry without a schema first: comparing one fails as `"undefined" is not valid JSON`, with no tool id.
   const compared = [...registrations.keys()].filter((id) => !DERIVED_CONTENT_READ_IDS.has(id) && !CATALOG_SCHEMA_OVERRIDE_IDS.has(id));
   assert.deepEqual(compared.filter((id) => !catalogEntry(id).inputSchema), [], "these tools' catalog entries declare no inputSchema");
+  assert.deepEqual([...registrations.keys()].filter((id) => !registrations.get(id)!.descriptor.inputSchema), [], "these tools publish no inputSchema");
+  // Gathered for every tool and compared once after the loop, so one run names every mismatch.
+  const published: Record<string, ReturnType<typeof wireContract>> = {};
+  const fromCatalog: Record<string, ReturnType<typeof wireContract>> = {};
   for (const [id, registration] of registrations) {
-    assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     if (DERIVED_CONTENT_READ_IDS.has(id)) continue; // union schema / concatenated description — see DERIVED_CONTENT_READ_IDS's own doc
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
@@ -534,11 +543,13 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
-    const expected = rewrite(expectedRegistration!).descriptor;
-    // Jini batch metadata uses Symbols; the published contract is the JSON wire schema (87a7e2e39).
-    assert.deepEqual(JSON.parse(JSON.stringify(registration.descriptor.inputSchema)), JSON.parse(JSON.stringify(expected.inputSchema)), `${id}'s published schema must be its catalog entry's, not a second copy`);
-    assert.equal(registration.descriptor.description, expected.description);
+    published[id] = wireContract(registration.descriptor);
+    fromCatalog[id] = wireContract(rewrite(expectedRegistration!).descriptor);
   }
+  const mismatched = Object.keys(published).filter((id) => !isDeepStrictEqual(published[id], fromCatalog[id]));
+  const onlyMismatched = (contracts: typeof published) => Object.fromEntries(mismatched.map((id) => [id, contracts[id]]));
+  assert.deepEqual(onlyMismatched(published), onlyMismatched(fromCatalog),
+    `published description or schema must be the catalog entry's, not a second copy: ${mismatched.join(", ")}`);
 });
 
 test("every content_read card preserves member inputs through published properties or canonical selector aliases", async () => {
