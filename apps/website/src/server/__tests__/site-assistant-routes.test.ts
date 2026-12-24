@@ -120,7 +120,7 @@ function chunk(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
 function functionCallCandidate(name: string, args: unknown, id: string): string {
-  return chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args, id } }] }, index: 0 }] });
+  return chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args, id } }] }, finishReason: "STOP", index: 0 }] });
 }
 function textCandidate(text: string, finishReason: string): string {
   return chunk({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason, index: 0 }] });
@@ -240,7 +240,7 @@ test("T1 HTTP turn has a four-call cap across parallel calls and emits no raw au
     if (count !== 1) return sseBody(textCandidate("Done.", "STOP"));
     return sseBody(chunk({ candidates: [{ content: { role: "model", parts: Array.from({ length: 5 }, (_, n) => ({
       functionCall: { name: "list_categories", args: {}, id: `cap-${n}` },
-    })) }, index: 0 }] }));
+    })) }, finishReason: "STOP", index: 0 }] }));
   });
   const response = await postChat(baseUrl);
   assert.equal(response.status, 200);
@@ -544,6 +544,7 @@ test("POST /api/site-assistant/chat never emits a client_directive for a trashed
                   { functionCall: { name: navigate, args: { page: "nonexistent-id" }, id: "call_2" } },
                 ],
               },
+              finishReason: "STOP",
               index: 0,
             },
           ],

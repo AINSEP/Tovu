@@ -48,7 +48,7 @@ const alwaysAllow = async () => ({ allowed: true, reason: "test" });
 const AG_UI_ACCEPT = "text/event-stream; agui=1";
 const chunk = (payload: Record<string, unknown>) => `data: ${JSON.stringify(payload)}\n\n`;
 const functionCall = (name: string, id: string): StubProviderReply => ({ status: 200,
-  body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args: {}, id } }] }, index: 0 }] }) });
+  body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args: {}, id } }] }, finishReason: "STOP", index: 0 }] }) });
 const text = (reply: string): StubProviderReply => ({ status: 200,
   body: chunk({ candidates: [{ content: { role: "model", parts: [{ text: reply }] }, finishReason: "STOP", index: 0 }] }) });
 

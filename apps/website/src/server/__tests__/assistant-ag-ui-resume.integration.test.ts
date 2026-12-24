@@ -508,7 +508,7 @@ async function enableVisitorAsk({ t, deps, siteOrigin }: { t: import("node:test"
   const providerUrl = await startStubProviderServer(t, (count: number, body: Record<string, unknown>) => {
     providerRequests.push(body);
     return count === 1
-      ? { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "list_categories", args: {}, id: "ask-call" } }] }, index: 0 }] }) }
+      ? { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "list_categories", args: {}, id: "ask-call" } }] }, finishReason: "STOP", index: 0 }] }) }
       : { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ text: "Finished." }] }, finishReason: "STOP", index: 0 }] }) };
   });
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
