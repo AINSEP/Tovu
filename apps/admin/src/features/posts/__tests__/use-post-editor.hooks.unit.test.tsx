@@ -1915,7 +1915,8 @@ describe("usePostEditor — optimistic concurrency", () => {
     });
 
     expect(result.current.saveConflict).toBeNull();
-    expect(result.current.error).toBe("slug 'taken' already exists");
+    // Jini 0.7.50 replaces the server's raw slug refusal with a plain translated line (fakeT is the identity).
+    expect(result.current.error).toBe("Choose a different URL slug for this post.");
   });
 
   // Was "falls back to an unguarded save only when no post has loaded yet": that save wrote the

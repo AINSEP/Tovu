@@ -1840,7 +1840,8 @@ describe("external-change notice", () => {
   it("translates the shared notice and wires both choices", async () => {
     const user = userEvent.setup();
     const { ctrl } = renderPostEditor({ pendingExternalVersion: 4, t: (key) => `T:${key}` });
-    expect(screen.getByText(/^T:Changed outside the editor/)).toBeInTheDocument();
+    // Jini 0.7.50 words the post notice as "This post changed outside the editor…" (its dictionary carries it in every locale).
+    expect(screen.getByText("T:This post changed outside the editor. Loading the latest version discards your unsaved edits.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /load latest/i }));
     expect(ctrl.loadExternalChange).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: /keep my edits/i }));
@@ -1876,7 +1877,8 @@ it("typing in a new post then clicking Save creates the edited document once", a
   expect(navigate).toHaveBeenCalledWith("/posts/my-first-post", { replace: true });
   expect(screen.getByTestId("term-picker")).toHaveTextContent("post/created-post-1");
   expect(screen.getByTestId("content-analysis")).toHaveTextContent("created-post-1@1:My first post");
-  expect(screen.getByRole("link", { name: "view ↗" })).toHaveAttribute("href", "/my-first-post");
+  // Jini 0.7.50 offers the public "view" link only for a live post; a first save is a draft, which answers 404 there.
+  expect(screen.queryByRole("link", { name: "view ↗" })).not.toBeInTheDocument();
 });
 
 it("a local preview reveals the server frame and saved panels when the first Save supplies an id", () => {
@@ -1893,7 +1895,19 @@ it("a local preview reveals the server frame and saved panels when the first Sav
   expect(screen.getByTitle("Post preview")).toBeInTheDocument();
   expect(screen.getByTestId("term-picker")).toHaveTextContent("post/p1");
   expect(screen.getByTestId("content-analysis")).toHaveTextContent("p1@1");
+  // Still a draft, so no public link (Jini 0.7.50); the published and scheduled cases are pinned below.
+  expect(screen.queryByRole("link", { name: "view ↗" })).not.toBeInTheDocument();
+});
+
+it("offers the public view link only for a live post: published yes, draft or scheduled for later no", () => {
+  const { unmount } = renderPostEditor({ post: { ...DRAFT_POST, status: "published" as const } as AdminPost });
   expect(screen.getByRole("link", { name: "view ↗" })).toHaveAttribute("href", "/hello-world");
+  unmount();
+  const scheduled = renderPostEditor({ post: { ...DRAFT_POST, status: "published" as const, publishAt: "2999-01-01T00:00:00.000Z" } as AdminPost });
+  expect(screen.queryByRole("link", { name: "view ↗" })).not.toBeInTheDocument();
+  scheduled.unmount();
+  renderPostEditor({ post: DRAFT_POST as AdminPost });
+  expect(screen.queryByRole("link", { name: "view ↗" })).not.toBeInTheDocument();
 });
 
 it("discarding an unsaved post describes local loss rather than moving a server row to trash", () => {
