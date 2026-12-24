@@ -69,9 +69,11 @@ jobs:
       - name: Commerce test database
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
       - name: Video preview binaries
+        # A stalled download once held a shard until the job limit, so its tests never ran.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils ffmpeg
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Test selected files
         env:
           PGHOST: localhost
