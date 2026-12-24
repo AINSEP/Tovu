@@ -82,7 +82,7 @@ function noticesBundle({ ctrl, post }: ReadyInput): PostEditorReadyScreen["notic
     discardRecoveredDraft: ctrl.discardRecoveredDraft,
     autosaveStaleBasis: ctrl.autosaveStaleBasis,
     saveConflict: ctrl.saveConflict,
-    saveOverwritingConflict: ctrl.saveOverwritingConflict,
+    saveOverwritingConflict: ctrl.saveOverwritingConflict, saving: ctrl.saving,
     dismissSaveConflict: ctrl.dismissSaveConflict,
     pendingExternalVersion: ctrl.pendingExternalVersion,
     loadExternalChange: ctrl.loadExternalChange,

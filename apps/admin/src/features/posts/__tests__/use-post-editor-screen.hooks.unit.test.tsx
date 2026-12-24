@@ -109,6 +109,10 @@ describe("usePostEditorScreen", () => {
     expect(ready.unchangedSave).toMatchObject({ open: true, pending: true });
   });
 
+  it.each([true, false])("tells the notices whether a save is running (%s), so the overwrite button can wait for it", (saving) => {
+    expect(renderScreen({ saving }).notices.saving).toBe(saving);
+  });
+
   it("passes the controller's setView through to the view bar", () => {
     const setView = vi.fn();
     const { result } = render(() => controller({ setView }));
