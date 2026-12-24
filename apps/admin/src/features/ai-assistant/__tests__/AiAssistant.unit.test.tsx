@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AiAssistant } from "../AiAssistant";
+import { resetLocalAgentDetectionCache } from "@/lib/execution-settings";
 import { getNav } from "@/nav";
 import { publishAssistantDockState, resetAssistantDockBus, subscribeToAssistantDockRequests } from "@jini-ai/admin/shell/lib/assistant-dock-bus";
 
@@ -46,6 +47,9 @@ let fetchMock: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
+  // The execution port keeps the last CLI detection for the page's lifetime (so reopening the tab does not
+  // re-scan). Without this, the first case that answers "none found" decides what every later case sees.
+  resetLocalAgentDetectionCache();
 });
 
 afterEach(() => {
