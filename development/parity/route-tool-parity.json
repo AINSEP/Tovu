@@ -4267,8 +4267,6 @@
     "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1df291e0d0f": "A05",
     "apps/admin/src/features/themes/hooks/use-theme-explore.hooks.ts#window.addEventListener:6daf7ab759d1": "A81",
     "apps/admin/src/hooks/use-tovu-execution-adapters.hooks.ts#onConfigChange:fadb5e5734e4": "A12",
-    "apps/admin/src/integrations/jini-kits.ts#createElement:fcfe4162dfb5": "A94",
-    "apps/admin/src/integrations/jini-kits.ts#onChange:9d653dd4b02c": "A94",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#a:85951a3f46d9": "A95",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#button:7a4e45fdd79f": "A95",
     "apps/admin/src/lib/media-embed-extension.tsx#MediaEditDialog.onCancel:df7261a5fbd5": "A43",
