@@ -169,7 +169,9 @@ const DENIED: ReadonlyArray<{ id: string; input: Record<string, unknown>; permis
   { id: "taxonomy_rename_term", input: { termId: "t", newName: "B" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
   { id: "taxonomy_assign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ToolInputError", coded: true },
   { id: "taxonomy_unassign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ToolInputError", coded: true },
-  { id: "taxonomy_plan_merge_term", input: { fromTermId: "a", intoTermId: "b" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
+  // The merge gateway's own refusal (its ForbiddenError, which carries the permission-refusal mark) is not one of the
+  // taxonomy rules' classes, so unlike its siblings it keeps its class and has no TAXONOMY_FORBIDDEN prefix.
+  { id: "taxonomy_plan_merge_term", input: { fromTermId: "a", intoTermId: "b" }, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
 ];
 
 test("(d) a principal without the permission gets the same error class, code and message", async () => {
