@@ -190,9 +190,13 @@ test('local-host/name/trash/live-db-alias/storage/schema refusals are fixed and 
   await rejects(f.peer, 'B', 'Only local SQLite sites can be read.');
   fs.writeFileSync(meta, JSON.stringify({ siteId: 'B', storage: { kind: 'sqlite' } }));
   // ADR-066: adopted sites track pending steps in the TS ledger; the frozen Drizzle chain stays intact.
+  // A site last opened before the newest step lacks both its ledger row and its schema change, so undo
+  // the change too: re-running 0052's ADD COLUMN on a database that already has the column would fail.
+  await f.b.kernel.execute(sql`ALTER TABLE mail_send_ledger DROP COLUMN error_message`);
   await f.b.kernel.execute(sql`DELETE FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${CONTENT_MIGRATIONS.at(-1)!.id}`);
   assert.notEqual(await f.peer.resolve(required), 'current', 'an out-of-date site is upgraded, then read');
   assert.equal((await f.b.kernel.query(sql`SELECT id FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${CONTENT_MIGRATIONS.at(-1)!.id}`)).length, 1);
+  await assert.doesNotReject(f.b.kernel.query(sql`SELECT error_message FROM mail_send_ledger LIMIT 1`), 'the upgrade re-applied the schema change');
 });
 
 test('peer content/chat/journal connections reject writes; missing dependencies poison every operation except await', async t => {
