@@ -28,7 +28,8 @@ test("known origins are freshly read, deduplicated, and exclude superseded conne
     { baseUrl: 'https://old.example', sealed: null, updatedAt: 'a' }, { baseUrl: peer, sealed: null, updatedAt: 'b' }, { baseUrl: 'https://peer.example', sealed: {}, updatedAt: 'a' },
   ] }, publishHistoryStore: { listLiveUrls: async () => [origin + '/repo'] }, originRegistry: { canonicalOrigin: async () => ({ scheme: 'https', host: 'configured.example', source: 'workspace-setting' }) } };
   assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://peer.example', origin, origin + '/repo']);
-  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin, origin + '/repo']);
+  // Once the connected peer moves, the site's bare origin is no longer a peer; the publish history names it with its base path only.
+  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin + '/repo']);
 });
 test("registration is readOnly and permission denial prevents origin reads and fetches", async () => {
   let reads = 0;
