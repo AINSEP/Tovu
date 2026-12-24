@@ -356,6 +356,13 @@ describe("VisitorCredentialForm", () => {
     expect(setWidget.mock.calls).toEqual([[{ widget: "vanilla" }], [{ widget: "react" }]]);
   });
 
+  it("offers no Max tokens field, because the server caps every visitor reply itself", () => {
+    render(<VisitorCredentialForm {...requiredVisitorCredentialFormHooks} useVisitorCredentialFormHook={() => fakeController()} />);
+    // The form itself is up, so the missing field is a choice and not a form that failed to load.
+    expect(screen.getByRole("combobox", { name: "Provider" })).toBeInTheDocument();
+    expect(screen.queryByText(/Max tokens/)).toBeNull();
+  });
+
   it("reports a failed settings read without displaying default provider fields", () => {
     render(<VisitorCredentialForm {...requiredVisitorCredentialFormHooks} useVisitorCredentialFormHook={() => fakeController({
       loadState: { status: "error", message: "Stored settings unavailable" },

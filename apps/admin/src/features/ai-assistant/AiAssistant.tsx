@@ -403,7 +403,7 @@ export function VisitorCredentialKeyFooter({
 
 /**
  * The "Save model settings" control and status line, in `ByokProviderForm`'s `modelFooter` slot.
- * It saves Model plus the Base URL and Max tokens inside Advanced; it never writes the key.
+ * It saves Model plus the Base URL inside Advanced; it never writes the key.
  *
  * Gated on `dirty` exactly as the old single Save was: this is the button that could otherwise
  * offer, on load, to write back the values the server just sent — or, if hydration had failed, this
@@ -517,7 +517,7 @@ export function VisitorCredentialForm({
           UPSTREAM in `@jini-ai/ui` for this screen rather than a fork of the component — the standing
           decision on this workstream. Show sits on the key's own line, Test key + Save key in a row
           under it (owner, 2026-10-09); their results go directly under that; "Save model settings" sits directly under Model;
-          Base URL and Max tokens (rarely changed) fold behind "Advanced" after Model. */}
+          Base URL (rarely changed) folds behind "Advanced" after Model. */}
       <ByokProviderForm
         presets={DEFAULT_PROVIDER_PRESETS}
         config={config}
@@ -538,7 +538,7 @@ export function VisitorCredentialForm({
         apiKeyStoredExternally={hasUsableKey}
         deferMissingFeedback
         apiKeyPlaceholder={apiKeyPlaceholder}
-        collapseAdvanced
+        collapseAdvanced showMaxTokensField={false /* visitor replies use a fixed server limit */}
         apiKeyActions={
           <VisitorCredentialKeyActions
             config={config}
