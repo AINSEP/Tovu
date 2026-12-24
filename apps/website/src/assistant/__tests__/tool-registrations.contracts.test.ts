@@ -104,6 +104,7 @@ import { themeSaveOriginalCatalog } from "../../features/theme/save-original-too
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { recoveryAgentToolCatalog } from "../../features/recovery/tool-copy.js";
 import { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
+import { settingsResetCatalog } from "../../features/settings/reset-tool.js";
 import { uiLocalesAgentToolCatalog } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
 import { sitesAgentToolCatalog } from "../../features/sites/index.js";
@@ -343,7 +344,9 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "publish-credential-verify": publishCredentialVerifyCatalog as unknown as AgentToolDefinition[],
   "theme-save-original": themeSaveOriginalCatalog as unknown as AgentToolDefinition[],
   workspace: getWorkspaceAgentToolCatalog() as unknown as AgentToolDefinition[],
-  settings: getSettingsAgentToolCatalog() as unknown as AgentToolDefinition[],
+  // The package still lists `settings_reset` as never wired, with no inputSchema. Tovu wires its own,
+  // so the host entry goes first: `catalogEntry` takes the first match.
+  settings: [...settingsResetCatalog, ...getSettingsAgentToolCatalog()] as unknown as AgentToolDefinition[],
   "settings-ui-locales": uiLocalesAgentToolCatalog as unknown as AgentToolDefinition[],
   entries: entriesAgentToolCatalog as unknown as AgentToolDefinition[],
   taxonomy: taxonomyAgentToolCatalog as unknown as AgentToolDefinition[],
