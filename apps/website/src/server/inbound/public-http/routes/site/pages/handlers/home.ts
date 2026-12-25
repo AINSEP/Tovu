@@ -18,6 +18,7 @@ import { runPostContentPhase, runPreContentPhase } from "#src/platform/routing/i
 import { buildExtraHead } from "../extra-head.js";
 import { resolvePerVisitorResponse, sendPublicPage } from "../response.js";
 import { serveStaticThemeIndex } from "../static-tier.js";
+import { hasStaticThemeIndex } from "@jini-ai/cms/public-http/routes/site/pages/static-tier";
 import { serveHomePage } from "@jini-ai/cms/public-http/routes/site/pages/handlers/home";
 import { listingBatchNotFound } from "./listing.js";
 import { renderTemplateBranchIfEligible, renderGenericPostPage } from "./post.js";
@@ -33,7 +34,9 @@ export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
     resolveStaticMenusForRender: required => resolveStaticMenusForRender({ deps, ...required }),
     renderTemplateBranchIfEligible: (required, optional) => renderTemplateBranchIfEligible({ deps, ...required }, optional),
     renderGenericPostPage: required => renderGenericPostPage({ deps, ...required }),
-    title: () => resolveSiteTitleForRender(deps), widgets: required => resolveWidgetsForRender({ deps, ...required }),
+    title: () => resolveSiteTitleForRender(deps),
+    // The static index resolves its own regions after expanding partials.
+    widgets: async required => hasStaticThemeIndex(required) ? undefined : resolveWidgetsForRender({ deps, ...required }),
     mediaTransformVersions: () => resolveMediaTransformVersionsForRender(deps), extraHead: required => buildExtraHead({ deps, ...required }),
     staticIndex: required => serveStaticThemeIndex({ req, res, deps, ...required }), timeZone: () => resolveSiteTimeZoneForRender(deps),
     mediaAssetMetadata: (required, optional) => resolveMediaAssetMetadataForRender({ deps, ...required }, optional),

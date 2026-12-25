@@ -43,7 +43,7 @@ export interface DiscoveredTheme {
   dir: string;
   tokens: ThemeTokens;
   /**
-   * Light-mode token overrides (static tier only), from an optional `tokens.light.json` sibling to
+   * Light-mode token overrides, from an optional `tokens.light.json` sibling to
    * `tokens.json`. Empty object when the theme ships no light variant — a static theme is not
    * required to support both modes, and an empty `:root[data-theme="light"] {}` override block is
    * harmless (it overrides nothing, so the page just stays on its dark values).
@@ -143,9 +143,7 @@ function loadThemeCss({ themeDir, manifest }: { themeDir: string; manifest: Them
 function loadThemeAssets(required: { themeDir: string; siteManifest: ThemeManifest; packageThemesDir: string | null }, _optional = {}) {
   const { themeDir, siteManifest, packageThemesDir } = required;
   const errors: string[] = [];
-  // The static tier's whole on-disk layout — light tokens, pages/, root partials — loaded in one
-  // call rather than as branches threaded through the tier-agnostic loading below. Empty for every
-  // other tier, so nothing here needs to re-test which tier this is.
+  // All tiers can supply a light palette. Only the static tier supplies HTML pages and partials.
   const { tokensLight, pages: sitePages, partials, errors: staticErrors } = loadStaticTierAssets({
     themeDir,
     tier: siteManifest.tier,

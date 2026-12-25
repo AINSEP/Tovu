@@ -24,7 +24,7 @@ function makeTheme(pageHtml: string): DiscoveredTheme {
   };
 }
 
-test("a static page missing the token stylesheet sentinel emits an observable warning", () => {
+test("a static page missing the token stylesheet sentinel puts both palettes in the head and warns", () => {
   const source = "<!doctype html>\n<html><head></head><body>untokened</body></html>";
   const warnings: unknown[][] = [];
   const originalWarn = console.warn;
@@ -32,10 +32,10 @@ test("a static page missing the token stylesheet sentinel emits an observable wa
 
   try {
     const rendered = renderStaticPage({ theme: makeTheme(source), pageId: "index" });
-    assert.equal(rendered, source);
+    assert.equal(rendered, source.replace("</head>", '<style>\n:root {\n  --color: red;\n}\n:root[data-theme="light"] {\n  --color: white;\n}\n</style>\n</head>'));
     assert.deepEqual(warnings, [
       [
-        "[theme] static page 'sentinel-test/index' is missing the exact token stylesheet sentinel; design tokens were not injected",
+        "[theme] static page 'sentinel-test/index' is missing the exact token stylesheet sentinel; design tokens were inserted in the document head",
       ],
     ]);
   } finally {
@@ -100,4 +100,14 @@ test("page links route home and sibling pages while preserving path-qualified an
     '<a href="nested/about.html">Nested</a><a href="#about">Section</a>');
   assert.equal(renderStaticPage({ theme, pageId: "index" }),
     '<a href="/">Home</a><a href="/about-us">About</a><a href="nested/about.html">Nested</a><a href="#about">Section</a>');
+});
+
+test("commented stylesheets and script examples cannot consume the palette", (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const examples = `<!-- ${STYLESHEET_SENTINEL} --><script>const end = "</head>";</script>`;
+  for (const link of ["", STYLESHEET_SENTINEL]) {
+    const source = `<html><head>${examples}${link}</head><body></body></html>`;
+    const html = renderStaticPage({ theme: makeTheme(source), pageId: "index" });
+    assert.ok(html?.includes('</script><style>\n:root {\n  --color: red;\n}\n:root[data-theme="light"] {\n  --color: white;'));
+  }
 });

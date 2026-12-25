@@ -110,7 +110,10 @@ test("pages_write_html and pages_write_region name every embed marker type the r
       assert.ok(description.includes(`{"type":"${type}"`), `${name} must document the '${type}' embed marker`);
     }
     assert.match(description, /\{"type":"form","id":"<form id or slug>"\}/, `${name} must show the form marker's target`);
-    assert.match(description, /forms_list_definitions/, `${name} must point at where a form's id comes from`);
+    assert.match(description, /content_read\.form_definition/, `${name} must point at where a form's id comes from`);
+    assert.match(description, /forms_create_definition/, `${name} must say how to create a missing form`);
+    assert.match(description, /content_read\.plugin/, `${name} must point at the plugin export inventory`);
+    assert.doesNotMatch(description, /\b(?:forms_list_definitions|plugins_list)\b/, `${name} must use the served read cards`);
   }
 });
 

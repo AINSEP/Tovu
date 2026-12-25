@@ -9,7 +9,7 @@ import { type ThemeTokens, type DiscoveredTheme } from "./theme.js";
 import { loadThemeTokens } from "./theme-manifest-fields.js";
 
 
-/** Everything only a static theme ships. Returned by {@link loadStaticTierAssets}. */
+/** Optional light tokens and the files unique to a static theme. */
 interface StaticTierAssets {
   tokensLight: ThemeTokens;
   pages: Record<string, string>;
@@ -18,19 +18,8 @@ interface StaticTierAssets {
   errors: string[];
 }
 
-/** No static assets, for every tier that ships none. */
-const NO_STATIC_TIER_ASSETS: StaticTierAssets = {
-  tokensLight: {},
-  pages: {},
-  partials: {},
-  errors: [],
-};
-
 /**
- * Read `tokens.light.json`, a static theme's optional light-mode override set.
- *
- * Optional unlike `tokens.json`: absent is not an error, it just means the theme ships no light
- * variant, which leaves the map empty so no `:root` override block is emitted at all.
+ * Read the optional light-mode overrides from the same directory as the base tokens.
  */
 function readLightTokens(
   required: { themeDir: string; errors: string[] },
@@ -137,7 +126,7 @@ export function validateTemplateDeclarations(
 }
 
 /**
- * Read the static tier's assets as one unit, or nothing at all for any other tier.
+ * Read the optional light palette for every tier and read pages and partials for static themes.
  *
  * A static theme is a different kind of artifact from every other tier — already-complete HTML
  * documents plus their partials and an optional light-token variant, rather than a route map of
@@ -162,10 +151,9 @@ export function loadStaticTierAssets(
   _optional: Record<string, never> = {}
 ): StaticTierAssets {
   const { themeDir, tier, slots, apiVersion } = required;
-  if (tier !== "static") return NO_STATIC_TIER_ASSETS;
-
   const errors: string[] = [];
   const tokensLight = readLightTokens({ themeDir, errors });
+  if (tier !== "static") return { tokensLight, pages: {}, partials: {}, errors };
 
   // REQ-01's spirit, not its exact home+entry pair: a static theme's minimum is one page to
   // actually show, not a route id a templating engine would fill in. `resolveThemeLayout` is the one
