@@ -280,6 +280,18 @@ test('a temporary credential refusal only disables page controls for one turn', 
   assert.equal(page.requests.filter(url => url.endsWith('/credentials')).length, 2);
 });
 
+test('stopping during attachment leaves the shared bridge available to the retry alone', async t => {
+  const page = visitorPage();
+  t.after(page.restore);
+  const stop = new AbortController();
+  const first = page.control.headers({ signal: stop.signal });
+  stop.abort();
+  const retry = page.control.headers();
+  assert.deepEqual(await first, {});
+  assert.equal((await retry)['x-frontend-bind-token'], 'live-token');
+  assert.equal(page.requests.filter(url => url.endsWith('/credentials')).length, 1);
+});
+
 test('closing before the first page request never attaches', async t => {
   const page = visitorPage();
   t.after(page.restore);
