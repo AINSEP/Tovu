@@ -104,14 +104,26 @@ test("first-turn redesign retains the required plugin instruction when optional 
   const captured = await captureDaemonRun({ prompt: "Redesign this site" }, {
     request: { agentId: "codex" },
     bindings: {
+      getAgentDef: ({ id }: { id: string }) => ({
+        ...getAgentDef({ id })!, argvPromptPosition: "last", mcpIsolation: { perRun: "fixture@2026-11-05" },
+      }),
       siteTools: {
         start: async () => {},
         preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
-        offerPluginGuidance: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [], offer: null }),
+        offerPluginGuidance: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [], offer: {
+          offerId: "design", fullSections: [{ pluginId: "optional", text: "OPTIONAL" }],
+          fullPrefix: "OPTIONAL", catalogPrefix: "CATALOG",
+        } }),
         withRun: ({ fn }: { fn: () => unknown }) => fn(),
         finish() {},
       },
     },
   });
+  const selection = (captured as { argvPromptVariants?: { candidates: readonly { id: string; prompt: string }[] } }).argvPromptVariants;
+  const base = selection?.candidates.find(candidate => candidate.id === "base");
+  assert.ok(base);
+  assert.match(selection?.candidates.find(candidate => candidate.id === "full")?.prompt ?? "", /OPTIONAL/);
+  assert.doesNotMatch(base.prompt, /OPTIONAL|CATALOG/);
+  assert.match(base.prompt, /Load ui-ux-design and tovu-theme before building/);
   assert.match(captured.prompt, /Load ui-ux-design and tovu-theme before building/);
 });
