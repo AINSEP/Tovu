@@ -98,3 +98,9 @@ test("CMS fallbacks without a standalone dangling introducer are preserved verba
     assert.deepEqual(calls, [{ prompt: "edit the page" }]);
   }
 });
+
+test("a fallback that retains a dangling title colon keeps only the action", () => {
+  for (const prompt of ["Edit the page named:", "Edit the page called:\t", "Edit the page titled:\n"]) {
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => prompt }), "Edit the page");
+  }
+});

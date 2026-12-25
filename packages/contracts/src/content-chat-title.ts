@@ -68,8 +68,9 @@ function contentNameFinalLineStart({ text }: { text: string }, _optional = {}): 
 /** Preserve the complete CMS action when an introducer has no usable title. Scan each suffix once. */
 function stripDanglingContentName({ fallback }: { fallback: string }, _optional = {}): string {
   const lineStart = contentNameFinalLineStart({ text: fallback });
-  for (const match of fallback.matchAll(/(?<=\s)(?:titled|called|named)(?=\s|$)/gi)) {
+  for (const match of fallback.matchAll(/(?<=\s)(?:titled|called|named)(?=\s|:|$)/gi)) {
     let bodyStart = match.index + match[0].length;
+    if (fallback[bodyStart] === ":") bodyStart += 1;
     while (bodyStart < fallback.length && /\s/.test(fallback[bodyStart]!)) bodyStart += 1;
     if (bodyStart < lineStart) continue;
     let start = match.index;
