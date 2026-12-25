@@ -9,10 +9,23 @@ on:
         type: string
         default: ""
       max_chunks:
-        description: "Maximum chunks to audit"
+        description: "Chunk cap (40 × ~60,000 tokens = ~2.4M nominal). Set paths and cap for the intended scope."
         type: number
         default: 40
 
+# The former 200,000-token target gave 40 chunks a nominal budget of 8M tokens.
+# Packing, test sampling and the runner deadline affect actual coverage.
+#
+# To finish a run, download its audit artifact. Check "Areas skipped" and
+# "Not reached" in report.md (skipped_areas and not_reached in meta.json).
+# Redispatch on the same revision with space-separated repo-relative directory
+# or file prefixes for those areas. Labels can show only the first directory
+# in a packed chunk, so include the containing subtree if the label says
+# "+N more dirs". Use the actual directory path for "(part N)" labels.
+# Raise max_chunks for cap-limited batches. Split deadline-limited batches
+# into smaller path groups. Target sampled-out tests with test directory or
+# file prefixes and split them further if sampling still leaves gaps.
+# Recheck each follow-up report for remaining gaps and failed or unparsed chunks.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -20,9 +33,10 @@ concurrency:
 jobs:
   audit:
     if: github.event.pull_request.draft != true
-    uses: AINSEP/Jini/.github/workflows/savant-audit.yml@47d87a90e330bf1a4d3cc6c99c28d2dace0b7d07
+    # Update the reusable workflow SHA and jini_ref together when repinning.
+    uses: AINSEP/Jini/.github/workflows/savant-audit.yml@f63f2b1989673573ed1f4b8dd3ec46357d3e5a20
     with:
-      jini_ref: 47d87a90e330bf1a4d3cc6c99c28d2dace0b7d07
+      jini_ref: f63f2b1989673573ed1f4b8dd3ec46357d3e5a20
       paths: ${{ inputs.paths }}
       max_chunks: ${{ fromJSON(inputs.max_chunks) }}
     secrets:
