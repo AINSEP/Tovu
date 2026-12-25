@@ -37,3 +37,14 @@ class CognitiveComplexityTest(unittest.TestCase):
             result = metrics.metric_cognitive_complexity("src", 10)
 
         self.assertFalse(result.available)
+
+    def test_unrecognized_score_prevents_partial_totals(self):
+        result_json = (
+            '[{"filePath": "src/mixed.ts", "messages": ['
+            '{"ruleId": "sonarjs/cognitive-complexity", "message": "Cognitive Complexity from 18"},'
+            '{"ruleId": "sonarjs/cognitive-complexity", "message": "Unexpected score format"}]}]'
+        )
+        with patch.object(metrics, "run", return_value=(0, result_json, "")):
+            result = metrics.metric_cognitive_complexity("src", 10)
+
+        self.assertFalse(result.available)

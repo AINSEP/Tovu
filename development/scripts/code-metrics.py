@@ -265,7 +265,6 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
     score_re = re.compile(r"Cognitive Complexity from (\d+)")
     rows = []
     scanned_files = 0
-    unparsed_scores = False
     for f in data:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
@@ -282,9 +281,13 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
                 rows.append({"file": rel, "line": msg.get("line"),
                              "cognitive": int(m.group(1))})
             else:
-                unparsed_scores = True
+                return MetricResult(
+                    "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
+                    command=" ".join(cmd), reason="unrecognized cognitive complexity score",
+                    duration_s=time.time() - started,
+                )
 
-    if not rows and code == 0 and scanned_files and not unparsed_scores:
+    if not rows and code == 0 and scanned_files:
         return MetricResult(
             "cognitive_complexity", True, tool="eslint-plugin-sonarjs",
             command=" ".join(cmd),
