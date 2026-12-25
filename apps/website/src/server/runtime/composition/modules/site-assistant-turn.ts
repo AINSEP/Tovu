@@ -35,6 +35,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 // import, which is what let `post` convert to the tool-contribution registry without closing a
 // `[assistant, features/post]` module cycle. See
 // `ADS-memory/reports/architecture/2026-08-17-post-listpublishedposts-design-options.md`.
+import { MAX_POST_SEARCH_LIMIT, toSearchTerms } from "@jini-ai/cms/posts/search";
 import { listPublishedPosts } from "#src/features/post/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import { EventEncoder } from "@ag-ui/encoder";
@@ -274,17 +275,13 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
-function visitorTextSearch({ runtime, reportError }: { reportError: SiteAssistantErrorReporter; runtime: NonNullable<RouteDeps["siteSearch"]> }, _optional = {}) {
+function visitorTextSearch({ deps, reportError }: { deps: Pick<RouteDeps, "postSearch" | "workspaceId">; reportError: SiteAssistantErrorReporter }, _optional = {}) {
   return async ({ query }: { query: string }) => {
+    const terms = toSearchTerms({ query });
+    if (!terms.length) return null;
     try {
-      await runtime.ready;
-      const result = await runtime.service.query({
-        siteId: runtime.siteId,
-        workspaceId: runtime.workspaceId,
-        query: { text: query, collections: ["post", "page"], limit: 100 },
-      }, { audiences: [] });
-      if (result.status !== "ok") return null;
-      return { ids: result.page.hits.map(hit => hit.key.documentId), hasMore: Boolean(result.page.nextCursor) };
+      const hits = await deps.postSearch.search({ workspaceId: deps.workspaceId, status: "published", terms, limit: MAX_POST_SEARCH_LIMIT });
+      return hits.map(hit => hit.id);
     } catch (error) {
       reportError({ code: "visitor_text_search", diagnostic: error });
       return null;
@@ -337,7 +334,7 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
-          ...(deps.siteSearch ? { searchPublishedText: visitorTextSearch({ runtime: deps.siteSearch, reportError }) } : {}),
+          searchPublishedText: visitorTextSearch({ deps, reportError }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,

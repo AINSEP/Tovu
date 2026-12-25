@@ -106,7 +106,7 @@ export interface SiteAssistantToolDeps {
    *  of the published-post search pool). */
   readonly maxResults?: number;
   /** Ordered, anonymous search hits. Null indicates that no index is available. */
-  readonly searchPublishedText?: (input: { query: string }) => Promise<{ ids: readonly string[]; hasMore: boolean } | null>;
+  readonly searchPublishedText?: (input: { query: string }) => Promise<readonly string[] | null>;
 
 }
 
@@ -181,7 +181,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
         query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
       ]);
       const byId = new Map(entries.map(entry => [entry.id, entry]));
-      const indexedEntries = (indexed?.ids ?? []).flatMap(id => {
+      const indexedEntries = (indexed ?? []).flatMap(id => {
         const entry = byId.get(id);
         return entry ? [entry] : [];
       });
@@ -193,10 +193,8 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];
       const results = matched.slice(0, limit).map(toSummary);
-      const truncated = indexed?.hasMore === true || matched.length > limit;
-      const more = indexed?.hasMore
-        ? `Showing ${results.length} matching published entries. Narrow the search to see more specific results.`
-        : `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.`;
+      const truncated = matched.length > limit;
+      const more = `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.`;
       return { entries: results, truncated, ...(truncated ? { more } : {}) };
     },
 

@@ -162,6 +162,21 @@ describe("site assistant tools", () => {
       assert.equal("more" in complete, false);
     });
 
+    it("keeps only live anonymous index hits", async () => {
+      const port = fakePort([
+        ...ROWS,
+        row({ slug: "members-only", status: "published", memberAccessJson: '{"visibility":"members"}' }),
+      ]).port;
+      const tools = createSiteAssistantTools(makeDeps({
+        postRepo: port as never,
+        searchPublishedText: async () => ["id-taken-down", "id-members-only", "id-secret-draft", "id-public-page"],
+      }));
+
+      const result = await tools.search_published_entries({ query: "body-only phrase" });
+      assert.deepEqual(result.entries.map(entry => entry.slug), ["public-page"]);
+      assert.equal(result.truncated, false);
+    });
+
     it("never leaks internal identifiers into anything the model sees", async () => {
       const tools = createSiteAssistantTools(makeDeps({ postRepo: fakePort().port as never }));
       const [first] = (await tools.search_published_entries({ query: "public post" })).entries;
