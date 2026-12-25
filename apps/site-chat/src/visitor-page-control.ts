@@ -162,10 +162,9 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close() });
-  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
-  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
+  // A closed binding must be forgotten so the next turn can attach again on this document.
   const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: invalidate });
   const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })
     .then(attached => {
       // A page closed mid-attach must not keep the bridge that finished attaching after it.
