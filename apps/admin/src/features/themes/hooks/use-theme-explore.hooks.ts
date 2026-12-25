@@ -1184,6 +1184,7 @@ export function useThemeExplore(
   const reset = useCallback(async () => {
     if (selected === null) return;
     const selectedPath = selected;
+    const started = openFileRef.current;
     setResetting(true);
     setError(null);
     try {
@@ -1193,20 +1194,23 @@ export function useThemeExplore(
       // past the server's text-read limit. Its bytes are restored, but there is no text to edit, so
       // the editor is emptied and left unloaded, and the file is read again: GET `/file` refuses it,
       // which lands on the same error and the same unsaveable state as opening that file directly.
-      if (r.content === null) {
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      const sameBuffer = current.selected === selectedPath && current.loadedFile === started.loadedFile;
+      if (sameBuffer && r.content === null) {
         setSource("");
         setSavedSource("");
         setLoadedFile(null);
         setFileReadNonce((n) => n + 1);
-      } else {
-        setSource(r.content);
+      } else if (sameBuffer && r.content !== null) {
+        if (current.source === started.source) setSource(r.content);
         setSavedSource(r.content);
         setLoadedFile({ themeId, path: selected });
       }
       setNotice(translateWith({ t: tRef.current, key: "Reset {file} to the original", token: "file", value: selected }));
       setResetConfirmOpen(false);
     } catch (e) {
-      setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
+      if (openFileRef.current.themeId === themeId) setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
       return;
     } finally {
       setResetting(false);
