@@ -1407,7 +1407,11 @@ export function useThemeExplore(
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
         const copied = adopted.files.find((f) => f.path === r.path);
-        if (copied) writeThemeExploreSelectionToUrl(copied);
+        if (!copied) {
+          setError(tRef.current("failed to refresh file list"));
+          return;
+        }
+        writeThemeExploreSelectionToUrl(copied);
         setSelected(r.path);
         setPendingSelection(null);
       } catch (e) {
