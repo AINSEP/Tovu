@@ -1,6 +1,9 @@
 import { FORMS_TABLES } from "#src/platform/db/content-tables";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { sql } from "kysely";
+import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 
 import { FormSlugConflictError, type FormDefinitionRecord } from "@jini-ai/cms/forms";
 
@@ -98,4 +101,43 @@ test("postgres: racing creates of one slug persist one winner and give the loser
     db.selectFrom("form_definitions").select(["id", "slug"]).where("workspace_id", "=", WS).execute(),
   );
   assert.deepEqual(rows, [{ id: "def-a", slug: "contact" }]);
+});
+
+/** Observe the competing UPDATE in a third connection so the test proves actual lock contention. */
+async function waitForBlockedFormUpdate(): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const [activity] = await observer.query(sql<{ blocked: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND query LIKE 'update "form_definitions"%'
+          AND cardinality(pg_blocking_pids(pid)) > 0
+      ) AS blocked
+    `);
+    if (activity?.blocked) return;
+    await delay(25);
+  }
+  assert.fail("The competing form update did not wait on the first writer");
+}
+
+test("postgres: a blocked form update checks its version again after the first writer commits", async () => {
+  const firstRepo = formDefinitionRepoFor({ kernel: first, tables: FORMS_TABLES });
+  const secondRepo = formDefinitionRepoFor({ kernel: second, tables: FORMS_TABLES });
+  const original = definition("concurrent-edit", "concurrent-edit");
+  await firstRepo.create(original);
+
+  const { settled } = await first.transaction(async () => {
+    await firstRepo.update({ ...original, name: "First edit", version: 2 }, { expectedVersion: 1 });
+    const settled = secondRepo.update({ ...original, name: "Second edit", version: 2 }, { expectedVersion: 1 })
+      .then(() => ({ saved: true as const }), (error: unknown) => ({ saved: false as const, error }));
+    await waitForBlockedFormUpdate();
+    return { settled };
+  });
+  const result = await settled;
+  assert.equal(result.saved, false);
+  assert.ok(result.error instanceof RecordVersionConflictError);
+  assert.equal(result.error.currentVersion, 2);
+
+  const stored = await secondRepo.findById({ workspaceId: WS, id: original.id });
+  assert.deepEqual([stored?.name, stored?.version], ["First edit", 2]);
 });
