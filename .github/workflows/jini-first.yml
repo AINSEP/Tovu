@@ -1,0 +1,29 @@
+name: Jini First
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jini-first-${{ github.event.pull_request.head.repo.full_name }}-${{ github.head_ref }}
+  cancel-in-progress: ${{ github.head_ref != 'main' }}
+
+jobs:
+  placement:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test development/scripts/__tests__/check-jini-first.test.mjs
+      - run: node development/scripts/check-jini-first.mjs
