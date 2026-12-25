@@ -30,7 +30,11 @@ function readSent(init: RequestInit | undefined): SentRun {
 /** A response whose bytes the test writes by hand, and a fetch that answers only when told to. */
 function controlledServer() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) { controller = c; },
+    cancel() { cancelled = true; },
+  });
   let answer!: (response: Response) => void;
   let sent: SentRun | undefined;
   const fetch = (async (_url: string, init: RequestInit) => {
@@ -44,8 +48,13 @@ function controlledServer() {
     fetch,
     sent: () => sent!,
     answer: () => answer(new Response(stream, { headers: { "content-type": "text/event-stream" } })),
-    send: (text: string) => controller.enqueue(new TextEncoder().encode(text)),
-    close: () => controller.close(),
+    cancelled: () => cancelled,
+    send: (chunk: string) => {
+      const write = () => controller.enqueue(new TextEncoder().encode(chunk));
+      if (cancelled) assert.throws(write, TypeError, "a released stream must reject late writes");
+      else write();
+    },
+    close: () => { if (!cancelled) controller.close(); },
     started: () => frame({ type: "RUN_STARTED", threadId: sent!.threadId, runId: sent!.runId }),
     finished: (reason = "stop") => frame({ type: "RUN_FINISHED", threadId: sent!.threadId, runId: sent!.runId, result: { reason } }),
   };
@@ -187,6 +196,7 @@ describe("visitor AG-UI transport", () => {
     await doneRun.donePromise;
     done.send(text("late") + frame({ type: "RUN_ERROR", message: "late" }));
     await flush();
+    assert.equal(done.cancelled(), true, "release the completed response");
     done.close();
     await flush();
     assert.deepEqual(doneRun.events, [{ kind: "text", text: "Full answer" }]);

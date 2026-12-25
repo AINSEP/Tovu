@@ -118,7 +118,11 @@ function controlledStreamResponse() {
   let ids!: RequestIds;
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => { resolveReady = resolve; });
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) { controller = c; },
+    cancel() { cancelled = true; },
+  });
   const response = new Response(stream, { headers: { "content-type": "text/event-stream" } });
   return {
     response,
@@ -126,8 +130,13 @@ function controlledStreamResponse() {
     fetch: (async (_url: string, init: RequestInit) => { ids = idsOf(init); resolveReady(); return response; }) as typeof fetch,
     ready,
     wire: () => wireFor(ids),
-    send: (frame: string) => controller.enqueue(new TextEncoder().encode(frame)),
-    close: () => controller.close(),
+    cancelled: () => cancelled,
+    send: (chunk: string) => {
+      const write = () => controller.enqueue(new TextEncoder().encode(chunk));
+      if (cancelled) assert.throws(write, TypeError, "a released stream must reject late writes");
+      else write();
+    },
+    close: () => { if (!cancelled) controller.close(); },
   };
 }
 
@@ -350,6 +359,7 @@ describe("createSiteAssistantTransport", () => {
         await flushStream();
         assert.equal(errors.length, 1);
         assert.equal(doneCount(), 1, "a RUN_ERROR finishes the run");
+        assert.equal(stream.cancelled(), true, "release the failed response");
         stream.send(stream.wire().text("still going") + stream.wire().finished());
         await flushStream();
       } finally {
