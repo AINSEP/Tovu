@@ -32,7 +32,7 @@ import type { UrlCapturePort } from '@jini-ai/desktop-host';
 
 /** The slice of Playwright this adapter drives — structural, so tests pass a fake without mocking modules. */
 export interface PreviewPage {
-  goto(url: string, options: { waitUntil: "load"; timeout: number }): Promise<unknown>;
+  goto(url: string, options: { waitUntil: "load"; timeout: number }): Promise<{ status(): number } | null>;
   waitForTimeout(ms: number): Promise<void>;
   screenshot(options: { type: "png" }): Promise<Buffer>;
 }
@@ -102,7 +102,9 @@ export function createPlaywrightSitePreviewCapture(
     const context = await (await browser.acquire()).newContext({ viewport: VIEWPORT, ignoreHTTPSErrors: true });
     try {
       const page = await context.newPage();
-      await page.goto(url, { waitUntil: "load", timeout: LOAD_TIMEOUT_MS });
+      const response = await page.goto(url, { waitUntil: "load", timeout: LOAD_TIMEOUT_MS });
+      const status = response?.status();
+      if (status !== undefined && status >= 400) throw new Error(`Preview page returned HTTP ${status}`);
       await page.waitForTimeout(PAINT_SETTLE_MS);
       return await resize({ png: await page.screenshot({ type: "png" }), width: STORED_WIDTH_PX });
     } finally {
@@ -142,6 +144,7 @@ export function createSitePreviewCaptureForHost(
       try {
         const result = await capture.captureUrl({ url, viewport: VIEWPORT, fullPage: false,
           maxPageHeightPx: VIEWPORT.height, settleMs: PAINT_SETTLE_MS });
+        if (result.status != null && result.status >= 400) throw new Error(`Preview page returned HTTP ${result.status}`);
         return await resize({ png: Buffer.from(result.png), width: STORED_WIDTH_PX });
       } catch (error) {
         log(`[site-preview] native capture failed Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);

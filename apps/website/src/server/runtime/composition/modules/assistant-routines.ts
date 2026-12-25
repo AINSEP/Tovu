@@ -262,14 +262,22 @@ async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { se
     const live = enabled ? (await sidecar.store.list({}, {})).filter((routine) => routine.enabled).length : 0;
     await required.writeBeacon({ path: routinesPaths({ contentDbPath: required.contentDbPath }).beacon, enabled: live, now });
   };
-  const safeBeacon = () => beacon().catch((error: unknown) => log({ event: "routine-beacon-failed", error }));
+  let beaconWrite = Promise.resolve();
+  const safeBeacon = () => {
+    if (closed) return beaconWrite;
+    // A slow enabled-count read must not overwrite a later disabled beacon.
+    beaconWrite = beaconWrite.then(beacon).catch((error: unknown) => log({ event: "routine-beacon-failed", error }));
+    return beaconWrite;
+  };
   const unsubscribe = required.onAssistantToggle?.((next) => { void applyToggle(next); });
   // Drain-before-close: the drain fences timers, interrupts this boot's runs and releases the lease;
   // only the later close registration closes the borrowed connection, which every earlier step still uses.
   beforeStoreClose({ drain: async () => {
     closed = true;
     unsubscribe?.();
+    // Keep the store open until all accepted beacon reads and writes finish.
     await drainRoutineHost({ service, persistence: sidecar.persistence, holderId, now }, { timers, log });
+    await beaconWrite;
   } });
   onStoreClose({ registration: () => sidecar.close() });
   const commands = createRoutineCommands({ store: sidecar.store, service, access: policy.access, onCommandCommitted: safeBeacon,
@@ -286,6 +294,8 @@ async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { se
   async function applyToggle(next: boolean) {
     if (closed || next === enabled) return;
     enabled = next;
+    // Register the new state before a concurrent shutdown can fence new writes.
+    const published = safeBeacon();
     try {
       if (next) await enable("assistant-enabled");
       else {
@@ -295,7 +305,7 @@ async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { se
         if (!enabled || closed) service.stop({}, { releaseLease: true });
       }
     } catch (error) { log({ event: "routine-toggle-failed", error }); }
-    await safeBeacon();
+    await published;
   }
   if (enabled) await enable("start");
   await safeBeacon();
