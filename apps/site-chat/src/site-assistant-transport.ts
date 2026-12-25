@@ -321,16 +321,22 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
 /**
  * The parked approval's `cancelled` resume: the same chat route and in-memory correlators as an
  * answer, sent once and not awaited by the turn. It cannot ride the fetch agent, whose controller is the
- * one this Stop just aborted. Failures are dropped: the visitor already stopped, and the server's
- * own expiry still denies the call if this never arrives.
+ * one this Stop just aborted. Failures are logged because the visitor already stopped. The
+ * server's own expiry still denies the call if this never arrives.
  */
 async function sendCancelledResume({ args, input }: { args: RunArgs; input: RunAgentInput }, _optional = {}): Promise<void> {
   // The tab identity that owns the approval; a fresh call, since the turn's signal is aborted.
-  const frontendHeaders = await args.options.frontend?.headers().catch(() => ({}));
+  const frontendHeaders = await args.options.frontend?.headers().catch((error: unknown) => {
+    console.warn("[site-chat] Approval cancellation could not refresh page credentials", describeErrorForLog({ err: error }));
+    return {};
+  });
   const response = await args.fetchChat(CHAT_URL, {
     method: "POST", headers: { "Content-Type": "application/json", ...frontendHeaders, Accept: VISITOR_AG_UI_ACCEPT },
     credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true, body: JSON.stringify(input),
   });
+  if (!response.ok) {
+    console.warn(`[site-chat] Approval cancellation was refused (HTTP ${response.status})`);
+  }
   await response.body?.cancel();
 }
 
@@ -567,7 +573,9 @@ function resumeApproval(
   }, {});
   if (decision === "cancelled") {
     // Best effort: expiry denies the held call if this independent POST never arrives.
-    void sendCancelledResume({ args, input: runInput }).catch(() => {});
+    void sendCancelledResume({ args, input: runInput }).catch((error: unknown) => {
+      console.warn("[site-chat] Approval cancellation delivery failed", describeErrorForLog({ err: error }));
+    });
     return Promise.resolve(false);
   }
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
