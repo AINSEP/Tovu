@@ -99,3 +99,19 @@ for (const agentId of ['aider', 'deepseek', 'codex', 'antigravity']) test(`${age
   assert.equal(captured.prompt.split(prefix).length - 1, 1);
   assert.ok(captured.prompt.includes('USER_REQUEST'));
 });
+
+test("first-turn redesign retains the required plugin instruction when optional guidance is dropped", async () => {
+  const captured = await captureDaemonRun({ prompt: "Redesign this site" }, {
+    request: { agentId: "codex" },
+    bindings: {
+      siteTools: {
+        start: async () => {},
+        preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
+        offerPluginGuidance: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [], offer: null }),
+        withRun: ({ fn }: { fn: () => unknown }) => fn(),
+        finish() {},
+      },
+    },
+  });
+  assert.match(captured.prompt, /Load ui-ux-design and tovu-theme before building/);
+});

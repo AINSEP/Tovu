@@ -31,6 +31,7 @@ import { createAgentSelectionResolver, createNativeAgentRuntime } from "@jini-ai
 import { createFrontendControl } from "@jini-ai/daemon/http";
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
 import type { RunStartHandler } from "@jini-ai/daemon/http";
+import { designPluginInstruction } from "#src/features/agent-plugins/design-intent";
 import { assemblePromptWithPluginPrefix } from "./plugin-prompt-assembly.js";
 import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, type PluginPromptVariant } from "./agent-plugin-prompt-variants.js";
 import type { AgentPluginGuidanceOffer } from "@jini-ai/core/contracts/site/daemon";
@@ -385,6 +386,7 @@ await launchAgentRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds:
 function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginPreparation: { refusalPrefix: string; offer?: AgentPluginGuidanceOffer | null }; pluginPromptPrefix: string }, _optional = {}) {
   const { sessionBinding, attachmentRunFields, pluginPreparation, pluginPromptPrefix, coldStartContext, pageContext, env, agentCarriesOwnMemory, buildPageContextPromptBlock } = ports;
   let { prompt } = ports.runState;
+  const designInstruction = designPluginInstruction({ query: prompt });
   // The browser cannot know whether the daemon still has a native session to resume.
   prompt = selectRunHistoryPrompt({ prompt, coldStartContext, resumeSessionId: sessionBinding.sessionFields.resumeSessionId,
   carriesOwnMemory: agentCarriesOwnMemory({ agentId: sessionBinding.agentId }, {}) }, {});
@@ -402,6 +404,7 @@ function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding
   // missing anything never calls the tool that would tell it — see `refusal-notice.ts`. `""`
   // on a clean boot, in which case `assemblePromptWithPluginPrefix` is a no-op.
   prompt = assemblePromptWithPluginPrefix({ basePrompt: prompt, pluginPromptPrefix: pluginPreparation.refusalPrefix });
+  prompt = assemblePromptWithPluginPrefix({ basePrompt: prompt, pluginPromptPrefix: designInstruction });
   // One base, built once from the final selected history; variants differ only in optional guidance.
   const { offer } = pluginPreparation;
   ports.runState.pluginVariants = offer ? { offer, variants: buildPluginPromptVariants({ basePrompt: prompt, offer, discoveryPointer: AGENT_PLUGIN_DISCOVERY_POINTER }, { pinnedPrefix: pluginPromptPrefix }) } : undefined;

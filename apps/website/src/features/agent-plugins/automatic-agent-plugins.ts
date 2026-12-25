@@ -1,4 +1,4 @@
-/** Tovu wiring for Jini's automatic-use owner. No plugin identities or matching rules live here. */
+/** Tovu wiring for Jini's automatic-use owner. Site-specific design intent is applied before guidance selection. */
 import { createAutomaticAgentPluginUse, readChatAgentPluginState } from '@jini-ai/agent-plugins/lifecycle';
 import { bindAutomaticGuidanceResolver, createScopedAutomaticPluginRuns, type AskAgentPluginChoice } from '@jini-ai/agent-plugins/site/automatic-agent-plugins';
 import { createAgentPluginGuidanceCatalog, agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
@@ -9,6 +9,7 @@ import { formatPluginToolPointer } from './bundled-catalog.js';
 import type { AgentPluginPreferencesPort } from '@jini-ai/agent-plugins/site/service-ports';
 import { resolveAgentPluginGuidance, rankInstalledAgentPlugins } from './lifecycle.js';
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
+import { prioritizeDesignPlugins } from "./design-intent.js";
 import { withLocalCliSkillLoad } from './local-cli-skills.js';
 
 /** Only the ports read by automatic plugin guidance and its settings write. */
@@ -29,7 +30,7 @@ export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice
     preferences: deps.preferences,
     siteTitleReady: deps.siteTitleReady,
     list: () => loadAgentPluginSearchCandidates(deps),
-    rank,
+    rank: (input, options) => prioritizeDesignPlugins({ ...input, ranked: rank(input, options) }),
     resolveForEntry: ({ workspaceId }) => bindAutomaticGuidanceResolver({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId }), resolveGuidance: resolveAgentPluginGuidance }),
     formatPluginToolPointer, createAutomaticAgentPluginUse, readChatAgentPluginState,
     catalog: agentPluginGuidanceCatalog,
