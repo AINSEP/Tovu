@@ -327,6 +327,7 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
   await capture({ name: "assistant_run_started", properties: { logicalRunId, eventId: `assistant-start:${logicalRunId}` } });
   // The provider call owns the logical run even while its current HTTP segment is parked.
   await tracker.trace({ name: "assistant.visitor-run", run: async span => {
+    const startedAt = performance.now();
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
     const runUsage = createByokRunUsage();
     try {
@@ -343,6 +344,8 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
       const outcome = visitorRunOutcome({ terminalNavigation: navigation.terminalNavigation, aborted: abort.signal.aborted, runOutcome: terminal.failed() ? "failed" : "completed" });
       const status: AgentRunStatus = outcome === "cancelled" ? "canceled" : outcome === "failed" ? "failed" : "succeeded";
       span.setOutcome(runUsage.withUsage({ status }));
+      tracker.metric({ name: "agent.run.duration", value: performance.now() - startedAt },
+        { kind: "histogram", unit: "ms", attributes: { surface: "visitor", outcome } });
       releaseFrontend();
       await capture({ name: "assistant_run_finished", properties: { logicalRunId, outcome, eventId: `assistant-finish:${logicalRunId}` } });
     }
