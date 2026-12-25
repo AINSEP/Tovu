@@ -24,7 +24,34 @@ before building the eventual agent tool catalog. See
 
 ---
 
+## Open now
+
+1. **AI control parity.** Start with the current gap rows in [the control audit](audits/2026-12-11-ai-parity.md), then pick the highest-priority remaining app-owned action and verify the task from the UI through its command.
+2. **Cookie consent acceptance.** On a disposable site, record outgoing requests before a choice and after Reject, then run the remaining banner and persistence cases in the checklist below.
+3. **Coverage.** Read the latest per-file CI artifacts and identify one app-owned gap with missing behavior coverage. Follow the staffing and rollout recorded in [owner orders](owner-orders.md).
+4. **Desktop conversation storage.** Capture a legacy JSON fixture with resumed and in-flight conversations, then define the retry-safe migration into desktop-only SQLite.
+5. **Deployed site updates.** Trace the configured self-hosted restart and health callbacks from the admin notice and write down which deployment setup can complete the approved handoff.
+6. **QuickTime and visitor chat acceptance.** First verify a small HEVC upload and a video above the conversion threshold. Then check the configured model label, reply truncation, retry and composer layout in a headed visitor session.
+7. **Remaining CMS and release work.** Start the database review with one real query-parity fixture, and check the publish registry for missing plugin and skill contributions. Check the detailed sections for remaining headed acceptance, research and small app-owned work.
+
+## Ready for Codex
+
+**Remove the unusable approval payload from the held-back theme check.** In `apps/website/src/features/theme/tool-registrations.ts`, return the check result from `theme_check_held_back`. Verify that the separate restore action still requires human approval of the checked digest and that a plain check creates no approval plan.
+
+**Correct the held-back theme route comment.** Compare the comment in `apps/website/src/server/inbound/admin-http/routes/themes/held-back.ts` with the current route and its test. Document the actual check and restore contract so callers can tell which operation needs approval.
+
+**Make the plugin uninstall diagnostic actionable.** Inspect `captureEnableFailure` in `apps/website/src/server/inbound/admin-http/routes/plugins/__tests__/integration/uninstall.integration.test.ts`. Expose the captured exception message when the fixture fails, and preserve the existing assertions that establish the uninstall behavior.
+
+**Document desktop resume subscription order.** Trace `observeAttempt` in `apps/desktop/src/workspace-chat-runs.ts` and the stream watcher in `apps/desktop/src/workspace-chat-ipc.ts`. Document why the attempt observer must attach before the watcher follows a native resume or its replacement.
+
+### Reading the status notes
+
+Reviewed against `origin/main` at `c1d88104d6`. **OPEN** includes remaining implementation, research or verification. **BLOCKED-ON-JINI** identifies a shared-package deliverable. **OWNER-DECISION** includes deferred work, product choices and owner-only operations. **DONE** identifies a landed change with its commit. The original entries retain their dated observations and intermediate branch notes. For live environments and owner-local artifacts, the status records the outstanding verification.
+
 ## ⭐ REMIND OWNER — NOT NOW, only when credits are plentiful (owner 2026-12-09 ~8:45 AM; credits reset in about 6 days): big refactor analysis for the OTHER apps, not Tovu
+
+**OWNER-DECISION** — The listed apps are outside Tovu. Owner confirmation and credit availability are the next checkpoint.
+
 - **Definitely:** DoItForMe and Open Marketing. **Maybe:** Sanaa Studio and Jenzi.
 - **What:** find code that isn't needed, then go through the logs and git history to see why each piece is there. Where there's a cleaner way that fits our CI/CD rules and dependency injection, propose it.
 - Never auto-start. Raise it with the owner only when credits are high (after the weekly reset).
@@ -32,6 +59,9 @@ before building the eventual agent tool catalog. See
 ---
 
 ## TODO (owner 2026-12-02 ~5:40 PM): architecture skills — one for Jini, one for Tovu — so other agents/apps self-serve instead of asking
+
+**OPEN** — START-HERE.md and ADS-memory/docs/architecture exist. The requested vendor-neutral docs/architecture/SKILL.md is absent in Tovu. Jini's index is Jini-owned and the private template location needs the owner.
+
 Owner: "rather than having all the other agents ask you how things are done… other apps that we build can just automatically build it."
 - **Location (owner 12-02): NOT in `.claude/` — vendor-neutral so Claude, Codex and Antigravity all read it.** Plain markdown at `docs/architecture/` in each repo, with `SKILL.md` (Agent Skills frontmatter: name + description) as the index. Each repo's root `AGENTS.md` gets an Always-Consult line pointing at it (CLAUDE.md already defers to AGENTS.md).
 - **AI template (owner 12-02 ~8 PM: renamed from "Jini playbook"; PRIVATE, NOT in Jini — market edge): `Jini/ADS-memory/shared-lessons/ai-app-template.md` (moved 12-10; private, excluded from Jini git). OPEN: pick a private home (private AINSEP repo).** Original ask: what a new AI-native app is handed on day one — how to wire agentic chat, tools + injection, SQLite/storage, agent plugins/skills, desktop + web shells, feature slicing, UI/UX design plugins; each line links into `docs/architecture/` for depth. Inputs: Tovu (this repo), Open Marketing and DoItForMe (asked open-marketing-2c and doitforme-9d for their blueprints 12-02; answers in their development/ folders).
@@ -43,9 +73,15 @@ Owner: "rather than having all the other agents ask you how things are done… o
 - Build: Codex writes from existing reports/docs; Claude reviews for accuracy + over-engineering. ~0.5 day each, 0% Claude credit.
 
 ## ⭐⭐ IRON RULE AUDIT (owner via DIFM 2026-12-02 ~9 PM): can Tovu's AI do everything a user can — and what they'd struggle with?
+
+**OPEN** — ab4a709c28 and 9b772e774d landed the inventory and CI ratchet. Use development/audits/2026-12-11-ai-parity.md and current parity rows for remaining gaps and live task evals.
+
 Rule: every user-facing control (admin + site-chat + desktop) maps to a registry command for the same outcome PLUS the read/context tools needed to use it (positions, IDs, current page/selection); "chatless" only for human-only acts (signing, passwords/OTPs, OS grants) with a reviewed reason. Tovu has only `check:route-tool-parity` (routes → tools). Do: (1) read-only audit of every admin page/control/dialog incl. "struggle" gaps (tool exists but AI lacks context) — Codex 6.2 Sol High read-only on the integ clone AFTER the 0.7.5 release frees it; (2) extend the gate to controls with reason categories; (3) eval tier: ask the AI to do each page's main jobs. Jini could offer a control→command mapping helper (DIFM asked). **Approach (owner 12-02: efficient, no tags on everything):** buttons call the same `invoke(command)` the AI uses (parity becomes a lint rule: no state-changing handler outside a command); commands declared once → auto-projected to MCP + AG-UI frontend tools + WebMCP (Jini agentic `core/dom/model-context.ts` already; Tovu admin registers in `App.hooks.ts`); kit components emit handles automatically; ONE `get_page_context` tool per app + a few domain locators; accessibility-tree fallback for the long tail. DIFM's version: their AGENTS.md rule + audit + gate. **Reuse DIFM's format (done 12-02):** main audit `/Users/la/Programming/DoItForMe-research/ai-tooling-gaps-codex-2026-12-02.md` (per-page control table covered/gap/human-only, ranked gaps with command proposals, top-15 struggle points, cheap gate, batches), fix plan `…/ai-gaps-fix-plan-2026-12-02.md`. Reason categories: transport · human-signature · human-secret · os-permission · human-decision · gap (stable issue key, shrink-only baseline); `assistedBy` = command that prepares the human's consent/review. Gate counts ACTIONS not channels (counting channels is how DIFM's PDF gap slipped through) and fails when a listed tool is hidden from the AI; descriptions carry a minimal example; typed `invoke()` + lint for state changes outside commands (baseline pilot); one `get_page_context`.
 
 ## TO THINK THROUGH (owner 2026-12-02 ~10 PM): open source vs closed, repo hosting, CI minutes, desktop downloads
+
+**OWNER-DECISION** — The AINSEP/Tovu origin and public-release workflows are current evidence. Hosting, visibility, billing and distribution require the owner.
+
 Owner leans "stealth": keep the product private but keep using GitHub. Points to decide together:
 - **Today Tovu (AINSEP/Tovu) and Jini are PUBLIC**, so every push is readable. A public mirror for "free CI" = effectively open source. Private repo name doesn't matter (private is private); a second personal account to get more free minutes conflicts with GitHub's one-free-account-per-person terms — check before doing it.
 - **CI minutes (GitHub billing usage API):** public repos are free and unmetered — Nov: Tovu 37,415 Linux + 1,025 macOS + 184 Windows min (gross ≈ $290, billed $0); Dec 1–2: Jini 18,517 Linux min (gross ≈ $111, billed $0). A private free org gets ~2,000 Linux min/month (macOS ×10) → Tovu would need paid minutes or a **self-hosted Linux runner** (best value; not the owner's Mac).
@@ -54,6 +90,9 @@ Owner leans "stealth": keep the product private but keep using GitHub. Points to
 - Also: the AI template must never land in a public repo (`docs/playbook/` is git-excluded locally).
 
 ## ⭐⭐ HIGH PRIORITY (owner 2026-11-28): finish testing to 99%+ per file, refactor where needed
+
+**OPEN** — development/owner-orders.md row 23 supersedes the November snapshot. Use .github/workflows/coverage-report.yml to get current per-file gaps before assigning work under the owner's staffing constraint.
+
 Owner: "we have a disastrously low number of tests... not high enough... put this as a high priority to-do." Waiting on credits (Opus writes them; owner said not Codex for now).
 - **Target:** every file ≥ 99% lines/branches/functions (100% is the standing rule), except the allowed EXCEPTION kinds (barrels/type-only, other-OS paths, deterministic sort tie-breakers). Code that can never run → REFACTOR/delete, not tested.
 - **Where it stands (merge-30, 2026-11-28):** Jini 6,222/6,891 files at 100% (536 with gaps, 111 REFACTOR rows). Tovu desktop 142/226, admin 427/504, website ≥375/1,519 (lower bound: website shards 5–7 never measured fresh; a full website measure needs ~8 × 16–20 min, so give it more cores or a longer run). Thousands more are below 99% once measured fresh.
@@ -64,6 +103,9 @@ Owner: "we have a disastrously low number of tests... not high enough... put thi
 ---
 
 ## TODO (owner 2026-11-29, after item 9 single install): desktop chat vs site chat storage
+
+**OPEN** — desktop-chat-main.ts still uses desktop-chat-conversations.json. site-databases.ts resolves each site's own chat.db. Characterize the existing JSON before designing an idempotent migration.
+
 - **Desktop app, two SQLite databases in the app's data folder:**
   - `chats.db` holds desktop chats only.
   - A general app database holds config and later the marketplace, installed plugins, and other app-wide state.
@@ -72,25 +114,39 @@ Owner: "we have a disastrously low number of tests... not high enough... put thi
 - **Routing:** a new chat opened inside a site (including a brand-new site) is a site chat. A new chat from the desktop app is a desktop chat.
 
 ## TODO (owner 2026-11-22 ~9:40 PM): visitor assistant chat — show the model + UI pass (Sonnet)
+
+**OPEN** — 05a4a62096 and 758461edf2 shipped the model label, retry and rendering fixes. The remaining acceptance is a headed visitor session using the configured model, including mobile and failure states.
+
 - Show which model answers the visitor chat (small label in the "Ask this site" panel header or under the composer, e.g. "Gemini 3.8 Flash"). Today it runs 3.8 Flash. Owner 11-23: the ask is only to SHOW the model; the owner changes the model on the backend themselves — do not switch the default. (Label built on `codex/visitor-chat-tovu` 05a4a62096, pending review/combine.)
 - Bugs seen in owner screenshot (tovu.dev, 9:39 PM): (1) answer cut off mid-reply ("Here is the complete list of the 11 posts" then nothing; the model itself says an earlier reply "was cut off accidentally"); (2) the scroll-to-bottom button sits on top of the newest user message bubble ("what model are…" hidden); (3) send button looks disabled/washed out next to the composer; (4) earlier first prompt failed and a retry worked (see open-bugs VISITOR-CHAT intermittent).
 - UI pass with Sonnet (owner): keep the theme's design system (no new fonts/accents), follow the ui-ux-design rules (all states, mobile first, 6-width screenshot gate), verify in the real browser (Claude in Chrome) before calling it done.
 
 ## LATER (owner 2026-11-22): leftover disk cleanup that needs apps closed
+
+**OWNER-DECISION** — Machine-local cleanup requires live-process and owner checks. The original completed cleanup is historical.
+
 - (11-22: Electron, electron-builder and tovu-desktop-updater caches deleted, ~1.1 GB.) Owner: do NOT touch Chrome/Firefox (own browsers) caches. Claude cache: only when no session is open.
 - Browser-helper folders in `~/.npm/_npx` used by running MCP servers (playwright-mcp `9833c18b2d85bc59`, chrome-devtools-mcp `15c61037b1978c83`, `ba38acecdf97096f`) — delete when no MCP helper is running (they re-download on next use).
 - (DONE 11-22: dev desktop caches cleared, 4.3 GB → 41 MB.)
 
 ## LATER (owner 2026-11-22): prune old Claude Code versions
+
+**OWNER-DECISION** — Installed and in-use CLI versions are machine-local. Leave the cleanup for an owner-approved idle window.
+
 - `~/.local/share/claude/versions` keeps every installed Claude Code version (~370 MB each); on 11-22 four were still in use by open sessions (2.1.323/325/327/330), so only 2.1.328 was deleted. When no old sessions are open, keep the running version + newest 2 and delete the rest.
 
 ## Leon's portfolio: deferred, remind the owner (2026-11-08)
+
+**OWNER-DECISION** — Booking URL, contact email, portrait and demo footage need owner inputs.
 
 - Create a Calendly booking link and choose a contact email, then wire them to "Start a project" (a dummy button until then).
 - Animated 3D cartoon portrait: an original Pixar-style Black man with glasses, replacing any real photo.
 - Scrolling video clips of Jared Floyd Motion, Mathey Frame and Xander Estin Runway; possibly a scrolling video with Leon saying what he can do for clients.
 
 ## ⭐ THURSDAY 2026-11-05 (owner 2026-11-02 ~10:45 PM): agreed-but-never-built debate items — do these
+
+**OPEN** — Use development/open-bugs.md and owner-orders.md to trace surviving cases. Current server/error-mapping/respond.ts and the deployed update path supersede the older no-shared-path premise in this queue. Npm publishing and permissions remain owner calls.
+
 From the debate follow-through audit (`ADS-memory/.local-artifacts/debate-followthrough-audit-2026-11-02.md`, evidence there). Most "done" pieces exist only on merge-1029, not main.
 3. **MCP sources design v2.1 (10-27 debate):** security prerequisites shipped; waves W1–W4 (~670 lines) not built; 2 owner questions still open (M–L).
 4. **Commerce (10-21 debate):** Jini kernel + Phase 1 done, but Tovu still runs legacy lipay/store code — wire it in (M); geo + fraud-graph layer not built (L).
@@ -119,10 +175,16 @@ All of 13–26 also in `development/open-bugs.md` (11-03/11-04 sections) with st
 Also found (started, then dropped): Tovu admin swap to Jini pages (no createAdmin, 4-page swap never done); admin THEMING-PLAN P3–P5; desktop global chat (paused for 0.1.9, revert 8a38596a1 still in place).
 
 ## ⭐ TOMORROW (owner 2026-10-28 ~6:30 PM): commerce testing + OpenSaaS comparison
+
+**OWNER-DECISION** — The purchase route and commerce migration still exist. Confirm the commerce testing window with the owner before starting the OpenSaaS comparison.
+
 - Commerce = PLANNED code: never cut, never excluded from coverage. Test to 100% per file (2nd cloud verify: Jini commerce 4.01% lines / 39.7% branches). c1–c4 tests + c5/c6 bug fixes from 10-28 are uncommitted in tovu-consent/ai-traces-jini.
 - Compare our commerce package against OpenSaaS feature by feature; list anything ours is missing (owner: "make sure our commerce package is not missing anything").
 
 ## ⭐ GAP (owner 2026-10-29 ~5:50 PM): Media must accept .MOV (QuickTime) and other common movie files
+
+**OPEN** — 9e131b3e4f and d6752f9180 landed picker support and a 500 MiB limit. import-video-conversion.test.ts covers the threshold, and media-grid-fit.unit.test.tsx pins the HEVC warning. The Media card still needs an explicit Convert for web control. Verify the complete upload in a real session.
+
 Found on Sienna's site (zoran-new): the in-app assistant could not add "GRV Recap 1 Sienna Pitch Competition.MOV" (iPhone 4K HEVC, 200 MB).
 - Media only accepts MP4/WebM.
 - The admin import path hit a 10 MB limit, while Media's own limit is 50 MB. Library is `LIBRARY_MAX_BYTES` 10 MB (`apps/admin/src/features/library/rules.ts:23`); Media is 50 MB (`apps/admin/src/features/media/rules.ts:596`).
@@ -135,10 +197,16 @@ Fix:
   - Resize/bitrate-cap large videos.
 
 ## ⭐ NEEDED (owner 2026-10-29 ~5:45 PM): update a deployed site to a new Tovu version from the production site itself
+
+**OPEN** — The admin notice and configured self-hosted binding exist. Prove the production-host restart and health handoff using site-update/self-hosted-host.ts and the approved-handoff integration fixture.
+
 Today a site can (re)deploy through its hosting platform with the `deployment_ops` tools (`apps/website/src/features/deployments/deploy-ops/agent-tools.ts`), using a saved credential and the repo's deploy workflow. But nothing lets the owner open the PRODUCTION admin and say "update this site to the latest Tovu".
 - [ ] "Update available" check in the production admin: compare the running version with the latest Tovu release. **bt2-todos 11-24:** `site_update_check` tool DONE (`features/site-update/tools.ts`, Tovu `2be36f1f5`). Left: admin notice (UI pass) + tool wiring WAIT-M19 (`contracts/core/tool-metadata/index.ts`, `composition/tool-catalog-manifest.ts`) + NEEDS-OWNER: release feed URL per host kind. **combine-20:** apply revalidates the running version under the update lock (T `cfca1a40d`); GitHub release feed adapter + config-only runtime (`1edcdb87c`); host adapters + RouteDeps slot still open. **m21:** RouteDeps `siteUpdateRuntime` slot + self-hosted binding DONE (T `03e5d4d1a`; opt-in `TOVU_UPDATE_HOST=self-hosted` + feed key `TOVU_UPDATE_FEED_URL`, version `TOVU_VERSION`/`TOVU_IMAGE_TAG`, health `TOVU_UPDATE_HEALTH_URL`; restore-point backup; no restart port bound → apply fails closed with restart-on-tag instructions). Desktop host ports over electron-updater DONE (`6d3aeefb5`, stage only the approved version). Left: bind the desktop host into the child site (hand-off like `desktop-mcp-handoff` + desktop feed setting + site-side migrate port); self-hosted `restart` port; admin notice UI. **m21 su2:** site-side `TOVU_UPDATE_HOST=desktop` binding DONE (`site-deps/site-update-binding.ts`, injected `desktop` hand-off port {app, health}; restore point = backup/restore; no feed or no port = no runtime; tests `features/site-update/__tests__/desktop-binding.test.ts`). LEFT: the IPC piece (desktop main passes `TOVU_UPDATE_HOST=desktop` + `TOVU_UPDATE_FEED_URL` in `buildServeEnv`, serves stage/apply/health/currentVersion over an authenticated hand-off endpoint wrapping `createDesktopUpdateHost`, site builds the `desktop` port from it and passes it at `assembly-phases.ts` `bindSiteUpdateRuntime`) + `npm run gates` for apps/desktop. *
 
 ## UI/UX design agent plugin: kUInetic by default + per-theme landing pages (owner 2026-10-28 ~7:30 PM)
+
+**OWNER-DECISION** — Theme activation and preview exist in the Themes feature. The owner still needs to choose what promotion does to the editable Home content and its current revision.
+
 Plugin: `content/agent-plugins/ui-ux-design/` (its SKILL.md mentions neither kUInetic nor theme home pages today).
 - [ ] **Each theme owns its own `/` layout.** Themes can have wildly different motifs and layouts, not just different CSS. Today every theme's `render/pages/index.html` only embeds the CMS Home page body (`{"type":"content"}`). So all themes share one `/` markup. TAYWay (`~/Documents/Tovu/thetayway/themes/static/tayway-*`) works this way. It has 4 themes and one `/` body, and each theme has its own 430–660-line `tayway.css` (grid, positioning, fonts). The look changes a lot, but the sections, their order and the content are the same in every theme.
   - The fix: a theme ships its own landing markup for `/`. A preview of that theme shows its own landing page.
@@ -149,9 +217,15 @@ Plugin: `content/agent-plugins/ui-ux-design/` (its SKILL.md mentions neither kUI
   - Search for an existing mechanism first: theme preview switcher, `pages-landing.html`, theme_set_active.
 
 ## ⭐ HIGH PRIORITY (owner 2026-10-25 ~10:15 PM): public form spam protection
+
+**OWNER-DECISION** — Forms retain host ports and the shared forms engine. Confirm whether to start the parked timing phase before adopting a third-party bot check.
+
 - **CAPTCHA / bot protection** for public forms — owner unsure how it works yet. Plan first: options = honeypot + submit-timing (free, invisible), Cloudflare Turnstile / hCaptcha as a provider plugin behind a generic "bot check" contract (no vendor code in core), rate limit per IP. Then build. **Plan done 10-25 (owner: later):** ADS-memory/.local-artifacts/handoffs/2026-10-25-captcha-plan.md — honeypot/throttle/duplicate suppression already exist; phase 1 = 1 s submit-timing + count only persisted submissions; phase 2 = generic bot_check + Turnstile.
 
 ## 🎬 CREDIT-BURN BACKLOG — pick from here when the owner has no tasks (owner 2026-10-24 ~10 PM)
+
+**OWNER-DECISION** — The backlog is conditional on spare credits and owner priorities.
+
 Owner: "when I don't have anything off the top of my head to do for Claude, I want to make motion graphics, videos, stuff that I can use to market this… maybe tomorrow we just do a bunch of videos." Use spare weekly credits on these, in this order:
 1. **Marketing videos + motion graphics (MAIN).** Make better Tovu demo videos, then cut them into short clips (~30 s, no dead time; voice clearly over music — measure the mix). Motion-graphics intros/explainers per feature (site chat, Pages, plugins, sign-in, deploy). Look-checks via Claude in Chrome; heavy renders in the cloud, never an unthrottled ffmpeg on the Mac.
 2. **Admin themes.** More admin looks (glassmorphic is parked; see "Admin theming consistency: ONE token authority" and "Admin themes explorable + editable" below — plan first).
@@ -160,12 +234,21 @@ Ideas to offer the owner (not approved yet): landing-page hero animations and sc
 Every cloud run here still follows the iron rule: the owner approves a cost estimate and hard caps first.
 
 ## Admin theming consistency: ONE token authority (owner 2026-10-17 ~23:15; plan first)
+
+**OWNER-DECISION** — Admin UI theming already has a dedicated section (edd0966153). A token-authority change still needs a design choice.
+
 Root cause of tonight's symptoms (Classic dark sidebar/chat ≠ content; accent recolours Glass not Classic; 10 light-pinned screens): two token systems — Tovu legacy (--bg/--fg/--primary…) and Jini (--jini-*) — bridged partially in both directions. Fix: Jini roles = only authority; Tovu names = one-way aliases; themes + accent set only Jini inputs; one scheme attribute; then unpin Classic. Classic stays pixel-identical (parity tooling from 10-17). Codex read-only plan: <tovu-1a scratch>/out-plan-unify/. Do BEFORE more theme packages.
 
 ## Admin themes explorable + editable like site themes (owner 2026-10-17 ~22:55; plan first)
+
+**OWNER-DECISION** — The existing Admin UI Theme and Appearance tabs are the baseline. Editable and portable admin themes still need product scope.
+
 Owner: "I want the admin themes explorable and editable just like regular themes. I may want glassmorphic with a background pic… click into it and see the theme files and maybe add the background image to something." Proposal: admin themes become runtime-loaded folders (seeded like site themes, CSS via <link>) instead of Vite-bundled; clicking a theme card opens the existing theme Explore/editor; manifest-declared knobs (Glass: background image from Media, blur, tint) shown on Admin UI → Appearance, so no CSS editing is needed; Duplicate → editable copy. **Owner corrections (~23:00):** themes have their OWN media assets (bg images in the theme folder, uploadable); editing is first-class — small tweaks, especially via the AI assistant with the same theme tools; BACKUPS just like site themes (reuse the same backup/undo/restore). **HARD REQUIREMENT (~23:05):** switching admin themes stays LIVE (no reload, as today since 4d4f9a2c2), and edits to a theme's files (by the owner or the AI) show up immediately (reuse the site theme folder watcher; swap the <link> in place). Codex read-only plan running 10-17 night: <tovu-1a scratch>/out-plan-atx/admin-theme-explore-plan.md → owner reviews before build.
 
 ## HIGH PRIORITY (owner 2026-10-17 ~20:30): ChatGPT provider login ("Sign in with ChatGPT") — not now, but next big item
+
+**BLOCKED-ON-JINI** — Provide a shared SIWC adapter and eligibility configuration for local and hosted clients. Hosted enablement also requires owner approval from OpenAI.
+
 Owner: "I want to log in to ChatGPT to use my credits from my account… a third tab next to Local CLI and BYOK… a modal comes up, we log in, we're connected." Investigation (Codex, read-only): `ADS-memory/reports/2026-10-17-chatgpt-provider-login/INVESTIGATION.md`.
 - **Shape: core Jini provider-login adapter, NOT an agent plugin.** Agent plugins only package skills + MCP servers; Jini host plugins have no model/auth-provider contribution point. Reuse ExecutionTab/ExecutionPort (the Local CLI | BYOK tab, Jini ui), `@jini-ai/oauth` + `createTokenRefresher`, `oauth-callback-server.ts`, the vault, `runProviderToolTurn`. MCP not involved.
 - **OpenAI SIWC facts:** open-source / locally hosted apps (= the desktop app) qualify with NO application (dynamic client registration `dynamic_agent_client` → issued `oaiapp_…` client_id, PKCE, no secret, loopback `http://127.0.0.1:<port>/auth/callback`). Hosted tovu.dev needs OpenAI's commercial approval (apply) → keep SIWC off server-side on tovu.dev until approved. Inference = `POST /v1/responses`, `store:false`, `stream:true`; models via `GET /v1/models`. Access 1h, rotating refresh 30d. Docs: https://developers.openai.com/siwc/token-sharing-open-source
@@ -175,13 +258,19 @@ Owner: "I want to log in to ChatGPT to use my credits from my account… a third
 - **Defaults:** admin assistant first (not visitor chat); per-user logins, one active account, no cross-site copying.
 
 ## In-app assistant: memory on/off as a chat setting (owner 2026-10-16)
-Memory for the in-app Claude agent is turned OFF for now (it kept trying to save notes with Write, which is blocked, wasting a step each run — chat audit 2026-10-16, `ADS-memory/.local-artifacts/codex/2026-10-16-chataudit/FINDINGS.md` G5). Later: a "Memory" on/off setting in the chat's dropdown. Works per chat: the daemon starts a fresh `claude -p --resume <id>` process for every message (Jini agent-runtime `defs/claude.ts:168,209`), so a toggle takes effect from the NEXT message (not mid-reply). When on, give it a real place to write (a memory tool or an allowed folder), otherwise it just fails again.
 
-## A452: "Held back on import" themes (owner YES 2026-11-23, lane `codex/bt-themes-quarantine-tovu`)
+**BLOCKED-ON-JINI** — Expose per-conversation memory policy in the shared chat/runtime, with a supported write location and next-turn application.
+
+Memory for the in-app Claude agent is turned OFF for now (it kept trying to save notes with Write, which is blocked, wasting a step each run — chat audit 2026-10-16, `ADS-memory/.local-artifacts/codex/2026-10-16-chataudit/FINDINGS.md` G5). Later: a "Memory" on/off setting in the chat's dropdown. Works per chat: the daemon starts a fresh `claude -p --resume <id>` process for every message (Jini agent-runtime `defs/claude.ts:168,209`), so a toggle takes effect from the NEXT message (not mid-reply). When on, give it a real place to write (a memory tool or an allowed folder), otherwise it just fails again.
 
 ## Assistant can diagnose page performance itself (owner idea 2026-10-11)
 
+**OWNER-DECISION** — Observability and diagnostics provide starting data. The owner idea has no defined output or acceptance criteria yet.
+
 ## HIGH (owner 2026-10-12, start when a real use case appears): custom site plugin code (TS) — design DECIDED, not built
+
+**OWNER-DECISION** — The tiered plugin runtime and content analyzer are current starting points. Wait for the real authoring use case called for in the brief.
+
 Owner: wants site-specific TypeScript code (by a developer or the in-app assistant) kept apart from marketplace plugins; "fairly high priority", build once there's a good use case. Design settled by a 2-round debate (Codex gpt-6.1-sol high + Opus 5.5 + Sonnet 5.5 subagents + coordinator, all ≥0.8): `ADS-memory/reports/swarm-consensus/runs/2026-10-12-custom-plugin-code-consensus-report.md`.
 - Folders: `sites/<name>/plugins/<id>/<ver>/` (marketplace, installer-only, digest-pinned) + `sites/<name>/custom/{installed/<id>/<ver>/ (sealed JS + frozen source snapshot), source/<id>/ (editable TS; absorbs plugins/.drafts; never scanned), seals/<id>/<ver>.json}`. Origin = the root it sits in (never a manifest field); duplicate ids across roots refused. One runtime (existing discovery/installer run once per root).
 - Seal: tsc (blocking by default; recorded owner/dev override, assistant can't waive) → esbuild bundle (SDK external; assistant code may not import `node:*`) → child-process load-probe → seal with source snapshot → consent if first enable / widened → activate; failed reload/quarantine → automatic rollback. Compile only on the authoring machine behind a build port; never at boot/deploy (prove esbuild in the packaged desktop app). sdkRange miss after an upgrade → quarantine, site stays up, assistant re-seals.
@@ -190,16 +279,24 @@ Owner: wants site-specific TypeScript code (by a developer or the in-app assista
 - Cheapest proof (~1–2 days): flip the consent gap; `plugin_source_seal` accepts `src/server.ts`; one real plugin (API route + SSR widget); prove type error keeps live version, probe hang refused, failed reload auto-rolls-back, sealed folder boots with no compiler, seal works from the packaged desktop.
 
 ## ⭐ HIGH PRIORITY (after 0.1.14): database table-merge review + query-parity tests (owner 2026-10-11)
+
+**OPEN** — The node:sqlite seam landed in 3b8330097c. Start with the table decisions still outstanding and characterize reads before proposing any consolidation.
+
 Owner: "have that as a high priority on the todos" — the vault ships in 0.1.14 (only secrets); everything else waits for this.
 - **Merge debate, round 1 done** (Opus 5.5, Sonnet 5.5, Codex 6.1-sol; read-only): `ADS-memory/.local-artifacts/db-debate-2026-10-11/r1/{opus,sonnet,codex}.md`, context `ADS-memory/.local-artifacts/vault-impl-2026-10-11/db-consolidation-debate-context.md` (114 tables). All three: DON'T merge the 8 revision tables or the 6 RBAC tables; settings_values ×3 split (Codex LATER/Jini-first, Opus+Sonnet DON'T). Round 2 (stopped 10-11) should settle: settings merge, small drops (`__drizzle_migrations`, `site_title_preexisting_workspaces`, entry+content_type revisions, presentation_settings, the two plugin migration journals, orphan `member_tiers_workspace_id_unique`), retention for post_revisions/outbox_events/sessions.
 - **Query-parity tests BEFORE any merge** (owner: "that's the test I was talking about"): for every table a merge touches, characterization tests through the real API routes/repos on populated SQLite + PGlite (+ PG) that prove the same data comes back before and after (row/value parity, ordering, uniqueness/FK/cascade behaviour, hot-path query plans), so a merge that moves a queried column into JSON or drops a table is caught.
 - Newsletter campaigns tables stay in core (not duplicates: the plugin has no campaigns table).
 
 ## AFTER the 0.1.14 release (owner 2026-10-11)
+
+**OPEN** — Publish Content supplies reference closure and peer transfer. Verify the local copy scope and distinguish tab focus refresh from a live second-tab stream.
+
 - **Copy between local projects** — build ON Publish Content: spec `ADS-memory/.local-artifacts/handoffs/2026-10-11-copy-between-projects-SPEC.md` (+ REVISION), Codex plan `ADS-memory/.local-artifacts/codex/2026-10-11-fix/w16-out/copyprojects-PLAN.md` (too big as planned, ~1k lines). Slice 1: pages+media from a RUNNING local project (existing scope/reference closure + loopback peer pull with selection). Slice 2: API keys via ONE generic re-seal over the existing sealed-column descriptors (`server/runtime/composition/sealed-credential-descriptors.ts`, 13 sealed tables, each with its AAD builder) — not per-store adapters. Longer term: one credential vault (Jini platform/secrets/credential-sets) instead of 13 sealed tables; fits 10h (Tovu app key + shared local store).
 - **Second admin tab follows a running chat live** (full version, ~500 lines planned in `w16-out/secondtab-PLAN.md`); the small "reload the open chat when the tab regains focus" version ships now.
 
 ## Owner decisions still in force (carried from the retired owner worklist, 2026-10-04)
+
+**OWNER-DECISION** — Standing product decisions. Check current implementation before using older examples as acceptance criteria. Open local owner bootstrap is current as of f024658169.
 
 Product calls that govern future work. Dates are when the owner said it. Archive:
 `ADS-memory/.local-artifacts/archive/owner-worklist-retired-2026-10-04.md`.
@@ -218,6 +315,8 @@ Product calls that govern future work. Dates are when the owner said it. Archive
 
 ## Moved from owner-worklist (2026-10-04)
 
+**OPEN** — This is the historical owner-worklist index. Use current source and the child statuses before reopening an October claim.
+
 The owner worklist (`ADS-memory/.local-artifacts/owner-worklist.md`) was retired 2026-10-04; new items go here.
 Each item: what is left, date asked, `Lnnn` = line in the archived worklist. Verified against code/git on
 2026-10-04 (Codex audit `ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/worklist-open.md` plus spot checks).
@@ -226,6 +325,9 @@ Not repeated here because other work owns them today: test-rigor waves 11–19 +
 Re-audited against code/git 2026-10-04 (evening): statuses below marked **PARTLY**/**STALE** where they changed.
 
 ### Desktop
+
+**OPEN** — Desktop now uses TS and has a TabStrip. Scope each remaining release/manual check against the current desktop shell.
+
 - **Session/tab restore on launch, Cmd+K quick open, native notification when a long run finishes** (09-18, L2171–2175): none built (audit estimates: restore ~half a day, notifications 2–3 days + an ownership call).
 - **Measure card-preview timing** (09-12, L51): `PREVIEW_PAINT_SETTLE_MS=1200` / `PREVIEW_CAPTURE_DEBOUNCE_MS=1500` are guesses.
 - **First-run Agree screen** (legal, 09-24, L3042): not built.
@@ -234,14 +336,23 @@ Re-audited against code/git 2026-10-04 (evening): statuses below marked **PARTLY
 - **Desktop hand checks** (09-12, L47–50): the 5 toolbar checks (arrows/URL layout, back/forward across admin↔site, Reload keeps history, Cmd+[ / Cmd+], History menu present + Help empty) and the restart click-through. Fold into the release hand-check gate below.
 
 ### Plugins
+
+**OPEN** — Review the current admin plugin route adapters and separate the Jini-owned list/row semantics from Tovu hook and publish work.
+
 - **Agent Plugins page redesign** (owner-decided 09-14, L696–708/L958): one list, On/Off for every plugin; Tovu-shipped = "Built in", switch-off only; user-added get Uninstall + confirm; drop the Downloaded tab. Needs an uninstall HTTP route + `origin` in the list response; Jini `AgentPluginRow` still disables Uninstall.
 - **Plugin hooks S2–S6** (09-23, L2984–2987): S1 catalog landed `068402eaf`; rest in `ADS-memory/.local-artifacts/handoffs/2026-09-23-hooks-lane.md`. Before the SDK 0.2.0 bump fix plugin ranges (`^0.1.0` excludes 0.2.0).
 - **Plugin-published namespaced hooks** (owner YES 09-23, L2981): runtime publication on top of the typed catalog, after hooks S2–S6.
 
 ### Publish
+
+**OPEN** — Start at the current content publish registry and enumerate installed-plugin and skill contribution kinds.
+
 - **Publish installed skills, site plugins and agent-plugin files** (09-24, L3093–3098): only the theme-files handler exists in the publish type registry.
 
 ### Chat & admin
+
+**OPEN** — Compare editor and theme update behavior with the current admin parity inventory. Approval hint baselines and CLI interim-message handling need Jini work.
+
 - **Posts editor ignores assistant edits / stale slug in address bar** (09-24, L3110, also L2099): no fix commit after the report.
 - **Theme Explore: agent-added/removed files and remaining rename/URL cases** (09-16, L1361–1362/L2110): flash + dirty-buffer guard done (`4939448bb`); external file mutations not.
 - **Deep admin translation sweep** (09-22, L2726–2745): many fixes landed (latest `f07a92dcb`); no whole-admin literal/call-site closure.
@@ -250,42 +361,57 @@ Re-audited against code/git 2026-10-04 (evening): statuses below marked **PARTLY
 - **Claude reply leaks an interim line** (found 2026-10-06, conversation `fdfde658`, low priority): "Need to confirm the family via search." showed above the real answer. Evidence: `ADS-memory/.local-artifacts/uninstall-dup-investigate/notes.md`.
 
 ### Media
+
+**OPEN** — The home promo is site content. Check its current video control in the running site before changing it.
+
 - **Sound-on pill on the home promo video** (09-26, L3497): owner: for THIS video only, no global rule; owner killed the writer before it landed.
 
 ### DB
+
+**OPEN** — 1f6110a91d removed Drizzle Kit. Check the remaining runtime dependency and real-Postgres acceptance independently.
+
 - **Retire the remaining Drizzle tooling after parity** (09-28, L3625/L3693): `package.json` still depends on drizzle-orm/drizzle-kit; `build:server` copies `platform/db/drizzle`.
 - **Real-Postgres concurrency tests (Q1) + post-extraction DB tests C1–C3** (09-28, L3603–3604/L3712): no aggregate lock/race acceptance.
 
 ### Testing & release (post-extraction TRACKER, 10-02, L3714–3718)
+
+**OPEN** — Supabase and credential integration fixtures exist. Live account switching and repeatability require a dedicated test site.
+
 - **Make the Supabase live SQL journey repeatable** (chat → card → SQL, 09-27, L3544): passed manually once.
 - **Live Supabase acceptance: DCR, AC-13, ARIA (SPEC-052)** (09-14, L1322/L1344/L3526): needs a real-account run.
 - **BYOK: switching providers back keeps each provider's saved key** (09-14, L1330–1333): needs a live Anthropic + OpenAI switching proof.
 
 ### Security
+
+**OPEN** — Use the current recovery and sealed credential descriptors to establish the regeneration boundary.
+
 - **Regenerate a leaked site key from the UI** (09-12, L88): must re-encrypt every sealed credential; an env-set key cannot change from the UI. Recovery routes exist (`82444fec4`), no regenerate flow.
 
 ### Owner-only actions and calls
+
+**OWNER-DECISION** — Repository selection and disposal of owner artifacts require owner access or approval.
+
 - **Codex GitHub app can see the 4 AINSEP repos?** (10-02, L3727): external app permission, check in GitHub.
 - **Dispose of stale release-build clones and scratch artifacts** (09-14/09-21, L1446/L1468/L2622).
 
 ### Still unsure (could not be settled from code/git)
+
+**OPEN** — The carousel and hover/FOUC claims depend on deployed site content. Verify them on the intended site.
+
 - **Three more demo videos + "See it in action" carousel** (09-27, L3505): home DB has a carousel with two video slugs; a DB-only change has no commit to check.
 - **Landing gold hovers / lede / FOUC changes on production** (09-28, L3698–3700): local page v74/v75 exists; needs a look at tovu.dev.
 
-### Done 2026-10-04
-
----
-
 ## Jini "visibility" package: SEO + AEO + GEO + visitor analytics (owner idea, 2026-10-04; after the 10-04 queue)
+
+**BLOCKED-ON-JINI** — Provide separable SEO and analytics entry points with thin Tovu host adapters. The current website SEO and Jini analytics integration are the baseline.
+
 - Move Tovu's generic SEO code (`apps/website/src/features/seo`, sitemap/robots/`/llms.txt` routing) into Jini as one package, e.g. `@jini-ai/visibility`, with separate entry points `/seo` (SEO, AEO, GEO) and `/analytics` (today's `@jini-ai/analytics`, ~960 lines, retired into it). Tovu keeps thin adapters.
 - Separate entry points so an app can take one half without the other (analytics writes visitor data at runtime; SEO/AEO/GEO mostly renders output).
 - Analytics' `rootKeySeed` argument is the separate `ANALYTICS_ROOT_KEY_SEED` secret, not the site key — rename it to `analyticsSeed` as part of this move; until then `check-site-key-names.sh` tags its 2 Tovu lines as legacy.
 
-## Entries envelope owner is a per-caller parameter, not a property of the content type (found 2026-09-19)
-
----
-
 ## 🔜 SOON — make the MCP Server real, starting with the desktop app (owner call, 2026-09-19)
+
+**OPEN** — The desktop sites MCP server and existing tool registrations cover part of the product. Reconcile the admin setup and transport acceptance with the current tool inventory.
 
 **Owner directive:** get MCP working. Scoped **Soon**, and **desktop app first**.
 
@@ -336,6 +462,8 @@ Tovu source. Next step: an Opus plan (not written yet).
 
 ## WebMCP: let Chrome's agent operate the admin and the published site (owner call, 2026-09-17)
 
+**OPEN** — Admin browser-agent settings and published-webmcp middleware are in source. A real Chrome check of both surfaces remains.
+
 **PARTLY DONE 10-04** — admin `page.*` tools + Settings > Privacy opt-out (`3be477f86`); published-site script, form `tool*` attributes, theme validator (`98ccfc6e0`). Left: real-Chrome acceptance, the `data-agent-*` migration (parked). ~~A post-save tagging pass~~ — owner 11-23 (G7-13): tag only when the owner asks; the page-HTML prompt says so (bt-dec-b).
 
 **Goal.** If a user asks a browser agent (Chrome's, or any WebMCP client), it can talk to and
@@ -380,27 +508,9 @@ as the spec evolves. Why not now, verified 2026-09-17:
 
 ---
 
-## Desktop shell: one window, project tabs — match Tovu Runner (owner directive, 2026-09-06)
-
-**Explicitly deferred:** a "pop out into its own window" button. Her words: "maybe we can have a
-button to say pop out into its own window, but let's just have it all in one window first." Do not
-build it; note it if the architecture makes it cheap.
-
-Starting points: `apps/desktop/src/project-ipc.cjs` (`handleList`/`handleCreate`),
-`project-registry.cjs` (the `desktop-projects.json` rows), `tovu-server.cjs` (how a site's server is
-spawned), `runner-ipc-stubs.cjs` (may already anticipate this), and `apps/desktop/src/renderer/`.
-Prefer `WebContentsView` over the deprecated `BrowserView` unless Runner justifies otherwise.
-
-Traps: a green `tsc` says nothing about `.cjs`, and most of this shell is `.cjs`. Electron's
-`userData` ignores a `HOME` override on macOS — isolate with `--user-data-dir`. Drive/screenshot
-Electron via Playwright's `_electron` with an explicit `executablePath`.
-
-Related, same package: the e2e suite writes into the **real** `userData`, which is what left the
-Projects grid empty (see the desktop-registry notes) — being fixed separately.
-
----
-
 ## Missing tool: import a remote image URL into the media library (found live, 2026-09-06)
+
+**OPEN** — d309da0fe7 shipped URL import, and media-import/tool-registrations.ts exposes the tool. Remaining credential/provider proof is live configuration.
 
 **Still open from this entry:** `media_provider_credentials` is empty. Credentials resolve saved-row
 first, then env — and this machine has `GEMINI_API_KEY` but no `OPENAI_API_KEY`, so the default
@@ -411,6 +521,8 @@ prompt in the chat dock settles it; nobody has run that test.
 
 ## Admin SSE connection-pool exhaustion — C1 is ON; one anomaly still unexplained
 
+**OPEN** — vite.config.ts and dev-tls.ts support the dev TLS path. Socket counts on the owner's earlier machine require a fresh soak measurement.
+
 Dev HTTP/2 (ADR C1) is **enabled**: `.certs/localhost.pem` + `localhost-key.pem` exist at the repo
 root and `.certs.disabled/` does not, so `apps/admin/vite.config.ts:67-73` serves admin dev over
 HTTPS/2 (the API's `server/runtime/boot/dev-tls.ts` reads the same pair). **Still open:** the
@@ -420,6 +532,8 @@ tabs. See `ADS-memory/reports/2026-09-03-admin-sse-connection-exhaustion.md`.
 ---
 
 ## 🎯 DIRECTION, owner call 2026-08-29 — one operator chat spanning fleet + site
+
+**OWNER-DECISION** — The desktop and per-site chat hosts exist. Cross-fleet scope and what a desktop chat may inherit need an owner decision.
 
 Merge Runner's fleet chat and Tovu's admin assistant into one chat instead of disabling one of them.
 The open questions this entry used to carry (scoping/authority, direction of trust, the fate of
@@ -434,6 +548,8 @@ repo already manufactured an unnecessary redesign once.
 ---
 
 ## Third-party embeds (Calendly-class): capability gaps (owner call, 2026-09-21)
+
+**OPEN** — The current theme embed code and consent middleware are the host baseline. Inventory current supported embeds before treating the historical capability list as missing.
 
 Owner: *"we should have the ability to have widgets like Calendly."* This means the platform gap, NOT a Calendly
 feature. Don't build a vendor-specific widget. Verified 2026-09-21 by a read-only recon, with file:line spot-checked:
@@ -471,6 +587,8 @@ is stored as JSON-in-text columns.
 
 ## Open remainder — SPEC-005 (plugins) + SPEC-006 (identity/authorization) gates
 
+**OWNER-DECISION** — Start with the SPEC-006 pipeline ledger and ADR-048. Approval is an explicit owner checkpoint.
+
 Both went through the full formal pipeline; what is left is gates and later phases, not the original
 2026-07-16 overnight-run ask (there is no informal output left to audit).
 - **SPEC-006 identity/authorization**: spec sits at 0.7.0 with status reverted to DRAFT — an owner
@@ -482,6 +600,8 @@ Both went through the full formal pipeline; what is left is gates and later phas
 
 ## ⚠️ OWED — `/code-inspection` + `/audit-work` for SPEC-003 / 005 / 006
 
+**OPEN** — Review the per-feature pipeline ledgers for gate sign-off. The prior broad review does not record per-spec completion.
+
 **Corrected 2026-09-06.** The original entry's premise ("all still uncommitted") is false — 318
 commits landed between 2026-07-28 and 2026-08-05 — and a broad code+security review did run
 (`ADS-memory/reports/audit/2026-08-02-03-sunday-monday-code-security-review.md`). What is still
@@ -491,6 +611,8 @@ carries a Code Inspection or Security row. Green TestRunner/TDD is necessary, no
 ---
 
 ## ⚠️ OWED — specs/ADRs/tests for the 2026-08-05 embeds work (built quick-and-dirty, deliberately)
+
+**OPEN** — The generic embed renderer and post and media paths exist. Reconcile tests with ADR-047 and document the shared Post/Page contract.
 
 Owner explicitly asked to skip spec/ADR-first process for this batch, so this is the promised
 follow-up, not a surprise gap. Four pieces landed with no spec, no ADR, and only ad hoc coverage:
@@ -516,12 +638,16 @@ spec covering "how do embeds work across Posts + Pages" as a single subject rath
 
 ## Handed off from peer session `tovu-8f` — 2026-09-06 Fable review
 
+**OPEN** — Historic review leads. Check only remaining evidence gaps against current source and fixtures.
+
 > **Source: 2026-09-06 Fable code review, relayed by peer session `tovu-8f`. `file:line` given for
 > every claim so it can be checked. NOT independently verified** by the 2026-09-06 todos
 > reconciliation that filed it — treat each item as a lead with a pointer, not as established fact.
 > Verify before acting.
 
 ### Review-coverage gap — the biggest item here
+
+**OPEN** — The named 09-29 review is partial evidence. Map its covered surfaces against this list and the current branch.
 
 Three Fable reviewers (architecture/DI, excess-and-dead-code, bugs) ran twice: **2026-09-06** over
 ~97 commits (reports `4e64e467`, `b81d57b1`, `ffc37e59`) and **2026-09-04 → 09-05** over 521 commits
@@ -534,6 +660,8 @@ Three Fable reviewers (architecture/DI, excess-and-dead-code, bugs) ran twice: *
 
 ### Rescued from an otherwise-stale report
 
+**OPEN** — The open acceptance is a real decoded image in the attachment preview, using the existing chat attachment UI.
+
 - [ ] **The attachment preview modal has never been seen rendering a decoded image in a browser.**
       This is item 2 of `ADS-memory/reports/2026-09-06-tovu-f6-outstanding-worklist.md` (`013ca04e`)
       and the only item there still open — items 3, 4, 5, 7, 8, 9, 10, 11, 12, 13 and 14 are closed
@@ -542,6 +670,8 @@ Three Fable reviewers (architecture/DI, excess-and-dead-code, bugs) ran twice: *
 ---
 
 ## Admin Section Spec Sweep — remaining work only (reconciled 2026-09-06)
+
+**OPEN** — Current panel descriptors and Jini adapters are the baseline. The table is a historical sweep, including its Soon labels.
 
 The 2026-08-10 sweep covered 17 sections. **Nothing outstanding** in: Collections (ADR-043),
 User management (ADR-021/SPEC-006 — hard delete is intentionally excluded by the disable-only
@@ -577,6 +707,8 @@ backend ADR.
 
 ### 2026-08-10 Commerce, Authentication, and Agent Plugins slice — still open
 
+**BLOCKED-ON-JINI** — Verify current shared commerce, visitor auth and marketplace contracts before scoping Tovu's adapter work. Old panel placeholders are not sufficient evidence.
+
 - [ ] Implement Commerce write paths and provider adapters. Stripe and PayPal remain planned labels
   only; checkout, billing, subscriptions, reconciliation, and revenue data are not wired
   (`payments`/`orders`/`products`/`subscriptions`/`billing` are all `soon: true` in `panels.tsx`).
@@ -591,12 +723,16 @@ backend ADR.
 
 ## Active Working Items (merged from `TODO.md`, 2026-07-09)
 
+**OPEN** — Remaining acceptance and spec work is tracked below. The three sample tiers have implementation evidence.
+
 > These were the standalone `TODO.md` (now folded here so there is one backlog). They are near-term
 > bugs + build tasks, distinct from the Admin Section Spec Sweep above and finer-grained than the
 > Master Build Inventory (§8 Theme System / §9 Plugin System overlap — de-dupe later if needed).
 > The ⭐ item (sample plugins) is the current **build-next**.
 
 ### AW-2. Visual regression testing — harness works; 4 baselines are stale
+
+**OPEN** — d4c600b98c fixed the old entry paths and f36e5b6048 refreshed later baselines. Check current platform drift and add the missing non-post page case.
 
 **Harness fixed 2026-08-30.** `development/playwright.config.ts` (and 39 sibling
 `playwright.*.config.ts` files) pointed at `src/index.ts`, dead since the apps/website restructure —
@@ -612,6 +748,9 @@ the entire e2e suite was non-functional on this branch. All 40 are repointed
   byte-identical CSS, not directly run.
 
 ### AW-3. Theme trust model + theme bundles — **DECIDED** (pointer)
+
+**OPEN** — ADR-019 and ADR-020 are decision records. Compare current theme rendering and validation with the remaining standalone spec and render_block baseline work.
+
 **ADR-019 ACCEPTED** (theme bundles / plugin deps) + **ADR-020 ACCEPTED** (theme capability tiers:
 Declarative / Templated=LiquidJS / Code, via `theme.json.tier`). Themes stay pure data; behavior
 lives in plugins. **Still open:** the standalone spec slices — theme bundles, and theme tiers +
@@ -620,6 +759,9 @@ LiquidJS renderer + sandbox (see AW-5a).
   **Residual:** add a VRT baseline for the `render_block` seam.
 
 ### AW-6. Plugin extensibility ceiling (plugins owning tables) — **DECIDED** (pointer)
+
+**OPEN** — ADR-023 settles the design. Current store data-module evidence does not establish the 50k-item performance target.
+
 **ADR-023 (Core-Mediated Plugin Data Modules) is ACCEPTED**, 2026-07-11 (`ADR-INDEX.md` line 31;
 2-round swarm debate + 3-round `/audit-work` `TM-adr023-dataModule-001`, round-3 unanimous PASS).
 Plugins may own real `p_{pluginId}__*` tables via schema-as-data that core executes;
@@ -627,6 +769,9 @@ snapshot-before-DDL; retain-on-uninstall. **Still open:** the owed evidence for 
 ~50k-product faceted-catalog benchmark on end-user SQLite.
 
 ### ⭐ AW-7. HIGH PRIORITY — build one sample plugin at each tier (build-next)
+
+**OPEN** — The sample manifests, worker analyzer and trusted store implementation are present. Live and visual acceptance and the production sandbox remain separate.
+
 Approved 2026-07-08. Prove the plugin design in real running code, the way the Tier-2 LiquidJS spike
 surfaced real seams. Each sample is genuinely wanted *and* stress-tests a different part of it.
 
@@ -660,17 +805,28 @@ sideloaded tier-2; meta description in `ContentEntryDraft`; a plugin admin-UI su
 
 ## Learn (What You Need to Understand)
 
+**OPEN** — Use START-HERE.md plus the underlying implementation and ADRs as the reading index.
+
 ### Core architecture fundamentals
+
+**OPEN** — The composition roots, outbox code and current test layout supply concrete examples for the reading list.
+
 - Ports/adapters and dependency inversion (how core stays swappable)
 - Hybrid sync command + outbox flow (what is synchronous vs asynchronous)
 - Vertical slice architecture (feature-by-feature development)
 - Contract testing vs integration testing
 
 ### Platform and runtime choices
+
+**OPEN** — The Express host and outbox worker are current examples. Alternative runtime and delivery choices remain research.
+
 - Express vs Fastify vs Hono tradeoffs for Tovu
 - Queue/event delivery options (retries, backoff, dead-letter strategy)
 
 ### Product + ecosystem
+
+**OPEN** — Use other-repos-specs and the spec pipeline as source material for the ecosystem study.
+
 - Directus internals (especially AI layer)
 - WordPress pain clusters and how each maps to Tovu capabilities
 - Spec-first workflow (Spec Kit commands and artifacts)
@@ -679,13 +835,20 @@ sideloaded tier-2; meta description in `ContentEntryDraft`; a plugin admin-UI su
 
 ## Accomplish (What We Need to Build)
 
+**OPEN** — The canonical error response and merged AI capability work changed this old inventory. Remaining work is in the child sections.
+
 ### Reliability and safety
+
+**OPEN** — server/error-mapping/respond.ts now exists. Inventory inconsistent call sites before proposing additions.
+
 - [ ] Error taxonomy + standardized API error responses. `apps/website/src/server/error-mapping/`
       exists but contains **only `INFO.md`** — it names itself "the intended home for the canonical
       error envelope, status mapping helpers, and route-safe translation", with no code. Per-feature
       `errors.ts` files exist but there is no shared envelope.
 
 ### Agent capability surface (added 2026-07-27)
+
+**OPEN** — The H4 hold and actor provenance notes cite implementation. Confirm remaining capability-output and kill-switch cases against current host guards and Jini contracts.
 
 Backed by a source-level survey of ten shipped products; full reports in
 `/Users/la/Programming/OSS-Repos/AI-Capabilities/`. Design written up in
@@ -716,6 +879,8 @@ what is findable.
 
 ## Backlog: Admin IA Research (Needed Before Admin Build)
 
+**OPEN** — panels.tsx provides the current admin baseline. Compare it with other-repos-specs and document only extension and IA gaps.
+
 **Path correction 2026-09-06:** the `tovu/apps/admin/sections/` placeholder set this entry was
 written against **no longer exists**. The live admin registry is `apps/admin/src/panels.tsx` (46
 panels), and the Admin Section Spec Sweep above already reconciled it against source — so the third
@@ -735,15 +900,21 @@ still genuinely open.
 
 ## Backlog: Shopify Research (Still Needed)
 
+**OPEN** — development/other-repos-specs/shopify_specs/TODO.md remains the source checklist.
+
 - [ ] Review and execute `development/other-repos-specs/shopify_specs/TODO.md` before restarting
       Shopify decomposition or agent-build-packet work.
 
 ## Backlog: Medusa Research (Still Needed)
 
+**OPEN** — development/other-repos-specs/medusa_specs/TODO.md remains the source checklist.
+
 - [ ] Review `development/other-repos-specs/medusa_specs/TODO.md` before adding deeper Medusa
       internals, route DTO inventories, admin SDK notes, telemetry notes, or hosted-cloud caveats.
 
 ## Backlog: Commerce Platform Crosswalk (Still Needed)
+
+**OPEN** — Both cited research TODOs are present. Use those and the purchase host route to start the crosswalk.
 
 - [ ] Turn the Shopify + Medusa research into a Tovu capability map / V1 commerce platform
       architecture, working from
@@ -752,6 +923,8 @@ still genuinely open.
       exist anywhere in the repo — the synthesis notes it referred to were not located.
 
 ## Master Build Inventory (Everything)
+
+**OPEN** — Roadmap inventory. Historical path counts and implementation claims below predate the current checkout. Child notes identify the current starting evidence.
 
 **Reconciled 2026-09-06** (earlier passes: 2026-07-15, and a §12/§13 correction 2026-09-02).
 Checklist items verified DONE have been **deleted** — git history keeps them. What remains is open
@@ -772,6 +945,9 @@ FKs), ADR-008/022/041 (audit trail). §5 — ADR-027 (media object model, upload
 signed URLs on a cookie-less origin, GC policy, ingress policy, `entry_refs`).
 
 ### 1) Core Runtime / Kernel
+
+**OPEN** — Current server/runtime/composition and plugin-runtime are concrete lifecycle baselines.
+
 - [ ] Define final kernel responsibilities (lifecycle, DI, service registry) — no dedicated kernel/DI
       module exists; ADR-046 (Proposed, pending debate) partially scopes composition-root/module-status
       concerns
@@ -780,11 +956,17 @@ signed URLs on a cookie-less origin, GC policy, ingress policy, `entry_refs`).
       load/init/stop lifecycle contract for Tier-2/3 code plugins is scoped by ADR-024, not built
 
 ### 2) Eventing / Hybrid Sync + Async
+
+**OPEN** — Look at the outbox and ADR-022. Naming exists in events, and replay remains deferred by design.
+
 - [ ] Define event naming conventions and ownership — a consistent `domain.verb` convention is used
       pervasively in code (`entry.created`, `content_type.tombstoned`, …) but is not written down
 - [ ] Add event replay strategy for recovery/backfill — explicitly deferred by ADR-022
 
 ### 6) Search / Indexing
+
+**OPEN** — Post full-text search shipped in ddacc2093. Hybrid relevance and latency acceptance remain.
+
 **STALE 10-04:** post full-text search ships (`features/post/search-index*.ts`, `ddacc2093`). Nothing built — no search module exists anywhere under `apps/website/src`. (ADR-022's
 core-provisioned expression indexes, `features/content-types/index-provisioning.ts`, are DB
 query-performance indexes, not a search subsystem, and do not satisfy the first item.)
@@ -793,6 +975,9 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
 - [ ] Add search contract tests and latency budgets
 
 ### 7) Feature Modules (Initial Core Features)
+
+**OPEN** — Workspace CRUD and core publishing exist. Inventory transition events and scheduling separately.
+
 - [ ] Workspace **lifecycle events** — CRUD itself is built (`features/workspace/` plus
       `server/inbound/admin-http/routes/workspace/{get,create,list,update,delete}.ts`); what is
       missing is the create/rename/delete domain-event lifecycle
@@ -800,6 +985,9 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
       draft→review→scheduled multi-stage workflow
 
 ### 8) Theme System
+
+**OPEN** — features/theme contains rendering, validation and quarantine code. Audit remaining compatibility and extension contracts.
+
 - [ ] Define template hierarchy and route mapping — route→template-id resolution exists as a spike
       (`apps/website/src/server/inbound/public-http/http/site/render.ts`); the full
       hierarchy/fallback design is ADR-017 (Proposed, blocked on the theme system)
@@ -814,6 +1002,9 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
       domains
 
 ### 9) Plugin System
+
+**OPEN** — features/plugin-runtime implements installation and tiered samples. Track remaining extension and sandbox gaps against ADR-024/025.
+
 - [ ] Define plugin lifecycle API (install/load/init/stop/uninstall) — Tier-1 `dataModule`
       install/uninstall is built (ADR-023); the full lifecycle for Tier-2/3 code plugins is deferred
 - [ ] Define plugin dependency graph and conflict rules — ADR-019 covers theme→plugin declared
@@ -829,6 +1020,9 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
 - [ ] Add plugin observability and fault isolation
 
 ### 10) HTTP/API Server
+
+**OPEN** — The Express HTTP composition, openapi directory and shared error mapper exist. The framework move remains a decision.
+
 - [ ] Decide Fastify vs Hono migration path — no decision made; Express remains
 - [ ] Add request validation and response schema enforcement — ad hoc per-route validation only; no
       schema library adopted (see §24's open Zod evaluation)
@@ -838,6 +1032,9 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
 - [ ] Add OpenAPI generation strategy
 
 ### 11) Admin UI (Headless Admin Client)
+
+**OPEN** — panels.tsx and Jini admin integrations provide the registry. Plugin-contributed panels and notifications need separate scope.
+
 Shell, workspace, collections, content editor, media, settings/roles/users screens are all built
 under `apps/admin/src/features/` (**31 feature directories**, not the `apps/admin/src/sections/`
 path this inventory used to name). Per-section remaining work lives in the Admin Section Spec Sweep
@@ -847,6 +1044,9 @@ above, not here.
 - [ ] Build admin notification center
 
 ### 12) Agentic UI / AI Layer
+
+**BLOCKED-ON-JINI** — Define reusable tool-policy, context and memory contracts against the shared chat runtime. Tovu owns CMS mappings.
+
 The transport question is settled: **ADR-059 (Accepted 2026-08-18)** ships a real
 `@ag-ui/core`/`@ag-ui/client`/`@ag-ui/encoder`-backed canary transport, proved live against 10 real
 Tovu tool calls in a browser, and `AssistantDock` (`apps/admin/src/components/AssistantDock/`)
@@ -860,6 +1060,9 @@ replaced the old stub FAB well before that. What remains:
 - [ ] Define context assembly pipeline (system/site/task/history)
 - [ ] Define memory policy (session, episodic, semantic boundaries)
 ### 13) Protocols and Integrations
+
+**OPEN** — Desktop MCP, published WebMCP and tool registrations are concrete implementations. Boundary and interoperability work remains.
+
 - [ ] **PARTLY:** desktop sites MCP server (`apps/desktop/src/sites-mcp-server.ts`); admin MCP Server tab still Soon. **Expose Tovu's own tools/data as an MCP *server*.** MCP *consumption* is built
       (`assistant/mcp-federation/`, `assistant/external-mcp-store.ts`) and MCP *UI* rendering exists
       (`assistant/mcp-ui.ts`, MCP Apps/SEP-1865) — but nothing exposes Tovu outward: no
@@ -874,6 +1077,9 @@ replaced the old stub FAB well before that. What remains:
       import jobs, audit logs, and rollback/compensation planning before any write.
 
 ### 14) Testing Strategy
+
+**OPEN** — Compare current test scripts, coverage workflow and Playwright fixtures before using the historical counts.
+
 - [ ] Define test pyramid expectations per module — no written doc; a consistent unit+integration
       split exists in practice
 - [ ] Add `__specs__` baseline in all modules — only **7** `__specs__/` directories exist against
@@ -886,6 +1092,9 @@ replaced the old stub FAB well before that. What remains:
 - [ ] Add performance smoke tests
 
 ### 15) DevEx / Tooling / CI
+
+**OPEN** — CONTRIBUTING.md, CI and the OpenAPI directory are present. CONTRIBUTING.md covers dependency age. Commit and PR conventions, the environment matrix and client generation remain separate deliverables.
+
 **Three items deleted 2026-09-06 as false:** there IS a lint script (`"lint": "biome lint ."`,
 `package.json:67`), Biome also supplies formatting (`biome.json` at the repo root,
 `@biomejs/biome ^2.5.5`), so "add a formatter / no prettier config" is moot, and there IS a CI
@@ -896,6 +1105,9 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Add codegen strategy for typed clients if needed
 
 ### 16) Reliability / Ops / Security
+
+**OPEN** — Observability and recovery ports exist. SLOs, runbooks and vulnerability-response policy need current product scope.
+
 - [ ] Define SLOs and operational dashboards
 - [ ] Define incident response runbooks
 - [ ] Add secrets management policy — explicitly deferred by ADR-028 ("secret gate: reject
@@ -903,6 +1115,9 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Add vulnerability response policy
 
 ### 17) Product Safety (From WordPress Pain Clusters)
+
+**OPEN** — The restore flow, schema readiness and theme quarantine cover parts of this inventory. Performance and governance acceptance remain.
+
 - [ ] Update preflight checks and safe rollout design — ADR-041's cost-gated boot migration policy
       (`evaluateBootMigrationPolicy`) is preflight-shaped for one domain (DB migrations); there is no
       general preflight/safe-rollout framework
@@ -916,6 +1131,9 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Governance/trust and provenance strategy
 
 ### 18) Documentation / Knowledge Retention
+
+**OPEN** — START-HERE.md and ADRs are maintained entry points. The glossary and milestone roadmap are separate deliverables.
+
 - [ ] Keep module `__specs__` synced with implementation — only 7 modules have one (see §14)
 - [ ] Maintain a glossary of domain terms — no standalone glossary; terms are defined inline in
       individual ADRs
@@ -924,16 +1142,27 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 
 ### 19) WordPress Parity Gap Checklist (Detailed)
 
+**OPEN** — Compare the existing CMS surfaces with development/other-repos-specs/wordpress_specs. Child notes identify host evidence.
+
 #### Content + publishing
+
+**OPEN** — Post and entry routes implement publish and draft operations. Compare revision restore and future/private status individually.
+
 - [ ] Draft/review/published/future/private status model parity — draft/published exists (`features/entries`, `features/post`); scheduled ("future") and private-visibility states not confirmed built
 - [ ] Revisions + restore + compare views — append-only revisions exist (ADR-022); restore-to-a-past-revision and compare-views UI not built
 - [ ] Sticky/featured content behavior
 
 #### Taxonomy + navigation
+
+**OPEN** — Menu and taxonomy host routes exist. Check term archive routing and breadcrumb helpers before scoping work.
+
 - [ ] Term archives and filtering behavior — taxonomy backend/admin is built (ADR-044); public-facing term-archive/filter pages are not confirmed
 - [ ] Breadcrumb/navigation helper model — ADR-039 routing (`urlFor`/`isActive`) provides the primitive; no breadcrumb helper built on top yet
 
 #### Editor + design system
+
+**OPEN** — The current post editor uses TipTap. Reusable patterns, theme editing, and editor/render parity need separate acceptance.
+
 - [ ] Block editor equivalent (or strict alternative) with schema safety — a TipTap-based rich-text editor exists (`apps/admin/src/features/posts/PostEditor.tsx`, `apps/admin/src/features/collections/CollectionEntryEditor.tsx`); not a block-based, schema-safe editor per ADR-016/017's fuller vision
 - [ ] Reusable blocks/patterns/templates
 - [ ] Full-site editing equivalents (template parts, global styles) — ADR-017 (Proposed, blocked on theme system)
@@ -941,38 +1170,61 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] WYSIWYG parity between editor and rendered output
 
 #### Theme system parity
+
+**OPEN** — The theme runtime and held-back workflow exist. Check what they cover for updates and fallback beyond the existing allowlist.
+
 - [ ] Template hierarchy and fallback rules — same gap as §8 item 2 (ADR-017 Proposed, blocked)
 - [ ] Child-theme equivalent strategy
 - [ ] Theme update compatibility checks and rollback
 
 #### Plugin ecosystem parity
+
+**OPEN** — Installed plugin management and hook infrastructure exist. Update, dependencies and UI mounting need an ADR-specific comparison.
+
 - [ ] Plugin install/activate/deactivate/update/uninstall flows — Tier-1 install/uninstall is built (ADR-023, `features/plugins/data-module.ts`); activate/deactivate/update flows and UI not confirmed
 - [ ] Plugin dependency + compatibility checks — ADR-019 covers theme→plugin declared deps only; general plugin-to-plugin checks not built
 - [ ] Hook/filter-like extension model — ADR-024 decided the hook-priority model conceptually; no general-purpose registry beyond feature-specific hooks
 - [ ] Plugin settings registration and UI mounting — ADR-025 decided the iframe/`postMessage` mechanism; not built yet
 
 #### Admin + operations
+
+**OPEN** — The site-update and recovery features cover parts of this group. Verify host diagnostics and portability at the normal entry points.
+
 - [ ] Update center and update history
 - [ ] **PARTLY:** schema-state route + admin drift banner exist (`routes/database/schema-state.ts`). Built-in site health diagnostics — ADR-041's drift banner (`features/storage/drift.ts`) is a partial analog, but no route/UI is wired for it yet (deliberately deferred in the 2026-07-15 backend session)
 - [ ] Import/export tooling and migration helpers
 
 #### Media + files
+
+**OPEN** — Media tool registrations expose individual operations. Inventory bulk operations separately.
+
 - [ ] Bulk media operations
 
 #### Infrastructure + reliability
+
+**OPEN** — Compare scheduler integrations, site-update controls and cache policies with each requirement.
+
 - [ ] Cron/scheduler equivalent
 - [ ] Caching strategy (page/data/object) with invalidation — one narrow cache exists (SEO sitemap cache, `seo/sitemap.ts`'s `regenerateSitemapCache`/`invalidateSitemapCache`); no general page/data/object caching strategy
 - [ ] Safe update/rollback flows — ADR-041's migrate-forward state machine is the closest analog for DB schema changes; app/plugin/theme update rollback isn't built
 
 ### 20) Payload/Directus/Ghost Parity and Strategic Additions
 
+**OPEN** — Use comparator specs and the current adapters for this parity group.
+
 #### Payload-like capabilities
+
+**OPEN** — Content-type, taxonomy and media APIs establish the baseline. Verify field ACL and focal-point controls independently.
+
 - [ ] Relationship and nested/document modeling parity — taxonomy relations (ADR-044) + media `entry_refs` (ADR-027) exist; ADR-022's flat-typed-columns + JSON-ext-bag model is deliberately not a Payload-style deep nested/relational document model
 - [ ] Access control at collection/field/doc level — collection/doc-level access control is built (ADR-021 permissions); field-level ACL is not built
 - [ ] Hooks lifecycle parity (`beforeChange`, `afterRead`, etc. equivalent)
 - [ ] Uploads with focal points/transforms and ACL — transforms + ACL are built (ADR-027); focal-point cropping is not confirmed
 
 #### Directus-like capabilities
+
+**OPEN** — Collections, SSE and plugin runtime establish partial capability. Flows and extension breadth remain roadmap items.
+
 - [ ] Data Studio-like admin configurability — a basic registry UI exists (`Collections.tsx`); full Directus-style Data Studio configurability isn't a stated goal or built
 - [ ] Flows/automation builder equivalent
 - [ ] Realtime subscriptions and event streams
@@ -980,15 +1232,24 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Marketplace/distribution model for extensions (if in scope) — ADR-024 sets the trust-tier forcing function for a future marketplace ("shipping the marketplace is shipping the sandbox") but the marketplace itself isn't built
 
 #### Ghost-like capabilities
+
+**OWNER-DECISION** — Set editorial and publishing performance acceptance targets with the owner before implementing a Ghost comparison.
+
 - [ ] Writer-first editing experience quality target
 - [ ] Performance-first defaults for publishing surfaces
 
 #### Strategic additions (beyond parity)
+
+**OPEN** — Recovery, update checks and migrations give existing mechanisms. Check what production rollback and authoring guidance actually expose.
+
 - [ ] Guided incident remediation — ADR-045's Recovery screen is the closest built analog
 - [ ] Preflight update risk checks + canary + rollback — ADR-041's migrate-forward cost-gating is a partial analog, scoped to DB migrations only
 - [ ] Policy-based governance and provenance controls
 
 ### 21) Big Missing Items to Explicitly Track
+
+**OWNER-DECISION** — The platform items include SaaS, compliance and ops commitments. Confirm product scope before treating them as implementation tasks.
+
 - [ ] Billing/licensing domain model (if SaaS)
 - [ ] Tenant provisioning lifecycle (create/suspend/delete/archive) — create/instantiate is built (ADR-012 site template instantiation); suspend/archive/delete lifecycle is not built
 - [ ] Rate limits and abuse prevention — per-feature rate limits exist (forms, ADR-030 magic-link); no platform-wide abuse-prevention layer
@@ -1001,7 +1262,12 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 
 ### 22) AEO / GEO / AI Surfaces (First-Class)
 
+**OPEN** — SEO routing and tool registration are current starting points. Product research and shared-package boundaries are in the children.
+
 #### AEO (Answer Engine Optimization)
+
+**OPEN** — Existing SEO metadata and JSON-LD are a baseline. Answer freshness and measured citations are separate work.
+
 - [ ] Define AEO content model (Q&A entities, canonical answer blocks, evidence links)
 - [ ] Add structured data generation for answer engines (schema consistency + validation) — a JSON-LD serialization primitive already exists (`apps/website/src/server/inbound/public-http/http/site/page-head.ts`'s `serializeJsonLd`, ADR-032
   `apps/website/src/features/seo/page-head-contributor.ts`); full per-content-type auto-generation is not confirmed complete
@@ -1010,6 +1276,9 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Add AEO analytics surface (answer impressions, citation wins, decay signals)
 
 #### GEO (Generative Engine Optimization)
+
+**OPEN** — Sitemap and llms.txt output provide starting evidence. Inventory what data a GEO graph and monitor still require.
+
 - [ ] Define GEO entity graph model (brand, product, docs, features, relationships)
 - [ ] Add machine-readable knowledge packaging (LLM-ready endpoint/doc bundles)
 - [ ] Create an AI-readable site guide/template pack for Next.js, Vite, and other frontend users covering semantic HTML, structured data, canonical metadata, sitemaps, content hierarchy, and LLM-readable source pages
@@ -1021,9 +1290,15 @@ pipeline — `.github/workflows/ci.yml` (508 lines) runs `typecheck`, `test:ci`,
 - [ ] Add remediation workflows for weak/missing entity representation
 
 #### AIO/GEO Sitemap Plugin
+
+**OWNER-DECISION** — Current SEO output is conventional discovery. Decide whether the proposed knowledge, defense and citation product should ship.
+
 Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo` (Dead Internet / Search Heist / Zero-Click analysis)
 
 ##### Visibility (GEO-era sitemap as knowledge declaration)
+
+**OWNER-DECISION** — Existing sitemap routes do not establish a knowledge schema. The owner needs to choose its audience and first deliverable.
+
 - [ ] Define "knowledge sitemap" schema — entity graph, canonical answer anchors, authority claims, not just URLs
 - [ ] Add structured content relationship mapping (topics → pages → evidence → citations)
 - [ ] Generate machine-optimized sitemap variants for AI crawlers (beyond XML — structured data, entity bundles)
@@ -1031,6 +1306,9 @@ Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo` (Dead Internet / Sea
 - [ ] Integrate with existing GEO entity graph model (section above)
 
 ##### Defense (Anti-Heist / Anti-Clone)
+
+**OWNER-DECISION** — Current crawler and sitemap policies provide a baseline. External monitoring and selective exposure need approval and scope.
+
 - [ ] Add sitemap topology monitoring — detect when a competing domain mirrors your URL structure
 - [ ] Add selective sitemap exposure — full graph for trusted crawlers, minimal for unknowns
 - [ ] Add content fingerprinting and first-publication timestamping (prove original authorship)
@@ -1039,6 +1317,9 @@ Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo` (Dead Internet / Sea
 - [ ] Add crawler pattern analysis — detect mass-export behavior vs normal crawling
 
 ##### Intelligence (Citation & Displacement Tracking)
+
+**OWNER-DECISION** — The analytics host is for visits. Citation and competitor metrics need an external data source and product scope.
+
 - [ ] Track which pages are being cited in AI overviews / answer engines
 - [ ] Track content staleness signals (pages going stale = ripe for displacement by competitors)
 - [ ] Track competitor topology mirrors and content overlap drift
@@ -1046,6 +1327,9 @@ Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo` (Dead Internet / Sea
 - [ ] Add dashboard: citation wins, displacement risks, heist attempts, freshness scores
 
 #### Content Provenance & Defense (Platform-Level)
+
+**OWNER-DECISION** — Existing SEO/crawler defaults are the baseline. Editorial provenance and crawler policy require product scope.
+
 Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo`
 
 - [ ] [Optional-Weak] Content provenance as a first-class CMS feature — content signing, timestamping, editorial process declaration at platform level (proves human authorship + original pub date in a model-collapse world)
@@ -1054,9 +1338,15 @@ Source video: `https://www.youtube.com/watch?v=4WyduoGpIPo`
 - [ ] Add content originality scoring — flag when published content looks AI-generated or duplicative before it damages site authority
 
 #### AEO Plugin (Tovu-Native — replaces Yoast/RankMath)
+
+**OWNER-DECISION** — This is a proposed separate plugin. Compare the current SEO module before deciding which features to package.
+
 Source research: AI engine crawler/indexing patterns (Google AI Overviews, ChatGPT Search, Claude, Perplexity, Bing Copilot)
 
 ##### Per-page auto-generated outputs
+
+**OPEN** — Existing head metadata is the baseline. Check typed JSON-LD, markdown output and editor controls individually.
+
 - [ ] Auto-generate JSON-LD structured data from typed content model (Article, HowTo, Product — context-dependent)
 - [ ] Auto-generate "direct-answer block" (2-3 sentence extractable answer) placed at top of page
 - [ ] Auto-generate clean `.md` mirror of each page at `<url>.md` for LLM-friendly consumption
@@ -1064,10 +1354,16 @@ Source research: AI engine crawler/indexing patterns (Google AI Overviews, ChatG
 - [ ] Meta description generation optimized for extraction (complete sentences, factual, 150-160 chars)
 
 ##### Site-level outputs
+
+**OPEN** — Existing robots output is partial evidence. Verify current configurable directives and IndexNow separately.
+
 - [ ] IndexNow integration — ping Bing instantly on publish/update (only proven instant-discovery signal)
 - [ ] robots.txt builder — per-bot allow/block config (OAI-SearchBot, GPTBot, PerplexityBot, Googlebot, bingbot, ChatGPT-User) — a generic `RobotsPolicy`/`buildRobots` exists (ADR-032, `apps/website/src/features/seo/`); per-bot granularity (OAI-SearchBot/GPTBot/etc.) not confirmed
 
 ##### Engine-specific optimizations
+
+**OWNER-DECISION** — These are research hypotheses about external engines. Choose acceptance evidence before implementation.
+
 - [ ] Google AI Overviews: "nugget in the mine" content structure (long-form with extractable direct answers per section)
 - [ ] ChatGPT Search: ensure pages indexed in Bing (OAI-SearchBot uses Bing's index); separate GPTBot (training) vs OAI-SearchBot (search) controls
 - [ ] Perplexity: freshness-first strategy — auto-flag stale content, surface recency signals, original research/data emphasis
@@ -1075,14 +1371,23 @@ Source research: AI engine crawler/indexing patterns (Google AI Overviews, ChatG
 - [ ] Claude: clean semantic HTML that converts well to text/markdown, minimal JS-dependent content
 
 ##### Content quality signals (agent-assisted)
+
+**OWNER-DECISION** — Define editorial quality measures before adding automated scoring or alerts.
+
 - [ ] Claim + evidence pair detection — AI suggests adding citations/data to unsupported claims
 - [ ] "Citability score" per page — how extractable/quotable is this content for AI engines?
 - [ ] Freshness monitoring — alert when pages go stale and become displacement targets
 
 ##### Forms plugin (TanStack Form-based)
+
+**OPEN** — The Forms host and shared engine handle submissions. Compare conditional routing and payments with current provider wiring.
+
 - [ ] Submission routing, conditional logic, payment integration — submission handling + notification is built (`forms/submit-service.ts`, `notify-subscriber.ts`); conditional logic and payment integration are not confirmed built
 
 ##### Multilingual plugin
+
+**OWNER-DECISION** — Admin translation infrastructure exists. Public localized content and review semantics still require product scope.
+
 - [ ] Locale model + fallback chains (per-content-type locale config)
 - [ ] Agent-driven translation workflow (auto-translate on publish, human review queue)
 - [ ] URL slug per locale, hreflang generation, locale switcher component
@@ -1090,18 +1395,27 @@ Source research: AI engine crawler/indexing patterns (Google AI Overviews, ChatG
 - [ ] Parity tracking — surface which locales are out of sync
 
 ##### Membership/Paywall plugin
+
+**OPEN** — Member routes and commerce purchase host exist. Check entitlements and paywall behavior independently.
+
 - [ ] Subscription tier model (plans, entitlements, content access rules)
 - [ ] Content restriction rules (per-page, per-section, per-content-type)
 - [ ] Drip/scheduled content release
 - [ ] Payment gateway integration (Stripe primary)
 
 #### AI Surfaces (User + Employee)
+
+**OWNER-DECISION** — Admin and public assistant surfaces exist. Employee access and the permitted task split need owner definition.
+
 - [ ] Define employee/internal AI surface (operations console with elevated tooling)
 - [ ] Define tool permission tiers (user-safe vs staff-only vs admin-only)
 - [ ] Add simulation/dry-run mode before applying front-end or back-end changes
 - [ ] Add dual-surface UX contracts (what users can self-serve vs what staff can perform)
 
 #### AI Tooling for Frontend + Backend Mutation
+
+**OPEN** — Current tool registry and recovery guards provide the baseline. Inventory preview and mutation coverage using the parity audit.
+
 - [ ] Tooling: backend schema/config/workflow mutation tools
 - [ ] Tooling: safe migration tools (preview diff, impact analysis, revert plan)
 - [ ] Tooling: test-and-verify tools (run checks before apply)
@@ -1109,6 +1423,9 @@ Source research: AI engine crawler/indexing patterns (Google AI Overviews, ChatG
 - [ ] Add guardrails to prevent unbounded or cross-tenant mutations
 
 #### Agentic Web / Playground MCP Backlog
+
+**OWNER-DECISION** — Current MCP and Playground surfaces are starting points. A disposable agent sandbox needs an approved boundary and scope.
+
 Source prompts:
 - Automattic: `https://automattic.com/2026/04/21/wordpress-operating-system-agentic-web/`
 - WordPress Playground MCP: `https://make.wordpress.org/playground/2026/03/17/connect-ai-coding-agents-to-wordpress-playground-with-mcp/`
@@ -1124,7 +1441,12 @@ Source prompts:
 
 ### 23) Platform Gaps Still Missing
 
+**OWNER-DECISION** — These are product and operational planning items. The child notes identify current evidence and decisions.
+
 #### Governance, data, and compliance
+
+**OWNER-DECISION** — Existing consent, erasure and audit mechanisms support an owner scope decision for broader compliance.
+
 - [ ] Define data classification policy (PII, sensitive business data, public data)
 - [ ] Define retention and deletion policy per data class
 - [ ] Implement data subject request workflows (export/delete/correction) — erasure-handler patterns exist per-domain (ADR-031 `principal.erasure.requested`, ADR-035 erasure scope); no unified data-subject-request workflow/UI
@@ -1133,6 +1455,9 @@ Source prompts:
 - [ ] Define evidence collection workflow for audits (logs, approvals, controls)
 
 #### Reliability and global operations
+
+**OWNER-DECISION** — Backups, recovery and deployment already exist. Global operations and guarantees need agreed targets.
+
 - [ ] Define multi-region strategy (active/passive or active/active)
 - [ ] Define data residency controls by workspace/tenant
 - [ ] Define disaster failover playbook and trigger criteria
@@ -1140,6 +1465,9 @@ Source prompts:
 - [ ] Run recurring restore drills to validate RPO/RTO goals
 
 #### Commercial platform capabilities
+
+**OWNER-DECISION** — Current commerce code does not settle hosted billing and entitlement scope.
+
 - [ ] Define billing domain model (plans, subscriptions, invoices)
 - [ ] Define entitlement model (feature access by plan)
 - [ ] Define quota model (API, storage, AI usage, seats)
@@ -1147,14 +1475,23 @@ Source prompts:
 - [ ] Define billing/audit reconciliation workflows
 
 #### API and ecosystem lifecycle
+
+**OWNER-DECISION** — The OpenAPI files and plugin contracts give a starting inventory. Decide compatibility and deprecation promises.
+
 - [ ] Define SDK generation and release process
 
 #### Marketplace and supply chain trust
+
+**OWNER-DECISION** — Existing plugin install and verification are a baseline. Marketplace distribution policy needs owner approval.
+
 - [ ] Define plugin/theme submission and review workflow
 - [ ] Define extension trust scoring (security, maintenance, quality)
 - [ ] Define malicious package response workflow (disable/quarantine/notify)
 
 #### Release management and support operations
+
+**OPEN** — Current GitHub workflows and desktop release notes document the existing release path. Compare with the proposed support operations.
+
 - [ ] Define release channels (stable, beta, canary) and promotion rules
 - [ ] Define rollback playbooks per release type
 - [ ] Define customer-facing status page and incident communication templates
@@ -1162,6 +1499,9 @@ Source prompts:
 - [ ] Define runbooks for top recurring incidents
 
 #### Product growth and safety operations
+
+**OWNER-DECISION** — Consent and forms protection are baseline. Growth and trust operations need defined product policies.
+
 - [ ] Define experimentation framework (A/B testing + guardrails)
 - [ ] Define migration assistant UX with success/failure checkpoints
 - [ ] Define cost telemetry by module/feature and budget alerts
@@ -1169,6 +1509,8 @@ Source prompts:
 - [ ] Define UGC moderation/safety policy if user-generated content is enabled
 
 ### 24) Architecture Tooling Evaluation (added 2026-06-30)
+
+**OPEN** — Compare tooling candidates with current dependency-cruiser configuration and architecture checks.
 
 Source: competitor-analysis session. **[UNVERIFIED 2026-09-06]** the three findings files this
 section cites (`claude-`/`gemini-`/`codex-tovu-competitor-findings.md`) are not present anywhere in
@@ -1198,6 +1540,8 @@ instrumentation work is tracked in Master Build Inventory §1 and §16, not here
 
 ### 25) Reference Codebases to Study (added 2026-06-30)
 
+**OPEN** — The checked-in other-repos-specs corpus is the starting research inventory. Check existing coverage before new studies.
+
 Goal: study exemplary OSS repos for architecture/design patterns Tovu needs (ports/adapters, DDD, plugin systems, theme systems, provider adapters, monorepo layout). Consider cloning + graphifying the high-priority ones like the existing OSS-Repos set.
 
 Ports/adapters + DDD references (TS):
@@ -1226,6 +1570,8 @@ Curated lists to mine:
 
 ## Tailwind + shadcn/ui — owner wants both, deferred (2026-08-11)
 
+**OWNER-DECISION** — apps/admin/package.json is the current dependency baseline. The owner deferred adding a second styling workflow.
+
 Owner: *"Remind us to download shadcn and Tailwind later because I wanna be able to use the
 components from it."* Wanted specifically for shadcn's component library, not just utilities.
 
@@ -1249,6 +1595,8 @@ Known cost either way: two styling systems coexisting, and nothing tells a newco
 for. Needs a written rule — new components use Tailwind, do not convert old ones.
 
 ## First-run onboarding wizard — deferred, but load-bearing (2026-08-15)
+
+**OWNER-DECISION** — Site creation and feature-based deployment eligibility provide starting points. The owner deferred a first-run product wizard.
 
 **Not being built now. Recorded because the deployment work will be shaped wrong without it.**
 
@@ -1279,6 +1627,8 @@ hosting, which does not exist yet — one running app resolves exactly one works
 (`apps/website/src/platform/site-dir/resolve-workspace.ts`). See constraints doc §4.1.
 
 ## Observability (OpenTelemetry) — extend the existing port to the uncovered surfaces (owner priority, 2026-09-09)
+
+**OPEN** — Observability wiring and middleware exist. Reconcile browser and background gaps with the newer refactor observability section.
 
 **PARTLY DONE 2026-10-04:** gap 1 built — DB (storage kernel), outbound (guarded HTTP clients) and agent-run (finalizer) spans through the Jini port, nested under the request span; ops note `development/docs/deployment/observability.md`. Gaps 2 (admin client timings) and 3 (Web Vitals) **SKIPPED for now:** unclear legal requirements for recording visitors' browsers (owner 2026-10-04). **Was OPEN (re-audit 10-04):** all three gaps remain; the port moved to `@jini-ai/diagnostics` (`5ec1a964d`), so the `ports.ts`/`noop.ts`/`app.ts` paths below are stale (see `platform/observability/index.ts:49`).
 
@@ -1316,6 +1666,8 @@ the system was confidently reporting success; it needs its own fix, not a trace.
 
 ## Recovery vs Database's Restore Points tab — real overlap, not a true duplicate (owner, 2026-09-10)
 
+**OWNER-DECISION** — Current recovery-panel and restore flow are the baseline. The design requires owner acceptance after previous rejections.
+
 **Visual design of the restore-ceremony view — REJECTED TWICE, still open.** Two agents redesigned
 this screen (Sonnet `c2c8b218`, then Opus `2b1f5bca`) and the owner rejected both live ("holy shit",
 "you cant be serious"). The Opus pass's own report is genuinely well-reasoned (a real missing
@@ -1327,6 +1679,8 @@ up should start from `f9e5d870` (last state before either redesign attempt), not
 ---
 
 ## Deployment — the owner's 3-session-running goal is more built than it looks (verified 2026-08-30)
+
+**OPEN** — Deployment and static publishing paths exist. Hosted multi-workspace and live host acceptance are still distinct.
 
 **Filed as a todos-audit correction, not a fresh gap report.** The dispatch brief for this audit
 described deployment as the owner's stated goal for three sessions running "with essentially no work
@@ -1370,6 +1724,8 @@ nothing" is **false** as of current source; re-verify the rest of that table bef
 
 ## Footer dead links on the live site
 
+**OWNER-DECISION** — Tracked footer defaults changed in d309da0fe7. Current production menus require live data and the raw-URL handling choice belongs to the owner.
+
 **Re-measured 2026-09-06 against the running dev site**, with
 `curl -sk -o /dev/null -w "%{http_code}\n" https://localhost:3000/<path>` (HTTPS, self-signed cert).
 **Every link the footer actually emits today returns 200** — the dead links this was filed for are
@@ -1386,6 +1742,8 @@ carries `aria-current="page"` on both About links, an attribute only `renderMenu
 column (`/signin`) is still commented out, so it emits nothing.
 
 ### Status, measured 2026-09-06
+
+**OWNER-DECISION** — This is a historical measurement. Current production status needs a live site sample.
 
 | Path | Code | Emitted by the footer? | Served by |
 | --- | --- | --- | --- |
@@ -1412,6 +1770,8 @@ because a Post/Page row owns that slug, not because `about.html` is being served
 `About — Tovu`. Same story for `/docs` and `/download`.
 
 ### Structural analysis — confirmed vs. refuted
+
+**OPEN** — Current theme and public page routing provide the baseline for the allowlist and menu behavior.
 
 Checked against `apps/website/src/features/theme/theme.ts`,
 `apps/website/src/features/theme/static-render.ts` and
@@ -1441,6 +1801,8 @@ Checked against `apps/website/src/features/theme/theme.ts`,
 
 ### Measured 2026-09-06: every footer menu item is a raw URL, so none of them is protected
 
+**OWNER-DECISION** — The cited local DB snapshot is historical. The content reference choice remains tied to owner configuration.
+
 The open question above — whether the stored footer items are content refs (which get
 `renderMenuLinks`' `item.available` filter) or raw URLs (which do not) — is settled. Read read-only
 from `sites/tovu-com/content.db`, table `menus`, column `doc_json`: **all eight items in both footer
@@ -1464,6 +1826,8 @@ the current arrangement canonical.
 
 ### Fix options — owner's product decision, not implemented here
 
+**OWNER-DECISION** — The owner must choose a raw-URL policy or conversion to content references.
+
 `/team`'s menu-driven root cause may want a different answer from the rest: the general fix for a
 raw-URL menu item pointing at nothing is either an availability check for raw URLs or a rule that
 menu items must be content refs — neither of which is a `publishedPages` change.
@@ -1471,6 +1835,8 @@ menu items must be content refs — neither of which is a `publishedPages` chang
 ---
 
 ## 🐛 BUG, filed 2026-08-30 — opening the assistant dock corrupts the Visitor's AI Assistant form state
+
+**OPEN** — 275ab45717 corrected stored-provider loading. A headed test still needs to establish the dock interaction with saved visitor credentials.
 
 **PARTLY (re-audit 10-04):** likely fixed by `852b83c1c` + `275ab4571`; needs one live browser repro to close.
 
@@ -1504,6 +1870,9 @@ opening the dock, and see whether a `listModels`/discovery call fires with an em
 the moment the dock opens.
 
 ## MEDIUM-HIGH — Close the gaps where EmDash is ahead (owner, 2026-09-28)
+
+**OWNER-DECISION** — Current plugin runtime and CMS coverage provide a comparison baseline. Prioritize EmDash borrows with the owner.
+
 Source: `ADS-memory/reports/2026-09-28-emdash-vs-tovu.md` (§3, §4 ranked borrows with EmDash file paths). EmDash is MIT (© 2026 Cloudflare): copied code needs the MIT header + NOTICE entry.
 1. **Sandboxed site plugins.** Tovu site plugins run in-process with full Node access (`apps/website/src/features/plugin-runtime/loader.ts`). EmDash: V8 isolate / workerd sidecar, env allowlist, capability-checked bridge, CPU/memory/subrequest/wall limits.
 2. **Signed plugin installs.** Signed publisher records, checksum + provenance, minimum release age, consent hash that re-asks when a plugin's permissions grow (for agent plugins: when `mcp.json` grants grow, reuse the Confirm card).
@@ -1513,6 +1882,9 @@ Source: `ADS-memory/reports/2026-09-28-emdash-vs-tovu.md` (§3, §4 ranked borro
 6. **Logical site export/import** that works on any database, with a write fence during transfer.
 
 ## FIRST AFTER 0.1.13 — Forms v2, filterable list widget, member sign-in widget (owner, 2026-10-08)
+
+**OPEN** — Forms host and member auth routes exist. Check each proposed widget in current theme contracts before writing a slice.
+
 - Owner: "among the first things we do after we finish the 0.1.13 release". Not in 0.1.13 (needs its own testing).
 - Order: (1) owner critiques the Codex design draft `ADS-memory/.local-artifacts/plannie-recon/WIDGETS-DESIGN-draft1.md` (+ coordinator's 4 concerns: ADR-025 plugin-script authority, simultaneous multi-site vs restart-switching, collection-owner move scope, no time estimates; + its 8 owner questions); (2) Codex turns it into specs + contract tests (read-only); (3) three parallel Codex build jobs.
 - Forms v2 (most important) in @jini-ai/cms/forms: native HTML first (select, multi-select/checkbox group, radio, tel+country, url, number/range, date/time/range, file + multi-file via an injected AttachmentStorePort defaulting to the cms media blob store, multi-step, repeating groups, captcha port, hidden/UTM, prefill, conditional logic); opt-in vanilla libs only where native is weak (Tom Select, intl-tel-input; FilePond deferred).
@@ -1520,13 +1892,22 @@ Source: `ADS-memory/reports/2026-09-28-emdash-vs-tovu.md` (§3, §4 ranked borro
 - Member sign-in widget: provider-agnostic MemberAuthPort; adapters (magic link, generic OAuth/OIDC for Google/Apple/LinkedIn/GitHub via @jini-ai/oauth, Supabase); injectable brand-compliant buttons; secrets sealed via credential_save + credential cards, AI only handles credential ids, decrypted server-side only.
 
 ## AFTER 0.1.13 — Consent / cookie banner (CCPA, GDPR) for every site (owner, 2026-10-08)
+
+**BLOCKED-ON-JINI** — Provide reusable regional consent policy packs and CMP adapters. Existing Tovu consent host supplies the integration boundary.
+
 - PLUGINS: regional text/policy packs; adapters for external CMPs (OneTrust, Cookiebot, CookieYes — Plannie uses CookieYes). Existing agent plugin `site-compliance` (evidence-based privacy/cookie/a11y screening, never asserts a verdict) audits/configures it. Tovu provides the mechanism, not legal advice.
 
 ## AFTER 0.1.13 — Bring-your-own chart library: chart providers as plugins (owner, 2026-10-08: "as flexible as possible", Recharts/ECharts/Nivo/…)
+
+**OWNER-DECISION** — Current chart providers support the earlier registry idea. Decide trust and runtime loading before adding external providers.
+
 - Foundation exists: Jini ui interactive-ui registry already has multiple PROVIDERS per component kind (shadcn, native, recharts) with preference order + fallback.
 - Platform decisions: runtime-loading plugin React components into the built Vite admin (shared React via import maps/module federation vs sandboxed iframe per library); public-site charts without React → server-side SVG (ECharts SSR); trust = first-party plugin review/integrity rules.
 
 ## HIGH PRIORITY for 0.1.14 — Hardwiring + duplication cleanup, Jini first (audits 2026-10-08; owner: "high priority to fix next release"; not hurting anything today)
+
+**BLOCKED-ON-JINI** — Extract generic vendor/runtime dependencies behind injected ports. Tovu keeps site-specific composition and must reconcile the older inventory with 19d80ba42c.
+
 Audits: `ADS-memory/.local-artifacts/audits/2026-10-08-hardwiring-broad.md` (25 findings + guard list) and `ADS-memory/.local-artifacts/audits/2026-10-08-fetch-hardwiring.md`. In 0.1.13 already: broad #4 (comments IP salt), #5 (agent permission bypass outside production), #19 (handlers resolving the site from env), #21 (owner-password env read in a feature module); fetch-query MUST FIX 1–4.
 - Injected ports instead of hardwiring: Jini research route hardwired to Tavily (#6); media stores self-loading better-sqlite3 (#7); legacy SQLite singleton (#8); vendor base-URL catalogs in 3 places with mismatched ids, e.g. nano-banana vs nanobanana (#13); agent-runtime process-wide caches (#14); daemon passes process.env as hostEnv (#15); ffmpeg env reads + global lock (#16); ~10 Tovu module registries (#17, safe only while one site = one process); TOVU_PUBLISH_CONTENT_DEV_HOSTS read twice (#20); devops HTTP agents built internally (#24); content/chat-db `new Database` directly; widgets lock map never pruned.
 - OWNER DECISIONS needed: #9 public sites ship React when the site assistant is on.
@@ -1535,32 +1916,55 @@ Audits: `ADS-memory/.local-artifacts/audits/2026-10-08-hardwiring-broad.md` (25 
   - Fly: Tovu never builds host config from fly.toml; Render, Railway, AWS, Vercel etc. each keep their own native config (owner 10-09).
 
 ## AFTER 0.1.13 — Admin AI Assistant can spawn subagents, opt-in behind a danger warning (owner, 2026-10-08)
+
+**BLOCKED-ON-JINI** — Provide a shared delegation lifecycle with inherited grants, approval rules and bounded concurrency. Tovu supplies CMS-specific integration.
+
 - Follow-up option (2), NOT built: a vendor-neutral Tovu `delegate` tool in the assistant's own catalog that starts child runs through the shared Jini daemon/runtime with the SAME tool grant/deny list and approval rules, shows each child run in the chat, caps concurrency, and tracks cost — works for Claude CLI, Codex, Gemini and BYOK. Keep the generic delegation lifecycle in Jini; Tovu supplies its CMS permission/audit adapters.
 
 ## NEXT — Generic CRUD tool layer: close the 38 tool gaps (owner question 2026-10-08: "don't we have an abstract CRUD tooling system?")
+
+**OPEN** — Use current tool registrations and the AI parity ledger to recalculate uncovered CRUD actions. The generic pilot was dropped.
+
 - Today: read (`content_read.<resource>`, 28 resources), copy (`content_duplicate`) and delete/restore (`trash_item` / `trash_restore_item` + per-type Trash adapters) are generic. Create and update are NOT: each resource has hand-written tools, so gaps are tools nobody wrote. Coverage table: ADS-memory/reports/tool-crud-coverage-2026-10-08.md (38 gaps: read-one 18, restore 9, update 4, delete 4, list 2, create 1). Theme delete closed by `theme_trash` (9d56f5f3d).
 - Restore/delete gaps: add Trash adapters for the remaining types.
 - Start after the in-flight theme tool work lands (same registration files).
 - OWNER 2026-10-09 (later): PILOT DROPPED after the Codex study (ADS-memory/.local-artifacts/codex/2026-10-09-0114/CRUD-PILOT-STUDY.md: no capability gain, ~3-5 days). Instead Codex fills the 24 gap tools directly (jobs gapa/gapb).
 
 ## REMINDER 2026-11-09: monthly disk cleanup (owner asked 2026-10-09)
+
+**OWNER-DECISION** — The reminder concerns owner machine state. Confirm live sessions and approve destructive cleanup locally.
+
 - Repeat: delete Claude session scratch older than 7 days (~/.claude/harness-tmp/claude-501, skip live sessions), clear Homebrew downloads / npm _cacache / uv / Xcode DerivedData, delete stray scratch copies (*-gate, *-testbed, release clones in ~/.cache), check stale git worktrees. Have an Opus medium subagent do it and report; owner approves big deletes.
 
 ## Owner bugs 2026-10-09 ~19:40 (fix LATER — owner: "don't want stuff restarting" right now)
+
+**OWNER-DECISION** — The desktop-started owner-sign-in premise changed with f024658169. Reproduce the remaining Desktop QA items only after the owner clears restarts.
+
 Screenshots: ADS-memory/.local-artifacts/owner-bugs-2026-10-09/
 6. Desktop site-switch QA findings (ADS-memory/.local-artifacts/desk-switch-2026-10-09/REPORT.md, shots/). Switching itself is clean on all 3 sites. MUST: stale startable "tovu-dev" card from the old /Users/la/Programming/Tovu/sites path (existence-only folder check; something recreated sites/tovu-dev/themes at 15:52:57). SHOULD: desktop-started sites get no local owner sign-in (no NODE_ENV=development); folder add+remove writes a cwd default root into config.json; folders saved before discovery is validated + broad-root guard lets ~/Documents, ~/Downloads, /Users through; 2 test-pollution entries in the shared sites.json; raw IPC error text that stays on the sites home; sites:move-home leaves root -shm/-wal + 2 backup copies per DB. Plus 9 NITs. Route: Codex 6.1-sol (≤3) after the owner OKs restarts; UI parts go with #5.
 8. Site-only code lives in the site folder (owner 10-09): proposal = site-local plugin in <site>/plugins/<name>/ + one-off scripts in <site>/ops/. Codex + Sonnet opinions: ADS-memory/.local-artifacts/codex/2026-10-09-8c/w4-out/sitecode.md + sitecode-sonnet report. State updates out of scope for now.
 Route: Codex 6.1-sol fix + Chrome check (signed-in + 375px) after the owner OKs restarts.
 
 ## CRITICAL: email (owner 2026-10-22)
+
+**OWNER-DECISION** — The mail provider contract shipped in e38460806e. Production provider selection, DNS, and proof of delivery require owner access.
+
 - [ ] **CRITICAL** — tovu.dev sends NO email: no mail provider selected since the mail contract v1 deploy (sign-in links, confirmations, form notifications all silently dropped; before, they only went to the console log). Pick a provider (Resend plugin, or SMTP from a free-tier service), save its key under Access Tokens, verify the sending domain (DNS), send a test. Also local dev. The "Email is not set up" banner is now dismissible — dismissing it does not fix email.
 
 ## HIGH PRIORITY (owner 2026-11-06): update a site from someone else's copy
+
+**OPEN** — Site identity and publish transfer code are starting points. Trace same-site import versus new-site duplication before defining reconciliation.
+
 Every site gets a permanent UUID, generated once (owner confirmed 11-06: "Update my copy" and "make a new site" are the two choices on import). Two people work on one site; one exports it; the other imports and updates their own copy, reconciling differences, instead of getting a new site. Reuse publish-content's plan, baseline and conflict machinery. Not started.
 
 ## Admin UI consistency check (owner 2026-10-22, small)
 
+**OPEN** — Admin routes and development/e2e provide the screen and screenshot inventory. Scope a focused consistency review on current screens.
+
 ## Cookie Consent — THOROUGH TEST before it loses its SOON tag (owner 2026-10-22 night)
+
+**OPEN** — 4c110049ab fixed the preview-switcher bug, and owner-orders.md tracks auto-arm and tracker hold. Run the remaining headed acceptance matrix on the adopted Jini versions.
+
 Nav shows SOON until this passes. Test end-to-end, in Chrome, on a real site, light + dark, desktop + 375px:
 - [ ] Banner on first visit; optional scripts/cookies inert before a choice; privacy link opens the real published Privacy Policy page (auto-created/linked per site, 9ff4f9ee8).
 - [ ] Reject / Accept / per-category Save / Do Not Sell each SAVE FROM THE BANNER UI (JS) — the save bug (form.action shadowed → POST /[object RadioNodeList]) is fixed in Jini 0ca4d2a1; verify after the Jini release lands in Tovu.
@@ -1571,24 +1975,48 @@ Nav shows SOON until this passes. Test end-to-end, in Chrome, on a real site, li
 - [ ] Cached pages from before consent turned on (public max-age 60 + swr 300) — decide if that window matters.
 
 ## Cookie banner nits (Chrome check 2026-10-23)
+
+**BLOCKED-ON-JINI** — Make the reopened consent dialog support Accept all and keep the reject control readable at narrow widths.
+
 - Reopened preferences panel has no "Accept all" (only checkboxes + Save); "Reject non-essential" wraps to two lines there. Jini @jini-ai/cms consent UI.
 
 ## LATER — rest of the Tovu → Jini extraction (owner 2026-11-10: "save this list, we are gonna do this later")
+
+**OWNER-DECISION** — 19d80ba42c landed extraction specs. Confirm owner sequencing and choose the first shared contract before implementation.
+
 - **[PRIORITY HIGH] TOOL-CALL STRUCTURAL FIXES (audit ADS-memory/.local-artifacts/codex/2026-11-10/tool-failure-audit.md; 1,324/27k calls failed 10-20..11-10; awaiting owner go, ~2–3% week, 1–2 cloud jobs):** (1) one tool surface — every tool a guide names is directly callable (lint), unknown names → "unknown tool" not 403 (~90); (2) stop masking tool/input names + slugs in errors (78); (3) never a bare 500 — error id + message (~40); (4) same-file batch edits apply in order (21); (5) clamp/help on bad args (limit>8000, missing themeId, sourceId) (~35); (6) adaptive screenshot deadline (~20); (7) progress signals during long waits so approvals aren't lost at 300 s (5–13). Also: Chrome tab collisions between site agents and other sessions (192, rising).
 - **[TOMORROW — owner 2026-11-10 night] FULL EXTRACTION SURVEY, Claude AND Codex SEPARATELY (blind to each other), BEFORE any extraction/refactor.** Goal: find hidden bugs, duplicate code and over-engineered code across Tovu (~2,800 non-test files) first. Order: (0) owner decides the provider-key vault adapter + store question (move to Jini after ports? — all 8 canary label disagreements hang on it); (1) dossier script (one local Opus run, ~200–300k; adds shape/fingerprint twins Tovu↔Jini + Tovu↔Tovu, port-implementation edges, private-format coupling, feature-SCC batching, re-export resolution, template literals); (2) Claude pass: labels + duplicates + over-engineering (Opus Tier 2, Sonnet Tier 1; ~6–7.5M ≈ 8–10% week), cloud, capped, leaf-first SCC batches; (3) Codex pass, blind, same slices: bugs + duplicates + over-engineering (Codex credits; canaries cost ~2–4M input per ~15 files, mostly cache); (4) Opus judge compares, verifies every disagreement in code, sets severity → open-bugs + extraction plan. Every brief asks: same owner for save/list/update/delete? does cancel reach every external write? Owner OK + caps needed before (1)–(3). Evidence: codex/2026-11-10/extract-canary*.md, codex-canary/comparison.md.
 
 ## ARGS-OBJECT RULE in the refactor (owner 11-11, "all at once")
+
+**OWNER-DECISION** — AGENTS.md already defines object args for public APIs. Confirm approved framework exceptions before conversion.
+
 - Survey missed the (required{}, optional{}) argument rule. Baseline via development/scripts/args-object-audit.mjs: Tovu 6,718 violating fns of 21,124 (1,383 exported); Jini 7,319 of 24,052 (1,042 exported). Lists: ADS-memory/.local-artifacts/extraction-survey/2026-11-11/args-audit-{tovu,jini}.json.
 - Refactor stages convert every function they touch; script count is a gate per stage. Exceptions to confirm with owner: framework-imposed signatures (Express handlers, React event handlers/setters, sort comparators, type guards, interface overrides).
 
 ## ★ MASSIVE REFACTOR (owner 11-11: "fix damn near everything in one huge refactor") — PLAN INPUTS, NOT STARTED
+
+**OWNER-DECISION** — The broad refactor remains a planning umbrella. Current extraction specs and the parity audit supersede some November inputs.
+
 ### A. Bugs (judged in code)
+
+**OPEN** — Use the current agent-plugin routing and open-bugs record to reproduce the missing UI/UX plugin selection before changing dispatch.
+
 - **HIGH (owner 2026-11-19: "major mistake") — in-app agent plugin routing.** A "redesign this site" request built a theme WITHOUT the ui-ux-design plugin (milliondollarbabyco-86 postmortem; details in open-bugs.md, 2026-11-19 ~4:55 PM entry). Fix test-first: (a) theme/page creation intents always surface ui-ux-design + tovu-theme on turn 1, with a mandatory "load X before building" line even when guidance exceeds the byte limit; (b) site_guide explain(themes) points to the design plugin; (c) render or strip the literal `<<SUBAGENT_DISPATCH>>` placeholder in the in-app prompt; (d) agents call search_agent_plugin_local before any build task. Open question: does kUInetic need its own agent plugin (asked milliondollarbabyco-86, 11-19)? **OWNER 11-19: restructure ui-ux-design** — (1) short always-injected core under the byte limit, (2) references on demand, (3) shadcn-ui split into its own plugin, (4) OWNER 11-19: kUInetic = its OWN bundled plugin `kuinetic` (seeded on, own version/changelog, updated independently; later generate it from kUInetic docs); ui-ux-design core says "load kuinetic first". DISPATCHED opus-high `uiux-split` 11-19 ~5 PM (branches claude/uiux-split in Tovu + Jini).
 ### B. Extraction to Jini (survey)
+
+**BLOCKED-ON-JINI** — Review the extraction specs in 19d80ba42c and provide shared ports in dependency order.
+
 ### C. Owner-rule breaks (scripts: development/scripts/owner-rules-audit.mjs 9cfc4935f, args-object-audit.mjs 3b2302042)
+
+**OPEN** — Rebaseline the rules scripts against current source before using historical violation counts.
+
 - Tovu 486 rule hits: swallowed errors 123, generic error text 105, logic in .tsx components 69, lint-disables 68, 7 boot process.exit, lazy package imports 11.
 - Jini 4,078: missing jini- class prefix 1,230; Jini→Jini package imports 686; Tovu IDs/text in Jini ~1,100; Express in Jini 57; hard-coded model ids 75; per-CLI code in shared files 39.
 ### D. Structure (cloud static)
+
+**OPEN** — Use the current boundary config and coverage reports as the baseline. Refresh measurements before choosing modules to split.
+
 - Import cycles: Tovu 24 website features form ONE runtime cycle (feature level) + 21 mutual feature pairs; Jini 2 runtime module cycles, 0 package cycles. Target: zero.
 - Complexity >10: Tovu 45, Jini 37 (max 29). Functions >80 lines: 327 / 325. Files >500 lines: 163 / 113.
 - Duplication: Tovu 13.7k lines (2.7%), Jini 8k (1.8%), Tovu↔Jini 75 clone pairs.
@@ -1602,7 +2030,13 @@ Nav shows SOON until this passes. Test end-to-end, in Chrome, on a real site, li
   - **Use the AI-Dev-Shop testing skill as the checklist (owner 11-13):** `AI-Dev-Shop/skills/test-design/SKILL.md` — sections "Writing Good Assertions", "Mutation-Derived Input Rules", "Anti-Patterns" (tests written after code, testing internals, missing negative paths, flaky, testing the mock, overly complex tests as a design signal) and "Test Quality Heuristics". Also `AI-Dev-Shop/harness-engineering/quality/testability-antipatterns.md` (code-side anti-patterns; has a required human-reporting rule) and `AI-Dev-Shop/harness-engineering/sensors/mutation-quality.md` (running mutation checks correctly). Optional extra: `AI-Dev-Shop/harness-engineering/skills-inbox/external/2026-03-04-test-driven-development/testing-anti-patterns.md` (inbox import, not adopted into skills yet). Reviewer persona: `AI-Dev-Shop/agents/tdd/skills.md` or `agents/code-inspection/skills.md`.
 
 ### F. Review-only rules (16) → checklist in every refactor review: ADS-memory/.local-artifacts/extraction-survey/2026-11-11/owner-rules.md (why-comments moved not deleted, deps as ports, N-1 fixtures, regression test first, i18n all locales…).
+
+**OWNER-DECISION** — Use the existing plan's review checklist when the owner schedules the refactor.
+
 ### G. Size gates (owner 11-11) — split review NOT done now (owner: save for the refactor; the refactoring agent reads these files anyway; hardest ~10 get a Fable split design in the refactor planning stage)
+
+**OWNER-DECISION** — Current complexity and file rules are in the repo tooling. Decide split priorities and approved exemptions before sweeping.
+
 - **TODO (owner 2026-11-13 ~7:40 PM): get plain functions over 50 lines down to under 50** (gate today: warn 50, CI error 80, files 500; debt Tovu 266 / Jini 262 at 80). **React hooks (`use*`) and React components get an exception** from the under-50 target (owner: "I kind of want to make an exception for hooks and components"). Owner clarified (~7:50 PM): hooks and components are judged FILE BY FILE by an agent, not by the raw count. ESLint counts nested callbacks inside one hook as part of that hook, so a `*.hooks.ts` with one hook and many inner functions looks long but is not really one huge function. For components: push hard to extract subcomponents into dumb (props-in, markup-out) components; some will still end up over 50 or even 80, which is normal for React. Plan when resumed: (1) gate: hooks (`use*`, `*.hooks.ts`) and PascalCase components in `.tsx` = WARN only at 50 and 80 (no CI error); plain functions keep the CI error at 80 and the under-50 target; (2) a per-file review pass over hooks/components: move inner helpers to module-level pure functions or smaller child hooks, extract dumb subcomponents; whatever stays long gets a one-line written reason in size-exceptions.json; (3) plain functions over 50 get split by responsibility (Terra, small batches, cloud gate per batch). Design in tovu-terra-d4 size-splits/ needs re-scoping to this.
 
 - New sites fall back to a built-in owner password when none is given (new-site-owner.ts:10). Already warned about at boot; decide if creating a site should require a password.
@@ -1631,9 +2065,15 @@ Real bugs:
 - Page and post editor "Discard" on the recovered-draft banner (PageEditor.tsx:822, PostEditor.tsx:1491): the banner clears first; if the server discard fails, no message, and the draft comes back next time.
 DECIDED (owner 2026-11-12): AssistantDock mode/model save failures (AssistantDock.hooks.tsx:383/518, today console-only) must show a toast in the chat that flashes for 5 seconds (plain words, what failed; picker shows the real saved value). Still needs a decision: 4 website handlers whose catch block itself awaits (users/create.ts:76, commerce purchase.ts 176/190/191).
 ### I. Performance (owner 11-11)
+
+**OPEN** — Start with the Media rendering and pagination paths and measure the current initial request before scheduling refactor work.
+
 - **Media page: lazy-load the grid (owner 2026-11-11, do in the refactor, not now).** The page is slow because the site has so many assets. Load thumbnails as they scroll into view, fetch the list in pages with a cursor (media already returns one), and keep the grid usable while loading.
 
 ### J. One chat protocol: AG-UI everywhere (owner 2026-11-13: "add to the massive refactor, not now")
+
+**BLOCKED-ON-JINI** — Provide one shared AG-UI adapter and protocol conformance across daemon and chat. Tovu still needs host acceptance for its public and admin surfaces.
+
 - Do: (1) move the site chat onto the same AG-UI transport as admin; (2) expose browser-run page tools (navigate/click/fill/submit, see development/plans/2026-11-13-visitor-page-tools-plan.md) as AG-UI frontend tools, routed through the existing daemon FrontendSessionRegistry so ToolExecutor auth/confirm/audit stays the only door; (3) map confirmations to AG-UI's standard human-in-the-loop shape instead of CUSTOM; (4) optional: AG-UI shared state (STATE_SNAPSHOT/STATE_DELTA) for live co-editing (forms/page drafts).
 - b-g3 (2026-11-25) progress: [x] `@ag-ui/*` exact-pinned to 1.0.4 in Jini and Tovu (1.0.5 blocked by the 14-day release-age policy), with one AG-UI 1.0 conformance test per surface (admin, assistant route, visitor). [~] (1) visitor `/chat` negotiates AG-UI (`text/event-stream; agui=1`) and the widget now reads it through the Jini fetch agent (P6-T1.T); legacy wire kept for the one-release window; release witness in Chrome still open. [~] approvals: visitor resume server half + browser `answerApproval` (P6-T2.T); admin redeem (step 4) implemented in this clone (registry + guarded daemon answer + route + client); runtime verification pending. Native admin clients may send `x-ag-ui-confirmations: interrupts` to omit the compatibility CUSTOM approval card; absent that header the card stays for one release. Both surfaces publish an allow/deny response schema. [ ] (2) browser page tools as AG-UI tool calls (P6-T3.T) — Jini claim/begin (P6-T3.J) landed, Tovu half not started. [~] admin parity gates (P6-T4.T): redaction + durable acceptance server-side; client binding/Stop rows in progress; Chrome/Electron rows open. See `cloud-results/b-g3.md`.
 - 2026-12-01 owner: Chrome/Electron parity rows WAIT (too much load on the Mac); do them later when the machine is free.
@@ -1644,16 +2084,25 @@ DECIDED (owner 2026-11-12): AssistantDock mode/model save failures (AssistantDoc
 - MCP Apps (audit: development/plans/2026-11-13-mcp-apps-gap.md): (1) tools return the standard `_meta.ui.resourceUri` shape + resources/read + tool-input/tool-result notifications (our UIs then render in Claude/ChatGPT/VS Code); (2) announce `extensions["io.modelcontextprotocol/ui"]` both ways; (3) render third-party MCP Apps in our chat (CSP from `_meta.ui.csp`, MCP client handed to the renderer); (4) ui/update-model-context + ui/message from cards; (5) spec theming (hostContext + host-context-changed) and fullscreen/pip; also handle ui/request-teardown, drop the unused @mcp-ui/client from site-chat, plan @mcp-ui/client vs ext-apps 2.x (SDK v2 + zod 4). Same rule: generic MCP Apps host/server code goes in Jini.
 
 ### K. Agent Client Protocol for Jini's agent adapters — RAISE WITH THE OWNER when the refactor starts (owner 2026-11-13)
+
+**OWNER-DECISION** — Current CLI adapters are the evidence for the ACP comparison. The owner asked to revisit the decision during refactor.
+
 - Owner: "let's do the agent client protocol… we probably need to take another look at that… bring that up to me later when we're refactoring everything."
 - Idea: Jini keeps per-CLI adapter code (Claude Code, Codex, Gemini/Antigravity…); if those CLIs speak ACP (Zed's Agent Client Protocol), most adapters could become one ACP client. First: research which CLIs support ACP today, what ACP covers vs Jini's run/session/tool layer, and what would be deleted.
 
 ### L. Desktop general chat — RAISE WITH THE OWNER when the refactor starts (owner 2026-11-14)
+
+**OWNER-DECISION** — A general desktop chat host exists in desktop-chat-main.ts. The owner still needs to decide which site context it can borrow.
+
 - Owner: per-site chats stay per site (site D's chats never show in site A). Add ONE general desktop chat, not tied to any site, for app-level work: light/dark mode, appearance, create a new site (defaults, Supabase…), later install plugins from the marketplace.
 - Prior work: SPEC-051 (ADS-memory/specs/051-desktop-app-chat/feature.spec.md), recon ADS-memory/reports/2026-09-12-desktop-global-chat-recon.md, built then paused for 0.1.9: commit 6d5514f32 reverted in 8a38596a1, patch ADS-memory/.local-artifacts/desktop-global-chat-2/paused-6d5514f32.patch.
 - CHANGE vs the 09-12/09-24 design: that design HID each site's admin chat when embedded (one chat only). Now both exist. To settle with the owner: does the general chat also get the on-screen site's tools (old design: yes, active site only), or desktop.* tools only and hand-offs to the site chat?
 - Related: "one shared admin window for all desktop sites" (LATER, 11-03).
 
 ### M. Observability gaps (owner 2026-11-14: "absolutely")
+
+**OPEN** — The current observability wiring and earlier O2 work provide the baseline. Inventory browser and cross-process propagation separately.
+
 - **APPROVED: named feature steps (trackOperation)** around every tool call (`tool.call` + tool id + outcome), publish, backup, deploy, import. Today only Jini daemon tool-recovery uses it.
 - **APPROVED 2026-11-14 (owner: "yes add those"):**
   - Metrics: only 1 caller (product telemetry gauges). Add counters/histograms: tool calls + failures by tool, run duration, plugin attach failures, queue depth.
@@ -1664,6 +2113,9 @@ DECIDED (owner 2026-11-12): AssistantDock mode/model save failures (AssistantDoc
 - **b-g5a 2026-11-25 (cloud, integ/b-g5a-2026-11-25):** [x] tool failure counter by kind (O2.J) · [x] outbox queue-depth gauge (O2.J + O2.T) · [x] BYOK run-span usage (O2.T; AG-UI/CLI usage NOT-SHEETED) · [x] request → outbox worker trace ancestry (O4.J + O4.T) · [x] deploy observation hook in Jini (O1.J) · [ ] publish/deploy/import operations in Tovu (O1.T BLOCKED on P4 reporter) · [x] BYOK early-close stop (S3.T), media Stop (S3.J/S3.T-MEDIA) · [x] identity CAS (S2.J + S2.T SQL + admin basis; Reload button left) · [x] palette focus (S6.J) · [x] site update status route + notice (U2), restart hand-off split (U4.J), owner check + readiness (U3.T) · [~] U4a.T hand-off + self-hosted check-only (restart-resume witness left for U4b) · [ ] U4b.T desktop IPC (not started).
 
 ### Open owner decisions before starting
+
+**OWNER-DECISION** — The listed policy and signature exceptions require the owner.
+
 - Exempt framework-dictated signatures from the args rule (Express handlers, React events, comparators, type guards)? (recommended yes)
 - Publish-between-sites implies pages.edit_html for HTML menus? · Only owner may re-enable an owner-disabled admin (users/enable.ts)?
 
@@ -1675,13 +2127,21 @@ DECIDED (owner 2026-11-12): AssistantDock mode/model save failures (AssistantDoc
   - 2026-11-14 more answers: Q-M1 KEEP short aliases (opus/sonnet/gemini-flash-latest) as keywords; Q-M3 YES (omitted media model → user's saved per-credential model first); Q-M4 user picks the xAI search model once in the xAI connect card, no default in code; Q4 YES one 6 MiB JSON limit on every daemon route, both hosts; D1 stay on link:jini, one Jini publish at the end; D2 WAIT (67 @jini-ai/core runtime rows not moved); D3 commit-site → site-backup. OPEN: Q-M2 (owner asked: can the AI mark image/video/audio itself?), Q5 (owner asked whether unzipping is a hazard).
 
 ## N. Engineering-practice coverage (tovu-db, 2026-11-15 — owner: "keep going"; the earlier list could not be found)
+
+**OWNER-DECISION** — The remaining Renovate row explicitly waits for ramp-up.
+
 | Dependency updates (Renovate) | chosen, off until ramp-up |
 
 ### K. One folder per AI CLI / vendor (owner 2026-11-16: "best long-term thing")
 
+**BLOCKED-ON-JINI** — Keep vendor-specific CLI adapter and session-store behavior in the matching shared adapter. Tovu's Gemini report still needs a current repro.
+
 - [ ] **Assistant chat fails with Gemini** (owner 2026-10-26 11:3x PM, localhost:3000): switching the admin assistant chat to Gemini and sending a message fails. Repro in the real admin chat via Claude in Chrome on a test site (not tovu-dev), then failing test first → fix.
 
 ## P10 G7 owner decisions — bt-dec-b (2026-11-24, owner 11-23 "approve all recs")
+
+**OPEN** — 9b3be2509b wired the captions resolver. Check remaining caption assignment, transfer remapping, incident bindings and desktop resume independently.
+
 - [ ] G7-9 captions (bt2-todos: WAIT-M19, needs `schema.sqlite.ts` + `features/media/publish-content.ts`): Jini `renderVideoTag` emits a safe `<track kind="captions">` (`cms/widgets/caption-track.ts`); Tovu column + migration, `.vtt` upload/serving and renderer wiring AFTER-MERGE. **m21:** PARTIAL (branch integ/wip21-cap): migration 0045_media_captions (3 nullable cols, 0044 left to the parallel lane), MediaRecord.captions repo mapping, MEDIA_FIELDS, `.vtt` upload + `text/vtt` original serving, Jini renderer `<track>` wiring. LEFT: resolver stage filling `captionsTrack` (widget IR + MediaAssetRenderMeta) via injected media lookup; admin UI to set captions. **m21 cap2:** resolver stage DONE (branch integ/wip21-cap): Jini `resolveMediaCaptionsTrack` (media/site/public-path) injected as `host.media.resolveMediaCaptionsTrack`, fills video IR `captionsTrack` + post-body `MediaAssetRenderMeta.captionsTrack`; missing/inactive/non-`text/vtt` → no track; e2e test `features/media/__tests__/media-captions-render.test.ts`. LEFT: admin UI / agent tool to set captions; cross-site publish remap of `captions.assetId`.
 
 - **Tovu: wire Jini incident reporters (after the Jini 0.7.6 bump).** Jini batch 6 added `AdminRecoveryProvider`, `UiFailureProvider` and `ExtEventErrorBoundary.ReporterProvider`. Tovu uses none yet, so Tovu users see no error references from the new boundaries. (Opus review 12-04)
@@ -1692,5 +2152,63 @@ DECIDED (owner 2026-11-12): AssistantDock mode/model save failures (AssistantDoc
 - **Remove the temporary gotchas pointer later (owner 12-05).** The "Shared gotchas (TEMPORARY cross-product link)" section in AGENTS.md of Tovu, Jini, Jenzi (also CLAUDE.md), DoItForMe, Open-Marketing, AINSEP in Browsers and kUInetic points at the local `Tovu/docs/gotchas.md`. It links products on purpose for now; replace it with a proper shared home, then delete those sections (commits 15e01a1dcc, 830c72975, b42f710, 313bbbba, b4d1565c3, 65cf42e, df6fb89).
 
 ## Jini lane queue (owner GO 2026-12-06, serial, each reviewed for over-engineering before landing)
+
+**BLOCKED-ON-JINI** — Provide the shared page-tooling release and document it for consuming apps. Tovu's kUInetic admin slice still needs its app plan and review.
+
 8. [ ] kUInetic in Tovu admin — Codex plan → over-engineering review → Codex build.
 After landings: publish Jini, notify DIFM/OM/Jenzi with the version; document the page tooling in Jini/ADS-memory/shared-lessons/ai-app-template.md + Jini capabilities list.
+
+## Done
+
+### Completed parts of open sections
+
+- **DONE · `ab4a709c28`, `9b772e774d`** — AI control inventory and CI ratchet. Individual gap closure and live evals remain open.
+- **DONE · `0fb84ae0`** — Per-site chat database split. Desktop JSON migration remains open.
+- **DONE · `05a4a62096`, `758461edf2`** — Visitor model label, retry handling, truncation reporting and send/jump UI changes. Headed acceptance remains open.
+- **DONE · `9e131b3e4f`, `d6752f9180`** — QuickTime picker and video upload limit. Conversion behavior still needs headed acceptance.
+- **DONE · `d309da0fe7`** — Admin URL import. The historical note about image provider credentials still needs live confirmation.
+- **DONE · `d4c600b98c`, `f36e5b6048`** — Playwright paths and later visual baselines. Cross-platform drift and non-post page coverage remain open.
+- **DONE · `9b3be2509b`** — Caption resolver binding. Assignment controls and transfer remapping remain in the G7 entry.
+- **DONE · `c1e61cb8c9`** — Shared gotchas moved to the Jini path. The temporary absolute pointer in AGENTS.md still needs a portable replacement.
+
+### A452: "Held back on import" themes (owner YES 2026-11-23, lane `codex/bt-themes-quarantine-tovu`)
+
+**DONE · `01805ac3c2`, `3939c588ec`** — HeldBackThemes.tsx and the held-back route provide listing, recheck and approved restore. The later tool cleanup remains in the P10 G7 section.
+
+
+### Done 2026-10-04
+
+**DONE · `9b2e198c0d`** — Historical empty index. Its adjacent worklist preserves the examples of completed items.
+
+
+---
+
+### Entries envelope owner is a per-caller parameter, not a property of the content type (found 2026-09-19)
+
+**DONE · `91b365f8a7`** — The earlier heading was superseded by the content-type-owned envelope fix. The generic entries path uses that owner.
+
+
+---
+
+### Desktop shell: one window, project tabs — match Tovu Runner (owner directive, 2026-09-06)
+
+**DONE · `204e01a7b5`, `8022f7d4f6`** — The desktop renderer has Websites tabs and TabStrip.tsx. Pop-out stays deferred, and the separate test-data issue belongs with desktop QA.
+
+
+**Explicitly deferred:** a "pop out into its own window" button. Her words: "maybe we can have a
+button to say pop out into its own window, but let's just have it all in one window first." Do not
+build it; note it if the architecture makes it cheap.
+
+Starting points: `apps/desktop/src/project-ipc.cjs` (`handleList`/`handleCreate`),
+`project-registry.cjs` (the `desktop-projects.json` rows), `tovu-server.cjs` (how a site's server is
+spawned), `runner-ipc-stubs.cjs` (may already anticipate this), and `apps/desktop/src/renderer/`.
+Prefer `WebContentsView` over the deprecated `BrowserView` unless Runner justifies otherwise.
+
+Traps: a green `tsc` says nothing about `.cjs`, and most of this shell is `.cjs`. Electron's
+`userData` ignores a `HOME` override on macOS — isolate with `--user-data-dir`. Drive/screenshot
+Electron via Playwright's `_electron` with an explicit `executablePath`.
+
+Related, same package: the e2e suite writes into the **real** `userData`, which is what left the
+Projects grid empty (see the desktop-registry notes) — being fixed separately.
+
+---
