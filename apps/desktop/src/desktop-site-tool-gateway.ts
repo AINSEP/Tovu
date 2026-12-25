@@ -91,10 +91,11 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
 async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   text: string; emitSurface?: SurfaceEmitter; onTerminal?: () => void;
 }, _optional = {}): Promise<ToolExecutionResult | undefined> {
-  const line = parseToolExecutionLine({ text });
+  // This stream comes from the captured site generation through its authenticated owner session.
+  const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
   if (!line) throw new Error("Malformed site tool response");
   if (line.type === "surface") { await emitSurface?.(line.emission); return undefined; }
-  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }); }
+  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }, { authenticatedPeer: true }); }
   return line.result;
 }
 
