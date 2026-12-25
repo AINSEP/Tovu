@@ -261,7 +261,7 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
         "npx", "eslint", target,
         "--format", "json", "--no-error-on-unmatched-pattern", "--stats",
     ]
-    _, out, err = run(cmd, timeout=1800)
+    code, out, err = run(cmd, timeout=1800)
 
     def unavailable(reason: str) -> MetricResult:
         return MetricResult(
@@ -269,6 +269,9 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
             command=" ".join(cmd), reason=reason, duration_s=time.time() - started,
         )
 
+    # Exit 1 reports lint findings. Other failures invalidate even a JSON result.
+    if code not in (0, 1):
+        return unavailable(f"ESLint failed (exit {code}): {err.strip()[:300]}")
     if not out.strip().startswith("["):
         return unavailable(f"eslint produced no JSON ({(err or out).strip()[:300] or 'empty'})")
     try:

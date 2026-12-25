@@ -1,6 +1,7 @@
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -14,6 +15,13 @@ class CognitiveComplexityTest(unittest.TestCase):
             target = Path(directory) / filename
             target.write_text(source, encoding="utf-8")
             return measure(target.relative_to(REPO_ROOT).as_posix(), 3)
+
+    def test_execution_failure_overrides_valid_rule_timings(self):
+        output = '[{"filePath":"example.ts","messages":[],"stats":{"times":{"passes":[{"rules":{"sonarjs/cognitive-complexity":{}}}]}}}]'
+        with patch.dict(measure.__globals__, {"run": lambda *args, **kwargs: (2, output, "failed")}):
+            result = measure("example.ts", 3)
+        self.assertFalse(result.available)
+        self.assertIn("exit 2", result.reason)
 
     def test_clean_source_reports_zero_threshold_breaches(self):
         result = self.measure_fixture("export function answer(): number { return 42; }\n")
