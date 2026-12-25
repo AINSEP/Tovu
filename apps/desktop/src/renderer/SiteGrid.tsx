@@ -45,7 +45,7 @@ import { namePasteHandler } from '../contracts/site-name.js';
  */
 import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, closeMenuThen, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
 import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
-import { useDismissibleDropdown } from '@jini-ai/ui/browser';
+import { useDismissibleDropdown, useMenuKeyboard } from '@jini-ai/ui/browser';
 import { useWiredSiteListPrefs } from './use-site-list-prefs.hooks.js';
 import { useSiteRename, renameInputKeyDown, showsInvalidNameHint } from './use-site-rename.hooks.js';
 import { useSiteActions } from './use-site-actions.hooks.js';
@@ -618,6 +618,7 @@ function SiteCardMenu({
   actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
 }) {
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
+  const { menuRef, triggerRef, onMenuKeyDown } = useMenuKeyboard<HTMLDivElement, HTMLButtonElement>({ open });
   const running = status === 'running';
 
   // Every entry closes the menu first, then acts. See `closeMenuThen`.
@@ -635,6 +636,7 @@ function SiteCardMenu({
       <button
         type="button"
         className="card__menubutton"
+        ref={triggerRef}
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-haspopup="true"
@@ -648,7 +650,7 @@ function SiteCardMenu({
         </svg>
       </button>
       {open && (
-        <div className="card__menulist" role="menu">
+        <div className="card__menulist" role="menu" ref={menuRef} onKeyDown={onMenuKeyDown}>
           <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onRename })}>
             Rename…
           </button>

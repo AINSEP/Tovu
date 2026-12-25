@@ -547,6 +547,10 @@ test('the ⋮ menu keeps its keys to itself, and closes on a press outside it or
   // Icon-only, so its accessible name is the aria-label `grid.button` found it by.
   assert.equal(trigger.getAttribute('aria-haspopup'), 'true', 'the same a11y contract SettingsControl uses');
   grid.click(trigger);
+  const [first, second] = card!.querySelectorAll('[role="menuitem"]');
+  assert.equal(document.activeElement, first, 'opening the menu focuses the first action');
+  act(() => { first!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+  assert.equal(document.activeElement, second, 'Down focuses the next action');
   act(() => { trigger.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
   act(() => { card!.querySelector('[role="menuitem"]')!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: ' ', bubbles: true })); });
   assert.deepEqual(grid.opened, [], 'keys inside the menu never open the site underneath it');
@@ -556,6 +560,7 @@ test('the ⋮ menu keeps its keys to itself, and closes on a press outside it or
   act(() => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   assert.equal(card!.querySelector('[role="menu"]'), null, 'Escape closes the menu');
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement, trigger, 'Escape restores focus to the trigger');
 });
 
 test('the rename panel makes the card inert, bounds the input, and owns Escape and Enter', (t) => {
