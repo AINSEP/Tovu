@@ -270,7 +270,13 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
         if "/node_modules/" in rel:
             continue
         messages = f.get("messages", [])
-        if any(msg.get("fatal") or msg.get("message", "").startswith("File ignored") for msg in messages):
+        if any(msg.get("fatal") for msg in messages):
+            return MetricResult(
+                "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
+                command=" ".join(cmd), reason=f"fatal lint error in {rel}",
+                duration_s=time.time() - started,
+            )
+        if any(msg.get("message", "").startswith("File ignored") for msg in messages):
             continue
         # ESLint also returns clean results for files outside this rule's scope.
         passes = f.get("stats", {}).get("times", {}).get("passes", [])

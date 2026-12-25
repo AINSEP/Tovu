@@ -70,3 +70,14 @@ class CognitiveComplexityTest(unittest.TestCase):
         self.assertIn("--stats", run.call_args.args[0])
         self.assertTrue(result.available)
         self.assertEqual(result.summary["functions_breaching_threshold"], 0)
+
+    def test_fatal_error_prevents_partial_totals(self):
+        result_json = (
+            '[{"filePath": "src/valid.ts", "messages": ['
+            '{"ruleId": "sonarjs/cognitive-complexity", "message": "Cognitive Complexity from 18"}]},'
+            '{"filePath": "src/broken.ts", "messages": [{"fatal": true, "message": "Parse error"}]}]'
+        )
+        with patch.object(metrics, "run", return_value=(1, result_json, "")):
+            result = metrics.metric_cognitive_complexity("src", 10)
+
+        self.assertFalse(result.available)
