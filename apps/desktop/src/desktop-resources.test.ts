@@ -11,6 +11,13 @@ import type { PrivateMemorySampler } from '@jini-ai/desktop-host/electron/memory
 // Legacy RSS fixtures exercise the fallback without launching a host process.
 const unavailablePrivateMemory: PrivateMemorySampler = async (_input) => ({ metric: 'unavailable', readings: [] });
 
+// The injected macOS probe returns a PID and a base64 little-endian footprint in bytes.
+function footprintRow(pid: number, mib: number): string {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(BigInt(mib) * 1024n ** 2n);
+  return `${pid} ${bytes.toString('base64')}`;
+}
+
 test('M3 macOS batches owned PIDs once a minute while inventory follows the open-panel cadence', async () => {
   let at = 0, inventories = 0, probes = 0;
   const monitor = createDesktopResources({
@@ -24,11 +31,13 @@ test('M3 macOS batches owned PIDs once a minute while inventory follows the open
     },
     samplePrivateMemory: input => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin', run: async (command, args, options) => {
       probes++;
-      assert.equal(command, '/usr/bin/top');
-      assert.deepEqual(args, ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '1', '-pid', '10', '-pid', '11']);
+      assert.equal(command, '/usr/bin/osascript');
+      assert.deepEqual(args.slice(0, 3), ['-l', 'JavaScript', '-e']);
+      assert.match(args[3]!, /proc_pid_rusage/);
+      assert.deepEqual(args.slice(4), ['1', '10', '11']);
       assert.equal(options?.timeout, 5000);
       assert.equal(options?.maxBuffer, 8 * 1024 * 1024);
-      return { ok: true, stdout: 'PID MEM\n11 25M\n1 100M\n10 50M\n99 9G\n', stderr: '', code: 0, error: null };
+      return { ok: true, stdout: [footprintRow(11, 25), footprintRow(1, 100), footprintRow(10, 50), footprintRow(99, 9 * 1024)].join('\n'), stderr: '', code: 0, error: null };
     } }),
   });
   const [first, shared] = await Promise.all([monitor.get({ panelOpen: true }), monitor.get({ panelOpen: true })]);
@@ -51,7 +60,7 @@ test('M3 macOS batches owned PIDs once a minute while inventory follows the open
   assert.deepEqual([inventories, probes], [3, 2]);
 });
 
-test('M3 top failures retain labelled RSS and CPU history, then retry after one minute', async () => {
+test('M3 footprint probe failures retain labelled RSS and CPU history, then retry after one minute', async () => {
   for (const failure of ['exit', 'throw', 'malformed', 'missing'] as const) {
     let at = 0, probes = 0;
     const monitor = createDesktopResources({
@@ -60,8 +69,8 @@ test('M3 top failures retain labelled RSS and CPU history, then retry after one 
       samplePrivateMemory: input => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin', run: async () => {
         probes++;
         if (probes === 1 && failure === 'throw') throw new Error('private top diagnostic');
-        const stdout = { exit: 'PID MEM\n1 100M\n', malformed: 'PID MEM\n1 garbled\n', missing: 'PID MEM\n99 100M\n', throw: '' }[failure];
-        return { ok: probes > 1 || failure !== 'exit', stdout: probes === 1 ? stdout : 'PID MEM\n1 100M\n',
+        const stdout = { exit: footprintRow(1, 100), malformed: '1 garbled', missing: footprintRow(99, 100), throw: '' }[failure];
+        return { ok: probes > 1 || failure !== 'exit', stdout: probes === 1 ? stdout : footprintRow(1, 100),
           stderr: 'private top diagnostic', code: 0, error: null };
       } }),
     });
@@ -87,11 +96,11 @@ test('M3 top failures retain labelled RSS and CPU history, then retry after one 
   }
 });
 
-test('M3 top partial results preserve each missing PID as RSS in mixed totals', async () => {
+test('M3 partial footprint results preserve each missing PID as RSS in mixed totals', async () => {
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'darwin', now: () => 0, totalMem: () => 8_000_000_000, openSites: () => [],
     listUsage: async () => [usage(1, 0, 500_000_000), usage(2, 1, 300_000_000)],
-    samplePrivateMemory: input => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin', run: async () => ({ ok: true, stdout: 'PID MEM\n1 100M\n', stderr: '', code: 0, error: null }) }),
+    samplePrivateMemory: input => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin', run: async () => ({ ok: true, stdout: footprintRow(1, 100), stderr: '', code: 0, error: null }) }),
   });
   const result = await monitor.get({ panelOpen: true });
   assert.equal(result.total.rssBytes, 100 * 1024 ** 2 + 300_000_000);
@@ -99,7 +108,7 @@ test('M3 top partial results preserve each missing PID as RSS in mixed totals', 
   assert.deepEqual(result.app.processes.map(row => row.memoryMetric), ['physical-footprint', 'rss']);
 });
 
-test('M3 explicit memory samplers take precedence over the default top wiring', async () => {
+test('M3 explicit memory samplers take precedence over the default footprint probe', async () => {
   let reads = 0;
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'darwin', now: () => 0, totalMem: () => 1000, openSites: () => [],
@@ -124,7 +133,7 @@ test('M3 Windows and Linux defaults retain OS RSS without native memory wiring',
   }
 });
 
-test('M3 missing desktop inventories never launch top for foreign PIDs', async () => {
+test('M3 missing desktop inventories never launch the footprint probe for foreign PIDs', async () => {
   let probes = 0;
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'darwin', now: () => 0, totalMem: () => 1000, openSites: () => [],
@@ -137,8 +146,8 @@ test('M3 missing desktop inventories never launch top for foreign PIDs', async (
   assert.equal(probes, 0);
 });
 
-test('M2 top failure discards partial output; empty and oversized PID sets never spawn', async () => {
-  for (const run of [async () => ({ ok: false, stdout: 'PID MEM\n1 2G\n', stderr: 'private diagnostic', code: 1, error: null }),
+test('M2 footprint probe failure discards partial output; empty and oversized PID sets never spawn', async () => {
+  for (const run of [async () => ({ ok: false, stdout: footprintRow(1, 2048), stderr: 'private diagnostic', code: 1, error: null }),
     async () => { throw new Error('private diagnostic'); }]) {
     assert.deepEqual((await orFallback({ work: () => sampleProcessPrivateMemory({ pids: [1], platform: 'darwin', run }),
       fallback: { metric: 'physical-footprint', readings: [{ pid: 1, bytes: null }] }, step: 'sample macOS footprint' })).readings, [{ pid: 1, bytes: null }]);
@@ -153,16 +162,18 @@ test('M2 top failure discards partial output; empty and oversized PID sets never
     fallback: { metric: 'physical-footprint', readings: [...new Set([0, -1, 1.5])].map(pid => ({ pid, bytes: null })) }, step: 'sample macOS footprint' })).readings.every(row => row.bytes === null), true);
 });
 
-test('M2 batched top feeds owned totals and labelled RSS fallback without resetting CPU history', async () => {
+test('M2 batched footprints feed owned totals and labelled RSS fallback without resetting CPU history', async () => {
   let at = 0, probes = 0;
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'darwin', now: () => at, totalMem: () => 8_000_000_000, openSites: () => [],
     listUsage: async () => [usage(1, 0, 500_000_000, at / 1000), usage(2, 1, 300_000_000), usage(99, 0, 1_000_000_000)],
     samplePrivateMemory: input => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin', run: async (command, args) => {
       probes++;
-      assert.equal(command, '/usr/bin/top');
-      assert.deepEqual(args, ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '1', '-pid', '2']);
-      return { ok: true, stdout: `PID MEM\n1 100M\n2 ${probes === 1 ? '50M' : 'garbled'}\n`, stderr: '', code: 0, error: null };
+      assert.equal(command, '/usr/bin/osascript');
+      assert.deepEqual(args.slice(0, 3), ['-l', 'JavaScript', '-e']);
+      assert.match(args[3]!, /proc_pid_rusage/);
+      assert.deepEqual(args.slice(4), ['1', '2']);
+      return { ok: true, stdout: `${footprintRow(1, 100)}\n${probes === 1 ? footprintRow(2, 50) : '2 garbled'}\n`, stderr: '', code: 0, error: null };
     } }),
   });
   const initial = await monitor.get({ panelOpen: true });
