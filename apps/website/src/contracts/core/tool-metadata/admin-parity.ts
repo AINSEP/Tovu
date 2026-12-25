@@ -1,5 +1,6 @@
 import type { ToolMetadataById } from "@jini-ai/core";
 import { toolMetadata as frontendControlMetadata } from "@jini-ai/core/tool-metadata/frontend-control";
+import { toolMetadata as fsFilesMetadata } from "@jini-ai/core/tool-metadata/fs-files";
 
 export const emailTemplateRenameMetadata = {
   email_template_rename: {
@@ -156,6 +157,14 @@ export const publishCredentialVerifyMetadata = {
 
 /** The extra-folder setting of the file tools, read only. */
 export const fsCustomRootMetadata = {
+  fs_read_file: {
+    ...fsFilesMetadata.fs_read_file,
+    search: {
+      ...fsFilesMetadata.fs_read_file.search,
+      keywords: `${fsFilesMetadata.fs_read_file.search.keywords} absolute path outside workspace approved root`,
+      queries: [...fsFilesMetadata.fs_read_file.search.queries, "Open a text file by its full path on this computer."],
+    },
+  },
   fs_files_get_custom_root: {
     search: { keywords: "which extra custom folder root setting for file access", queries: ["Which extra folder have I given access to?"] },
     approval: { class: "read", confirmation: "direct" },

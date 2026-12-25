@@ -84,6 +84,17 @@ export const siteBackupToolMetadata = createSiteBackupToolMetadata({ archiveLabe
 export const agentPluginsToolMetadata = createAgentPluginsToolMetadata({ bundledThemePluginId: 'tovu-theme' });
 export const pluginRuntimeToolMetadata = createPluginRuntimeToolMetadata({ pluginKeyword: 'tovu-plugin' });
 export const siteGuideToolMetadata = createSiteGuideToolMetadata({ productName: 'Tovu' });
+/** The host credential card accepts email API credentials alongside its other provider kinds. */
+export const customCredentialToolMetadata = {
+  ...custom_credentials,
+  credential_save: {
+    ...custom_credentials.credential_save,
+    search: {
+      ...custom_credentials.credential_save.search,
+      keywords: `${custom_credentials.credential_save.search.keywords} email API mail delivery provider key`,
+    },
+  },
+};
 
 /** Owner policy: classify the action rather than the input's write-shaped fields.
  * ONE reviewed declaration per owning domain. Reversible actions run directly: read, edit (which
@@ -136,7 +147,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     ...content_types,
     collection_type_set_availability: reversibleCmsAction({ id: 'collection_type_set_availability', catalog: contentTypesAgentToolCatalog }),
   } },
-  { domain: 'custom-credentials', tools: custom_credentials },
+  { domain: 'custom-credentials', tools: customCredentialToolMetadata },
   { domain: 'database', tools: database },
   { domain: 'database-transfer', tools: database_transfer },
   { domain: 'deploy-ops', tools: deployOpsToolMetadata },

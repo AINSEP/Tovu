@@ -7,7 +7,8 @@ import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
 import { writePreparedFiles } from '@jini-ai/cms/fs-files/write-files';
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
 import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, type AgentToolDefinition } from '@jini-ai/core';
-import { FS_FILES_READ_PERMISSION, getFsFilesAgentToolCatalog } from '@jini-ai/cms/fs-files/agent-tools';
+import { FS_FILES_READ_PERMISSION, FS_READ_FILE_TOOL_ID, getFsFilesAgentToolCatalog } from '@jini-ai/cms/fs-files/agent-tools';
+import { fsCustomRootMetadata } from '#src/contracts/core/tool-metadata/admin-parity';
 import { listFsFiles, MAX_FS_FILE_BYTES, readFsFile, resolveFsFilePath } from './fs-files.js';
 import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } from './site-file-request.js';
@@ -21,7 +22,8 @@ import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } fr
  * @complexity O(r) in the number of host roots.
  */
 export function getHostFsFilesAgentToolCatalog(): AgentToolDefinition[] {
-  return getFsFilesAgentToolCatalog({ rootIds: FS_ROOT_IDS, rootDescriptors: FS_ROOT_DESCRIPTORS, maxFileBytes: MAX_FS_FILE_BYTES });
+  return getFsFilesAgentToolCatalog({ rootIds: FS_ROOT_IDS, rootDescriptors: FS_ROOT_DESCRIPTORS, maxFileBytes: MAX_FS_FILE_BYTES })
+    .map(tool => tool.name === FS_READ_FILE_TOOL_ID ? { ...tool, metadata: fsCustomRootMetadata.fs_read_file } : tool);
 }
 
 const catalog = getHostFsFilesAgentToolCatalog();
