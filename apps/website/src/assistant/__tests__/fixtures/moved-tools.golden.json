@@ -409,7 +409,7 @@
       }
     },
     "agent_plugin_ui_ux_design": {
-      "description": "Read Ui Ux Design help.\nUse when: Use when defining visual foundations.\nDon't use when: Search with search_agent_plugin_local.\nArguments: Optional skill/file. Defaults to 'ui-ux-design'.\nReturns: Guidance, files, skills.\nSide effects: None.\nFails when: Bad input or denial. For viewing this plugin's admin screen, use page.navigate with its entity target, then discover and click its details handle.",
+      "description": "Load guidance to use or apply Ui Ux Design.\nUse when: Use when defining visual foundations.\nDon't use when: Use search_agent_plugin_local.\nArguments: skill/file. Defaults to 'ui-ux-design'.\nReturns: Guidance, files, skills.\nSide effects: None.\nFails when: Invalid/denied. For viewing this plugin's admin screen, use page.navigate with its entity target, then discover and click its details handle.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -455,7 +455,7 @@
       "nativeMetadata": null
     },
     "agent_plugin_ui_ux_design__memory_read": {
-      "description": "Read account facts remembered by ui ux design.\nUse when: You need previously learned account facts for this plugin or want to list its saved learned entries.\nDon't use when: You want to save or update learned account facts — use agent_plugin_ui_ux_design__memory_write instead; or you need the plugin's operating instructions — use load_agent_plugin instead.\nArguments: Optional entryPath (relative path of one learned account entry); omit entryPath to list all saved learned entries.\nReturns: { pluginId, entries } when entryPath is omitted, { pluginId, entryPath, text } when the entry exists, or { pluginId, entryPath, exists: false } when the entry is absent (ENOENT).\nSide effects: None; reads learned account knowledge without changing stored files.\nFails when: The plugin is no longer callable (policy returns 'deny'), input is not an object or entryPath is empty (ToolInputError), unexpected keys are passed (Error: 'Memory tool accepts no plugin id, kind, or other fields'), or storage rejects an invalid path or filesystem error other than ENOENT.",
+      "description": "Read account facts remembered by ui ux design.\nUse when: You need previously learned account facts for this plugin or want to list its saved learned entries.\nDon't use when: You want to save or update learned account facts — use agent_plugin_ui_ux_design__memory_write instead; or you need the plugin's operating instructions — use load_agent_plugin instead.\nArguments: Optional entryPath (relative path of one learned account entry); omit entryPath to list all saved learned entries.\nReturns: { pluginId, entries } when entryPath is omitted, { pluginId, entryPath, text } when the entry exists, or { pluginId, entryPath, exists: false } when the entry is absent (ENOENT). Never credentials or permissions.\nSide effects: None; reads learned account knowledge without changing stored files.\nFails when: The plugin is no longer callable (policy returns 'deny'), input is not an object or entryPath is empty (ToolInputError), unexpected keys are passed (Error: 'Memory tool accepts no plugin id, kind, or other fields'), or storage rejects an invalid path or filesystem error other than ENOENT.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -610,7 +610,7 @@
   },
   "catalog": {
     "names": 375,
-    "bytes": 1045682
+    "bytes": 1045913
   },
   "staticDenied": {
     "status": "failed",

@@ -228,7 +228,7 @@
   },
   "redirects_update": {
     "id": "redirects_update",
-    "description": "Change an existing URL redirect rule.\nUse when: You want to change a destination, status code, or whether a redirect is switched on.\nDon't use when: You want to add a new rule or move a rule to the Trash. Use redirects_create or redirects_tombstone.\nArguments: Get the rule id from redirects_list. Supply only the fields you want to change.\nReturns: Read rule for the updated source, destination, and status.\nSide effects: Saves the fields you provide. Omitted fields stay as they were.\nFails when: The rule is missing, the proposed redirect is invalid or unsafe, or you lack permission.",
+    "description": "Change an existing URL redirect rule.\nUse when: You want to change a destination, status code, or whether a redirect is switched on.\nDon't use when: You want to add a new rule or move a rule to the Trash. Use redirects_create or redirects_tombstone.\nArguments: Get the rule id from redirects_list. Supply only the fields you want to change, plus expectedVersion so a newer edit is not overwritten.\nReturns: Read rule for the updated source, destination, and status.\nSide effects: Saves the fields you provide. Omitted fields stay as they were.\nFails when: The rule is missing, the proposed redirect is invalid or unsafe, or you lack permission.",
     "purpose": "Change an existing URL redirect rule.",
     "inputSchema": {
       "type": "object",
@@ -290,6 +290,11 @@
           "minimum": 0,
           "maximum": 1000,
           "description": "Tie-breaker within an equal-specificity band — higher wins. 0-1000. Omit to default to 0."
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule's version from redirects_list or redirects_get. The change is refused if the rule was edited since."
         }
       }
     },

@@ -341,7 +341,7 @@
     "site_share_list": "list site exports shares links archive downloads",
     "site_share_revoke": "revoke remove delete site export share link",
     "theme_import_local_file": "theme import local file folder drop tovuize font woff woff2 ttf otf image logo icon favicon binary asset copy",
-    "tool_gaps_list": "audit tool gaps missing unavailable fallback capability assistant history review tools",
+    "tool_gaps_list": "audit tool gaps missing unavailable fallback capability assistant history review tools bash shell file direct edit write",
     "consent_get_settings": "cookie settings banner consent current draft published privacy",
     "consent_get_readiness": "cookies readiness banner cookie consent preview dry run trackers scripts categories placement",
     "consent_explain_blocked": "blocked scripts trackers cookie consent iframe fonts why paused",
@@ -379,7 +379,7 @@
     "files_copy": "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private custom overwrite rename save document markdown pdf docx brand",
     "page.find_elements": "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate",
     "page.click": "click activate open bring up show me inspect published handle admin UI",
-    "page.navigate": "open page navigate to page by name go to screen bring up panel show editor take me to page plugin screen show me navigation admin UI",
+    "page.navigate": "open page navigate to page by name go to screen bring up panel show me a page show editor take me to page plugin screen show me navigation admin UI",
     "site_export_static": "export static site html css javascript assets zip download",
     "forms_list_providers": "forms collection provider providers settings external embedded public answers validation",
     "site_update_check": "update upgrade new version available latest release check outdated",
@@ -434,7 +434,8 @@
     "observability_read_error": "error id reference look up one error",
     "observability_read_crashes": "crash crashed closed by itself killed",
     "observability_read_resource_samples": "memory processor cpu readings",
-    "observability_read_resource_series": "memory over time cpu usage leak growing",
+    "observability_read_resource_series": "memory over time cpu usage growing",
+    "observability_read_process_memory": "memory leak growth heap buffers per process",
     "observability_read_freezes": "freeze hang unresponsive stuck",
     "observability_read_warnings": "warning loop runaway busy processor memory growth",
     "observability_read_jobs": "jobs queue background work stuck job",
@@ -4516,6 +4517,10 @@
       "confirmation": "direct"
     },
     "observability_read_resource_series": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_process_memory": {
       "class": "read",
       "confirmation": "direct"
     },
