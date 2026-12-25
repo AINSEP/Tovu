@@ -5,7 +5,8 @@ import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 import { renderStaticPage } from "#src/features/theme/static-render";
 import { type StaticFeaturedImage } from "#src/features/theme/index";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
-import { expandPartials } from "@jini-ai/cms/widgets/markers";
+import { expandPartials, scanEmbedMarkers, substituteMarkers, withInnerContentFinal } from "@jini-ai/cms/widgets/markers";
+import { resolvePageWidgets } from "@jini-ai/cms/widgets";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { markersOfType, COLLECTION_MARKER_TYPE } from "@jini-ai/cms/widgets/markers";
 import { collectionMarkerKey, splitCollectionMarkerInner, renderEntryList, listingBatchPath, listingKeyOfAttributes, readListingBatch, renderListingMore } from "@jini-ai/cms/listing";
@@ -13,6 +14,7 @@ import { parseCollectionListConfig, humanizeFieldName, entryPublicHref } from "@
 import { formatDateLabel, resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { renderHtmlPageBody } from "../../../http/site/render/page-body.js";
+import { renderWidgetIr } from "../../../http/site/render/content-html.js";
 import { injectSiteAssistantIntoStaticPage } from "../../../http/site/render/site-assistant-mount.js";
 import type { TemplateRenderDeps, SiteRequestDeps, PostPreviewsAccess } from "./render-context/deps.js";
 import { resolveSiteTitleForRender, htmlEmbedHostDeps } from "./render-context/site-title.js";
@@ -32,12 +34,37 @@ const COLLECTION_LIST_COLLABORATORS: CollectionListsCollaborators = {
   dates: { formatDateLabel, resolveSiteTimeZoneSafely },
 };
 
-export const finishStaticTierDocument = (
+/** Resolve theme regions after partial expansion, before the page-body embed pass. */
+export async function prepareStaticThemeMarkup({ deps, theme, html }: {
+  deps: TemplateRenderDeps; theme: DiscoveredTheme; html: string;
+}): Promise<string> {
+  const expanded = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme });
+  const declared = theme.manifest.regions;
+  if (!declared?.length) return expanded;
+
+  const scan = scanEmbedMarkers({ html: expanded });
+  const keys = new Set(scan.markers.filter(marker => marker.type === "region").map(marker => marker.config.key));
+  if (!keys.size) return expanded;
+  const resolvedRegions = declared.filter(key => keys.has(key));
+  const widgets = deps.widgetBindingRepo && resolvedRegions.length ? await resolvePageWidgets({
+    deps: { bindingRepo: deps.widgetBindingRepo, entryRepo: deps.entryRepo },
+    input: { workspaceId: deps.workspaceId, resolvedRegions },
+  }) : undefined;
+
+  return substituteMarkers({ html: expanded, resolve: marker => {
+    if (marker.type !== "region") return undefined;
+    const key = marker.config.key;
+    const items = typeof key === "string" && Object.hasOwn(widgets?.regions ?? {}, key) ? widgets?.regions[key] : undefined;
+    return items?.length ? withInnerContentFinal({ marker, inner: items.map(renderWidgetIr).join("") }) : marker.inner;
+  } }, { scan });
+}
+
+export const finishStaticTierDocument = async (
   { deps, input: { theme, pageId, html, currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } }: { deps: TemplateRenderDeps; input: StaticTierDocumentInput },
   _optional: Record<string, never> = {}
 ): Promise<string> => finishStaticDocument({ deps: {
     DEFAULT_THEME_SLOTS,
-    expandPartials: ({ defaultSlots, html }) => expandPartials({ defaultSlots, html, theme }),
+    expandPartials: ({ html }) => html, // Already expanded with its widget regions below.
     resolveHtmlPageEmbeds: ({ html }) => resolveHtmlPageEmbeds({
       deps: htmlEmbedHostDeps({ deps }),
       input: { workspaceId: deps.workspaceId, html },
@@ -49,7 +76,7 @@ export const finishStaticTierDocument = (
     renderStaticPage: (required) => renderStaticPage({ theme, ...required }),
     staticThemeScripts: () => staticThemeScripts({ theme }),
     get documentAssets() { return deps.documentAssets; },
-  }, input: { pageId, html, currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } });
+  }, input: { pageId, html: await prepareStaticThemeMarkup({ deps, theme, html }), currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } });
 
 /** What {@link finishStaticTierDocument} finishes: one static-tier page of `theme`, and who is asking. */
 interface StaticTierDocumentInput {

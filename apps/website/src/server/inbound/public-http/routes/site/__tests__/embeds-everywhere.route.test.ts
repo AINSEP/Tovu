@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
+import { buildWidgetAreaFieldsJson } from "@jini-ai/cms/widgets";
 import type { EntryRecord } from "@jini-ai/cms/entries";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
@@ -716,3 +717,30 @@ test("GET /pricing: a collection marker opting into faq-page structured data emi
   assert.ok(jsonLd, "the FAQPage JSON-LD must be emitted");
   assert.deepEqual(JSON.parse(jsonLd[1]!).mainEntity.map((question: { name: string }) => question.name), ["Widget Gamma", "Widget Beta", "Widget Alpha"]);
 });
+
+for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefront"]) {
+  test(`the shipped ${themeId} theme renders its bound footer region`, async (t) => {
+    const deps = createRouteDeps();
+    const theme = deps.themes.find(candidate => candidate.manifest.id === themeId);
+    assert.ok(theme);
+    const entryRepo = trashAwareEntryRepo({});
+    const workspaceId = deps.workspaceId;
+    await seedTextWidget(entryRepo, WIDGET_SLUG, "Widget from the footer region");
+    await entryRepo.save({
+      id: "footer-area", workspaceId, type: "widget_area", slug: "footer-area", title: "Footer area",
+      status: "draft", bodyJson: null, publishedAt: null, createdAt: NOW, updatedAt: NOW, version: 1,
+      fieldsJson: buildWidgetAreaFieldsJson({ payload: {
+        regionKey: "footer", doc: { schemaVersion: 1, placements: [
+          { placementId: "footer-placement", widgetEntryId: `widget-${WIDGET_SLUG}`, enabled: true },
+        ] },
+      } }),
+    });
+    await deps.widgetBindingRepo.upsert({ workspaceId, regionKey: "footer", areaEntryId: "footer-area", updatedAt: NOW });
+    const { server, baseUrl } = await startServer({ themes: [theme], entryRepo, widgetBindingRepo: deps.widgetBindingRepo });
+    t.after(() => closeServer(server));
+
+    const response = await fetch(`${baseUrl}/`);
+    assert.equal(response.status, 200);
+    assert.ok((await response.text()).includes("Widget from the footer region"), "the footer widget must render");
+  });
+}

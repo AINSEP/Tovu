@@ -8,8 +8,6 @@ import { injectCurrentEntityContentId, injectPageTitle } from "#src/features/the
 import { resolveTemplate } from "#src/features/theme/static-template-resolution";
 import { tokenStylesheetSentinel } from "#src/features/theme/static-asset-contract";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
-import { expandPartials } from "@jini-ai/cms/widgets/markers";
-import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { postPublicPath } from "#src/platform/routing/index";
 import { renderAssignedTermsBlock } from "@jini-ai/cms/public-http/http/site/render/post-body";
@@ -23,7 +21,7 @@ import { MAX_CONTENT_EMBED_FETCHES, resolveHtmlFormatContentMarkers } from "@jin
 import { contentMarkerPorts } from "./render-context/content-marker-ports.js";
 import type { StaticMenuMap } from "./render-context/static-menus.js";
 import { resolveFeaturedImageForRender } from "./render-context/media-metadata.js";
-import { finishStaticTierDocument } from "./static-tier.js";
+import { finishStaticTierDocument, prepareStaticThemeMarkup } from "./static-tier.js";
 import { staticThemeScripts } from "@jini-ai/cms/public-http/routes/site/pages/static-tier";
 import { renderTemplateDocument } from "@jini-ai/cms/public-http/routes/site/pages/template-render";
 
@@ -82,8 +80,12 @@ function buildMissingTemplateHtml({ apiVersion }: { apiVersion: 2 | undefined },
 }
 
 export async function renderViaTemplate({ deps, theme, post, staticMenus }: { deps: TemplateRenderDeps; theme: DiscoveredTheme; post: PostRecord; staticMenus: StaticMenuMap | undefined }, { pendingBodyJson, pendingBodyHtml, extraHead, siteAssistantEnabled = false, postPreviewsAccess }: { pendingBodyJson?: JsonObject; pendingBodyHtml?: string; extraHead?: string; siteAssistantEnabled?: SiteChatSelection; /* Post-previews marker (2026-09-03) — the member-access resolver/context for THIS request, ALREADY built by the caller (`registerSiteRoutes` reuses the same instances it built for the home/related-posts listing gate; the admin preview supplies anonymous visitor access). A direct caller that omits it leaves any `{"type":"post-previews"}` marker's authored fallback untouched, byte-identical to before this marker existed, rather than querying with no way to gate the result correctly. Preview used to omit it too, which hid real lists and their See more button. */ postPreviewsAccess?: PostPreviewsAccess } = {}): Promise<string> {
+  const template = resolveTemplate({ theme, templateChoice: post.templateChoice });
+  const expanded = template.kind === "template"
+    ? { ...template, html: await prepareStaticThemeMarkup({ deps, theme, html: template.html }) }
+    : template;
   return renderTemplateDocument<StaticMenuMap[string], PostPreviewsAccess>({ deps: {
-    resolveTemplate: ({ templateChoice }) => resolveTemplate({ theme, templateChoice }),
+    resolveTemplate: () => expanded,
     /**
      * The operator-facing "template not configured" page for a diagnostic template resolution, with the
      * theme's document assets folded into its head.
@@ -92,10 +94,10 @@ export async function renderViaTemplate({ deps, theme, post, staticMenus }: { de
     renderMissingTemplatePage: async ({ staticMenus }) => injectExtraHeadIntoStaticPage({ html: renderStaticPage({
       theme,
       pageId: "template-missing",
-      htmlOverride: buildMissingTemplateHtml({ apiVersion: theme.manifest.apiVersion }),
+      htmlOverride: await prepareStaticThemeMarkup({ deps, theme, html: buildMissingTemplateHtml({ apiVersion: theme.manifest.apiVersion }) }),
       menus: staticMenus,
     }), extraHead: (await deps.documentAssets?.({ scripts: staticThemeScripts({ theme }), static: true }))?.head }),
-    expandPartials: ({ html }) => expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme }),
+    expandPartials: ({ html }) => html, // The selected theme template was expanded before content was added.
     injectPageTitle,
     injectCurrentEntityContentId,
     renderAssignedTermsBlock: async ({ post }) => renderAssignedTermsBlock({ terms: await resolveAssignedTermsForRender({ deps, post }) }),
