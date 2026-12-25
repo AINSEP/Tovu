@@ -274,3 +274,20 @@ test("a tool call whose arguments are JSON null is checked as a call with no arg
   assert.deepEqual(turn.logs.filter(entry => entry.code === "unavailable"), []);
   assert.match(turn.body, /Done\./);
 });
+
+test("one visitor run counts the latest usage per provider request across a tool continuation", async t => {
+  const outcomes: AgentRunTrackingOutcome[] = [];
+  const obs = { ...createNoopObservabilityPort({}),
+    trackAgentRun: () => ({ run: <T>(work: () => T): T => work(),
+      end: (outcome: AgentRunTrackingOutcome) => { outcomes.push(outcome); } }),
+  };
+  const usage = (promptTokenCount: number, candidatesTokenCount: number) =>
+    chunk({ usageMetadata: { promptTokenCount, candidatesTokenCount } });
+  const turn = await boot({ t,
+    call: { status: 200, body: usage(8, 1) + usage(8, 3) + functionCall("list_categories", {}, "categories").body },
+    done: { status: 200, body: usage(12, 4) + text("Done.").body },
+    override: deps => ({ ...deps, observability: obs, tracker: createTracker({ observability: obs }) }),
+  });
+  assert.equal(turn.requests.length, 2);
+  assert.deepEqual(outcomes, [{ status: "succeeded", usage: { inputTokens: 20, outputTokens: 7 } }]);
+});
