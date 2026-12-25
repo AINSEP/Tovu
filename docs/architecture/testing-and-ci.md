@@ -37,3 +37,18 @@ Despite its name, [`.github/workflows/nightly.yml`](../../.github/workflows/nigh
 [`apps/desktop/quality-gates.json`](../../apps/desktop/quality-gates.json) keeps tree, single-Jini, lint, type and JavaScript backslide checks local. The hook's `--pre-push` mode skips tests, coverage and complexity. [`.github/workflows/desktop.yml`](../../.github/workflows/desktop.yml) runs the full manifest on its schedule or manual dispatch.
 
 To add a root test, match a quoted glob in [`package.json`](../../package.json). For new test locations, check both the runner and the planner's suite classification in [`development/scripts/affected-tests.ts`](../../development/scripts/affected-tests.ts). Add a selection case in [`development/scripts/__tests__/affected-tests.unit.test.ts`](../../development/scripts/__tests__/affected-tests.unit.test.ts) before relying on a narrow run.
+
+## Module testing baseline
+
+Keep most coverage at the unit level. Use integration tests for the seams where composition, persistence, or authorization can fail. Reserve browser journeys for workflows whose result depends on the running application or desktop shell.
+
+| Layer | Module expectation |
+| --- | --- |
+| Spec | Record the entry points, invariants, permissions, and supported failure outcomes in the module spec. Update it when a behavior changes. |
+| Unit | Cover domain rules and edge cases with injected dependencies. Assert observable outcomes. |
+| Port contract | Run the same behavioral cases against each supported adapter. Include missing records, failure mapping, and atomicity or ordering where the port promises them. |
+| Integration | Exercise the normal entry point with production wiring. Check principal and site scope, persistence, and rollback or retry behavior where applicable. |
+| Journey | Cover a small number of workflows that cross browser, desktop, or process boundaries. Check outcomes a user can observe. |
+| Performance smoke | For a latency- or resource-sensitive path, use a fixed workload and record the environment and measurement. Assert bounded query count or work where possible. Use a documented timing budget for a controlled runner. |
+
+For high-risk fixes, add a regression at the closest layer that exercises the failing boundary. For access control and destructive operations, cover a permitted call and a denied call, and check that the denied call leaves state intact. For retries, verify the resulting state after a repeated call.
