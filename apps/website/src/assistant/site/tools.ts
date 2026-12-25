@@ -105,6 +105,8 @@ export interface SiteAssistantToolDeps {
    *  ceiling has nothing to bound there) or `list_categories` (taxonomy enumeration is independent
    *  of the published-post search pool). */
   readonly maxResults?: number;
+  /** Ordered, anonymous search hits. Null indicates that no index is available. */
+  readonly searchPublishedText?: (input: { query: string }) => Promise<{ ids: readonly string[]; hasMore: boolean } | null>;
 
 }
 
@@ -172,28 +174,30 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
   const limit = deps.maxResults ?? DEFAULT_MAX_RESULTS;
 
   return {
-    /**
-     * Substring match over title and slug. Not a ranked search engine — it is the honest primitive
-     * available without adding an index, and calling it `search` in the model-facing schema while
-     * it does substring matching is fine as long as this comment exists. If it needs to be better,
-     * that is a real feature, not a tweak here.
-     */
     async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
-      const query = typeof input?.query === "string" ? input.query.trim().toLowerCase() : "";
-      const entries = await readAnonymousPublishedPosts({ deps });
-      const matched = query.length === 0
-        ? entries
-        : entries.filter(
-            (e) => e.title.toLowerCase().includes(query) || e.slug.toLowerCase().includes(query),
-          );
-      // An anonymous count must use the same visibility decision as returned rows.
-      const truncated = matched.length > limit;
+      const query = typeof input?.query === "string" ? input.query.trim().slice(0, 256) : "";
+      const [entries, indexed] = await Promise.all([
+        readAnonymousPublishedPosts({ deps }),
+        query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
+      ]);
+      const byId = new Map(entries.map(entry => [entry.id, entry]));
+      const indexedEntries = (indexed?.ids ?? []).flatMap(id => {
+        const entry = byId.get(id);
+        return entry ? [entry] : [];
+      });
+      const term = query.toLowerCase();
+      const localMatches = term ? entries.filter(entry =>
+        entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term) ||
+        (indexed === null && entryText(entry).toLowerCase().includes(term)),
+      ) : entries;
+      // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
+      const matched = [...new Set([...indexedEntries, ...localMatches])];
       const results = matched.slice(0, limit).map(toSummary);
-      return {
-        entries: results,
-        truncated,
-        ...(truncated ? { more: `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.` } : {}),
-      };
+      const truncated = indexed?.hasMore === true || matched.length > limit;
+      const more = indexed?.hasMore
+        ? `Showing ${results.length} matching published entries. Narrow the search to see more specific results.`
+        : `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.`;
+      return { entries: results, truncated, ...(truncated ? { more } : {}) };
     },
 
     /**
@@ -242,10 +246,10 @@ export const SITE_ASSISTANT_TOOL_SCHEMAS = [
   {
     name: "search_published_entries",
     description:
-      "Search this site's published posts and pages by title or slug. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
+      "Search this site's published posts and pages by title, slug or page text. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Text to match against title or slug." } },
+      properties: { query: { type: "string", description: "Text to match against titles, slugs or published content." } },
     },
   },
   {
