@@ -16,7 +16,7 @@ describe("admin spacing and heading rules", () => {
 
   it("separates a toolbar label from its select, and from the pair before it", () => {
     expect(rule("styles.css", ".tb-select-group")).toContain("gap: var(--space-2);");
-    expect(rule("styles.css", ".tb-select-group + .tb-select-group")).toContain("margin-left: var(--space-2);");
+    expect(rule("styles.css", ".tb-select-group + .tb-select-group")).toContain("margin-inline-start: var(--space-2);");
   });
 
   it("spaces a two-line empty state by its own gap, not paragraph margins", () => {
@@ -25,7 +25,7 @@ describe("admin spacing and heading rules", () => {
 
   it("keeps a step heading's info icon clear of its label and focus ring", () => {
     const tip = rule("features/ai-assistant/ai-assistant.css", ".jini-visitor-step-head > .jini-ui-info-tip");
-    expect(tip).toContain("margin-left: 0;");
+    expect(tip).toContain("margin-inline-start: 0;");
   });
 
   it("writes a neutral status pill in the darker text, which passes contrast on its grey fill", () => {

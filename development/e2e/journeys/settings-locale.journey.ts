@@ -13,10 +13,7 @@ import { WS_API, expect, hasHorizontalScroll, narrowListForBaseline, stubPostsLi
  * uses (`admin-locale-after-login.spec.ts`), and reset to "en" after every test because all
  * journeys share one storageState user.
  *
- * Known likely bug, asserted as INTENDED here: nothing sets `<html dir="rtl">` for ar/fa/ur
- * (`apps/admin/src/features/settings/SettingsUi.tsx:779` passes `syncDocumentAttributes={false}`
- * on the stale premise that the rest of the admin stays English; the nav is translated since
- * `admin-nav-i18n.ts`).
+ * The shell applies the saved locale and direction to the document, including outside Settings.
  *
  * The sidebar opens as an icon rail by default (`App.tsx` `railDefaultCollapsed`), which clips every
  * label; the long-label tests expand it first through its persisted localStorage key.
@@ -92,7 +89,6 @@ test("ar: the admin flips to right-to-left, with the sidebar on the right", { ta
   await page.reload();
   const nav = page.getByRole("navigation", { name: "Admin" });
   await expect(nav.getByText("نظرة عامة", { exact: true })).toBeVisible();
-  // INTENDED (likely bug today: nothing sets these).
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   const box = await nav.boundingBox();
@@ -103,6 +99,22 @@ test("ar: the admin flips to right-to-left, with the sidebar on the right", { ta
   await expect(page).toHaveScreenshot("dashboard-ar-rtl.png", { mask: [page.locator("time, [data-relative-time]")] });
   await page.goto("/admin/settings?tab=language");
   await expect(page).toHaveScreenshot("settings-language-ar-rtl.png");
+});
+
+test("Arabic mobile navigation opens from inline start", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/");
+  await setLocale(page, "ar");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const toggle = page.locator(".admin-topbar-toggle");
+  await toggle.click();
+  const nav = page.locator(".cms-nav.is-open");
+  await expect(nav).toBeVisible();
+  await expect(nav).toHaveCSS("right", "0px");
+  await expect(nav).toHaveCSS("border-right-width", "0px");
+  await expect.poll(async () => (await nav.boundingBox())?.x).toBeGreaterThan(0);
+  expect(await hasHorizontalScroll(page)).toBe(false);
 });
 
 test("the language picked in Settings persists across reload and drives the nav", { tag: ["@unrun"] }, async ({ page }) => {
