@@ -2,7 +2,7 @@ import type { rankInstalledAgentPlugins } from "./lifecycle.js";
 
 const DESIGN_PLUGIN = "ui-ux-design";
 const THEME_PLUGIN = "tovu-theme";
-const DESIGN_REQUEST = /\b(?:redesign|restyle|build|create|design|make|scaffold)\s+(?:[\w-]+\s+){0,5}(?:websites?|sites?|pages?|themes?)\b/i;
+const DESIGN_REQUEST = /\b(?:redesign|restyle|build|create|design|make|scaffold)\s+(?:(?!(?:for|to|on|in|from|of|with|about|into|across|under|using|at)\b)[\w-]+\s+){0,5}(?:websites?|sites?|pages?|themes?)\b/i;
 type RankPlugins = typeof rankInstalledAgentPlugins;
 type RankInput = Parameters<RankPlugins>[0];
 type Matches = ReturnType<RankPlugins>;

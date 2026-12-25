@@ -19,3 +19,12 @@ test("preserves normal ranking and never adds plugins absent from the admitted c
   assert.equal(prioritizeDesignPlugins({ query: "List pages", candidates: ranked, ranked, limit: 3 }), ranked);
   assert.deepEqual(prioritizeDesignPlugins({ query: "Redesign this site", candidates: ranked, ranked, limit: 3 }), ranked);
 });
+
+for (const query of ["Create a backup of this site", "Make a post on my website", "Build a report for this page"]) {
+  test(`keeps ordinary ranking for "${query}"`, () => {
+    const ranked = [candidate("other")];
+    const candidates = [...ranked, candidate("ui-ux-design"), candidate("tovu-theme")];
+    assert.equal(prioritizeDesignPlugins({ query, candidates, ranked, limit: 3 }), ranked);
+    assert.equal(designPluginInstruction({ query }), "");
+  });
+}
