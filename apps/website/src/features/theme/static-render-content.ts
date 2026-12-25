@@ -1,7 +1,7 @@
 import type { FeaturedImageView } from "@jini-ai/cms/public-http/http/site/render/template-render-data";
 import { FEATURED_IMAGE_MARKER_TYPE, markersOfType, substituteMarkers, withAddedId, withInnerContent, withInnerContentFinal, type EmbedMarker } from "@jini-ai/cms/widgets/markers";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 
 
 /** `true` for a marker carrying a NON-EMPTY string `slug` — an explicit reference to another entity.
