@@ -59,16 +59,17 @@ function indexableDescription({ id, description }: { id: string; description: st
 }
 /** Preserve folded vocabulary and pass the tool's declared queries to Jini's phrase index.
  * Some frontend registrations omit metadata, so use the same native fallback as the keyword index. */
-function withSearchVocabulary(descriptor: ToolDescriptor, optional: { readonly includeDoc2query?: boolean } = {}): ToolDescriptor {
+function withSearchVocabulary(descriptor: ToolDescriptor, options: { readonly includeDoc2query: boolean }): ToolDescriptor {
   const { id, description = "", metadata, keywords } = descriptor;
   const markerAt = description.indexOf(KEYWORD_MARKER);
   const folded = markerAt < 0 ? undefined : description.slice(markerAt + KEYWORD_MARKER.length);
-  const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...optional, ...(metadata ? { metadata } : {}) });
+  const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...options, ...(metadata ? { metadata } : {}) });
   const vocabulary = [keywords, folded, declared].filter(Boolean).join(" ");
-  const queries = metadata?.search?.queries ?? nativeToolMetadata.queries[id];
+  const search = metadata?.search;
+  const queries = search?.queries ?? nativeToolMetadata.queries[id];
   return { ...descriptor,
     ...(vocabulary ? { description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : {}),
-    ...(queries?.length ? { metadata: { ...metadata, search: { ...metadata?.search, queries } } } : {}),
+    ...(queries?.length ? { metadata: { ...metadata, search: { ...search, queries } } } : {}),
   };
 }
 const classifier = { classify: ({ id }: { id: string }) => sourceForToolId({ id: id }) };
