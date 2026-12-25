@@ -304,7 +304,8 @@
     "DELETE /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId": {
       "tools": [
         "plugins_uninstall"
-      ]
+      ],
+      "note": "The agent-plugin family calls the same uninstall service with the same plugin-scoped permission. Its confirmation includes the choice to keep or delete plugin memory."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/files": {
       "tools": [
@@ -1787,7 +1788,8 @@
       "tools": [
         "theme_write_file",
         "theme_edit_file"
-      ]
+      ],
+      "note": "Use theme_write_file with the hash from theme_read_file for the editor's version-checked full save. Use theme_edit_file for a targeted replacement."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/duplicate": {
       "tools": [
@@ -2978,7 +2980,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "disabled"
+        "status": "disabled",
+        "expectedVersion": 1
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -2989,7 +2992,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "active"
+        "status": "active",
+        "expectedVersion": 2
       },
       "surface": "server",
       "watch": "needs-binding"
