@@ -220,14 +220,14 @@ function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { 
     // `frontendBindToken` also rides in this envelope but is deliberately not read here —
     // `createFrontendControl`'s own `resolveBindToken` above owns that field, so there is exactly
     // one place that decides which tab a run may drive.
-    const { prompt: rawPrompt, coldStartContext, principalId, attachmentIds, pluginRefIds, model, reasoning,
+    const { prompt: rawPrompt, coldStartContext, principalId, attachmentIds, pluginRefIds, agentPluginState, model, reasoning,
       conversationId, pageContext, assistantMessageId: durableMessageId, recoveryMode, recoverySessionId, routine } =
       parseRunStartContextRef({ contextRef: request.contextRef });
     // The dispatch marker is an envelope line for development tooling.
     const prompt = rawPrompt.replace(/^<<SUBAGENT_DISPATCH>>[ \t]*(?:\r?\n(?:[ \t]*\r?\n)*|$)/, "");
     noteFullRunInput({ routeDeps, tracing, runId: run.id, input: prompt });
     const principal = Object.freeze({ id: principalId });
-    return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
+    return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, agentPluginState, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     void runDetached({ reporter: ports.reporter, operation: "assistant.run.refuse-malformed", work: () =>
@@ -388,7 +388,7 @@ await launchAgentRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds:
 function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginPreparation: { refusalPrefix: string; offer?: AgentPluginGuidanceOffer | null }; pluginPromptPrefix: string }, _optional = {}) {
   const { sessionBinding, attachmentRunFields, pluginPreparation, pluginPromptPrefix, coldStartContext, pageContext, env, agentCarriesOwnMemory, buildPageContextPromptBlock } = ports;
   let { prompt } = ports.runState;
-  const designInstruction = designPluginInstruction({ query: prompt });
+  const designInstruction = designPluginInstruction({ query: prompt }, { excluded: ports.agentPluginState.excluded });
   // The browser cannot know whether the daemon still has a native session to resume.
   prompt = selectRunHistoryPrompt({ prompt, coldStartContext, resumeSessionId: sessionBinding.sessionFields.resumeSessionId,
   carriesOwnMemory: agentCarriesOwnMemory({ agentId: sessionBinding.agentId }, {}) }, {});

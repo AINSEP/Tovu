@@ -133,3 +133,12 @@ test("the in-app launch removes a leading dispatch marker and retains the reques
   assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
   assert.match(captured.prompt, /Redesign this site/);
 });
+
+test("redesign instructions omit plugins excluded from the conversation", async () => {
+  const prompt = "Redesign this site";
+  const one = await captureDaemonRun({ prompt, agentPluginState: { decision: null, excluded: ["tovu-theme"] } });
+  assert.match(one.prompt, /Load ui-ux-design before building/);
+  assert.doesNotMatch(one.prompt, /tovu-theme/);
+  const both = await captureDaemonRun({ prompt, agentPluginState: { decision: null, excluded: ["tovu-theme", "ui-ux-design"] } });
+  assert.doesNotMatch(both.prompt, /load_agent_plugin|ui-ux-design|tovu-theme/);
+});

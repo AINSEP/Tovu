@@ -7,9 +7,10 @@ type RankPlugins = typeof rankInstalledAgentPlugins;
 type RankInput = Parameters<RankPlugins>[0];
 type Matches = ReturnType<RankPlugins>;
 
-export function designPluginInstruction({ query }: { query: string }, _options = {}): string {
-  return DESIGN_REQUEST.test(query)
-    ? `Load ${DESIGN_PLUGIN} and ${THEME_PLUGIN} before building. Use load_agent_plugin for each plugin whose full guidance is missing. Respect the chat’s plugin settings and report any guidance you could not load.`
+export function designPluginInstruction({ query }: { query: string }, { excluded = [] }: { excluded?: readonly string[] } = {}): string {
+  const plugins = [DESIGN_PLUGIN, THEME_PLUGIN].filter(id => !excluded.includes(id));
+  return plugins.length > 0 && DESIGN_REQUEST.test(query)
+    ? `Load ${plugins.join(" and ")} before building. Use load_agent_plugin for each plugin whose full guidance is missing. Respect the chat’s plugin settings and report any guidance you could not load.`
     : "";
 }
 
