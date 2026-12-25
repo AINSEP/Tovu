@@ -247,6 +247,17 @@ test("hosted policy stays restricted and the no-site prompt only advertises desk
   assert.equal(plan.runOptions.nativeToolAccess, false);
 });
 
+test("desktop tool instructions work with either MCP connector name", async () => {
+  const policy = bindDesktopTurnPolicy({ hostEnv: {}, resolveSignals: () => local, readLoginShellEnvironment: async () => ({}) });
+  for (const agentId of ["antigravity", "codex"]) {
+    const input = { agentId, prompt: "Show the available tools" };
+    const turn = await policy.plan({ runId: "r", input, scope: null, signals: local, workDir: "/work" });
+    const instructions = turn.runOptions.systemPromptOverlay ?? "";
+    assert.match(instructions, /through MCP:.*search_tools.*describe_tool.*execute_delegated_tool/);
+    assert.doesNotMatch(instructions, /`(?:jini|tovu-desktop)` MCP server/);
+  }
+});
+
 test("the platform login reader returns a filtered login environment for a local grant", async () => {
   const access = await readAccess({
     addressee: null,
