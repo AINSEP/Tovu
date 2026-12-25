@@ -21,6 +21,7 @@ import { registerAdminPageGetRoute } from "#src/server/runtime/composition/modul
 import { registerAdminPageListRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateHtmlRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/modules/pages";
+import { registerAdminPostUpdateRoute } from "#src/server/runtime/composition/modules/posts";
 
 /**
  * @file The admin Pages routes' error and fallback arms that the real-composition suites
@@ -29,9 +30,9 @@ import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/mo
  * permission lookup, an Idempotency-Key replay on update, a change-set persistence failure after
  * the write applied, and requests carrying no JSON body at all.
  *
- * Harness: the six registrars on a bare `express()` app over real `createRouteDeps()` repos, with
- * `res.locals.principal` stubbed (authentication is `requireAdminSession`'s job, not these routes')
- * and `authorize` allowing unless a test says otherwise. The `?? ""` param fallbacks follow this
+ * Harness: the six Pages registrars and the Posts update registrar on a bare `express()` app over
+ * real `createRouteDeps()` repos. `res.locals.principal` stands in for `requireAdminSession`,
+ * and `authorize` allows requests unless a test says otherwise. The `?? ""` param fallbacks follow this
  * repo's 2026-09-03 convention (`posts/__tests__/update.test.ts`): Express always populates a matched
  * `:param`, so those guards are exercised with a hand-built `req` that omits it.
  */
@@ -101,6 +102,7 @@ function buildApp(options: { jsonParser?: boolean } = {}) {
     registerAdminPageUpdateRoute,
     registerAdminPageUpdateHtmlRoute,
     registerAdminPageDeleteRoute,
+    registerAdminPostUpdateRoute,
   ]) {
     register({ errors: routeErrors, app, deps });
   }
