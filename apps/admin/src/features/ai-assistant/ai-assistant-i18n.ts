@@ -139,8 +139,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Check status": "Comprobar estado",
 
     // Roadmap tab
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Estos controles del operador están planificados pero no implementados. Nada de lo siguiente está activo: activar el asistente hoy significa ejecutarlo sin límite de costo, sin limitación de frecuencia por visitante y sin una vista de actividad en vivo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Estos controles del operador están planificados pero no implementados. Nada de lo siguiente está activo: activar el asistente hoy significa ejecutarlo sin límite de costo y sin una vista de actividad en vivo.",
     "Token / cost budget caps": "Límites de presupuesto de tokens/costo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Topes de gasto por día y por conversación, con el asistente desactivándose solo cuando se agota un tope. Hasta que esto exista, el interruptor de arriba es el único control de gasto.",
@@ -238,8 +238,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Tempel kunci Anda, periksa dengan Tampilkan, lalu tekan Simpan kunci.",
     "Loading execution settings…": "Memuat pengaturan eksekusi…",
     "Saved.": "Tersimpan.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Kontrol operator ini direncanakan tetapi belum diterapkan. Tidak ada yang di bawah ini aktif — mengaktifkan asisten hari ini berarti menjalankannya tanpa batas biaya, tanpa pembatasan laju per pengunjung, dan tanpa tampilan aktivitas langsung.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Kontrol operator ini direncanakan tetapi belum diterapkan. Tidak ada yang di bawah ini aktif — mengaktifkan asisten hari ini berarti menjalankannya tanpa batas biaya dan tanpa tampilan aktivitas langsung.",
     "Token / cost budget caps": "Batas anggaran token / biaya",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Batas pengeluaran per hari dan per percakapan, dengan asisten menonaktifkan dirinya sendiri saat batas habis. Hingga fitur ini ada, sakelar di atas adalah satu-satunya kontrol pengeluaran.",
@@ -337,8 +337,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Fügen Sie Ihren Schlüssel ein, prüfen Sie ihn mit Anzeigen und klicken Sie dann auf Schlüssel speichern.",
     "Loading execution settings…": "Ausführungseinstellungen werden geladen…",
     "Saved.": "Gespeichert.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Diese Bedienerkontrollen sind geplant, aber nicht implementiert. Nichts davon ist derzeit aktiv — den Assistenten heute zu aktivieren bedeutet, ihn ohne Kostenobergrenze, ohne besucherbezogene Ratenbegrenzung und ohne Live-Aktivitätsansicht zu betreiben.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Diese Bedienerkontrollen sind geplant, aber nicht implementiert. Nichts davon ist derzeit aktiv — den Assistenten heute zu aktivieren bedeutet, ihn ohne Kostenobergrenze und ohne Live-Aktivitätsansicht zu betreiben.",
     "Token / cost budget caps": "Token-/Kostenbudgetgrenzen",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tägliche und unterhaltungsbezogene Ausgabenobergrenzen, wobei sich der Assistent selbst deaktiviert, wenn eine Grenze erreicht ist. Bis es das gibt, ist der obige Schalter die einzige Ausgabenkontrolle.",
@@ -432,8 +432,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "粘贴您的密钥，使用显示进行检查，然后点击保存密钥。",
     "Loading execution settings…": "正在加载执行设置…",
     "Saved.": "已保存。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "这些操作员控制项已规划但尚未实现。以下内容均未生效——如今开启助手意味着在没有费用上限、没有按访客限流、也没有实时活动视图的情况下运行它。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "这些操作员控制项已规划但尚未实现。以下内容均未生效——如今开启助手意味着在没有费用上限、也没有实时活动视图的情况下运行它。",
     "Token / cost budget caps": "令牌/费用预算上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "按天和按对话设置支出上限，当上限耗尽时助手会自动禁用。在此功能推出之前，上方的开关是唯一的支出控制手段。",
@@ -527,8 +527,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "貼上您的金鑰，使用顯示進行檢查，然後按下儲存金鑰。",
     "Loading execution settings…": "正在載入執行設定…",
     "Saved.": "已儲存。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "這些操作員控制項已規劃但尚未實作。以下內容均未生效——現在開啟助理意味著在沒有費用上限、沒有按訪客限流、也沒有即時活動檢視的情況下執行它。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "這些操作員控制項已規劃但尚未實作。以下內容均未生效——現在開啟助理意味著在沒有費用上限、也沒有即時活動檢視的情況下執行它。",
     "Token / cost budget caps": "權杖／費用預算上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "按日與按對話設定支出上限，當上限耗盡時助理會自動停用。在此功能推出之前，上方的開關是唯一的支出控制方式。",
@@ -626,8 +626,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Cole sua chave, verifique-a com Mostrar e depois clique em Salvar chave.",
     "Loading execution settings…": "Carregando as configurações de execução…",
     "Saved.": "Salvo.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Esses controles do operador estão planejados, mas não implementados. Nada abaixo está ativo — ativar o assistente hoje significa executá-lo sem limite de custo, sem limitação de taxa por visitante e sem uma visão de atividade ao vivo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Esses controles do operador estão planejados, mas não implementados. Nada abaixo está ativo — ativar o assistente hoje significa executá-lo sem limite de custo e sem uma visão de atividade ao vivo.",
     "Token / cost budget caps": "Limites de orçamento de tokens/custo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tetos de gasto por dia e por conversa, com o assistente se desativando quando um teto se esgota. Até que isso exista, o interruptor acima é o único controle de gastos.",
@@ -725,8 +725,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Вставьте свой ключ, проверьте его с помощью «Показать», затем нажмите «Сохранить ключ».",
     "Loading execution settings…": "Загрузка настроек выполнения…",
     "Saved.": "Сохранено.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Эти элементы управления оператора запланированы, но не реализованы. Ничто из перечисленного ниже сейчас не действует — включение ассистента сегодня означает его работу без потолка расходов, без ограничения частоты запросов по посетителям и без просмотра активности в реальном времени.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Эти элементы управления оператора запланированы, но не реализованы. Ничто из перечисленного ниже сейчас не действует — включение ассистента сегодня означает его работу без потолка расходов и без просмотра активности в реальном времени.",
     "Token / cost budget caps": "Лимиты бюджета по токенам/расходам",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Дневные лимиты расходов и лимиты на беседу, при этом ассистент отключается сам, когда лимит исчерпан. Пока этого нет, переключатель выше — единственный способ контроля расходов.",
@@ -823,8 +823,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "کلید خود را جای‌گذاری کنید، با نمایش آن را بررسی کنید، سپس روی ذخیره کلید بزنید.",
     "Loading execution settings…": "در حال بارگذاری تنظیمات اجرا…",
     "Saved.": "ذخیره شد.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "این کنترل‌های اپراتوری برنامه‌ریزی شده‌اند اما پیاده‌سازی نشده‌اند. هیچ‌کدام از موارد زیر در حال حاضر فعال نیست — روشن کردن دستیار امروز به این معناست که آن را بدون سقف هزینه، بدون محدودیت نرخ به‌ازای هر بازدیدکننده و بدون نمای فعالیت زنده اجرا کنید.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "این کنترل‌های اپراتوری برنامه‌ریزی شده‌اند اما پیاده‌سازی نشده‌اند. هیچ‌کدام از موارد زیر در حال حاضر فعال نیست — روشن کردن دستیار امروز به این معناست که آن را بدون سقف هزینه و بدون نمای فعالیت زنده اجرا کنید.",
     "Token / cost budget caps": "سقف بودجه‌ی توکن / هزینه",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "سقف هزینه‌ی روزانه و به‌ازای هر گفتگو، به‌طوری‌که دستیار وقتی سقف تمام شود خودش را غیرفعال می‌کند. تا زمانی که این ویژگی وجود نداشته باشد، کلید بالا تنها کنترل هزینه است.",
@@ -920,8 +920,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "الصق مفتاحك، تحقّق منه باستخدام إظهار، ثم اضغط حفظ المفتاح.",
     "Loading execution settings…": "جارٍ تحميل إعدادات التنفيذ…",
     "Saved.": "تم الحفظ.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "عناصر تحكم المُشغِّل هذه مخطَّط لها لكنها غير منفَّذة. لا شيء مما يلي فعّال حاليًا — تفعيل المساعد اليوم يعني تشغيله دون سقف للتكلفة، ودون تحديد لمعدل الطلبات لكل زائر، ودون عرض للنشاط المباشر.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "عناصر تحكم المُشغِّل هذه مخطَّط لها لكنها غير منفَّذة. لا شيء مما يلي فعّال حاليًا — تفعيل المساعد اليوم يعني تشغيله دون سقف للتكلفة، ودون عرض للنشاط المباشر.",
     "Token / cost budget caps": "حدود ميزانية الرموز / التكلفة",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "حدود إنفاق يومية ولكل محادثة، مع تعطيل المساعد نفسه تلقائيًا عند استنفاد الحد. وإلى أن يتوفّر ذلك، يظل المفتاح أعلاه وسيلة التحكم الوحيدة في الإنفاق.",
@@ -1017,8 +1017,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "キーを貼り付け、表示で確認してから「キーを保存」を押してください。",
     "Loading execution settings…": "実行設定を読み込み中…",
     "Saved.": "保存しました。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "これらのオペレーター向け設定は計画中ですが未実装です。以下の項目は現在何も有効になっていません — 今日アシスタントをオンにすると、コスト上限なし、訪問者ごとのレート制限なし、リアルタイムのアクティビティ表示なしで実行することになります。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "これらのオペレーター向け設定は計画中ですが未実装です。以下の項目は現在何も有効になっていません — 今日アシスタントをオンにすると、コスト上限なし、リアルタイムのアクティビティ表示なしで実行することになります。",
     "Token / cost budget caps": "トークン／コスト予算の上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "1日ごとおよび会話ごとの支出上限を設け、上限に達するとアシスタントが自動的に無効化されます。この機能が実装されるまでは、上のスイッチが唯一の支出コントロールです。",
@@ -1114,8 +1114,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "키를 붙여넣고 표시로 확인한 다음 ‘키 저장’을 누르세요.",
     "Loading execution settings…": "실행 설정을 불러오는 중…",
     "Saved.": "저장됨.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "이 운영자 제어 항목들은 계획되었지만 아직 구현되지 않았습니다. 아래 항목 중 현재 활성화된 것은 없습니다 — 오늘 어시스턴트를 켠다는 것은 비용 상한 없이, 방문자별 속도 제한 없이, 실시간 활동 보기 없이 실행한다는 의미입니다.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "이 운영자 제어 항목들은 계획되었지만 아직 구현되지 않았습니다. 아래 항목 중 현재 활성화된 것은 없습니다 — 오늘 어시스턴트를 켠다는 것은 비용 상한 없이, 실시간 활동 보기 없이 실행한다는 의미입니다.",
     "Token / cost budget caps": "토큰/비용 예산 상한",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "일별 및 대화별 지출 상한이며, 상한이 소진되면 어시스턴트가 스스로 비활성화됩니다. 이 기능이 도입되기 전까지는 위의 스위치가 유일한 지출 제어 수단입니다.",
@@ -1212,8 +1212,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Wklej swój klucz, sprawdź go za pomocą Pokaż, a następnie kliknij Zapisz klucz.",
     "Loading execution settings…": "Wczytywanie ustawień wykonania…",
     "Saved.": "Zapisano.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Te elementy sterujące operatora są zaplanowane, ale niewdrożone. Nic poniżej nie jest obecnie aktywne — włączenie asystenta dzisiaj oznacza uruchomienie go bez limitu kosztów, bez ograniczania liczby żądań na odwiedzającego i bez podglądu aktywności na żywo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Te elementy sterujące operatora są zaplanowane, ale niewdrożone. Nic poniżej nie jest obecnie aktywne — włączenie asystenta dzisiaj oznacza uruchomienie go bez limitu kosztów i bez podglądu aktywności na żywo.",
     "Token / cost budget caps": "Limity budżetu tokenów / kosztów",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Dzienne limity wydatków oraz limity na rozmowę, przy czym asystent wyłącza się sam po wyczerpaniu limitu. Do czasu wdrożenia tej funkcji przełącznik powyżej jest jedyną kontrolą wydatków.",
@@ -1310,8 +1310,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Illessze be a kulcsát, ellenőrizze a Megjelenítéssel, majd nyomja meg a Kulcs mentése gombot.",
     "Loading execution settings…": "Végrehajtási beállítások betöltése…",
     "Saved.": "Mentve.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ezek a kezelői vezérlők tervezettek, de nincsenek megvalósítva. Az alábbiak közül jelenleg semmi sem aktív — az asszisztens mai bekapcsolása azt jelenti, hogy költségplafon, látogatónkénti sebességkorlátozás és élő tevékenységnézet nélkül fut.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ezek a kezelői vezérlők tervezettek, de nincsenek megvalósítva. Az alábbiak közül jelenleg semmi sem aktív — az asszisztens mai bekapcsolása azt jelenti, hogy költségplafon és élő tevékenységnézet nélkül fut.",
     "Token / cost budget caps": "Token-/költségkeret-plafonok",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Napi és beszélgetésenkénti kiadási plafonok, amelyeknél az asszisztens automatikusan letiltja magát, ha a plafon kimerül. Amíg ez nem létezik, a fenti kapcsoló az egyetlen kiadásvezérlés.",
@@ -1408,8 +1408,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Collez votre clé, vérifiez-la avec Afficher, puis cliquez sur Enregistrer la clé.",
     "Loading execution settings…": "Chargement des paramètres d'exécution…",
     "Saved.": "Enregistré.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ces contrôles opérateur sont prévus mais non implémentés. Rien ci-dessous n'est actif actuellement — activer l'assistant aujourd'hui signifie l'exécuter sans plafond de coût, sans limitation de débit par visiteur et sans vue d'activité en direct.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ces contrôles opérateur sont prévus mais non implémentés. Rien ci-dessous n'est actif actuellement — activer l'assistant aujourd'hui signifie l'exécuter sans plafond de coût et sans vue d'activité en direct.",
     "Token / cost budget caps": "Plafonds de budget jetons/coût",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Plafonds de dépenses par jour et par conversation, l'assistant se désactivant lui-même lorsqu'un plafond est atteint. En attendant que cela existe, l'interrupteur ci-dessus est le seul contrôle des dépenses.",
@@ -1505,8 +1505,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Вставте свій ключ, перевірте його за допомогою «Показати», потім натисніть «Зберегти ключ».",
     "Loading execution settings…": "Завантаження налаштувань виконання…",
     "Saved.": "Збережено.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ці елементи керування оператора заплановані, але не реалізовані. Ніщо з переліченого нижче наразі не діє — увімкнення асистента сьогодні означає його роботу без стелі витрат, без обмеження частоти запитів на відвідувача і без перегляду активності в реальному часі.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ці елементи керування оператора заплановані, але не реалізовані. Ніщо з переліченого нижче наразі не діє — увімкнення асистента сьогодні означає його роботу без стелі витрат і без перегляду активності в реальному часі.",
     "Token / cost budget caps": "Ліміти бюджету токенів/витрат",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Денні ліміти витрат і ліміти на розмову, при цьому асистент вимикається сам, коли ліміт вичерпано. Поки цього немає, перемикач вище — єдиний спосіб контролю витрат.",
@@ -1603,8 +1603,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Anahtarınızı yapıştırın, Göster ile kontrol edin, ardından Anahtarı kaydet'e basın.",
     "Loading execution settings…": "Yürütme ayarları yükleniyor…",
     "Saved.": "Kaydedildi.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Bu operatör kontrolleri planlanmış ancak uygulanmamıştır. Aşağıdakilerin hiçbiri şu anda etkin değil — asistanı bugün açmak, onu maliyet tavanı olmadan, ziyaretçi başına hız sınırlaması olmadan ve canlı etkinlik görünümü olmadan çalıştırmak anlamına gelir.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Bu operatör kontrolleri planlanmış ancak uygulanmamıştır. Aşağıdakilerin hiçbiri şu anda etkin değil — asistanı bugün açmak, onu maliyet tavanı olmadan ve canlı etkinlik görünümü olmadan çalıştırmak anlamına gelir.",
     "Token / cost budget caps": "Jeton / maliyet bütçesi tavanları",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Gün başına ve konuşma başına harcama tavanları, tavan tükendiğinde asistanın kendini devre dışı bırakmasıyla birlikte. Bu özellik oluşana kadar, yukarıdaki anahtar tek harcama kontrolüdür.",
@@ -1700,8 +1700,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "วางคีย์ของคุณ ตรวจสอบด้วยแสดง แล้วกดบันทึกคีย์",
     "Loading execution settings…": "กำลังโหลดการตั้งค่าการทำงาน…",
     "Saved.": "บันทึกแล้ว",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "การควบคุมของผู้ดำเนินการเหล่านี้วางแผนไว้แต่ยังไม่ได้ใช้งาน ยังไม่มีรายการใดด้านล่างนี้ทำงานอยู่ — การเปิดใช้งานผู้ช่วยวันนี้หมายถึงการรันโดยไม่มีเพดานค่าใช้จ่าย ไม่มีการจำกัดอัตราต่อผู้เยี่ยมชม และไม่มีมุมมองกิจกรรมแบบสด",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "การควบคุมของผู้ดำเนินการเหล่านี้วางแผนไว้แต่ยังไม่ได้ใช้งาน ยังไม่มีรายการใดด้านล่างนี้ทำงานอยู่ — การเปิดใช้งานผู้ช่วยวันนี้หมายถึงการรันโดยไม่มีเพดานค่าใช้จ่าย และไม่มีมุมมองกิจกรรมแบบสด",
     "Token / cost budget caps": "เพดานงบประมาณโทเคน/ค่าใช้จ่าย",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "เพดานค่าใช้จ่ายต่อวันและต่อการสนทนา โดยผู้ช่วยจะปิดใช้งานตัวเองเมื่อถึงเพดาน จนกว่าฟีเจอร์นี้จะมี สวิตช์ด้านบนคือการควบคุมค่าใช้จ่ายเพียงอย่างเดียว",
@@ -1798,8 +1798,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Incolla la tua chiave, verificala con Mostra, quindi premi Salva chiave.",
     "Loading execution settings…": "Caricamento delle impostazioni di esecuzione…",
     "Saved.": "Salvato.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Questi controlli dell'operatore sono pianificati ma non implementati. Nessuno degli elementi seguenti è attivo — attivare oggi l'assistente significa eseguirlo senza un tetto di costo, senza limitazione della frequenza per visitatore e senza una vista dell'attività in tempo reale.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Questi controlli dell'operatore sono pianificati ma non implementati. Nessuno degli elementi seguenti è attivo — attivare oggi l'assistente significa eseguirlo senza un tetto di costo e senza una vista dell'attività in tempo reale.",
     "Token / cost budget caps": "Limiti di budget token/costo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tetti di spesa giornalieri e per conversazione, con l'assistente che si disattiva automaticamente quando un tetto è esaurito. Finché questo non esiste, l'interruttore sopra è l'unico controllo della spesa.",
@@ -1897,8 +1897,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "अपनी कुंजी पेस्ट करें, दिखाएं से इसकी जांच करें, फिर कुंजी सहेजें दबाएं।",
     "Loading execution settings…": "निष्पादन सेटिंग्स लोड हो रही हैं…",
     "Saved.": "सहेजा गया।",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "ये ऑपरेटर नियंत्रण योजनाबद्ध हैं लेकिन अभी लागू नहीं हुए हैं। नीचे दिया गया कुछ भी सक्रिय नहीं है — आज सहायक को चालू करने का मतलब है इसे बिना किसी लागत सीमा के, बिना प्रति-विज़िटर दर सीमा के, और बिना लाइव गतिविधि दृश्य के चलाना।",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "ये ऑपरेटर नियंत्रण योजनाबद्ध हैं लेकिन अभी लागू नहीं हुए हैं। नीचे दिया गया कुछ भी सक्रिय नहीं है — आज सहायक को चालू करने का मतलब है इसे बिना किसी लागत सीमा के और बिना लाइव गतिविधि दृश्य के चलाना।",
     "Token / cost budget caps": "टोकन / लागत बजट सीमाएं",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "प्रति-दिन और प्रति-बातचीत खर्च सीमाएं, जिनमें सीमा समाप्त होने पर सहायक स्वयं को निष्क्रिय कर देता है। जब तक यह मौजूद नहीं है, ऊपर दिया गया स्विच ही एकमात्र खर्च नियंत्रण है।",
@@ -1996,8 +1996,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "اپنی کلید پیسٹ کریں، دکھائیں کے ذریعے اسے چیک کریں، پھر کلید محفوظ کریں دبائیں۔",
     "Loading execution settings…": "ایگزیکیوشن کی ترتیبات لوڈ ہو رہی ہیں…",
     "Saved.": "محفوظ ہو گیا۔",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "یہ آپریٹر کنٹرولز کا منصوبہ ہے مگر یہ نافذ نہیں کیے گئے۔ نیچے دی گئی کوئی بھی چیز فعال نہیں ہے — آج اسسٹنٹ کو آن کرنے کا مطلب ہے اسے بغیر کسی لاگت کی حد کے، بغیر فی وزیٹر ریٹ لیمیٹنگ کے، اور بغیر لائیو سرگرمی کے منظر کے چلانا۔",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "یہ آپریٹر کنٹرولز کا منصوبہ ہے مگر یہ نافذ نہیں کیے گئے۔ نیچے دی گئی کوئی بھی چیز فعال نہیں ہے — آج اسسٹنٹ کو آن کرنے کا مطلب ہے اسے بغیر کسی لاگت کی حد کے اور بغیر لائیو سرگرمی کے منظر کے چلانا۔",
     "Token / cost budget caps": "ٹوکن / لاگت بجٹ کی حدیں",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "روزانہ اور فی گفتگو خرچ کی حدیں، جن میں حد ختم ہونے پر اسسٹنٹ خود کو غیرفعال کر لیتی ہے۔ جب تک یہ موجود نہیں، اوپر دیا گیا سوئچ ہی خرچ کا واحد کنٹرول ہے۔",
@@ -2095,8 +2095,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "আপনার কী পেস্ট করুন, দেখান দিয়ে এটি যাচাই করুন, তারপর কী সংরক্ষণ করুন চাপুন।",
     "Loading execution settings…": "এক্সিকিউশন সেটিংস লোড হচ্ছে…",
     "Saved.": "সংরক্ষিত হয়েছে।",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "এই অপারেটর নিয়ন্ত্রণগুলো পরিকল্পিত কিন্তু বাস্তবায়িত হয়নি। নিচের কোনোটিই সক্রিয় নয় — আজ সহকারী চালু করার অর্থ হলো এটিকে কোনো খরচের সীমা ছাড়া, প্রতি-ভিজিটর রেট লিমিটিং ছাড়া, এবং লাইভ কার্যকলাপ ভিউ ছাড়া চালানো।",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "এই অপারেটর নিয়ন্ত্রণগুলো পরিকল্পিত কিন্তু বাস্তবায়িত হয়নি। নিচের কোনোটিই সক্রিয় নয় — আজ সহকারী চালু করার অর্থ হলো এটিকে কোনো খরচের সীমা ছাড়া এবং লাইভ কার্যকলাপ ভিউ ছাড়া চালানো।",
     "Token / cost budget caps": "টোকেন / খরচের বাজেট সীমা",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "প্রতিদিন ও প্রতি-কথোপকথন খরচের সীমা, যেখানে সীমা শেষ হয়ে গেলে সহকারী নিজে থেকেই নিষ্ক্রিয় হয়ে যায়। এটি চালু না হওয়া পর্যন্ত, উপরের সুইচটিই একমাত্র খরচ নিয়ন্ত্রণ।",
