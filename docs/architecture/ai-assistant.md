@@ -52,6 +52,10 @@ Use the catalog to find candidate tools. Discovery filters some tools by princip
 
 ## Feature cost telemetry and budgets
 
+The current [BYOK usage accumulator](../../apps/website/src/server/runtime/composition/modules/assistant-byok-run-usage.ts) keeps the latest reported value for each counter per request and sums those values across the run. It accepts explicit `costUsd` values. A run total can include requests with known costs alongside requests with missing costs, so the total alone cannot establish billing coverage.
+
+### Proposed feature budgets and alerts
+
 Attribute usage at the provider call boundary where the caller knows the feature. Use stable features such as admin chat, visitor chat, and automation. Record the provider, model, outcome, input and output token counts, and currency and amount when reported. Keep workspace attribution in the usage store and use bounded feature, provider, and outcome labels for aggregate metrics.
 
 Count each billed provider attempt once using its stable invocation identity. A retry that spends money is a separate attempt. Where a provider supplies cumulative stream usage, persist the terminal total once. Record missing cost as unknown and report coverage alongside spend. Use provider-reported cost where possible. Label any estimate and retain its pricing version when an approved rate table is available.
