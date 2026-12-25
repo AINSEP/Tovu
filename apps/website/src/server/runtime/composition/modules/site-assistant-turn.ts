@@ -274,16 +274,21 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
-function visitorTextSearch({ runtime }: { runtime: NonNullable<RouteDeps["siteSearch"]> }, _optional = {}) {
+function visitorTextSearch({ runtime, reportError }: { reportError: SiteAssistantErrorReporter; runtime: NonNullable<RouteDeps["siteSearch"]> }, _optional = {}) {
   return async ({ query }: { query: string }) => {
-    await runtime.ready;
-    const result = await runtime.service.query({
-      siteId: runtime.siteId,
-      workspaceId: runtime.workspaceId,
-      query: { text: query, collections: ["post", "page"], limit: 100 },
-    }, { audiences: [] });
-    if (result.status !== "ok") return null;
-    return { ids: result.page.hits.map(hit => hit.key.documentId), hasMore: Boolean(result.page.nextCursor) };
+    try {
+      await runtime.ready;
+      const result = await runtime.service.query({
+        siteId: runtime.siteId,
+        workspaceId: runtime.workspaceId,
+        query: { text: query, collections: ["post", "page"], limit: 100 },
+      }, { audiences: [] });
+      if (result.status !== "ok") return null;
+      return { ids: result.page.hits.map(hit => hit.key.documentId), hasMore: Boolean(result.page.nextCursor) };
+    } catch (error) {
+      reportError({ code: "visitor_text_search", diagnostic: error });
+      return null;
+    }
   };
 }
 
@@ -332,7 +337,7 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
-          ...(deps.siteSearch ? { searchPublishedText: visitorTextSearch({ runtime: deps.siteSearch }) } : {}),
+          ...(deps.siteSearch ? { searchPublishedText: visitorTextSearch({ runtime: deps.siteSearch, reportError }) } : {}),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,
