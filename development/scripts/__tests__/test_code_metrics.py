@@ -48,3 +48,25 @@ class CognitiveComplexityTest(unittest.TestCase):
             result = metrics.metric_cognitive_complexity("src", 10)
 
         self.assertFalse(result.available)
+
+    def test_clean_file_without_cognitive_rule_is_unavailable(self):
+        result_json = (
+            '[{"filePath": "config.js", "messages": [], "stats": {"times": '
+            '{"passes": [{"rules": {"other": {"total": 1}}}]}}}]'
+        )
+        with patch.object(metrics, "run", return_value=(0, result_json, "")):
+            result = metrics.metric_cognitive_complexity(".", 10)
+
+        self.assertFalse(result.available)
+
+    def test_rule_execution_confirms_clean_javascript_scan(self):
+        result_json = (
+            '[{"filePath": "src/clean.js", "messages": [], "stats": {"times": '
+            '{"passes": [{"rules": {"sonarjs/cognitive-complexity": {"total": 1}}}]}}}]'
+        )
+        with patch.object(metrics, "run", return_value=(0, result_json, "")) as run:
+            result = metrics.metric_cognitive_complexity("src", 10)
+
+        self.assertIn("--stats", run.call_args.args[0])
+        self.assertTrue(result.available)
+        self.assertEqual(result.summary["functions_breaching_threshold"], 0)
