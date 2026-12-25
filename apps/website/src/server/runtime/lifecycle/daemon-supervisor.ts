@@ -38,7 +38,7 @@ import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/side
 import type { DaemonSupervisorRequired, DaemonSupervisor, DaemonSupervisorActionResult, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
 import path from "node:path";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "./readiness-state.js";
 import { getAgentDaemonPortForSpawnEnv, refreshAgentDaemonPort } from "./agent-daemon-port.js";

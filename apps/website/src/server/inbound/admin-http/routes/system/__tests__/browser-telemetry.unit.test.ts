@@ -1,5 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Express, Request, Response } from 'express';

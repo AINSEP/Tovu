@@ -8,7 +8,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import express from "express";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { createRouteDeps } from "#src/server/runtime/composition/app";

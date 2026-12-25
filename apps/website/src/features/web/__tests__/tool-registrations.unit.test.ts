@@ -1,7 +1,7 @@
 import { WEB_FETCH_PER_HOST } from "../policy.js";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { createSystemClock } from "@jini-ai/platform/system";
-import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { readPageBodyOptions, shapePageBody } from "@jini-ai/observability/web-evidence/page-body";
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
 import { createContributionRegistry } from "@jini-ai/core";

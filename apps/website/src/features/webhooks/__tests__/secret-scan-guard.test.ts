@@ -10,7 +10,7 @@ import {
   scanGitHistoryForSecrets,
   isAllowlisted,
 } from "../../../../../../development/scripts/check-secret-scan.js";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { scanTextForSecrets } from "@jini-ai/observability/redaction/secrets-only";
 
 /**
  * @file Two things, matching `seal-aad-invariant.test.ts`'s own split (see that file for why):

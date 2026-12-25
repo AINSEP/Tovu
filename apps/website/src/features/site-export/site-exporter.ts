@@ -2,7 +2,7 @@ import { exportHostSite as runExport, selectDeclaredThemeScripts } from "@jini-a
 import type { ExportSiteOptions as EngineExportSiteOptions, ExportSiteRouteDeps as EngineRouteDeps } from "@jini-ai/devops/static-export/site/site-exporter";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { extractListingMoreHrefs, extractListingPageHrefs, listingJsonNextPath } from "@jini-ai/cms/listing";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 import type { RouteManifestDeps } from "./route-manifest.js";
 import { publicPageSecurityHeaders } from "#src/features/theme/public-page-security-headers";

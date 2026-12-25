@@ -10,7 +10,7 @@ import { CAPTURE_LIMITS, PageCaptureError, VIEWPORT_PRESETS } from '@jini-ai/int
 import type { HttpClientPort } from '#src/platform/http/index';
 import { desktopRenderForHost } from '#src/platform/headless-browser/desktop-render';
 import { importPlaywrightChromium } from '#src/platform/headless-browser/playwright-loader';
-import { createPlaywrightPageCapture, type PlaywrightPageCaptureOptions } from '@jini-ai/diagnostics/web-evidence/playwright-page-capture';
+import { createPlaywrightPageCapture, type PlaywrightPageCaptureOptions } from '@jini-ai/observability/web-evidence/playwright-page-capture';
 
 const request: PageCaptureRequest = { url: 'http://127.0.0.1:4200/about', viewport: VIEWPORT_PRESETS.mobile,
   fullPage: true, maxPageHeightPx: 8000, settleMs: 1200, allowedOrigins: ['http://127.0.0.1:4200'] };

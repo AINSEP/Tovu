@@ -41,7 +41,7 @@ import { parseEnv } from "node:util";
 import { waitForHttpOk } from "@jini-ai/platform";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { collectProcessTreePids, omitEnvironmentKeys } from "@jini-ai/core/contracts/runtime";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { probeLoopbackHttp } from "@jini-ai/platform/net";
 import { createNodeAtomicFilesystem, createNodeDirectoryWorkspace, upsertEnvLine, writeFileAtomic } from "@jini-ai/platform/fs";

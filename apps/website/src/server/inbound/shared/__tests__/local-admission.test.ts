@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import { type SiteImportBackend } from "@jini-ai/devops/backup/site/import-backend";
 import { applyLocalAdmission } from "../local-admission.js";
 import { registerAdminSiteImportRoutes } from "#src/server/runtime/composition/http-app/mount-admin-system";

@@ -1,4 +1,4 @@
-import type { PlaywrightLike } from "@jini-ai/diagnostics/web-evidence/playwright";
+import type { PlaywrightLike } from "@jini-ai/observability/web-evidence/playwright";
 
 /** Resolve the optional browser module from Tovu, including when Jini is linked from another repo.
  * Playwright is loaded on first use: at boot it would add about 100 MB to every site server. */

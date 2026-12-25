@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Request } from 'express';
 import type { ProductEvent } from '@jini-ai/core/contracts/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { createTracker } from '@jini-ai/observability/node';
 import { captureVisitorEvent, visitorAnalyticsProvenance } from '@jini-ai/analytics/site/visitor-analytics';
 import type { VisitorAnalyticsDeps } from '@jini-ai/analytics/site/contracts';
 

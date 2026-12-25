@@ -18,7 +18,7 @@ import { loadBundledObjectStoreRegistry, readBundledObjectStoreEnvDeclarations }
 import { contributeProviders, defineProviderContribution } from "@jini-ai/agent-plugins/lifecycle";
 import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
 import { loadPluginContributionsFromSource } from "#src/features/agent-plugins/lifecycle";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";

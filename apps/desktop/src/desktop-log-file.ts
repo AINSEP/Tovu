@@ -4,8 +4,8 @@
  * output were otherwise lost. Writing never throws: Jini's sink disables itself on a disk failure.
  */
 import { Writable } from "node:stream";
-import { installConsoleTee } from "@jini-ai/diagnostics/console-tee";
-import { createRotatingLogFileSink } from "@jini-ai/diagnostics/log-file";
+import { installConsoleTee } from "@jini-ai/observability/console-tee";
+import { createRotatingLogFileSink } from "@jini-ai/observability/log-file";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 type Level = "debug" | "info" | "warn" | "error";

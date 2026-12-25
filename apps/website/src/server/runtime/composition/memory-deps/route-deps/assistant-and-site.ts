@@ -20,7 +20,7 @@ import { createSiteConsentStore } from '@jini-ai/cookie-consent/site/revisions.r
 import { contentKernel } from '#src/platform/db/content-kernel';
 import { createSite } from "../../site-dir.js";
 import { describeMemorySiteBinding } from "../memory-site-binding.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createLocalAnalyticsSink } from "@jini-ai/analytics/site/jini-adapters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";

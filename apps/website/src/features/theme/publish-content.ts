@@ -12,7 +12,7 @@ import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { contentHash, CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
 import { checkTreeFiles, checkTreePath, isIgnoredTreeFileName, MAX_SECRET_SCAN_BYTES, normalizeMode, resolveTreeRelativePath, wrapTreePolicyReason, type FileTreeFileInput } from "@jini-ai/cms/publish/content/file-tree-policy";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { scanTextForSecrets } from "@jini-ai/observability/redaction/secrets-only";
 import type { FileBlobIndexPort, PackedEntity } from "@jini-ai/cms/publish/transfer";
 import type { PublishContentContributor, PublishContentDeps } from "#src/features/publish-content/type-registry";
 

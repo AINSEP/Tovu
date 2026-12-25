@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { resolveSitePath as resolveSameOriginPath } from "@jini-ai/diagnostics/web-evidence/site-path-policy";
+import { resolveSitePath as resolveSameOriginPath } from "@jini-ai/observability/web-evidence/site-path-policy";
 import { checkSitePathname, checkSiteRelativeTarget, RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 
 /**

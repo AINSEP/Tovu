@@ -4,7 +4,7 @@ import { isReadOnlyTool, type ToolExecutionContext } from "@jini-ai/core";
 import { ForbiddenError } from "@jini-ai/cms/core";
 import { createDnsProviderRegistry } from "@jini-ai/devops/dns";
 import { buildDnsChangeRegistrations, contributeDomainDnsAndChangeTools, dnsChangeDerivedRisk, readDnsChangeInput } from "@jini-ai/devops/dns/site/dns-tools";
-import { createDomainDnsChecks, readPublicDnsName, readPublicDomain } from "@jini-ai/diagnostics/domain-dns";
+import { createDomainDnsChecks, readPublicDnsName, readPublicDomain } from "@jini-ai/observability/domain-dns";
 
 /** The host binds the DNS diagnostics' validators; the tools wrap their refusals as ToolInputError. */
 const PUBLIC_NAMES = { readPublicDomain, readPublicDnsName };

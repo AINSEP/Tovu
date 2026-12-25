@@ -25,7 +25,7 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import path from "node:path";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { fileURLToPath } from "node:url";
 

@@ -1,12 +1,12 @@
 import { createFormCollectionRegistry, type FormCollectionRegistry } from "@jini-ai/cms/forms";
 import { type FormCollectionProvider } from "@jini-ai/core/contracts/forms";
 import { leasedProviderItem, type LoadedProviderItem } from "@jini-ai/commerce/payments/kernel";
-import { createAsyncLocalSpanScope, createTracker, createTrackerWarning, createTelemetryTestProbe } from "@jini-ai/diagnostics/observability/node";
+import { createAsyncLocalSpanScope, createTracker, createTrackerWarning, createTelemetryTestProbe } from "@jini-ai/observability/node";
 import type { ConsentPluginContribution } from '@jini-ai/core/contracts/headless/site-cookie-consent';
 import { createHash } from 'node:crypto';
-import { createTelemetryDeliveryMonitor, describeTelemetryFailure, type ProviderTelemetryReport, type TelemetryTestResult } from "@jini-ai/diagnostics/observability";
+import { createTelemetryDeliveryMonitor, describeTelemetryFailure, type ProviderTelemetryReport, type TelemetryTestResult } from "@jini-ai/observability";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { combineObservabilityPorts } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts } from "@jini-ai/observability";
 import { createAiGenerationSink, createNoopProductAnalytics, fanOutProductAnalytics, withProductAnalyticsGuards, type ProductAnalyticsConsent, type ProductAnalyticsConsentRevision } from "@jini-ai/analytics/product";
 import {
   type ProductAnalyticsPort,

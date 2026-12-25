@@ -10,7 +10,7 @@ import type {
   VerifiedOrigin,
 } from "@jini-ai/core/contracts/server/verified-origin";
 import { collectPageEvidence } from "../../collect-page-evidence.js";
-import { openPlaywrightSiteEvidenceBrowser as openDiagnosticBrowser } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { openPlaywrightSiteEvidenceBrowser as openDiagnosticBrowser } from "@jini-ai/observability/web-evidence/playwright";
 
 const openPlaywrightSiteEvidenceBrowser = (required: Record<string, never>) => openDiagnosticBrowser(required, {
   moduleLoader: { load: async () => {

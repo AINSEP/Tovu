@@ -35,7 +35,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { gateOutputExcerpt } from "../src/gate-output.ts";
 import { isSkippedInPrePush, localPrePushProblems } from "../src/gate-pre-push.ts";

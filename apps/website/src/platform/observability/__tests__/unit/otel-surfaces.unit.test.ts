@@ -6,13 +6,13 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-tr
 import { sql } from "kysely";
 
 import { createOtelObservabilityPort } from "../fixtures/otel-sdk.js";
-import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
+import { instrumentStorageKernel } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 import { openMemorySqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 
 /**
  * @file The DB, outbound and agent-run signals through the REAL OpenTelemetry SDK (in-memory

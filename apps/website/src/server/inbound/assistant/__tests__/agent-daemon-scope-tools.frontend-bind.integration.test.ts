@@ -4,7 +4,7 @@ import test from "node:test";
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
 import { LOST_FRONTEND_BINDING_MESSAGE } from "#src/assistant/lost-frontend-binding";

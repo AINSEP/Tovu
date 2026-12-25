@@ -1,7 +1,7 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
-import { maskLocalPaths } from '@jini-ai/diagnostics';
+import { maskLocalPaths } from '@jini-ai/observability/support-bundle';
 import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';

@@ -141,7 +141,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
     externalMcpToolApprovalRepo?: import("./external-mcp-tool-approval-ports.js").ExternalMcpToolApprovalRepoPort;
     observabilityEnabled?: () => boolean;
     observability?: import("@jini-ai/core/contracts/observability").ObservabilityPort;
-    telemetryStatus?: ReturnType<typeof import("@jini-ai/diagnostics/observability").createTelemetryDeliveryMonitor>["read"];
+    telemetryStatus?: ReturnType<typeof import("@jini-ai/observability").createTelemetryDeliveryMonitor>["read"];
     commerce?: import("./host-contracts.js").CommerceToolHost;
     siteUpdateRuntime?: import("../features/site-update/tools.js").SiteUpdateCheckRuntime | null;
     apiConnections?: { host: import("../features/api-connections/host.js").ApiConnectionHost };
@@ -212,7 +212,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   TrashItemToolDeps &
   import("@jini-ai/user-management/identity/delete-user-service").TrashUserToolDeps &
   Parameters<typeof import("./admin-screen-link-tool.js").buildAdminScreenLinkRegistrations>[0] &
-  import("@jini-ai/diagnostics/observability/tool-registrations").ObservabilityToolDeps;
+  import("@jini-ai/observability/tool-registrations").ObservabilityToolDeps;
 
 /** Reads this site's chart providers once plugin and site settings are ready, like the daemon's
  * `/internal/component-catalog` route. A host without the read fails the call in plain words instead

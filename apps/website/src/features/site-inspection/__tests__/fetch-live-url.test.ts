@@ -4,7 +4,7 @@ import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EgressRefusedError, type HttpRequest, type HttpResponse } from "#src/platform/http/index";
-import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps } from "@jini-ai/diagnostics/web-evidence/live-url";
+import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps } from "@jini-ai/observability/web-evidence/live-url";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { buildSiteInspectionRegistrations, contributeSiteInspectionTools } from "../tool-registrations.js";

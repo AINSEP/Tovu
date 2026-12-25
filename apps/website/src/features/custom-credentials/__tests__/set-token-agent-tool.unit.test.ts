@@ -13,7 +13,7 @@ import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { describeInput } from "@jini-ai/daemon/tool-audit";
 import { withToolAttemptAudit } from "../../../assistant/__tests__/fixtures/tool-audit.js";
 import { startMcpUiToolCallsServer } from "#src/assistant/__tests__/support/mcp-ui-tool-calls-server";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";

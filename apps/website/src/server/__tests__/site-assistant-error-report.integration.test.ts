@@ -9,7 +9,7 @@ import {
   type ErrorReport,
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import type { SiteAssistantErrorLogEntry } from "#src/assistant/site/public-errors";

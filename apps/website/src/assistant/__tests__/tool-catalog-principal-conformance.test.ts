@@ -5,7 +5,7 @@ import { toolCatalogRoutes } from "@jini-ai/daemon/http";
 import { createLocalSameOriginPolicy, type ServerRoute } from "@jini-ai/core/contracts/server";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { daemonRouteHost } from "../../platform/express/jini-routes.js";
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";

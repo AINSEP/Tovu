@@ -1,5 +1,5 @@
 import { paymentsProviderContract } from "@jini-ai/commerce/payments/kernel";
-import { observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { observabilityProviderContract } from "@jini-ai/observability";
 import type { ProductAnalyticsPort } from "@jini-ai/core/contracts/observability";
 import type { PluginProviderContract } from "@jini-ai/plugins/host";
 

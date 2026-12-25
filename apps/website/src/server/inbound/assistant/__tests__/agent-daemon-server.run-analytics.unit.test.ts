@@ -1,7 +1,7 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { Server } from "node:http";
 import test from "node:test";
 import { selectConnectedDestination, type PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
-import { listKnownLiveOrigins } from "@jini-ai/diagnostics/web-evidence/live-url";
-import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { listKnownLiveOrigins } from "@jini-ai/observability/web-evidence/live-url";
+import { readPageBodyOptions, shapePageBody } from "@jini-ai/observability/web-evidence/page-body";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { fetchPublishedPage, type FetchPublishedPageDeps, type FetchPublishedPageOptions } from "@jini-ai/diagnostics/web-evidence/published-page";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { fetchPublishedPage, type FetchPublishedPageDeps, type FetchPublishedPageOptions } from "@jini-ai/observability/web-evidence/published-page";
+import { trackFetch } from "@jini-ai/observability";
 
 const origin = "https://site.example";
 

@@ -12,7 +12,7 @@
  * package failed `smoke-native` with ERR_MODULE_NOT_FOUND for every such import.
  *
  * Staging each imported file at that path keeps the specifiers unchanged in dev and packaged alike.
- * Each one is bundled with its dependencies (`@jini-ai/diagnostics`, `jszip`, …) inlined, because
+ * Each one is bundled with its dependencies (`@jini-ai/observability`, `jszip`, …) inlined, because
  * nothing under `Resources/website/` has a `node_modules` ancestor to resolve bare imports from.
  * The output keeps the `.ts` name the importers use; esbuild's JavaScript is valid input for
  * Node's type stripping.

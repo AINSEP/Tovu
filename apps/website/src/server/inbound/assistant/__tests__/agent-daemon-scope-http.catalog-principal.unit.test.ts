@@ -10,7 +10,7 @@ import type { Principal } from "@jini-ai/core";
  */
 async function mounted() {
   const { createToolRegistry } = await import("@jini-ai/core");
-  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/diagnostics/tool-audit/repo.memory");
+  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/observability/tool-audit/repo.memory");
   const { constrainPrincipalToReadOnlyTools } = await import("#src/assistant/read-only-tool-constraint");
   const { mountDaemonCatalog } = await import("./helpers/daemon-catalog.js");
   const registry = createToolRegistry({});
@@ -57,7 +57,7 @@ test("mounted search and describe refuse a caller with no live run and never lea
 
 test("mounted search: a page tool is listed only for a run whose tab offers it", async t => {
   const { createToolRegistry } = await import("@jini-ai/core");
-  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/diagnostics/tool-audit/repo.memory");
+  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/observability/tool-audit/repo.memory");
   const { mountDaemonCatalog } = await import("./helpers/daemon-catalog.js");
   const registry = createToolRegistry({});
   for (const id of ["orbit_read", "page.click", "page.navigate"]) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { applyRequestTracking } from "../observability-middleware.js";
 import { registerAdminPostTemplatePreviewRoute } from "../../admin-http/routes/posts/template-preview.js";
 import { dispatchHttpRequest, dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";

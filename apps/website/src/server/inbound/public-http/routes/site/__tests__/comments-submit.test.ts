@@ -7,7 +7,7 @@ import express from "express";
 import type { CommentSubmission } from "@jini-ai/cms/comments";
 import type { CommentIngressPolicy, CommentIngressResult } from "@jini-ai/cms/comments";
 import type { ProductEvent } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { registerCommentsSubmitRoute, isSameOriginCommentPost } from "../comments-submit.js";
 import { commentFormReturnTo } from "@jini-ai/cms/public-http/routes/site/comments-submit";
 import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";

@@ -4,7 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError } from "@jini-ai/core";
-import type { DomainDnsChecks } from "@jini-ai/diagnostics/domain-dns";
+import type { DomainDnsChecks } from "@jini-ai/observability/domain-dns";
 import { EgressRefusedError, type HttpRequest } from "#src/platform/http/index";
 import type { PublishHistoryEntry } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import type { PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";

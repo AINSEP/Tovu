@@ -1,6 +1,6 @@
 /** @file Why a loopback service refused a request, as text that is safe to log or show the model. */
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
-import { maskLocalPaths } from "@jini-ai/diagnostics";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { z } from "zod/v3";
 

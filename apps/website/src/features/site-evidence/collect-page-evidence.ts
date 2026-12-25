@@ -5,7 +5,7 @@ import {
   type ObservationPolicy,
   type PageObservation,
   type SiteEvidenceResult,
-} from "@jini-ai/diagnostics/web-evidence";
+} from "@jini-ai/observability/web-evidence";
 
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";

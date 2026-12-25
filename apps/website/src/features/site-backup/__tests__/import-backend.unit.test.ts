@@ -12,7 +12,7 @@ import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import type { HttpResponse } from "../../../platform/http/index.js";
 import { importFixture, OWNER_PASSWORD } from "./import.fixture.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ProductEvent } from "@jini-ai/core/contracts/observability";
 

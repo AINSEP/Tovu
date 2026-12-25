@@ -1,5 +1,5 @@
 import { createNoopObservabilityPort, type AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { assertRecordedIncidentId, createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";

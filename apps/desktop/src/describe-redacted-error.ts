@@ -6,7 +6,7 @@
  */
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { maskLocalPaths } from "@jini-ai/diagnostics";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 
 /** A masker for one text; the site service passes one that also knows the registered sites' tokens. */

@@ -7,7 +7,7 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { logCompletedRequest } from "@jini-ai/http-kit/observability";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { RequestTrackingOutcome } from "@jini-ai/core/contracts/observability";
-import { runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import { runWithErrorReportScope } from "@jini-ai/observability/node";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@jini-ai/http-kit/request-id";
 import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { createRequestReportScope, markTerminalResponse } from "./request-admissions.js";

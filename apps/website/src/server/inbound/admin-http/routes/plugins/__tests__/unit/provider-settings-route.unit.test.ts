@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import express from "express";
-import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import { createNoopTracker } from '@jini-ai/observability';
 import { ToolInputError } from '@jini-ai/core';
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { createProjectKeys } from "#src/features/project-keys/host-bindings";

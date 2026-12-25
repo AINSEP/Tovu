@@ -10,7 +10,7 @@ import { type ContentKernel, contentKernel } from "#src/platform/db/content-kern
 import { agentToolAttempts } from "#src/platform/db/schema.sqlite";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteToolAttemptAuditSink } from "../../repo.sqlite.js";
-import { MAX_ROWS_PER_WORKSPACE } from "@jini-ai/diagnostics/tool-audit/repo";
+import { MAX_ROWS_PER_WORKSPACE } from "@jini-ai/observability/tool-audit/repo";
 import type { ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 
 /**

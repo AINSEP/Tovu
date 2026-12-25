@@ -1,5 +1,5 @@
 import { deferred } from "../../../../contracts/core/deferred.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
 

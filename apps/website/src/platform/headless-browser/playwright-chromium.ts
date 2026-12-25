@@ -1,4 +1,4 @@
-import type { PlaywrightLike } from "@jini-ai/diagnostics/web-evidence/playwright";
+import type { PlaywrightLike } from "@jini-ai/observability/web-evidence/playwright";
 import { chromium } from "playwright";
 
 /** @file Playwright costs about 100 MB of memory once loaded, so only `playwright-loader.ts` may

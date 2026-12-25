@@ -35,7 +35,7 @@ import { observabilityStatusRoute, observabilityTestErrorRoute } from "@jini-ai/
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
-import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
+import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
 import type { ServerLogFilters } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { registerAdminMailStatusRoute, registerAdminMailProviderRoutes, registerAdminMailDnsRoutes, registerAdminMailTestSendRoute, registerAdminMailActivityRoutes } from "../modules/system-mail.js";
 import { createDnsChangeDepsFactory } from "../dns-change-deps.js";

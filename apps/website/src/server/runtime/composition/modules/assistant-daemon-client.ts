@@ -33,7 +33,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { responseRefusalReason } from "#src/server/inbound/shared/refusal-reason";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   type ObservabilityPort,

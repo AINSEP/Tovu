@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { posix } from "node:path";
 import test from "node:test";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 // Consumers resolve this export to dist; exercise that runtime boundary as well as source below.
 import {
   redactSecretShapes as redactPackageSecrets,

@@ -134,7 +134,7 @@ test("core RPC authenticates before parsing and refuses caller-selected workspac
 });
 
 test("daemon diagnostics and every AI trace event use the site's configured provider ports without disposing them", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const errors: { message: string; process: unknown }[] = [];
   const captures: unknown[] = [];
   const events: import("@jini-ai/core/contracts/ai-trace").AiTraceEvent[] = [];
@@ -227,7 +227,7 @@ test("a daemon settings read naming another workspace is refused at the site bef
 });
 
 test("daemon diagnostic metadata is admitted on the sender and the authenticated receiver", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const { createDaemonCoreClient } = await import("#src/server/inbound/assistant/agent-daemon-core-client");
   const received: unknown[] = [], sent: string[] = [];
   const f = await fixture(t, { tracker: { ...createNoopTracker({}), error: (_input, options) => { received.push(options?.context); } } });

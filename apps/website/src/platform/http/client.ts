@@ -13,7 +13,7 @@ import {
 } from "@jini-ai/core/contracts/runtime";
 import type { HttpClientPort as JiniHttpClientPort } from "@jini-ai/core/primitives";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { trackHttpClient } from "@jini-ai/diagnostics/observability";
+import { trackHttpClient } from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { HttpClientPort, HttpResponse, HttpTransportAdapter } from "./ports.js";
 

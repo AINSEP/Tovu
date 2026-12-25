@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { scanTextForSecrets } from "@jini-ai/observability/redaction/secrets-only";
 import {
   checkTreeFiles,
   isIgnoredTreeFileName,

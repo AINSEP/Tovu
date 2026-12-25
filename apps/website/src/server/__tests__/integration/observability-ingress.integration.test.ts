@@ -2,7 +2,7 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createNoopObservabilityPort, type ErrorReport } from "@jini-ai/core/contracts/observability";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { registerAdminBrowserTelemetryRoute } from "../../runtime/composition/modules/system-telemetry.js";

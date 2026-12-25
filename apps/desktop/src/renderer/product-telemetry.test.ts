@@ -18,7 +18,7 @@ test('shell actions send only the explicit payload and a broken bridge cannot br
 });
 
 test('window errors and rejections reach the bridge as shell error payloads; teardown stops both', (t) => {
-  // Caps, fallbacks and default handling are covered beside `installGlobalErrorReporting` in @jini-ai/diagnostics.
+  // Caps, fallbacks and default handling are covered beside `installGlobalErrorReporting` in @jini-ai/observability.
   const log = t.mock.method(console, 'error', () => {});
   const target = new EventTarget(), sent: ShellTelemetryPayload[] = [];
   const dispose = installShellErrorReporting({ target }, { report: input => { sent.push(input.payload); } });

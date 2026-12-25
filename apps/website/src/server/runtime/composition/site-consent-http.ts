@@ -19,7 +19,7 @@ import type { RouteDeps } from '#src/server/routes/types';
 import { isStaticExportRequest } from '../../inbound/public-http/routes/site/pages/request-policy.js';
 import { CONSENT_RECEIPTS_DIR_NAME, CONSENT_SAVE_PROFILE, readSiteConsentPolicy, resolveSiteConsentOrigin } from '../../inbound/public-http/middleware/site-consent.js';
 import { asyncRoute } from '../../../platform/express/async-route.js';
-import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/diagnostics/browser-diagnostics';
+import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/observability/browser-diagnostics';
 import { TELEMETRY_CONSENT } from './telemetry-consent.js';
 
 type DocumentDeps = Pick<RouteDeps, 'cookieConsent' | 'consentAdapters'> & Partial<Pick<RouteDeps, 'settingsRepo' | 'workspaceId' | 'observability'>>;

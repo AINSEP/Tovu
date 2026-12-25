@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveTovuObservabilityExport } from '../observability-export.js';
-import { installConsoleTee } from '@jini-ai/diagnostics/console-tee';
+import { installConsoleTee } from '@jini-ai/observability/console-tee';
 
 test('Tovu host facts deny checkouts before production labels and admit only packaged or deployed runtimes', () => {
   const cases: { name: string; env: NodeJS.ProcessEnv; checkout: boolean; packagedDesktop?: boolean; expected: boolean }[] = [

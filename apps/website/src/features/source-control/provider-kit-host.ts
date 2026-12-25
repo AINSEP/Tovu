@@ -1,5 +1,5 @@
 import type { SourceControlKitHost } from "@jini-ai/devops/source-control/site/provider-kit";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";

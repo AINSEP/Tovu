@@ -49,7 +49,7 @@ export const sanctionedModules = [];
  * can hide a real filesystem failure.
  */
 export const pureHelpers = [
-  { name: 'resolveSitePath', module: '@jini-ai/diagnostics/web-evidence/site-path-policy' },
+  { name: 'resolveSitePath', module: '@jini-ai/observability/web-evidence/site-path-policy' },
   { name: 'isLoopbackHost', module: '@jini-ai/devops/local-dev' },
   { name: 'resolveBindHost', module: '@jini-ai/devops/local-dev' },
   { name: 'isLocalAdminUrl', module: 'apps/website/src/server/runtime/boot/local-owner-signin' },

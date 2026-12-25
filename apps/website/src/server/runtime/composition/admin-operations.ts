@@ -5,8 +5,8 @@ import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp
 import { isNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { resolveExternalMcpOAuthStatus } from "@jini-ai/mcp/federation/hosted";
 import { EXTERNAL_MCP_MANAGE_PERMISSION as manage } from "@jini-ai/mcp/external/agent-tools";
-import { buildServerLogsRegistrations, serverLogsDerivedRisk } from "@jini-ai/diagnostics/server-logs/tool-registrations";
-import type { ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
+import { buildServerLogsRegistrations, serverLogsDerivedRisk } from "@jini-ai/observability/server-logs/tool-registrations";
+import type { ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import { operationsMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import { toolMetadata as serverLogsMetadata } from "#src/contracts/core/tool-metadata/server-logs";

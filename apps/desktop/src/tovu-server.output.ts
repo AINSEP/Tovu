@@ -1,4 +1,4 @@
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 import type { ChildReadinessFailure, ChildReadinessOutputSink } from "@jini-ai/sidecar/supervisor/node";
 import type { Writable } from "node:stream";
 
