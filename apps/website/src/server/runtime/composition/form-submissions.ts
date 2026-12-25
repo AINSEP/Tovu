@@ -142,11 +142,7 @@ async function pullLeased(
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, trigger } = required;
   const leased = await withFormPullLease({ leases: deps.pullLeases, workspaceId, receiverKey: formDestinationKey({ scope, url: destination.url }),
-    token: deps.idGen.newId(), nowIso: deps.clock.nowIso(), leaseMs: FORM_PULL_LEASE_MS, trigger, pull: async () => {
-      const result = await pullOne(required, optional);
-      if (result.report.imported > 0) optional.onImported?.();
-      return result;
-    } });
+    token: deps.idGen.newId(), nowIso: deps.clock.nowIso(), leaseMs: FORM_PULL_LEASE_MS, trigger, pull: () => pullOne(required, optional) });
   if (leased.ran) return leased.result;
   return { report: { ...emptyReport({ scope, destination }), refused: leased.reason }, forms: [] };
 }
@@ -162,7 +158,7 @@ function emptyReport({ scope, destination }: { scope: string; destination: FormD
  * @complexity O(pull cap * rows). */
 async function pullOne(
   required: PullOneInput,
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, module, kit } = required;
   const base = { targetId: scope, url: new URL(destination.url).origin };
@@ -179,6 +175,9 @@ async function pullOne(
     const message = error instanceof Error ? error.message : String(error);
     return { report: { ...emptyReport({ scope, destination }), ...sumPages({ pages: committed }),
       error: `${message} If it fails again, report reference ${reference}: the site's server log has the details.` }, forms: [...forms.values()] };
+  } finally {
+    // A failure while logging or constructing the report cannot undo committed pages.
+    if (committed.some(page => page.imported > 0)) optional.onImported?.();
   }
 }
 
