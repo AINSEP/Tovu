@@ -103,6 +103,11 @@ jobs:
         continue-on-error: true
         run: npm run typecheck
 
+      - name: Verify the bundled chart provider pin
+        id: gate-chart-provider-pin
+        continue-on-error: true
+        run: node --import tsx --test apps/website/src/server/runtime/composition/__tests__/recharts-package-pin.unit.test.ts
+
       - name: Check embed markers
         id: gate-embed-marker-drift
         continue-on-error: true
@@ -380,6 +385,7 @@ jobs:
           }
           echo "--- build-and-test gates ---"
           check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
+          check "${{ steps.gate-chart-provider-pin.outcome }}" "bundled chart provider pin"
           check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
