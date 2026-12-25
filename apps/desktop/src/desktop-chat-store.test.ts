@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -20,6 +20,9 @@ test("imports existing transcripts once and preserves new edits and deletions ac
   await writeFile(legacyPath, snapshot);
   const first = await openDesktopChatStore({ userDataDir, now: () => 5 });
   try {
+    if (process.platform !== "win32") {
+      assert.equal((await stat(path.join(userDataDir, "chats.db"))).mode & 0o077, 0);
+    }
     assert.deepEqual(await first.store.loadMessages({ conversationId: "existing" }), [message]);
     await first.store.rename({ id: "existing", title: "Edited title" });
     await first.store.remove({ id: "removed" });

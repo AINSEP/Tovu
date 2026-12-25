@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ChatMessage } from "@jini-ai/chat/core";
@@ -21,8 +21,11 @@ export async function openDesktopChatStore(
   { userDataDir, now }: { userDataDir: string; now: Clock["nowMs"] },
   _optional = {},
 ) {
-  await mkdir(userDataDir, { recursive: true });
-  const database = openSqliteConnection({ filePath: path.join(userDataDir, "chats.db"), open: ({ filePath }) => new Database(filePath) });
+  await mkdir(userDataDir, { recursive: true, mode: 0o700 });
+  const filePath = path.join(userDataDir, "chats.db");
+  // Set the file mode before SQLite opens it and before any transcript or WAL bytes exist.
+  await (await open(filePath, "a", 0o600)).close();
+  const database = openSqliteConnection({ filePath, open: ({ filePath }) => new Database(filePath) });
   const close = () => database.close();
   try {
     const kernel = sqliteKernel<SqliteConversationDatabase>({ source: database });
