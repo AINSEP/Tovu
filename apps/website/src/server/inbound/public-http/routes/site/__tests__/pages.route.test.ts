@@ -83,10 +83,12 @@ for (const tier of ["static", "templated"] as const) {
     const theme = loadTheme({ themeDir, id, source: "site" });
     assert.equal(theme.status, "valid", theme.errors.join(" "));
     const { workspaceId } = createRouteDeps();
-    const post = {
+    const post: PostRecord = {
       id: "secondary", workspaceId, slug: "secondary", title: "Secondary", kind: "post",
-      status: "published", publishAt: "2020-01-01T00:00:00.000Z", bodyJson: { type: "doc", content: [] },
-    } as PostRecord;
+      status: "published", publishAt: "2020-01-01T00:00:00.000Z",
+      updatedAt: "2020-01-01T00:00:00.000Z", version: 1,
+      bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [] },
+    };
     const { server, baseUrl } = await startServer({
       themes: [theme],
       postRepo: new InMemoryPostRepo({}, { initialRows: tier === "templated" ? [post] : [] }),
