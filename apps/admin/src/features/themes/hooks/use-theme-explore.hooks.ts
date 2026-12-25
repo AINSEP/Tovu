@@ -1393,13 +1393,14 @@ export function useThemeExplore(
       setError(null);
       try {
         const r = await write.mutate({ input: () => port.copyThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.copyThemeFile>>;
+        if (openFileRef.current.themeId !== themeId) return;
         modifiedRefreshSettlement.next();
         // The copy is done whatever the re-read says — see `refetchAfterMutation`. Selecting the new
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
         const current = openFileRef.current;
-        if (current.themeId !== started.themeId) return;
+        if (current.themeId !== themeId) return;
         const adopted = adoptRefetchedState({ refetched });
         if (!adopted) return;
         if (!selectionGeneration.isCurrent({ generation }) || !isSameOpenFile(current, started) || current.source !== started.source) return;
@@ -1410,7 +1411,7 @@ export function useThemeExplore(
         setSelected(r.path);
         setPendingSelection(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
+        if (openFileRef.current.themeId === themeId) setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
       } finally {
         setCopyingPath(null);
         copyingRef.current = false;
