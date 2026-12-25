@@ -864,6 +864,7 @@ export function useThemeExplore(
   // returned no text.
   const [fileReadNonce, setFileReadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -1151,6 +1152,8 @@ export function useThemeExplore(
     // effect's `loadedFile` clear being the only thing standing between a stale buffer and the server.
     // An externally deleted file may deliberately still have an unsaved buffer open.
     if (selected === null || !sourceLoaded || selectedReadable !== true) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     const selectedPath = selected;
     setSaving(true);
     setError(null);
@@ -1165,6 +1168,7 @@ export function useThemeExplore(
       if (openFileRef.current.themeId === themeId) setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
       return;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
     await refreshModifiedState();
