@@ -113,11 +113,11 @@ describe("D-21 execution detection scope", () => {
     );
     const expected = desktop ? "Detected on this computer." : "Detected on the Tovu server, not on your own computer.";
     const other = desktop ? "Detected on the Tovu server, not on your own computer." : "Detected on this computer.";
-    // Jini shows the scope twice: under the "Local CLI" mode tab and as the hint above the detected CLIs.
+    // Jini 0.7.53 gives the mode tab a fixed caption and keeps the host's scope beside the detected CLIs.
     const modeTab = screen.getByRole("tab", { name: /^Local CLI/ });
-    expect(within(modeTab).getByText(expected)).toBeInTheDocument();
+    expect(within(modeTab).getByText("Use a code-agent CLI")).toBeInTheDocument();
     expect(document.querySelector(".jini-local-cli-scope")).toHaveTextContent(expected);
-    expect(screen.getAllByText(expected)).toHaveLength(2);
+    expect(screen.getByText(expected)).toHaveClass("jini-local-cli-scope");
     expect(screen.queryByText(other)).not.toBeInTheDocument();
   });
 });
