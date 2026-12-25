@@ -60,13 +60,7 @@ function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, 
   );
 }
 
-type PageEditorProps = ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi };
-
-export function PageEditor(props: PageEditorProps) {
-  return <PageEditorRoute key={props.slug} {...props} />;
-}
-
-function PageEditorRoute({ conversionApi, ...props }: PageEditorProps) {
+export function PageEditor({ conversionApi, ...props }: ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi }) {
   const conversion = usePageHtmlConversion({ api: conversionApi });
   // A new key opens the editor again, which reads the stored page.
   return <PageEditorScreen key={conversion.generation} {...props} conversion={conversion} />;
