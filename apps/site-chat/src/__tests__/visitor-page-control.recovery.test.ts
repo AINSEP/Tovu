@@ -66,7 +66,7 @@ const CLICK_INPUT = { handle: 'menu', __visitorPage: { revision: 'reviewed', app
 const NAVIGATE_INPUT = { page: 'about', __visitorPage: { revision: 'reviewed', approved: true, path: '/about', pages: [{ id: 'about', label: 'About' }] } };
 
 /** One visitor page whose stream attaches at once; every begin and response request is recorded. */
-function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
+function visitorPage({ log = [] as string[], html = PAGE_HTML, credentialFailures = 0 } = {},
   { beginResponse = () => Response.json({ begun: true }) }: { beginResponse?: () => Response | Promise<Response> } = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
   // The shared driver dispatches input/change events; JSDOM requires events from its own realm.
@@ -79,6 +79,10 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
   const settled = new dom.window.EventTarget();
   const send: typeof fetch = async (url, init) => {
     requests.push(String(url));
+    if (String(url).endsWith('/credentials') && credentialFailures > 0) {
+      credentialFailures--;
+      return new Response(null, { status: 503 });
+    }
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'attached', sessionId: 's1', bindToken: 'live-token' })}\n\n`));
@@ -266,6 +270,14 @@ test('navigation persists before the document is replaced and never replays', as
     page.control.finish({ navigation: true, messages: page.persisted.at(-1) });
     assert.deepEqual(page.assigned, ['/about'], 'a terminal alone never repeats the accepted navigation');
   } finally { page.restore(); }
+});
+
+test('a temporary credential refusal only disables page controls for one turn', async t => {
+  const page = visitorPage({ credentialFailures: 1 });
+  t.after(page.restore);
+  assert.deepEqual(await page.control.headers(), {});
+  assert.equal((await page.control.headers())['x-frontend-bind-token'], 'live-token');
+  assert.equal(page.requests.filter(url => url.endsWith('/credentials')).length, 2);
 });
 
 test('closing before the first page request never attaches', async t => {

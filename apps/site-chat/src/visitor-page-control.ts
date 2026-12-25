@@ -169,6 +169,8 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
     .then(attached => {
       // A page closed mid-attach must not keep the bridge that finished attaching after it.
       if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
+      // A temporary credential refusal must not disable all later turns.
+      if (!attached) attaching = undefined;
       binding = attached; return attached;
     }, (error: unknown) => { invalidate(); throw error; });
   return {
