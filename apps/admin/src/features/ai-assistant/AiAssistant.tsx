@@ -118,7 +118,7 @@ function RoadmapChecklist({ t }: { t: (key: string) => string }) {
     <section className="assistant-roadmap">
       <p className="muted-cell">
         {t(
-          "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.",
+          "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.",
         )}
       </p>
       {ROADMAP.map((item) => (

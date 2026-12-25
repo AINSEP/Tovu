@@ -312,6 +312,7 @@ describe("the not-yet-built roadmap accordion", () => {
     await openRoadmapDisclosure();
 
     expect(screen.getByText(/without a cost ceiling/i)).toBeInTheDocument();
+    expect(screen.queryByText(/without per-visitor rate limiting/i)).not.toBeInTheDocument();
   });
 });
 
