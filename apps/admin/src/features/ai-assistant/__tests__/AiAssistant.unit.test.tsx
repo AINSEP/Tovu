@@ -247,9 +247,14 @@ describe("the not-yet-built roadmap accordion", () => {
   async function openRoadmapDisclosure() {
     await waitFor(() => expect(theSwitch()).toBeInTheDocument());
     const disclosure = screen.getByText("Operator controls that are planned but not implemented.", { selector: "summary" });
+    const warning = screen.getByText(/without a cost ceiling/i);
+    const rows = EXPECTED.map(label => screen.getByText(label, { selector: "summary span" }));
+    expect(disclosure).toBeVisible();
     expect(disclosure.closest("details")).not.toHaveAttribute("open");
+    for (const item of [warning, ...rows]) expect(item).not.toBeVisible();
     await userEvent.click(disclosure);
     expect(disclosure.closest("details")).toHaveAttribute("open");
+    for (const item of [warning, ...rows]) expect(item).toBeVisible();
   }
 
   it("lists both unbuilt controls, each marked as not implemented", async () => {
