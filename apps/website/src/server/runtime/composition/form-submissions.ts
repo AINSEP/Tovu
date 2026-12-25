@@ -106,10 +106,13 @@ async function pullAll(
   const registry = await deps.loadFormDestinations({ workspaceId });
   const kit = optional.kit ?? createDeployHostKit({ observability: optional.observability });
   const receivers: ReceiverPull[] = [];
-  for (const { scope, destination } of saved) {
-    receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError }));
+  try {
+    for (const { scope, destination } of saved) {
+      receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError }));
+    }
+  } finally {
+    if (receivers.some(({ report }) => report.imported > 0)) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   }
-  if (receivers.some(({ report }) => report.imported > 0)) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   return pullResult({ deps, workspaceId, receivers });
 }
 
