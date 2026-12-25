@@ -163,6 +163,8 @@ def metric_complexity(target: str, top: int) -> MetricResult:
         )
 
     rows = []
+    scanned_files = 0
+    unparsed_scores = False
     for f in data:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
@@ -268,13 +270,28 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
             continue
-        for msg in f.get("messages", []):
+        messages = f.get("messages", [])
+        if any(msg.get("fatal") or msg.get("message", "").startswith("File ignored") for msg in messages):
+            continue
+        scanned_files += 1
+        for msg in messages:
             if msg.get("ruleId") != "sonarjs/cognitive-complexity":
                 continue
             m = score_re.search(msg.get("message", ""))
             if m:
                 rows.append({"file": rel, "line": msg.get("line"),
                              "cognitive": int(m.group(1))})
+            else:
+                unparsed_scores = True
+
+    if not rows and code == 0 and scanned_files and not unparsed_scores:
+        return MetricResult(
+            "cognitive_complexity", True, tool="eslint-plugin-sonarjs",
+            command=" ".join(cmd),
+            summary={"functions_breaching_threshold": 0, "files_affected": 0},
+            raw={"max_cognitive_by_file": {}},
+            duration_s=time.time() - started,
+        )
 
     if not rows:
         return MetricResult(
