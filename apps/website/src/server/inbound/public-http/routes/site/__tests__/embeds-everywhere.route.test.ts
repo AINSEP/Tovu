@@ -742,7 +742,12 @@ for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefro
 
     const response = await fetch(`${baseUrl}/`);
     assert.equal(response.status, 200);
-    assert.ok((await response.text()).includes("Widget from the footer region"), "the footer widget must render");
+    const html = await response.text();
+    assert.ok(html.includes("Widget from the footer region"), "the footer widget must render");
+    assert.equal(html.split("Widget from the footer region").length, 2, "render the placement once");
+    if (theme.manifest.tier === "templated") {
+      assert.match(html, /<h1 class="hero__title">/, "the shipped template must render");
+    }
     assert.equal(lookups.mock.callCount(), 1, "read the footer binding once per request");
   });
 }

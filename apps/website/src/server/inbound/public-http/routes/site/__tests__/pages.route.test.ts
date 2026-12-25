@@ -97,6 +97,8 @@ for (const tier of ["static", "templated"] as const) {
       const response = await fetch(baseUrl + route);
       assert.equal(response.status, 200, route);
       const html = await response.text();
+      assert.ok(html.includes("</head>"), route);
+      if (tier === "templated") assert.ok(html.includes(route === "/" ? "<main>Home</main>" : "<main>Secondary</main>"), route);
       const head = html.slice(0, html.indexOf("</head>"));
       assert.match(head, /:root\s*\{[^}]*--color-probe: #100100;/, route);
       assert.match(head, /:root\[data-theme="light"\]\s*\{[^}]*--color-probe: #eeeeaa;/, route);
