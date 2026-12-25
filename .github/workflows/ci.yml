@@ -103,6 +103,13 @@ jobs:
         continue-on-error: true
         run: npm run typecheck
 
+      - name: Check embed markers
+        id: gate-embed-marker-drift
+        continue-on-error: true
+        run: |
+          node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
+          npm run check:embed-marker-drift -- --no-db
+
       - name: Typecheck (scripts)
         id: gate-scripts-typecheck
         continue-on-error: true
@@ -373,6 +380,7 @@ jobs:
           }
           echo "--- build-and-test gates ---"
           check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
+          check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
