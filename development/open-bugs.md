@@ -317,7 +317,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 - Symptom: `development/scripts/backfill-media-slugs.ts`, `backfill-slug-collision-defaults.ts`, `backfill-trashed-items.ts`, `cleanup-stale-owner-sessions.ts` and `convert-legacy-doc-pages-to-html.ts` crashed in `captureRestorePoint` because `copies` was undefined; `agent-plugin-activation.ts` always exited 1 because `siteDir` was read from an undefined argument; `extraction-dossier.mjs` could not load because it contained TypeScript annotations.
 - Class / Root: unchecked development scripts; no CI typecheck covered development scripts.
 - Status: FIXED on `chore/tsrs-oxlint`. Restore-point scripts now inject `processCopyCoordinator`, plugin activation passes the resolved site directory, and the `.mjs` file uses JavaScript syntax. CI now blocks on `typecheck:scripts` and `typecheck:site-chat`.
-- Needs test: no regression tests for these crashes yet.
+- Needs test: regression tests added 2026-12-16 — `development/scripts/__tests__/agent-plugin-activation.test.ts` (siteDir resolves), `extraction-dossier.test.ts` (`node --check` as a plain Node ES module), and the restore-point apply path now asserted for `backfill-trashed-items.ts` (plus an explicit restore-point assertion in the existing `convert-legacy-doc-pages-to-html` apply test; the media-slugs, slug-collision and cleanup tests already asserted it).
 
 
 
