@@ -1,3 +1,5 @@
+import { decodeApiError } from "@jini-ai/protocol";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
 import { maskLocalPaths } from '@jini-ai/diagnostics';
@@ -200,8 +202,10 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
     const body: unknown = await response.json().catch((error: unknown) => ({
       message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read.",
     }));
-    const detail = maskLocalPaths({ text: redactSecrets({ input: JSON.stringify(body ?? { status: response.status }) },
-      { exactSecrets: [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value)) }) }).slice(0, 2048);
+    const { code, message } = decodeApiError({ body }, { fallbackMessage: "" });
+    const refusal = code || message ? { code, message } : { status: response.status };
+    const detail = maskLocalPaths({ text: redactSecrets({ input: JSON.stringify(refusal) },
+      { ...TOVU_ERROR_REDACTION_OPTIONS, exactSecrets: [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value)) }) }).slice(0, 2048);
     res.status(response.status).json({ error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
       code: 'FRONTEND_ACTIVATION_FAILED', detail: `GET /api/active: HTTP ${response.status}; ${detail}` });
     return;
