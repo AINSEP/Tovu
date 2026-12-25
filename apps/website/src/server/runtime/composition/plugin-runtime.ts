@@ -95,7 +95,7 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     ...(getPluginHost === undefined ? {} : { lookup: getPluginHost }),
     ...optionalInputs,
   });
-  return { ...core, beforeSaveHook: core.beforeSaveHook, previewPluginBeforeSave: core.previewPluginBeforeSave };
+  return core;
 }
 
 /** Tovu's exact runtime wording (tool names, manifest file name, route prefix). */
