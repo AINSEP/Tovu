@@ -1,3 +1,4 @@
+import { describeErrorParts } from "@jini-ai/core/model-facing-tool-errors";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { redactedError } from "@jini-ai/diagnostics/observability/node";
 
@@ -25,14 +26,25 @@ export function redactTovuLocalText({ text }: { text: string }, optional: LocalT
  * @complexity O(n) in message + stack length.
  */
 export function redactedTovuError({ error }: { error: unknown }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Error {
-  return redactedError({ error }, { exactSecrets, extraPatterns: TOVU_ERROR_REDACTION_OPTIONS.extraPatterns });
+  const redacted = redactedError({ error }, { exactSecrets, extraPatterns: TOVU_ERROR_REDACTION_OPTIONS.extraPatterns });
+  if (redacted !== error) {
+    // The sanitized copy drops arbitrary fields. Restore only a code approved for diagnostics.
+    const { code } = describeErrorParts({ err: error });
+    if (code !== undefined && !exactSecrets?.some(secret => secret.length > 0 && code.includes(secret))) {
+      Object.assign(redacted, { code });
+    }
+  }
+  return redacted;
 }
 
 /** Jini 0.7.5 deduplicates by thrown object. Independent work needs its own identity at the reporter. */
 export function independentIncidentError({ error }: { error: unknown }, _optional = {}): unknown {
   try {
     if (error instanceof Error) {
-      return Object.assign(new Error(error.message, { cause: error.cause }), { name: error.name, stack: error.stack });
+      const copy = Object.assign(new Error(error.message, { cause: error.cause }), { name: error.name, stack: error.stack });
+      const code = Object.getOwnPropertyDescriptor(error, "code");
+      if (typeof code?.value === "string") Object.defineProperty(copy, "code", { value: code.value });
+      return copy;
     }
     return structuredClone(error);
   } catch {
