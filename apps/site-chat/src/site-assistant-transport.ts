@@ -55,6 +55,8 @@ const UNCONSULTED_CUSTOM_EVENT_NAMES = { usage: "usage", status: "status", exten
  *  "Replying…". The server sends no keep-alive frames, and a reply can pause while it searches
  *  content, so this is generous; any received chunk restarts it. */
 const IDLE_TIMEOUT_MS = 90_000;
+// Includes framing, heartbeats, tool calls and approval resumes for the same turn.
+const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
 /** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
  *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
@@ -218,6 +220,11 @@ function createRunApprovalSlot({ approvals }: { approvals: Approvals }, _optiona
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
+  let responseBytes = 0;
+  const recordResponseBytes = ({ byteLength }: { byteLength: number }): void => {
+    responseBytes += byteLength;
+    if (responseBytes > MAX_TURN_RESPONSE_BYTES) throw new Error("Response exceeded the turn byte limit");
+  };
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
@@ -256,7 +263,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
+  return { collected, flags, recordResponseBytes, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -527,7 +534,11 @@ async function performRun(
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
     abortController: segment,
-    onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
+    onBytes: ({ byteLength }) => {
+      if (wire.interrupted || life.flags.settled) return;
+      life.recordResponseBytes({ byteLength });
+      life.armIdleTimer();
+    },
   });
   try {
     await agent.run(runInput).subscribe({
