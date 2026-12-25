@@ -96,7 +96,11 @@ function theSwitch(): HTMLInputElement {
 it("labels Provider with the same face as the key and model fields under it", async () => {
   serveSettings({ publicEnabled: false, widget: "react" });
   render(<AiAssistant {...requiredAiAssistantHooks} />);
-  expect(await screen.findByText("Provider", { selector: "label" })).toHaveClass("field-label");
+  const provider = await screen.findByText("Provider", { selector: "label" });
+  const model = screen.getByText("Model", { selector: ".jini-field-label" });
+  expect(provider).toHaveClass("jini-field-label");
+  expect(provider.className).toBe(model.className);
+  expect(screen.getByText("API key", { selector: "label > span" }).closest("label")).toHaveClass(model.className);
 });
 
 it("wcmp: the visitor Widget selector defaults to React and saves Lightweight without enabling visitors", async () => {

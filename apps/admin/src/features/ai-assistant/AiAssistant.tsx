@@ -488,7 +488,7 @@ export function VisitorCredentialForm({
           form, so the form inherits the spacing the shared stylesheet already defines for it. */}
       <section className="jini-settings-section jini-settings-byok">
         <div className="visitor-inline-field">
-          <label className="field-label" htmlFor={providerSelectId}>{t("Provider")}</label>
+          <label className="jini-field-label" htmlFor={providerSelectId}>{t("Provider")}</label>
           <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
             onChange={(event) => selectPresetById({ presetId: event.target.value })}
             {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
