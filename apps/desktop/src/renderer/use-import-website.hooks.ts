@@ -22,6 +22,7 @@ export interface ImportFailure { message: string; details: string }
 export type ArchiveRun = 'none' | 'running' | 'cancelling';
 
 const CREATE_FAILED = "Couldn't create a website for that address.";
+const CANCEL_FAILED = "Couldn't cancel the import. Try again.";
 const ARCHIVE_FAILED = "Couldn't import that website. No website was created.";
 const NO_ARCHIVE_BRIDGE: ImportFailure = { message: "This version of the app can't import that. Update Tovu and try again.", details: '' };
 const BAD_ADDRESS: ImportFailure = {
@@ -79,6 +80,7 @@ export function useImportWebsite(
   const [failure, setFailure] = useState<ImportFailure | null>(null);
   // A ref, not state: the running import reads it when it fails, long after it was started.
   const pageClosed = useRef(false);
+  const activeArchive = useRef<{ cancelling: boolean } | null>(null);
 
   const pageOpened = useCallback(() => {
     pageClosed.current = false;
@@ -95,8 +97,10 @@ export function useImportWebsite(
   const refuse = useCallback((message: string) => setFailure({ message, details: '' }), []);
 
   const importArchive = useCallback(async (source: ImportArchiveInput) => {
+    if (activeArchive.current !== null) return;
     const bridge = getBridge();
     if (bridge?.importSiteArchive === undefined) { setFailure(NO_ARCHIVE_BRIDGE); return; }
+    activeArchive.current = { cancelling: false };
     setImporting(true);
     setArchiveRun('running');
     setFailure(null);
@@ -109,16 +113,27 @@ export function useImportWebsite(
       reportRunFailure(importFailure({ error, fallback: ARCHIVE_FAILED }));
     } finally {
       setImporting(false);
+      activeArchive.current = null;
       setArchiveRun('none');
     }
   }, [getBridge, onArchiveImported, reportRunFailure]);
 
   const cancelArchive = useCallback(async () => {
+    const run = activeArchive.current;
+    if (run === null || run.cancelling) return;
     const stop = getBridge()?.cancelSiteImport;
-    if (stop === undefined) return;
+    run.cancelling = true;
     setArchiveRun('cancelling');
-    await stop();
-  }, [getBridge]);
+    try {
+      if (stop === undefined) throw new Error(CANCEL_FAILED);
+      await stop();
+    } catch (error) {
+      if (activeArchive.current !== run) return;
+      run.cancelling = false;
+      setArchiveRun('running');
+      reportRunFailure(importFailure({ error, fallback: CANCEL_FAILED }));
+    }
+  }, [getBridge, reportRunFailure]);
 
   const importLive = useCallback(async () => {
     const liveAddress = websiteAddress({ text: address });
