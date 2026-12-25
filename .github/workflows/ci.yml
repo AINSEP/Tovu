@@ -136,6 +136,13 @@ jobs:
           apps/website/src/features/theme/__tests__/shipped-site-theme-drift.canary.test.ts
           apps/website/src/features/theme/__tests__/shipped-theme-original-drift.canary.test.ts
 
+      - name: Check embed marker drift
+        id: gate-embed-marker-drift
+        continue-on-error: true
+        run: |
+          node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
+          npm run check:embed-marker-drift -- --no-db
+
       - name: Check architecture boundaries
         # .dependency-cruiser.mjs rules are deliberately severity:"warn" (see file header) —
         # this always exits 0 on ordinary violations by design, so no continue-on-error needed.
@@ -389,6 +396,7 @@ jobs:
           check "${{ steps.gate-error-rule-copies.outcome }}"  "check:error-rule-copies"
           check "${{ steps.gate-seed-content-drift.outcome }}" "check:seed-content-drift"
           check "${{ steps.gate-shipped-theme-drift.outcome }}" "shipped theme/reference/reset drift"
+          check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-coverage-integrity.outcome }}" "check:coverage-integrity"
           check "${{ steps.gate-seal-aad.outcome }}"           "check:seal-aad"
           check "${{ steps.gate-default-credential.outcome }}" "check:default-credential"
