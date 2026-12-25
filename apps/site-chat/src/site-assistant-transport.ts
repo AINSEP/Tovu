@@ -40,7 +40,7 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
+import { NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
 import { parseToolConfirmation } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -242,7 +242,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
     approvalSlot.clearApproval();
-    if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
+    if (noReply) handlers.onError(visitorFacingError({ error: new VisitorRunError({ message: NO_REPLY_REASON, code: "NO_REPLY" }) }));
     options.onToolConfirmation?.({ directive: null });
     if (duplicate && handlers.onDuplicate) handlers.onDuplicate(duplicate);
     else handlers.onDone(collected);
@@ -250,7 +250,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
     void approvalSlot.current()?.answer({ choice: "cancelled" }, {});
-    if (flags.timedOut) fail({ error: TIMEOUT_REASON });
+    if (flags.timedOut) fail({ error: new VisitorRunError({ message: TIMEOUT_REASON, code: "REPLY_TIMEOUT" }) });
     finish({ expectReply: false });
   };
   controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -385,7 +385,7 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
     const directive = interrupt && approvalDirective({ interrupt,
       metadata: event.outcome.interrupts.find(value => value.id === interrupt.interruptId)?.metadata });
     if (directive) return parkApproval({ directive, ctx });
-    life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+    life.fail({ error: new VisitorRunError({ message: "the site sent an invalid approval request", code: "INVALID_APPROVAL" }) });
   }
   life.finish();
   // Only "navigation" releases the deferred page action; any other reason is server telemetry.
@@ -478,19 +478,15 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
       // key stays server-side, and this route requires no admin session.
       body: JSON.stringify(input),
       signal,
-    }).catch((error: unknown) => {
-      // Preserve the recognized browser network failure before the shared fetch agent sanitizes it.
-      if (!signal.aborted && isVisitorNetworkFailure({ error })) {
-        life.fail({ error });
-        life.finish();
-      }
-      throw error;
     });
     if (!response.ok) {
       ctx.accepted?.(false);
       await settleRefusal({ response, ctx });
       // The run is already settled with the refusal; this only stops the agent from reading a body.
       throw new Error("refused before streaming");
+    }
+    if (!response.body) {
+      throw new VisitorRunError({ message: "the site returned no reply stream", code: "MISSING_REPLY_STREAM" });
     }
     wire.streaming = true;
     ctx.accepted?.(true);
@@ -502,10 +498,23 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
   const { life, wire } = ctx;
   ctx.accepted?.(false);
   if (wire.interrupted || life.flags.settled) return;
-  // Before the body streams, failures are classified (network, refusal body); a broken or
-  // invalid stream gets the fixed recovery wording and keeps its cause privately.
-  life.fail({ error: wire.streaming ? new Error(UNCLASSIFIED_FAILURE_REASON, { cause: error }) : error });
+  life.fail({ error: classifyDeliveryFailure({ error, streaming: wire.streaming }) });
   life.finish();
+}
+
+/** Raw fetch and parser errors can quote private request or reply data. */
+function classifyDeliveryFailure({ error, streaming }: { error: unknown; streaming: boolean }): VisitorRunError {
+  if (error instanceof VisitorRunError) return error;
+  if (isVisitorNetworkFailure({ error })) {
+    return new VisitorRunError({ message: "couldn't reach the site", code: "NETWORK_FAILURE", cause: error });
+  }
+  if (!streaming) {
+    return new VisitorRunError({ message: "the request could not be sent", code: "REQUEST_FAILED", cause: error });
+  }
+  if (error instanceof SyntaxError) {
+    return new VisitorRunError({ message: "the site sent a malformed reply", code: "MALFORMED_REPLY", cause: error });
+  }
+  return new VisitorRunError({ message: "the reply stream could not be read", code: "REPLY_READ_FAILED", cause: error });
 }
 
 /** One chat turn end to end: POST, read the AG-UI body, and always settle the run exactly once. */
@@ -537,7 +546,7 @@ async function performRun(
     complete: () => {
       if (wire.interrupted) return;
       ctx.accepted?.(false);
-      life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+      life.fail({ error: new VisitorRunError({ message: "the reply ended before it was complete", code: "INCOMPLETE_REPLY" }) });
       life.finish();
     },
   });

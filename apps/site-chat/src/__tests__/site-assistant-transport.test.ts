@@ -382,7 +382,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.deepEqual(events, [{ kind: "text", text: "partial" }]);
-      assert.deepEqual(errors.map((e) => e.message), [RECOVERY_MESSAGE]);
+      assert.deepEqual(errors.map((e) => e.message), ["Couldn't get an answer: the reply ended before it was complete. Try again."]);
       assert.equal(doneCount(), 1);
     });
 
@@ -396,7 +396,7 @@ describe("createSiteAssistantTransport", () => {
       const { runId } = await transport.startRun(baseInput([userMessage("hi")]), handlers);
       await donePromise;
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the site sent a malformed reply. Try again.");
       assert.deepEqual(events, []);
       assert.equal(doneCount(), 1);
       assert.deepEqual(doneEvents(), []);
@@ -470,7 +470,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the site returned no reply stream. Try again.");
       assert.equal(doneCount(), 1);
     });
 
@@ -515,7 +515,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the reply stream could not be read. Try again.");
       assert.equal(doneCount(), 1);
     });
 
@@ -528,7 +528,7 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.ok(errors[0] instanceof Error);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the reply stream could not be read. Try again.");
     });
 
     it("bounds the history sent to the server: excludes the latest turn, drops empty-content turns, keeps only the most recent 12 prior turns, and truncates any turn over 2000 chars", async () => {
@@ -854,6 +854,17 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
       assert.deepEqual(errors.map((e) => e.message), ["Couldn't get an answer: couldn't reach the site. Try again."]);
       assert.equal(doneCount(), 1);
+    });
+
+    it("keeps unexpected request details private while reporting the request failure", async () => {
+      const cause = new TypeError("private request details");
+      const injected = createSiteAssistantTransport({}, { fetch: async () => { throw cause; } });
+      const { handlers, errors, donePromise } = makeHandlers();
+      await injected.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the request could not be sent. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "REQUEST_FAILED");
+      assert.equal((errors[0]?.cause as Error).cause, cause);
     });
 
     it("times out a request that never answers: aborts fetch, reports once, finishes", async () => {
