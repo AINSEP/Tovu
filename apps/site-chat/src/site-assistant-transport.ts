@@ -246,6 +246,8 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     clearTimeout(idleTimer);
     input.signal.removeEventListener("abort", abort);
     controller.signal.removeEventListener("abort", onAbort);
+    // The terminal event settles the turn even if the server leaves its body open.
+    controller.abort();
     activeRuns.delete(runId);
     approvalSlot.clearApproval();
     if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
