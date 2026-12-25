@@ -224,94 +224,95 @@ def metric_complexity(target: str, top: int) -> MetricResult:
     )
 
 
+COGNITIVE_RULE = "sonarjs/cognitive-complexity"
+COGNITIVE_SCORE_RE = re.compile(r"Cognitive Complexity from (\d+)")
+
+
+def cognitive_scores(files: list[dict]) -> list[dict]:
+    rows = []
+    for file in files:
+        rel = os.path.relpath(file["filePath"], REPO_ROOT)
+        if "/node_modules/" in rel:
+            continue
+        for message in file["messages"]:
+            if message["ruleId"] != COGNITIVE_RULE:
+                continue
+            score = COGNITIVE_SCORE_RE.search(message["message"])
+            if score is None:
+                raise ValueError("ESLint returned a cognitive-complexity warning with an unreadable score.")
+            rows.append({"file": rel, "line": message.get("line"), "cognitive": int(score.group(1))})
+    return rows
+
+
+def ran_cognitive_rule(file: dict) -> bool:
+    passes = file.get("stats", {}).get("times", {}).get("passes", [])
+    return any(COGNITIVE_RULE in lint_pass.get("rules", {}) for lint_pass in passes)
+
+
 def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
-    """Cognitive complexity via eslint-plugin-sonarjs (SonarSource's metric).
+    """Count threshold breaches using SonarJS and the repository's ESLint config.
 
-    Distinct from cyclomatic: it weights NESTING, so a flat 20-case switch scores
-    low while a triply-nested conditional scores high. Never approximated from
-    cyclomatic — the two disagree precisely where the interesting code is.
-
-    Runs eslint with the repo's OWN config. A `--rule` override that lowers the
-    threshold to 0 would report every function's score, but eslint applies such
-    an override to ALL config blocks — including ones that don't load the sonarjs
-    plugin — and hard-errors with "could not find plugin". So the numbers below
-    cover only functions that BREACH the repo's configured threshold (15 in most
-    of the tree, 9 in stricter areas). That is a censored sample, not a full
-    distribution, and the report says so rather than implying otherwise.
+    The config loads SonarJS only for matching files. A global threshold override
+    would fail on blocks that do not load it, so percentiles cover breaches only.
+    Rule timings distinguish a clean scan from a target the rule never covered.
     """
     started = time.time()
     cmd = [
         "npx", "eslint", target,
-        "--format", "json", "--no-error-on-unmatched-pattern",
+        "--format", "json", "--no-error-on-unmatched-pattern", "--stats",
     ]
     code, out, err = run(cmd, timeout=1800)
+
+    def unavailable(reason: str) -> MetricResult:
+        return MetricResult(
+            "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
+            command=" ".join(cmd), reason=reason, duration_s=time.time() - started,
+        )
+
+    # Exit 1 reports lint findings. Other failures invalidate even a JSON result.
+    if code not in (0, 1):
+        return unavailable(f"ESLint failed (exit {code}): {err.strip()[:300]}")
     if not out.strip().startswith("["):
-        return MetricResult(
-            "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
-            command=" ".join(cmd),
-            reason=f"eslint produced no JSON ({(err or out).strip()[:300] or 'empty'})",
-            duration_s=time.time() - started,
-        )
+        return unavailable(f"eslint produced no JSON ({(err or out).strip()[:300] or 'empty'})")
     try:
-        data = json.loads(out)
-    except json.JSONDecodeError as exc:
-        return MetricResult(
-            "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
-            command=" ".join(cmd), reason=f"unparseable: {exc}",
-            duration_s=time.time() - started,
-        )
+        files = json.loads(out)
+        if any(file.get("fatalErrorCount", 0) for file in files):
+            return unavailable("ESLint could not parse all matching files.")
+        rows = cognitive_scores(files)
+        measured_files = sum(ran_cognitive_rule(file) for file in files)
+    except ValueError as exc:
+        return unavailable(str(exc))
+    except (KeyError, TypeError, AttributeError) as exc:
+        return unavailable(f"Unexpected ESLint result structure: {exc}")
 
-    # "Refactor this function to reduce its Cognitive Complexity from 41 to the 15 allowed."
-    score_re = re.compile(r"Cognitive Complexity from (\d+)")
-    rows = []
-    for f in data:
-        rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
-        if "/node_modules/" in rel:
-            continue
-        for msg in f.get("messages", []):
-            if msg.get("ruleId") != "sonarjs/cognitive-complexity":
-                continue
-            m = score_re.search(msg.get("message", ""))
-            if m:
-                rows.append({"file": rel, "line": msg.get("line"),
-                             "cognitive": int(m.group(1))})
+    if measured_files == 0:
+        return unavailable("The cognitive-complexity rule did not run on any matching file.")
 
-    if not rows:
-        return MetricResult(
-            "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
-            command=" ".join(cmd),
-            reason="rule ran but reported no scores — the message format may have "
-                   "changed in this plugin version",
-            duration_s=time.time() - started,
-        )
-
-    scores = sorted(r["cognitive"] for r in rows)
+    scores = sorted(row["cognitive"] for row in rows)
     by_file: dict[str, int] = collections.defaultdict(int)
-    for r in rows:
-        by_file[r["file"]] = max(by_file[r["file"]], r["cognitive"])
+    for row in rows:
+        by_file[row["file"]] = max(by_file[row["file"]], row["cognitive"])
 
-    def q(v: list[int], p: float) -> int:
-        return v[min(int(len(v) * p), len(v) - 1)]
+    def percentile(p: float) -> int | None:
+        return scores[min(int(len(scores) * p), len(scores) - 1)] if scores else None
 
     return MetricResult(
         "cognitive_complexity", True, tool="eslint-plugin-sonarjs",
         command=" ".join(cmd),
         summary={
-            "CENSORED_SAMPLE": "only functions BREACHING the repo's configured "
-                               "threshold (15 most places, 9 in stricter areas) are "
-                               "counted — this is not a full distribution, and the "
-                               "median/percentiles below describe breaching "
-                               "functions only",
+            "CENSORED_SAMPLE": "only functions breaching the repository's configured threshold "
+                               "are counted. The median and percentiles describe breaches only.",
             "functions_breaching_threshold": len(rows),
+            "files_measured": measured_files,
             "files_affected": len(by_file),
-            "median_of_breaching": q(scores, 0.50),
-            "p90_of_breaching": q(scores, 0.90),
-            "max": scores[-1],
-            "over_30": sum(1 for s in scores if s > 30),
-            "over_50": sum(1 for s in scores if s > 50),
+            "median_of_breaching": percentile(0.50),
+            "p90_of_breaching": percentile(0.90),
+            "max": scores[-1] if scores else None,
+            "over_30": sum(1 for score in scores if score > 30),
+            "over_50": sum(1 for score in scores if score > 50),
         },
         detail=[{"kind": "worst_cognitive",
-                 "items": sorted(rows, key=lambda r: -r["cognitive"])[:top]}],
+                 "items": sorted(rows, key=lambda row: -row["cognitive"])[:top]}],
         raw={"max_cognitive_by_file": dict(by_file)},
         duration_s=time.time() - started,
     )
