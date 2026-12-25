@@ -125,10 +125,7 @@ export interface PluginSdk extends Pick<JiniPluginSdk, "routes" | "tools" | "wid
   /** Explicit route/tool/widget record; uses the selected surface capability, not hooks.attach. */
   addContribution(required: PluginContribution, optional?: Record<string, never>): void;
   /** Live metadata lookup supplied by the host, shared with agent plugins. No execution grant. */
-  readonly plugins?: {
-    getPlugin(required: { id: string; family?: string }, optional?: Record<string, never>): Promise<{ id: string; version: string | null; enabled: boolean } | null>;
-    findProviders(required: { capability: string }, optional?: { enabledOnly?: boolean }): Promise<readonly { id: string; version: string | null; enabled: boolean }[]>;
-  };
+  readonly plugins?: JiniPluginSdk["plugins"];
   readonly content: {
     /** Gated by `content.read` (REQ-04). Read-only accessor mirroring the filter's own `entry`
      * argument — present for API completeness so a plugin can read the current draft from any
