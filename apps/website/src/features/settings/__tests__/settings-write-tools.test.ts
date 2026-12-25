@@ -186,20 +186,26 @@ test("chat clear binds the inherited result even if both inherited choices are v
   f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, models: [...pickerAgents[0]!.models, { id: "model-b", label: "Model B" }] }] };
   await seedChat(f, "localCli.model", "model-a", "workspace");
   await seedChat(f, "localCli.model", "model-a");
-  assert.deepEqual(await f.call("settings_clear_value", { namespace: "core.execution", key: "localCli.model", scope: "user" }, {
+  await assert.rejects(f.call("settings_clear_value", { namespace: "core.execution", key: "localCli.model", scope: "user" }, {
     emitSurface: async () => { await seedChat(f, "localCli.model", "model-b", "workspace"); await f.answer("confirm", "settings_clear_value").emitSurface(); },
-  }), DECLINED);
+  }), {
+    name: "ToolInputError",
+    message: "settings_clear_value: the chat's agent, model or effort selection changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
   assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "model-setting", principalId: "caller" }))?.state, "set");
 });
 
 test("chat Default consent is invalidated when its concrete model changes", async () => {
   const f = await chatFixture();
-  assert.deepEqual(await f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, {
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, {
     emitSurface: async () => {
       f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, defaultModelResolution: { status: "resolved", id: "model-b", source: "cli", resolvedAt: "now", launchFingerprint: "changed" } }] };
       await f.answer().emitSurface();
     },
-  }), DECLINED);
+  }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the chat's agent, model or effort selection changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0, "the changed default voided the yes, so nothing was written");
 });
 
@@ -381,8 +387,11 @@ test("visitor-facing assistant requires saved credential readiness before its or
 test("aborting a held card closes it without a write", async () => {
   const f = fixture("core.execution", "byok.protocol");
   const controller = new AbortController();
-  // The run ended while the card was open: Jini now answers with its cancelled receipt instead of an error.
-  assert.deepEqual(await f.call("settings_set_value", { namespace: "core.execution", key: "byok.protocol", value: "new" }, { signal: controller.signal, emitSurface: async () => { controller.abort(); } }), DECLINED);
+  // Abandonment reports why the requested write was never applied.
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "byok.protocol", value: "new" }, { signal: controller.signal, emitSurface: async () => { controller.abort(); } }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the run ended before the change could be applied. Nothing was changed.",
+  });
   assert.equal(f.surfaceExchanges.size(), 0);
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
 });
@@ -487,12 +496,14 @@ test("a plugin identity changed during the human wait cannot change execution se
   const f = fixture("core.execution", "mode");
   let identity = "plugin@1/digest1";
   f.deps.approvalIdentityForRun = async () => ({ key: identity, label: "Example Plugin", version: identity });
-  // The person said yes, but to a different plugin identity: the yes is void. Jini reports it with the
-  // same "cancelled, nothing changed" receipt it gives a decline.
-  assert.deepEqual(await f.call("settings_set_value", { namespace: "core.execution", key: "mode", value: "new" }, { emitSurface: async () => {
+  // The person said yes to a different plugin identity, so the confirmation is void.
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "mode", value: "new" }, { emitSurface: async () => {
     identity = "plugin@2/digest2";
     f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
-  } }), DECLINED);
+  } }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the plugin asking for this change changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
 });
 
