@@ -1,4 +1,5 @@
 import type { ToolMetadataById } from "@jini-ai/core";
+import { toolMetadata as frontendControlMetadata } from "@jini-ai/core/tool-metadata/frontend-control";
 
 export const emailTemplateRenameMetadata = {
   email_template_rename: {
@@ -95,6 +96,14 @@ export const mediaProviderDeleteMetadata = {
  * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
  * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
 export const pageVerbMetadata = {
+  // This host navigates the admin console as well as pages named in the generic capability.
+  "page.navigate": {
+    ...frontendControlMetadata["page.navigate"],
+    search: {
+      ...frontendControlMetadata["page.navigate"].search,
+      keywords: `${frontendControlMetadata["page.navigate"].search.keywords} show me navigation admin UI`,
+    },
+  },
   "page.scroll": { approval: { class: "read", confirmation: "direct" } },
   "page.wait_for": { approval: { class: "read", confirmation: "direct" } },
   "page.go_back": { approval: { class: "edit", confirmation: "direct" } },

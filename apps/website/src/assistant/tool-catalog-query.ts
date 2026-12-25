@@ -7,6 +7,7 @@ import { createSqliteCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-
 
 import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords } from "./tool-search-keywords.js";
 import { PAGE_HTML_CONTRACT } from "../contracts/core/page-html.js";
+import { nativeToolMetadata } from "../contracts/core/tool-metadata/index.js";
 import { currentToolIdFor } from "./content-read-tool.js";
 
 /**
@@ -56,16 +57,19 @@ function indexableDescription({ id, description }: { id: string; description: st
   const actionParagraphOnly = id === "sites_create_site" || id === "pages_read_html" || id === "deployment_execute_static_publish" || id === "page.navigate" || authored.includes(PAGE_HTML_CONTRACT);
   return actionParagraphOnly ? authored.split("\n\n", 1)[0]! : authored;
 }
-/** Move a tool's search words out of its description and into the ranker's `keywords` field. The ranker
- * indexes only a sectioned description's opening, so words folded behind the marker (every content_read
- * card) were never indexed, and in an unsectioned one they carried only prose weight. */
+/** Preserve folded vocabulary and pass the tool's declared queries to Jini's phrase index.
+ * Some frontend registrations omit metadata, so use the same native fallback as the keyword index. */
 function withSearchVocabulary(descriptor: ToolDescriptor, optional: { readonly includeDoc2query?: boolean } = {}): ToolDescriptor {
   const { id, description = "", metadata, keywords } = descriptor;
   const markerAt = description.indexOf(KEYWORD_MARKER);
   const folded = markerAt < 0 ? undefined : description.slice(markerAt + KEYWORD_MARKER.length);
   const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...optional, ...(metadata ? { metadata } : {}) });
   const vocabulary = [keywords, folded, declared].filter(Boolean).join(" ");
-  return vocabulary ? { ...descriptor, description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : descriptor;
+  const queries = metadata?.search?.queries ?? nativeToolMetadata.queries[id];
+  return { ...descriptor,
+    ...(vocabulary ? { description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : {}),
+    ...(queries?.length ? { metadata: { ...metadata, search: { ...metadata?.search, queries } } } : {}),
+  };
 }
 const classifier = { classify: ({ id }: { id: string }) => sourceForToolId({ id: id }) };
 
