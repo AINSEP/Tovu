@@ -52,13 +52,14 @@ async function serverPid({ url, marker }: { url: string; marker: string }): Prom
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(1_000) });
     const body = await response.text();
-    assert.match(body, /^journey:[1-9]\d*:/);
+    assert.match(body, /^journey:[1-9]\d*:[^:]+$/);
     assert.equal(body.slice(body.lastIndexOf(":") + 1), marker);
     return Number(body.split(":")[1]);
   } catch (error) {
     const code = (error as Error).cause as NodeJS.ErrnoException | undefined;
     if (code?.code === "ECONNREFUSED") return null;
-    if (code?.code === "UND_ERR_SOCKET") return undefined;
+    // A shutdown can reset an in-flight probe. Only a fresh refusal proves closure.
+    if (code?.code === "UND_ERR_SOCKET" || code?.code === "ECONNRESET") return undefined;
     throw error;
   }
 }
