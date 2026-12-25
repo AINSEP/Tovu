@@ -44,7 +44,7 @@ export const RENDER_CONTRIBUTE = "render.contribute" as const;
 /** Union of every valid capability token string. ADR-024 §6: the namespace SHAPE is frozen, but
  * its CONTENTS may grow — this union widens as later hooks (hooks v2 plan) add their own tokens,
  * additive-only, per the SDK's semver rule (ADR-005). */
-export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH | typeof HTTP_ROUTE_REGISTER | typeof TOOLS_REGISTER | typeof RENDER_CONTRIBUTE;
+export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH | typeof HTTP_ROUTE_REGISTER | typeof TOOLS_REGISTER | typeof RENDER_CONTRIBUTE | typeof PLUGIN_PROVIDER_CAPABILITY;
 
 /** hooks v2 plan §3.1 — the one typed hook catalog (data) plus its companion type map, re-exported
  * here so a plugin author imports everything from `@tovu/sdk`'s package root (ADR-005 rule 1: no
@@ -107,6 +107,7 @@ import type {
   HookContext as JiniHookContext,
   PluginSdk as JiniPluginSdk,
   PluginContribution,
+  PLUGIN_PROVIDER_CAPABILITY,
 } from '@jini-ai/core/contracts/plugin-sdk';
 
 /**
