@@ -301,7 +301,26 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   return fallback;
 }
 
-/** The server incident reference, available only on a host API error with a string id. */
+/** Normalize each reference before it can take precedence over another. */
+function normalizeReference({ value }: { value: unknown }): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
+
+/** A JSON object member, or `undefined` for anything else (a string body, `null`, an array). */
+function recordMember({ value }: { value: unknown }): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+/**
+ * The server incident reference, available only on a host API error that carries one.
+ *
+ * Follow the failure reporter's precedence: decoded details, top-level errorId, decoded requestId.
+ */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+  if (!(error instanceof ApiError)) return undefined;
+  const { body } = error;
+  const { details, requestId } = decodeApiError({ body });
+  return normalizeReference({ value: recordMember({ value: details })?.errorId })
+    ?? normalizeReference({ value: body?.errorId })
+    ?? normalizeReference({ value: requestId });
 }

@@ -1,4 +1,5 @@
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { presentationGetRoute, type PresentationResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/get";
 import { themeRescanRoute } from "@jini-ai/cms/admin-http/routes/presentation/rescan-themes";
 import { presentationPatchRoute, type PresentationPatchResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/patch";
@@ -76,17 +77,39 @@ export const registerAdminThemeRescanRoute: ContentRouteRegistrar = ({ errors, a
   mountAdminJsonRoute({ errors, app, spec: themeRescanRoute, deps: rescanDeps }, adminRouteMountOptions({ operation: "routes/presentation/rescan-themes", authorization: "direct" }));
 };
 
+/** Preserve the most specific styling refusal when the presentation service wraps it. */
+function findStylingRefusal({ error }: { error: unknown }): ThemeStylingRequiredError | undefined {
+  const seen = new Set<Error>();
+  let refusal: ThemeStylingRequiredError | undefined;
+  let current = error;
+  while (current instanceof Error && !seen.has(current)) {
+    if (current instanceof ThemeStylingRequiredError) refusal = current;
+    seen.add(current);
+    current = current.cause;
+  }
+  return refusal;
+}
+
 /** The PATCH's host collaborators, each bound to this request's `deps` (tests reassign fields). */
 function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
     ...adminRoutePortDeps({ deps }),
-    setActiveTheme: ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => setActiveTheme({
-      deps: {
-        repo: deps.presentationRepo, tracker: deps.tracker, clock: deps.clock,
-        availableThemeIds: writableThemeIds(deps, { requestedThemeId: activeThemeId }),
-      },
-      input: { workspaceId: deps.workspaceId, activeThemeId },
-    }, { actorId, source: "admin" }),
+    // Send the host's styling code and message before Jini maps presentation validation errors.
+    setActiveTheme: async ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => {
+      try {
+        return await setActiveTheme({
+          deps: {
+            repo: deps.presentationRepo, tracker: deps.tracker, clock: deps.clock,
+            availableThemeIds: writableThemeIds(deps, { requestedThemeId: activeThemeId }),
+          },
+          input: { workspaceId: deps.workspaceId, activeThemeId },
+        }, { actorId, source: "admin" });
+      } catch (err) {
+        const refusal = findStylingRefusal({ error: err });
+        if (refusal) rejectRoute({ status: 400, code: "THEME_STYLING_REQUIRED", error: refusal.message });
+        throw err;
+      }
+    },
     isThemeStylingRequired: ({ err }: { err: unknown }) => err instanceof ThemeStylingRequiredError,
     themes: () => deps.themes,
     catalogThemeIds: () => validThemeIds({ themes: deps.themes }),

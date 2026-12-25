@@ -1,7 +1,9 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { decodeApiError } from "@jini-ai/protocol";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -9,7 +11,7 @@ import express from "express";
 import type { NextFunction, Request, Response } from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
+import { InMemoryPresentationSettingsRepo, PresentationSettingsValidationError } from "#src/features/presentation/index";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { type DiscoveredTheme } from "#src/features/theme/index";
 import {
@@ -19,7 +21,7 @@ import {
 } from "#src/server/__tests__/helpers/http-test-server";
 import { registerAdminPresentationPatchRoute } from "#src/server/runtime/composition/modules/presentation";
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
-import { THEME_STYLING_REQUIRED_MESSAGE, UNSTYLED_THEME_MARKER } from "#src/features/theme/active-theme";
+import { THEME_STYLING_REQUIRED_MESSAGE, ThemeStylingRequiredError, UNSTYLED_THEME_MARKER } from "#src/features/theme/active-theme";
 
 /**
  * @file Unit-tier branch coverage for `PATCH .../presentation` (`registerAdminPresentationPatchRoute`).
@@ -36,8 +38,7 @@ import { THEME_STYLING_REQUIRED_MESSAGE, UNSTYLED_THEME_MARKER } from "#src/feat
 const WORKSPACE_ID = "workspace-local";
 const PATH = `/api/admin/v1/workspaces/${WORKSPACE_ID}/presentation`;
 
-function buildApp(depsOverrides: Partial<ContentRouteDeps> = {}): express.Express {
-  const routeErrors = createRouteIncidentReporter().errors;
+function buildApp(depsOverrides: Partial<ContentRouteDeps> = {}, routeErrors = createRouteIncidentReporter().errors): express.Express {
   const base = createRouteDeps();
   const deps: ContentRouteDeps = {
     ...base,
@@ -95,22 +96,49 @@ async function patch(t: import("node:test").TestContext, app: express.Express, b
   return { status: res.status, json };
 }
 
-test("presentation patch: structure drafts use the shared readiness message and cannot save until styled", async (t) => {
+test("presentation patch: structure drafts use the shared readiness message and cannot save until styled", async () => {
   const base = createRouteDeps();
-  const themes = base.themes.map(theme => ({ ...theme }));
-  const draft = themes.find(theme => theme.status === "valid")!;
-  assert.ok(draft);
-  draft.css = `/* ${UNSTYLED_THEME_MARKER} */`;
+  const original = base.themes.find(theme => theme.status === "valid");
+  assert.ok(original);
+  const draft = { ...original, manifest: { ...original.manifest, id: "unstyled-copy" }, css: `/* ${UNSTYLED_THEME_MARKER} */` };
   const before = await base.presentationRepo.findByWorkspaceId({ workspaceId: WORKSPACE_ID });
-  const app = buildApp({ themes, presentationRepo: base.presentationRepo });
-  const denied = await patch(t, app, { activeThemeId: draft.manifest.id });
+  assert.ok(before);
+  assert.notEqual(before.activeThemeId, draft.manifest.id);
+  const incidents = createRouteIncidentReporter();
+  const app = buildApp({ themes: [...base.themes, draft], presentationRepo: base.presentationRepo }, incidents.errors);
+  const denied = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: draft.manifest.id });
   assert.equal(denied.status, 400);
-  assert.deepEqual(denied.json, { error: THEME_STYLING_REQUIRED_MESSAGE });
+  assert.deepEqual(denied.body, { error: THEME_STYLING_REQUIRED_MESSAGE, code: "THEME_STYLING_REQUIRED" });
+  assert.deepEqual(decodeApiError({ body: denied.body }), {
+    code: "THEME_STYLING_REQUIRED",
+    message: "This structure copy still needs styling. Ask the assistant to finish its design before activating it.",
+  });
+  assert.equal(incidents.entries.length, 0);
   assert.deepEqual(await base.presentationRepo.findByWorkspaceId({ workspaceId: WORKSPACE_ID }), before);
   draft.css = "body { color: black; }";
-  const accepted = await patch(t, app, { activeThemeId: draft.manifest.id });
+  const accepted = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: draft.manifest.id });
   assert.equal(accepted.status, 200);
-  assert.equal(accepted.json.settings.activeThemeId, draft.manifest.id);
+  assert.equal((accepted.body as { settings: { activeThemeId: string } }).settings.activeThemeId, draft.manifest.id);
+  assert.equal((await base.presentationRepo.findByWorkspaceId({ workspaceId: WORKSPACE_ID }))?.activeThemeId, draft.manifest.id);
+});
+
+test("presentation patch: a validation wrapper cannot hide the typed styling refusal", async () => {
+  const base = createRouteDeps();
+  const app = buildApp({
+    themes: base.themes,
+    presentationRepo: {
+      findByWorkspaceId: async () => {
+        throw new PresentationSettingsValidationError(
+          { message: "Choose a valid theme and check its presentation settings." },
+          { cause: new ThemeStylingRequiredError() },
+        );
+      },
+      save: record => base.presentationRepo.save(record),
+      listAll: () => base.presentationRepo.listAll(),
+    },
+  });
+  const response = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: "tovu-theme" });
+  assert.deepEqual(response, { status: 400, body: { error: THEME_STYLING_REQUIRED_MESSAGE, code: "THEME_STYLING_REQUIRED" } });
 });
 
 test("presentation patch: mismatched workspaceId 404s", async (t) => {
@@ -204,8 +232,9 @@ test("presentation patch: denied theme.set preserves the stored active theme", a
   assertAdminResponse({ actual: await base.presentationRepo.findByWorkspaceId({ workspaceId: WORKSPACE_ID }), expected: before });
 });
 
-test("presentation patch: an unexpected repo failure 500s", async (t) => {
+test("presentation patch: an unexpected repo failure 500s", async () => {
   const base = createRouteDeps();
+  const incidents = createRouteIncidentReporter();
   const app = buildApp({
     // Same explicit-passthrough shape as the race test above -- spreading the class instance would
     // drop `findByWorkspaceId` (a prototype method) and 500 for the wrong reason (a missing method,
@@ -217,9 +246,13 @@ test("presentation patch: an unexpected repo failure 500s", async (t) => {
       },
       listAll: () => base.presentationRepo.listAll(),
     },
-  });
-  const { status, json } = await patch(t, app, { activeThemeId: "tovu-theme" });
+  }, incidents.errors);
+  const { status, body: json } = await dispatchJsonRequest(app, "PATCH", PATH, { activeThemeId: "tovu-theme" });
   assert.equal(status, 500);
+  assert.equal(incidents.entries.length, 1);
+  const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+  assert.equal((json as { errorId: string }).errorId, errorId);
+  assert.deepEqual(decodeApiError({ body: json }).message.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/g), [errorId]);
   assertAdminResponse({ actual: json, expected: { error: "internal error" } }, { failure: {"message":"The presentation setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"presentation setting operation"} });
 });
 
