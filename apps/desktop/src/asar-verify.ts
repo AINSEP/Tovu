@@ -46,7 +46,7 @@ import type { AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/sit
  * What the packaging backstop verifies, matched as `app.asar` entries (a top-level directory, or a file path
  * inside one): the shell's own code — `src/` (main process + the unsandboxed and sandboxed preload sources),
  * `src/main/index.ts` (the Electron entry, `package.json`'s `main`), and `dist/` (that same
- * preload code, but the COMPILED artifacts electron actually loads: `dist/preload/preload.mjs`,
+ * preload code, but the COMPILED artifacts electron actually loads: `dist/preload/preload.cjs`,
  * `dist/speech/preload-speech.cjs`, and `dist/contracts/*.js` — shared modules the compiled preload imports
  * at runtime, see `src/preload/preload.mts`'s `../contracts/*.js` imports — plus `dist/renderer/**`, the
  * sites-home window's UI that the main process loads via `loadFile`). `electron-builder.yml`'s `files:` ships both
