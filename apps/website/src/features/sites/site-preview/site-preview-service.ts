@@ -64,8 +64,14 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     try {
       for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
         active = target.name;
-        const bytes = await capture.capture({ url: target.url });
-        const written = bytes === null ? null : store.write({ name: target.name, bytes });
+        let written: number | null;
+        try {
+          const bytes = await capture.capture({ url: target.url });
+          written = bytes === null ? null : store.write({ name: target.name, bytes });
+        } catch {
+          // An unexpected port exception stays eligible for retry on the next listing.
+          continue;
+        }
         if (written === null) {
           failedAt.set(target.name, now());
         } else {
