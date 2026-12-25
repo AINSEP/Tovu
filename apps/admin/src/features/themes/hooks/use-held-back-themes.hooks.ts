@@ -1,7 +1,7 @@
 import { useConfirmRequest, type ConfirmDialogProps } from "@jini-ai/admin/react";
 import { useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { interpolate, type Translate } from "@jini-ai/core/text";
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { ChosenThemeHeldBack, HeldBackCheckResult, HeldBackTheme } from "../api/held-back-themes-api";
 import { ApiError } from "../../../lib/admin-http/request";
@@ -77,7 +77,10 @@ function useHeldBackList(
 ) {
   const [list, setList] = useState<ListState>(LOADING);
   const settlement = useSettlementGeneration();
+  const activePort = useRef<HeldBackThemesPort | null>(null);
   const load = useCallback(async () => {
+    // An earlier check or restore may request a reload after its port was replaced.
+    if (activePort.current !== port) return;
     const generation = settlement.next();
     try {
       const { themes, chosenThemeHeldBack } = await port.list();
@@ -91,10 +94,11 @@ function useHeldBackList(
         : { ...LOADING, status: "error", listFailure: heldBackFailure({ error, fallbackKey: "failed to load held-back themes", t: tRef.current }) });
     }
   }, [port, tRef, onLoaded, settlement]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    activePort.current = port;
     void load();
-    return () => { settlement.next(); };
-  }, [load, settlement]);
+    return () => { activePort.current = null; settlement.next(); };
+  }, [load, port, settlement]);
   return { list, load };
 }
 
