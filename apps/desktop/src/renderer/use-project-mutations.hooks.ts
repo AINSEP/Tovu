@@ -3,6 +3,7 @@
  * create. Split out of `App.hooks.ts` (which still re-exports it) with no behaviour change.
  */
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { mergeAddedSite } from './use-add-site.hooks.js';
 import { readyNoticeStillTrue } from './site-shell-policy.js';
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
 import type { CreateSiteInput, CreatedSiteRecord, SiteRecord } from '../contracts/project.js';
@@ -93,7 +94,7 @@ export function useProjectMutations(deps: {
     if (result === null) return undefined; // Cancelling the picker keeps the form and its name intact.
     // The token outcome is for the notice only; the grid keeps plain records.
     const { agentPluginTokens: _tokens, ...record } = result;
-    deps.setProjects((current) => [...current, record]);
+    deps.setProjects((current) => mergeAddedSite({ current, added: record }));
     setLastCreated(result);
     cancelCreate();
     return record;
