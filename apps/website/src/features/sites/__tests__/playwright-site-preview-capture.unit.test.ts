@@ -20,7 +20,7 @@ function fakeLauncher({ failAt, png = Buffer.from("png") }: { failAt?: "launch" 
       return {
         async newPage() {
           return {
-            async goto(url, options) { calls.push(`goto:${url}:${options.waitUntil}:${options.timeout}`); if (failAt === "goto") throw new Error("net::ERR_CONNECTION_REFUSED"); },
+            async goto(url, options) { calls.push(`goto:${url}:${options.waitUntil}:${options.timeout}`); if (failAt === "goto") throw new Error("net::ERR_CONNECTION_REFUSED"); return { status: () => 200 }; },
             async waitForTimeout(ms) { calls.push(`settle:${ms}`); },
             async screenshot(options) { calls.push(`shot:${options.type}`); return png; },
           };
