@@ -32,14 +32,15 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     # Without this a hung run holds a runner until GitHub's 6 h limit.
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: combined, script: "test:cov:server" }
-          - { part: unit, script: "test:cov:server:unit" }
-          - { part: integration, script: "test:cov:server:integration" }
+          # The combined suite covers both tiers. Give it time to write LCOV after both finish.
+          - { part: combined, script: "test:cov:server", timeout: 150 }
+          - { part: unit, script: "test:cov:server:unit", timeout: 120 }
+          - { part: integration, script: "test:cov:server:integration", timeout: 90 }
     steps:
       - uses: actions/checkout@v4
         with:
