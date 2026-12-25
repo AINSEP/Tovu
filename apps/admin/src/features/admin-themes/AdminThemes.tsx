@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import type { SettingsThemeChoice } from "@jini-ai/ui";
 
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -58,6 +58,31 @@ function ThemeSwatch({ theme, scheme }: { theme: AdminThemeManifest; scheme: Adm
   );
 }
 
+/** Radio buttons use roving focus and arrow-key selection. Disabled options are skipped. */
+function handleRadioArrows(event: KeyboardEvent<HTMLDivElement>) {
+  const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]:enabled')];
+  const index = radios.findIndex((radio) => radio === event.target);
+  if (index === -1) return;
+  event.preventDefault();
+  const next = radios[(index + step + radios.length) % radios.length];
+  next?.focus();
+  next?.click();
+}
+
+function ThemeLoadState({ locale, picker }: { locale: string; picker: ReturnType<typeof useAdminThemePicker> }) {
+  if (picker.ready) return null;
+  const failure = picker.loadFailure;
+  if (!failure) return <p role="status">{t({ locale, key: "Loading…" })}</p>;
+  return (
+    <div>
+      <p className="form-error" role="alert">{t({ locale, key: "Couldn't load theme settings." })}</p>
+      <button type="button" className="btn" disabled={failure.retrying} onClick={failure.retry}>{t({ locale, key: "Try again" })}</button>
+    </div>
+  );
+}
+
 /** Appearance reuses the picker so scheme preview, persistence and rollback have one owner. */
 export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, useAdminThemePicker } }: { port?: AdminThemePort; env?: AdminThemeDocumentEnv; hooks?: { useAdminLocale: typeof useAdminLocale; useAdminThemePicker: typeof useAdminThemePicker }; } = {}) {
   const locale = hooks.useAdminLocale();
@@ -66,7 +91,8 @@ export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, u
   return (
     <div className="jini-field">
       <span className="jini-field-label">{t({ locale, key: "Color scheme" })}</span>
-      <div className="segmented admin-themes-scheme" role="radiogroup" aria-label={t({ locale, key: "Color scheme" })}>
+      <ThemeLoadState locale={locale} picker={picker} />
+      <div className="segmented admin-themes-scheme" role="radiogroup" aria-label={t({ locale, key: "Color scheme" })} onKeyDown={handleRadioArrows}>
         {SCHEME_OPTIONS.map((option) => {
           const checked = picker.preference === option.value;
           return (
@@ -75,6 +101,7 @@ export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, u
               type="button"
               role="radio"
               aria-checked={checked}
+              tabIndex={checked ? 0 : -1}
               className={checked ? "is-active" : undefined}
               disabled={!picker.ready || !schemeOptionAvailable({ theme: activeTheme, value: option.value }, {})}
               onClick={() => picker.selectPreference({ preference: option.value })}
@@ -114,7 +141,8 @@ export function AdminThemes({ port, env, themes = ADMIN_THEMES, hooks = { useAdm
           {interpolate({ template: t({ locale, key: "Couldn't save the theme: {error}" }), vars: { error: picker.error } })}
         </p>
       ) : null}
-      <div className="theme-grid admin-themes-grid" role="radiogroup" aria-label={t({ locale, key: "Admin Themes" })}>
+      <ThemeLoadState locale={locale} picker={picker} />
+      <div className="theme-grid admin-themes-grid" role="radiogroup" aria-label={t({ locale, key: "Admin Themes" })} onKeyDown={handleRadioArrows}>
         {themes.map((theme) => {
           const active = picker.ready && theme.id === activeTheme.id;
           const { scheme } = resolveAdminThemeDocument({ choice: { themeId: theme.id, preference: picker.preference ?? "light" } }, { matchMedia, themes });
@@ -124,6 +152,7 @@ export function AdminThemes({ port, env, themes = ADMIN_THEMES, hooks = { useAdm
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active ? 0 : -1}
               disabled={!picker.ready}
               className={`theme-card admin-theme-card${active ? " active" : ""}`}
               onClick={() => picker.selectTheme({ themeId: theme.id })}

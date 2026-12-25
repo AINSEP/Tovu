@@ -92,7 +92,7 @@ function useStoredSettings({ port, root }: { port: AdminThemePort; root: HTMLEle
   const fetchInterface = useCallback(() => port.loadInterface(), [port]);
   const interfaceQuery = useFetchQuery({ key: ["settings", INTERFACE_NAMESPACE, queryScope], fetch: fetchInterface }, { enabled: !checking, staleTime: Infinity });
   const appearanceQuery = useAdminAppearanceSnapshot({ port }, { root });
-  return { interfaceConfig: interfaceQuery.data, appearance: appearanceQuery.data?.appearance };
+  return { interfaceQuery, appearanceQuery };
 }
 
 /**
@@ -100,9 +100,9 @@ function useStoredSettings({ port, root }: { port: AdminThemePort; root: HTMLEle
  * would undo the pre-paint bootstrap), and follows the OS while the scheme is "system".
  */
 export function useAdminThemeDocument(_required: object, { port = defaultAdminThemePort, env }: { port?: AdminThemePort; env?: AdminThemeDocumentEnv } = {}): void {
-  const { interfaceConfig, appearance } = useStoredSettings({ port, root: env?.root ?? document.documentElement }, {});
-  const themeId = interfaceConfig?.adminTheme;
-  const preference = appearance?.theme;
+  const { interfaceQuery, appearanceQuery } = useStoredSettings({ port, root: env?.root ?? document.documentElement }, {});
+  const themeId = interfaceQuery.data?.adminTheme;
+  const preference = appearanceQuery.data?.appearance.theme;
   useEffect(() => {
     if (themeId === undefined || preference === undefined) return undefined;
     const resolved = env ?? browserEnv();
@@ -125,6 +125,7 @@ interface AdminThemePicker {
   themeId: string | undefined;
   preference: SettingsThemeChoice | undefined;
   error: string | null;
+  loadFailure: { retry: () => void; retrying: boolean } | undefined;
   selectTheme(input: { themeId: string }, options?: Record<string, never>): void;
   selectPreference(input: { preference: SettingsThemeChoice }, options?: Record<string, never>): void;
 }
@@ -155,7 +156,10 @@ function resolvePickerValues(
  * confirms it; a failed save restores the stored choice and reports the error.
  */
 export function useAdminThemePicker(_required: object, { port = defaultAdminThemePort, env }: { port?: AdminThemePort; env?: AdminThemeDocumentEnv } = {}): AdminThemePicker {
-  const { interfaceConfig, appearance } = useStoredSettings({ port, root: env?.root ?? document.documentElement }, {});
+  const { interfaceQuery, appearanceQuery } = useStoredSettings({ port, root: env?.root ?? document.documentElement }, {});
+  const interfaceConfig = interfaceQuery.data;
+  const appearance = appearanceQuery.data?.appearance;
+  const failedRead = [interfaceQuery, appearanceQuery].find((read) => read.data === undefined && read.error);
   const invalidate = useInvalidate();
   const [pending, setPending] = useState<Partial<AdminThemeChoice>>({});
   const [error, setError] = useState<string | null>(null);
@@ -199,6 +203,7 @@ export function useAdminThemePicker(_required: object, { port = defaultAdminThem
     themeId,
     preference,
     error,
+    loadFailure: failedRead && { retry: failedRead.refetch, retrying: failedRead.isFetching },
     selectTheme: ({ themeId: nextId }, _options = {}) => {
       if (!interfaceConfig || !appearance || preference === undefined || nextId === themeId) return;
       commit({

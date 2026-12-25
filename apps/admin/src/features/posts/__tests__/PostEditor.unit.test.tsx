@@ -431,6 +431,7 @@ describe("Formatting toolbar — mark and block-type toggles", () => {
     render(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p1" />);
 
     const button = await screen.findByTitle(title);
+    expect(button).toHaveAccessibleName(title.split(" (")[0]);
     expect(button).toHaveAttribute("aria-pressed", "false");
     await user.click(button);
     expect(button).toHaveAttribute("aria-pressed", "true");
@@ -454,6 +455,7 @@ describe("Selection bubble menu — mark toggles", () => {
       expect(found).toBeDefined();
       return found!;
     });
+    expect(button).toHaveAccessibleName(title);
     fireEvent.click(button);
     expect(ctrl.editor!.isActive(mark)).toBe(true);
   });
