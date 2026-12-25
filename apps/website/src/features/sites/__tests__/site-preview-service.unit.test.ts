@@ -149,3 +149,22 @@ test("a throwing capture leaves the next queued site runnable", async () => {
   await service.idle();
   assert.deepEqual(saved, ["beta"]);
 });
+
+test("idle waits for work queued during browser shutdown", async () => {
+  const events: string[] = [];
+  const service = createSitePreviewService({
+    store: { version: () => null, read: () => null, write: () => T0 },
+    capture: {
+      async capture({ url }) { events.push(url); return Buffer.from("jpeg"); },
+      async close() {
+        events.push("closing");
+        if (events.length === 2) service.versions({ sites: SITES, targets: [BETA] });
+        await new Promise<void>(resolve => setImmediate(resolve));
+        events.push("closed");
+      },
+    },
+  });
+  service.versions({ sites: SITES, targets: [ALPHA] });
+  await service.idle();
+  assert.deepEqual(events, [ALPHA.url, "closing", "closed", BETA.url, "closing", "closed"]);
+});

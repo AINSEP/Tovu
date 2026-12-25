@@ -96,7 +96,15 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
       defer(() => { void previousDrain.then(runQueue).then(resolve, resolve); });
     });
   }
-  return { enqueue, get active() { return active; }, idle: () => drain };
+  async function idle(): Promise<void> {
+    // Closing the browser can overlap a listing that schedules another drain.
+    let current: Promise<void>;
+    do {
+      current = drain;
+      await current;
+    } while (current !== drain);
+  }
+  return { enqueue, get active() { return active; }, idle };
 }
 
 
