@@ -146,7 +146,7 @@ function parseReply<A extends OwnerStoreAction>({ action, output, code, note }: 
   try {
     const reply = singleLineJson({ output });
     stage = 'reply-envelope';
-    if (reply.version !== 1 || reply.action !== action) throw new Error();
+    requireReplyEnvelope({ reply, action });
     if (reply.ok === false) return ownerStoreFailure({ action, code: reply.error?.code });
     if (reply.ok !== true || code !== 0) throw new Error();
     stage = 'reply-data';
@@ -155,6 +155,11 @@ function parseReply<A extends OwnerStoreAction>({ action, output, code, note }: 
     note({ stage: code === 0 ? stage : `${stage}, exit ${code}` });
     return ownerStoreFailure({ action, code: 'operation-failed' });
   }
+}
+
+/** Treat an unexpected version or action as a malformed reply, including error replies. */
+function requireReplyEnvelope({ reply, action }: { reply: Record<string, unknown>; action: OwnerStoreAction }): void {
+  if (reply.version !== 1 || reply.action !== action) throw new Error();
 }
 
 /** The CLI prints exactly one JSON line; anything else (banners, partial writes) is a protocol failure.
