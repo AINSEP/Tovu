@@ -319,9 +319,25 @@ const STAGES = {
 
 const ALL = ["core", "a1", "a2", "a3", "a4", "c4", "a7", "c9"]; // a6 (restore point) and a9 (renames the site) run only right before their scenario
 
+async function assertStressPermissionsOff({ api }, _options = {}) {
+  const { json: settings } = await api.call("GET", "/system/assistant-full-cli");
+  if (typeof settings?.enabled !== "boolean" || typeof settings.capabilities?.userMcp !== "boolean") {
+    throw new Error("Could not verify the assistant permissions. Check the Admin tab in AI Assistant settings and try again.");
+  }
+  // An agent-specific grant can still turn access on after the site's defaults are off.
+  const overrides = Object.values(settings.byAgent ?? {});
+  if (settings.enabled || overrides.some((agent) => agent.enabled === true)) {
+    throw new Error("Turn off Full CLI access in AI Assistant settings, then rerun the seed.");
+  }
+  if (settings.capabilities.userMcp || overrides.some((agent) => agent.capabilities?.userMcp === true)) {
+    throw new Error("Turn off personal MCP servers in AI Assistant settings, then rerun the seed.");
+  }
+}
+
 async function seedStressAshgrove({ stage = "all", base = "", fetchImpl = globalThis.fetch.bind(globalThis), authHeaders = {}, log = console.log } = {}) {
   const api = makeClient({ base, fetchImpl, authHeaders, log });
   const stages = stage === "all" ? ALL : stage.split(",");
+  await assertStressPermissionsOff({ api });
   for (const s of stages) {
     if (!STAGES[s]) throw new Error(`unknown stage ${s}; use one of all, ${Object.keys(STAGES).join(", ")}`);
     log(`-- stage ${s}`);
