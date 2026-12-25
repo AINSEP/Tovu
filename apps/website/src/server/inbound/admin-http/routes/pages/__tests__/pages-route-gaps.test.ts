@@ -345,6 +345,24 @@ test("pages update: replaying an Idempotency-Key is 409 DUPLICATE_COMMAND naming
   assert.ok(body.changeSetId.length > 0);
 });
 
+test("page update routes let an automatic draft slug follow the new title", async (t) => {
+  const { app } = buildApp();
+  const baseUrl = await startTestServer(app, t);
+  for (const resource of ["pages", "posts"]) {
+    const page = await createPage(baseUrl, `Draft from ${resource}`);
+    const response = await fetch(`${baseUrl}${PAGES.replace(/pages$/, resource)}/${page.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: `Renamed from ${resource}`, slug: page.slug, bodyJson: VALID_BODY_JSON,
+        status: "draft", expectedVersion: page.version, pageSlugFromTitle: true,
+      }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).post.slug, `renamed-from-${resource}`);
+  }
+});
+
 test("pages update: a change-set record failure after the edit applied is rolled back to the exact prior page and surfaces as a 500", async (t) => {
   const { app, deps } = buildApp();
   const baseUrl = await startTestServer(app, t);
