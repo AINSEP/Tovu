@@ -17,10 +17,11 @@ import { describeError, observeAdminDto, observeCapabilityTools, observeDeclarat
  */
 
 const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
-// Re-pinned with each deliberate edit of the fixture (12-23): enabling a plugin no longer shows a card
+// Re-pinned with each deliberate edit of the fixture. 12-24: Jini 0.7.53 words the tool descriptions in
+// labelled sections and adds input examples and usage notes. 12-23: enabling a plugin no longer shows a card
 // (9a763446c2), and Jini now words the permission refusal and ships an input example and usage notes for
 // capability tools. The pin was stale before this, because earlier hand edits did not move it.
-const FIXTURE_SHA256 = "739054f4dbd204fd2366c28ac35995fa9975c68cda6d701f22e04bb0f6567484";
+const FIXTURE_SHA256 = "623be9510a40f4a695be82b4aabf9cbb06083be6f0bd012c0b3318325ea586e1";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 

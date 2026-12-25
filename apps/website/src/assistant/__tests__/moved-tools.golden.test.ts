@@ -118,9 +118,11 @@ async function approvals() {
   const confirmed = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
   confirmed.answer('confirm');
   const writeConfirmed = await confirmed.pending;
-  const deniedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
-  const denied = async (toolId: string) => outcome(await deniedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
-    emitSurface: async () => { throw new Error(`${toolId} must not prompt a denied principal`); } }) as never);
+  // Any signed-in person may run a plugin tool (owner, 12-21), so no grant is looked up: the read runs and the
+  // write reaches its approval card, which this recorder reports by name instead of answering.
+  const ungrantedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
+  const ungranted = async (toolId: string) => outcome(await ungrantedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
+    emitSurface: async () => { throw new Error(`${toolId} opened its approval card`); } }) as never);
   return {
     familyByEffect: APPROVAL_FAMILY_BY_EFFECT,
     families: Object.fromEntries(Object.values(APPROVAL_FAMILY_BY_EFFECT).concat(['installed-guidance', 'plugin-memory-read', 'plugin-memory-write'] as never)
@@ -128,7 +130,7 @@ async function approvals() {
     read: { prompted: false, result: outcome(read as never) },
     write: { prompted: true, rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
       cancelled: outcome(writeCancelled as never), confirmed: outcome(writeConfirmed as never), pluginCalls: fixture.calls.length },
-    deniedPrincipal: { read: await denied('p_acme_office__read_rows'), write: await denied('p_acme_office__append_rows'), pluginCalls: deniedFixture.calls.length },
+    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__append_rows'), pluginCalls: ungrantedFixture.calls.length },
   };
 }
 
