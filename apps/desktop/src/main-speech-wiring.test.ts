@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -14,22 +13,20 @@ import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
 import { speechHostFor } from "./main/speech-wiring.ts";
 import { SPEECH_HOST } from "./speech/speech-host-config.ts";
 
-const require = createRequire(import.meta.url);
-const { version: installedVoiceVersion } = require(path.resolve(path.dirname(require.resolve("@jini-ai/voice")), "../package.json")) as { version: string };
 const mainEntry = new URL("./main/index.ts", import.meta.url);
 
 test("unpackaged speech keeps the checkout host and helper cache", () => {
   assert.equal(speechHostFor({ isPackaged: false, userDataDir: "/unused" }), SPEECH_HOST);
 });
 
-test("packaged speech changes only the mac helper path to the installed voice version's userData cache", () => {
+test("packaged speech changes only the mac helper path to the stable userData cache", () => {
   const userDataDir = path.join(tmpdir(), "Tovu User Data");
   const originalBinaryPath = SPEECH_HOST.mac.binaryPath;
   assert.deepEqual(speechHostFor({ isPackaged: true, userDataDir }), {
     ...SPEECH_HOST,
     mac: {
       ...SPEECH_HOST.mac,
-      binaryPath: path.join(userDataDir, "speech", `jini-${installedVoiceVersion}`, "tovu-speech-helper"),
+      binaryPath: path.join(userDataDir, "speech", "tovu-speech-helper"),
     },
   });
   assert.equal(SPEECH_HOST.mac.binaryPath, originalBinaryPath, "packaged setup must not mutate the dev host");
@@ -46,7 +43,7 @@ test("Jini stages the archived Swift helper next to the packaged binary under us
   await mkdir(path.dirname(sourcePath), { recursive: true });
   await writeFile(sourcePath, swift);
   const host = speechHostFor({ isPackaged: true, userDataDir });
-  const expectedBinaryPath = path.join(userDataDir, "speech", `jini-${installedVoiceVersion}`, "tovu-speech-helper");
+  const expectedBinaryPath = path.join(userDataDir, "speech", "tovu-speech-helper");
   assert.equal(host.mac.binaryPath, expectedBinaryPath, "keep any cache writes within this fixture");
   const port = buildDefaultTranscriptionPort(
     { platform: "darwin", host },

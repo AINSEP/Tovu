@@ -245,10 +245,10 @@ describe("the real Swift helper (darwin toolchain)", { skip: process.platform !=
   });
 });
 
-// REGRESSION: fails if the legacy helper cache is reused for the explicit-locale protocol.
-test("the default native helper uses a separate protocol cache and preserves en-US", async () => {
+// The host passes a stable cache path. The source hash keeps helper protocols separate.
+test("the default native helper uses the source-hashed cache and preserves en-US", async () => {
   assert.equal(path.basename(DEFAULT_BINARY_PATH), "tovu-speech-helper");
-  assert.equal(path.basename(path.dirname(DEFAULT_BINARY_PATH)), "jini-v1");
+  assert.equal(path.basename(path.dirname(DEFAULT_BINARY_PATH)), ".build");
   const calls: unknown[] = [];
   const helper = sourceHashedBinary(DEFAULT_BINARY_PATH);
   const port = createMacOnDeviceTranscriptionPort({}, {
