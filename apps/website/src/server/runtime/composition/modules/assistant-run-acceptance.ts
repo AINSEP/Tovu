@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { peerChatMessage } from "@jini-ai/chat/core";
 import type { DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
@@ -168,10 +169,13 @@ export function ownerChatAcceptanceFor({ deps }: { deps: AssistantAcceptanceRout
   if (!ports) return undefined;
   return createOwnerChatAcceptance({
     ...ports, attach: ports.watch,
-    sleep: optional.sleep ?? (({ ms, signal }) => new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-    })),
+    sleep: optional.sleep ?? (async ({ ms, signal }) => {
+      try {
+        await delay(ms, undefined, { signal });
+      } catch (error) {
+        if (!signal?.aborted) throw error;
+      }
+    }),
   }, {});
 }
 
