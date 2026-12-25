@@ -9,16 +9,6 @@ export interface SandboxRenderInput {
   ctx: SiteRenderContext;
 }
 
-/** Both theme workers accept the same envelope and report errors for their own engine. */
-export function readSandboxRenderInput({ workerData }: { workerData: unknown }, _optional = {}): SandboxRenderInput | undefined {
-  if (
-    typeof workerData === "object" && workerData !== null &&
-    typeof (workerData as { source?: unknown }).source === "string" &&
-    typeof (workerData as { ctx?: unknown }).ctx === "object"
-  ) return workerData as SandboxRenderInput;
-  return undefined;
-}
-
 /** Host binding of the shared template-data builder: one body renderer and the catalog's money
  *  formatter. Shared by BOTH engine workers (`liquid-worker.ts`, `handlebars-worker.ts`) so the data
  *  contract a theme author writes against is the same in Liquid and Handlebars. */
