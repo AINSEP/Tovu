@@ -627,9 +627,8 @@ const EXTRA_TO_EXEMPT = {
 // Modules whose `no-deep-imports:<mod>` rule has had its full per-file Category 1/2/3 triage done
 // (every violation resolved to a mechanical redirect, a barrel export, or a named config exemption —
 // no open design question) and re-verified at 0 violations are promoted from `warn` to `error` here.
-// Promotion is per-module and applies only to the primary `no-deep-imports` rule; the two companion
-// rule families (`no-deep-value-imports-from-db-sqlite`, `no-non-seam-deep-imports-from-tool-
-// registration-caller`) stay `warn` until they get the same triage.
+// The main deep-import rule is promoted module by module. SQLite adapter value imports fail
+// across all guarded modules. Tool-registration callers still have outstanding warnings.
 const PROMOTED_NO_DEEP_IMPORTS = new Set([
   // 2026-08-13-features-post-deep-import-trace.md — 25 violations (20 wrong-door redirects, 2
   // barrel additions, 3 tool-registration-seam exemptions), re-verified at 0 after the fix.
@@ -668,11 +667,11 @@ const PROMOTED_NO_DEEP_IMPORTS = new Set([
   //    seam), not a barrel change.
   //  - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
   //    architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
-  //    no-deep-value-imports-from-db-sqlite:site-dir companion warning (1, schema-guard.ts) is
-  //    untouched by this promotion — companion rules stay warn until their own triage.
+  //    SQLite adapter companion is governed by the separate production-value rule.
   "features/widgets/resolvers",
   "features/media",
   "features/comments",
+  "features/settings",
   "platform/site-dir",
 ]);
 
@@ -733,6 +732,15 @@ const REVIEWED_IMPORT_PAIRS = [
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/read-applied-schema-identity.ts"],
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/schema-guard.ts"],
   ["server/runtime/lifecycle/local-site-process.ts", "platform/site-dir/read-site-dir.ts"],
+  // Credentials composition and the call route each need the narrow settings tool binding they use.
+  ["server/routes/route-deps/credentials-deps.ts", "features/settings/tool-registrations.ts"],
+  ["server/inbound/admin-http/routes/tools/call.ts", "features/settings/local-access-tools.ts"],
+  // Settings HTTP writes apply the domain's write policy at the route boundary.
+  ["server/inbound/admin-http/routes/settings/shared.ts", "features/settings/settings-write-policies.ts"],
+  // Renderers read narrow settings projections without loading the settings write service.
+  ["server/inbound/public-http/routes/site/pages/render-context/widgets.ts", "features/settings/public-assistant-settings.ts"],
+  ["server/inbound/public-http/routes/site/pages/render-context/site-title.ts", "features/settings/site-title-legacy.ts"],
+  ["assistant/index.ts", "features/settings/public-assistant-settings.ts"],
 ].map((pair) => pair.map((file) => `^apps/website/src/${file.replaceAll(".", "\\.")}$`));
 
 function noDeepImportRules(mod) {
@@ -796,7 +804,7 @@ function noDeepImportRules(mod) {
       // production adapter code; a test exercising two implementations against one contract suite
       // was never the concern it was written to police.
       name: `no-deep-value-imports-from-db-sqlite:${mod}`,
-      severity: "warn",
+      severity: "error",
       comment: `db/sqlite adapters may deep-import ${mod}'s port TYPES (the contract they implement) but never a runtime value.`,
       from: { path: DB_SQLITE, pathNot: TEST_FILES },
       to: { path: internals, pathNot: extraToExempt, dependencyTypesNot: ["type-only"] },
