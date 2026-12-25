@@ -18,6 +18,7 @@ async function writeJourney({ t, interrupted }: { t: TestContext; interrupted: b
   const port = await pickFreePort({ start: 24_400, span: 1_000 });
   assert.ok(port, "the journey fixture needs a free port");
   const url = "http://127.0.0.1:" + port;
+  const marker = path.basename(runtimeDir);
   const cliEntry = path.join(runtimeDir, "fixture-server.mjs");
   const manifestPath = path.join(runtimeDir, "boot.json");
   const config = path.join(runtimeDir, "playwright.config.mjs");
@@ -31,7 +32,7 @@ async function writeJourney({ t, interrupted }: { t: TestContext; interrupted: b
   writeFileSync(cliEntry, [
     'import { createServer } from "node:http";',
     'if (process.argv[2] === "serve") {',
-    '  createServer((_, res) => res.end("journey:" + process.pid))',
+    `  createServer((_, res) => res.end("journey:" + process.pid + ":" + ${JSON.stringify(marker)}))`,
     '    .listen(Number(process.argv.at(-1)), "127.0.0.1");',
     '}',
   ].join("\n"));
@@ -43,15 +44,16 @@ async function writeJourney({ t, interrupted }: { t: TestContext; interrupted: b
   const body = interrupted ? "await new Promise(() => {});" : "";
   writeFileSync(path.join(runtimeDir, "lifetime.spec.mjs"),
     'import { test } from "@playwright/test"; test("fixture", async () => { ' + body + ' });');
-  return { config, url };
+  return { config, url, marker };
 }
 
-async function serverPid({ url }: { url: string }): Promise<number | null | undefined> {
+async function serverPid({ url, marker }: { url: string; marker: string }): Promise<number | null | undefined> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(1_000) });
     const body = await response.text();
-    assert.match(body, /^journey:[1-9]\d*$/);
-    return Number(body.slice("journey:".length));
+    assert.match(body, /^journey:[1-9]\d*:/);
+    assert.equal(body.slice(body.lastIndexOf(":") + 1), marker);
+    return Number(body.split(":")[1]);
   } catch (error) {
     const code = (error as Error).cause as NodeJS.ErrnoException | undefined;
     if (code?.code === "ECONNREFUSED") return null;
@@ -60,10 +62,10 @@ async function serverPid({ url }: { url: string }): Promise<number | null | unde
   }
 }
 
-async function waitForServer({ url, serving }: { url: string; serving: boolean }): Promise<number | null> {
+async function waitForServer({ url, marker, serving }: { url: string; marker: string; serving: boolean }): Promise<number | null> {
   const deadline = Date.now() + (serving ? 15_000 : 5_000);
   while (Date.now() < deadline) {
-    const pid = await serverPid({ url });
+    const pid = await serverPid({ url, marker });
     if (pid !== undefined && (pid !== null) === serving) return pid;
     await delay(50);
   }
@@ -72,21 +74,24 @@ async function waitForServer({ url, serving }: { url: string; serving: boolean }
 
 for (const interrupted of [false, true]) {
   test("the journey web server stops after Playwright " + (interrupted ? "is killed" : "finishes"), { timeout: 30_000 }, async t => {
-    const { config, url } = await writeJourney({ t, interrupted });
+    const { config, url, marker } = await writeJourney({ t, interrupted });
     const runner = spawn(process.execPath, [cli, "test", "--config", config], { cwd: root, stdio: "ignore" });
     const exited = once(runner, "exit");
-    let pid: number | null = null;
     t.after(async () => {
       runner.kill("SIGKILL");
-      if (pid !== null && await serverPid({ url }) === pid) process.kill(pid, "SIGKILL");
+      const pid = await serverPid({ url, marker });
+      if (pid && await serverPid({ url, marker }) === pid) {
+        try { process.kill(pid, "SIGKILL"); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+      }
     });
     if (interrupted) {
-      pid = await waitForServer({ url, serving: true });
+      await waitForServer({ url, marker, serving: true });
       assert.ok(runner.kill("SIGKILL"));
       assert.deepEqual(await exited, [null, "SIGKILL"]);
     } else {
       assert.deepEqual(await exited, [0, null]);
     }
-    await waitForServer({ url, serving: false });
+    await waitForServer({ url, marker, serving: false });
   });
 }
