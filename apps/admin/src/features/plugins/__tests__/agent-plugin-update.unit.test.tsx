@@ -149,11 +149,17 @@ describe("AgentPluginUpdateControl, composed by its wired slot", () => {
     ["PLUGIN_UPDATE_PENDING", "An earlier update is still being recovered. Restart Tovu and try again."],
     ["PLUGIN_HOST_INCOMPATIBLE", "This plugin is not made for this Tovu version."],
     ["PLUGIN_MCP_PROVISION_FAILED", "The new version's MCP servers could not be set up; the previous version was restored."],
-    ["UPDATE_JOURNAL_INVALID", "Could not update the plugin. Try again."],
   ])("a 409 %s refusal reads in plain words, never the server's text", async (code, message) => {
     const port = createFakeAgentPluginInstallPort({ row: UPLOADED }, { failWith: new ApiError({ message: "server english", status: 409 }, { code }) });
     const { onUpdated } = await openAndUpload(port);
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("a refusal code without its own copy shows the server's reason and the code", async () => {
+    const port = createFakeAgentPluginInstallPort({ row: UPLOADED }, { failWith: new ApiError({ message: "The update record needs manual repair.", status: 409 }, { code: "UPDATE_JOURNAL_INVALID" }) });
+    const { onUpdated } = await openAndUpload(port);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The update record needs manual repair. (UPDATE_JOURNAL_INVALID)");
     expect(onUpdated).not.toHaveBeenCalled();
   });
 });
@@ -164,11 +170,14 @@ describe("useAgentPluginInstall — install vs update copy", () => {
     return renderHook(() => useAgentPluginInstall({ ...HOST_AGENT_INSTALL, port, t: (key) => `t:${key}`, onInstalled: vi.fn() }, update ? { update } : {})).result;
   }
 
-  it("an unrecognised install refusal is the install's own try-again line, translated", async () => {
-    const result = hookWith(async () => { throw new ApiError({ message: "raw", status: 409 }, { code: "SOMETHING_NEW" }); });
+  it.each([
+    ["with a code shows the server's reason and the code", { code: "SOMETHING_NEW" }, "t:raw (SOMETHING_NEW)"],
+    ["without a code is the install's own try-again line, translated", {}, "t:Could not install the plugin. Try again."],
+  ])("an unrecognised install refusal %s", async (_name, options, expected) => {
+    const result = hookWith(async () => { throw new ApiError({ message: "raw", status: 409 }, options); });
     act(() => result.current.onFileChange({ target: { files: [zip()] } } as never));
     await act(async () => result.current.install());
-    expect(result.current.error).toBe("t:Could not install the plugin. Try again.");
+    expect(result.current.error).toBe(expected);
     expect(result.current.updating).toBe(false);
   });
 
