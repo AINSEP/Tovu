@@ -18,6 +18,13 @@ describe("useAiAssistantTab", () => {
     expect(result.current.activeTabId).toBe(tabId);
   });
 
+  it("keeps obsolete selections on a rendered tab even without a router rerender", () => {
+    const { result } = renderHook(() => useAiAssistantTab({ tabId: "admin" }));
+    act(() => result.current.onTabChange("roadmap"));
+    expect(result.current.activeTabId).toBe("visitor");
+    expect(window.location.search).toBe("?tab=visitor");
+  });
+
   it.each([null, undefined, "not-a-real-tab", "", "roadmap"])("opens the visitor tab for %s", tabId => {
     const { result } = renderHook(() => useAiAssistantTab({ tabId }));
     expect(result.current.activeTabId).toBe("visitor");
@@ -40,6 +47,10 @@ it("keeps selection and route changes in sync, including a later deep link", () 
   act(() => result.current.onTabChange("admin"));
   expect(result.current.activeTabId).toBe("admin");
   expect(window.location.search).toBe("?tab=admin");
+  rerender({ tabId: "roadmap" });
+  expect(result.current.activeTabId).toBe("visitor");
+  rerender({ tabId: "admin" });
+  expect(result.current.activeTabId).toBe("admin");
   rerender({ tabId: "visitor" });
   expect(result.current.activeTabId).toBe("visitor");
 });

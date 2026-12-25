@@ -28,15 +28,19 @@ export function useWiredAiAssistant(): AiAssistantController {
  *  link can never look like a valid tab. */
 const AI_ASSISTANT_TAB_IDS = ["visitor", "admin"] as const;
 
+function resolveAssistantTab({ tabId }: { tabId: string | null | undefined }) {
+  return resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" });
+}
+
 /** Keeps the page subtitle and shell on the same tab, including standalone mounts.
  * URL changes remain owned by the existing navigation function. No I/O beyond navigation.
  * @complexity Time/space: O(1), with a fixed two-tab set.
  */
 export function useAiAssistantTab({ tabId }: { tabId: string | null | undefined }, _options = {}) {
-  const [activeTabId, setActiveTabId] = useState<string>(() => resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" }));
-  useEffect(() => { setActiveTabId(resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" })); }, [tabId]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => resolveAssistantTab({ tabId }));
+  useEffect(() => { setActiveTabId(resolveAssistantTab({ tabId })); }, [tabId]);
   const onTabChange = (nextTabId: string) => {
-    setActiveTabId(nextTabId);
+    setActiveTabId(resolveAssistantTab({ tabId: nextTabId }));
     navigateToAiAssistantTab({ nextTabId });
   };
   return { activeTabId, onTabChange };
@@ -56,5 +60,6 @@ export function resolveAiAssistantTabSubtitle({ tabs, activeTabId }: {
  * "fires even before any `?tab=` is present" behaviour as `SettingsUi.tsx`'s own `handleTabChange`.
  */
 export function navigateToAiAssistantTab({ nextTabId }: { nextTabId: string }, _options: Record<string, never> = {}): void {
-  navigate({ routePath: `/ai-assistant?tab=${nextTabId}` }, { replace: true });
+  const tabId = resolveAssistantTab({ tabId: nextTabId });
+  navigate({ routePath: `/ai-assistant?tab=${tabId}` }, { replace: true });
 }
