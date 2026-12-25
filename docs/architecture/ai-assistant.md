@@ -49,3 +49,11 @@ WordPress demonstrates the reach of a shared content and extension ecosystem. An
 | Site state | Site inventory, connected destinations, and storage | Use site-scoped reads. Apply the destination and approval policy to transfers. |
 
 Use the catalog to answer which actions are available for the current principal. Availability varies with site configuration, installed extensions, and permissions. Search by task and pass each operation through the existing executor so that the same enforcement applies regardless of how the agent discovered it. Keep the visitor widget on its separate visitor policy.
+
+## Feature cost telemetry and budgets
+
+Attribute usage at the provider call boundary where the caller knows the feature. Use stable features such as admin chat, visitor chat, and automation. Record the provider, model, outcome, input and output token counts, and currency and amount when reported. Keep workspace attribution in the usage store and use bounded feature, provider, and outcome labels for aggregate metrics.
+
+Count each billed provider attempt once using its stable invocation identity. A retry that spends money is a separate attempt. Where a provider supplies cumulative stream usage, persist the terminal total once. Record missing cost as unknown and report coverage alongside spend. Use provider-reported cost where possible. Label any estimate and retain its pricing version when an approved rate table is available.
+
+Let operators configure a monetary budget per workspace and feature for a defined period. Alert once per configured threshold and period, with the feature, spend, period, budget, and cost coverage. Reconcile late entries before closing the period. Keep alerts informational until an explicit enforcement policy is configured.
