@@ -42,13 +42,8 @@ function readNamedContentName({ tail }: { tail: string }, _optional = {}): strin
   const introducer = /\b(?:titled|called|named)\b/i.exec(tail);
   if (!introducer) return undefined;
   const suffix = tail.slice(introducer.index + introducer[0].length);
-  const prefix = /^\s*(?::\s*)?/.exec(suffix)![0];
-  let start = prefix.length;
-  if (start === suffix.length) {
-    start -= 1;
-  }
-  if (start < 0) return undefined;
-  return readContentNameValue({ value: suffix.slice(start) });
+  const value = suffix.replace(/^\s*(?::\s*)?/, "");
+  return readContentNameValue({ value });
 }
 
 function readContentNameValue({ value }: { value: string }, _optional = {}): string | undefined {
