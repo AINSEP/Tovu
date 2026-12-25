@@ -106,12 +106,14 @@ async function pullAll(
   const registry = await deps.loadFormDestinations({ workspaceId });
   const kit = optional.kit ?? createDeployHostKit({ observability: optional.observability });
   const receivers: ReceiverPull[] = [];
+  let imported = false;
+  const onImported = () => { imported = true; };
   try {
     for (const { scope, destination } of saved) {
-      receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError }));
+      receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError, onImported }));
     }
   } finally {
-    if (receivers.some(({ report }) => report.imported > 0)) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
+    if (imported) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   }
   return pullResult({ deps, workspaceId, receivers });
 }
@@ -136,11 +138,15 @@ type PullOneInput = { deps: FormSubmissionsCompositionDeps; workspaceId: string;
  * @complexity O(pull cap * rows) plus one lease claim and release. */
 async function pullLeased(
   required: PullOneInput & { trigger: "manual" | "automatic" },
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, trigger } = required;
   const leased = await withFormPullLease({ leases: deps.pullLeases, workspaceId, receiverKey: formDestinationKey({ scope, url: destination.url }),
-    token: deps.idGen.newId(), nowIso: deps.clock.nowIso(), leaseMs: FORM_PULL_LEASE_MS, trigger, pull: () => pullOne(required, optional) });
+    token: deps.idGen.newId(), nowIso: deps.clock.nowIso(), leaseMs: FORM_PULL_LEASE_MS, trigger, pull: async () => {
+      const result = await pullOne(required, optional);
+      if (result.report.imported > 0) optional.onImported?.();
+      return result;
+    } });
   if (leased.ran) return leased.result;
   return { report: { ...emptyReport({ scope, destination }), refused: leased.reason }, forms: [] };
 }
