@@ -137,6 +137,35 @@ test("a new site tool exposes the caller-safe outbound refusal as a typed error"
   assert.equal(textOf(reply).includes(internalDetail), false);
 });
 
+test("installed and refreshed tools expose only the caller-safe outbound refusal", async () => {
+  const reason = "The site's outbound policy refused this address.";
+  const internalDetail = "Private transport detail";
+  const registration = (id: string) => withExtensionApprovalPolicy({
+    registration: fakeAllowedRegistration(id, async () => {
+      throw new EgressRefusedError({ message: internalDetail }, { callerSafeMessage: reason });
+    }, { type: "object", properties: {} }),
+    family: "installed-guidance",
+  });
+  const installed = "fixture_installed_outbound";
+  const refreshed = "fixture_refreshed_outbound";
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    contributions,
+    registerInstalledExtensions: async ({ registry }) => {
+      registry.register(registration(installed));
+      assert.ok(registry.replaceAgentPluginRegistrations);
+      registry.replaceAgentPluginRegistrations({ registrations: [registration(refreshed)] });
+    },
+  });
+  await s.ready;
+
+  for (const toolId of [installed, refreshed]) {
+    const result = await s.executor.execute({ toolId, input: {}, principal: PRINCIPAL, run: RUN });
+    assert.equal(result.errorKind, "validation", toolId);
+    assert.ok(result.error?.includes(reason), toolId);
+    assert.equal(result.error?.includes(internalDetail), false, toolId);
+  }
+});
+
 test("a supplemental collision keeps the original gateway handler and admits the next sibling", async t => {
   const reporter = testToolReporter();
   const record = t.mock.method(reporter, "record");

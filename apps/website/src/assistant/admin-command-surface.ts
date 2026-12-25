@@ -9,7 +9,6 @@ import {
   createToolRegistry,
   isReadOnlyTool,
   toolRegistryRevision,
-  ToolInputError,
   type Principal,
   type RunRef,
   type SurfaceEmitter,
@@ -17,8 +16,6 @@ import {
   type ToolRegistration,
   type ToolRegistry,
 } from "@jini-ai/core";
-import { forbiddenRule, reclassifyToolError } from "@jini-ai/core/model-facing-tool-errors";
-import { ForbiddenError } from "@jini-ai/cms/core";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
@@ -44,7 +41,7 @@ import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, report
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
-import { EgressRefusedError } from "@jini-ai/platform/http/guarded";
+import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
@@ -267,28 +264,6 @@ function composeSurfaceExecutor(
 /** Why a helper: the receipt port joins the one surfaces object every first-party tool (and human-confirm) reads; absent, cards behave as before. */
 export function surfacesWithReceipts({ surfaceExchanges }: { surfaceExchanges: SurfaceExchangeStore }, { approvalReceiptsFor }: Pick<AdminCommandSurfaceOptions, "approvalReceiptsFor"> = {}) {
   return approvalReceiptsFor ? { surfaceExchanges, approvalReceiptsFor } : { surfaceExchanges };
-}
-
-/** The daemon executor redacts every other throw as an internal fault, so a missing permission reached
- * chat with no name. Domains that word their own refusal have already converted theirs by here. */
-const REFUSAL_RULES = [forbiddenRule({ domainPrefix: "TOOL", error: ForbiddenError })];
-
-/** An outbound policy decision is actionable. Its caller-safe text omits the private transport detail. */
-function withSurfaceToolRefusals(registration: ToolRegistration): ToolRegistration {
-  return {
-    ...registration,
-    async handler(ctx, options) {
-      try {
-        return await registration.handler(ctx, options);
-      } catch (err) {
-        if (err instanceof EgressRefusedError) {
-          const reason = err.callerSafeMessage.replace(/\.$/, "");
-          throw new ToolInputError({ message: `${reason}. Check the address or ask the site owner which addresses are allowed.` });
-        }
-        throw reclassifyToolError({ err, rules: REFUSAL_RULES });
-      }
-    },
-  };
 }
 
 /** Register the assistant's own tools, then any the host adds after seeing them. O(t) in tools. */
