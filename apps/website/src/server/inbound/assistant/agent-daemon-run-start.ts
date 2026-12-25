@@ -226,6 +226,7 @@ function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { 
     // The dispatch marker is an envelope line for development tooling.
     const dispatchMarker = /^<<SUBAGENT_DISPATCH>>[ \t]*(?:\r?\n(?:[ \t]*\r?\n)*|$)/;
     const prompt = rawPrompt.replace(dispatchMarker, "");
+    if (prompt !== rawPrompt && !prompt.trim()) throw new Error("Missing request after dispatch marker");
     const coldStartContext = rawColdStartContext?.replace(dispatchMarker, "");
     noteFullRunInput({ routeDeps, tracing, runId: run.id, input: prompt });
     const principal = Object.freeze({ id: principalId });

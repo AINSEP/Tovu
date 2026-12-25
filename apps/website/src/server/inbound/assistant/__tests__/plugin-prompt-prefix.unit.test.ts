@@ -150,3 +150,9 @@ test("a cold start also strips the leading dispatch marker from the selected his
   assert.match(captured.prompt, /Earlier context/);
   assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
 });
+
+test("a dispatch marker without a request fails before launch", async () => {
+  await assert.rejects(captureDaemonRun({ prompt: "<<SUBAGENT_DISPATCH>>\n  " }, {
+    bindings: { console: { error() {}, warn() {}, log() {} } },
+  }), { message: "The assistant could not start: the request was malformed." });
+});
