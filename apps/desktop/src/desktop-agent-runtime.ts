@@ -12,6 +12,7 @@ import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-a
 type Pad = Record<string, never>;
 type HostRequired = AssistantHostRequired<unknown, unknown, unknown>;
 type InstallConnector = typeof installOwnedJsonAgent;
+const DESKTOP_MCP_SERVER_NAME = "tovu-desktop";
 
 /** The native runtime is app-owned and is also the source for the desktop inventory. */
 export function bindDesktopExecution(
@@ -39,7 +40,7 @@ export function bindDesktopExecution(
       runtime: { spawn: nodeSpawnPort, processes, fileLock, writer, commandShell: nodeCommandShell({ env: hostEnv }, { platform }) },
       agentRuntime: createAgentRuntimeBindings({ runtime: agentRuntime }),
       // An isolated CLAUDE_CONFIG_DIR loses the operator's Keychain login on macOS.
-      executorOptions: { claudeConfigDirIsolationEnabled: false },
+      executorOptions: { claudeConfigDirIsolationEnabled: false, mcpServerName: DESKTOP_MCP_SERVER_NAME },
     },
     mcp: {
       launch,
@@ -47,7 +48,7 @@ export function bindDesktopExecution(
         if (agentRuntime.getAgentDef({ id: agentId })?.externalMcpInjection !== "env-passthrough") return;
         const home = hostEnv.HOME ?? hostEnv.USERPROFILE ?? homeDirectory();
         await installConnector({ agentId, allowed, files: { fileLock, writer }, spec: launch,
-          ctx: { home, platform, serverName: "jini" },
+          ctx: { home, platform, serverName: DESKTOP_MCP_SERVER_NAME },
         });
       },
     },

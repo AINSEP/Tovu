@@ -19,7 +19,7 @@ import { buildAssistantRuntimeGuidance, createAssistantChromeProbe, type Assista
 import { resolveAgentPermissionMode } from "#src/contracts/core/agent-permission-mode";
 import { createAssistantAgentInventory } from "#src/assistant/agents";
 import { createCustomInstructionsCache } from "@jini-ai/agent-runtime/custom-instructions";
-import { resolveMcpJsonInjection } from "#src/assistant/mcp-injection";
+import { resolveMcpJsonInjection, SITE_MCP_SERVER_NAME } from "#src/assistant/mcp-injection";
 import { DEFAULT_AGENT_ID } from "./default-agent-id.js";
 
 export function createScopeRuntime({ env, toolExecTokenHolder }: { env: NodeJS.ProcessEnv; toolExecTokenHolder: NodeJS.ProcessEnv }, _optional = {}) {
@@ -148,6 +148,7 @@ const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, h
   onCleanupFailure: ({ runId }) => { cleanupFailures.add(runId); console.error('[agent-daemon] CLI cleanup failed'); },
   liveChats,
   mcpJsonInjection: bridgeInjection,
+  mcpServerName: SITE_MCP_SERVER_NAME,
   promptAugmenter: assistantPromptAugmenter,
   delegatedResultCorrelation,
   // `claudeConfigDirIsolationEnabled` deliberately left at its `@jini-ai/daemon` default (`false`) —
