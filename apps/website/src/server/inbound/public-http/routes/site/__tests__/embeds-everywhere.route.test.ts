@@ -736,11 +736,13 @@ for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefro
       } }),
     });
     await deps.widgetBindingRepo.upsert({ workspaceId, regionKey: "footer", areaEntryId: "footer-area", updatedAt: NOW });
+    const lookups = t.mock.method(deps.widgetBindingRepo, "findByRegion");
     const { server, baseUrl } = await startServer({ themes: [theme], entryRepo, widgetBindingRepo: deps.widgetBindingRepo });
     t.after(() => closeServer(server));
 
     const response = await fetch(`${baseUrl}/`);
     assert.equal(response.status, 200);
     assert.ok((await response.text()).includes("Widget from the footer region"), "the footer widget must render");
+    assert.equal(lookups.mock.callCount(), 1, "read the footer binding once per request");
   });
 }
