@@ -57,7 +57,7 @@ export function ToolbarBlockGroup({ editor, state: s, t, overflow }: SlottedGrou
       <button className={toolbarBtnClass({ active: s.bullet })} {...overflow.slot({ rank: 5 })} title={t("Bullet list")} aria-label={t("Bullet list")} aria-pressed={s.bullet} onClick={() => chain().toggleBulletList().run()}>• {t("List")}</button>
       <button className={toolbarBtnClass({ active: s.ordered })} title={t("Numbered list")} aria-label={t("Numbered list")} aria-pressed={s.ordered} onClick={() => chain().toggleOrderedList().run()}>1. {t("List")}</button>
       <button className={toolbarBtnClass({ active: s.taskList })} title={t("Task list")} aria-label={t("Task list")} aria-pressed={s.taskList} onClick={() => chain().toggleTaskList().run()}>☐ {t("List")}</button>
-      <button className={toolbarBtnClass({ active: s.quote })} title={t("Quote")} aria-pressed={s.quote} onClick={() => chain().toggleBlockquote().run()}>&ldquo; {t("Quote")}</button>
+      <button className={toolbarBtnClass({ active: s.quote })} title={t("Quote")} aria-label={t("Quote")} aria-pressed={s.quote} onClick={() => chain().toggleBlockquote().run()}>&ldquo; {t("Quote")}</button>
       <button className={toolbarBtnClass({ active: s.codeBlock })} title={t("Code block")} aria-label={t("Code block")} aria-pressed={s.codeBlock} onClick={() => chain().toggleCodeBlock().run()}>{"{ }"}</button>
       {/* Code block language (coordinator MSG #1, 2026-08-11) — every option is one of lowlight's
           own registered `common` grammar keys (`rules.ts`'s `CODE_LANGUAGE_OPTIONS`), so picking
