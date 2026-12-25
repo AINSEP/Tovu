@@ -1,3 +1,4 @@
+import { recordContentPostMiss } from "#src/assistant/content-post-miss";
 /** Desktop runs keep their own chat; this adapter lends them the serving site's gated tools. */
 import { randomUUID } from "node:crypto";
 import type { Principal, ToolDescriptor } from "@jini-ai/core";
@@ -114,7 +115,9 @@ export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
       const assertLive = () => {
         if (controller.signal.aborted || now() >= expiresAt) forbidden({});
       };
-      return { descriptors, executor: siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive }),
+      return { descriptors, executor: recordContentPostMiss({
+        inner: siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive }), reporter,
+      }),
         release: () => { controller.abort(); } };
     },
   }, { ttlMs });

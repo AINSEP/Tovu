@@ -14,7 +14,7 @@ import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import type { RouteDeps } from "#src/server/routes/types";
 import express from "express";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
@@ -26,12 +26,11 @@ async function boot({ t }: { t: test.TestContext }, _optional = {}): Promise<Sit
   return { deps, ...await bootAuthenticated(createApp(deps), t) };
 }
 
-async function bootAdapter({ t, now = Date.now, ttlMs = 300_000 }: {
-  t: test.TestContext; now?: () => number; ttlMs?: number;
+async function bootAdapter({ t, now = Date.now, ttlMs = 300_000, reporter = testToolReporter() }: {
+  t: test.TestContext; now?: () => number; ttlMs?: number; reporter?: ReturnType<typeof testToolReporter>;
 }, _optional = {}) {
   const deps = createRouteDeps();
   const app = express();
-  const reporter = testToolReporter();
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   const module = createAssistantByokModule({ routeDeps: deps, reporter });
   const sessions = registerDesktopSiteToolRoutes({ app, deps, reporter, calls: module.toolSurface.daemonCalls }, { now, ttlMs });
@@ -87,6 +86,26 @@ test("desktop site endpoints use the real executor and audit without accepting a
   assert.ok(sink.events.some(event => event.phase === "completed" && event.runId === grant.runId && event.principalId === ownerId));
   assert.ok(!await site.deps.chatRunLedger.durable!.find({ runId: grant.runId }, {}));
   assert.equal(histories.mock.callCount(), 0);
+});
+
+test("desktop streams the failed content read with its selector, code and one recorded reference", async t => {
+  const incidents = createRouteIncidentReporter();
+  const { site } = await bootAdapter({ t, reporter: incidents.reporter });
+  const grant = await issue({ site });
+  const response = await execute({ site, grant, toolId: "content_read.content_post", input: { slug: "missing-entry" } });
+  assert.equal(response.status, 200);
+  const line = (await response.text()).trim().split("\n").at(-1);
+  assert.ok(line);
+  const terminal = JSON.parse(line);
+  assert.equal(incidents.reports.length, 1);
+  const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+  assert.equal(terminal.type, "result");
+  assert.equal(typeof terminal.result.executionId, "string");
+  assert.equal(terminal.result.status, "failed");
+  assert.equal(terminal.result.errorKind, "validation");
+  assert.equal(terminal.result.errorCode, "CONTENT_POST_NOT_FOUND");
+  assert.equal(terminal.result.errorId, errorId);
+  assert.equal(terminal.result.error, `No post or page with slug missing-entry was found. (error ${errorId})`);
 });
 
 test("only the authenticated owner session may issue grants; wire identity cannot grant authority", async t => {

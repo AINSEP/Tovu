@@ -4,6 +4,7 @@ import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { findMediaByIdOrSlug } from "@jini-ai/cms/media";
 import type { MediaRepoPort } from "@jini-ai/core/contracts/site/cms-media";
+import { contentPostReadError } from "./content-post-miss.js";
 import { PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
 
 interface ContentTarget { key: string; entityType: "post" | "media"; authorizationEntityType: string; slugAlias: boolean }
@@ -149,8 +150,14 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
         return { input: next.input, notes: [...normalized.notes, ...next.notes] };
       },
       handler: withModelFacingErrors({ handlers: { target: async (ctx, options) => {
-        const input = await prepareTargetInputs({ input: requireInputRecord({ input: ctx.input }), target, toolId, deps, principalId: ctx.principal.id });
-        return registration.handler({ ...ctx, input }, options);
+        const input = requireInputRecord({ input: ctx.input });
+        let prepared;
+        try {
+          prepared = await prepareTargetInputs({ input, target, toolId, deps, principalId: ctx.principal.id });
+          return await registration.handler({ ...ctx, input: prepared }, options);
+        } catch (error) {
+          throw contentPostReadError({ toolId, error, input, resolved: prepared !== undefined });
+        }
       } }, rules: toolId.startsWith("pages_") ? [forbiddenRule({ domainPrefix: "PAGES", error: ForbiddenError })] : [] }).target!,
     };
   });

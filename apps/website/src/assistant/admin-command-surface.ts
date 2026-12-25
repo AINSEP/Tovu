@@ -1,3 +1,4 @@
+import { withContentPostMissResult } from "./content-post-miss.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { CommandRefusal, createCommandSurface, META_TOOLS, type CommandSurfaceHost } from "@jini-ai/mcp";
 import { createFederatedMcpPresetRegistry, readFrozenFederationToolNames, type FederationRuntime, type McpSessionPort, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -582,8 +583,8 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({}, { bearerToken: desktop.bearerToken }) },
   );
   const federation: FederationRuntime | undefined = extensions?.federation;
-  const executor = composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
-    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options);
+  const executor = withContentPostMissResult({ inner: composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
+    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options) });
 
   const ready = extensions?.installed ?? Promise.resolve();
   let skillRevision = 0;

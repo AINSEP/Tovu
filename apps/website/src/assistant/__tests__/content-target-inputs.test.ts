@@ -12,9 +12,14 @@ import { buildPagesRegistrations } from "@jini-ai/cms/pages/tool-registrations";
 import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
 import { deriveContentReadRegistrations } from "../content-read-tool.js";
 import { applyBatchInputs } from "../batch-tool-inputs.js";
-import { executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
+import { delegatedText, executeDelegatedRegisteredTool, executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "../../server/__tests__/helpers/route-incident-reporter.js";
 import { withContentTargets } from "./fixtures/content-target-inputs.js";
-import { withBatchInput, type BatchResult } from "@jini-ai/core";
+import { buildPostRegistrations } from "../../features/post/tool-registrations.js";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
+import { ToolInputError, withBatchInput, type BatchResult, type ToolExecutionContext } from "@jini-ai/core";
 import { permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { getSeoAgentToolCatalog } from "@jini-ai/cms/seo";
 
@@ -69,6 +74,79 @@ test("shared content target input handles media card reads and list batches, met
   }
   assert.equal((await mediaRepo.findById({ workspaceId: "w", id: "asset-1" }))!.alt, "A dashboard");
   assert.equal((await mediaRepo.findById({ workspaceId: "w", id: "asset-2" }))!.status, "trashed");
+});
+
+function postReadCard() {
+  const { deps, writes } = bareDeps();
+  // The REAL post registration, so the message under test is Jini's own classification, not a
+  // hand-written string: Posts and Pages share the post reader, which names the stored kind.
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const cards = deriveContentReadRegistrations({ sourceRegistrations: buildPostRegistrations(deps, { surfaceExchanges }) });
+  const [registration] = withContentTargets({ deps, registrations: cards.filter(card => card.descriptor.id === "content_read.content_post") });
+  assert.ok(registration);
+  return { registration, writes };
+}
+
+test("a missing page read is restated in plain words with the requested kind; the coded error stays on cause", async () => {
+  const { registration } = postReadCard();
+  const context: ToolExecutionContext = { executionId: "e", principal: { id: "caller" }, run: { id: "r" }, input: { id: "999999", kind: "page" }, signal: new AbortController().signal };
+  await assert.rejects(() => registration.handler(context), (error: unknown) => {
+    assert.ok(error instanceof ToolInputError);
+    assert.equal(error.message, "No page with id 999999 was found.");
+    assert.doesNotMatch(error.message, /CONTENT_POST_NOT_FOUND|HTTP/);
+    assert.ok(error.cause instanceof ToolInputError);
+    assert.match(error.cause.message, /^CONTENT_POST_NOT_FOUND: post '999999' was not found$/);
+    return true;
+  });
+  const result = await executeRegisteredTool({ registration, input: { id: "999999", kind: "page" } });
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorKind, "validation");
+  assert.equal(result.error, "No page with id 999999 was found.");
+});
+
+test("delegated page and post misses carry the domain code and the recorded incident ID", async () => {
+  const { registration, writes } = postReadCard();
+  const incidents = createRouteIncidentReporter();
+  for (const [index, input] of [{ id: "999999", kind: "page" }, { id: "owner's-post", kind: "post" }].entries()) {
+    const reply = await executeDelegatedRegisteredTool({ registration, input }, { incidents });
+    assert.equal(reply.isError, true);
+    assert.equal(incidents.reports.length, index + 1);
+    const errorId = assertRecordedIncidentId({ report: incidents.reports[index] });
+    assert.deepEqual(reply.structuredContent, { code: "CONTENT_POST_NOT_FOUND", errorId });
+    assert.equal(delegatedText(reply), `No ${input.kind} with id ${input.id} was found. (error ${errorId})`);
+    assert.doesNotMatch(delegatedText(reply), /HTTP|BAD_REQUEST|CONTENT_POST_NOT_FOUND/);
+  }
+  assert.equal(writes(), 0);
+});
+
+test("a delegated selector conflict keeps its validation error without recording a lookup miss", async () => {
+  const { registration } = postReadCard();
+  const incidents = createRouteIncidentReporter();
+  const reply = await executeDelegatedRegisteredTool({ registration, input: { id: "999999", kind: "page", slug: "home" } }, { incidents });
+  assert.equal(reply.isError, true);
+  assert.match(delegatedText(reply), /send exactly one of id or slug/);
+  assert.doesNotMatch(delegatedText(reply), /was found|ERR-/);
+  assert.deepEqual(incidents.reports, []);
+});
+
+test("a missing home handle keeps the resolver's guidance and never falls back to a literal id", async () => {
+  const guidance = "No page claims the root slug '/'. List pages to find their ids.";
+  const { deps } = recordingDeps({ resolvePost: async () => {
+    throw new ToolInputError({ message: `CONTENT_POST_NOT_FOUND: ${guidance}` });
+  } });
+  const sink: { input?: unknown } = {};
+  const [registration] = applyContentTargetInputs({ registrations: [synthetic("content_read.content_post", { id: {}, kind: {} }, sink)], deps });
+  assert.ok(registration);
+  const input = { id: "home", kind: "page" };
+  const local = await executeRegisteredTool({ registration, input });
+  assert.equal(local.error, guidance);
+  const incidents = createRouteIncidentReporter();
+  const reply = await executeDelegatedRegisteredTool({ registration, input }, { incidents });
+  assert.equal(reply.isError, true);
+  const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+  assert.equal(delegatedText(reply), `${guidance} (error ${errorId})`);
+  assert.deepEqual(reply.structuredContent, { code: "CONTENT_POST_NOT_FOUND", errorId });
+  assert.equal(sink.input, undefined);
 });
 
 test("shared lookup follows authorization for reads and writes", async () => {

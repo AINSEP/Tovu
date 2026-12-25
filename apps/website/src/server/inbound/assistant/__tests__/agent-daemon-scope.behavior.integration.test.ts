@@ -24,10 +24,19 @@ import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallba
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
-import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { createSystemClock } from "@jini-ai/platform/system";
+import { assertRecordedIncidentId, createComposedIncidentReporter, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import type { ScopeReporterFactory } from "../agent-daemon-scope.js";
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
+
+import { createToolRegistry, type ToolRegistration } from "@jini-ai/core";
+import { deriveContentReadRegistrations } from "#src/assistant/content-read-tool";
+import { withContentPostMissResult } from "#src/assistant/content-post-miss";
+import { withContentTargets } from "#src/assistant/__tests__/fixtures/content-target-inputs";
+import { buildPostRegistrations } from "#src/features/post/tool-registrations";
+import { bareDeps } from "#src/server/inbound/admin-http/routes/posts/__tests__/preview-fixtures";
 
 function gate() {
   let release!: () => void;
@@ -39,6 +48,7 @@ const changed = new EventEmitter();
 const delegatedRoutes: Parameters<typeof mounting.mountJiniRoutes>[0]["routes"] = [];
 const controls = {
   handlers: [] as string[],
+  liveToolRoutes: false,
   note(event: string) { this.events.push(event); changed.emit("change"); },
   events: [] as string[],
   launches: [] as daemon.AgentExecutorRunInput[],
@@ -79,7 +89,7 @@ async function until(predicate: () => boolean) {
 }
 
 mock.module("@jini-ai/daemon/http", { namedExports: { ...http,
-  delegatedToolRoutes: (input: Parameters<typeof http.delegatedToolRoutes>[0]) => { controls.delegatedDeps = input.deps; return delegatedRoutes; },
+  delegatedToolRoutes: (input: Parameters<typeof http.delegatedToolRoutes>[0]) => { controls.delegatedDeps = input.deps; return controls.liveToolRoutes ? http.delegatedToolRoutes(input) : delegatedRoutes; },
   runRoutes: (input: Parameters<typeof http.runRoutes>[0]) => { controls.runDeps = input.deps; return http.runRoutes(input); },
 } });
 mock.module("../../../../platform/express/jini-routes.js", { namedExports: { ...mounting,
@@ -220,9 +230,22 @@ function fixtureActivity(_required = {}, _optional = {}) {
 }
 
 
-async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter }: {
-  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory;
+function mountSiteTool({ host, registration }: { host: express.Express; registration: ToolRegistration }, _options = {}) {
+  const registry = createToolRegistry({});
+  registry.register(registration);
+  const executor = withContentPostMissResult({ inner: daemon.createToolExecutor({ registry }) });
+  const { reporter, errors } = createRouteIncidentReporter();
+  const routeHost = mounting.daemonRouteHost({ context: { originPolicy: { isSameOrigin: () => false } },
+    parserLimitBytes: 1024 * 1024, errors });
+  const routes = http.toolExecutionRoutes({ host: routeHost, executor, listToolsFor: () => registry.list({}),
+    env: { JINI_TOOL_EXEC_TOKEN: "rpc-token" } });
+  mounting.mountJiniRoutes({ app: host, routes }, { rawBody: true, reporter });
+}
+
+async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter, registration }: {
+  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory; registration?: ToolRegistration;
 } = {}) {
+  controls.liveToolRoutes = registration !== undefined;
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
@@ -232,7 +255,8 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   controls.runDeps = undefined; controls.recordMessages = false; controls.messages = [];
   const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
-  host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
+  if (registration) mountSiteTool({ host, registration });
+  else host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
   host.get("/internal/component-catalog", (_req, res, next) => { if (controls.componentCatalog === undefined) next(); else res.json(controls.componentCatalog); });
   host.post("/internal/agent-plugin-preflight", (_req, res) => res.json({ prefix: "", refusalPrefix: "", pluginIds: [] }));
   const server = host.listen(0, "127.0.0.1");
@@ -242,7 +266,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   const token = "scope-behavior-token";
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
-    TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
+    TOVU_AGENT_DAEMON_TOKEN: token, JINI_TOOL_EXEC_TOKEN: "rpc-token", JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
     const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string } };
     return Response.json({ value: request.operation === "bootstrap" ? {
@@ -710,6 +734,36 @@ for (const durableBinding of [false, true]) {
     } finally { await h.close(); }
   });
 }
+
+test("the production delegated mount serializes a failed site read as an MCP error with one reference", async () => {
+  const { deps } = bareDeps();
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
+    idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const cards = deriveContentReadRegistrations({ sourceRegistrations: buildPostRegistrations(deps, { surfaceExchanges }) });
+  const [registration] = withContentTargets({ deps, registrations: cards.filter(card => card.descriptor.id === "content_read.content_post") });
+  assert.ok(registration);
+  const incidents = createRouteIncidentReporter();
+  const h = await harness({ registration, createErrorReporter: () => incidents.reporter });
+  try {
+    controls.execution = gate();
+    const runId = await h.start("content-miss");
+    await until(() => controls.launches.length === 1);
+    assert.ok(controls.runCredentials);
+    const runToken = controls.runCredentials.mint({ runId }, {});
+    const response = await fetch(`${h.url}/api/delegated-tool-calls`, { method: "POST", headers: {
+      authorization: `Bearer ${runToken}`, "content-type": "application/json", origin: h.url,
+    }, body: JSON.stringify({
+      runId, toolId: registration.descriptor.id, toolUseId: "read-missing-page", input: { id: "missing-page", kind: "page" },
+    }) });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(incidents.reports.length, 1);
+    const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+    assert.deepEqual(await response.json(), { result: { isError: true,
+      content: [{ type: "text", text: `No page with id missing-page was found. (error ${errorId})` }],
+      structuredContent: { code: "CONTENT_POST_NOT_FOUND", errorId },
+    } });
+  } finally { await h.close(); }
+});
 
 // Mutations: recover every interrupted tool; return undefined (or the raw failure) when the status read cannot confirm a publish.
 test("an interrupted static publish recovers with the unconfirmed-status guidance; other tools are not recovered", async () => {
