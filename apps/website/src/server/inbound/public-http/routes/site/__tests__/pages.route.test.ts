@@ -4,6 +4,8 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import test from "node:test";
 
 import type { PostRecord } from "@jini-ai/cms/posts/post";
@@ -56,6 +58,51 @@ async function startServer(
 
 function closeServer(server: ReturnType<typeof createServer>) {
   return new Promise<void>((resolve) => server.close(() => resolve()));
+}
+
+for (const tier of ["static", "templated"] as const) {
+  test(`publishes both token palettes on the home and secondary ${tier} routes`, async (t) => {
+    const themeDir = mkdtempSync(path.join(tmpdir(), "tovu-token-routes-"));
+    t.after(() => rmSync(themeDir, { recursive: true, force: true }));
+    const id = `token-${tier}`;
+    writeFileSync(path.join(themeDir, "theme.json"), JSON.stringify({
+      id, name: "Token routes", version: "1", tier, engine: 1, modes: ["dark", "light"],
+      defaultMode: "light", ...(tier === "static" ? { publishedPages: ["secondary"] } : {}),
+    }));
+    writeFileSync(path.join(themeDir, "tokens.json"), JSON.stringify({ "--color-probe": "#100100" }));
+    writeFileSync(path.join(themeDir, "tokens.light.json"), JSON.stringify({ "--color-probe": "#eeeeaa" }));
+    if (tier === "static") {
+      mkdirSync(path.join(themeDir, "pages"));
+      writeFileSync(path.join(themeDir, "pages", "index.html"), '<html><head><link rel="stylesheet" href="../css/styles.css" /></head><body>Home</body></html>');
+      writeFileSync(path.join(themeDir, "pages", "secondary.html"), "<html><head><title>Secondary</title></head><body>Secondary</body></html>");
+    } else {
+      mkdirSync(path.join(themeDir, "templates"));
+      writeFileSync(path.join(themeDir, "templates", "home.liquid"), "<main>Home</main>");
+      writeFileSync(path.join(themeDir, "templates", "entry.liquid"), "<main>{{ post.title }}</main>");
+    }
+    const theme = loadTheme({ themeDir, id, source: "site" });
+    assert.equal(theme.status, "valid", theme.errors.join(" "));
+    const { workspaceId } = createRouteDeps();
+    const post = {
+      id: "secondary", workspaceId, slug: "secondary", title: "Secondary", kind: "post",
+      status: "published", publishAt: "2020-01-01T00:00:00.000Z", bodyJson: { type: "doc", content: [] },
+    } as PostRecord;
+    const { server, baseUrl } = await startServer({
+      themes: [theme],
+      postRepo: new InMemoryPostRepo({}, { initialRows: tier === "templated" ? [post] : [] }),
+    });
+    t.after(() => closeServer(server));
+
+    for (const route of ["/secondary", "/"]) {
+      const response = await fetch(baseUrl + route);
+      assert.equal(response.status, 200, route);
+      const html = await response.text();
+      const head = html.slice(0, html.indexOf("</head>"));
+      assert.match(head, /:root\s*\{[^}]*--color-probe: #100100;/, route);
+      assert.match(head, /:root\[data-theme="light"\]\s*\{[^}]*--color-probe: #eeeeaa;/, route);
+      assert.match(head, /<html\b[^>]*\bdata-theme="light"/, route);
+    }
+  });
 }
 
 test("GET /welcome: a missing presentation-settings row — not the empty post list — is what must not 500", async (t) => {

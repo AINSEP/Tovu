@@ -1,4 +1,5 @@
 import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
+import { escapeHtml } from "@jini-ai/core/text";
 import type { DocumentAssets } from "@jini-ai/cms/presentation";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { SiteChatSelection } from "../site-chat-markup.js";
@@ -8,17 +9,18 @@ import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "#src/features/theme/entry-list-markup";
 // Every module counts in fresh render workers; omit the rendering re-export wrapper.
 import { renderThemeFontLinks } from "#src/features/theme/font-links";
+import { formatThemeTokenCss, injectColorMode } from "#src/features/theme/static-asset-contract";
 
 // ---------------------------------------------------------------------------
 // Page shell
 // ---------------------------------------------------------------------------
 
 /** Carries the same guessed-name aliases as the static tier's `:root` block — see `@jini-ai/cms/themes/token-aliases`. */
-function tokensToCss(tokens: Record<string, string>): string {
+function baseTokensToCss(tokens: DiscoveredTheme["tokens"]): string {
   const decls = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens })]
     .map(([name, value]) => `${name}: ${value};`)
     .join(" ");
-  return `:root { ${decls} }\n  body { font-family: var(--font-body, system-ui, sans-serif); }`;
+  return `:root { ${decls} }`;
 }
 
 /**
@@ -62,10 +64,16 @@ export function pageShell(required: {
   // `withEntryListStyleOnce` only ever matches its OWN `[data-tovu-entry-list]` wrapper attribute,
   // never a theme's own unrelated `.entry-list`-classed markup (`entryList`/`productEntryList`
   // below both use that class for the built-in post/product index).
-  return withEntryListStyleOnce({ html: document, attribute: ENTRY_LIST_ATTRIBUTE, style: ENTRY_LIST_DEFAULT_STYLE });
+  const mode = theme?.manifest.defaultMode;
+  const html = injectColorMode({ html: document, defaultMode: mode === undefined ? undefined : escapeHtml({ text: mode }) });
+  return withEntryListStyleOnce({ html, attribute: ENTRY_LIST_ATTRIBUTE, style: ENTRY_LIST_DEFAULT_STYLE });
 }
 
 function shellThemeAssets({ theme }: { theme: DiscoveredTheme | null }) {
   if (!theme) return { themeFontLink: '', themeStyle: '' };
-  return { themeFontLink: renderThemeFontLinks({ manifest: theme.manifest }), themeStyle: `${tokensToCss(theme.tokens)}${theme.css}` };
+  const palettes = Object.keys(theme.tokensLight).length ? formatThemeTokenCss(theme) : baseTokensToCss(theme.tokens);
+  return {
+    themeFontLink: renderThemeFontLinks({ manifest: theme.manifest }),
+    themeStyle: `${palettes}\n  body { font-family: var(--font-body, system-ui, sans-serif); }${theme.css}`,
+  };
 }
