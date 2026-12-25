@@ -220,7 +220,7 @@ function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { 
     // `frontendBindToken` also rides in this envelope but is deliberately not read here —
     // `createFrontendControl`'s own `resolveBindToken` above owns that field, so there is exactly
     // one place that decides which tab a run may drive.
-    const { prompt: rawPrompt, coldStartContext, principalId, attachmentIds, pluginRefIds, agentPluginState, model, reasoning,
+    const { prompt: rawPrompt, coldStartContext, principalId, attachmentIds, pluginRefIds, agentPluginState = { decision: null, excluded: [] }, model, reasoning,
       conversationId, pageContext, assistantMessageId: durableMessageId, recoveryMode, recoverySessionId, routine } =
       parseRunStartContextRef({ contextRef: request.contextRef });
     // The dispatch marker is an envelope line for development tooling.
