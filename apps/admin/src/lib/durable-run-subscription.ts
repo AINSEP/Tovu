@@ -32,7 +32,7 @@ export function sendPendingRunCancellation({ messageId, conversationId }: { mess
 export async function pendingStopError({ response }: { response: Response }, _optional = {}): Promise<Error> {
   const headline = `Stopping the assistant failed (HTTP ${response.status}).`;
   try {
-    const { text, truncated } = await readFetchResponseText({ response, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+    const { text, truncated } = await readFetchResponseText({ response, signal: AbortSignal.timeout(2_000), maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
     const body: unknown = truncated || !text.trim() ? undefined : JSON.parse(text);
     const { message } = decodeApiError({ body }, { fallbackMessage: "" });
     return new Error([headline, redactSecretShapes({ text: message }).text].filter(Boolean).join(" "));
