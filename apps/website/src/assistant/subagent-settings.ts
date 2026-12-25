@@ -1,4 +1,4 @@
-import { validateNativePermissionSnapshot, InvalidNativePermissionsError } from "@jini-ai/agent-runtime/native-permissions";
+import { validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { readEffectiveFailClosed, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY, CLI_CAPABILITY_KEYS, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
@@ -22,17 +22,11 @@ export async function readAssistantCliPermissions(required: {
 }
 
 /** Validates a persisted owner snapshot: the master flag and every known capability must be booleans.
- * @throws Error("Invalid CLI permissions") for any malformed snapshot, so the caller denies access.
+ * @throws InvalidNativePermissionsError for any malformed snapshot, so the caller denies access.
  * @complexity O(c) for the fixed capability list.
  */
 function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCliPermissions {
-  let validated: AssistantCliPermissions;
-  try {
-    validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
-  } catch (error) {
-    if (error instanceof InvalidNativePermissionsError) throw new Error("Invalid CLI permissions", { cause: error });
-    throw error;
-  }
+  const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
   const { enabled, capabilities } = validated;
   const { byAgent, userMcpDefaultOn } = required.value as Partial<AssistantCliPermissions> & { userMcpDefaultOn?: unknown };
   // Site-level saves before 2026-11-10 persisted personal MCP false as the default, whatever the
