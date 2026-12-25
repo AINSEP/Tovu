@@ -1,9 +1,8 @@
-import { expandPartials } from "@jini-ai/cms/widgets/markers";
+import { expandPartials, maskNonRenderableRegions } from "@jini-ai/cms/widgets/markers";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { injectListingScript } from "@jini-ai/cms/listing";
 import { injectMenuDropdownScript } from "@jini-ai/cms/navigation/dropdown";
 import { escapeHtml } from "@jini-ai/core/text";
-import { insertBeforeUncommentedTag } from "@jini-ai/cms/presentation/html";
 import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
 import { findUnrewrittenAssetPaths, formatThemeTokenCss, injectColorMode, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
@@ -60,9 +59,13 @@ function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme;
   const { html, theme, pageId } = required;
   const sentinel = tokenStylesheetSentinel({}, { apiVersion: theme.manifest.apiVersion });
   const style = `<style>\n${formatThemeTokenCss(theme)}\n</style>\n`;
-  if (html.includes(sentinel)) return html.replace(sentinel, () => style + sentinel);
+  // Masking preserves offsets so examples in comments and scripts stay untouched.
+  const markup = maskNonRenderableRegions({ html });
+  const link = markup.indexOf(sentinel);
+  if (link >= 0) return html.slice(0, link) + style + html.slice(link);
 
-  const rendered = insertBeforeUncommentedTag({ html, tag: "head", markup: style });
+  const end = markup.search(/<\/head\s*>/i);
+  const rendered = end < 0 ? html : html.slice(0, end) + style + html.slice(end);
   const outcome = rendered === html ? "design tokens were not injected" : "design tokens were inserted in the document head";
   console.warn(`[theme] static page '${theme.manifest.id}/${pageId}' is missing the exact token stylesheet sentinel; ${outcome}`);
   return rendered;

@@ -101,3 +101,13 @@ test("page links route home and sibling pages while preserving path-qualified an
   assert.equal(renderStaticPage({ theme, pageId: "index" }),
     '<a href="/">Home</a><a href="/about-us">About</a><a href="nested/about.html">Nested</a><a href="#about">Section</a>');
 });
+
+test("commented stylesheets and script examples cannot consume the palette", (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const examples = `<!-- ${STYLESHEET_SENTINEL} --><script>const end = "</head>";</script>`;
+  for (const link of ["", STYLESHEET_SENTINEL]) {
+    const source = `<html><head>${examples}${link}</head><body></body></html>`;
+    const html = renderStaticPage({ theme: makeTheme(source), pageId: "index" });
+    assert.ok(html?.includes('</script><style>\n:root {\n  --color: red;\n}\n:root[data-theme="light"] {\n  --color: white;'));
+  }
+});
