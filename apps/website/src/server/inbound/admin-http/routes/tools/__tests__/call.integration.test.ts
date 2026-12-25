@@ -102,16 +102,22 @@ test("only admits the two pilot tools and shares one executor with agent calls",
 
   const created = await post({ toolId: "redirects_create", input: rule });
   assert.equal(created.status, 200, await created.clone().text());
-  const { data: { rule: { id } }, executionId } = await created.json();
+  const { data: { rule: { id, version } }, executionId } = await created.json();
   const { executor } = mod.toolSurface;
   assert.match(executor.getAuditRecord({ executionId })?.runId ?? "", /^operator-session:/);
   const agent = await executor.execute({ run: { id: "agent-run" }, principal: { id: "redirect-operator" },
-    toolId: "redirects_update", input: { id, status: "disabled" } });
+    toolId: "redirects_update", input: { id, status: "disabled", priority: 7, expectedVersion: version } });
   assert.equal(agent.status, "completed");
   assert.equal(executor.getAuditRecord({ executionId: agent.executionId })?.runId, "agent-run");
-  const enabled = await post({ toolId: "redirects_update", input: { id, status: "active" } });
+  const stale = await post({ toolId: "redirects_update", input: { id, status: "active", expectedVersion: version } });
+  assert.equal(stale.status, 409, await stale.clone().text());
+  assert.equal((await stale.json()).error.code, "VERSION_CONFLICT");
+  const enabled = await post({ toolId: "redirects_update", input: { id, status: "active", expectedVersion: version + 1 } });
   assert.equal(enabled.status, 200, await enabled.clone().text());
-  assert.equal((await enabled.json()).data.rule.status, "active");
+  const { data: { rule: updated } } = await enabled.json();
+  assert.equal(updated.status, "active");
+  assert.equal(updated.version, version + 2);
+  assert.equal(updated.priority, 7);
 });
 
 test("the redirect handler refuses a session without redirect manage rights", async t => {

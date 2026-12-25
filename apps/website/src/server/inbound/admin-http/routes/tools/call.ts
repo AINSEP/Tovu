@@ -1,5 +1,6 @@
 import type { ToolDescriptor } from "@jini-ai/core";
-import { defineJsonRoute, err, ok, validationError, type Result, type RouteInputContext, type RouteErrorPorts, type ServerApiError } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, err, ok, routeReply, validationError, type Result, type RouteInputContext, type RouteErrorPorts, type RouteReply, type ServerApiError } from "@jini-ai/core/contracts/server";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { Express, Request, Response } from "express";
@@ -10,11 +11,11 @@ import type { OperatorPrincipalRecord } from "../../dev-auth.js";
 
 const TOOL_FIELDS = {
   redirects_create: ["matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
-  redirects_update: ["id", "status", "matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
+  redirects_update: ["id", "status", "matchType", "fromPattern", "toTarget", "statusCode", "priority", "override", "expectedVersion"],
 } as const;
 type PilotToolId = keyof typeof TOOL_FIELDS;
 type CallInput = { toolId: string; input: Record<string, unknown> };
-type CallOutput = { data: unknown; executionId: string };
+type CallOutput = { data: unknown; executionId: string } | RouteReply<{ error: ServerApiError }>;
 type OperatorRun = { id: string; initiator: "operator-session" };
 
 export interface LocalAccessShell {
@@ -85,6 +86,11 @@ function failedCall({ result }: { result: ToolExecutionResult }, _optional = {})
   }
   // The model result may include input and recovery guidance. Only use its allowlisted code.
   if (result.errorKind === "validation") {
+    if (result.error?.startsWith(`${VERSION_CONFLICT_CODE}:`)) {
+      return ok({ value: routeReply({ status: 409, body: { error: {
+        code: VERSION_CONFLICT_CODE, message: "This redirect changed since it was read. Read it again before updating.",
+      } } }) });
+    }
     const code = /^REDIRECTS_[A-Z_]+(?=:)/.exec(result.error ?? "")?.[0] ?? "";
     return err({ error: REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION! });
   }
