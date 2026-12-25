@@ -23,6 +23,15 @@ class CognitiveComplexityTest(unittest.TestCase):
         self.assertFalse(result.available)
         self.assertIn("exit 2", result.reason)
 
+    def test_incomplete_results_do_not_interrupt_the_report(self):
+        for output in ('[{}]', '[{"filePath":"example.ts","messages":[],"stats":null}]'):
+            with self.subTest(output=output), patch.dict(
+                measure.__globals__, {"run": lambda *args, **kwargs: (0, output, "")}
+            ):
+                result = measure("example.ts", 3)
+                self.assertFalse(result.available)
+                self.assertIn("Unexpected ESLint result", result.reason)
+
     def test_clean_source_reports_zero_threshold_breaches(self):
         result = self.measure_fixture("export function answer(): number { return 42; }\n")
         self.assertTrue(result.available, result.reason)

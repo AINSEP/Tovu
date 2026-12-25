@@ -276,13 +276,15 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
         return unavailable(f"eslint produced no JSON ({(err or out).strip()[:300] or 'empty'})")
     try:
         files = json.loads(out)
+        if any(file.get("fatalErrorCount", 0) for file in files):
+            return unavailable("ESLint could not parse all matching files.")
         rows = cognitive_scores(files)
+        measured_files = sum(ran_cognitive_rule(file) for file in files)
     except ValueError as exc:
         return unavailable(str(exc))
+    except (KeyError, TypeError, AttributeError) as exc:
+        return unavailable(f"Unexpected ESLint result structure: {exc}")
 
-    if any(file.get("fatalErrorCount", 0) for file in files):
-        return unavailable("ESLint could not parse all matching files.")
-    measured_files = sum(ran_cognitive_rule(file) for file in files)
     if measured_files == 0:
         return unavailable("The cognitive-complexity rule did not run on any matching file.")
 
