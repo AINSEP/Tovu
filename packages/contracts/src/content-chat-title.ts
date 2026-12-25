@@ -12,7 +12,7 @@ export function deriveContentConversationTitle(
   // The generic text policy belongs to Jini; this adapter still owns only CMS-specific naming.
   // Later lines often list example pages. Keep naming anchored to the request's subject before
   // markup removal collapses those line boundaries into spaces; generic fallback keeps all text.
-  const subject = stripConversationTitleMarkdown({ text: required.prompt.trimStart().split(/\r?\n/, 1)[0]! });
+  const subject = stripConversationTitleMarkdown({ text: required.prompt.trimStart().split(/[\r\n\u2028\u2029]/, 1)[0]! });
   const prompt = stripConversationTitleMarkdown({ text: required.prompt });
   // Standalone resource/skill slugs are already meaningful titles; retain the existing behavior.
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prompt) && prompt.length <= 64) return prompt;
@@ -20,7 +20,7 @@ export function deriveContentConversationTitle(
   if (!content) return required.deriveFallback({ prompt });
   const tail = subject.slice(content.index + content[0].length);
   const title = readContentName({ tail });
-  if (title) return formatContentName({ prompt, contentKind: content[0], title });
+  if (title) return formatContentName({ prompt: subject, contentKind: content[0], title });
   // A dangling title introducer never identifies content. Fall back to the complete CMS action.
   const fallback = required.deriveFallback({ prompt });
   return stripDanglingContentName({ fallback });
@@ -39,16 +39,11 @@ function readQuotedContentName({ text }: { text: string }, _optional = {}): stri
 }
 
 function readNamedContentName({ tail }: { tail: string }, _optional = {}): string | undefined {
-  const introducer = /\b(?:titled|called|named)/i.exec(tail);
+  const introducer = /(?<![\p{L}\p{M}\p{N}_-])(?:titled|called|named)(?![\p{L}\p{M}\p{N}_-])/iu.exec(tail);
   if (!introducer) return undefined;
   const suffix = tail.slice(introducer.index + introducer[0].length);
-  const prefix = /^\s*(?::\s*)?/.exec(suffix)![0];
-  let start = prefix.length;
-  if (start === suffix.length) {
-    start -= 1;
-  }
-  if (start < 0) return undefined;
-  return readContentNameValue({ value: suffix.slice(start) });
+  const value = suffix.replace(/^\s*(?::\s*)?/, "");
+  return readContentNameValue({ value });
 }
 
 function readContentNameValue({ value }: { value: string }, _optional = {}): string | undefined {
@@ -73,8 +68,9 @@ function contentNameFinalLineStart({ text }: { text: string }, _optional = {}): 
 /** Preserve the complete CMS action when an introducer has no usable title. Scan each suffix once. */
 function stripDanglingContentName({ fallback }: { fallback: string }, _optional = {}): string {
   const lineStart = contentNameFinalLineStart({ text: fallback });
-  for (const match of fallback.matchAll(/(?<=\s)(?:titled|called|named)(?=\s|$)/gi)) {
+  for (const match of fallback.matchAll(/(?<=\s)(?:titled|called|named)(?=\s|:|$)/gi)) {
     let bodyStart = match.index + match[0].length;
+    if (fallback[bodyStart] === ":") bodyStart += 1;
     while (bodyStart < fallback.length && /\s/.test(fallback[bodyStart]!)) bodyStart += 1;
     if (bodyStart < lineStart) continue;
     let start = match.index;
