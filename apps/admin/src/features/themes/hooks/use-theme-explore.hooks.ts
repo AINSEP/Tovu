@@ -1385,6 +1385,8 @@ export function useThemeExplore(
       if (copyingRef.current) return;
       if (!confirmLeave()) return;
       copyingRef.current = true;
+      const started = openFileRef.current;
+      const generation = selectionGeneration.next();
       setCopyingPath(path);
       setError(null);
       try {
@@ -1394,8 +1396,11 @@ export function useThemeExplore(
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
+        const current = openFileRef.current;
+        if (current.themeId !== started.themeId) return;
         const adopted = adoptRefetchedState({ refetched });
         if (!adopted) return;
+        if (!selectionGeneration.isCurrent({ generation }) || !isSameOpenFile(current, started) || current.source !== started.source) return;
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
         const copied = adopted.files.find((f) => f.path === r.path);
@@ -1409,7 +1414,7 @@ export function useThemeExplore(
         copyingRef.current = false;
       }
     },
-    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState]
+    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState, selectionGeneration]
   );
 
   /**
