@@ -411,7 +411,7 @@ function visitorProviderTurnOptions({ provider, priorTurns, message, currentPage
           adapters: providerTurnAdapters,
           apiKey: provider.apiKey,
           model: provider.model,
-          system: currentPage
+          system: currentPage && capabilities.schemas.some(schema => schema.name === "get_published_entry")
             ? `${SYSTEM_PREAMBLE} The visitor’s current page slug is ${JSON.stringify(currentPage)}. For questions about this page, call get_published_entry with that slug first. If the entry is unavailable, say so.`
             : SYSTEM_PREAMBLE,
           // SPEC-046 REQ-3: bounded prior turns (if any) precede the live message as real multi-turn
