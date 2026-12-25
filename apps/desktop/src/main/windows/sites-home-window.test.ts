@@ -66,7 +66,7 @@ function fakeHome(overrides: Partial<SitesHomePorts<FakeHomeWindow>> = {}) {
   };
   const ports: SitesHomePorts<FakeHomeWindow> = {
     rendererPath: RENDERER_PATH,
-    sitesPreloadPath: "/app/dist/preload/preload.mjs",
+    sitesPreloadPath: "/app/dist/preload/preload.cjs",
     guestPreloadPath: "/app/dist/speech/preload-speech.cjs",
     userDataDir: "/user-data",
     fileExists: ({ filePath }) => filePath === RENDERER_PATH,
@@ -120,7 +120,7 @@ test("options: unsandboxed sites preload with the webview tag, the owner's 480x6
   const home = fakeHome();
   assert.deepEqual(sitesHomeWindowOptions({ ports: home.ports, boundsPath: "/user-data/window-bounds.json" }), {
     width: 1360, height: 900, minWidth: 480, minHeight: 600, title: "Tovu", show: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, preload: "/app/dist/preload/preload.mjs", webviewTag: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: "/app/dist/preload/preload.cjs", webviewTag: true },
   });
 });
 

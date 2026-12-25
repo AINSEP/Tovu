@@ -5,7 +5,7 @@ directories:
   buildResources: build
 
 # Only what the main process actually reads at runtime. Both preloads ship from `dist/**`, which
-# `npm run build` produces first: `SITES_PRELOAD_PATH` (`dist/preload/preload.mjs`) and
+# `npm run build` produces first: `SITES_PRELOAD_PATH` (`dist/preload/preload.cjs`) and
 # `SPEECH_PRELOAD_PATH` (`dist/speech/preload-speech.cjs`, compiled from `src/speech/preload-speech.cts`).
 # `src/**` is NOT optional despite `dist/**` existing: the entry, `src/main/index.ts`, imports its
 # siblings from `src/*.ts` directly (they are plain ESM, never bundled), and `APP_ICON_PATH` points at `src/renderer/public/brand/tovu-app-icon.png` — a Vite `publicDir` SOURCE whose copy
