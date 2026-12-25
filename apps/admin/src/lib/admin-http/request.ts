@@ -1,5 +1,6 @@
 import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconnect";
 import { decodeApiError } from "@jini-ai/protocol";
+import { redactPageMessage } from "@jini-ai/diagnostics/redaction/secrets-only";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
@@ -260,6 +261,11 @@ export const request = adminHttp.request;
 export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
 
 
+/** Screen diagnostics need to mask short credential values as well as host-specific keys. */
+export function redactAdminErrorText({ text }: { text: string }, _optional = {}): string {
+  return redactPageMessage({ text: redactSecretShapes({ text }).text, limit: 4096 });
+}
+
 /**
  * Shared translation from a thrown request error to operator-facing copy — the "opt-out by
  * default" base every screen should build on, instead of each one copy-pasting this exact base
@@ -293,12 +299,16 @@ export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
  * would be a regression, not a fix — see the audit fix's own instruction to preserve each
  * screen's existing per-code copy rather than picking one.
  *
- * @complexity O(1) — one `instanceof` check, no iteration.
- * @overallScore 100
+ * The diagnostic form includes the wire code and redacts the combined text before display.
+ * @complexity O(1) by default, O(n) in the diagnostic text length otherwise.
  */
-export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
-  if (e instanceof ApiError) return e.message || fallback;
-  return fallback;
+export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, { includeCode = false }: { includeCode?: boolean } = {}): string {
+  if (!(e instanceof ApiError)) return fallback;
+  const message = e.message || fallback;
+  if (!includeCode) return message;
+  const safeMessage = redactAdminErrorText({ text: message });
+  const safeCode = e.code && redactAdminErrorText({ text: e.code });
+  return safeCode ? `${safeMessage} (${safeCode})` : safeMessage;
 }
 
 /** The server incident reference, available only on a host API error with a string id. */

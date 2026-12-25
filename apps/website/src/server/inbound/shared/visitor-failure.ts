@@ -10,7 +10,7 @@ export function visitorFailureHtml(
   { message = "The site could not open this page.", action = "Reload this page. If the problem continues, report this error ID." }: { message?: string; action?: string } = {},
 ): string {
   const reference = /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? errorId : UNAVAILABLE_ERROR_ID;
-  return `<!doctype html><html lang="en"><title>Page unavailable</title><h1>${escapeHtml({ text: message })}</h1><p>${escapeHtml({ text: action })}</p><p>${reference}</p></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page unavailable</title></head><body><main><h1>${escapeHtml({ text: message })}</h1><p>${escapeHtml({ text: action })}</p><p>${reference}</p></main></body></html>`;
 }
 
 export function sendVisitorFailureHtml(

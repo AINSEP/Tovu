@@ -66,3 +66,33 @@ it("shows the effective mode and copies current MCP details only on demand", asy
     { toolId: "settings.local_access.set", input: { localAccess: "open" } },
   ]);
 });
+
+it("reports an unexpected read failure and shows the typed write refusal after retry", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let reads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url === languagePath) return Response.json({ data: [] });
+    expect(url).toBe(toolPath);
+    const { toolId } = JSON.parse(String(init.body));
+    if (toolId === "settings.local_access.set") {
+      return Response.json({ code: "CONFLICT", error: "The setting changed. Refresh before saving." }, { status: 409 });
+    }
+    if (++reads === 1) {
+      return Response.json({ code: "UNAVAILABLE", error: "Settings store unavailable. Bearer sample-secret-token" }, { status: 503 });
+    }
+    return Response.json({ data: { localAccess: "open" } });
+  }));
+
+  await act(async () => { renderPrivacy(); });
+  const diagnostic = warn.mock.calls.flat().join(" ");
+  expect(diagnostic).toContain("Settings store unavailable.");
+  expect(diagnostic).toContain("UNAVAILABLE");
+  expect(diagnostic).not.toContain("sample-secret-token");
+  expect(screen.queryByText("Local access")).toBeNull();
+
+  fireEvent.focus(window);
+  const locked = await screen.findByRole("button", { name: "Locked" });
+  fireEvent.click(locked);
+  expect(await screen.findByText("The setting changed. Refresh before saving. (CONFLICT)")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
+});
