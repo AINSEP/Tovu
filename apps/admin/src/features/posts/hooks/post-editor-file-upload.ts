@@ -126,12 +126,13 @@ export function handleFileDrop({ port, editor, files, pos, onError }: { port: Po
     uploadDroppedFile({ port, file }, { ...(onError ? { onError } : {}) }).then((result) => {
       // The upload can outlive the editor (the screen closed, or TipTap replaced the instance).
       if (!result || !isLiveEditor({ editor })) return;
-      editor
+      const inserted = editor
         .chain()
         .insertContentAt(pos, { type: "media", attrs: { assetId: result.assetId, transformName: "public", alt: result.alt } })
         .focus()
         .run();
-    });
+      if (!inserted) throw new Error("The editor rejected the insertion.");
+    }).catch((error: unknown) => onError?.({ file, error }));
   }
 }
 
