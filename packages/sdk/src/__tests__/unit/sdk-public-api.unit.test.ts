@@ -123,6 +123,11 @@ test("SDK consumer types resolve for sync/async filters and route/tool/widget/pr
     // @ts-expect-error unknown tokens must still be rejected
     const unknownToken: CapabilityToken = "providers.unknown";
     const provider: PluginProviderContribution = { contract: 'observability', id: 'example', contractVersion: 1, factory: (required, _optional = {}) => ({ port: required, dispose: () => {} }) };
+    async function lookup(sdk: PluginSdk) {
+      if (!sdk.plugins) return;
+      const plugin: import("@jini-ai/core/plugin-directory").PluginProvider | null = await sdk.plugins.getPlugin({ id: "example" });
+      const providers: readonly import("@jini-ai/core/plugin-directory").PluginProvider[] = await sdk.plugins.findProviders({ capability: "example" });
+    }
     function setup(sdk: PluginSdk) { sdk.routes.add(route); sdk.routes.add(emptyRoute); sdk.tools.add(tool); sdk.widgets.add(widget); sdk.providers.register(provider); }
     // @ts-expect-error a provider registration requires its factory
     function badSetup(sdk: PluginSdk) { sdk.providers.register({ contract: 'observability', id: 'example', contractVersion: 1 }); }`;
