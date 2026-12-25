@@ -232,6 +232,8 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     },
     getFailureGeneration: () => adminFailureChannel.getGeneration(),
     reportFailure: ({ error, path, method, generation, basePath, failureEntry }) => {
+      // Diagnostic uploads are best effort, so their delivery failures should stay in the collector.
+      if (basePath === BASE && method === "POST" && path === "/telemetry") return;
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
       if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
