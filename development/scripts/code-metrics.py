@@ -163,8 +163,6 @@ def metric_complexity(target: str, top: int) -> MetricResult:
         )
 
     rows = []
-    scanned_files = 0
-    unparsed_scores = False
     for f in data:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
@@ -266,6 +264,8 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
     # "Refactor this function to reduce its Cognitive Complexity from 41 to the 15 allowed."
     score_re = re.compile(r"Cognitive Complexity from (\d+)")
     rows = []
+    scanned_files = 0
+    unparsed_scores = False
     for f in data:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
