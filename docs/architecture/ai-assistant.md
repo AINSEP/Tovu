@@ -48,7 +48,7 @@ WordPress demonstrates the reach of a shared content and extension ecosystem. An
 | Diagnostics | Server logs, observability, and site checks | Scope diagnostic data to authorized principals and use redacted results. |
 | Site state | Site inventory, connected destinations, and storage | Use site-scoped reads. Apply the destination and approval policy to transfers. |
 
-Use the catalog to answer which actions are available for the current principal. Availability varies with site configuration, installed extensions, and permissions. Search by task and pass each operation through the existing executor so that the same enforcement applies regardless of how the agent discovered it. Keep the visitor widget on its separate visitor policy.
+Use the catalog to find candidate tools. Discovery filters some tools by principal, including owner-only routines. A visible tool can still require a permission or approval. Report an action as complete only when the executor or the resulting job confirms success. Search by task and pass each operation through the existing executor so that the same enforcement applies regardless of how the agent discovered it. Keep the visitor widget on its separate visitor policy.
 
 ## Feature cost telemetry and budgets
 
