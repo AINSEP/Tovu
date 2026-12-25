@@ -53,3 +53,23 @@ condition = "AND"
 paths = ['''^apps/website/src/platform/db/migrations/__tests__/source-digests\.ts$''']
 regexTarget = "line"
 regexes = ['''^\s*"(?:chat/|project/|commerce/)?\d{4}_[a-z0-9_]+": "[0-9a-f]{64}",?\s*$''']
+
+[[allowlists]]
+description = "Recorded hash of the credential tool descriptions, exact line only"
+condition = "AND"
+paths = [
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-c2p2-host-inputs\.test\.ts$''',
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-c2p2c-ports\.test\.ts$''',
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-x-host-operations\.test\.ts$''',
+]
+regexTarget = "line"
+regexes = ['''^\s*credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',\s*$''']
+
+[[allowlists]]
+description = "Made-up key in the redaction test, exact line only"
+condition = "AND"
+paths = [
+  '''^apps/desktop/src/describe-redacted-error\.test\.ts$''',
+]
+regexTarget = "line"
+regexes = ['''^\s*const secret = "tovu_ak_0123456789ab\.SECRETSECRETSECRETSECRET";\s*$''']
