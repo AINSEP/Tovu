@@ -602,3 +602,28 @@ test("non-object routine drafts are rejected without creating a routine or start
     assert.deepEqual(h.starts, []);
   } finally { await h.close(); }
 });
+
+test("shutdown waits for queued command beacons before closing the store", async t => {
+  const gate = deferred<void>();
+  const counts: number[] = [];
+  const h = harness(t, { writeBeacon: async ({ enabled }) => {
+    counts.push(enabled);
+    if (counts.length === 2) await gate.promise;
+  } });
+  await h.compose();
+  for (const name of ["First", "Second"]) {
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name, prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    assert.equal(created.ok, true);
+    await flush();
+  }
+  const closing = h.close();
+  try {
+    await flush();
+    assert.deepEqual(counts, [0, 1]);
+    assert.ok(h.handles[0]?.open);
+  } finally {
+    gate.resolve();
+    await closing;
+  }
+  assert.deepEqual(counts, [0, 1, 2]);
+});
