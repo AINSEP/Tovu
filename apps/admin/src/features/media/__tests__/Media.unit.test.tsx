@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ALLOWED_MIME_TYPES } from "@jini-ai/cms/media";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 
-import { Media } from "@jini-ai/admin/screens/media/Media";
+import { Media } from "../Media";
+import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
 import { MEDIA_PROPS } from "@/media-panel";
 import { gridResponseBody, isGridUrl } from "./media-grid-fetch.test-helper";
 import { mediaApi } from "@/features/media/api/media-api";
@@ -207,6 +208,86 @@ describe("page header", () => {
     renderScreen();
 
     expect(await screen.findByRole("button", { name: "Publish media" })).toBeInTheDocument();
+  });
+});
+
+describe("Media page file drops", () => {
+  beforeEach(() => {
+    fetchMock.mockImplementation(routeFetch([
+      { match: "/media", handler: async () => jsonResponse(MEDIA_RESPONSE) },
+      { method: "POST", match: "/media", handler: async () => jsonResponse({ media: ACTIVE_ITEM }) },
+    ]));
+    // jsdom has no DataTransfer constructor or writable FileList made from arbitrary Files.
+    vi.stubGlobal("DataTransfer", class {
+      files: File[] = [];
+      items = { add: (file: File) => this.files.push(file) };
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("sends every dropped image and video through the dialog uploader, one at a time", async () => {
+    const upload = vi.spyOn(mediaApi, "uploadMedia");
+    const submitted: Array<File | undefined> = [];
+    function useObservedMedia(input: Parameters<typeof useWiredMedia>[0]) {
+      const controller = useWiredMedia(input);
+      return { ...controller, upload: () => {
+        submitted.push(controller.fileInputRef.current?.files?.[0]);
+        return controller.upload();
+      } };
+    }
+    const { container } = renderScreen({ hooks: { ...requiredMediaHooks, useMediaHook: useObservedMedia } });
+    const header = await screen.findByRole("heading", { name: "Media" });
+    openUploadDialog();
+    fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [new File(["old"], "old.png")] } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Alt text (optional)" }), { target: { value: "Old description" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const drag = { dataTransfer: { types: ["Files"], files: [] } };
+    fireEvent.dragEnter(header, drag);
+    expect(screen.getByText("Drop images or videos here")).toBeVisible();
+    fireEvent.dragLeave(header, drag);
+    expect(screen.queryByText("Drop images or videos here")).toBeNull();
+    expect(fireEvent.dragOver(header, drag)).toBe(false);
+    expect(screen.getByText("Drop images or videos here")).toBeVisible();
+    const card = cardFor(container, "Sunset Photo.png");
+    const files = [new File(["a"], "a.png", { type: "image/png" }), new File(["b"], "b.mp4", { type: "video/mp4" })];
+    expect(fireEvent.drop(card, { dataTransfer: { types: ["Files"], files } })).toBe(false);
+    expect(screen.queryByText("Drop images or videos here")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Uploading…");
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    expect(submitted).toEqual(files);
+    expect(upload.mock.calls.map(([, options]) => options?.alt)).toEqual([undefined, undefined]);
+    expect(upload.mock.calls.map(([input]) => input)).toEqual([
+      { filename: "a.png", contentType: "image/png", dataBase64: "YQ==" },
+      { filename: "b.mp4", contentType: "video/mp4", dataBase64: "Yg==" },
+    ]);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("keeps the dialog's size error visible while continuing with the next file", async () => {
+    const upload = vi.spyOn(mediaApi, "uploadMedia");
+    renderScreen();
+    const header = await screen.findByRole("heading", { name: "Media" });
+    Object.defineProperty(screen.getByLabelText("File to upload"), "files", { writable: true, value: [] });
+    const large = new File(["a"], "large.mp4", { type: "video/mp4" });
+    Object.defineProperty(large, "size", { value: MEDIA_JSON_UPLOAD_MAX_BYTES + 1 });
+    fireEvent.drop(header, { dataTransfer: { types: ["Files"], files: [large, new File(["b"], "b.png", { type: "image/png" })] } });
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    expect(upload.mock.calls[0]?.[0].filename).toBe("b.png");
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent("This file is too large to upload here.");
+  });
+
+  it.each(["text/plain", "text/uri-list"])("leaves %s drags and drops alone", async (type) => {
+    const upload = vi.spyOn(mediaApi, "uploadMedia");
+    renderScreen();
+    const header = await screen.findByRole("heading", { name: "Media" });
+    const drag = { dataTransfer: { types: [type], files: [] } };
+    expect(fireEvent.dragEnter(header, drag)).toBe(true);
+    expect(fireEvent.dragOver(header, drag)).toBe(true);
+    expect(screen.queryByText("Drop images or videos here")).toBeNull();
+    expect(fireEvent.drop(header, drag)).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
   });
 });
 
