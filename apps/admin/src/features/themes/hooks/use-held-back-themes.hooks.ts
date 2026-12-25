@@ -1,4 +1,5 @@
 import { useConfirmRequest, type ConfirmDialogProps } from "@jini-ai/admin/react";
+import { useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
@@ -75,18 +76,25 @@ function useHeldBackList(
   _optional = {},
 ) {
   const [list, setList] = useState<ListState>(LOADING);
+  const settlement = useSettlementGeneration();
   const load = useCallback(async () => {
+    const generation = settlement.next();
     try {
       const { themes, chosenThemeHeldBack } = await port.list();
+      if (!settlement.isCurrent({ generation })) return;
       setList({ status: "ready", listFailure: null, themes, chosenThemeHeldBack });
       onLoaded(themes);
     } catch (error) {
+      if (!settlement.isCurrent({ generation })) return;
       setList(isSectionUnavailable({ error })
         ? { ...LOADING, status: "hidden" }
         : { ...LOADING, status: "error", listFailure: heldBackFailure({ error, fallbackKey: "failed to load held-back themes", t: tRef.current }) });
     }
-  }, [port, tRef, onLoaded]);
-  useEffect(() => { void load(); }, [load]);
+  }, [port, tRef, onLoaded, settlement]);
+  useEffect(() => {
+    void load();
+    return () => { settlement.next(); };
+  }, [load, settlement]);
   return { list, load };
 }
 
