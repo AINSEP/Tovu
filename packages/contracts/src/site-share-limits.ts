@@ -1,3 +1,5 @@
+import { MEDIA_MAX_DOCUMENT_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
+
 /**
  * Why: a share is portable site content, including unpublished work, without the source's
  * identity or runtime state. Construct a NEW trusted database: deleting private rows from a
@@ -10,7 +12,7 @@ export const SHARE_LIMITS = {
   maxArchiveBytes: 300 * 1024 * 1024,
   maxExpandedBytes: 300 * 1024 * 1024,
   maxFiles: 2000,
-  maxFileBytes: 64 * 1024 * 1024,
+  maxFileBytes: MEDIA_MAX_DOCUMENT_BYTES,
   maxManifestBytes: 2 * 1024 * 1024,
   maxPathSegments: 32,
 } as const;

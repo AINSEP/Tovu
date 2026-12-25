@@ -57,7 +57,9 @@ describe("abandoned run subscriptions", () => {
     const pending = new Promise<void>((resolve) => { accept = resolve; });
     const json = vi.fn(async () => ({ run: { id: "late-run" } }));
     const request = vi.fn(async (url: string) => {
-      if (url === "/api/runs/pending/cancel") return { ok: false, status: 500 };
+      if (url === "/api/runs/pending/cancel") return Response.json({
+        error: "Restart the site before stopping this run.",
+      }, { status: 500 });
       await pending;
       return { ok: true, json };
     });
@@ -86,7 +88,7 @@ describe("abandoned run subscriptions", () => {
 
     await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
       { message: "[assistant] Could not cancel the accepted run" },
-      { error: new Error("Stopping the assistant failed (HTTP 500).") },
+      { error: new Error("Stopping the assistant failed (HTTP 500). Restart the site before stopping this run.") },
     ));
     logged.mockRestore();
   });

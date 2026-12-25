@@ -120,7 +120,7 @@ for (const size of [-1, 1.5]) {
 for (const size of [0, MAX_DOCUMENT_BYTES + 1]) {
   test(`a Library document blob of ${size} bytes is refused`, async t => {
     const h = harness(t, withMedia([{ storageKey: "doc" }], [{ storageKey: "doc", sha256: "0".repeat(64), originalFilename: "a.pdf" }]), { sizeOf: async () => size, get: async () => assert.fail("must not fetch") });
-    await assert.rejects(prepareShareContent(h.ports), { code: "INVALID_DOCUMENT", message: "Library document blobs must be non-empty and at most 100 MiB; nothing was shared." });
+    await assert.rejects(prepareShareContent(h.ports), { code: "INVALID_DOCUMENT", message: "A Library document is empty or exceeds 100 MiB. Remove or replace it, then share the site again." });
   });
 }
 test("an empty blob that is not a document is shared", async t => {
@@ -129,7 +129,7 @@ test("an empty blob that is not a document is shared", async t => {
 });
 test("a blob over the ordinary-file cap is refused from its reported size", async t => {
   const h = harness(t, withMedia([{ storageKey: "big" }]), { sizeOf: async () => SHARE_LIMITS.maxFileBytes + 1, get: async () => assert.fail("must not fetch") });
-  await assert.rejects(prepareShareContent(h.ports), { code: "LIMIT_EXCEEDED", message: "Share file 'media/blob' exceeds the 64 MiB ordinary-file cap." });
+  await assert.rejects(prepareShareContent(h.ports), { code: "LIMIT_EXCEEDED", message: "Share file 'media/blob' exceeds the 100 MiB per-file limit. Remove or replace it, then export the site again." });
 });
 test("a blob whose bytes differ in length from its reported size is refused", async t => {
   const h = harness(t, withMedia([{ storageKey: "blob" }]), { sizeOf: async () => BLOB.length + 1, get: async () => BLOB });

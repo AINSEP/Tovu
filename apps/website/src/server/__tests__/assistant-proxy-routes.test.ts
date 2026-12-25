@@ -980,7 +980,7 @@ test("a non-JSON activation refusal still reports the daemon's status and a stru
   assert.deepEqual(await response.json(), {
     error: "The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.",
     code: "FRONTEND_ACTIVATION_FAILED",
-    detail: 'GET /api/active: HTTP 503; {"status":503}',
+    detail: 'GET /api/active: HTTP 503; {"message":"The daemon returned invalid JSON."}',
   });
 });
 
