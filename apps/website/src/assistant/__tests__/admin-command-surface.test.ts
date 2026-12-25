@@ -24,6 +24,7 @@ import { TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { issueToolFailureDiagnostic } from "@jini-ai/daemon/tool-recovery";
 import { InMemoryKeyring } from "../../features/webhooks/keyring.env.js";
+import { EgressRefusedError } from "@jini-ai/platform/http/guarded";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
@@ -114,6 +115,27 @@ function textOf(result: { readonly content: string | readonly ToolResultContentB
   if (typeof result.content !== "string") assert.fail(`expected a text tool result, got ${JSON.stringify(result.content)}`);
   return result.content;
 }
+
+test("a new site tool exposes the caller-safe outbound refusal as a typed error", async () => {
+  const toolId = "fixture_outbound";
+  const reason = "The site's outbound policy refused this address.";
+  const internalDetail = "Private transport detail";
+  const registration = fakeAllowedRegistration(toolId, async () => {
+    throw new EgressRefusedError({ message: internalDetail }, { callerSafeMessage: reason });
+  }, { type: "object", properties: {} });
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    installExtensions: false, contributions, hostRegistrations: () => [registration],
+  });
+  const result = await s.executor.execute({ toolId, input: {}, principal: PRINCIPAL, run: RUN });
+  assert.equal(result.errorKind, "validation");
+  assert.ok(result.error?.includes(reason));
+  assert.equal(result.error?.includes(internalDetail), false);
+
+  const reply = await forCaller(s).executeTool(call(META_TOOLS.execute, { toolId, input: {} }));
+  assert.equal(reply.isError, true);
+  assert.ok(textOf(reply).includes(reason));
+  assert.equal(textOf(reply).includes(internalDetail), false);
+});
 
 test("a supplemental collision keeps the original gateway handler and admits the next sibling", async t => {
   const reporter = testToolReporter();
