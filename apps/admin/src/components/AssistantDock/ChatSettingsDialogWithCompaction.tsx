@@ -3,9 +3,18 @@ import { ChatSettingsDialog } from "@jini-ai/chat/react";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
 import { ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
 import { assistantLiveChatsApi } from "../../lib/admin-http/assistant-live-chats-api";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { ApiError } from "../../lib/admin-http/request";
 import { settingsApi } from "../../lib/admin-http/settings-api";
 
 type Port = NonNullable<Parameters<typeof ChatSettingsDialog>[0]["historyCompaction"]>;
+
+function switchFailure({ error, fallback }: { error: unknown; fallback: string }): string {
+  if (!(error instanceof ApiError)) return fallback;
+  const message = error.message || fallback;
+  const text = error.code ? `${message} (${error.code})` : message;
+  return redactSecretShapes({ text }).text;
+}
 
 /** One on/off switch's port, on the site's workspace ledger (a missing value reads as on, like the
  * server). Loads on first open; hidden (undefined) until then or when the read fails.
@@ -20,7 +29,9 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     let active = true;
     settingsApi.getSettingsEffective({ namespace }).then(
       ({ data }) => { if (active) setOn(data.find(row => row.key === settingKey)?.value !== false); },
-      () => {},
+      (error: unknown) => {
+        if (active) console.warn(switchFailure({ error, fallback: "Could not load the chat setting." }));
+      },
     );
     return () => { active = false; };
   }, [open, on, namespace, settingKey]);
@@ -31,7 +42,9 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     try {
       await settingsApi.setSetting({ namespace, key: settingKey, scope: "workspace", valueJson: next });
       setOn(next);
-    } catch { setError("Could not save the change. Try again."); } finally { setBusy(false); }
+    } catch (error) {
+      setError(switchFailure({ error, fallback: "Could not save the change. Try again." }));
+    } finally { setBusy(false); }
   };
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
 }
@@ -43,7 +56,12 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
   useEffect(() => {
     if (!open) return;
     let active = true;
-    assistantLiveChatsApi.status().then((status) => { if (active) setLocked(status.locked === true); }, () => {});
+    assistantLiveChatsApi.status().then(
+      (status) => { if (active) setLocked(status.locked === true); },
+      (error: unknown) => {
+        if (active) console.warn(switchFailure({ error, fallback: "Could not check whether the host locks live chats." }));
+      },
+    );
     return () => { active = false; };
   }, [open]);
   return locked;
