@@ -45,6 +45,7 @@
  * because categories exist independently of whether any post/page has been published or tagged.
  */
 
+import { MAX_POST_SEARCH_LIMIT } from "@jini-ai/cms/posts/search";
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import { listTaxonomiesWithTerms, type TaxonomyListPort, type TermListPort } from "@jini-ai/cms/taxonomy";
 import { htmlToText } from "@jini-ai/platform/web";
@@ -185,10 +186,12 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
         const entry = byId.get(id);
         return entry ? [entry] : [];
       });
+      // The index caps hits before anonymous filtering. A full page can omit public body matches.
+      const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
       const term = query.toLowerCase();
       const localMatches = term ? entries.filter(entry =>
         entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term) ||
-        (indexed === null && entryText(entry).toLowerCase().includes(term)),
+        (scanBodies && entryText(entry).toLowerCase().includes(term)),
       ) : entries;
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];
