@@ -84,8 +84,10 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     const wasIdle = queue.length === 0 && active === null;
     queue.push(target);
     if (!wasIdle) return;
+    const previousDrain = drain;
     drain = new Promise<void>((resolve) => {
-      defer(() => { void runQueue().then(resolve, resolve); });
+      // A listing can enqueue work while the previous browser is still closing.
+      defer(() => { void previousDrain.then(runQueue).then(resolve, resolve); });
     });
   }
   return { enqueue, get active() { return active; }, idle: () => drain };
