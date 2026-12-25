@@ -293,12 +293,14 @@ export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
  * would be a regression, not a fix — see the audit fix's own instruction to preserve each
  * screen's existing per-code copy rather than picking one.
  *
- * @complexity O(1) — one `instanceof` check, no iteration.
- * @overallScore 100
+ * The diagnostic form includes the wire code and redacts the combined text before display.
+ * @complexity O(1) by default, O(n) in the diagnostic text length otherwise.
  */
-export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
-  if (e instanceof ApiError) return e.message || fallback;
-  return fallback;
+export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, { includeCode = false }: { includeCode?: boolean } = {}): string {
+  if (!(e instanceof ApiError)) return fallback;
+  const message = e.message || fallback;
+  if (!includeCode) return message;
+  return redactSecretShapes({ text: e.code ? `${message} (${e.code})` : message }).text;
 }
 
 /** The server incident reference, available only on a host API error with a string id. */
