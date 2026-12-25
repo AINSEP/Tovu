@@ -9,9 +9,6 @@ export { searchToolsAuditDetail, describeToolAuditDetail } from "@jini-ai/daemon
 export type { ToolCatalogAuditIdentity, ToolCatalogAttemptEvent } from "@jini-ai/daemon/tool-audit";
 export const SEARCH_TOOLS_TOOL_ID = "search_tools";
 export const DESCRIBE_TOOL_TOOL_ID = "describe_tool";
-// Local CLI catalog routes carry no per-request identity; never pretend these are real run/user IDs.
-export const UNSCOPED_TOOL_CATALOG_ROUTE_PRINCIPAL_ID = "system-tool-catalog-route";
-export const UNSCOPED_TOOL_CATALOG_ROUTE_RUN_ID = "unscoped-tool-catalog-route";
 export interface AppendToolCatalogAttemptOptions {
   now?: () => string; newAttemptId?: () => string; onSinkError?: (error: unknown) => void;
 }
