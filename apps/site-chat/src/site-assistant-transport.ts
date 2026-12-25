@@ -85,7 +85,13 @@ function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = 
   return recent
     .filter((m) => m.content.trim().length > 0)
     .map((m): Message => {
-      const content = m.content.length > MAX_HISTORY_MESSAGE_CHARS ? m.content.slice(0, MAX_HISTORY_MESSAGE_CHARS) : m.content;
+      let end = MAX_HISTORY_MESSAGE_CHARS;
+      if (m.content.length > end) {
+        const last = m.content.charCodeAt(end - 1);
+        const next = m.content.charCodeAt(end);
+        if (last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end -= 1;
+      }
+      const content = m.content.slice(0, end);
       return m.role === "user" ? { id: m.id, role: "user", content } : { id: m.id, role: "assistant", content };
     });
 }
