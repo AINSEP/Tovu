@@ -144,6 +144,7 @@ export function createSitePreviewCaptureForHost(
       try {
         const result = await capture.captureUrl({ url, viewport: VIEWPORT, fullPage: false,
           maxPageHeightPx: VIEWPORT.height, settleMs: PAINT_SETTLE_MS });
+        if (result.status != null && result.status >= 400) throw new Error(`Preview page returned HTTP ${result.status}`);
         return await resize({ png: Buffer.from(result.png), width: STORED_WIDTH_PX });
       } catch (error) {
         log(`[site-preview] native capture failed Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
