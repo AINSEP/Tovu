@@ -23,7 +23,7 @@
  * (`CardRenameOverlay`, `SiteGrid.tsx`), kept here beside the state they read so the overlay carries
  * markup only.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SITE_NAME_ERROR, siteNameError } from '../contracts/site-name.js';
 import { humanSiteError } from './site-shell-policy.js';
 import { dismissOnEscape } from '@jini-ai/ui/app-shell';
@@ -152,9 +152,11 @@ export function useSiteRename(
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
   const [renameError, setRenameError] = useState<string | null>(null);
 
   const startRename = (project: SiteRecord) => {
+    if (saveInFlight.current) return;
     setRenameError(null);
     // Seeded with the CURRENT name, so the common edit (fix a typo, add a word) starts from what is
     // there rather than from an empty field the operator has to retype.
@@ -163,6 +165,7 @@ export function useSiteRename(
   };
 
   const cancelRename = () => {
+    if (saveInFlight.current) return;
     setRenamingId(null);
     setRenameError(null);
   };
@@ -175,6 +178,7 @@ export function useSiteRename(
   }, [renamingId, saving]);
 
   const submitRename = async ({ id }: { id: string }, _options: Record<string, never> = {}) => {
+    if (saveInFlight.current || renamingId !== id) return;
     const decision = renameSubmission({ bridge: getBridge(), id, draft });
     if (decision.kind === 'refused') {
       // Set the error WITHOUT ever setting `saving` — a call that never reached the bridge did not
@@ -183,6 +187,7 @@ export function useSiteRename(
       setRenameError(decision.message);
       return;
     }
+    saveInFlight.current = true;
     setSaving(true);
     setRenameError(null);
     try {
@@ -192,6 +197,7 @@ export function useSiteRename(
     } catch (err) {
       setRenameError(describeRenameFailure({ error: err }));
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   };

@@ -248,6 +248,7 @@ function SiteCard({
         copy={copy}
         hidden={list.isHidden(project.id)}
         onToggleHidden={() => list.toggleHidden(project.id)}
+        renameDisabled={rename.saving}
         onRename={() => rename.startRename(project)}
         onRequestDelete={onRequestDelete}
         actions={actions}
@@ -604,6 +605,7 @@ function SiteCardMenu({
   copy,
   hidden,
   onToggleHidden,
+  renameDisabled = false,
   onRename,
   onRequestDelete,
   actions, useDismissibleDropdownHook = useDismissibleDropdown,
@@ -613,6 +615,7 @@ function SiteCardMenu({
   copy: DeleteActionCopy;
   hidden: boolean;
   onToggleHidden: () => void;
+  renameDisabled?: boolean;
   onRename: () => void;
   onRequestDelete: (id: string) => void;
   actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
@@ -649,7 +652,7 @@ function SiteCardMenu({
       </button>
       {open && (
         <div className="card__menulist" role="menu">
-          <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onRename })}>
+          <button type="button" role="menuitem" className="card__menuitem" disabled={renameDisabled} onClick={choose({ act: onRename })}>
             Rename…
           </button>
           {running && (
