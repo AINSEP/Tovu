@@ -104,3 +104,10 @@ test("a fallback that retains a dangling title colon keeps only the action", () 
     assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => prompt }), "Edit the page");
   }
 });
+
+test("later examples cannot change the action for a long subject", () => {
+  for (const separator of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
+    const prompt = 'Edit the page named "' + "x".repeat(75) + '"' + separator + "Example: publish a post";
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => assert.fail() }), "Edit page");
+  }
+});

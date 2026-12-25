@@ -20,7 +20,7 @@ export function deriveContentConversationTitle(
   if (!content) return required.deriveFallback({ prompt });
   const tail = subject.slice(content.index + content[0].length);
   const title = readContentName({ tail });
-  if (title) return formatContentName({ prompt, contentKind: content[0], title });
+  if (title) return formatContentName({ prompt: subject, contentKind: content[0], title });
   // A dangling title introducer never identifies content. Fall back to the complete CMS action.
   const fallback = required.deriveFallback({ prompt });
   return stripDanglingContentName({ fallback });
