@@ -1152,11 +1152,12 @@ export function useThemeExplore(
     // An externally deleted file may deliberately still have an unsaved buffer open.
     if (selected === null || !sourceLoaded || selectedReadable !== true) return;
     const selectedPath = selected;
+    const started = openFileRef.current;
     setSaving(true);
     setError(null);
     try {
       await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
-      setSavedSource(source);
+      if (isSameOpenFile(openFileRef.current, started)) setSavedSource(source);
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
       setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
