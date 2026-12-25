@@ -127,3 +127,9 @@ test("first-turn redesign retains the required plugin instruction when optional 
   assert.match(base.prompt, /Load ui-ux-design and tovu-theme before building/);
   assert.match(captured.prompt, /Load ui-ux-design and tovu-theme before building/);
 });
+
+test("the in-app launch removes a leading dispatch marker and retains the request", async () => {
+  const captured = await captureDaemonRun({ prompt: "<<SUBAGENT_DISPATCH>>\n\nRedesign this site" });
+  assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
+  assert.match(captured.prompt, /Redesign this site/);
+});
