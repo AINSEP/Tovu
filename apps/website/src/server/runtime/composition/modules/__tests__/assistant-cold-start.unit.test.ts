@@ -224,7 +224,7 @@ test("activation keeps the upstream refusal status and redacted recovery details
   assert.doesNotMatch(JSON.stringify(result.body()), /secret-token-value/);
 });
 
-test("activation reports a non-JSON upstream refusal using only its HTTP status", async t => {
+test("activation preserves a safe parse cause for a non-JSON upstream refusal", async t => {
   const previous = process.env.JINI_AGENT_DAEMON_URL;
   process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
   t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
@@ -238,7 +238,7 @@ test("activation reports a non-JSON upstream refusal using only its HTTP status"
   assert.equal(result.status(), 502);
   assert.deepEqual(result.body(), {
     error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
-    code: 'FRONTEND_ACTIVATION_FAILED', detail: 'GET /api/active: HTTP 502; {"status":502}',
+    code: 'FRONTEND_ACTIVATION_FAILED', detail: 'GET /api/active: HTTP 502; {"message":"The daemon returned invalid JSON."}',
   });
   assert.deepEqual(sends, [['http://127.0.0.1:12345/api/active', 'GET']]);
 });

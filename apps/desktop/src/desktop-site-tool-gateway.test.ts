@@ -77,6 +77,18 @@ test("a lost mutation response reports an uncertain outcome and never retries", 
   assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 1);
 });
 
+test("a refused site execution keeps its status and redacted reason", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const fixtureToken = "sk-ant-api03-" + "a".repeat(40);
+  h.respond(async () => Response.json({ error: { message: `Reopen the site and sign in again. ${fixtureToken}` } }, { status: 403 }));
+  await assert.rejects(view.executor.execute(call), (error: Error & { code?: string }) =>
+    error.code === "TOOL_NOT_DISPATCHED" &&
+    error.message.includes("HTTP 403") &&
+    error.message.includes("Reopen the site and sign in again.") &&
+    !error.message.includes(fixtureToken));
+});
+
 test("forwards approval surfaces in order and preserves terminal denial", async () => {
   const h = harness();
   const view = (await h.prepare())!;
@@ -164,9 +176,12 @@ test("approval replies preserve upstream references and handle malformed failure
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { message: "Unknown or expired site approval" });
-    for (let remaining = replies.length; remaining > 0; remaining--) {
+    for (let remaining = replies.length; remaining > 1; remaining--) {
       await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 500)" });
     }
+    await assert.rejects(h.gateway.answerSurface(approval), {
+      message: "Could not deliver site approval (HTTP 500): The site returned invalid JSON. Try again from the site's admin screen.",
+    });
   } });
   assert.equal(result.status, "confirmation-denied");
 });

@@ -11,6 +11,9 @@ import { adminStreamActivity, trackTransportActivity, type StreamActivity } from
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { adminLogger } from "./shell-collaborators";
+import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { decodeApiError } from "@jini-ai/protocol";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 export { terminalOutcomeNotice, terminalReasonNotice } from "@tovu/assistant-run-events";
 
 
@@ -32,12 +35,26 @@ const client = createAssistantTransportClient({ ports: {
    if (typeof messageId !== "string") return;
    const response = await sendPendingRunCancellation({ messageId, conversationId });
    // A refused cancel still resolves; without this the run keeps going and nothing records why.
-   if (!response.ok) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
+   if (!response.ok) throw await pendingStopError({ response });
   },
   logger: adminLogger,
  }, {}),
  agUi: agUiRunClient,
 } }, {});
+
+/** Read only the server's bounded refusal message, without copying malformed reply content to logs. */
+async function pendingStopError({ response }: { response: Response }, _optional = {}): Promise<Error> {
+  const headline = `Stopping the assistant failed (HTTP ${response.status}).`;
+  try {
+    const { text, truncated } = await readFetchResponseText({ response, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+    const body: unknown = truncated || !text.trim() ? undefined : JSON.parse(text);
+    const { message } = decodeApiError({ body }, { fallbackMessage: "" });
+    return new Error([headline, redactSecretShapes({ text: message }).text].filter(Boolean).join(" "));
+  } catch (error) {
+    const cause = error instanceof SyntaxError ? "The site returned invalid JSON." : "The site response could not be read.";
+    return new Error(`${headline} ${cause}`);
+  }
+}
 
 export interface CreateTovuAssistantTransportOptions {
   /**

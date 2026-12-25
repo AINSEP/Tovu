@@ -196,8 +196,10 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   const response = await fetchAgentDaemon({ req, res }, { ...daemon, path: "/api/active", method: "GET" });
   if (!response) return;
   if (!response.ok) {
-    // A non-JSON refusal still reports the upstream status to the browser.
-    const body: unknown = await response.json().catch(() => undefined);
+    // Parse errors can quote the payload. Keep the failure category without exposing those bytes.
+    const body: unknown = await response.json().catch((error: unknown) => ({
+      message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read.",
+    }));
     const detail = maskLocalPaths({ text: redactSecrets({ input: JSON.stringify(body ?? { status: response.status }) },
       { exactSecrets: [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value)) }) }).slice(0, 2048);
     res.status(response.status).json({ error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
