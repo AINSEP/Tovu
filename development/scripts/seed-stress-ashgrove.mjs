@@ -321,8 +321,9 @@ const ALL = ["core", "a1", "a2", "a3", "a4", "c4", "a7", "c9"]; // a6 (restore p
 
 async function assertStressPermissionsOff({ api }, _options = {}) {
   const { json: settings } = await api.call("GET", "/system/assistant-full-cli");
-  if (typeof settings?.enabled !== "boolean" || typeof settings.capabilities?.userMcp !== "boolean") {
-    throw new Error("Could not verify the assistant permissions. Check the Admin tab in AI Assistant settings and try again.");
+  // Permissions are projected off for non-owners regardless of the stored site settings.
+  if (settings?.canEdit !== true || typeof settings.enabled !== "boolean" || typeof settings.capabilities?.userMcp !== "boolean") {
+    throw new Error("Could not verify the site owner's assistant permissions. Open AI Assistant settings as the site owner and try again.");
   }
   // An agent-specific grant can still turn access on after the site's defaults are off.
   const overrides = Object.values(settings.byAgent ?? {});

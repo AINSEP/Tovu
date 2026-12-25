@@ -3,7 +3,7 @@ import test from "node:test";
 import "../seed-stress-ashgrove.mjs";
 
 const permissionPath = "/api/admin/v1/workspaces/workspace-local/system/assistant-full-cli";
-const disabled = { enabled: false, capabilities: { userMcp: false } };
+const disabled = { canEdit: true, enabled: false, capabilities: { userMcp: false } };
 
 async function seed(snapshot, calls) {
   return globalThis.seedStressAshgrove({
@@ -33,7 +33,8 @@ test("blocks seeding when access is enabled or cannot be verified", async () => 
     [{ ...disabled, capabilities: { userMcp: true } }, /Turn off personal MCP/],
     [{ ...disabled, byAgent: { local: { enabled: true } } }, /Turn off Full CLI access/],
     [{ ...disabled, byAgent: { local: { capabilities: { userMcp: true } } } }, /Turn off personal MCP/],
-    [{ enabled: false }, /Could not verify/],
+    [{ ...disabled, canEdit: false }, /Could not verify/],
+    [{ canEdit: true, enabled: false }, /Could not verify/],
   ]) {
     const calls = [];
     await assert.rejects(seed(snapshot, calls), error);
