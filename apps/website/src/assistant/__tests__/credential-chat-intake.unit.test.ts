@@ -73,3 +73,22 @@ test("real keys in the current prompt are still caught and still get the card no
     assert.ok(parseRunStartContextRef({ contextRef: contextRef }).prompt.includes(note));
   }
 });
+
+test("the durable envelope sanitizes nested text and preserves validated folder references", () => {
+  const fixtureToken = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const folders = [process.cwd()];
+  const userMessage = {
+    id: "m1", role: "user", content: "Review this", folders,
+    attachments: [{ id: "attachment-1", name: `Notes about ${fixtureToken}` }],
+  };
+  const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({
+    prompt: "Review this", userMessage, pageContext: { selectedText: [`Check ${fixtureToken}`] },
+  }) });
+  assert.equal(contextRef.includes(fixtureToken), false);
+  const safe = JSON.parse(contextRef);
+  assert.deepEqual(safe.userMessage.attachments, [{ id: "attachment-1", name: "Notes about [token removed]" }]);
+  assert.deepEqual(safe.pageContext.selectedText, ["Check [token removed]"]);
+  assert.deepEqual(safe.userMessage.folders, folders);
+  assert.equal(safe.secretRedacted, undefined);
+  assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
+});
