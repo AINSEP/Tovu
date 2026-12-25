@@ -491,14 +491,8 @@ def grep_counts(target: str) -> dict:
 def metric_dead_code(target: str, top: int) -> MetricResult:
     """Unused exports and files, as CANDIDATES only — never a delete list.
 
-    Two corrections learned the hard way, both of which inflated an earlier run:
-
-    1. Without `--directory`, knip scans the WHOLE repo. An earlier run reported
-       1,619 "unused exports in apps/website/src" that actually included
-       apps/admin, apps/site-chat, development/, and gitignored artifact dirs.
-    2. Unused FILES are nested under `issues[].files[]`, not a top-level `files`
-       key. Reading the wrong key silently reported 0 unused files when the real
-       number was in the hundreds.
+    Knip needs the root workspace configuration to build the import graph.
+    Filter its report afterward so imports from outside the target still count.
 
     Even correctly scoped, expect a low true-positive rate (~15% measured here).
     Knip cannot see dynamic import(), string-based registration, Vite/worker
@@ -506,13 +500,14 @@ def metric_dead_code(target: str, top: int) -> MetricResult:
     file. Treat every row as a candidate to verify, never as a finding.
     """
     started = time.time()
-    root = target.split("/src")[0] if "/src" in target else target
-    cmd = ["npx", "--yes", "knip", "--directory", root,
-           "--reporter", "json", "--no-exit-code"]
+    target_path = (REPO_ROOT / target).resolve()
+    cmd = ["npx", "--yes", "knip", "--reporter", "json", "--no-exit-code"]
     code, out, err = run(cmd, timeout=900)
     try:
         data = json.loads(out)
-    except json.JSONDecodeError:
+        if code != 0 or not isinstance(data, dict) or not isinstance(data.get("issues"), list):
+            raise ValueError("Knip did not return a complete report")
+    except ValueError:
         return MetricResult(
             "dead_code", False, tool="knip", command=" ".join(cmd),
             reason=f"no parseable JSON ({(err or out).strip()[:300] or 'empty'}). "
@@ -520,18 +515,25 @@ def metric_dead_code(target: str, top: int) -> MetricResult:
             duration_s=time.time() - started,
         )
 
-    # knip's JSON puts BOTH unused files and unused exports under `issues[]`.
-    # A top-level `files` key does not exist in this version; reading it returned 0.
-    issues = data.get("issues", []) if isinstance(data, dict) else data
-    if not isinstance(issues, list):
-        issues = []
+    def in_target(file: str) -> bool:
+        return bool(file) and (REPO_ROOT / file).resolve().is_relative_to(target_path)
+
+    # Knip reports issue groups by path. Read both forms of unused file entries.
     files, exports = [], []
-    for entry in issues:
+    for item in data.get("files", []) or []:
+        file = item if isinstance(item, str) else item.get("name", "")
+        if in_target(file):
+            files.append(file)
+    for entry in data["issues"]:
         if not isinstance(entry, dict):
             continue
         f = entry.get("file", "")
         for item in entry.get("files", []) or []:
-            files.append(item if isinstance(item, str) else item.get("name", ""))
+            file = item if isinstance(item, str) else item.get("name", "")
+            if in_target(file):
+                files.append(file)
+        if not in_target(f):
+            continue
         for kind in ("exports", "types", "duplicates", "enumMembers", "classMembers"):
             for item in entry.get(kind, []) or []:
                 name = item.get("name") if isinstance(item, dict) else str(item)
