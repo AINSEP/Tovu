@@ -5,7 +5,7 @@ import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 import { renderStaticPage } from "#src/features/theme/static-render";
 import { type StaticFeaturedImage } from "#src/features/theme/index";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
-import { expandPartials, scanEmbedMarkers, substituteMarkers, withInnerContentFinal } from "@jini-ai/cms/widgets/markers";
+import { expandPartials, scanEmbedMarkers } from "@jini-ai/cms/widgets/markers";
 import { resolvePageWidgets } from "@jini-ai/cms/widgets";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { markersOfType, COLLECTION_MARKER_TYPE } from "@jini-ai/cms/widgets/markers";
@@ -14,7 +14,7 @@ import { parseCollectionListConfig, humanizeFieldName, entryPublicHref } from "@
 import { formatDateLabel, resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { renderHtmlPageBody } from "../../../http/site/render/page-body.js";
-import { renderWidgetIr } from "../../../http/site/render/content-html.js";
+import { renderStaticRegions } from "../../../http/site/render/content-html.js";
 import { injectSiteAssistantIntoStaticPage } from "../../../http/site/render/site-assistant-mount.js";
 import type { TemplateRenderDeps, SiteRequestDeps, PostPreviewsAccess } from "./render-context/deps.js";
 import { resolveSiteTitleForRender, htmlEmbedHostDeps } from "./render-context/site-title.js";
@@ -51,12 +51,7 @@ export async function prepareStaticThemeMarkup({ deps, theme, html }: {
     input: { workspaceId: deps.workspaceId, resolvedRegions },
   }) : undefined;
 
-  return substituteMarkers({ html: expanded, resolve: marker => {
-    if (marker.type !== "region") return undefined;
-    const key = marker.config.key;
-    const items = typeof key === "string" && Object.hasOwn(widgets?.regions ?? {}, key) ? widgets?.regions[key] : undefined;
-    return items?.length ? withInnerContentFinal({ marker, inner: items.map(renderWidgetIr).join("") }) : marker.inner;
-  } }, { scan });
+  return renderStaticRegions({ html: expanded, regions: widgets?.regions ?? {}, scan });
 }
 
 export const finishStaticTierDocument = async (

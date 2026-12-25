@@ -9,7 +9,7 @@ import { pageShell } from "./render/document-shell.js";
 import { entryContent } from "./render/post-body.js";
 import { entryList, productEntryContent, productEntryList } from "./render/components/entry-lists.js";
 import { renderBlock } from "./render/blocks.js";
-import { renderWidgetRegion } from "./render/content-html.js";
+import { renderStaticRegions, renderWidgetRegion } from "./render/content-html.js";
 import { siteHeader, siteFooter } from "@jini-ai/cms/public-http/http/site/render/components/layout";
 import { EMPTY_INLINE_RESOLVED, EMPTY_MEDIA_TRANSFORM_VERSIONS, EMPTY_MEDIA_ASSET_METADATA } from "@jini-ai/cms/public-http/http/site/render/doc/doc-nodes";
 
@@ -30,7 +30,10 @@ export const renderSite = (required: RenderSiteRequired): Promise<string> => ren
   loadLiquidSandbox: () => import("./worker-sandbox.js"),
   loadHandlebarsSandbox: () => import("./worker-sandbox.js"),
   renderBlock,
-  renderStaticPage: input => renderStaticPage({ ...input, theme: required.theme! }) ?? undefined,
+  renderStaticPage: input => renderStaticPage({
+    ...input, theme: required.theme!,
+    renderRegions: html => required.widgets ? renderStaticRegions({ html, regions: required.widgets.regions }) : html,
+  }) ?? undefined,
   injectSiteAssistantIntoStaticPage,
   entryContent,
   entryList,

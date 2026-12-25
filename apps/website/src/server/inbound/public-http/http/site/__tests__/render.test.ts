@@ -3310,3 +3310,19 @@ test("a missing product template still renders the bound footer exactly once", a
   });
   assert.equal(html.split("Product footer").length, 2);
 });
+
+test("direct static home rendering consumes resolved footer widgets", async () => {
+  const theme = declarativeTheme({ type: "doc", content: [] });
+  const html = await renderSite({
+    theme: {
+      ...theme, manifest: { ...theme.manifest, tier: "static" },
+      pages: { index: `<html><head></head><body><div data-embed-config='{"type":"region","key":"footer"}'></div></body></html>` },
+    },
+    route: "home", siteTitle: "Shop", posts: [],
+    widgets: widgetsResult({
+      regions: { footer: [{ componentId: "text", props: { body: "Static footer" } }] },
+    }),
+  });
+  assert.match(html, /Static footer/);
+  assert.doesNotMatch(html, /data-embed-config/);
+});

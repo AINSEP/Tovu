@@ -91,6 +91,7 @@ interface StaticPageInput {
   theme: DiscoveredTheme;
   pageId: string;
   htmlOverride?: string;
+  renderRegions?: (html: string) => string;
   menus?: Readonly<Record<string, StaticMenuContent>>;
   postPreviews?: readonly StaticPostPreview[];
   /** See-more post-previews listings by listing key; a keyed marker absent here renders from `postPreviews`. */
@@ -153,6 +154,7 @@ export function renderStaticPage(
   warnUnrewrittenAssetPaths({ html, theme, pageId });
   html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode === undefined ? undefined : escapeHtml({ text: theme.manifest.defaultMode }) });
   html = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html: html, theme: theme });
+  if (required.renderRegions) html = required.renderRegions(html);
   html = injectMenuEmbeds({ html, menus: menus ?? {} });
   html = injectPostPreviewsEmbeds({ html, previews: postPreviews ?? [], batches: postPreviewBatches ?? new Map() }, { page: postPreviewsPage });
   html = injectCollectionEmbeds({ html, lists: collectionLists ?? new Map() });
