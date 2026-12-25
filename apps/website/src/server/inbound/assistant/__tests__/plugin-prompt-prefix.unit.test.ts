@@ -142,3 +142,11 @@ test("redesign instructions omit plugins excluded from the conversation", async 
   const both = await captureDaemonRun({ prompt, agentPluginState: { decision: null, excluded: ["tovu-theme", "ui-ux-design"] } });
   assert.doesNotMatch(both.prompt, /load_agent_plugin|ui-ux-design|tovu-theme/);
 });
+
+test("a cold start also strips the leading dispatch marker from the selected history", async () => {
+  const captured = await captureDaemonRun({
+    prompt: "Latest message", coldStartContext: "<<SUBAGENT_DISPATCH>>\nEarlier context\nLatest message",
+  }, { bindings: { agentCarriesOwnMemory: () => true } });
+  assert.match(captured.prompt, /Earlier context/);
+  assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
+});
