@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 
-import { createSiteAssistantTransport } from "../site-assistant-transport";
+import { buildVisitorRunInput, createSiteAssistantTransport } from "../site-assistant-transport";
 
 /** Repeated deliveries share an attempt; an explicit Retry allocates a fresh attempt. */
 
@@ -108,4 +108,20 @@ describe("site assistant transport — stable turn id", () => {
     assert.notEqual(fresh, first, "a conversation with no earlier turns is a new thread");
     assert.equal(new Set(bodies.map((b) => b.runId)).size, 3, "every turn is its own run");
   });
+});
+
+it("omits history left blank by the Unicode boundary and keeps whole characters", () => {
+  const history: ChatMessage[] = [
+    { id: "blank", role: "assistant", content: " ".repeat(1999) + "🌍" },
+    { id: "split", role: "user", content: "x".repeat(1999) + "🌍" },
+    { id: "fits", role: "assistant", content: "y".repeat(1998) + "🌍!" },
+    { id: "latest", role: "user", content: "next" },
+  ];
+  const input = { history, signal: new AbortController().signal };
+  const run = buildVisitorRunInput({ input, threadId: "thread", runId: "run" });
+  assert.deepEqual(run.messages, [
+    { id: "split", role: "user", content: "x".repeat(1999) },
+    { id: "fits", role: "assistant", content: "y".repeat(1998) + "🌍" },
+    history[3],
+  ]);
 });

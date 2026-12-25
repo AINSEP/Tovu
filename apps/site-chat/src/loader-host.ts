@@ -42,11 +42,14 @@ export function startSiteChatLoader({ install, loadAssets }: {
     }
   });
   events.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as Element | null;
-    if (typeof target?.closest === 'function' && target.closest('a[href="#open-chat"]')) {
-      event.preventDefault();
-      void loader.activate({});
-    }
+    const anchor = target?.closest?.('a[href="#open-chat"]');
+    if (!anchor || anchor.hasAttribute('download')) return;
+    const browsingTarget = anchor.getAttribute('target') ?? document.querySelector('base[target]')?.getAttribute('target');
+    if (browsingTarget && browsingTarget.toLowerCase() !== '_self') return;
+    event.preventDefault();
+    void loader.activate({});
   });
 }
 

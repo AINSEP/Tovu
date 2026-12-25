@@ -83,10 +83,16 @@ function latestUserTurnIndex({ history }: { history: ChatMessage[] }, _options =
 function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = {}): Message[] {
   const recent = prior.length > MAX_HISTORY_MESSAGES ? prior.slice(prior.length - MAX_HISTORY_MESSAGES) : prior;
   return recent
-    .filter((m) => m.content.trim().length > 0)
-    .map((m): Message => {
-      const content = m.content.length > MAX_HISTORY_MESSAGE_CHARS ? m.content.slice(0, MAX_HISTORY_MESSAGE_CHARS) : m.content;
-      return m.role === "user" ? { id: m.id, role: "user", content } : { id: m.id, role: "assistant", content };
+    .flatMap((m): Message[] => {
+      let end = MAX_HISTORY_MESSAGE_CHARS;
+      if (m.content.length > end) {
+        const last = m.content.charCodeAt(end - 1);
+        const next = m.content.charCodeAt(end);
+        if (last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end -= 1;
+      }
+      const content = m.content.slice(0, end);
+      if (!content.trim()) return [];
+      return [m.role === "user" ? { id: m.id, role: "user", content } : { id: m.id, role: "assistant", content }];
     });
 }
 
@@ -461,7 +467,8 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
 /** The fetch agent's injected HTTP: a refusal is settled here, before any stream is read. */
 function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
   const { args, life, wire } = ctx;
-  return async ({ input, signal }: { input: RunAgentInput; signal: AbortSignal }): Promise<Response> => {
+  return async ({ input }: { input: RunAgentInput; signal: AbortSignal }): Promise<Response> => {
+    const { signal } = args.controller;
     const frontendHeaders = await resolvePageHeadersForTurn({ frontend: args.options.frontend, signal });
     // A Stop that raced the page attachment ends the turn; it must never become a page-less chat.
     signal.throwIfAborted();
@@ -521,12 +528,19 @@ async function performRun(
   };
   const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
+  // End each response independently. Only Stop and timeout abort the logical request.
+  const segment = new AbortController();
+  const release = () => segment.abort();
+  args.controller.signal.addEventListener("abort", release, { once: true });
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
-    abortController: args.controller,
+    abortController: segment,
     onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
   });
   await agent.run(runInput).subscribe({
-    next: (event) => handleAgUiEvent({ event, ctx }),
+    next: (event) => {
+      handleAgUiEvent({ event, ctx });
+      if (life.flags.settled || wire.interrupted) release();
+    },
     error: (error) => handleStreamFailure({ error, ctx }),
     // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
     // successful reply, so it is never saved as one.
@@ -536,6 +550,9 @@ async function performRun(
       life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
       life.finish();
     },
+  }).finally(() => {
+    args.controller.signal.removeEventListener("abort", release);
+    release();
   });
 }
 
