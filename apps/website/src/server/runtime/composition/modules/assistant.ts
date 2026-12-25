@@ -1,3 +1,4 @@
+import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { decodeApiError } from "@jini-ai/protocol";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
@@ -191,6 +192,19 @@ async function proxyPassthrough(req: Request, res: Response, daemon: DaemonCallO
   await relayResponse({ upstream, res });
 }
 
+/** Keep a stalled or oversized diagnostic body from delaying the activation refusal. */
+async function readActivationRefusal({ response }: { response: Response }, _optional = {}): Promise<unknown> {
+  try {
+    const { text, truncated } = await readFetchResponseText({
+      response, signal: AbortSignal.timeout(2_000), maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate",
+    });
+    if (truncated) return { message: "The daemon response was too large." };
+    return JSON.parse(text);
+  } catch (error) {
+    return { message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read." };
+  }
+}
+
 /** Prove intake is still accepting before asking the browser to rebind. Discovery alone can race
  * idle teardown; the existing cheap context read resets idle credit and retries a park refusal.
  * @complexity At most two bounded demand sends; no session or mutating request is created. */
@@ -198,10 +212,7 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   const response = await fetchAgentDaemon({ req, res }, { ...daemon, path: "/api/active", method: "GET" });
   if (!response) return;
   if (!response.ok) {
-    // Parse errors can quote the payload. Keep the failure category without exposing those bytes.
-    const body: unknown = await response.json().catch((error: unknown) => ({
-      message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read.",
-    }));
+    const body = await readActivationRefusal({ response });
     const { code, message } = decodeApiError({ body }, { fallbackMessage: "" });
     const refusal = code || message ? { code, message } : { status: response.status };
     const detail = maskLocalPaths({ text: redactSecrets({ input: JSON.stringify(refusal) },
