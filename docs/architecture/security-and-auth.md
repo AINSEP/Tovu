@@ -28,3 +28,11 @@ To add a protected operation, register it in a module mounted after the guard in
 3. [`server/runtime/composition/provider-plugins.ts`](../../apps/website/src/server/runtime/composition/provider-plugins.ts) builds separate site and visitor trackers. Site analytics use consent guards. Optional install-level product telemetry has a separate scope. Browser contributions carry a revision derived from the inventory.
 
 To add browser analytics, supply a provider contribution for the intended surface in [`server/runtime/composition/provider-plugins.ts`](../../apps/website/src/server/runtime/composition/provider-plugins.ts). Use the consent adapter for anonymous collection. Check refused consent and an API-key-only admin request against `collectionAllowed` in [`server/runtime/composition/browser-analytics-http.ts`](../../apps/website/src/server/runtime/composition/browser-analytics-http.ts).
+
+## Public comment moderation
+
+Apply this policy on sites that accept public comments. Hold comments for review where the site uses premoderation. Approve comments that meet the site's participation rules. Keep spam, threats, targeted harassment, and private personal information out of public view. Route credible threats and unlawful material to the designated site operator for escalation.
+
+Use the comment moderation queue for review and the existing moderation history to record the action and its reason. Use a short categorical reason and avoid copying sensitive details into notes. Keep queue and history access limited to authorized staff. Review disputed decisions before restoring material and follow the site's retention and deletion policy when handling a removal request.
+
+Turning off public comments stops public participation. Stored comments and moderation records remain available to authorized staff.
