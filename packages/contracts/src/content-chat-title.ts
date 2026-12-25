@@ -12,7 +12,7 @@ export function deriveContentConversationTitle(
   // The generic text policy belongs to Jini; this adapter still owns only CMS-specific naming.
   // Later lines often list example pages. Keep naming anchored to the request's subject before
   // markup removal collapses those line boundaries into spaces; generic fallback keeps all text.
-  const subject = stripConversationTitleMarkdown({ text: required.prompt.trimStart().split(/\r?\n/, 1)[0]! });
+  const subject = stripConversationTitleMarkdown({ text: required.prompt.trimStart().split(/[\r\n\u2028\u2029]/, 1)[0]! });
   const prompt = stripConversationTitleMarkdown({ text: required.prompt });
   // Standalone resource/skill slugs are already meaningful titles; retain the existing behavior.
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prompt) && prompt.length <= 64) return prompt;
