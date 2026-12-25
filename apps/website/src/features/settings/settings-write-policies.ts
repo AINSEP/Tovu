@@ -27,8 +27,11 @@ function validateVisitorToolsWrite({ required }: { required: SetValueRequired },
   try {
     const policy = parseVisitorToolPolicy({ value: required.input.value });
     return { ...required, input: { ...required.input, value: policy as unknown as JsonValue } };
-  } catch {
-    throw new ValueValidationFailedError("Invalid visitor-tools policy.");
+  } catch (error) {
+    if (error instanceof VisitorToolPolicyValidationError) {
+      throw new ValueValidationFailedError(error.message);
+    }
+    throw error;
   }
 }
 
