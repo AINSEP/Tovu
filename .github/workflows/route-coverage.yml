@@ -38,9 +38,20 @@ jobs:
       matrix:
         include:
           # The combined suite covers both tiers. Give it time to write LCOV after both finish.
-          - { part: combined, script: "test:cov:server", timeout: 150 }
+          - { part: combined, script: "test:cov:server", timeout: 180 }
           - { part: unit, script: "test:cov:server:unit", timeout: 120 }
           - { part: integration, script: "test:cov:server:integration", timeout: 90 }
+    # Same Postgres fixture as test-branch.yml: pg-fixture.ts is fail-closed without a server.
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +84,11 @@ jobs:
         run: npm run build --workspace=packages/sdk
       - run: npm ci --prefix apps/admin
       - run: npm ci --prefix apps/site-chat
+      # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
+      - name: Headless Chromium
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Route tests + coverage (${{ matrix.part }})
         # continue-on-error: these runs only produce the gates' input files. The suite has known
@@ -81,6 +97,11 @@ jobs:
         env:
           TEST_CONCURRENCY: 2
           SCRIPT: ${{ matrix.script }}
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         shell: bash
         run: |
           # Same wrapper as test-branch.yml: the timeout fails a hung test file by name, and the V8
@@ -97,7 +118,7 @@ jobs:
           name: route-coverage-${{ matrix.part }}
           path: |
             development/coverage/*.info
-            development/coverage/test-results.tap
+            development/coverage/*.tap
 
   route-coverage:
     needs: suite
