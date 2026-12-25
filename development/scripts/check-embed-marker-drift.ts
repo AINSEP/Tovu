@@ -12,15 +12,9 @@
  * (`check-admin-complexity-drift.ts` — report-only exit-1-on-violation, no CI wired up yet to
  * consume it, same disclosed posture):
  *
- * 1. A retired attribute name in real HTML ATTRIBUTE POSITION (`\s<name>\s*=`) in any theme `.html`
- *    file. Deliberately narrow, mirroring `check-outbox-bridge.ts`'s own stated philosophy (a shape
- *    check, not a parser) and `marker.ts`'s own file header (regex over a real HTML parser, for the
- *    same server-side/no-DOM/source-offset reasons) — this is that same style of check, not a new
- *    one. HTML comments are stripped before matching: several theme files narrate their OWN
- *    pre-migration history in prose (`"data-embed-type only substitutes a…"`), and a plain substring
- *    grep would flag all of them — the exact trap `theme-pages-render.canary.test.ts`'s first draft
- *    hit and had to correct for. A drift check an author disables within a week because it cries
- *    wolf on prose is worse than no check.
+ * 1. A retired attribute name on an HTML element. The source-located HTML parser normalizes
+ *    attribute names and separates them from comments, script text and quoted attribute values.
+ *    The original line number lets authors go directly to the attribute that needs updating.
  * 2. Every `data-embed-config` value must parse as JSON and carry a `type` — asked of
  *    `scanEmbedMarkers`'s own `rejected` list (never a second parser; `marker.ts`'s file header is
  *    explicit that four independent regexes already drifted apart once) and reported through
@@ -76,6 +70,7 @@ import path from "node:path";
 
 import Database from "better-sqlite3";
 
+import { elements } from "@jini-ai/cms/html/site/source-edits";
 import { scanEmbedMarkers, describeRejection } from "@jini-ai/cms/widgets/markers";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -85,12 +80,7 @@ const dbFlagIndex = process.argv.indexOf("--db");
 const CONTENT_DB = dbFlagIndex === -1 ? path.join(REPO_ROOT, "infra", "content.db") : path.resolve(process.argv[dbFlagIndex + 1]);
 const SKIP_DB = process.argv.includes("--no-db");
 
-const RETIRED_ATTRS = ["data-embed-type", "data-embed-id", "data-embed-variant", "data-tovu-slot", "data-slot-variant", "data-nav-current"];
-
-/** One `\s<name>\s*=`-per-name alternation, built once — matches an attribute ASSIGNMENT, never a
- * bare mention, so prose like "`data-tovu-slot` only substitutes a…" (no trailing `=`) cannot trip
- * it. See this file's header for why that distinction is the whole point. */
-const RETIRED_ATTR_PATTERN = new RegExp(`\\s(${RETIRED_ATTRS.join("|")})\\s*=`, "g");
+const RETIRED_ATTRS = new Set(["data-embed-type", "data-embed-id", "data-embed-variant", "data-tovu-slot", "data-slot-variant", "data-nav-current"]);
 
 interface Finding {
   file: string;
@@ -142,13 +132,16 @@ function lineAt(content: string, index: number): number {
   return line;
 }
 
-/** Check 1 for one file: a retired attribute name in real assignment position, comments excluded. */
+/** Check 1 for one file: use source locations so only actual attributes can trigger the gate. */
 function findRetiredAttrFindings(file: string, html: string): Finding[] {
-  const stripped = stripHtmlComments(html);
   const findings: Finding[] = [];
-  for (const match of stripped.matchAll(RETIRED_ATTR_PATTERN)) {
-    const index = match.index ?? 0;
-    findings.push({ file, line: lineAt(html, index), message: `retired attribute "${match[1]}" is live in markup — the marker spine no longer reads it` });
+  for (const element of elements({ html })) {
+    for (const { name } of element.attrs) {
+      if (!RETIRED_ATTRS.has(name)) continue;
+      const location = element.sourceCodeLocation?.attrs?.[name];
+      if (!location) continue;
+      findings.push({ file, line: location.startLine, message: `retired attribute "${name}" is live in markup — the marker spine no longer reads it` });
+    }
   }
   return findings;
 }
@@ -164,8 +157,7 @@ function findRejectedMarkerFindings(file: string, html: string): Finding[] {
 const RETIRED_POST_PLACEHOLDER = '"id":"{{post}}"';
 
 /** Check 3b for one file: the retired `{"type":"post","id":"{{post}}"}` placeholder, comments
- * excluded (same `stripHtmlComments` pass check 1 already applies, for the same reason — a theme
- * file narrating its own migration history in prose must not trip this). */
+ * excluded so markup documenting the old placeholder in a comment does not trigger the gate. */
 function findRetiredPostPlaceholderFindings(file: string, html: string): Finding[] {
   const stripped = stripHtmlComments(html);
   const findings: Finding[] = [];
