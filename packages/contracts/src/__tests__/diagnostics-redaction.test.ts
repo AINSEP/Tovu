@@ -98,3 +98,23 @@ test("independent incidents retain the failure message and code on a fresh error
   assert.strictEqual(copy.cause, cause);
   assert.equal(Reflect.get(copy, "code"), "EIO");
 });
+
+test("redaction keeps an approved failure code alongside the redacted message", () => {
+  const error = Object.assign(new Error(`Unable to write the export for ${KEY}.`), { code: "ENOSPC" });
+
+  const out = redactedPackagedError({ error });
+
+  assert.notStrictEqual(out, error);
+  assert.match(out.message, /^Unable to write the export for /);
+  assert.ok(!out.message.includes(SECRET));
+  assert.equal(Reflect.get(out, "code"), "ENOSPC");
+});
+
+test("redaction does not restore unapproved codes or codes that contain a supplied secret", () => {
+  for (const code of [KEY, "ENOSPC"]) {
+    const error = Object.assign(new Error(`Unable to write the export for ${KEY}.`), { code });
+    const out = redactedPackagedError({ error }, { exactSecrets: ["ENOSPC"] });
+
+    assert.equal(Reflect.get(out, "code"), undefined);
+  }
+});
