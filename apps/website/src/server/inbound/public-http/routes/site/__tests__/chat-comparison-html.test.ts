@@ -35,6 +35,8 @@ test("comparison reads initial readiness and reports a later widget load failure
   assert.equal(button.disabled, true);
   assert.match(status.textContent!, /Loading/);
   assert.equal(deadline.mock.callCount(), 1);
-  deadline.mock.calls[0]!.arguments[0]();
+  const timeout = deadline.mock.calls[0]!.arguments[0];
+  assert.equal(typeof timeout, "function");
+  if (typeof timeout === "function") timeout();
   assert.match(status.textContent!, /did not load/);
 });
