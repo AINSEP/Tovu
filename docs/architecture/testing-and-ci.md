@@ -37,3 +37,12 @@ Despite its name, [`.github/workflows/nightly.yml`](../../.github/workflows/nigh
 [`apps/desktop/quality-gates.json`](../../apps/desktop/quality-gates.json) keeps tree, single-Jini, lint, type and JavaScript backslide checks local. The hook's `--pre-push` mode skips tests, coverage and complexity. [`.github/workflows/desktop.yml`](../../.github/workflows/desktop.yml) runs the full manifest on its schedule or manual dispatch.
 
 To add a root test, match a quoted glob in [`package.json`](../../package.json). For new test locations, check both the runner and the planner's suite classification in [`development/scripts/affected-tests.ts`](../../development/scripts/affected-tests.ts). Add a selection case in [`development/scripts/__tests__/affected-tests.unit.test.ts`](../../development/scripts/__tests__/affected-tests.unit.test.ts) before relying on a narrow run.
+
+## Test baseline for a module
+
+Use the module spec to identify its public operations, invariants and failure modes. Update the spec alongside any behavior change and cover the change at the lowest layer that can reproduce it.
+
+- Use unit tests for rules, validation and error mapping. Inject dependencies at ports so the tests can cover failure paths without starting services.
+- Use integration tests for persistence, transactions and composition. Give every adapter for a shared port the same contract cases, including missing records, invalid input and any ordering or retry promises made by the port. Keep adapter-specific behavior in the adapter's own suite.
+- Use a small set of journeys for behavior that depends on actual boundaries, such as a browser session, a desktop bridge or a background worker. Keep regressions for authorization, isolation and data loss at the boundary where the failure was observable.
+- Use performance smoke checks for high-risk paths. Fix the fixture size and workload, measure an explicit operation, and record the runner and threshold beside the check. Prefer operation counts for a stable CI gate when elapsed time varies substantially across runners.
