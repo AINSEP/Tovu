@@ -55,6 +55,8 @@ const UNCONSULTED_CUSTOM_EVENT_NAMES = { usage: "usage", status: "status", exten
  *  "Replying…". The server sends no keep-alive frames, and a reply can pause while it searches
  *  content, so this is generous; any received chunk restarts it. */
 const IDLE_TIMEOUT_MS = 90_000;
+// Includes framing, heartbeats, tool calls and approval resumes for the same turn.
+const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
 /** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
  *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
@@ -218,6 +220,11 @@ function createRunApprovalSlot({ approvals }: { approvals: Approvals }, _optiona
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
+  let responseBytes = 0;
+  const recordResponseBytes = ({ byteLength }: { byteLength: number }): void => {
+    responseBytes += byteLength;
+    if (responseBytes > MAX_TURN_RESPONSE_BYTES) throw new Error("Response exceeded the turn byte limit");
+  };
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
@@ -256,7 +263,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
+  return { collected, flags, recordResponseBytes, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -520,23 +527,38 @@ async function performRun(
     }),
   };
   const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
+  // A pause ends this response but the logical turn still needs its controller for resuming.
+  const segment = new AbortController();
+  const abortSegment = () => segment.abort();
+  args.controller.signal.addEventListener("abort", abortSegment, { once: true, signal: segment.signal });
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
-    abortController: args.controller,
-    onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
-  });
-  await agent.run(runInput).subscribe({
-    next: (event) => handleAgUiEvent({ event, ctx }),
-    error: (error) => handleStreamFailure({ error, ctx }),
-    // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
-    // successful reply, so it is never saved as one.
-    complete: () => {
-      if (wire.interrupted) return;
-      ctx.accepted?.(false);
-      life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
-      life.finish();
+    abortController: segment,
+    onBytes: ({ byteLength }) => {
+      if (wire.interrupted || life.flags.settled) return;
+      life.recordResponseBytes({ byteLength });
+      life.armIdleTimer();
     },
   });
+  try {
+    await agent.run(runInput).subscribe({
+      next: (event) => {
+        handleAgUiEvent({ event, ctx });
+        if (life.flags.settled || wire.interrupted) abortSegment();
+      },
+      error: (error) => handleStreamFailure({ error, ctx }),
+      // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
+      // successful reply, so it is never saved as one.
+      complete: () => {
+        if (wire.interrupted) return;
+        ctx.accepted?.(false);
+        life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+        life.finish();
+      },
+    });
+  } finally {
+    abortSegment();
+  }
 }
 
 /**
