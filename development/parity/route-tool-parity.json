@@ -3171,6 +3171,17 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
+    "request:features/plugins/agent-plugin-uninstall-port.ts|DELETE|unresolved|unresolved": {
+      "transport": "legacy",
+      "action": "Uninstall an Agent Plugin, with memory removal chosen in the confirmation",
+      "toolId": "plugins_uninstall",
+      "input": {
+        "family": "agent-plugin",
+        "pluginId": "example-plugin"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
     "request:features/plugins/hooks/agent-plugin-memory-dependencies.hooks.ts|PUT|endpoint({ pluginId })|cab73f447556": {
       "transport": "legacy",
       "action": "Save selected plugin memory file",
@@ -3624,14 +3635,15 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
-    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|f547eb0fbe69": {
+    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|de00997bfd70": {
       "transport": "legacy",
-      "action": "Save full theme file",
+      "action": "Save full theme file if it still matches the read version",
       "toolId": "theme_write_file",
       "input": {
         "themeId": "static/example",
         "path": "pages/about.html",
-        "content": "<main>About</main>"
+        "content": "<main>About</main>",
+        "expectedHash": "0278ec47b5f21edf3ae433fb9e7951474c5b7f34d7975c2bf4e8b78ac75bdcd8"
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -3817,6 +3829,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:08c511c333b1": "tool:page.hover",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:4e48d2d48749": "tool:page.hover",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#HostExecutionTab.onConfigChange:65756b4146e1": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorToolsPanel:e8d528a777a6": "tool:visitor_tool_configure",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:79b83e867118": "tool:page.click",
@@ -4144,7 +4157,6 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "A13",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onConfigChange:3a0509132ed3": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#HostExecutionTab.onConfigChange:65756b4146e1": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
