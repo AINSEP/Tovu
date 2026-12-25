@@ -39,7 +39,7 @@ function readQuotedContentName({ text }: { text: string }, _optional = {}): stri
 }
 
 function readNamedContentName({ tail }: { tail: string }, _optional = {}): string | undefined {
-  const introducer = /\b(?:titled|called|named)\b/i.exec(tail);
+  const introducer = /(?<![\p{L}\p{M}\p{N}_-])(?:titled|called|named)(?![\p{L}\p{M}\p{N}_-])/iu.exec(tail);
   if (!introducer) return undefined;
   const suffix = tail.slice(introducer.index + introducer[0].length);
   const value = suffix.replace(/^\s*(?::\s*)?/, "");

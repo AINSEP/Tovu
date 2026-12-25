@@ -111,3 +111,10 @@ test("later examples cannot change the action for a long subject", () => {
     assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => assert.fail() }), "Edit page");
   }
 });
+
+test("compound words and multilingual identifiers do not introduce names", () => {
+  for (const phrase of ["named-anchor links", "so-called hero", "namedrop", "namedÉquipe", "éCalled"]) {
+    const prompt = 'Edit the page with the ' + phrase + ' named "Help"';
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => assert.fail() }), "Page: Help");
+  }
+});
