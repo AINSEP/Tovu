@@ -1,5 +1,6 @@
 import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconnect";
 import { decodeApiError } from "@jini-ai/protocol";
+import { redactPageMessage } from "@jini-ai/diagnostics/redaction/secrets-only";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
@@ -260,6 +261,11 @@ export const request = adminHttp.request;
 export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
 
 
+/** Screen diagnostics need to mask short credential values as well as host-specific keys. */
+export function redactAdminErrorText({ text }: { text: string }, _optional = {}): string {
+  return redactPageMessage({ text: redactSecretShapes({ text }).text, limit: 4096 });
+}
+
 /**
  * Shared translation from a thrown request error to operator-facing copy — the "opt-out by
  * default" base every screen should build on, instead of each one copy-pasting this exact base
@@ -300,7 +306,9 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   if (!(e instanceof ApiError)) return fallback;
   const message = e.message || fallback;
   if (!includeCode) return message;
-  return redactSecretShapes({ text: e.code ? `${message} (${e.code})` : message }).text;
+  const safeMessage = redactAdminErrorText({ text: message });
+  const safeCode = e.code && redactAdminErrorText({ text: e.code });
+  return safeCode ? `${safeMessage} (${safeCode})` : safeMessage;
 }
 
 /** The server incident reference, available only on a host API error with a string id. */
