@@ -106,7 +106,8 @@ test("the agent runtime gets its work dir under userData, the conversation store
   assert.equal(create.mock.callCount(), 1, "the IPC handler uses the exact store bound to the host");
   const rows = await required.conversations.list({});
   assert.equal(rows[0]?.id, created.id, "host and IPC share the conversation store");
-  assert.ok(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")));
+  assert.ok(fs.existsSync(path.join(s.dir, "chats.db")));
+  assert.equal(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")), false);
   const plan = await required.turn.plan({
     runId: "r",
     input: { agentId: "codex", prompt: "hi" }, scope: null,

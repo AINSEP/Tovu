@@ -25,12 +25,13 @@ function fixture() {
   installFirstPartyToolContributors({ contributions });
   const contributor = contributions.contributors.list({}).find((entry) => entry.domain === "post");
   assert.ok(contributor);
+  const postRepo = new InMemoryPostRepo({});
   const source = contributor.build(
     toAssistantRegistryDeps({
       routeDeps: {
         ...createRouteDeps(),
         workspaceId: "ws",
-        postRepo: new InMemoryPostRepo({}),
+        postRepo,
         authorize: async () => ({ allowed: true, reason: "matched" }),
       },
     }),
@@ -48,7 +49,7 @@ function fixture() {
     (r) => r.descriptor.id === "content_read.content_post",
   );
   assert.ok(card);
-  return { card, dispatched };
+  return { card, dispatched, postRepo };
 }
 
 function context(input: unknown): ToolExecutionContext {
@@ -95,4 +96,23 @@ test("t02: present id still selects get rather than list with the new optional f
   assert.deepEqual(dispatched, [
     { id: "content_post_get", input: { kind: "page", id: "missing", query: "Guide", fields: ["slug"] } },
   ]);
+});
+
+
+test("a large post read preserves metadata and only returns the full document on request", async () => {
+  const { card, postRepo } = fixture();
+  const bodyJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Excerpt text. ".repeat(12_000) }] }] };
+  await postRepo.save({
+    id: "large-post", workspaceId: "ws", kind: "post", slug: "long", title: "Long entry",
+    status: "draft", version: 3, bodyJson, bodyFormat: "doc", bodyHtml: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+  });
+  const input = { id: "large-post" };
+  const compact = await card.handler(context(input)) as { post: { version: number; bodyJson?: unknown; bodyOmitted?: boolean; excerpt?: string } };
+  assert.equal(compact.post.version, 3);
+  assert.equal(compact.post.bodyJson, undefined);
+  assert.equal(compact.post.bodyOmitted, true);
+  assert.match(compact.post.excerpt ?? "", /^Excerpt text/);
+  assert.ok(Buffer.byteLength(JSON.stringify(compact)) < 10_000);
+  const full = await card.handler(context({ ...input, includeBody: true })) as { post: { bodyJson: unknown } };
+  assert.deepEqual(full.post.bodyJson, bodyJson);
 });

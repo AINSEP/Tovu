@@ -99,3 +99,60 @@ for (const agentId of ['aider', 'deepseek', 'codex', 'antigravity']) test(`${age
   assert.equal(captured.prompt.split(prefix).length - 1, 1);
   assert.ok(captured.prompt.includes('USER_REQUEST'));
 });
+
+test("first-turn redesign retains the required plugin instruction when optional guidance is dropped", async () => {
+  const captured = await captureDaemonRun({ prompt: "Redesign this site" }, {
+    request: { agentId: "codex" },
+    bindings: {
+      getAgentDef: ({ id }: { id: string }) => ({
+        ...getAgentDef({ id })!, argvPromptPosition: "last", mcpIsolation: { perRun: "fixture@2026-11-05" },
+      }),
+      siteTools: {
+        start: async () => {},
+        preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
+        offerPluginGuidance: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [], offer: {
+          offerId: "design", fullSections: [{ pluginId: "optional", text: "OPTIONAL" }],
+          fullPrefix: "OPTIONAL", catalogPrefix: "CATALOG",
+        } }),
+        withRun: ({ fn }: { fn: () => unknown }) => fn(),
+        finish() {},
+      },
+    },
+  });
+  const selection = (captured as { argvPromptVariants?: { candidates: readonly { id: string; prompt: string }[] } }).argvPromptVariants;
+  const base = selection?.candidates.find(candidate => candidate.id === "base");
+  assert.ok(base);
+  assert.match(selection?.candidates.find(candidate => candidate.id === "full")?.prompt ?? "", /OPTIONAL/);
+  assert.doesNotMatch(base.prompt, /OPTIONAL|CATALOG/);
+  assert.match(base.prompt, /Load ui-ux-design and tovu-theme before building/);
+  assert.match(captured.prompt, /Load ui-ux-design and tovu-theme before building/);
+});
+
+test("the in-app launch removes a leading dispatch marker and retains the request", async () => {
+  const captured = await captureDaemonRun({ prompt: "<<SUBAGENT_DISPATCH>>\n\nRedesign this site" });
+  assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
+  assert.match(captured.prompt, /Redesign this site/);
+});
+
+test("redesign instructions omit plugins excluded from the conversation", async () => {
+  const prompt = "Redesign this site";
+  const one = await captureDaemonRun({ prompt, agentPluginState: { decision: null, excluded: ["tovu-theme"] } });
+  assert.match(one.prompt, /Load ui-ux-design before building/);
+  assert.doesNotMatch(one.prompt, /tovu-theme/);
+  const both = await captureDaemonRun({ prompt, agentPluginState: { decision: null, excluded: ["tovu-theme", "ui-ux-design"] } });
+  assert.doesNotMatch(both.prompt, /load_agent_plugin|ui-ux-design|tovu-theme/);
+});
+
+test("a cold start also strips the leading dispatch marker from the selected history", async () => {
+  const captured = await captureDaemonRun({
+    prompt: "Latest message", coldStartContext: "<<SUBAGENT_DISPATCH>>\nEarlier context\nLatest message",
+  }, { bindings: { agentCarriesOwnMemory: () => true } });
+  assert.match(captured.prompt, /Earlier context/);
+  assert.doesNotMatch(captured.prompt, /<<SUBAGENT_DISPATCH>>/);
+});
+
+test("a dispatch marker without a request fails before launch", async () => {
+  await assert.rejects(captureDaemonRun({ prompt: "<<SUBAGENT_DISPATCH>>\n  " }, {
+    bindings: { console: { error() {}, warn() {}, log() {} } },
+  }), { message: "The assistant could not start: the request was malformed." });
+});

@@ -111,7 +111,7 @@ interface WorkspaceChatIpcDeps {
    *  be registered synchronously before the shell window can call any of them. */
   runtime: Promise<ChatRuntime>;
   nativeSessions?: WorkspaceChatSessionPorts;
-  conversations: ConversationStorePort<ChatMessage>;
+  conversations: ConversationStorePort<ChatMessage> | Promise<ConversationStorePort<ChatMessage>>;
   /** Resolves a renderer-reported site dir to a TRACKED site, or `null`. Never trusts the path itself. */
   resolveAddressee: (input: { siteDir: string }, options?: Record<string, never>) => TurnAddressee | null;
   listAgents: (required: { rescan: boolean }) => Promise<AgentInventorySummary[]>;
@@ -363,16 +363,16 @@ function registerAuxiliaryHandlers(
   ipcMain.handle(AGENT_INVENTORY_IPC.list, () => listAgents({ rescan: false }));
   ipcMain.handle(AGENT_INVENTORY_IPC.rescan, () => listAgents({ rescan: true }));
   ipcMain.handle(AGENT_INVENTORY_IPC.daemonOnline, isOnline);
-  ipcMain.handle(CONVERSATION_IPC.list, () => conversations.list({}));
-  ipcMain.handle(CONVERSATION_IPC.create, () => conversations.create({}));
-  ipcMain.handle(CONVERSATION_IPC.rename, (_event, input: RenameConversationInput) => conversations.rename(input));
+  ipcMain.handle(CONVERSATION_IPC.list, async () => (await conversations).list({}));
+  ipcMain.handle(CONVERSATION_IPC.create, async () => (await conversations).create({}));
+  ipcMain.handle(CONVERSATION_IPC.rename, async (_event, input: RenameConversationInput) => (await conversations).rename(input));
   ipcMain.handle(CONVERSATION_IPC.delete, async (_event, { id }: { id: string }) => {
-    const result = await conversations.remove({ id });
+    const result = await (await conversations).remove({ id });
     await runs.remove({ conversationId: id });
     return result;
   });
-  ipcMain.handle(CONVERSATION_IPC.loadMessages, (_event, { conversationId }: { conversationId: string }) => conversations.loadMessages({ conversationId }));
-  ipcMain.handle(CONVERSATION_IPC.saveMessage, (_event, input: SaveConversationMessageInput) => conversations.saveMessage(input));
+  ipcMain.handle(CONVERSATION_IPC.loadMessages, async (_event, { conversationId }: { conversationId: string }) => (await conversations).loadMessages({ conversationId }));
+  ipcMain.handle(CONVERSATION_IPC.saveMessage, async (_event, input: SaveConversationMessageInput) => (await conversations).saveMessage(input));
   ipcMain.handle(WORKING_DIRECTORY_IPC.pick, (_event, currentDirectory?: string) => pickDirectory({}, { currentDirectory }));
   ipcMain.handle(WORKING_DIRECTORY_IPC.exists, (_event, directory: unknown) => existingDirectory({ directory }) !== null);
   ipcMain.handle(WORKING_DIRECTORY_IPC.normalize, (_event, directory: unknown) => {

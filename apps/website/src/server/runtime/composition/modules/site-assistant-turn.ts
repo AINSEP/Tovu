@@ -35,6 +35,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 // import, which is what let `post` convert to the tool-contribution registry without closing a
 // `[assistant, features/post]` module cycle. See
 // `ADS-memory/reports/architecture/2026-08-17-post-listpublishedposts-design-options.md`.
+import { MAX_POST_SEARCH_LIMIT, toSearchTerms } from "@jini-ai/cms/posts/search";
 import { listPublishedPosts } from "#src/features/post/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import { EventEncoder } from "@ag-ui/encoder";
@@ -274,6 +275,32 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
+function visitorTextSearch({ deps, reportError }: { deps: Pick<RouteDeps, "postSearch" | "workspaceId">; reportError: SiteAssistantErrorReporter }, _optional = {}) {
+  return async ({ query }: { query: string }) => {
+    const terms = toSearchTerms({ query });
+    if (!terms.length) return null;
+    try {
+      const hits = await deps.postSearch.search({ workspaceId: deps.workspaceId, status: "published", terms, limit: MAX_POST_SEARCH_LIMIT });
+      return hits.map(hit => hit.id);
+    } catch (error) {
+      reportError({ code: "visitor_text_search", diagnostic: error });
+      return null;
+    }
+  };
+}
+
+function currentVisitorPage({ req }: { req: Request }, _optional = {}): string {
+  const raw = req.get("x-visitor-page");
+  if (!raw || raw.length > 1024) return "";
+  try {
+    const path = decodeURIComponent(raw);
+    if (path === "/") return path;
+    return /^\/[\p{L}\p{N}_-]+\/?$/u.test(path) ? path.slice(1).replace(/\/$/, "") : "";
+  } catch {
+    return "";
+  }
+}
+
 async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver, secrets }: {
   req: Request; confirmationChannel: Awaited<ReturnType<typeof turnConfirmationChannel>>; reportError: SiteAssistantErrorReporter; abort: AbortController;
   binding: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>;
@@ -307,6 +334,7 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
+          searchPublishedText: visitorTextSearch({ deps, reportError }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,
@@ -329,7 +357,7 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
     try {
       providerStarted();
-      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, currentPage: currentVisitorPage({ req }), capabilities, executeTool, abort, onEvent: terminal.observe }));
     } catch (error) {
       terminal.fail({ error });
     } finally {
@@ -370,8 +398,8 @@ function createVisitorProviderEvents({ abort, writer, reportError, navigation }:
   };
 }
 
-function visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, onEvent, abort }: {
-  provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
+function visitorProviderTurnOptions({ provider, priorTurns, message, currentPage, capabilities, executeTool, onEvent, abort }: {
+  provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string; currentPage: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   onEvent: Parameters<typeof runProviderToolTurn>[0]["onEvent"]; abort: AbortController;
 }, _optional = {}): Parameters<typeof runProviderToolTurn> {
@@ -380,7 +408,9 @@ function visitorProviderTurnOptions({ provider, priorTurns, message, capabilitie
           adapters: providerTurnAdapters,
           apiKey: provider.apiKey,
           model: provider.model,
-          system: SYSTEM_PREAMBLE,
+          system: currentPage && capabilities.schemas.some(schema => schema.name === "get_published_entry")
+            ? `${SYSTEM_PREAMBLE} The visitor’s current page slug is ${JSON.stringify(currentPage)}. For questions about this page, call get_published_entry with that slug first. If the entry is unavailable, say so.`
+            : SYSTEM_PREAMBLE,
           // SPEC-046 REQ-3: bounded prior turns (if any) precede the live message as real multi-turn
           // entries, each keeping its own `role` — not a flattened transcript string the way a
           // coding-agent host's `buildTranscript` would build one. Every provider adapter takes an
