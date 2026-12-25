@@ -70,6 +70,7 @@
         "keywords": "comments provider select switch replace enable disable built-in service",
         "queries": [
           "Switch my comments provider.",
+          "Set up spam checking for comments.",
           "Turn off public comments by disabling the provider.",
           "Enable built-in comments for my website."
         ]
@@ -492,6 +493,8 @@
     "readOnly": false,
     "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Move a comment to Trash",
+      "summary": "This moves the selected comment to the Trash, where it can be restored.",
       "search": {
         "keywords": "comment hide remove delete trash reported abusive",
         "queries": [
