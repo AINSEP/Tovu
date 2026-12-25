@@ -13,17 +13,17 @@ import { registerAdminBrowserTelemetryRoute } from '#src/server/runtime/composit
 const ROOT = '/api/admin/v1/workspaces/:workspaceId/system';
 
 for (const failure of [new Error('private exporter failure'), 'opaque exporter failure']) {
-  test(`telemetry test sanitizes ${typeof failure} failure and reports it to the tracker`, async () => {
+  test(`observability self-test sanitizes ${typeof failure} failure and reports it to the tracker`, async () => {
     const incidents = createRouteIncidentReporter();
     const app = express();
     registerAdminObservabilityStatusRoute({ errors: incidents.errors, app, deps: portFake<AdminObservabilityStatusDeps>({
       workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }),
-      sendTelemetryTest: async () => { throw failure; },
+      runSelfTest: async () => { throw failure; },
       tracker: { error: () => assert.fail('the route binding reports through the reporter, not the deps tracker') },
     }) });
     const { res, capture } = createCapturingResponse();
     res.locals.principal = { id: 'owner' };
-    await extractRouteHandler(app, 'post', `${ROOT}/observability/test-error`)({ params: { workspaceId: 'ws' } }, res);
+    await extractRouteHandler(app, 'post', `${ROOT}/observability/self-test`)({ params: { workspaceId: 'ws' } }, res);
     assertAdminResponse({ actual: capture, expected: { statusCode: 500, jsonBody: { error: 'internal error', code: 'INTERNAL_ERROR' } } }, { failure: {"message":"The system setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"system setting operation"} });
     const [recordedId] = assertIncidentDiagnostics({ incidents, step: 'routes/system/observability-status', diagnostics: [new RegExp(String(failure instanceof Error ? failure.message : failure))] });
     assert.equal(incidents.reports.length, 1);
@@ -31,7 +31,7 @@ for (const failure of [new Error('private exporter failure'), 'opaque exporter f
   });
 }
 
-test('telemetry test without a bound sender is unavailable after authorization', async () => {
+test('observability self-test without a bound sender is unavailable after authorization', async () => {
   const app = express();
   const permissions: string[] = [];
   registerAdminObservabilityStatusRoute({ errors: createRouteIncidentReporter().errors, app, deps: portFake<AdminObservabilityStatusDeps>({
@@ -39,22 +39,22 @@ test('telemetry test without a bound sender is unavailable after authorization',
   }) });
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: 'owner' };
-  await extractRouteHandler(app, 'post', `${ROOT}/observability/test-error`)({ params: { workspaceId: 'ws' } }, res);
-  assert.deepEqual(capture, { statusCode: 503, jsonBody: { error: 'telemetry test is unavailable' } });
+  await extractRouteHandler(app, 'post', `${ROOT}/observability/self-test`)({ params: { workspaceId: 'ws' } }, res);
+  assert.deepEqual(capture, { statusCode: 503, jsonBody: { error: 'observability self-test is unavailable' } });
   assert.deepEqual(permissions, ['system.write']);
 });
 
-test('observability read can succeed while test-error permission is denied', async () => {
+test('observability read can succeed while self-test permission is denied', async () => {
   const app = express();
   registerAdminObservabilityStatusRoute({ errors: createRouteIncidentReporter().errors, app, deps: portFake<AdminObservabilityStatusDeps>({
     workspaceId: 'ws', observability: createNoopObservabilityPort({}),
     authorize: async ({ permission }) => ({ allowed: permission === 'system.read', reason: 'read-only' }),
-    sendTelemetryTest: async () => assert.fail('a status read must never send a diagnostic'),
+    runSelfTest: async () => assert.fail('a status read must never send a diagnostic'),
   }) });
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: 'reader' };
   await extractRouteHandler(app, 'get', `${ROOT}/observability-status`)({ params: { workspaceId: 'ws' } }, res);
-  assert.deepEqual(capture, { statusCode: 200, jsonBody: { enabled: false, serviceName: null, canSendTestError: false } });
+  assert.deepEqual(capture, { statusCode: 200, jsonBody: { enabled: false, serviceName: null, canRunSelfTest: false } });
 });
 
 test('browser telemetry answers a fixed 500 if its limiter rejects, without forwarding', async t => {

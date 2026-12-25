@@ -11,10 +11,12 @@ import { registerAuthRoutes, requireAdminSession } from "../../inbound/admin-htt
 import { parsePublicJsonBody } from "../../inbound/shared/json-body-parsers.js";
 import { bootAuthenticated, loginAsBarePrincipal, startTestServer } from "../helpers/http-test-server.js";
 
+const SELF_TEST_RESULT = { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } as const;
+
 test("the diagnostic POST denies the read-only operator without calling the diagnostic sender", async t => {
   const deps = createRouteDeps();
   const calls: string[] = [];
-  deps.sendTelemetryTest = async () => { calls.push("diagnostic"); return { providers: [] }; };
+  deps.runSelfTest = async () => { calls.push("diagnostic"); return SELF_TEST_RESULT; };
   deps.authorize = async ({ permission }) => {
     calls.push(permission);
     return { allowed: permission === "system.read", reason: "read-only" };
@@ -26,9 +28,9 @@ test("the diagnostic POST denies the read-only operator without calling the diag
   assert.equal(status.status, 200);
   await status.text();
   calls.length = 0;
-  const denied = await fetch(root + "/observability/test-error", { method: "POST", headers: { cookie, origin: base } });
+  const denied = await fetch(root + "/observability/self-test", { method: "POST", headers: { cookie, origin: base } });
   assert.equal(denied.status, 403);
-  assert.deepEqual(await denied.json(), { error: "not authorized to send a test error", code: "FORBIDDEN" });
+  assert.deepEqual(await denied.json(), { error: "not authorized to run the observability self-test", code: "FORBIDDEN" });
   assert.deepEqual(calls, ["system.write"]);
 });
 

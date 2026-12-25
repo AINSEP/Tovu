@@ -20,27 +20,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("the injected test action exposes pending, accepted, failure and refreshed delivery state", async () => {
+it("the injected self-test exposes progress, its read-back report, failure and refreshed status", async () => {
+  const accepted = { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } as const;
   const calls: string[] = [];
-  let finish!: (result: { providers: { providerId: string; signals: "error"[] }[] }) => void;
+  let finish!: (result: typeof accepted) => void;
   const port = {
-    getObservabilityStatus: async () => { calls.push("status"); return { enabled: true, serviceName: "tovu", canSendTestError: true }; },
-    sendTestError: () => { calls.push("send"); return new Promise<{ providers: { providerId: string; signals: "error"[] }[] }>(resolve => { finish = resolve; }); },
+    getObservabilityStatus: async () => { calls.push("status"); return { enabled: true, serviceName: "tovu", canRunSelfTest: true }; },
+    runSelfTest: () => { calls.push("send"); return new Promise<typeof accepted>(resolve => { finish = resolve; }); },
   };
   const { result } = renderHook(() => useObservabilityStatus({ describeError: describeApiError, port, locale: "en", t: key => key }));
   await waitFor(() => expect(result.current.status?.enabled).toBe(true));
   let sending!: Promise<void>;
-  act(() => { sending = result.current.sendTestError!(); });
-  expect(result.current.sendingTestError).toBe(true);
-  const accepted = { providers: [{ providerId: "errors", signals: ["error" as const] }] };
+  act(() => { sending = result.current.runSelfTest!(); });
+  expect(result.current.runningSelfTest).toBe(true);
   await act(async () => { finish(accepted); await sending; });
-  expect(result.current.testResult).toEqual(accepted);
-  expect(result.current.sendingTestError).toBe(false);
+  expect(result.current.selfTestResult).toEqual(accepted);
+  expect(result.current.runningSelfTest).toBe(false);
   await waitFor(() => expect(calls).toEqual(["status", "send", "status"]));
-  port.sendTestError = () => Promise.reject(new Error("Telemetry diagnostic unavailable"));
-  await act(async () => { await result.current.sendTestError!(); });
-  expect(result.current.testResult).toBeNull();
-  expect(result.current.testError).toBe("Failed to send test error");
+  port.runSelfTest = () => Promise.reject(new Error("Telemetry diagnostic unavailable"));
+  await act(async () => { await result.current.runSelfTest!(); });
+  expect(result.current.selfTestResult).toBeNull();
+  expect(result.current.selfTestError).toBe("Failed to run the self-test");
 });
 
 describe("useObservabilityStatus — injected port (no fetch stub, no api spy)", () => {

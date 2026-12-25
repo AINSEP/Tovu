@@ -31,13 +31,13 @@ function renderObservability(overrides: Partial<ObservabilityStatusController> =
   return render(<Observability useObservabilityStatusHook={useFakeObservabilityStatus} useQueriesTabHook={() => ({ visible: false, readOnly: true })} />);
 }
 
-it("shows delivery evidence and an authorized diagnostic button without claiming remote success", async () => {
+it("shows delivery evidence and an authorized local self-test button", async () => {
   let sent = 0;
-  renderObservability({ status: { enabled: true, serviceName: "tovu", canSendTestError: true, providers: [{
+  renderObservability({ status: { enabled: true, serviceName: "tovu", canRunSelfTest: true, providers: [{
     providerId: "observability-sentry/sentry", lastExport: { phase: "export", outcome: "failed", host: "collector.test", at: "2026-10-26T01:00:00.000Z", errorClass: "Error", statusCode: 401 }, lastShutdown: null,
   }, {
     providerId: "analytics-posthog/posthog", lastExport: { phase: "export", outcome: "ok", host: "analytics.test", at: "2026-10-26T01:00:01.000Z" }, lastShutdown: null,
-  }] }, sendTestError: async () => { sent++; }, testResult: { providers: [{ providerId: "errors", signals: ["error"] }] } });
+  }] }, runSelfTest: async () => { sent++; }, selfTestResult: { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } });
   expect(screen.getByText("Last export failed")).toBeInTheDocument();
   expect(screen.getByText(new Date("2026-10-26T01:00:00.000Z").toLocaleString())).toHaveAttribute("dateTime", "2026-10-26T01:00:00.000Z");
   expect(screen.queryByText("2026-10-26T01:00:00.000Z")).not.toBeInTheDocument();
@@ -45,14 +45,15 @@ it("shows delivery evidence and an authorized diagnostic button without claiming
   expect(screen.getByText(new Date("2026-10-26T01:00:01.000Z").toLocaleString())).toHaveAttribute("dateTime", "2026-10-26T01:00:01.000Z");
   expect(screen.getByText(/observability-sentry\/sentry/)).toHaveTextContent("Error, HTTP 401");
   expect(screen.queryByText("No export result yet")).not.toBeInTheDocument();
-  expect(screen.getByText(/Remote delivery is confirmed by export status and your provider/)).toBeInTheDocument();
-  await userEvent.setup().click(screen.getByRole("button", { name: "Send test error" }));
+  expect(screen.getByText("ERR-1111-2222-3333-4444")).toBeInTheDocument();
+  expect(screen.getByText("Nothing was sent outside this server.")).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Run self-test" }));
   expect(sent).toBe(1);
 });
 
 it("hides the diagnostic button from read-only admins", () => {
-  renderObservability({ status: { enabled: true, serviceName: "tovu", canSendTestError: false }, sendTestError: async () => {} });
-  expect(screen.queryByRole("button", { name: "Send test error" })).not.toBeInTheDocument();
+  renderObservability({ status: { enabled: true, serviceName: "tovu", canRunSelfTest: false }, runSelfTest: async () => {} });
+  expect(screen.queryByRole("button", { name: "Run self-test" })).not.toBeInTheDocument();
 });
 
 describe("Observability — Overview tab", () => {

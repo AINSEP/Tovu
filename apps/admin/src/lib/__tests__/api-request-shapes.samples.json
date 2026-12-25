@@ -2343,7 +2343,7 @@
   "min": [],
   "full": []
  },
- "sendObservabilityTestError": {
+ "runObservabilitySelfTest": {
   "min": [],
   "full": []
  },

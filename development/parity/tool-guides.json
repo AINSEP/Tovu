@@ -2103,7 +2103,7 @@
       {
         "path": "apps/website/src/features/observability/tool-registrations.ts",
         "ids": [
-          "observability_send_test_error"
+          "observability_run_self_test"
         ]
       },
       {

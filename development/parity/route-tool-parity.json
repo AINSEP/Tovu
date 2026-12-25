@@ -1584,9 +1584,9 @@
         "source_control_get_capabilities"
       ]
     },
-    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/test-error": {
+    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/self-test": {
       "tools": [
-        "observability_send_test_error"
+        "observability_run_self_test"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/tool-gaps": {

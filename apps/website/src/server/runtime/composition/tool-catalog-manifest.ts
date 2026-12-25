@@ -85,7 +85,6 @@ import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } fro
 import { accessRisk, buildAccessTools, buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
-import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { createDraftCaptureOpener } from "#src/server/runtime/composition/draft-capture";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
@@ -580,7 +579,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   /** Defaults to this process's captured console buffer. */
   // Now: the server-logs tool's log source is `ServerLogsToolDeps.serverLogs`, bound here to that buffer.
   contributions.contributors.register({ contribution: { domain: "system-server-logs", risk: diagnosticsRisk, build: deps => buildDiagnostics({ ...deps, serverLogs: processServerLogSource }) } });
-  contributions.contributors.register({ contribution: contributeObservabilityTools({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }) });
+  contributions.contributors.register({ contribution: contributeObservabilityTools({}) });
   // `search_agent_plugin_local` — a STATIC tool (id/schema known at module load); the DYNAMIC
   // `agent_plugin_<pluginId>` tools this same domain also owns are registered separately, directly
   // onto the `ToolRegistry`, by `agent-daemon-server.ts`'s own `registerInstalledAgentPluginTools`

@@ -744,6 +744,7 @@ interface ObservabilityDeps {
   observabilityEnabled?: () => boolean;
   flushTelemetry?: () => Promise<void>;
   telemetryStatus?: ReturnType<typeof import("@jini-ai/observability").createTelemetryDeliveryMonitor>["read"];
+  runSelfTest?: NonNullable<import("@jini-ai/observability/tool-registrations").ObservabilityToolDeps["runSelfTest"]>;
   sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<import("@jini-ai/observability").TelemetryTestResult>;
   /** AI-trace sink of trace providers and optional analytics generation hooks; absent means off. */
   aiTraceSink?: import("@jini-ai/core/contracts/ai-trace").AiTraceSink;

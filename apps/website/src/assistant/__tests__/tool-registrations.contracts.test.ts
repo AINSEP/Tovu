@@ -3,7 +3,6 @@ import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
 import { consentAgentToolCatalog } from '@jini-ai/cookie-consent/site/tool-registrations';
 import { createObservabilityAgentToolCatalog } from '@jini-ai/observability/tool-registrations';
-import { TELEMETRY_TEST_ERROR_MESSAGE } from '#src/features/observability/test-error-message';
 import { projectKeysCatalog } from "#src/features/project-keys/host-bindings";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -294,7 +293,7 @@ function wiredRegistration(toolId: string, existing?: ContentTypeRecord): ToolRe
  * and actorClassRule), so structural casts adapt them to this map's common catalog type.
  */
 const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
-  observability: createObservabilityAgentToolCatalog({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }),
+  observability: createObservabilityAgentToolCatalog({}),
   "project-keys": projectKeysCatalog,
   "local-access": localAccessAgentToolCatalog,
   consent: consentAgentToolCatalog,
@@ -596,15 +595,13 @@ test("system_read_server_logs publishes Jini's entry plus the includeStatus flag
   assert.equal(registration.descriptor.description, expected.description);
 });
 
-test("observability_send_test_error publishes the host's own test-error message, byte-identical", () => {
-  // The wired descriptor appends the shared batch guidance; the catalog-owned prefix is what is pinned.
-  const expected = "Send the fixed diagnostic 'Tovu test error — safe to ignore', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.";
-  const published = wiredRegistration("observability_send_test_error").descriptor.description;
-  assert.ok(published, "observability_send_test_error must publish a description");
-  assert.equal(published.slice(0, expected.length + 1), `${expected}\n`);
-  // The limits the model must repeat to the admin are still stated.
-  assert.match(published, /local acceptance is not proof of remote delivery, and analytics still requires telemetry consent/);
-  assert.match(published, /lacks admin system\.write permission/);
+test("observability_run_self_test publishes the local error-saving check", () => {
+  const registration = wiredRegistration("observability_run_self_test");
+  const expected = publishedCatalogDescriptor({ registration, entry: catalogEntry("observability_run_self_test") });
+  const published = registration.descriptor.description;
+  assert.equal(published, expected.description);
+  assert.match(published ?? "", /left out of error lists, counts, alerts and export/);
+  assert.match(published ?? "", /caller lacks admin system\.write permission/);
 });
 
 test("requiresConfirmation is still unset on every wired tool — setting it with no ExecutionDelegate would park the execution forever", () => {

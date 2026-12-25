@@ -31,7 +31,7 @@ import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { RouteDeps } from "#src/server/routes/types";
-import { observabilityStatusRoute, observabilityTestErrorRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
+import { observabilityStatusRoute, observabilitySelfTestRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
@@ -78,19 +78,19 @@ export function registerAdminModuleStatusRoute({ errors, app, deps }: { errors: 
 }
 
 /** The `RouteDeps` fields the observability routes read (`tracker` only for the failure report). */
-export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "sendTelemetryTest" | "tracker">;
+export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "runSelfTest" | "tracker">;
 
-/** `GET .../system/observability-status` + `POST .../system/observability/test-error` (Jini specs),
+/** `GET .../system/observability-status` + `POST .../system/observability/self-test` (Jini specs),
  * reported under this product's service name. Both authorize directly (no publish-credential
  * override), as the hand-written routes did; the POST answers its own 403 copy.
  * @complexity O(1) setup.
  */
 export function registerAdminObservabilityStatusRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminObservabilityStatusDeps }, _optional: Record<string, never> = {}): void {
   const options = { authorization: "direct", failure: { operation: "routes/system/observability-status", code: "INTERNAL_ERROR" } } as const;
-  const { workspaceId, authorize, sendTelemetryTest } = deps;
-  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, sendTelemetryTest, observability: deps.observability,
+  const { workspaceId, authorize, runSelfTest } = deps;
+  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, runSelfTest, observability: deps.observability,
     observabilityEnabled: deps.observabilityEnabled, telemetryStatus: deps.telemetryStatus, serviceName: "tovu" } }, options);
-  mountAdminJsonRoute({ errors, app, spec: observabilityTestErrorRoute, deps: { workspaceId, authorize, sendTelemetryTest } }, options);
+  mountAdminJsonRoute({ errors, app, spec: observabilitySelfTestRoute, deps: { workspaceId, authorize, runSelfTest } }, options);
 }
 
 // Tool gaps are owner-only, never RBAC-gated: the spec compares the session principal with the
