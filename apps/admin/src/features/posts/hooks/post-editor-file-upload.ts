@@ -150,7 +150,8 @@ export function handleFilePaste({ port, editor, files, onError }: { port: PostEd
   for (const file of files) {
     uploadDroppedFile({ port, file }, { ...(onError ? { onError } : {}) }).then((result) => {
       if (!result || !isLiveEditor({ editor })) return;
-      editor.commands.insertMediaEmbed({ assetId: result.assetId, transformName: "public", alt: result.alt });
-    });
+      const inserted = editor.commands.insertMediaEmbed({ assetId: result.assetId, transformName: "public", alt: result.alt });
+      if (!inserted) throw new Error("The editor rejected the insertion.");
+    }).catch((error: unknown) => onError?.({ file, error }));
   }
 }
