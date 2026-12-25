@@ -18,12 +18,12 @@ const PAGE_HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 const PAGE_STYLES = `:root{color-scheme:light;--primary:#a85a38;--border:#dfe2e8;--fg:#272c36;--surface:#fff}
 *{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--fg);font:14px/1.5 "DM Sans",system-ui,sans-serif}
 main{padding:24px;max-width:1400px;margin:auto}h1{font-size:28px;margin:0 0 8px}h2{font-size:18px;margin:0 0 8px}
-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:20px 0}.field{flex:1;min-width:220px}label{display:block;margin-bottom:6px}
+form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:20px 0}.field{flex:1;min-width:min(220px,100%)}label{display:block;margin-bottom:6px}
 textarea{width:100%;resize:vertical;min-height:70px}textarea,select,button{font:inherit;border:1px solid var(--border);border-radius:7px;padding:8px 12px;background:var(--surface);color:var(--fg)}
 button{background:var(--primary);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
 .panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.pane{min-width:0}.viewport{overflow-x:auto;border:1px solid var(--border);border-radius:11px;background:#f6f7fa}
 iframe{display:block;width:100%;height:740px;border:0}.panes[data-width="mobile"] iframe{width:375px;max-width:none;margin:auto}
-.status{min-height:24px}details{margin:20px 0}a{color:var(--primary)}@media(max-width:800px){main{padding:16px}.panes{grid-template-columns:1fr}}
+.status{min-height:24px;overflow-wrap:anywhere}details{margin:20px 0}a{color:var(--primary)}@media(max-width:800px){main{padding:16px}.panes{grid-template-columns:1fr}}
 `;
 
 /** The stylesheet's close through the controls, the two panes and the opening `<script>` tag. */
@@ -51,7 +51,22 @@ const PAGE_SCRIPT = `(() => {
   const message = document.getElementById('compare-message');
   let sending = false;
   const ready = () => frames.every(frame => frame.contentDocument?.getElementById('tovu-site-assistant-root')?.dataset.compareReady === 'true');
-  const refresh = () => { if (!sending) { button.disabled = !ready(); status.textContent = ready() ? 'Both widgets ready.' : 'Loading widgets…'; } };
+  let widgetsReady;
+  let loadDeadline;
+  function refresh() {
+    if (sending) return;
+    const current = ready();
+    button.disabled = !current;
+    if (widgetsReady === current) return;
+    widgetsReady = current;
+    clearTimeout(loadDeadline);
+    status.textContent = current ? 'Both widgets ready.' : 'Loading widgets…';
+    if (!current) loadDeadline = setTimeout(reportLoadFailure, 20000);
+  }
+  function reportLoadFailure() {
+    if (ready()) refresh();
+    else status.textContent = 'One or both widgets did not load. Check that the widget assets are built, then reload this page.';
+  }
   window.addEventListener('message', event => {
     if (event.origin === location.origin && frames.some(frame => frame.contentWindow === event.source) && event.data?.type === 'tovu-site-chat-ready') refresh();
   });
@@ -74,19 +89,26 @@ const PAGE_SCRIPT = `(() => {
       } } }));
     });
   }
+  message.addEventListener('input', () => message.setCustomValidity(''));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const text = message.value.trim();
-    if (!text || button.disabled || !ready()) return;
+    if (button.disabled || !ready()) return;
+    if (!text) {
+      message.setCustomValidity('Enter a message before sending.');
+      message.reportValidity();
+      return;
+    }
     sending = true;
     button.disabled = true;
     status.textContent = 'Sending to both widgets…';
     const results = await Promise.allSettled(frames.map(frame => send(frame, text)));
     sending = false;
+    refresh();
     status.textContent = results.map((result, i) => frames[i].title + ': ' + (result.status === 'fulfilled' ? result.value : result.reason.message)).join(' · ');
-    button.disabled = !ready();
   });
-  setTimeout(() => { if (!ready()) status.textContent = 'Widgets have not loaded. Rebuild apps/site-chat with npm run build:local, then reload.'; }, 20000);
+  // The frames may already be ready when the parent registers its listeners.
+  refresh();
 })();
 `;
 
