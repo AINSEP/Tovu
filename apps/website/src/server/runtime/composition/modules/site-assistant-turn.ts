@@ -42,6 +42,7 @@ import { createAgUiSseWriter, createAgUiTextSegment } from "@jini-ai/chat/server
 import { VISITOR_DIRECTIVE_EVENT, type VisitorAgUiWriter, type VisitorChatWire, type VisitorTurnWriter } from "./site-assistant-ag-ui.js";
 import type { SiteAssistantTurnContext } from "./site-assistant.js";
 import type { SiteAssistantProviderConfig } from "./site-assistant-preflight.js";
+import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 
 /** Per provider request, including continuations; aggregate site spend remains a separate budget. */
 const VISITOR_MAX_OUTPUT_TOKENS = 1024;
@@ -326,16 +327,25 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
   await capture({ name: "assistant_run_started", properties: { logicalRunId, eventId: `assistant-start:${logicalRunId}` } });
   // The provider call owns the logical run even while its current HTTP segment is parked.
   await tracker.trace({ name: "assistant.visitor-run", run: async span => {
+    const startedAt = performance.now();
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
+    const runUsage = createByokRunUsage();
     try {
       providerStarted();
-      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort,
+        onEvent: event => {
+          runUsage.observe(event);
+          terminal.observe(event);
+        },
+      }));
     } catch (error) {
       terminal.fail({ error });
     } finally {
       const outcome = visitorRunOutcome({ terminalNavigation: navigation.terminalNavigation, aborted: abort.signal.aborted, runOutcome: terminal.failed() ? "failed" : "completed" });
       const status: AgentRunStatus = outcome === "cancelled" ? "canceled" : outcome === "failed" ? "failed" : "succeeded";
-      span.setOutcome({ status });
+      span.setOutcome(runUsage.withUsage({ status }));
+      tracker.metric({ name: "agent.run.duration", value: performance.now() - startedAt },
+        { kind: "histogram", unit: "ms", attributes: { surface: "visitor", outcome } });
       releaseFrontend();
       await capture({ name: "assistant_run_finished", properties: { logicalRunId, outcome, eventId: `assistant-finish:${logicalRunId}` } });
     }

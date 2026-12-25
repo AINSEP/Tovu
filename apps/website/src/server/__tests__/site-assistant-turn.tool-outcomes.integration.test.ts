@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
-import { createNoopObservabilityPort, type AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { createNoopObservabilityPort, type AgentRunTrackingOutcome, type MetricInput, type MetricOptions } from "@jini-ai/core/contracts/observability";
 import express, { type Request, type Response } from "express";
 import { set as setLegacySetting } from "@jini-ai/core/settings";
 
@@ -273,4 +273,28 @@ test("a tool call whose arguments are JSON null is checked as a call with no arg
   assert.equal(turn.incidents.entries.length, 0);
   assert.deepEqual(turn.logs.filter(entry => entry.code === "unavailable"), []);
   assert.match(turn.body, /Done\./);
+});
+
+test("one visitor run counts the latest usage per provider request across a tool continuation", async t => {
+  const outcomes: AgentRunTrackingOutcome[] = [];
+  const metrics: Array<{ input: MetricInput; options?: MetricOptions | undefined }> = [];
+  const obs = { ...createNoopObservabilityPort({}),
+    metric: (input: MetricInput, options?: MetricOptions) => { metrics.push({ input, options }); },
+    trackAgentRun: () => ({ run: <T>(work: () => T): T => work(),
+      end: (outcome: AgentRunTrackingOutcome) => { outcomes.push(outcome); } }),
+  };
+  const usage = (promptTokenCount: number, candidatesTokenCount: number) =>
+    chunk({ usageMetadata: { promptTokenCount, candidatesTokenCount } });
+  const turn = await boot({ t,
+    call: { status: 200, body: usage(8, 1) + usage(8, 3) + functionCall("list_categories", {}, "categories").body },
+    done: { status: 200, body: usage(12, 4) + text("Done.").body },
+    override: deps => ({ ...deps, observability: obs, tracker: createTracker({ observability: obs }) }),
+  });
+  assert.equal(turn.requests.length, 2);
+  assert.deepEqual(outcomes, [{ status: "succeeded", usage: { inputTokens: 20, outputTokens: 7 } }]);
+  assert.equal(metrics.length, 1, "one measurement for the logical run, including its tool continuation");
+  const { input, options } = metrics[0]!;
+  assert.equal(input.name, "agent.run.duration");
+  assert.ok(Number.isFinite(input.value) && input.value >= 0);
+  assert.deepEqual(options, { kind: "histogram", unit: "ms", attributes: { surface: "visitor", outcome: "completed" } });
 });

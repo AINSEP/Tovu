@@ -509,6 +509,22 @@ test.describe("Bug pin: admin-composer-attachment-picker", { tag: "@isolated-sit
 test.describe("admin composer — attachment file picker excludes no file type", () => {
   registerAttachmentTypeMatrix();
 
+  test("the attachment preview displays a decoded image", async ({ page }) => {
+    const chat = createAdminChatDriver({ page });
+    await chat.open();
+
+    const name = "preview.png";
+    await chat.attach({ files: [{ name, mimeType: "image/png", buffer: PNG_1PX }] });
+    await chat.ui.attachmentChip({ name }).getByRole("button", { name: `Open ${name}`, exact: true }).click();
+
+    const dialog = page.getByRole("dialog", { name: `${name} preview`, exact: true });
+    const image = dialog.getByRole("img", { name, exact: true });
+    await expect(image).toBeVisible();
+    // A visible image element can still contain a failed or pending download.
+    await expect(image).toHaveJSProperty("naturalWidth", 1);
+    await expect(image).toHaveJSProperty("naturalHeight", 1);
+  });
+
   test("a zero-byte attachment is rejected by the daemon, with no chip added", async ({ page }) => {
     const chat = createAdminChatDriver({ page });
     await chat.open();
