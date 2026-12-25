@@ -13,7 +13,11 @@ export function useSiteStorageSettings(_required = {}, { useFolders = useSiteFol
     setDatabases(settings.folders.databases ?? 'inSite');
   }, [settings.folders]);
   const save = useCallback(() => settings.saveSettings({ databases }), [settings, databases]);
-  return { ...settings, warningError: !open && settings.folders.warning ? settings.error : null, chooseHome: settings.setHome, open, show: () => { settings.clearError(); setOpen(true); }, close: () => { settings.clearError(); setOpen(false); },
+  return { ...settings, warningError: !open && settings.folders.warning ? settings.error : null, chooseHome: settings.setHome, open, show: () => {
+      settings.clearError();
+      setDatabases(settings.folders.databases ?? 'inSite');
+      setOpen(true);
+    }, close: () => { settings.clearError(); setOpen(false); },
     databases, setDatabases, save,
     useAppData: () => settings.saveSettings({ databases: 'appData' }),
   };
