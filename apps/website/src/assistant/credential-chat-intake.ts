@@ -1,5 +1,12 @@
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+
+function redactChatText({ text }: { text: string }, _optional = {}) {
+  const masked = text.replace(TOVU_ERROR_REDACTION_OPTIONS.extraPatterns[0].regex, "[token removed]");
+  const result = redactUserText({ text: masked }, {});
+  return { text: result.text, secretRedacted: masked !== text || result.secretRedacted };
+}
 
 /** The chat client sends the whole message object beside the prompt, with its text as typed. */
 function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unknown> }, _options = {}): unknown {
@@ -8,7 +15,7 @@ function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unkn
   const { content, folders } = message as { content?: unknown; folders?: unknown };
   readPickedFolders({ value: folders }, {});
   if (typeof content !== "string") return folders;
-  const redaction = redactUserText({ text: content }, {});
+  const redaction = redactChatText({ text: content }, {});
   envelope.userMessage = { ...message, content: redaction.text };
   // This message is the current turn, so its redaction is a paste signal like the prompt's.
   if (redaction.secretRedacted) envelope.secretRedacted = true;
@@ -40,7 +47,7 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
   for (const field of ['prompt', 'coldStartContext', 'userPrompt'] as const) {
     const text = safe[field];
     if (typeof text !== "string") continue;
-    const redaction = redactUserText({ text }, {});
+    const redaction = redactChatText({ text }, {});
     safe[field] = redaction.text;
     if (field === currentField && redaction.secretRedacted) safe.secretRedacted = true;
   }
@@ -54,6 +61,6 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
     // The folder references passed directory validation and must keep their exact spelling.
     if (this === safe.folders || this === messageFolders) return value;
     if (this === safe.userMessage && key === "content") return value;
-    return redactUserText({ text: value }, {}).text;
+    return redactChatText({ text: value }, {}).text;
   });
 }

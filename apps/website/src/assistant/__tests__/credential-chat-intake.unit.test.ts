@@ -92,3 +92,16 @@ test("the durable envelope sanitizes nested text and preserves validated folder 
   assert.equal(safe.secretRedacted, undefined);
   assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
 });
+
+test("site key tails are removed from metadata and only current text signals a paste", () => {
+  const tail = "aB0_-".repeat(6);
+  const key = "tovu_ak_0123456789ab." + tail;
+  for (const prompt of ["continue", key]) {
+    const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({
+      prompt, pageContext: { entry: { title: key } },
+    }) });
+    assert.equal(contextRef.includes(tail), false);
+    assert.equal(JSON.parse(contextRef).secretRedacted, prompt === key ? true : undefined);
+    assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
+  }
+});
