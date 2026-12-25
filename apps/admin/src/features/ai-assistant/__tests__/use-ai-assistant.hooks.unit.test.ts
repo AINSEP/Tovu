@@ -13,12 +13,12 @@ afterEach(() => {
 });
 
 describe("useAiAssistantTab", () => {
-  it.each(["admin", "visitor", "roadmap"])("opens the valid %s tab", tabId => {
+  it.each(["admin", "visitor"])("opens the valid %s tab", tabId => {
     const { result } = renderHook(() => useAiAssistantTab({ tabId }));
     expect(result.current.activeTabId).toBe(tabId);
   });
 
-  it.each([null, undefined, "not-a-real-tab", ""])("opens the visitor tab for %s", tabId => {
+  it.each([null, undefined, "not-a-real-tab", "", "roadmap"])("opens the visitor tab for %s", tabId => {
     const { result } = renderHook(() => useAiAssistantTab({ tabId }));
     expect(result.current.activeTabId).toBe("visitor");
   });
@@ -40,8 +40,8 @@ it("keeps selection and route changes in sync, including a later deep link", () 
   act(() => result.current.onTabChange("admin"));
   expect(result.current.activeTabId).toBe("admin");
   expect(window.location.search).toBe("?tab=admin");
-  rerender({ tabId: "roadmap" });
-  expect(result.current.activeTabId).toBe("roadmap");
+  rerender({ tabId: "visitor" });
+  expect(result.current.activeTabId).toBe("visitor");
 });
 
 it("reads subtitle copy from the selected tab and uses the default for an unknown id", () => {
