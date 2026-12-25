@@ -241,7 +241,7 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
     """
     started = time.time()
     cmd = [
-        "npx", "eslint", target,
+        "npx", "eslint", target, "--stats",
         "--format", "json", "--no-error-on-unmatched-pattern",
     ]
     code, out, err = run(cmd, timeout=1800)
@@ -264,24 +264,55 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
     # "Refactor this function to reduce its Cognitive Complexity from 41 to the 15 allowed."
     score_re = re.compile(r"Cognitive Complexity from (\d+)")
     rows = []
+    scanned_files = 0
     for f in data:
         rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
         if "/node_modules/" in rel:
             continue
-        for msg in f.get("messages", []):
+        messages = f.get("messages", [])
+        if any(msg.get("fatal") for msg in messages):
+            return MetricResult(
+                "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
+                command=" ".join(cmd), reason=f"fatal lint error in {rel}",
+                duration_s=time.time() - started,
+            )
+        if any(msg.get("message", "").startswith("File ignored") for msg in messages):
+            continue
+        # ESLint also returns clean results for files outside this rule's scope.
+        passes = f.get("stats", {}).get("times", {}).get("passes", [])
+        if any("sonarjs/cognitive-complexity" in entry.get("rules", {}) for entry in passes):
+            scanned_files += 1
+        elif "stats" not in f and rel.endswith((".ts", ".tsx")):
+            # The base config enables this rule for all non-ignored TS/TSX files.
+            scanned_files += 1
+        for msg in messages:
             if msg.get("ruleId") != "sonarjs/cognitive-complexity":
                 continue
             m = score_re.search(msg.get("message", ""))
             if m:
                 rows.append({"file": rel, "line": msg.get("line"),
                              "cognitive": int(m.group(1))})
+            else:
+                return MetricResult(
+                    "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
+                    command=" ".join(cmd), reason="unrecognized cognitive complexity score",
+                    duration_s=time.time() - started,
+                )
+
+    if not rows and code == 0 and scanned_files:
+        return MetricResult(
+            "cognitive_complexity", True, tool="eslint-plugin-sonarjs",
+            command=" ".join(cmd),
+            summary={"functions_breaching_threshold": 0, "files_affected": 0},
+            raw={"max_cognitive_by_file": {}},
+            duration_s=time.time() - started,
+        )
 
     if not rows:
         return MetricResult(
             "cognitive_complexity", False, tool="eslint-plugin-sonarjs",
             command=" ".join(cmd),
-            reason="rule ran but reported no scores — the message format may have "
-                   "changed in this plugin version",
+            reason=f"eslint exited with status {code}" if code else "no files ran the cognitive complexity rule",
             duration_s=time.time() - started,
         )
 
