@@ -1441,12 +1441,14 @@ test("idle acceptance without a confirmed exit times out as busy without a kill"
   });
   child.stdout.write(REAL_BOOT_LINE);
   const handle = await starting;
+  const exitListeners = child.listenerCount("exit");
   let accepted = false;
   const sleeping = handle.stopIfIdle!({ rssQuietMs: 300_000 }, { onAccepted: () => { accepted = true; } });
   await Promise.resolve();
   assert.equal(accepted, true, "the lifecycle knows intake is fenced before grace expires");
   t.mock.timers.tick(200);
   assert.equal(await sleeping, false);
+  assert.equal(child.listenerCount("exit"), exitListeners);
   assert.deepEqual(child.killed, []);
   child.exitCode = 0; child.emit('exit', 0, null);
 });

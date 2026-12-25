@@ -887,7 +887,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
         await agentBinding?.stopIfIdle({ inspectOnly: true }, { onActiveRuns: value => { count = value; } });
         return count;
       },
-      stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
+      stopIfIdle: createStopIfIdle({ agentBinding, child, stopGraceMs }),
       ...ownedServerCapabilities({ state, child, routinesReleaseEnabled: input.routinesReleaseEnabled }),
     };
   }).catch(async (error) => {
@@ -962,17 +962,25 @@ function createBootRedactor(
  * @complexity O(1) plus one private IPC request; at most one exit wait per accepted sleep.
  */
 function createStopIfIdle(
-  { agentBinding, exitSignal, stopGraceMs }: {
-    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; exitSignal: ReturnType<typeof createChildExitSignal>; stopGraceMs: number;
+  { agentBinding, child, stopGraceMs }: {
+    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; child: SpawnedChild; stopGraceMs: number;
   },
   _optional = {},
 ): NonNullable<TovuServerHandle["stopIfIdle"]> {
   return async (request = {}, options = {}) => orFallback({ work: async () => {
       if (!agentBinding || !(await agentBinding.stopIfIdle(request, {}))) return false;
       options.onAccepted?.();
+      if (child.exitCode !== null || child.signalCode !== null) return child.exitCode === SITE_SLEEP_EXIT_CODE;
       return await new Promise<boolean>(resolve => {
-        const timer = setTimeout(() => resolve(false), stopGraceMs * 2);
-        exitSignal.onExit({ listener: exit => { clearTimeout(timer); resolve(exit.code === SITE_SLEEP_EXIT_CODE); } });
+        const onExit = (code: number | null): void => {
+          clearTimeout(timer);
+          resolve(code === SITE_SLEEP_EXIT_CODE);
+        };
+        const timer = setTimeout(() => {
+          child.removeListener("exit", onExit);
+          resolve(false);
+        }, stopGraceMs * 2);
+        child.once("exit", onExit);
       });
     }, fallback: false, step: "desktop-stop-if-idle" });
 }
