@@ -37,7 +37,7 @@ export async function prepareRunToolAccess({ ports, selectedAgentId }: { ports: 
 async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected: string }): Promise<string | true | null> {
   const { assistantInventory, resolveAgentLaunch, runLifecycle, run } = ports;
   const snapshot = await resolveRunNativePolicy({ ports, agentId: selected });
-  const inventory = await assistantInventory.listAssistantAgents();
+  const inventory = await assistantInventory.listAssistantAgents({ selectedAgentId: selected });
   const plan = planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch });
   if (plan.verdict === 'RUN') return true;
   // Strict routine branch, before ANY interactive alternative or consent card: nobody is watching.

@@ -49,6 +49,7 @@ import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from ".
 
 /** SPEC-007 namespace holding the non-secret execution-mode keys. */
 const EXECUTION_NAMESPACE = "core.execution";
+export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "localCli.agentId" } as const;
 
 /**
  * Sentinel for `maxTokens: undefined` ("use the model's own default").
@@ -106,7 +107,7 @@ const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>
   // "none picked yet" — `@jini-ai/ui` models that as `agentId: null`, but a
   // non-null default is required (ADR-028 totality), and `""` is not a legal
   // agent id, so it cannot collide with a real selection.
-  { key: "localCli.agentId", schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
+  { key: LOCAL_CLI_AGENT_SETTING.key, schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
   // The model for the SELECTED agent only.
   //
   // `@jini-ai/ui`'s `LocalCliConfig.modelByAgentId` is a per-agent MAP, so

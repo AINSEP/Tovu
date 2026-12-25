@@ -89,10 +89,12 @@ export function setAgentModelProberForTesting({ prober }: { prober: AgentModelPr
  * defs read-only metadata processes bounded by each def's timeout and the shared process queue. Space: O(d).
  * @overallScore 100
  */
-async function* probeAssistantAgents({ force }: { force: boolean },
+async function* probeAssistantAgents({ force, preferredAgentIds }: { force: boolean; preferredAgentIds?: readonly string[] },
   { modelProber, runtime, defs }: { modelProber: AgentModelProber | null; runtime: NativeAgentRuntime; defs: AssistantAgentDefs }): AsyncGenerator<DetectedAgent> {
   if (!modelProber) {
-    const stream = runtime.detectAgentsStream({ agentIds: defs.map(def => def.id) }, { force });
+    const stream = runtime.detectAgentsStream({ agentIds: defs.map(def => def.id) }, {
+      force, ...(preferredAgentIds ? { preferredAgentIds } : {}),
+    });
     for await (const agent of stream) yield distinguishModelLabels(agent);
     return;
   }
@@ -195,6 +197,7 @@ export function createAssistantDetectionCache(
   _options: Record<string, never> = {},
 ) {
   const modelProber = agentModelProber;
+  let selectedAgentId: string | undefined;
   const cache = createCliProbeCache<DetectedAgent[]>({
     initial: (): DetectedAgent[] => defs.map<DetectedAgent>((def) => {
       const launch = runtime.resolveAgentLaunch({ def });
@@ -202,11 +205,12 @@ export function createAssistantDetectionCache(
         modelsSource: "fallback", ...(launch.selectedPath ? { path: launch.selectedPath } : {}) };
     }).map(distinguishModelLabels),
     probe: async ({ force }, progress): Promise<DetectedAgent[]> => {
-      if (detector) return (await detector({}, { force })).map(distinguishModelLabels);
+      const preferred = selectedAgentId ? { preferredAgentIds: [selectedAgentId] } : {};
+      if (detector) return (await detector({}, { force, ...preferred })).map(distinguishModelLabels);
       // Root: waiting for the whole sweep withheld a completed catalog until the slowest CLI finished.
       // During a probe, read returns the retained snapshot without scheduling another scan.
       const current = await cache.read({});
-      const stream = probeAssistantAgents({ force }, { modelProber, runtime, defs });
+      const stream = probeAssistantAgents({ force, ...preferred }, { modelProber, runtime, defs });
       return collectSettledAgents({ stream, current, progress });
     },
     probeQueue: CLI_PROBE_QUEUE,
@@ -216,8 +220,17 @@ export function createAssistantDetectionCache(
     expiresAt: ({ snapshot }) => Math.min(Infinity, ...snapshot.flatMap(agent =>
       agent.available && agent.modelCatalog ? [Date.parse(agent.modelCatalog.expiresAt)] : [])),
   });
-  return cache;
+  return { ...cache,
+    // Capture the caller's picker before the queued scan starts. A settings-only read
+    // has no picker context, so it leaves the most recent caller's preference intact.
+    read(input: { force?: boolean; selectedAgentId?: string | undefined }) {
+      if ("selectedAgentId" in input) selectedAgentId = input.selectedAgentId;
+      return cache.read(input);
+    },
+  };
 }
+
+type AssistantAgentSelection = { selectedAgentId?: string | undefined };
 /** Tovu's picker and settings projection over one host-owned Jini runtime.
  * @param required - The runtime created by the native composition root, plus an optional detector.
  * @returns One inventory shared by both HTTP surfaces, with cleanup after background scans settle.
@@ -236,12 +249,12 @@ export function createAssistantAgentInventory(
   let projectedAgents: Promise<AssistantAgentSummary[]> | undefined;
 
   /** Admin detection and the chat picker read one settled inventory. No request waits for probes. */
-  function listDetectedAssistantAgents({ force = false }: { force?: boolean } = {}, _options = {}): Promise<DetectedAgent[]> {
-    const source = cachedAgents.read({ force });
+  function listDetectedAssistantAgents(input: AssistantAgentSelection & { force?: boolean } = {}, _options = {}): Promise<DetectedAgent[]> {
+    const source = cachedAgents.read(input);
     // Root: a failed first probe retains PATH hints, which cannot establish model readiness.
     if (lastRead && source !== lastRead) provisional = false;
     lastRead = source;
-    if (force) {
+    if (input.force) {
       forced = true;
       projectedAgents = undefined;
     } else if (!cachedAgents.isPending({})) forced = false;
@@ -264,8 +277,8 @@ export function createAssistantAgentInventory(
   }
 
   /** Preserve promise identity until the runtime snapshot changes, including while a scan runs. */
-  function listAssistantAgents(_input = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
-    const source = listDetectedAssistantAgents();
+  function listAssistantAgents(input: AssistantAgentSelection = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
+    const source = listDetectedAssistantAgents(input);
     if (waitForProbe) return cachedAgents.settled({}).then(() => listAssistantAgents());
     const scanning = cachedAgents.isPending({});
     if (source !== projectedSource || scanning !== projectedPending || !projectedAgents) {
@@ -283,8 +296,8 @@ export function createAssistantAgentInventory(
 
   /** Explicit Rescan schedules a forced refresh while retaining the previous inventory.
    * The optional completion port is for diagnostics/tests; HTTP never opts into waiting. */
-  function rescanAssistantAgents(_input = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
-    listDetectedAssistantAgents({ force: true });
+  function rescanAssistantAgents(input: AssistantAgentSelection = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
+    listDetectedAssistantAgents({ ...input, force: true });
     return waitForProbe ? cachedAgents.settled({}).then(() => listAssistantAgents()) : listAssistantAgents();
   }
 
@@ -303,15 +316,15 @@ let defaultInventory: AssistantAgentInventory | undefined;
 function processInventory(): AssistantAgentInventory {
   return defaultInventory ??= createAssistantAgentInventory({ runtime: createNativeAgentRuntime({ env: process.env }) });
 }
-export function listDetectedAssistantAgents(input: { force?: boolean } = {}, options = {}): Promise<DetectedAgent[]> {
+export function listDetectedAssistantAgents(input: AssistantAgentSelection & { force?: boolean } = {}, options = {}): Promise<DetectedAgent[]> {
   return processInventory().listDetectedAssistantAgents(input, options);
 }
 export function assistantAgentDiscoveryPending(input = {}, options = {}): boolean {
   return processInventory().assistantAgentDiscoveryPending(input, options);
 }
-export function listAssistantAgents(input = {}, options: { waitForProbe?: boolean } = {}): Promise<AssistantAgentSummary[]> {
+export function listAssistantAgents(input: AssistantAgentSelection = {}, options: { waitForProbe?: boolean } = {}): Promise<AssistantAgentSummary[]> {
   return processInventory().listAssistantAgents(input, options);
 }
-export function rescanAssistantAgents(input = {}, options: { waitForProbe?: boolean } = {}): Promise<AssistantAgentSummary[]> {
+export function rescanAssistantAgents(input: AssistantAgentSelection = {}, options: { waitForProbe?: boolean } = {}): Promise<AssistantAgentSummary[]> {
   return processInventory().rescanAssistantAgents(input, options);
 }

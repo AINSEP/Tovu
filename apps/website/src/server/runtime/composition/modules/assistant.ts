@@ -81,6 +81,8 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import type { DurableRun, DurableRunHead, DurableRunPoll } from "@jini-ai/chat/server/durable-runs";
 import { RunSlotBusyError } from "@jini-ai/chat/store/runtime";
 import type { AdminAgUiApprovals } from "#src/assistant/admin-ag-ui-approvals";
+import { LOCAL_CLI_AGENT_SETTING } from "#src/assistant/execution-mode-settings";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 
 /** The one approval operation a Stop needs: settle what the stopped run parked. */
 type StopSettlesApprovals = Pick<AdminAgUiApprovals, "settleAdminApprovalsOnStop">;
@@ -331,12 +333,23 @@ export async function respondWithEnrichedAgentList(
   if (respondIfDaemonKnownFailed(res)) return;
   const inventory = routeDeps.assistantAgentInventory;
   if (!inventory) { respondToApiError({ res, code: "AGENT_DAEMON_UNAVAILABLE", message: "the agent inventory is not configured" }, { status: 503 }); return; }
-  const agents = await (req.method === "POST" ? inventory.rescanAssistantAgents({}, {}) : inventory.listAssistantAgents({}, {}));
-
   const principal = getAuthedPrincipal(res);
+  const selectedAgentId = await readSelectedLocalAgent({ deps: routeDeps, principalId: principal.id });
+  const readInventory = req.method === "POST" ? inventory.rescanAssistantAgents : inventory.listAssistantAgents;
+  const agents = await readInventory({ selectedAgentId });
   const enriched = await Promise.all(agents.map((agent) => enrichAgentWithLiveModels({ agent, liveModels, workspaceId: routeDeps.workspaceId, principalId: principal.id })));
 
   res.json({ agents: enriched });
+}
+
+/** Read the same per-person CLI choice as the picker. Inventory stays available if settings fail. */
+async function readSelectedLocalAgent({ deps, principalId }: { deps: RouteDeps; principalId: string }): Promise<string | undefined> {
+  return orFallback({ work: async () => {
+    await deps.executionSettingsReady;
+    const selected = await deps.getEffective({ deps: { repo: deps.settingsRepo }, ...LOCAL_CLI_AGENT_SETTING,
+      scopeContext: { workspaceId: deps.workspaceId, principalId } });
+    return typeof selected?.value === "string" && selected.value ? selected.value : undefined;
+  }, fallback: undefined, step: "Read selected Local CLI agent" });
 }
 
 /**
