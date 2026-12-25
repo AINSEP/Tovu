@@ -53,6 +53,11 @@ test("REQ-05: the hook-point constant is the exact, pinned literal string", () =
   assert.equal(sdk.HOOK_CONTENT_ENTRY_BEFORE_SAVE, "content.entry.beforeSave");
 });
 
+test("the shared hook catalog and every descriptor are frozen", () => {
+  assert.ok(Object.isFrozen(sdk.HOOK_POINTS));
+  for (const hook of sdk.HOOK_POINTS) assert.ok(Object.isFrozen(hook), hook.name);
+});
+
 test("hooks v2 §3.1: HOOK_POINTS has exactly one entry, content.entry.beforeSave, kind filter, capability hooks.attach, since 0.1.0", () => {
   assert.deepEqual(sdk.HOOK_POINTS, [
     {
