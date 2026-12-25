@@ -24,3 +24,8 @@ test('a pending image job advertises a real wait before polling without a red Ba
   }
   assert.match(playbook, /Pending job: `wait_for` with its poll_after_seconds/);
 });
+
+test('image URL guidance offers import before using the library viewer', () => {
+  assert.match(playbook, /Image URL to inspect.*Offer import first/);
+  assert.match(playbook, /`media_import_from_url`.*`media_view_image` by ID or slug/);
+});
