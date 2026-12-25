@@ -58,7 +58,7 @@ export default Promise.all([
   grepInvert: REAL_SERVICES ? undefined : /@live|@real-service/,
   globalSetup: "./e2e/journeys/journeys.globalSetup.ts",
   metadata: { isolatedJourneySite: site },
-  timeout: 90_000,
+  timeout: 45_000,
   expect: {
     timeout: 15_000,
     toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.001 },
