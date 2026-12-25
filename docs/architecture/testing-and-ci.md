@@ -52,3 +52,16 @@ Keep most coverage at the unit level. Use integration tests for the seams where 
 | Performance smoke | For a latency- or resource-sensitive path, use a fixed workload and record the environment and measurement. Assert bounded query count or work where possible. Use a documented timing budget for a controlled runner. |
 
 For high-risk fixes, add a regression at the closest layer that exercises the failing boundary. For access control and destructive operations, cover a permitted call and a denied call, and check that the denied call leaves state intact. For retries, verify the resulting state after a repeated call.
+
+## Performance attribution and budgets
+
+Measure each journey with a fixed dataset and workload. Record the revision, runner class, database, concurrency, and warmup policy. Keep cold and warm samples separate and report the sample count with each percentile.
+
+| Journey | Budget dimensions | Attribute elapsed time to |
+| --- | --- | --- |
+| Public page | p95 time to first byte, database calls, and response bytes | Routing, content reads, template rendering, and response writing |
+| Admin initial load | p95 time to usable navigation, compressed entry bytes, and long tasks | Network, script execution, and initial data requests |
+| Assistant turn | p95 time to first event and to completion, with provider time reported separately | Queue, provider streaming, and tool execution |
+| Desktop launch | p95 time from launch to usable first window and peak resident memory | Process start, preload and renderer startup, and site readiness |
+
+Version each journey's budget with its fixture and runner configuration. Establish a baseline on the reference runner before adopting timing thresholds. Set absolute limits against the intended user experience and measure changes against the baseline under the same conditions. When work overlaps, report the critical path and individual spans so their durations are never added as if they ran sequentially. Gate deterministic limits such as query count or bytes separately from timing.
