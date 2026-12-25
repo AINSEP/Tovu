@@ -96,6 +96,12 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const doc = addDocument(h, "document", bytes);
   addDocument(h, "second-document", bytes);
   const downloads = await downloadDocuments({});
+  if (storage === "local") {
+    const pdf = Buffer.alloc(MAX_DOCUMENT_BYTES);
+    pdf.write("%PDF-1.7\n");
+    await validateDocumentIngress({ filename: "download.pdf", bytes: pdf }, { archiveReader: createDocumentArchiveReader(documentArchiveDeps) });
+    downloads.pdf = pdf;
+  }
   for (const [ext, content] of Object.entries(downloads)) {
     addDocument(h, 'download-' + ext, content);
     h.db.$client.prepare("UPDATE media SET original_filename=? WHERE id=?").run('download.' + ext, 'download-' + ext);
@@ -143,7 +149,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   assert.equal((await assetBlobRepo.findByHash({ workspaceId, sha256: doc.sha256 }))?.storageKey, importedKey);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", importedKey)), bytes);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", computeBlobStorageKey({ workspaceId, sha256: HASH }))), MEDIA);
-  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, 10, "imported documents can be shared again");
+  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, storage === "local" ? 11 : 10, "imported documents can be shared again");
   for (const [ext, content] of Object.entries(downloads)) {
     const download = await mediaRepo.findById({ workspaceId, id: 'download-' + ext });
     assert.equal(download?.kind, 'document');
@@ -165,7 +171,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const listed = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media`)).json();
   assert.equal(listed.media.some((item: { kind: string }) => item.kind === "document"), false);
   const library = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media?kind=document`)).json();
-  assert.equal(library.media.length, 10);
+  assert.equal(library.media.length, storage === "local" ? 11 : 10);
   assert.ok(library.media.every((item: { publicUrl: string | null }) => item.publicUrl === null));
   assert.equal(library.media.find((item: { id: string }) => item.id === "document").byteSize, bytes.length);
   for (const suffix of ["original", "public.v1/document.png"]) {
@@ -333,7 +339,7 @@ for (const variant of ["oversize", "wrong-signature", "secret-sentinel", "destin
     : variant === "secret-sentinel" ? Buffer.from("Document secret: ghp_" + "x".repeat(36)) : Buffer.from("Valid private text");
   const doc = addDocument(h, "guarded", bytes);
   const errors = {
-    oversize: /64 MiB/, "wrong-signature": /PDF signature/, "secret-sentinel": /credential-shaped/,
+    oversize: /100 MiB/, "wrong-signature": /PDF signature/, "secret-sentinel": /credential-shaped/,
     // v2 carries no rendition bytes, so the forged rendition's recipient key fails its hash before any destination move.
     "destination-collision": /Referenced media is missing or failed its hash/, "forged-cross-owner": /database/i,
   };

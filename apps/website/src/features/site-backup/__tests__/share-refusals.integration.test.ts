@@ -401,7 +401,7 @@ test("runtime adapter rejects key/URL tampering and verifies every anonymous dow
 });
 
 test("ordinary file cap applies independently of total expanded bytes", () => {
-  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*64 MiB/ });
+  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*100 MiB/ });
   assert.doesNotThrow(() => checkShareLimits({ files: [{ path: "database/content.db", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }));
 });
 test("zip surfaces encoding failures, translates size refusals, detects stale files and increments progress", async t => {
