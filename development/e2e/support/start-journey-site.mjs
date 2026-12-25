@@ -3,12 +3,28 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Writable } from "node:stream";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { watchParentDeath } from "@jini-ai/sidecar";
 import { journeyAdminBundle } from "./journey-admin-bundle.mjs";
 
 // Run inside Playwright's webServer process. Clear owner site/DB/daemon overrides BEFORE loading
 // any application code; retain HOME/PATH and Claude's authentication for the real Local CLI.
 const [manifestPath, target] = process.argv.slice(2);
 if (!manifestPath || !["api", "pin-api", "api-site-import", "api-with-site-chat", "admin", "packaged", "soak"].includes(target)) throw new Error("Expected boot.json and api|pin-api|api-site-import|admin|packaged|soak");
+// The runner owns the write end of this pipe, including when Playwright launches us through a
+// shell. EOF reaches us even if the runner dies before it can run its webServer teardown.
+// Warm pins already use their private IPC disconnect handler for this purpose.
+if (target !== "pin-api") {
+  watchParentDeath({
+    stdin: process.stdin,
+    onParentDeath: () => {
+      // Enter the same shutdown path as Playwright's normal SIGTERM, including on Windows.
+      if (!process.emit("SIGTERM", "SIGTERM")) process.exit(0);
+    },
+  });
+  // The watch must not keep a normally stopped server alive while its runner is still open.
+  process.stdin.unref?.();
+}
+
 // `outboundTestOrigins`: harness-written, read only by the `api-site-import` target below.
 const { site, env, apiCwd, outboundTestOrigins } = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Capture the runner's shared build owner before clearing inherited site overrides below.

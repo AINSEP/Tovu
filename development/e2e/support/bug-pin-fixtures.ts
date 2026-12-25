@@ -189,7 +189,7 @@ async function runPinSite(
     writeFileSync(site.manifestPath, JSON.stringify(manifest), { mode: 0o600 });
     for (const target of plan.targets) {
       const child = spawn(process.execPath, ["--import", "tsx", "development/e2e/support/start-journey-site.mjs", site.manifestPath, target],
-        { cwd: REPO_ROOT, env: process.env, detached: process.platform !== "win32", stdio: target === "pin-api" ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"] });
+        { cwd: REPO_ROOT, env: process.env, detached: process.platform !== "win32", stdio: target === "pin-api" ? ["ignore", "pipe", "pipe", "ipc"] : ["pipe", "pipe", "pipe"] });
       children.push(child);
       if (target === "pin-api") apiChild = child;
       child.stdout!.on("data", (chunk) => { log += `[${target}] ${chunk}`; });
