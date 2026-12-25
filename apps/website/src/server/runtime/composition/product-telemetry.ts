@@ -148,7 +148,14 @@ export async function loadProductProviders(required: ProductProviderInput, { res
         importModule: createPluginModuleImporter({ manifest, source: 'built-in' }, TOVU_SITE_PLUGIN_MANIFEST_READ),
         coreDeps: { getCurrentEntry: unavailable, writeExtField: unavailable, attachFilter: unavailable } },
         contracts: PROVIDER_CONTRACTS, contract, id: provider.id,
-        input: { ...entry.input, release: required.release, environment: required.attribution.attributes.environment, attribution: required.attribution } }, { factoryOptions: { info() {}, ...(contract === 'observability' ? { exportEnabled: required.observabilityExportEnabled, scope: createAsyncLocalSpanScope({}) } : { describeTelemetryFailure }) } });
+        input: { ...entry.input, release: required.release, environment: required.attribution.attributes.environment, attribution: required.attribution } }, {
+        factoryOptions: {
+          info() {},
+          ...(contract === 'observability'
+            ? { exportEnabled: required.observabilityExportEnabled, scope: createAsyncLocalSpanScope({}), includeExceptionText: false }
+            : { describeTelemetryFailure }),
+        },
+      });
       resources.push(resource);
       // The provider host validated the selected contract before returning its opaque port.
       Object.assign(result, { [key]: resource.port });

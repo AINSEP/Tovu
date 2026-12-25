@@ -102,6 +102,7 @@ export function createOtelObservabilityPort({ config }: { config: ObservabilityC
     },
   } }, {
     scope: createAsyncLocalSpanScope({}),
+    includeExceptionText: false,
     // Jini's port takes its redaction and error-label helpers as injected options (provider-plugins otel-port.ts), no longer imports them.
     helpers: { errorType, redactOperationAttributes, redactLabel },
   });
