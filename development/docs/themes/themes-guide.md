@@ -14,7 +14,7 @@ built from this file. If you change one, change the other.
 
 - **Switch themes:** Admin → **Themes** → **Activate** on the one you want.
 - **Change a theme:** open it in **Themes**, edit a file, save. **Reset** puts a file back to how it shipped.
-- **Make your own:** copy a theme folder, rename it, change its `id`, click **Rescan**, then **Activate**. Section 4 walks through it.
+- **Make your own:** use **Copy theme** in **Themes**, then **Activate** the copy. Section 4 walks through it.
 
 You don't need to learn anything else to restyle a site. The rest of this guide is reference.
 
@@ -73,19 +73,16 @@ Three kinds of file under `render/`:
 
 ## 4. Create a theme, step by step
 
-1. **Copy a theme.** Copy `themes/static/basic` to `themes/static/my-theme`. Starting from a
-   working theme is much faster than starting from nothing.
-2. **Rename it.** In `my-theme/theme.json`, set `"id": "my-theme"` and a new `"name"`. The id
-   must equal the folder name or the theme won't load.
-3. **Fix the asset paths.** Search the copy for `/theme-assets/basic/` and replace it with
-   `/theme-assets/my-theme/`. Otherwise your copy keeps loading the original's logo and icons.
-4. **Load it.** Admin → **Themes** → **Rescan**, then **Activate** on your theme.
-5. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
-6. **Edit the header and footer** in `render/partials/nav.html` and `footer.html`. Every page
-   picks up the change.
-7. **Add a page.** Copy `render/pages/about.html` to `render/pages/team.html` and edit it. It is
-   served at `/team`.
-8. **Check it.** If you run Tovu from source: `tovu theme validate themes/static/my-theme`.
+1. **Copy a theme.** Open **Themes** and choose **Copy theme** from the menu on an
+   installed static theme. The copy gets its own folder and ID, and links to the
+   original theme's assets are updated to point to the copy.
+2. **Load it.** Choose **Activate** on the copy.
+3. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
+4. **Edit the header and footer** in `render/partials/nav.html` and `footer.html` if your
+   theme uses those partials.
+5. **Add a page.** Save the example below as `render/pages/team.html` in the copy.
+   Open the file in **Themes** and turn on **Publish** to serve it at `/team`.
+6. **Check it.** Open `/team` on your site.
 
 Every page file must keep this exact stylesheet line in its `<head>`. Tovu injects your tokens
 right before it, and matches it character for character:
@@ -110,7 +107,6 @@ A minimal page:
   <h1>Our team</h1>
 </main>
 <div data-embed-config='{"type":"partial","id":"footer"}'></div>
-<script src="../scripts/main.js"></script>
 </body>
 </html>
 ```
