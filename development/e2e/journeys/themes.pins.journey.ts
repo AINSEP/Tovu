@@ -679,22 +679,37 @@ test.describe("AW-4 — wide-screen content-page layout (basic theme)", () => {
         await page.goto(pagePath);
         await waitForFonts(page);
 
-        const article = page.locator("article.post-detail");
-        const box = await article.boundingBox();
-        expect(box).not.toBeNull();
-
-        const leftGutter = box!.x;
-        const rightGutter = width - (box!.x + box!.width);
-        // Balanced gutters is the acceptance criterion itself: todos.md's bug is the article
-        // anchored to the left with all the slack pushed into the right gutter. A small tolerance
-        // absorbs the scrollbar's own width reducing the effective right-hand viewport.
-        expect(Math.abs(leftGutter - rightGutter)).toBeLessThanOrEqual(20);
-        // And the column must not have collapsed to (or near) the full viewport width — that
-        // would hide a starved-gutter bug behind "both gutters are ~0".
-        expect(box!.width).toBeLessThan(width * 0.9);
+        await expectCenteredArticle(page.locator("article.post-detail"), width);
       });
     }
   }
+
+  test("an HTML Page uses the centered page template at wide viewports", async ({ page }) => {
+    const pagesPath = "/api/admin/v1/workspaces/workspace-local/pages";
+    const title = "Wide layout page";
+    const slug = "wide-layout-page";
+    await prepareForScreenshot(page);
+    await page.goto("/");
+    const created = await pinSessionRequest({ page, url: pagesPath, method: "POST", data: { title, slug, status: "published" } });
+    expect(created.status, "the fixture was created through the Pages route").toBe(201);
+    const { post } = await created.json() as { post: { id: string; kind: string } };
+    expect(post.kind).toBe("page");
+    const saved = await pinSessionRequest({
+      page, url: `${pagesPath}/${post.id}/html`, method: "PUT",
+      data: { html: "<p>Wide layout page content.</p>" },
+    });
+    expect(saved.ok, "the fixture has its own HTML body").toBe(true);
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(`/${slug}`);
+      await waitForFonts(page);
+      // The page-specific owner marker rules out a Post template with the same article classes.
+      const article = page.locator('main[data-toolname="tovu_content_pages-default"] article.post-detail');
+      await expect(article).toContainText("Wide layout page content.");
+      await expectCenteredArticle(article, width);
+    }
+  });
 
   // Mobile case: below 720px, `.post-detail`'s own `max-width` never engages, so the article
   // fills the full viewport width and the "centered column" assertions above (which compare the
@@ -724,6 +739,17 @@ test.describe("AW-4 — wide-screen content-page layout (basic theme)", () => {
     expect(padding.right).toBeLessThanOrEqual(28);
   });
 });
+}
+
+async function expectCenteredArticle(article: ReturnType<Page["locator"]>, viewportWidth: number): Promise<void> {
+  const box = await article.boundingBox();
+  expect(box).not.toBeNull();
+  const leftGutter = box!.x;
+  const rightGutter = viewportWidth - (box!.x + box!.width);
+  // A small tolerance accounts for the scrollbar reducing the available width.
+  expect(Math.abs(leftGutter - rightGutter)).toBeLessThanOrEqual(20);
+  // A full-width column can have equal gutters even when neither gutter leaves room.
+  expect(box!.width).toBeLessThan(viewportWidth * 0.9);
 }
 
 function registerMobileDrawerTest() {
