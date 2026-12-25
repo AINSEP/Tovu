@@ -33,6 +33,6 @@ To add browser analytics, supply a provider contribution for the intended surfac
 
 Apply this policy on sites that accept public comments. Hold comments for review where the site uses premoderation. Approve comments that meet the site's participation rules. Keep spam, threats, targeted harassment, and private personal information out of public view. Route credible threats and unlawful material to the designated site operator for escalation.
 
-Use the comment moderation queue for review and the existing moderation history to record the action and its reason. Use a short categorical reason and avoid copying sensitive details into notes. Keep queue and history access limited to authorized staff. Review disputed decisions before restoring material and follow the site's retention and deletion policy when handling a removal request.
+For built-in comments, review the moderation queue and include a short categorical reason in the action’s optional `note` field. The action records the decision in moderation history. Avoid copying sensitive details into notes. Keep queue and history access limited to authorized staff. Review disputed decisions before restoring material and follow the site's retention and deletion policy when handling a removal request.
 
-Turning off public comments stops public participation. Stored comments and moderation records remain available to authorized staff.
+Disabling built-in comments stops submissions and blocks approval, spam, trash and restore actions. The queue remains readable and moderation history is preserved. Staff with `comments.delete.force` can still purge a stored comment. See the [provider selection cases](../../apps/website/src/features/comments/__tests__/provider-selection.test.ts).
