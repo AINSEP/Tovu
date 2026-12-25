@@ -52,7 +52,7 @@ async function settle() {
 }
 
 describe("useAssistantChats reopens the last conversation", () => {
-  it("lands on the remembered conversation, even when it is not the newest", async () => {
+  it("restores the remembered conversation in the existing pane, even when it is not the newest", async () => {
     const port = createFakeAssistantChatsPort({
       conversations: [conversation("c1", 2), conversation("c2", 1)],
       messages: { c2: [message("m1", "older chat")] },
@@ -62,7 +62,7 @@ describe("useAssistantChats reopens the last conversation", () => {
     const { result } = renderHook(() => useAssistantChats({ port, client: assistantChatsClient, lastConversation }));
     await waitFor(() => expect(result.current.activeId).toBe("c2"));
 
-    expect(result.current.paneKey).toBe("c2");
+    expect(result.current.paneKey).toBe("new");
     expect(result.current.initialMessages).toEqual([message("m1", "older chat")]);
     expect(lastConversation.current()).toBe("c2");
   });

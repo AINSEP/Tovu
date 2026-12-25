@@ -80,14 +80,13 @@ describe("createServerReconnect", () => {
     expect(seen).toEqual(["reconnecting", "online"]);
   });
 
-  it("does not re-announce 'reconnecting' when a poll whose probe threw is retried", async () => {
+  it("treats a throwing probe as unavailable and keeps polling without re-announcing 'reconnecting'", async () => {
     const answers: Array<() => Promise<boolean>> = [async () => { throw new Error("probe crashed"); }, async () => true];
     const reconnect = createServerReconnect({ probe: () => answers.shift()!(), ...fakeClock() });
     const seen: string[] = [];
     reconnect.subscribe(() => seen.push(reconnect.getStatus()));
-    await expect(reconnect.waitUntilReachable()).rejects.toThrow("probe crashed");
-    expect(reconnect.getStatus()).toBe("reconnecting");
     expect(await reconnect.waitUntilReachable()).toBe(true);
+    expect(answers).toHaveLength(0);
     expect(seen).toEqual(["reconnecting", "online"]);
   });
 });
