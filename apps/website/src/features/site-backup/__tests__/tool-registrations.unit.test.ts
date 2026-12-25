@@ -899,10 +899,11 @@ test("a credential that becomes unreadable between plan and confirm is CREDENTIA
   assert.deepEqual(h.github.writes(), []);
 });
 
-test("the site_backup_* tool copy names no host: the host's name, API origin and file limit come from its plugin via source_control_get_capabilities", () => {
+test("the site_backup_* tool copy names no host: the host's name, API origin and file limit come from its plugin via source_control_get_capabilities", t => {
   const copy = JSON.stringify(siteBackupAgentToolCatalog);
   assert.doesNotMatch(copy, /github|100 MiB/i);
   assert.match(copy, /source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes/);
+  assert.match(harness(t).planTool.descriptor.description ?? "", /source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes/);
 });
 
  test("n06: repository write runs without a confirmation channel", async (t) => {
