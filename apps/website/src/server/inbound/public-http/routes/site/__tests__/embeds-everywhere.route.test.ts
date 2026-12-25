@@ -737,7 +737,11 @@ for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefro
     });
     await deps.widgetBindingRepo.upsert({ workspaceId, regionKey: "footer", areaEntryId: "footer-area", updatedAt: NOW });
     const lookups = t.mock.method(deps.widgetBindingRepo, "findByRegion");
-    const { server, baseUrl } = await startServer({ themes: [theme], entryRepo, widgetBindingRepo: deps.widgetBindingRepo });
+    // A seeded CMS homepage would select the entry template instead of the theme's home template.
+    const { server, baseUrl } = await startServer({
+      themes: [theme], entryRepo, widgetBindingRepo: deps.widgetBindingRepo,
+      postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+    });
     t.after(() => closeServer(server));
 
     const response = await fetch(`${baseUrl}/`);
