@@ -9,13 +9,14 @@ export function useSiteStorageSettings(_required = {}, { useFolders = useSiteFol
   const settings = useFolders({});
   const [open, setOpen] = useState(false);
   const [databases, setDatabases] = useState<'inSite' | 'appData'>('inSite');
+  const savedDatabases = settings.folders.databases ?? 'inSite';
   useEffect(() => {
-    setDatabases(settings.folders.databases ?? 'inSite');
-  }, [settings.folders]);
+    setDatabases(savedDatabases);
+  }, [savedDatabases]);
   const save = useCallback(() => settings.saveSettings({ databases }), [settings, databases]);
   return { ...settings, warningError: !open && settings.folders.warning ? settings.error : null, chooseHome: settings.setHome, open, show: () => {
       settings.clearError();
-      setDatabases(settings.folders.databases ?? 'inSite');
+      setDatabases(savedDatabases);
       setOpen(true);
     }, close: () => { settings.clearError(); setOpen(false); },
     databases, setDatabases, save,
