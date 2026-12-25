@@ -193,7 +193,7 @@ async function proxyPassthrough(req: Request, res: Response, daemon: DaemonCallO
 }
 
 /** Keep a stalled or oversized diagnostic body from delaying the activation refusal. */
-async function readActivationRefusal({ response }: { response: Response }, _optional = {}): Promise<unknown> {
+async function readActivationRefusal({ response }: { response: globalThis.Response }, _optional = {}): Promise<unknown> {
   try {
     const { text, truncated } = await readFetchResponseText({
       response, signal: AbortSignal.timeout(2_000), maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate",
