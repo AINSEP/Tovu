@@ -520,23 +520,34 @@ async function performRun(
     }),
   };
   const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
+  // A pause ends this response but the logical turn still needs its controller for resuming.
+  const segment = new AbortController();
+  const abortSegment = () => segment.abort();
+  args.controller.signal.addEventListener("abort", abortSegment, { once: true, signal: segment.signal });
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
-    abortController: args.controller,
+    abortController: segment,
     onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
   });
-  await agent.run(runInput).subscribe({
-    next: (event) => handleAgUiEvent({ event, ctx }),
-    error: (error) => handleStreamFailure({ error, ctx }),
-    // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
-    // successful reply, so it is never saved as one.
-    complete: () => {
-      if (wire.interrupted) return;
-      ctx.accepted?.(false);
-      life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
-      life.finish();
-    },
-  });
+  try {
+    await agent.run(runInput).subscribe({
+      next: (event) => {
+        handleAgUiEvent({ event, ctx });
+        if (life.flags.settled || wire.interrupted) abortSegment();
+      },
+      error: (error) => handleStreamFailure({ error, ctx }),
+      // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
+      // successful reply, so it is never saved as one.
+      complete: () => {
+        if (wire.interrupted) return;
+        ctx.accepted?.(false);
+        life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+        life.finish();
+      },
+    });
+  } finally {
+    abortSegment();
+  }
 }
 
 /**
