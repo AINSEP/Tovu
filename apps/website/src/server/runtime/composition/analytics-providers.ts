@@ -19,6 +19,8 @@ import { readSiteVisitorConsent } from "../../inbound/public-http/middleware/sit
  */
 
 /** The analytics package's contracts/validators/registry and this product's manifest filenames, for the plugin loader. */
+const MAX_CACHED_CREDENTIALS = 128;
+
 const analyticsProviderPorts = {
   forwarders: { contract: ANALYTICS_FORWARDER_CONTRACT, filename: "tovu-analytics-forwarders.json", validate: asAnalyticsForwarderModule },
   hooks: { contract: ANALYTICS_INGEST_HOOK_CONTRACT, filename: "tovu-analytics-hooks.json", validate: asAnalyticsIngestHook },
@@ -56,7 +58,15 @@ export function buildAnalyticsProviders(
     resolveCredential: ({ label }) => {
       const now = clock.nowMs();
       const hit = credentials.get(label);
-      if (hit && now - hit.at < ANALYTICS_PROVIDERS_TTL_MS) return hit.value;
+      credentials.delete(label);
+      if (hit && now - hit.at < ANALYTICS_PROVIDERS_TTL_MS) {
+        credentials.set(label, hit);
+        return hit.value;
+      }
+      if (credentials.size >= MAX_CACHED_CREDENTIALS) {
+        const oldest = credentials.keys().next();
+        if (!oldest.done) credentials.delete(oldest.value);
+      }
       const value = resolve({ label });
       credentials.set(label, { at: now, value });
       value.catch(() => { if (credentials.get(label)?.value === value) credentials.delete(label); });
