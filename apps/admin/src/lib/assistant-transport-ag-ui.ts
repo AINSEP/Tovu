@@ -8,7 +8,7 @@ import { createAgUiApprovalRunClient, type AcceptedAgUiRun, type AgUiDurableLoca
 import type { AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import type { RunHandlers } from "@jini-ai/chat/core";
 import { projectAgUiLaunchFields } from "@jini-ai/chat/server/ag-ui/run-input";
-import { browserDurableSubscriptionPorts, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
+import { browserDurableSubscriptionPorts, followDurableRun, pendingStopError, sendPendingRunCancellation } from "./durable-run-subscription";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 /** Must match `apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`'s `AG_UI_RUN_PATH` exactly. */
 export const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
@@ -120,7 +120,7 @@ const client = createAdminAgUiRunClient({ durable: {
   cancelRun: (required) => cancelAcceptedRunOverHttp(required, {}),
   cancelPendingRun: async ({ messageId, conversationId }) => {
     const response = await sendPendingRunCancellation({ messageId, conversationId });
-    if (!response.ok) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
+    if (!response.ok) throw await pendingStopError({ response });
   },
 } }, {});
 
