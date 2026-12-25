@@ -30,6 +30,17 @@ function visitorTranslator(): ReturnType<typeof createSiteChatI18n>["t"] {
   return createSiteChatI18n({ document: page }).t;
 }
 
+/** A public failure whose machine code is independent of its translated wording. */
+export class VisitorRunError extends Error {
+  readonly code: string | undefined;
+
+  constructor({ message, code, cause }: { message: string; code?: string | undefined; cause?: unknown }) {
+    super(message, { cause });
+    this.name = "VisitorRunError";
+    this.code = code;
+  }
+}
+
 /**
  * Wraps any failure as "Couldn't get an answer: <reason>. Try again.", keeping the server's own
  * reason (the JSON `error` body or SSE `error` frame) visible rather than a generic "failed".
@@ -43,8 +54,11 @@ export function visitorFacingError({ error }: { error: unknown }, _options = {})
   let end = raw.trimEnd().length;
   while (end > 0 && /[.!\s]/.test(raw[end - 1])) end -= 1;
   const t = visitorTranslator();
-  if (!raw.slice(0, end).trim()) return new Error(t("Couldn't get an answer from this site. Reload the page and try again."), { cause: error });
+  const code = error instanceof VisitorRunError ? error.code : undefined;
+  if (!raw.slice(0, end).trim()) {
+    return new VisitorRunError({ message: t("Couldn't get an answer from this site. Reload the page and try again."), code, cause: error });
+  }
   // Our own reasons are dictionary keys; a server's reason has no entry and passes through as sent.
   const reason = t(isVisitorNetworkFailure({ error }) ? "couldn't reach the site" : raw.slice(0, end).trimStart());
-  return new Error(t("Couldn't get an answer: {reason}. Try again.", { reason }), { cause: error });
+  return new VisitorRunError({ message: t("Couldn't get an answer: {reason}. Try again.", { reason }), code, cause: error });
 }

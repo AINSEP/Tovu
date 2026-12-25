@@ -426,8 +426,19 @@ describe("createSiteAssistantTransport", () => {
       assert.equal(doneCount(), 1);
     });
 
+    it("preserves the public stream error code and message", async () => {
+      globalThis.fetch = answering((w) => [w.started(), w.error("Replies are paused.", "REPLIES_PAUSED")]);
+
+      const { handlers, errors, donePromise } = makeHandlers();
+      await transport.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.equal(errors[0]?.message, "Couldn't get an answer: Replies are paused. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "REPLIES_PAUSED");
+    });
+
     it("reports onError with the server's parsed error body when the response is not ok", async () => {
-      globalThis.fetch = (async () => new Response(JSON.stringify({ error: "rate limited" }), { status: 429 })) as typeof fetch;
+      globalThis.fetch = (async () => new Response(JSON.stringify({ error: "rate limited", code: "RATE_LIMITED" }), { status: 429 })) as typeof fetch;
 
       const { handlers, errors, doneCount, donePromise } = makeHandlers();
       await transport.startRun(baseInput([userMessage("hi")]), handlers);
@@ -435,6 +446,7 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.equal(errors[0]?.message, "Couldn't get an answer: rate limited. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "RATE_LIMITED");
       assert.equal(doneCount(), 1, "a non-ok response still finishes the run");
     });
 
@@ -447,6 +459,7 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.equal(errors[0]?.message, "Couldn't get an answer: This site could not answer (HTTP 502). Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "HTTP_502");
     });
 
     it("throws 'no stream body' when the response has no body at all", async () => {

@@ -40,7 +40,7 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
+import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
 import { parseToolConfirmation } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -397,7 +397,7 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
 
 function handleRunError({ event, ctx }: { event: Extract<AGUIEvent, { type: EventType.RUN_ERROR }>; ctx: EventContext }, _options = {}) {
   // AG-UI 1.0's RUN_ERROR carries no correlators; the settled latch already drops late ones.
-  ctx.life.fail({ error: new Error(event.code === "NO_REPLY" ? NO_REPLY_REASON : event.message) });
+  ctx.life.fail({ error: new VisitorRunError({ message: event.code === "NO_REPLY" ? NO_REPLY_REASON : event.message, code: event.code }) });
   ctx.life.finish();
 }
 
@@ -439,22 +439,26 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
   const { life, args } = ctx;
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
   const message = `This site could not answer (HTTP ${response.status})`;
-  let body: { error?: string; errorId?: string; code?: string } | null = null;
+  const httpCode = `HTTP_${response.status}`;
+  let body: unknown;
   try {
     body = await response.json();
   } catch (cause) {
     if (!(cause instanceof SyntaxError)) {
-      life.fail({ error: new Error(message, { cause }) });
+      life.fail({ error: new VisitorRunError({ message, code: httpCode, cause }) });
       life.finish();
       return;
     }
   }
-  if (response.status === 409 && body?.code === "DUPLICATE_TURN") {
+  const refusal = isRecord(body) ? body : undefined;
+  const code = typeof refusal?.code === "string" && refusal.code ? refusal.code : httpCode;
+  if (response.status === 409 && code === "DUPLICATE_TURN") {
     life.finish({ duplicate: args.identity });
     return;
   }
-  const reference = body?.errorId ? ` Error ID: ${body.errorId}` : '';
-  life.fail({ error: new Error((body?.error || message) + reference) });
+  const reference = typeof refusal?.errorId === "string" && refusal.errorId ? ` Error ID: ${refusal.errorId}` : "";
+  const reason = typeof refusal?.error === "string" && refusal.error ? refusal.error : message;
+  life.fail({ error: new VisitorRunError({ message: reason + reference, code }) });
   life.finish();
 }
 
