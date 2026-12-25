@@ -1022,10 +1022,10 @@ test("spans: a completed run is one root invoke_agent span (succeeded) plus a CL
   assert.equal(run.kind, SpanKind.INTERNAL);
   assert.equal(run.parentSpanContext, undefined, "a run is its own trace root");
   assert.equal(run.attributes["agent.run.id"], "daemon-run-1");
-  assert.equal(run.attributes["gen_ai.conversation.id"], "thread-otel");
+  assert.equal(run.attributes["gen_ai.conversation.id"], undefined);
   assert.equal(run.attributes["agent.run.status"], "succeeded");
   assert.equal(run.status.code, SpanStatusCode.UNSET);
-  assertSpanOmits(run, [TOKEN, "private prompt words"]);
+  assertSpanOmits(run, [TOKEN, "private prompt words", "thread-otel"]);
 
   const calls = exporter.getFinishedSpans().filter((span) => span.kind === SpanKind.CLIENT);
   assert.deepEqual(calls.map((span) => span.name), ["POST 127.0.0.1", "GET 127.0.0.1"]);
