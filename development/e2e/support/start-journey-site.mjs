@@ -58,7 +58,11 @@ if (target === "soak") {
   const init = spawnSync(executablePath, [cliEntry, "init", site.siteDir, "--with-sample-content"], { cwd, env: process.env, stdio: "inherit" });
   if (init.status !== 0) throw new Error(`packaged tovu init failed (status ${init.status}, signal ${init.signal})`);
   const serve = spawn(executablePath, [cliEntry, "serve", site.siteDir, "--port", String(site.ports.api)], { cwd, env: process.env, stdio: "inherit" });
-  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => serve.kill(signal));
+  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => {
+    serve.kill(signal);
+    // A dead runner cannot enforce Playwright's graceful shutdown deadline.
+    setTimeout(() => serve.kill("SIGKILL"), 5_000).unref();
+  });
   serve.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 } else if (target === "api" || target === "pin-api" || target === "api-site-import" || target === "api-with-site-chat") {
   if (target === "api-with-site-chat") {
