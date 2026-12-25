@@ -32,7 +32,10 @@ export function redactedTovuError({ error }: { error: unknown }, { exactSecrets 
 export function independentIncidentError({ error }: { error: unknown }, _optional = {}): unknown {
   try {
     if (error instanceof Error) {
-      return Object.assign(new Error(error.message, { cause: error.cause }), { name: error.name, stack: error.stack });
+      const copy = Object.assign(new Error(error.message, { cause: error.cause }), { name: error.name, stack: error.stack });
+      const code = Object.getOwnPropertyDescriptor(error, "code");
+      if (typeof code?.value === "string") Object.defineProperty(copy, "code", { value: code.value });
+      return copy;
     }
     return structuredClone(error);
   } catch {
