@@ -18,7 +18,6 @@ import { siteBackupPlanStore, type SiteBackupPlanContent } from "./plan-content.
 import { readPlannedFile, SITE_BACKUP_MANIFEST_PATH, captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, type SiteBackupSources } from "./sources.js";
 import { requireShareSecretFree } from "./share-file-policy.js";
 import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
-import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 
 /** The slice of the route-deps bag these tools read. Structural, so this module never imports
  *  `server/routes/types`. */
@@ -57,7 +56,8 @@ const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; cre
 
 /** Tovu's archive format, product text and site-aware key lookup; reusable mechanics live in Jini. */
 export const TOVU_SITE_BACKUP_POLICY = {
-  siteBackupSanitize: sanitizeShareDatabase,
+  // Both server compositions supply the request sanitizer. Never process an unfiltered snapshot if a binding is missing.
+  siteBackupSanitize: async () => { throw new Error("A database sanitizer is required for backup."); },
   siteBackupPlanStore,
   /**
    * This site's own site key status ({@link inspectSiteKeyMaterial}), resolved over THIS site's
