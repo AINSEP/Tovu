@@ -1,3 +1,4 @@
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { composeMediaStorage } from "./media-storage.js";
 import type { composeIdentitySettings } from "./identity-settings.js";
@@ -74,6 +75,11 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
       const credentials = composePublishCredentialSource({ workspaceId, executionMode: routeDeps.publishExecutionMode,
         dbDeps: { repo: routeDeps.vendorCredentialSetRepo, sealer: siteAssistantSecretSealer, loadDeployTargets: routeDeps.loadDeployTargets } });
       routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipFolderFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+        blockSecretLookingExports: async () => {
+          const setting = await getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+            key: "blockSecretLookingExports", scopeContext: { workspaceId } });
+          return agentBehaviorValue({ value: setting?.value, defaultValue: true });
+        },
         prepare: ({ signal, ...selection }) => prepareShareContent({ dbOps: routeDeps.dbOps, snapshotRoot: SITE_TEMP_PARENT, sources, sanitize: sanitizeShareDatabase, blobStore, imageTransformer: routeDeps.imageTransformer, rewriteMedia: rewriteArchiveMedia, savedKeys, ...selection }, { signal, packageThemesRoot: routeDeps.packageThemesDir }),
         staticSite: {
           render: input => routeDeps.exportSiteBound({ ...input, includeThemePreviews: false }),

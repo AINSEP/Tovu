@@ -97,6 +97,7 @@ it("opens the Storage tab from its URL and saves an off value to the workspace l
   const user = userEvent.setup();
   render(<AppSettingsUi tabId="storage" />);
   expect(screen.getByTestId("settings-dialog-nav-storage")).toBeInTheDocument();
+  expect(screen.getByTestId("settings-dialog-nav-agent-behavior")).toBeInTheDocument();
   expect(screen.getByTestId("settings-dialog-nav-privacy")).toBeInTheDocument();
   const days = await screen.findByRole("spinbutton", { name: "Keep for (days)" });
   expect(days).toHaveValue(60);

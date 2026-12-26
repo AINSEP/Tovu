@@ -222,6 +222,8 @@ export function pageUpdateInverse({ prior }: { prior: PostRecord }, _optional = 
     status: prior.status,
     publishAt: prior.publishAt ?? null,
     featuredMediaId: prior.featuredMediaId ?? null,
+    // The post reverter treats a missing extension bag as an empty pre-image.
+    ...(prior.ext !== undefined ? { ext: prior.ext } : {}),
   };
 }
 

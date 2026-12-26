@@ -30,12 +30,32 @@ interface OwnerStorePutEntry {
 export type LegacyImportSource = 'backup' | 'owner-store';
 /** new → imported on apply. already-imported: same id and same secret. conflict: same id with a
  * different secret, or the label is taken. unsupported: a kind or owner project keys cannot hold.
+ * rejected: the row could not be mapped or saved.
  */
 export interface LegacyImportItem {
   id: string; label: string; kind: OwnerStoreKind; provider: string | null;
-  status: 'new' | 'imported' | 'already-imported' | 'conflict' | 'unsupported';
-  reason?: 'different-secret' | 'label-taken' | 'kind' | 'owner';
+  status: 'new' | 'imported' | 'already-imported' | 'conflict' | 'unsupported' | 'rejected';
+  reason?: keyof typeof LEGACY_IMPORT_REFUSALS;
 }
+export const LEGACY_IMPORT_REFUSALS = {
+  'different-secret': 'a different key already uses its id',
+  'label-taken': 'another project key already uses its name',
+  kind: 'this kind of key cannot be a project key yet',
+  owner: 'it belongs to another app',
+  'source-control-unavailable': 'the older source-control key has no usable token or its provider is unavailable',
+  'invalid-meta': 'its saved settings are invalid',
+  'invalid-record': 'its saved record is invalid',
+  context: 'its saved scope is invalid',
+  conflict: 'its id or label is already in use',
+} as const;
+
+/** The CLI sends reason codes so arbitrary error messages and secret values never enter feedback. */
+export function legacyImportRefusalLines({ report }: { report: LegacyImportReport }, _options = {}): string[] {
+  return report.items.flatMap(item => item.reason === undefined ? [] : [
+    `• ${item.provider ? `${item.label} (${item.provider})` : item.label}: ${LEGACY_IMPORT_REFUSALS[item.reason]}`,
+  ]);
+}
+
 /** A site the legacy store copied a key to. Import never touches sites: each keeps its own copy. */
 export interface LegacyImportPending { entryId: string; site: string; reason: 'keeps-copy' | 'revoked-copy' }
 /** sourceDigest: set for a non-empty source; an apply must name the dry run's digest (else `source-changed`). */

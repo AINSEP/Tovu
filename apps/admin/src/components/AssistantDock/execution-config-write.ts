@@ -37,9 +37,9 @@ export function applyExecutionConfigChange({ setExecutionConfig, change }: { set
 
 /**
  * Saves one applied change through the ADR-028 `saveExecutionConfig` chokepoint, then tells other
- * mounts (an open settings tab, another dock) to re-read. A failed save is logged, not thrown, and
- * the optimistic state is kept. The returned success flag lets the Local CLI hook protect a
- * pending/failed pick while allowing external changes after a successful save.
+ * mounts (an open settings tab, another dock) to re-read. A failed save is logged and returned as
+ * a status so each caller can reconcile its optimistic state. The Local CLI picker uses that
+ * status to restore the last saved choice after its queued writes settle.
  *
  * @param input.failureLog - The `console.error` message for a failed save.
  */

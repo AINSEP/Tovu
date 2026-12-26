@@ -1,3 +1,4 @@
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { BatchableTool } from "@jini-ai/core";
@@ -445,6 +446,12 @@ function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[],
   };
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
     precondition: Object.hasOwn(preconditions, registration.descriptor.id) ? preconditions[registration.descriptor.id] : undefined,
+    askBeforeThemeSwitch: async () => {
+      if (!routeDeps.settingsRepo) return true;
+      const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+        key: "askBeforeSwitchingTheme", scopeContext: { workspaceId: routeDeps.workspaceId } });
+      return agentBehaviorValue({ value: setting?.value, defaultValue: true });
+    },
     localeFor: async ({ ctx }, _optional = {}) => {
       if (!routeDeps.settingsRepo) return "en";
       const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: LANGUAGE_NAMESPACE, key: "locale",

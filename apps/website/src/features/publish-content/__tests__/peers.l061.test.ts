@@ -3,8 +3,8 @@ import test from "node:test";
 import { VaultError, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { createPublishContentPeer, updatePublishContentPeer, type PublishContentPeerWriteDeps } from "@jini-ai/cms/publish/content/peer-registry";
-import { InMemoryPublishContentPeerRepo, VaultPublishContentPeerRepo } from "../peers.js";
+import { createPublishContentPeer, saveConnectedDestination, updatePublishContentPeer, type PublishContentPeerWriteDeps } from "@jini-ai/cms/publish/content/peer-registry";
+import { connectedPeerRepo, InMemoryPublishContentPeerRepo, VaultPublishContentPeerRepo } from "../peers.js";
 import { PublishContentPeerDuplicateLabelError, PublishContentPeerSecretStoreUnconfiguredError, PublishContentPeerNotFoundError } from "@jini-ai/cms/publish/content/peers";
 
 function fixture(_required = {}, _options = {}) {
@@ -15,6 +15,20 @@ function fixture(_required = {}, _options = {}) {
   const input = { workspaceId: "ws", label: "Live", baseUrl: "https://live.example", remoteWorkspaceId: "remote", apiKey: ["fixture", "credential"].join("-") };
   return { deps, repo, input };
 }
+
+test("connecting to an address with a saved key creates a separate row and preserves that key", async () => {
+  const { deps, repo, input } = fixture();
+  const manual = await createPublishContentPeer({ deps, input });
+  const original = await repo.vault.find({ workspaceId: input.workspaceId, id: manual.id });
+  const { apiKey: _key, ...connection } = input;
+  const connectDeps = { ...deps, repo: connectedPeerRepo({ repo }) };
+  const connected = await saveConnectedDestination({ deps: connectDeps, input: connection });
+  assert.notEqual(connected.id, manual.id);
+  assert.equal(connected.baseUrl, original?.meta.baseUrl);
+  assert.equal(connected.hasCredential, false);
+  assert.deepEqual(await repo.vault.find({ workspaceId: input.workspaceId, id: manual.id }), original);
+  assert.equal((await saveConnectedDestination({ deps: connectDeps, input: connection })).id, connected.id);
+});
 
 test("L061 peer rename preserves credential bytes and defaults; rotation preserves metadata", async () => {
   const { deps, repo, input } = fixture();

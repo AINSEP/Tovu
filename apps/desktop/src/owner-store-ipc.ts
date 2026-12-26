@@ -5,7 +5,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createKeyedSerializer } from '@jini-ai/sidecar/supervisor';
 import { ownerStoreFailure } from './owner-store-cli.ts';
-import { OWNER_STORE_CHANNELS, type LegacyImportReport, type LegacyImportSource, type OwnerStoreAction,
+import { OWNER_STORE_CHANNELS, legacyImportRefusalLines, type LegacyImportReport, type LegacyImportSource, type OwnerStoreAction,
   type OwnerStoreCliFields, type OwnerStoreReply, type SharedOAuthDisconnectReport } from './contracts/owner-store.ts';
 
 type OwnerStoreRun = <A extends OwnerStoreAction>(input: {
@@ -152,13 +152,6 @@ export function createOwnerStoreController(ports: OwnerStorePorts, _options = {}
   };
 }
 
-const SKIPPED: Record<NonNullable<LegacyImportReport['items'][number]['reason']>, string> = {
-  'different-secret': 'a different key already uses its id',
-  'label-taken': 'another project key already uses its name',
-  kind: 'this kind of key cannot be a project key yet',
-  owner: 'it belongs to another app',
-};
-
 /** The native confirmation's text for a dry run: what imports, what does not and why, which sites
  * keep their own copies. Labels/providers/site folders are metadata; no secret is in the report.
  * @complexity O(items + pending); pure.
@@ -167,10 +160,10 @@ const SKIPPED: Record<NonNullable<LegacyImportReport['items'][number]['reason']>
 export function importConfirmation({ report }: { report: LegacyImportReport }, _options = {}): { message: string; detail: string } {
   const name = (item: LegacyImportReport['items'][number]) => item.provider ? `${item.label} (${item.provider})` : item.label;
   const fresh = report.items.filter(item => item.status === 'new');
-  const skipped = report.items.filter((item): item is typeof item & { reason: NonNullable<typeof item.reason> } => item.reason !== undefined);
+  const skipped = legacyImportRefusalLines({ report });
   const same = report.items.filter(item => item.status === 'already-imported').length;
   const lines = [`Imports into your project:`, ...fresh.map(item => `• ${name(item)}`)];
-  if (skipped.length) lines.push('', 'Not imported:', ...skipped.map(item => `• ${name(item)}: ${SKIPPED[item.reason]}`));
+  if (skipped.length) lines.push('', 'Not imported:', ...skipped);
   if (same) lines.push('', `Already in your project: ${same}`);
   if (report.pending.length) {
     lines.push('', 'These sites keep their own copies. To use the project key there, attach it on that site\'s Keys screen:',

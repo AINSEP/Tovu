@@ -1,4 +1,5 @@
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
+import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "@tovu/contracts/agent-behavior";
 import { withVisitorAssistantSettings } from "./visitor-assistant-settings-tools.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
@@ -80,6 +81,7 @@ export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   // Clearing an override can also shorten retention, so require a fresh confirmation for any change.
   { ...DISPOSABLE_RETENTION, reason: "Changes when automatic cleanup removes old diagnostic logs and temporary export files (0 turns cleanup off)" },
   ...FORM_ROUTING_SETTINGS,
+  ...AGENT_BEHAVIOR_SWITCHES.map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
 ];
 
 /** The settings card's wording (`settingsConfirmWrite` builds the card; the words are the host's). */

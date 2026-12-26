@@ -22,6 +22,7 @@ import { t as tWorkspace } from "../workspace/workspace-i18n";
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settings-locale-sync.hooks";
 import { DisposableRetentionPanel } from "./DisposableRetentionPanel";
+import { AgentBehaviorPanel } from "./AgentBehaviorPanel";
 import { LocalAccessSettingsPanel } from "./LocalAccessSettingsPanel";
 import { useSettingsUi } from "./hooks/use-settings-ui.hooks";
 import { useSettingsActiveTabScroll } from "@jini-ai/admin/screens/settings/hooks/use-settings-active-tab-scroll.hooks";
@@ -56,7 +57,7 @@ export const hooks: SettingsUiProps["hooks"] = {
 export const kit: SettingsUiProps["kit"] = {
   BrowserAgentSettingsPanel,
   I18nProvider,
-  ...createSettingsUiKitAdapters({ SettingsDialogShell: SettingsShellWithStorage, ExecutionTab }),
+  ...createSettingsUiKitAdapters({ SettingsDialogShell: SettingsShellWithHostTabs, ExecutionTab }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
   PrivacyTab: (props) => <><PrivacyTab {...props} /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({
@@ -80,23 +81,27 @@ export const deps: SettingsUiProps["deps"] = {
   now: () => Date.now(),
 };
 
-const STORAGE_TAB = { id: "storage", label: "Storage", panel: <DisposableRetentionPanel /> };
-const StorageTabRequested = createContext(false);
+const HOST_SETTINGS_TABS = [
+  { id: "storage", label: "Storage", panel: <DisposableRetentionPanel /> },
+  { id: "agent-behavior", label: "Agent behavior", panel: <AgentBehaviorPanel /> },
+];
+const RequestedHostTab = createContext<string | undefined>(undefined);
 
-/** The shared settings screen filters requested IDs against its built-in tabs. Preserve a
- * host tab's deep link when augmenting the shared shell through its existing kit seam.
+/** The shared settings screen filters requested IDs against its built-in tabs. Preserve
+ * host deep links when adding tabs through the existing shell kit seam.
  */
-function SettingsShellWithStorage({ tabs, activeTabId, ...props }: ComponentProps<typeof SettingsDialogShell>) {
-  const selected = useContext(StorageTabRequested) ? STORAGE_TAB.id : activeTabId;
-  return <SettingsDialogShell {...props} tabs={[...tabs, STORAGE_TAB]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
+function SettingsShellWithHostTabs({ tabs, activeTabId, ...props }: ComponentProps<typeof SettingsDialogShell>) {
+  const selected = useContext(RequestedHostTab) ?? activeTabId;
+  return <SettingsDialogShell {...props} tabs={[...tabs, ...HOST_SETTINGS_TABS]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
 }
 
 const BoundSettingsUi = bindSettingsUi({ hooks, kit, deps });
 
 export function SettingsUi(props: Pick<SettingsUiProps, "tabId">) {
+  const hostTab = HOST_SETTINGS_TABS.find(({ id }) => id === props.tabId);
   return (
-    <StorageTabRequested.Provider value={props.tabId === STORAGE_TAB.id}>
+    <RequestedHostTab.Provider value={hostTab?.id}>
       <BoundSettingsUi {...props} />
-    </StorageTabRequested.Provider>
+    </RequestedHostTab.Provider>
   );
 }

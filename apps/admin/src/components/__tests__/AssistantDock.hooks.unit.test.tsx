@@ -1036,16 +1036,20 @@ describe("useLocalCliSelection", () => {
     );
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "claude-sonnet-5" }));
+    // Show the pending choice immediately while the persistence result is still outstanding.
+    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         "[AssistantDock] failed to save Local CLI selection",
         expect.any(Error),
-      ),
-    );
-    // The optimistic UI pick itself is not rolled back on a save failure — same posture as
-    // `useByokRuntime`'s equivalent test.
-    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
+      );
+      expect(setExecutionConfig).toHaveBeenCalledTimes(2);
+    });
+    const restore = setExecutionConfig.mock.calls[1]?.[0];
+    const attempted = mockSaveExecutionConfig.mock.calls[0]?.[0];
+    if (typeof restore !== "function" || !attempted) throw new Error("Expected a saved choice rollback");
+    expect(restore(attempted).localCli).toEqual(config.localCli);
   });
 
   it("persists a cleared agent (empty agentId) as null, leaving the saved per-agent model map untouched", () => {

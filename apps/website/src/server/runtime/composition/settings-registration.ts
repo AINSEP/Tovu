@@ -11,6 +11,7 @@ import { ensurePublicAssistantSettingDefinitions, ensureExecutionSettingDefiniti
 import { ensureSettingDefinitions, type EnsureSettingDefinitionsDeps, createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { ensureSettingsUiTabDefinitions } from "@jini-ai/cms/webmcp/settings";
 import { ensureCommentsSettingDefinitions } from "@jini-ai/cms/comments/site/settings";
+import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "@tovu/contracts/agent-behavior";
 import { ensureAnalyticsSettingDefinitions } from "@jini-ai/analytics/site/config.settings";
 
 /** Tovu's shared boot order; feature modules retain ownership of their definitions.
@@ -72,11 +73,16 @@ export function startSettingsRegistration(required: {
   // Chained after `executionSettingsReady` rather than fired alongside it for the same
   // single-SQLite-connection-transaction reason every registration above documents.
   const settingsUiTabsReady = executionSettingsReady.then(() =>
-    ensureSettingsUiTabDefinitions(deps, { systemPrincipalId }).then(() =>
-      ensureSettingDefinitions(deps, {
+    ensureSettingsUiTabDefinitions(deps, { systemPrincipalId }).then(async () => {
+      await ensureSettingDefinitions(deps, {
         namespace: DISPOSABLE_RETENTION.namespace, systemPrincipalId,
         definitions: [{ key: DISPOSABLE_RETENTION.key, schema: { type: "number" }, defaultValue: DEFAULT_DISPOSABLE_RETENTION_DAYS }],
-      })).then(() => undefined)
+      });
+      await ensureSettingDefinitions(deps, {
+        namespace: AGENT_BEHAVIOR_NAMESPACE, systemPrincipalId,
+        definitions: AGENT_BEHAVIOR_SWITCHES.map(({ key, defaultValue }) => ({ key, defaultValue, schema: { type: "boolean" } })),
+      });
+    })
   );
 
   // The public analytics beacon's `core.analytics.*` definitions (`analytics/config.settings.ts`).
