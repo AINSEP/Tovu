@@ -4,9 +4,14 @@ import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemo
 import type { PagesHtmlDocumentStoreFactory } from "@jini-ai/core/contracts/site/page-html-store";
 import { addedMarkupResources, requireMarkupApproval } from "../../contracts/core/review-authored-markup.js";
 
+type PageMarkupProposal = { id: string; html: string; resources: ReturnType<typeof addedMarkupResources> };
+
 class PageMarkupReviewRequired extends Error {
-  constructor(readonly proposal: { id: string; html: string; resources: ReturnType<typeof addedMarkupResources> }) {
+  readonly proposal: PageMarkupProposal;
+
+  constructor(proposal: PageMarkupProposal) {
     super("Page markup needs review");
+    this.proposal = proposal;
   }
 }
 
@@ -19,7 +24,7 @@ export function bindPageMarkupReview(
   { pagesHtmlStore, surfaces }: { pagesHtmlStore: PagesHtmlDocumentStoreFactory; surfaces?: HumanConfirmSurfaceDeps },
   _optional = {},
 ) {
-  const reviewed = new AsyncLocalStorage<PageMarkupReviewRequired["proposal"]>();
+  const reviewed = new AsyncLocalStorage<PageMarkupProposal>();
   const store: PagesHtmlDocumentStoreFactory = (scope, options) => {
     const document = pagesHtmlStore(scope, options);
     let before = "";

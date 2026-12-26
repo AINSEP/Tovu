@@ -41,7 +41,7 @@ function resourceAt(
 function listedSources({ value, baseHref }: { value: string; baseHref?: string }, _optional = {}): string[] {
   if (!baseHref) return [value];
   const base = URL.parse(baseHref, EXAMPLE_ORIGIN);
-  const resolved = base && URL.parse(value, base);
+  const resolved = base && URL.parse(value, base.href);
   return resolved && resolved.origin !== EXAMPLE_ORIGIN.slice(0, -1)
     ? [value, baseHref, resolved.href]
     : [value, baseHref];
