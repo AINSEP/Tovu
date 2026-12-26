@@ -300,3 +300,24 @@ test("a process loss and load rejection for one shell reuse the reference after 
   assert.deepEqual(prompts, [errorId]);
   assert.equal(reports.length, 1);
 });
+
+test("a reset before the queued prompt opens shows only the current recovery", async () => {
+  const firstId = "ERR-0000-0000-0000-0001";
+  const secondId = "ERR-0000-0000-0000-0002";
+  const { reporter } = createRecordingReporter({ ids: [firstId, secondId], iso: "2026-11-28T00:00:00Z" });
+  const prompts: string[] = [];
+  const retries: string[] = [];
+  const recover = createWindowRecovery<FakeHomeWindow>({
+    reporter,
+    askToRetry: async ({ errorId }) => { prompts.push(errorId); return true; },
+  });
+  const { window } = fakeHome();
+
+  recover({ window, retry: () => retries.push(firstId), error: new Error("first load failed"), operation: "window.load", step: "Load window" });
+  recover.reset({ window });
+  recover({ window, retry: () => retries.push(secondId), error: new Error("next load failed"), operation: "window.load", step: "Load window" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(prompts, [secondId]);
+  assert.deepEqual(retries, [secondId]);
+});

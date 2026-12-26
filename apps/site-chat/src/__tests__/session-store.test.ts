@@ -297,6 +297,29 @@ describe("real-sessionStorage-bound store methods", () => {
     } finally { (globalThis as { document?: unknown }).document = savedDocument; }
   });
 
+  it("keeps the bound store usable when the browser storage getter throws", () => {
+    const saved = { open: true, messages: [message("1", "user", "saved question")] };
+    siteAssistantSessionStore.save({ state: saved });
+
+    const blocked = new JSDOM("");
+    const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    assert.ok(original);
+    // An opaque origin denies access before the storage methods can run.
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get: () => blocked.window.sessionStorage,
+    });
+    try {
+      assert.deepEqual(siteAssistantSessionStore.load({}), { open: false, messages: [] });
+      assert.doesNotThrow(() => siteAssistantSessionStore.save({ state: { open: false, messages: [] } }));
+      assert.doesNotThrow(() => siteAssistantSessionStore.clear({}));
+    } finally {
+      Object.defineProperty(globalThis, "sessionStorage", original);
+      blocked.window.close();
+    }
+    assert.deepEqual(siteAssistantSessionStore.load({}), saved);
+  });
+
   it("a stored envelope at both caps (the largest this module ever wrote) still rehydrates", () => {
     const messages = Array.from({ length: 50 }, (_, i) => ({ ...message(String(i), i % 2 ? "assistant" : "user", "x".repeat(3_900)), events: [] }));
     const state = { open: true, messages };
