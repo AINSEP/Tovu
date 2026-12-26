@@ -307,7 +307,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "theme-held-back": heldBackCatalog,
   "media-provider-delete": mediaProviderDeleteCatalog,
   "domain-dns": [...domainDnsAgentToolCatalog, ...dnsChangeAgentToolCatalog, ...mailDnsAgentToolCatalog] as unknown as AgentToolDefinition[],
-  "email-templates": emailTemplatesAgentToolCatalog as unknown as AgentToolDefinition[],
+  "email-templates": emailTemplatesAgentToolCatalog,
   "content-types": contentTypesAgentToolCatalog,
   forms: formsAgentToolCatalog,
   identity: identityAgentToolCatalog,
