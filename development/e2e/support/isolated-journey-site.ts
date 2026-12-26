@@ -49,7 +49,7 @@ function resolvePackagedServer(): IsolatedJourneySite["packaged"] {
  */
 export async function createIsolatedJourneySite(
   { suite }: { suite: string },
-  { ports, database = "memory", runtime = "default", serveAdminFromApi = false, recordAssistantTrace = false }: {
+  { ports, database = "memory", runtime = "default", serveAdminFromApi, recordAssistantTrace }: {
     recordAssistantTrace?: boolean;
     ports?: SitePorts; database?: IsolatedJourneySite["database"]; runtime?: IsolatedJourneySite["runtime"];
     serveAdminFromApi?: boolean;
@@ -61,20 +61,8 @@ export async function createIsolatedJourneySite(
   if (runtime === "local-cli" && database !== "sqlite") {
     throw new Error("Real Local CLI journeys require a shared SQLite site database");
   }
-  // Reuse the desktop's existing dual-loopback free-port scanner. Strict binds below fail if
-  // another process takes a probed port; an existing server is never reused.
-  const selected: number[] = [];
-  // Parallel test-queue lanes scan disjoint ranges, or two lanes starting together probe the same port.
-  const scanStart = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9_100) + 10_000;
-  if (!ports) {
-    for (let i = 0; i < 3; i++) {
-      const port = await pickFreePort({ start: nextJourneyPortStart(selected, scanStart), span: 1_000 });
-      rememberJourneyPort(port, selected);
-    }
-    ports = { api: selected[0], admin: selected[1], daemon: selected[2] };
-  }
   const packaged = resolvePackagedServer();
-  if (packaged || serveAdminFromApi) ports = { ...ports, admin: ports.api };
+  ports = await selectJourneyPorts({ requested: ports, shared: Boolean(packaged || serveAdminFromApi) });
   const runtimeDir = mkdtempSync(path.join(os.tmpdir(), `tovu-${suite}-`));
   const homeDir = path.join(runtimeDir, "home");
   mkdirSync(path.join(homeDir, "Documents"), { recursive: true });
@@ -85,14 +73,35 @@ export async function createIsolatedJourneySite(
   mkdirSync(emptySeeds);
   const site: IsolatedJourneySite = buildSite({ suite, runtimeDir, siteDir, ports, database, runtime, packaged });
   const env: Record<string, string> = buildEnv({ homeDir, runtimeDir, ports, database, siteDir, emptySeeds, site });
+  configureJourneyRuntime({ env, site, recordAssistantTrace });
+  writeFileSync(site.manifestPath, JSON.stringify({ site, env }), { mode: 0o600 });
+  process.env[cacheKey] = JSON.stringify(site);
+  return site;
+}
+
+async function selectJourneyPorts({ requested, shared }: { requested?: SitePorts; shared: boolean }): Promise<SitePorts> {
+  if (requested) return shared ? { ...requested, admin: requested.api } : requested;
+  // Reuse the desktop's existing dual-loopback free-port scanner. Strict binds below fail if
+  // another process takes a probed port; an existing server is never reused.
+  const selected: number[] = [];
+  // Parallel test-queue lanes scan disjoint ranges, or two lanes starting together probe the same port.
+  const scanStart = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9_100) + 10_000;
+  for (let i = 0; i < 3; i++) {
+    const port = await pickFreePort({ start: nextJourneyPortStart(selected, scanStart), span: 1_000 });
+    rememberJourneyPort(port, selected);
+  }
+  return { api: selected[0], admin: shared ? selected[0] : selected[1], daemon: selected[2] };
+}
+
+function configureJourneyRuntime({ env, site, recordAssistantTrace }: {
+  env: Record<string, string>; site: IsolatedJourneySite; recordAssistantTrace?: boolean;
+}) {
+  const { packaged, runtimeDir } = site;
   if (packaged) applyPackagedServerEnv(env, packaged);
   else if (recordAssistantTrace) {
     site.assistantTracePath = path.join(runtimeDir, "assistant-trace.sqlite");
     env.TOVU_AI_TRACE_PATH = site.assistantTracePath;
   }
-  writeFileSync(site.manifestPath, JSON.stringify({ site, env }), { mode: 0o600 });
-  process.env[cacheKey] = JSON.stringify(site);
-  return site;
 }
 
 function readCachedJourneySite(cached: string, cacheKey: string, { suite, database, runtime }: { suite: string; database: "memory" | "sqlite"; runtime: "default" | "local-cli" }): IsolatedJourneySite {
