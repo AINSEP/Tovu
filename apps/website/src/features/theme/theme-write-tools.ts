@@ -85,15 +85,15 @@ import { toThemeToolView } from "./theme-tool-view.js";
         // an agent gets one clear reason rather than a read that then turns out pointless.
         assertThemeFileWritable({ theme, relativePath });
 
-        const currentContent = readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, ports: themeFileWritePorts };
+        const reviewed = readThemeFileVersion(file);
+        const currentContent = readThemeFile(file);
         const { nextContent, occurrencesReplaced } = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
         if (isThemeMarkup({ path: relativePath })) {
           const resources = addedMarkupResources({ before: currentContent, after: nextContent });
           if (resources.length > 0) {
-            const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, ports: themeFileWritePorts };
-            const reviewed = readThemeFileVersion(file);
             await requireMarkupApproval({ ctx, surfaces, toolId: "theme_edit_file", target: relativePath, resources }, options);
             await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
             // An edit is based on earlier bytes and can wait on the card. Never apply it to a later version.

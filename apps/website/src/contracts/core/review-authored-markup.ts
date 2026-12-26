@@ -1,4 +1,5 @@
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import type { SurfaceDetail } from "@jini-ai/core/contracts/cards";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { requireHumanConfirm } from "./human-confirm.js";
@@ -83,14 +84,22 @@ export async function requireMarkupApproval(
     description: "Review the exact markup and source values before saving.",
     details: [
       { label: "Target", value: target },
-      ...resources.flatMap(resource => [
-        { label: "Code", value: resource.code, format: "code" as const },
-        ...resource.sources.map(value => ({ label: "Source", value, format: "code" as const })),
-      ]),
+      ...markupReviewDetails({ resources }),
     ],
     confirmLabel: "Approve and save",
   } }, options);
   if (!result.confirmed) throw new ToolInputError({ message: "The script or iframe changes were not approved. Nothing was written." });
   await surfaces.assertAccessApprover?.(approver);
   ctx.signal.throwIfAborted();
+}
+
+/** Let an operation that already has a card disclose the same exact markup and sources. */
+export function markupReviewDetails(
+  { resources }: { resources: readonly MarkupResource[] },
+  _optional = {},
+): SurfaceDetail[] {
+  return resources.flatMap(resource => [
+    { label: "Code", value: resource.code, format: "code" as const },
+    ...resource.sources.map(value => ({ label: "Source", value, format: "code" as const })),
+  ]);
 }

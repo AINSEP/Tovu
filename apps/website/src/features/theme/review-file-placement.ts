@@ -22,7 +22,7 @@ export async function reviewFilePlacement(
   const target = { ...destination, ports: themeFileWritePorts };
   const sourceBefore = readThemeFileVersion(original);
   const targetBefore = readThemeFileVersion(target);
-  if (sourceBefore.target === targetBefore.target || sourceBefore.version === targetBefore.version) return;
+  if (sourceBefore.version === null || sourceBefore.target === targetBefore.target || sourceBefore.version === targetBefore.version) return;
   const resources = markupResources({ html: readThemeFile(source) });
   if (resources.length === 0) return;
   await requireMarkupApproval({ ctx, surfaces, toolId, target: destination.relativePath, resources }, options);

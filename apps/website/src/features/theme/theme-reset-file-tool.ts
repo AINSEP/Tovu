@@ -33,10 +33,10 @@ import { toThemeToolView } from "./theme-tool-view.js";
  * original, checked before any file is looked at: the same guard, and the same message, as the HTTP
  * route's `ORIGINAL_LAYOUT_MISMATCH`.
  */
-function resetFromOriginalForTool(
-  { routeDeps, theme, relativePath }: { routeDeps: ThemeToolDeps; theme: DiscoveredTheme; relativePath: string },
-  _optional = {}
-): { wasModified: boolean; bytes: number } {
+async function resetFromOriginalForTool(
+  { routeDeps, theme, relativePath, ctx, surfaces }: { routeDeps: ThemeToolDeps; theme: DiscoveredTheme; relativePath: string; ctx: Parameters<ToolHandler>[0]; surfaces?: HumanConfirmSurfaceDeps },
+  options?: ToolExecutionOptions,
+): Promise<{ wasModified: boolean; bytes: number }> {
   const originalSource = originalSourceFor({ deps: routeDeps, theme });
   if (!originalSource) {
     throw new ThemeFileNoOriginalError({ message: `theme '${theme.manifest.id}' has no stored original, so nothing can be reset` });
@@ -44,6 +44,11 @@ function resetFromOriginalForTool(
   if (hasThemeOriginalLayoutMismatch({ themeDir: theme.dir, originalDir: originalSource.originalDir, maxManifestBytes: MAX_THEME_FILE_BYTES })) {
     throw new ThemeOriginalLayoutMismatchError({ message: ORIGINAL_LAYOUT_MISMATCH_REFUSAL.message });
   }
+  await reviewFilePlacement({ ctx, surfaces, toolId: "theme_reset_file",
+    source: { themeDir: originalSource.originalDir, themesRoot: originalSource.originalsRoot, relativePath },
+    destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath },
+  }, options);
+  ctx.signal.throwIfAborted();
   const reset = resetThemeFileToOriginal({ ports: themeOriginalFilePorts,
     themeDir: theme.dir,
     themesRoot: routeDeps.themesDir,
@@ -90,15 +95,7 @@ function resetFromOriginalForTool(
 
         // Byte comparison against the catalog copy, never mtime or size alone, then a byte copy only
         // when they differ.
-        const original = originalSourceFor({ deps: routeDeps, theme });
-        if (original) {
-          await reviewFilePlacement({ ctx, surfaces, toolId: "theme_reset_file",
-            source: { themeDir: original.originalDir, themesRoot: original.originalsRoot, relativePath },
-            destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath },
-          }, options);
-        }
-        ctx.signal.throwIfAborted();
-        const { wasModified, bytes } = resetFromOriginalForTool({ routeDeps, theme, relativePath });
+        const { wasModified, bytes } = await resetFromOriginalForTool({ routeDeps, theme, relativePath, ctx, surfaces }, options);
         // Reloaded even when nothing was written: `status`/`errors` report the theme as it is on disk
         // now, and this process's snapshot is stale whenever a different process wrote the theme.
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });

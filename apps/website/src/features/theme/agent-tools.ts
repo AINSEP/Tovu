@@ -118,7 +118,7 @@ export const THEME_WRITE_PERMISSION = "theme.edit";
  *  template is where tracker tags most often land (overlay-playbook plan row B5). */
 const THEME_SCRIPT_CONSENT_GUIDANCE = ' Declare optional scripts as {src, consent:[category]} when they should wait for visitor consent. Omitted consent runs automatically, and several categories must all be allowed. Check permission with window.jiniConsent.allows({consent:[...]}). Scripts and iframes added directly to HTML load without asking visitors for cookie consent. Adding a declaration does not disable the corresponding direct tag. Full-document themes need a supported document asset slot before consent can load; report that gap rather than rewriting stored pages.';
 
-export const THEME_FILE_REPLACEMENT_GUIDANCE = ' Reversible file replacements run directly without confirmation, including items batches. Previous bytes are retained in .trash/revisions until you explicitly permanently delete them. Read text revisions with theme_read_file; theme_restore_trashed_file can recover to an unoccupied path where the existing file-identity rules allow. New files need no replacement confirmation.';
+export const THEME_FILE_REPLACEMENT_GUIDANCE = ' Reversible file replacements run directly without confirmation, including items batches. Adding or changing direct script or iframe markup requires explicit approval in chat. Previous bytes are retained in .trash/revisions until you explicitly permanently delete them. Read text revisions with theme_read_file; theme_restore_trashed_file can recover to an unoccupied path where the existing file-identity rules allow. New files need no replacement confirmation.';
 
 const THEME_ID_PROPERTY = {
   type: "string",
