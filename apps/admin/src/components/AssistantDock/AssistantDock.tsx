@@ -1,6 +1,6 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
-import { ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useI18n, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
+import { ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useI18n, useT, type ChatPaneComposerHandle, type ChatPaneProps } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
 import { ChatPaneWithAgentSettings } from "./ChatPaneWithAgentSettings";
@@ -39,9 +39,13 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
+function ChatPane(props: ChatPaneProps) {
+  return <ChatPaneWithAgentSettings {...props} useI18nHook={useI18n} />;
+}
+
 const DockShell = bindAssistantDockShell({
   state: {
-    kit: { ChatPane: props => <ChatPaneWithAgentSettings {...props} useI18nHook={useI18n} /> }, hooks: {
+    kit: { ChatPane }, hooks: {
       useDockRendererRegistry, useAdminBrowserAgentSettings, useChrome: useAssistantDockChrome, useChatDisplayPreferences,
       useChatAgentPlugins: useChatAgentPluginsPreference, useAssistantRuntimePreferences: useAssistantRuntimePreferencesPreference,
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,
