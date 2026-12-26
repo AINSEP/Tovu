@@ -13,17 +13,23 @@ it("keeps the legacy key and typed draft when the live credential save is refuse
   const legacy = JSON.stringify({ apiKey: "sk-LEGACY-SENTINEL" });
   window.localStorage.setItem("tovu:execution-credentials:v1", legacy);
   const onByokChange = vi.fn();
+  const providerId = "anthropic";
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
-    expect(String(input)).toMatch(/\/assistant\/execution-credential$/);
+    const requestUrl = new URL(String(input), "https://site.test");
+    if (requestUrl.pathname.endsWith("/settings/effective") && requestUrl.searchParams.get("namespace") === "core.language") {
+      return Response.json({ data: [] });
+    }
+    expect(requestUrl.pathname).toMatch(/\/assistant\/execution-credential$/);
     if (init?.method === "PUT") {
+      expect(requestUrl.search).toBe("");
       return Response.json({ error: "Permission denied", code: "FORBIDDEN" }, { status: 403 });
     }
+    expect([...requestUrl.searchParams]).toEqual([["providerId", providerId]]);
     return Response.json({ data: { isSet: false, masked: null, protocol: "anthropic", providerId: null, baseUrl: null, model: null, maxTokens: null, updatedAt: null } });
   });
   vi.stubGlobal("fetch", fetchMock);
   const { result, unmount } = renderHook(() => useWiredAdminExecutionCredential({
-    byok: { protocol: "anthropic", providerId: "anthropic", apiKey: "sk-TYPED-SENTINEL", baseUrl: "https://api.anthropic.com", model: "" },
+    byok: { protocol: "anthropic", providerId, apiKey: "sk-TYPED-SENTINEL", baseUrl: "https://api.anthropic.com", model: "" },
     onByokChange,
   }, {}));
   await waitFor(() => expect(result.current.legacyKey).toBe("sk-LEGACY-SENTINEL"));
@@ -31,7 +37,7 @@ it("keeps the legacy key and typed draft when the live credential save is refuse
   await act(async () => { await result.current.migrateLegacyKey(); });
 
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{
-    apiKey: "sk-LEGACY-SENTINEL", protocol: "anthropic", providerId: "anthropic", baseUrl: "https://api.anthropic.com", model: "",
+    apiKey: "sk-LEGACY-SENTINEL", protocol: "anthropic", providerId, baseUrl: "https://api.anthropic.com", model: "",
   }]);
   expect(result.current.saveState.status).toBe("error");
   expect(result.current.legacyKey).toBe("sk-LEGACY-SENTINEL");

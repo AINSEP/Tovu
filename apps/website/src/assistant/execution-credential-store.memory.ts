@@ -4,7 +4,7 @@ import { type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { AdminExecutionCredentialRecord, AdminExecutionCredentialRepoPort } from "./execution-credential-store.js";
 import { assistantVaultRepo, type AssistantVaultRepo } from "./assistant-vault.js";
 import {
-  commitExecutionCredential, executionProviderRowId, executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
+  executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
   type ExecutionCredentialSelection,
 } from "./execution-credential-selection.js";
 import { assistantVaultKeyView, clearAssistantVaultKey, upsertAssistantVaultRow } from "./assistant-vault-compat.js";
@@ -25,18 +25,16 @@ export class InMemoryAdminExecutionCredentialRepo implements AdminExecutionCrede
       ...assistantVaultKeyView({ row }) };
   }
 
-  /** Full-row compatibility write; ordinary store saves use the vault service directly. */
+  /** Full-row callers replace the active record. Ordinary saves select the provider through the vault service. */
   async upsert(record: AdminExecutionCredentialRecord): Promise<void> {
     const context = executionVaultContext(record);
     const rows = await readExecutionCredentialRows({ repo: this.vault, scope: record });
-    const active = selectExecutionCredentialRow({ rows });
-    const existing = selectExecutionCredentialRow({ rows, providerId: record.providerId });
-    // The first save uses the shared initial identity, just like the ordinary settings writer.
-    const newId = active ? executionProviderRowId(record) : undefined;
+    const existing = selectExecutionCredentialRow({ rows });
+    // Keep the initial identity shared with ordinary saves so concurrent creates contend on the same row.
     await upsertAssistantVaultRow({ vault: this.vault, context, write: { provider: record.providerId,
       meta: { protocol: record.protocol, baseUrl: record.baseUrl, model: record.model, maxTokens: record.maxTokens },
       sealed: record.sealed, createdAt: record.createdAt, updatedAt: record.updatedAt } },
-      { target: { existing, newId, put: commitExecutionCredential({ repo: this.vault, active }) } });
+      { target: { existing, put: this.vault.put.bind(this.vault) } });
   }
 
   /** Clearing is a nullable-envelope replacement, preserving settings and singleton identity. */

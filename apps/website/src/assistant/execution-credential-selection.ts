@@ -23,7 +23,9 @@ export async function readExecutionCredentialRows(
 export function selectExecutionCredentialRow(
   { rows, providerId }: { rows: readonly VaultRecord[]; providerId?: string | null }, _optional = {},
 ): VaultRecord | null {
-  return rows.find(row => providerId === undefined ? row.isDefault : row.provider === providerId) ?? null;
+  if (providerId !== undefined) return rows.find(row => row.provider === providerId) ?? null;
+  // Older full-row saves did not set the default flag. A lone record still supplies the active key.
+  return rows.find(row => row.isDefault) ?? (rows.length === 1 ? rows[0]! : null);
 }
 
 export function executionProviderRowId(
