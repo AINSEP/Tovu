@@ -93,6 +93,16 @@ export function applyToolApprovalPolicy(
     // An action whose domain supplies no revision reader still asks and still runs once approved.
     precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : 'stateless'),
   });
+  return withThemeApprovalPreference({ toolId, guarded, registration, policy, askBeforeThemeSwitch });
+}
+
+function withThemeApprovalPreference({ toolId, guarded, registration, policy, askBeforeThemeSwitch }: {
+  toolId: string;
+  guarded: ToolRegistration;
+  registration: ToolRegistration;
+  policy: ReturnType<typeof toolApprovalPolicyFor>;
+  askBeforeThemeSwitch: (() => Promise<boolean>) | undefined;
+}, _options = {}): ToolRegistration {
   if (!askBeforeThemeSwitch || !["theme_set_active", "theme_duplicate"].includes(toolId)) return guarded;
   return {
     ...guarded,
