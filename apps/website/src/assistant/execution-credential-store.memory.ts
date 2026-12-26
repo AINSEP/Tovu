@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { AdminExecutionCredentialRecord, AdminExecutionCredentialRepoPort } from "./execution-credential-store.js";
 import { assistantVaultRepo, type AssistantVaultRepo } from "./assistant-vault.js";
 import {
-  executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
+  commitExecutionCredential, executionProviderRowId, executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
   type ExecutionCredentialSelection,
 } from "./execution-credential-selection.js";
 import { assistantVaultKeyView, clearAssistantVaultKey, upsertAssistantVaultRow } from "./assistant-vault-compat.js";
@@ -25,16 +26,24 @@ export class InMemoryAdminExecutionCredentialRepo implements AdminExecutionCrede
       ...assistantVaultKeyView({ row }) };
   }
 
-  /** Full-row callers replace the active record. Ordinary saves select the provider through the vault service. */
+  /** Full-row updates retain independent provider slots and keep a reused envelope with its row identity. */
   async upsert(record: AdminExecutionCredentialRecord): Promise<void> {
     const context = executionVaultContext(record);
     const rows = await readExecutionCredentialRows({ repo: this.vault, scope: record });
-    const existing = selectExecutionCredentialRow({ rows });
+    const active = selectExecutionCredentialRow({ rows });
+    const selected = selectExecutionCredentialRow({ rows, providerId: record.providerId });
+    // A legacy relabel reuses the active envelope, whose authenticated data includes its row identity.
+    const reusesEnvelope = record.sealed !== null && isDeepStrictEqual(active?.sealed, record.sealed);
+    const existing = selected ?? (reusesEnvelope ? active : null);
     // Keep the initial identity shared with ordinary saves so concurrent creates contend on the same row.
+    const newId = rows.length ? executionProviderRowId(record) : undefined;
+    const put = rows.length && (!active || existing?.id !== active.id)
+      ? commitExecutionCredential({ repo: this.vault, active })
+      : this.vault.put.bind(this.vault);
     await upsertAssistantVaultRow({ vault: this.vault, context, write: { provider: record.providerId,
       meta: { protocol: record.protocol, baseUrl: record.baseUrl, model: record.model, maxTokens: record.maxTokens },
       sealed: record.sealed, createdAt: record.createdAt, updatedAt: record.updatedAt } },
-      { target: { existing, put: this.vault.put.bind(this.vault) } });
+      { target: { existing, newId, put } });
   }
 
   /** Clearing is a nullable-envelope replacement, preserving settings and singleton identity. */
