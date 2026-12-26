@@ -245,6 +245,12 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.
     exportOutputRootDir: resolveExportOutputRootDir({ siteDir: resolvedSiteBinding.dir }),
+    ...siteAppReaders({ routeDeps, siteAppBootWork }),
+  };
+}
+
+function siteAppReaders({ routeDeps, siteAppBootWork }: Pick<RouteDepsPluginsSiteAppRequired, "routeDeps" | "siteAppBootWork">) {
+  return {
     // 2026-08-20 (RouteDeps-narrowing pass 2) — nullary, closed over the `const routeDeps` binding
     // below rather than taking it per call; same self-referencing-closure shape `exportSiteBound`
     // below already uses, same TEST GOTCHA (`routes/types.ts`'s `exportSiteBound` doc, generalized:

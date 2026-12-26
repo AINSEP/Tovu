@@ -28,6 +28,26 @@ interface FakeThemeExplorePortOptions {
   contents?: Record<string, string>;
 }
 
+function fakeThemeContents({ contents }: { contents: Map<string, string> }): Pick<ThemeExplorePort, "getThemeFile" | "putThemeFile" | "resetThemeFile"> {
+  return {
+    async getThemeFile({ themeId: _themeId, path }, _optional = {}) {
+      const content = contents.get(path);
+      if (content === undefined) throw new Error(`fake theme file not found: ${path}`);
+      return { content };
+    },
+
+    async putThemeFile({ themeId: _themeId, path, content }, _optional = {}) {
+      contents.set(path, content);
+      return { path, bytes: content.length };
+    },
+
+    async resetThemeFile({ themeId: _themeId, path }, _optional = {}) {
+      const original = contents.get(path) ?? "";
+      return { content: original };
+    },
+  };
+}
+
 /**
  * An in-memory {@link ThemeExplorePort} for tests — lets a test describe "this theme has these
  * files, this one has this source" directly, instead of hand-building `Response` objects and
@@ -44,21 +64,7 @@ export function createFakeThemeExplorePort(options: FakeThemeExplorePortOptions 
       return { ...detail, files: [...files] };
     },
 
-    async getThemeFile({ themeId: _themeId, path }, _optional = {}) {
-      const content = contents.get(path);
-      if (content === undefined) throw new Error(`fake theme file not found: ${path}`);
-      return { content };
-    },
-
-    async putThemeFile({ themeId: _themeId, path, content }, _optional = {}) {
-      contents.set(path, content);
-      return { path, bytes: content.length };
-    },
-
-    async resetThemeFile({ themeId: _themeId, path }, _optional = {}) {
-      const original = contents.get(path) ?? "";
-      return { content: original };
-    },
+    ...fakeThemeContents({ contents }),
 
     /** Like the server: refused when there already is one; afterwards every file is resettable. */
     async saveThemeOriginal({ themeId }, _optional = {}) {

@@ -385,6 +385,69 @@ function ThemesBanners({
   );
 }
 
+type ThemeGridProps = {
+  visibleThemes: string[];
+  themeNames: Record<string, string>;
+  themePreviewImages: Record<string, string | null | undefined>;
+  themeBuiltIn: Record<string, boolean>;
+  settings: PresentationSettings;
+  busyTheme: string | null;
+  activate: ThemesController["activate"];
+  duplicatingTheme: string | null;
+  duplicate: ThemesController["duplicate"];
+  trash: ThemesController["trash"];
+  t: Translate; useThemeDeleteRequestHook?: typeof useThemeDeleteRequest;
+};
+
+function ThemeGridCard({
+  themeId, handleBase, previewImageUrl, builtIn, themeNames, settings,
+  busyTheme, activate, duplicatingTheme, duplicate, onRequestDelete, t,
+}: Pick<ThemeGridProps, "themeNames" | "settings" | "busyTheme" | "activate" | "duplicatingTheme" | "duplicate" | "t"> & {
+  themeId: string;
+  handleBase: string;
+  previewImageUrl: string | null | undefined;
+  builtIn: boolean;
+  onRequestDelete?: (request: ThemeDeleteRequest) => void;
+}) {
+  const active = isActiveTheme({ settings, themeId });
+  const name = themeDisplayName({ themeId, themeNames });
+  return (
+    <div className={`theme-card theme-${themeId}${active ? " active" : ""}`}>
+      <ThemeCardPreview themeId={themeId} previewImageUrl={previewImageUrl} agentHandleBase={handleBase} t={t} />
+      <h3>{name}</h3>
+      <p>{t(THEME_BLURBS[themeId] ?? "")}</p>
+      {/* Icons, not words (owner 2026-10-08): the Activate switch stays left, the Explore
+          (compass) icon button and the ⋮ menu sit together on the right. Duplicate moved into
+          that menu as "Copy theme" (owner 2026-10-10), beside Delete. */}
+      <div className="theme-card-actions">
+        <ThemeActivateSwitch themeId={themeId} name={name} handleBase={handleBase} settings={settings} busyTheme={busyTheme} activate={activate} t={t} />
+        <span className="theme-card-icon-actions">
+          <button
+            type="button"
+            className="theme-card-icon-btn"
+            onClick={() => navigate({ routePath: `/themes/explore?theme=${encodeURIComponent(themeId)}` })}
+            aria-label={`${t("Explore")} ${name}`}
+            title={t("Explore")}
+            {...agentHandle({ handle: `${handleBase}-explore` }, { role: "button", label: `Explore the "${themeId}" theme's files` })}
+          >
+            <Icon name="compass" size={18} strokeWidth={1.5} />
+          </button>
+          <ThemeCardMenu
+            themeId={themeId}
+            name={name}
+            handleBase={handleBase}
+            block={themeDeleteBlock({ settings, themeId, builtIn: builtIn })}
+            duplicatingTheme={duplicatingTheme}
+            duplicate={duplicate}
+            onRequestDelete={onRequestDelete}
+            t={t}
+          />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The installed-themes tab's own content — empty state or the theme card grid. Extracted to a
  *  top-level component (complexity-ceiling pass) so this branching (including the active/inactive
  *  card-action switch) scores independently of `Themes`'s own complexity. It also owns the card
@@ -401,19 +464,7 @@ function ThemeGrid({
   duplicate,
   trash,
   t, useThemeDeleteRequestHook = useThemeDeleteRequest,
-}: {
-  visibleThemes: string[];
-  themeNames: Record<string, string>;
-  themePreviewImages: Record<string, string | null | undefined>;
-  themeBuiltIn: Record<string, boolean>;
-  settings: PresentationSettings;
-  busyTheme: string | null;
-  activate: ThemesController["activate"];
-  duplicatingTheme: string | null;
-  duplicate: ThemesController["duplicate"];
-  trash: ThemesController["trash"];
-  t: Translate; useThemeDeleteRequestHook?: typeof useThemeDeleteRequest;
-}) {
+}: ThemeGridProps) {
   // A delete can only be requested through `onRequestDelete`, which exists only when `trash` does,
   // so the hook's `trash` is only ever called with `trash` defined.
   const deletion = useThemeDeleteRequestHook({ t, trash: ({ themeId }, _optional = {}) => {
@@ -439,46 +490,23 @@ function ThemeGrid({
     // related controls with one label" rather than nothing.
     <>
       <div className="theme-grid" role="group" aria-label={t("Themes")}>
-        {visibleThemes.map((themeId, index) => {
-          const active = isActiveTheme({ settings, themeId });
-          const handleBase = cardHandles[index];
-          const name = themeDisplayName({ themeId, themeNames });
-          return (
-            <div key={themeId} className={`theme-card theme-${themeId}${active ? " active" : ""}`}>
-              <ThemeCardPreview themeId={themeId} previewImageUrl={themePreviewImages[themeId]} agentHandleBase={handleBase} t={t} />
-              <h3>{name}</h3>
-              <p>{t(THEME_BLURBS[themeId] ?? "")}</p>
-              {/* Icons, not words (owner 2026-10-08): the Activate switch stays left, the Explore
-                  (compass) icon button and the ⋮ menu sit together on the right. Duplicate moved into
-                  that menu as "Copy theme" (owner 2026-10-10), beside Delete. */}
-              <div className="theme-card-actions">
-                <ThemeActivateSwitch themeId={themeId} name={name} handleBase={handleBase} settings={settings} busyTheme={busyTheme} activate={activate} t={t} />
-                <span className="theme-card-icon-actions">
-                  <button
-                    type="button"
-                    className="theme-card-icon-btn"
-                    onClick={() => navigate({ routePath: `/themes/explore?theme=${encodeURIComponent(themeId)}` })}
-                    aria-label={`${t("Explore")} ${name}`}
-                    title={t("Explore")}
-                    {...agentHandle({ handle: `${handleBase}-explore` }, { role: "button", label: `Explore the "${themeId}" theme's files` })}
-                  >
-                    <Icon name="compass" size={18} strokeWidth={1.5} />
-                  </button>
-                  <ThemeCardMenu
-                    themeId={themeId}
-                    name={name}
-                    handleBase={handleBase}
-                    block={themeDeleteBlock({ settings, themeId, builtIn: themeBuiltIn[themeId] === true })}
-                    duplicatingTheme={duplicatingTheme}
-                    duplicate={duplicate}
-                    onRequestDelete={onRequestDelete}
-                    t={t}
-                  />
-                </span>
-              </div>
-            </div>
-          );
-        })}
+        {visibleThemes.map((themeId, index) => (
+          <ThemeGridCard
+            key={themeId}
+            themeId={themeId}
+            handleBase={cardHandles[index]}
+            previewImageUrl={themePreviewImages[themeId]}
+            builtIn={themeBuiltIn[themeId] === true}
+            themeNames={themeNames}
+            settings={settings}
+            busyTheme={busyTheme}
+            activate={activate}
+            duplicatingTheme={duplicatingTheme}
+            duplicate={duplicate}
+            onRequestDelete={onRequestDelete}
+            t={t}
+          />
+        ))}
       </div>
       {/* One dialog for the whole grid ("Delete Plannie copy? It moves to Trash."), and the toast that
           says why a refused Delete did nothing — `RowMenu` has no disabled item to explain it on. */}

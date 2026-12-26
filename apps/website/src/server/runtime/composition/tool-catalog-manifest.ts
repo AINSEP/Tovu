@@ -104,27 +104,26 @@ import { contributeContentTypesTools } from "#src/features/content-types/tool-re
 import { buildApiCredentialSaveHandlers, contributeCustomCredentialsTools } from "#src/features/custom-credentials/tool-registrations";
 import { contributeDatabaseTools } from "#src/features/database/tool-registrations";
 import { contributeDatabaseTransferTools } from "#src/features/database-transfer/tool-registrations";
-import { contributeDomainDnsAndChangeTools } from "@jini-ai/devops/dns/site/dns-tools";
+import { buildDomainDnsContribution } from "./dns-change-deps.js";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import type { EgressPolicy } from "@jini-ai/core/contracts/runtime";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY, createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
-import { renderPublicPage, createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { createPublicBrowserPool } from "./public-browser-pool.js";
+import { renderPublicPage } from "@jini-ai/diagnostics/web-evidence/playwright";
 import { contributeWebTools } from "@jini-ai/platform/web/tool-registrations";
 import type { WebFetchPorts } from "#src/features/web/web-page";
 import { htmlToMarkdown } from "@jini-ai/platform/web";
 import { contributeWebScreenshotTools } from "@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations";
-import { importPlaywrightChromium, playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
+import { importPlaywrightChromium } from "#src/platform/headless-browser/playwright-loader";
 import { createPageCaptureForHost } from "@jini-ai/integrations/web-screenshot/desktop-page-capture";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
 import { captureRootFor, createCaptureFileWriter } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { captureWriterFence } from "./modules/screenshot-storage.js";
-import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
 import { createPlaywrightPageCapture } from "@jini-ai/diagnostics/web-evidence/playwright-page-capture";
 import { CAPTURE_LIMITS, PageCaptureError } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { desktopRenderForHost } from "#src/platform/headless-browser/desktop-render";
 import { RenderServiceError } from "@jini-ai/desktop-host";
-import { createDnsChangeDepsFactory } from "./dns-change-deps.js";
 import { contributeDeployOpsTools } from "#src/features/deployments/deploy-ops/tool-registrations";
 import type { DeployOpsRegistry } from "#src/features/deployments/index";
 import { contributeDeploymentsTools } from "#src/features/deployments/tool-registrations";
@@ -593,6 +592,30 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   } } });
 }
 
+function installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts }: {
+  contributions: AssistantToolContributions;
+  mediaVideoPorts: MediaVideoToolPorts;
+  mediaConversionPorts: MediaConversionPorts;
+}): void {
+  contributions.contributors.register({ contribution: contributeMediaTools(mediaConversionPorts) });
+  contributions.contributors.register({ contribution: contributeMediaViewImageTools({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }) });
+  contributions.contributors.register({ contribution: contributeImageTransformTools({
+    catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
+    approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
+    destinationKit: { requireAssetDestination, prepareAssetWrites, writeAssetFiles },
+    bindDeps: ({ deps }) => ({ destination: bindAssetDestinationDeps({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) } }),
+      source: { readAsset: input => readAssetSource({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) }, ...input }) },
+      imageCodec: deps.imageCodec, refuseUnexpectedKeys,
+      isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
+      isThemeShapeRejection: input => bindAssetHost(deps).isThemeShapeRejection(input), isImportShapeRejection,
+    }),
+  }) });
+  contributions.contributors.register({ contribution: contributeMediaViewVideoTools({ ports: mediaVideoPorts, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" }) }, {}) });
+  contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });
+  contributions.contributors.register({ contribution: contributeMediaProviderTools({ host: mediaProviderHost }) });
+  contributions.contributors.register({ contribution: contributeMediaImportTools({ resolvePublicUrls: resolveMediaPublicUrls, videoImport: { ports: mediaConversionPorts, reportNote: operatorVideoNote({ reporter: processIncidentReporter }) } }, {}) });
+}
+
 function installResourceTools(contributions: AssistantToolContributions, { deployOpsRegistry, createHttpClient, observability, readExternalMcpToolNames, readAdmissions, mediaVideoPorts, mediaConversionPorts }: { deployOpsRegistry?: DeployOpsRegistry; createHttpClient: typeof createDefaultHttpClient; observability?: ObservabilityPort; readExternalMcpToolNames?: NonNullable<Parameters<typeof installFirstPartyToolContributors>[1]>["readExternalMcpToolNames"]; readAdmissions: ExternalMcpOperations["admissions"]; mediaVideoPorts: MediaVideoToolPorts; mediaConversionPorts: MediaConversionPorts }) {
 
   // The standalone `agent_plugins_uninstall` tool that used to be contributed here (static, same seam
@@ -617,16 +640,8 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeDatabaseTransferTools({ adapters: createDatabaseTransferAdapters({}) }) });
   contributions.contributors.register({ contribution: contributeDeploymentsTools() });
   contributions.contributors.register({ contribution: contributeDeployOpsTools({ registry: deployOpsRegistry }) });
-  const domainDnsHttpClient = createHttpClient({ policy: DOMAIN_DNS_EGRESS_POLICY }, { observability });
   const bundledPluginsRoot = bundledAgentPluginsDir();
-  const domainDnsDiagnostics = { observe: ({ operation, outcome }: { operation: "dns" | "tls"; outcome: string }) => console.info(`[domain-dns] ${operation}: ${outcome}`) };
-  const publicDnsResolver = createBundledPublicDnsResolver({ client: domainDnsHttpClient, sourceRoot: bundledPluginsRoot }, domainDnsDiagnostics);
-  contributions.contributors.register({ contribution: contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }), createDeps: routeDeps => ({
-    workspaceId: routeDeps.workspaceId,
-    authorize: routeDeps.authorize,
-    publicNames: DOMAIN_DNS_PUBLIC_NAMES,
-    createChecks: bindDomainDnsChecks({ resolver: publicDnsResolver, probeTls: createTlsProbe(domainDnsHttpClient, domainDnsDiagnostics), listExpectedHosts: () => listSavedHostingHosts(routeDeps) }),
-  }) }) });
+  contributions.contributors.register({ contribution: buildDomainDnsContribution({ createHttpClient, observability, bundledPluginsRoot }) });
   contributions.contributors.register({ contribution: contributeEntriesTools() });
   const externalMcp = createAssistantExternalMcpProbe({ frozenToolNames: readExternalMcpToolNames });
   contributions.contributors.register({ contribution: contributeExternalMcpTools({ probe: externalMcp.probe, knownToolNames: externalMcp.knownToolNames }) });
@@ -641,23 +656,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
-  contributions.contributors.register({ contribution: contributeMediaTools(mediaConversionPorts) });
-  contributions.contributors.register({ contribution: contributeMediaViewImageTools({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }) });
-  contributions.contributors.register({ contribution: contributeImageTransformTools({
-    catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
-    approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
-    destinationKit: { requireAssetDestination, prepareAssetWrites, writeAssetFiles },
-    bindDeps: ({ deps }) => ({ destination: bindAssetDestinationDeps({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) } }),
-      source: { readAsset: input => readAssetSource({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) }, ...input }) },
-      imageCodec: deps.imageCodec, refuseUnexpectedKeys,
-      isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
-      isThemeShapeRejection: input => bindAssetHost(deps).isThemeShapeRejection(input), isImportShapeRejection,
-    }),
-  }) });
-  contributions.contributors.register({ contribution: contributeMediaViewVideoTools({ ports: mediaVideoPorts, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" }) }, {}) });
-  contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });
-  contributions.contributors.register({ contribution: contributeMediaProviderTools({ host: mediaProviderHost }) });
-  contributions.contributors.register({ contribution: contributeMediaImportTools({ resolvePublicUrls: resolveMediaPublicUrls, videoImport: { ports: mediaConversionPorts, reportNote: operatorVideoNote({ reporter: processIncidentReporter }) } }, {}) });
+  installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
@@ -733,18 +732,7 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
 
   // `web_fetch_page` (2026-10-08): reads any PUBLIC page for every assistant path (daemon CLIs and
   // BYOK alike), through its own guarded client — every redirect hop is re-checked for private addresses.
-  const publicBrowserPool = createRenderBrowserPool({
-    launch: async () => {
-      const result = await openPlaywrightRenderBrowser({}, {
-        moduleLoader: playwrightModuleLoader,
-        launchOptions: {
-          ...PUBLIC_RENDER_LAUNCH_OPTIONS, chromiumSandbox: false, // The production container composition explicitly permits unsandboxed Chromium.
-        },
-      });
-      if (!result.available) throw new Error(result.reason);
-      return result.browser;
-    },
-  }, { maxConcurrent: 2 });
+  const publicBrowserPool = createPublicBrowserPool();
   // One composition for raw and rendered reads; both use the selected site's same egress boundary.
   const webPortsForPolicy = ({ policy }: { policy: EgressPolicy }, _options = {}): Pick<WebFetchPorts, "httpClient" | "htmlToMarkdown" | "renderPage"> => {
     const renderedClient = createHttpClient({ policy: { ...policy, maxRedirects: 0 } }, { observability });

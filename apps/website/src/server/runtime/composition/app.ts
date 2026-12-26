@@ -145,6 +145,20 @@ function inMemoryPluginRuntimeOptions({ options }: { options: CreateRouteDepsOpt
   };
 }
 
+function attachMemoryServices({ routeDeps, pluginRuntime }: {
+  routeDeps: MemoryRouteDeps;
+  pluginRuntime: ReturnType<typeof createMemoryRuntime>["pluginRuntime"];
+}): void {
+  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
+  routeDeps.pluginRuntimeReady = pluginRuntime.attachEnabledPluginsAtBoot();
+  const trace = memoryTrace({ runtime: pluginRuntime, env: process.env });
+  if (trace) {
+    Object.assign(routeDeps, trace.ports);
+    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
+  }
+  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+}
+
 /** In-memory route deps seeded from `./seed`. Default for tests/dev. */
 export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & AdminCommandSurfaceDeps {
   const runtime = createMemoryRuntime(options, {
@@ -206,14 +220,7 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
     siteConsentReady, pluginExports,
   };
   const routeDeps: MemoryRouteDeps = assembleMemoryRouteDeps(context);
-  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
-  routeDeps.pluginRuntimeReady = runtime.pluginRuntime.attachEnabledPluginsAtBoot();
-  const trace = memoryTrace({ runtime: runtime.pluginRuntime, env: process.env });
-  if (trace) {
-    Object.assign(routeDeps, trace.ports);
-    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
-  }
-  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+  attachMemoryServices({ routeDeps, pluginRuntime: runtime.pluginRuntime });
   return routeDeps;
 }
 

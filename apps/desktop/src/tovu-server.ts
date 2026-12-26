@@ -801,6 +801,19 @@ export interface TovuServerHandle {
   sendRoutineReconcile?(message: { reason: "wake" }, optional?: {}): void;
 }
 
+// serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
+function createServeStopper({ child, stopGraceMs, platform, killTree }: {
+  child: SpawnedChild; stopGraceMs: number;
+} & Pick<StartTovuServerInput, "platform" | "killTree">): () => Promise<void> {
+  return () => {
+    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
+      describeFailure: (failure) => failure.type === "timeout"
+        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
+        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
+    }, { platform });
+  };
+}
+
 /**
  * Spawn `tovu serve <siteDir> --port <port>` and resolve once it reports the port it bound.
  *
@@ -845,15 +858,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
   const exitSignal = createChildExitSignal({ child });
   const state: BootState = { outputTail: "", bootToken: null };
   const redactOutput = createBootRedactor({ startup, serveEnv, state });
-  // serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
-  const stop = () => {
-    const { platform, killTree } = input;
-    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
-      describeFailure: (failure) => failure.type === "timeout"
-        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
-        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
-    }, { platform });
-  };
+  const stop = createServeStopper({ child, stopGraceMs, platform: input.platform, killTree: input.killTree });
   const mirror = input.mirror ?? { stdout: process.stdout, stderr: process.stderr };
   return await waitForChildReady({ child, readyTimeoutMs, parseReady: parseBootLine,
     onReady: ({ ready, text }) => {
