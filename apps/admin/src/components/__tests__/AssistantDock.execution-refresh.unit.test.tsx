@@ -255,17 +255,18 @@ describe("dock execution config freshness", () => {
     expect(fake.startRun.mock.calls[0]![0].context).toEqual({ model: "sonnet", conversationId: "conversation-1" });
   });
 
-  it("a failed local save remains protected, and a later successful pick unlocks external sync", async () => {
+  it("a failed local save restores the saved pick and continues to accept external changes", async () => {
     const fake = harness();
     fake.persistWrite.mockResolvedValueOnce(false);
     const { result } = renderHook(fake.useDock);
     await flush();
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "sonnet" }));
     await flush();
+    expect(result.current.localCliSelection).toEqual({ agentId: "aider", model: "aider-model" });
     fake.saveExternally(savedAgent("codex", "gpt-5"));
     act(() => window.dispatchEvent(new Event("focus")));
     await flush();
-    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "sonnet" });
+    expect(result.current.localCliSelection).toEqual({ agentId: "codex", model: "gpt-5", reasoning: "high" });
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "opus" }));
     await flush();
