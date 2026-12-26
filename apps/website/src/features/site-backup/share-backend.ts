@@ -13,6 +13,7 @@ import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-p
 import type { SiteSharePlanContent } from "./plan-content.js";
 import type { prepareShareContent } from "./share-preparation.js";
 import { buildShareZip, buildStaticSiteZip } from "./share-zip.js";
+import { omitSecretFiles } from "./share-secret-omission.js";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteStaticCopyRoot, siteTempRoot } from "#src/platform/temp/site-temp-roots";
 import { captureStaticSite } from "./static-download-host.js";
@@ -87,18 +88,26 @@ export function createSiteShareBackend(required: ShareBackendRequired, optional:
   const staticCopyRoot: OwnedTempRootScope | undefined = siteDir
     ? input => siteTempRoot(siteStaticCopyRoot({ siteDir }))(input)
     : undefined;
+  // On by default, and on whenever the setting cannot be read.
+  const leaveOutSecrets = async () => (await blockSecretLookingExports?.()) !== false;
   const host: SiteShareHost = {
     ...SITE_SHARE_HOST,
     captureStaticSite: (ports, options) => captureStaticSite(ports, { ...options, ...(staticCopyRoot ? { tempRoot: staticCopyRoot } : {}) }),
-    // Both archive builders record warnings before this step. Refuse before storing or delivering
-    // bytes so a warned artifact cannot be created while this protection is enabled.
+    // Secret-looking files are already left out by now. A warning that remains is about page text,
+    // settings or an upload, which cannot be dropped: refuse before storing or delivering bytes.
     createSiteShare: async (input, options) => {
-      if (options?.credentialWarnings?.length && (await blockSecretLookingExports?.()) !== false) {
-        throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." });
+      if (options?.credentialWarnings?.length && await leaveOutSecrets()) {
+        throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: "Page text, settings or uploaded media seem to hold a password or key, and leaving them out would break the export. Remove it and export again." });
       }
       return SITE_SHARE_HOST.createSiteShare(input, options);
     },
-    buildShareZip: (zipRequired, zipOptional) => buildShareZip(zipRequired as Parameters<typeof buildShareZip>[0], { ...zipOptional, bundledFilePolicy: createBundledFilePolicy() }),
+    buildStaticSiteZip: async (zipRequired, zipOptional) => SITE_SHARE_HOST.buildStaticSiteZip(zipRequired, { ...zipOptional, leaveOutSecretFiles: await leaveOutSecrets() } as typeof zipOptional),
+    buildShareZip: async (zipRequired, zipOptional) => {
+      const input = zipRequired as Parameters<typeof buildShareZip>[0];
+      const bundledFilePolicy = createBundledFilePolicy();
+      const plan = await leaveOutSecrets() ? await omitSecretFiles({ plan: input.plan, bundledFilePolicy }, zipOptional) : input.plan;
+      return buildShareZip({ ...input, plan }, { ...zipOptional, bundledFilePolicy });
+    },
   };
   return createEngineSiteShareBackend({ ...(engineRequired as unknown as Omit<SiteShareBackendRequired, "host">), host }, optional) as HostSiteShareBackend;
 }
