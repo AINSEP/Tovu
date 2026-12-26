@@ -1,4 +1,4 @@
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { contributeSitePagesTools } from "#src/features/pages/tool-host";
 import { createPageHtmlStatements } from "#src/features/pages/html-document-store.sqlite";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
@@ -10,29 +10,30 @@ import test from 'node:test';
 import { freshSqliteContentKernel } from '../../../platform/db/kernel/__tests__/dialect-matrix.js';
 import { postRepoFor } from '../../post/repo.js';
 import { SqlPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store";
-import { buildPagesRegistrations } from "@jini-ai/cms/pages/tool-registrations";
 
-test('H2: guidance points to plugin embeds, and owner-authorized page HTML is still saved unchanged', async t => {
+test('page tools warn about direct tags and save owner-authorized HTML unchanged', async t => {
   const kernel = freshSqliteContentKernel();
   t.after(() => kernel.close());
   const clock = { nowMs: () => Date.parse('2026-10-31T00:00:00Z') };
   await kernel.run(q => q.insertInto('posts').values({ id: 'booking', workspace_id: 'site', title: 'Book', slug: 'book', kind: 'page', body_format: 'html', body_html: '<section data-agent-element="booking"></section>', body_json: null, status: 'draft', updated_at: '2026-10-31T00:00:00Z', version: 1, ext: '{}' }).execute());
   const deps = { workspaceId: 'site', authorize: async () => ({ allowed: true as const, reason: 'matched' as const }), postRepo: postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {}), ...pageHtmlChangeTestDeps(), pagesHtmlStore: (scope: { workspaceId: string; postId: string }) => new SqlPagesHtmlDocumentStore({ scope, deps: { statements: createPageHtmlStatements({ kernel }), clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }) };
-  const tools = buildPagesRegistrations({ deps: deps, host: pagesToolHost });
+  const tools = contributeSitePagesTools({}).build(deps, undefined);
   const embed = '<div class="vendor-inline-widget" data-url="https://book.vendor.test/owner/meeting"></div><script async src="https://assets.vendor.test/widget.js"></script>';
   const context = (input: unknown) => ({ executionId: crypto.randomUUID(), principal: { id: 'owner' }, run: { id: 'chat' }, input, signal: new AbortController().signal });
   for (const name of ['pages_write_html', 'pages_write_region']) {
     const tool = tools.find(entry => entry.descriptor.id === name)!;
     assert.ok(tool.descriptor.description);
-    assert.match(tool.descriptor.description, /no <script src>/i, 'raw external scripts stay out of the assistant page guidance');
+    assert.match(tool.descriptor.description, /load without asking visitors for cookie consent/);
     assert.match(tool.descriptor.description, /plugin's embed/, 'the model learns the supported path');
     assert.doesNotMatch(tool.descriptor.description, /calendly/i, 'no vendor belongs in core guidance');
-    await tool.handler(context(name === 'pages_write_html' ? { id: 'booking', expectedVersion: 1, html: `<section data-agent-element="booking">${embed}</section>` } : { id: 'booking', expectedVersion: 2, regionId: 'booking', html: embed }), {});
+    const result = await tool.handler(context(name === 'pages_write_html' ? { id: 'booking', expectedVersion: 1, html: `<section data-agent-element="booking">${embed}</section>` } : { id: 'booking', expectedVersion: 2, regionId: 'booking', html: embed }), {}) as { written: boolean; warning: string };
+    assert.equal(result.written, true);
+    assert.match(result.warning, /load without asking visitors for cookie consent/);
     const saved = await kernel.run(q => q.selectFrom('posts').select(['body_html', 'body_format']).where('id', '=', 'booking').executeTakeFirstOrThrow());
     assert.equal(saved.body_format, 'html');
     assert.equal(saved.body_html, `<section data-agent-element="booking">${embed}</section>`);
   }
-  const denied = buildPagesRegistrations({ deps: { ...deps, authorize: async () => ({ allowed: false, reason: 'insufficient_permission' }) }, host: pagesToolHost });
+  const denied = contributeSitePagesTools({}).build({ ...deps, authorize: async () => ({ allowed: false, reason: 'insufficient_permission' }) }, undefined);
   for (const name of ['pages_write_html', 'pages_write_region']) {
     await assert.rejects(denied.find(tool => tool.descriptor.id === name)!.handler(context({ id: 'booking', regionId: 'booking', html: '<p>unauthorized</p>' }), {}));
   }
