@@ -340,7 +340,7 @@ test("the product adapter preserves store-plugin sale prices and the handler ren
     set() { return res; }, type() { return res; },
     send(body: string) { html = body; return res; },
   };
-  // Express supplies query and headers to the finalizer, which also resolves the origin for consent.
+  // `query`/`headers`: the shared public-page finalizer reads them, and Express always supplies both.
   const headers: Record<string, string> = { host: "localhost" };
   const readHeader = (name: string) => headers[name.toLowerCase()];
   const request = { header: readHeader, get: readHeader, hostname: headers.host, protocol: "http", method: "GET", query: {}, headers };
