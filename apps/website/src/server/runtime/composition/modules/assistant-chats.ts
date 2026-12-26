@@ -4,6 +4,8 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { deleteCodexSession } from "@jini-ai/agent-runtime";
+import { codexSessionStoreDirectory } from "#src/server/inbound/assistant/agent-daemon-scope-runtime";
 import { readPickedFolders } from "#src/assistant/run-page-context";
 /**
  * @file Durable chat history for the admin assistant — `GET/POST/PATCH/DELETE /api/assistant/chats`.
@@ -355,17 +357,29 @@ function ownerStoresFrom({ deps }: { deps: RouteDeps }, _optional = {}): MountCh
     const history = deps.chatHistory({ kind: "user", workspaceId: scope.scopeId, userId: principal }) as Partial<ChatStore>;
     if (typeof history.updateConversation !== "function") throw new Error("chat history store cannot update conversations");
     const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
-    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal }) };
+    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal, deps }) };
   };
 }
 
+function removeCodexHistory({ deps, threadId }: { deps: RouteDeps; threadId: string }): void {
+  const dir = codexSessionStoreDirectory({ contentDbPath: deps.siteStoragePaths.contentDbPath });
+  deleteCodexSession({ dir, threadId });
+}
+
 /** A bulk delete closes each deleted chat's process, as deleting one chat does. */
-function closingDeletedChats({ bulkDeletion, principalId }: { bulkDeletion: ChatBulkDeletion; principalId: string }): ChatBulkDeletion {
+function closingDeletedChats({ bulkDeletion, principalId, deps }: { bulkDeletion: ChatBulkDeletion; principalId: string; deps: RouteDeps }): ChatBulkDeletion {
   return {
     preview: (...args) => bulkDeletion.preview(...args),
-    apply: async (...args) => {
-      const result = await bulkDeletion.apply(...args);
+    apply: async (input, options) => {
+      // The chat database cascades its session bindings away on deletion.
+      const threads = new Map(await Promise.all(input.ids.map(async conversationId =>
+        [conversationId, await deps.agentSessions?.getSessionId({ conversationId, agentId: "codex" })] as const)));
+      const result = await bulkDeletion.apply(input, options);
       if (result.deleted.length > 0) await closeAssistantLiveChats({ principalId, body: { conversationIds: result.deleted } });
+      for (const conversationId of result.deleted) {
+        const threadId = threads.get(conversationId);
+        if (threadId) removeCodexHistory({ deps, threadId });
+      }
       return result;
     },
   };
@@ -384,6 +398,14 @@ async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRout
   }
 }
 
+async function deleteOwnedChat({ deps, store, id }: { deps: RouteDeps; store: ChatHistoryStore; id: string }): Promise<void> {
+  const threadId = await deps.agentSessions?.getSessionId({ conversationId: id, agentId: "codex" });
+  // The binding lookup is site-wide. Check ownership before touching files and retain the
+  // binding if cleanup fails so the deletion can be retried.
+  if (threadId && await store.get({ id })) removeCodexHistory({ deps, threadId });
+  await store.delete({ id });
+}
+
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
@@ -391,7 +413,7 @@ function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
     const store = storeFor({ deps: context.deps, res });
     cancelUnfinishedRuns({ context, store, id })
       .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
-      .then(() => store.delete({ id }))
+      .then(() => deleteOwnedChat({ deps: context.deps, store, id }))
       .then(() => res.status(204).end())
       .catch(next);
   };
