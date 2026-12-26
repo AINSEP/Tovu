@@ -61,8 +61,9 @@ function pageViewPrecondition({ context }: { context: ApprovalContextPort }, _op
 
 export function applyToolApprovalPolicy(
   { registration, surfaces }: { registration: ToolRegistration; surfaces: AssistantSurfaceDeps },
-  { localeFor = async () => 'en', disclose, context, precondition }: {
+  { localeFor = async () => 'en', disclose, context, precondition, askBeforeThemeSwitch }: {
     localeFor?: (required: { ctx: ToolExecutionContext }, optional?: Record<string, never>) => Promise<string>;
+    askBeforeThemeSwitch?: () => Promise<boolean>;
     context?: ApprovalContextPort;
     precondition?: ApprovalPreconditionPort;
     /** Extra rows for the card, computed from the frozen call before asking (e.g. the account and
@@ -74,7 +75,7 @@ export function applyToolApprovalPolicy(
   const policy = toolApprovalPolicyFor({ registration });
   // Domain plans already use the same Jini owner; wrapping them would ask twice for one action.
   if (policy.confirmation === 'plan' || (policy.confirmation === 'direct' && !policy.rule)) return registration;
-  return applyApprovalPolicy({
+  const guarded = applyApprovalPolicy({
     registration,
     classify: ({ input }) => approvalClassFor({ toolId, input }, { policy }),
     asks: ({ class: actionClass }) => approvalClassAsks({ class: actionClass }),
@@ -92,6 +93,16 @@ export function applyToolApprovalPolicy(
     // An action whose domain supplies no revision reader still asks and still runs once approved.
     precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : 'stateless'),
   });
+  if (!askBeforeThemeSwitch || !["theme_set_active", "theme_duplicate"].includes(toolId)) return guarded;
+  return {
+    ...guarded,
+    handler: async (ctx, options) => {
+      const actionClass = approvalClassFor({ toolId, input: ctx.input }, { policy });
+      if (!approvalClassAsks({ class: actionClass })) return guarded.handler(ctx, options);
+      const asks = await orFallback({ work: askBeforeThemeSwitch, fallback: true, step: "Read theme approval setting" });
+      return (asks ? guarded : registration).handler(ctx, options);
+    },
+  };
 }
 
 /** A remote declaration can add friction, never grant admission or permissions. MCP has no standard
