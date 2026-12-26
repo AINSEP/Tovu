@@ -293,6 +293,22 @@ describe("useSiteExport", () => {
     expect(result.current.copiedId).toBe("share-1");
   });
 
+  it.each([
+    ["refuses the write", { writeText: vi.fn(async () => { throw new Error("denied"); }) }],
+    ["is missing", undefined],
+  ])("says the link was not copied, with the whole link, when the clipboard %s", async (_case, clipboard) => {
+    const port = createFakeSiteTransferPort();
+    vi.stubGlobal("navigator", {});
+    try {
+      const { result } = renderHook(() => useSiteExport({ port, t }, { clipboard }), { wrapper });
+      await act(() => result.current.copyLink(share()));
+      expect(result.current.exportError).toBe("Couldn't copy the link. Copy it manually: https://example.com/s/abc");
+      expect(result.current.copiedId).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("copies nothing on a host with no navigator (SSR) when no clipboard is injected", async () => {
     const port = createFakeSiteTransferPort();
     vi.stubGlobal("navigator", undefined);

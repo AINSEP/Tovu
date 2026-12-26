@@ -243,6 +243,33 @@ const SAVED_KEYS_COPY: Record<string, readonly string[]> = {
 
 addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: SAVED_KEYS_COPY, keys: SAVED_KEYS_LABELS });
 
+// Shown when Copy link cannot write to the clipboard; the link itself follows the colon.
+const COPY_LINK_FAILED_COPY: Record<string, readonly string[]> = {
+  ar: ["تعذّر نسخ الرابط. انسخه يدويًا:"],
+  bn: ["লিংক কপি করা যায়নি। নিজে কপি করুন:"],
+  de: ["Link konnte nicht kopiert werden. Bitte manuell kopieren:"],
+  es: ["No se pudo copiar el enlace. Cópialo manualmente:"],
+  fa: ["کپی پیوند ممکن نشد. آن را دستی کپی کنید:"],
+  fr: ["Impossible de copier le lien. Copiez-le manuellement :"],
+  hi: ["लिंक कॉपी नहीं हो सका। इसे मैन्युअल रूप से कॉपी करें:"],
+  hu: ["Nem sikerült másolni a linket. Másolja ki kézzel:"],
+  id: ["Tidak dapat menyalin tautan. Salin secara manual:"],
+  it: ["Impossibile copiare il link. Copialo manualmente:"],
+  ja: ["リンクをコピーできませんでした。手動でコピーしてください:"],
+  ko: ["링크를 복사할 수 없습니다. 직접 복사하세요:"],
+  pl: ["Nie udało się skopiować linku. Skopiuj go ręcznie:"],
+  "pt-BR": ["Não foi possível copiar o link. Copie-o manualmente:"],
+  ru: ["Не удалось скопировать ссылку. Скопируйте её вручную:"],
+  th: ["ไม่สามารถคัดลอกลิงก์ได้ โปรดคัดลอกด้วยตนเอง:"],
+  tr: ["Bağlantı kopyalanamadı. Elle kopyalayın:"],
+  uk: ["Не вдалося скопіювати посилання. Скопіюйте його вручну:"],
+  ur: ["لنک کاپی نہیں ہو سکا۔ اسے دستی طور پر کاپی کریں:"],
+  "zh-CN": ["无法复制链接。请手动复制："],
+  "zh-TW": ["無法複製連結。請手動複製："],
+};
+
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: COPY_LINK_FAILED_COPY, keys: ["Couldn't copy the link. Copy it manually:"] });
+
 // Credential warning copy (owner, 2026-11-03), merged the same way as the saved-keys copy above.
 const CREDENTIAL_LABELS = [
   "This export may contain credentials.",

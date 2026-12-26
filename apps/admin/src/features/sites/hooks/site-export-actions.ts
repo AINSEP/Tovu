@@ -62,9 +62,18 @@ export function createSiteShareActions(
   }
 
   async function copyLink(share: SiteShare) {
-    if (!share.url || !clipboard || credentials.credentialGate(share)) return;
-    await clipboard.writeText(share.url);
-    setCopiedId(share.shareId);
+    if (!share.url || credentials.credentialGate(share)) return;
+    setExportError(null);
+    setExportFailure(null);
+    // No clipboard (insecure context) or a refused write: say so, with the whole link, because the
+    // table only shows it shortened.
+    try {
+      if (!clipboard) throw new Error("no clipboard");
+      await clipboard.writeText(share.url);
+      setCopiedId(share.shareId);
+    } catch {
+      setExportError(`${t("Couldn't copy the link. Copy it manually:")} ${share.url}`);
+    }
   }
   return { revoke, copyLink };
 }

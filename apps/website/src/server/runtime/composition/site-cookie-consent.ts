@@ -2,6 +2,7 @@
 import type { Request } from 'express';
 import type { RawContribution, RegionResolver } from '@jini-ai/core/contracts/site/cookie-consent';
 import type { LoadPluginContributions } from '#src/features/agent-plugins/lifecycle';
+import { PAGEVIEW_SCRIPT_DECLARATION } from '#src/features/analytics/pageview-client';
 import { loadSiteConsentBridges, loadSiteConsentScripts, loadSiteRegionResolvers } from '@jini-ai/cookie-consent/site/region-plugins';
 import { reportConsentPluginFailure } from '#src/features/consent/host-bindings';
 import type { RouteDeps } from '#src/server/routes/types';
@@ -30,7 +31,10 @@ export function createSiteCookieConsentDeps(
   return {
     scriptDeclarations: () => {
       if (scripts && nowMs() - scripts.at < REGION_TTL_MS) return scripts.value;
-      scripts = { at: nowMs(), value: loadSiteConsentScripts({ workspaceId, loadContributions }) };
+      // The site's own pageview sender is declared beside plugin scripts, so one consent rule covers both.
+      const value = loadSiteConsentScripts({ workspaceId, loadContributions })
+        .then(loaded => ({ ...loaded, scripts: [PAGEVIEW_SCRIPT_DECLARATION, ...loaded.scripts] }));
+      scripts = { at: nowMs(), value };
       return scripts.value;
     },
     browserPlugins: () => {
