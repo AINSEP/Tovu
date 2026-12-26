@@ -16,7 +16,7 @@ import { createSiteVanillaArgs } from "../vanilla-host";
  */
 
 const TIMEOUT_MESSAGE = "Couldn't get an answer: the site took too long to respond. Try again.";
-const RECOVERY_MESSAGE = "Couldn't get an answer from this site. Reload the page and try again.";
+const RECOVERY_MESSAGE = "Couldn't get an answer: the reply ended before it was complete. Try again.";
 
 const frame = (event: Record<string, unknown>) => `data: ${JSON.stringify(event)}\n\n`;
 
