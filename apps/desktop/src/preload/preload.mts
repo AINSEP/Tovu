@@ -144,7 +144,8 @@ contextBridge.exposeInMainWorld(
     listAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.list }),
     rescanAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.rescan }),
     daemonOnline: () => ipcRenderer.invoke(RUNNER_AGENT_INVENTORY_CHANNELS.daemonOnline),
-    listSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.list }),
+    // Keep the catalog failure envelope across the context bridge; Error properties would be lost.
+    listSites: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.list),
     rescanSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.rescan }),
     listSiteFolders: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.listFolders }),
     saveSiteSettings: (input: import("../contracts/project.js").SiteSettingsPatch) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.saveSettings, args: [input] }),
