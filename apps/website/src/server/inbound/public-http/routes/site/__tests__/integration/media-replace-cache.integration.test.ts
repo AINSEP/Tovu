@@ -2,16 +2,17 @@ import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalo
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
+import express from "express";
 import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
-import { replaceMediaFile } from "@jini-ai/cms/media";
+import { registerTransform, replaceMediaFile, trashMedia, uploadMedia } from "@jini-ai/cms/media";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { uploadMedia, registerTransform } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { registerMediaOriginalVideoRoute, registerMediaRenditionRoute } from "../../media-rendition.js";
 
-async function fixture(t: test.TestContext) {
+async function seedMedia(t: test.TestContext) {
   const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const deps = createRouteDeps();
@@ -23,6 +24,11 @@ async function fixture(t: test.TestContext) {
   await deps.mediaContentTypeStore.set({ workspaceId: deps.workspaceId, sha256: media.source.sha256, contentType: "image/svg+xml" });
   await registerTransform({ deps: { ...deps, transformRepo: deps.transformDefinitionRepo },
     input: { workspaceId: deps.workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  return { deps, media };
+}
+
+async function fixture(t: test.TestContext) {
+  const { deps, media } = await seedMedia(t);
   const baseUrl = await startTestServer(createApp(deps), t);
   return { deps, media, baseUrl, url: `${baseUrl}/m/${media.id}/public.v1/image.webp` };
 }
@@ -145,4 +151,46 @@ test("a current version and matching validator never bypass a members-only gate"
   const allowed = await fetch(`${url}?v=${media.source.sha256.slice(0, 12)}`, { headers: { cookie: `tovu_member_session=${token}` } });
   assert.equal(allowed.status, 200);
   assert.equal(allowed.headers.get("cache-control"), "private, no-store");
+});
+
+test("standalone media routes serve rendition validators and original byte ranges", async t => {
+  const { deps, media } = await seedMedia(t);
+  const app = express();
+  registerMediaRenditionRoute({ app, deps });
+  registerMediaOriginalVideoRoute({ app, deps });
+  const baseUrl = await startTestServer(app, t);
+  const renditionUrl = `${baseUrl}/m/${media.id}/public.v1/cover.webp`;
+  const originalUrl = `${baseUrl}/m/${media.slug}/original.svg`;
+
+  const rendition = await fetch(renditionUrl);
+  assert.equal(rendition.status, 200);
+  assert.equal(rendition.headers.get("content-type"), "image/svg+xml");
+  const etag = rendition.headers.get("etag");
+  assert.ok(etag);
+  assert.match(await rendition.text(), /<path d="M0 0h10v10z"/);
+  const unchanged = await fetch(renditionUrl, { cache: "no-cache", headers: { "If-None-Match": etag } });
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.headers.get("etag"), etag);
+  assert.equal(await unchanged.text(), "");
+
+  const partial = await fetch(originalUrl, { headers: { Range: "bytes=0-3" } });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("cache-control"), "private, no-store");
+  assert.match(partial.headers.get("content-range") ?? "", /^bytes 0-3\/\d+$/);
+  assert.equal(await partial.text(), "<svg");
+});
+
+test("a previously readable original becomes an empty, uncacheable 410 after trashing", async t => {
+  const { deps, media, baseUrl } = await fixture(t);
+  const url = `${baseUrl}/m/${media.id}/original`;
+  const before = await fetch(url);
+  assert.equal(before.status, 200);
+  assert.match(await before.text(), /^<svg/);
+
+  await trashMedia({ deps, input: { workspaceId: deps.workspaceId, id: media.id } });
+
+  const after = await fetch(url);
+  assert.equal(after.status, 410);
+  assert.equal(after.headers.get("cache-control"), "no-store");
+  assert.equal(await after.text(), "");
 });
