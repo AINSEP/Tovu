@@ -645,14 +645,15 @@ test("a daemon-unavailable notice the site cannot receive is logged, not thrown"
     const send = boot.child.send.bind(boot.child);
     boot.child.send = (message, callback) => {
       if ((message as { kind: string }).kind !== "request") return send(message, callback);
-      callback(new Error("pipe closed")); return false;
+      callback(new Error("pipe closed tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET")); return false;
     };
     h.children[0]!.connected = false;
     h.children[0]!.emit("exit", 88, null);
     await waitFor(() => errors.mock.callCount() === 1, "the failed notice was logged");
     const [message, detail] = errors.mock.calls[0]!.arguments as unknown[];
     assert.equal(message, "[desktop-agent-service] Could not notify the site that the daemon is unavailable");
-    assert.equal(typeof detail, "string");
+    assert.match(String(detail), /pipe closed/);
+    assert.doesNotMatch(String(detail), /SECRETSECRETSECRETSECRET/);
   } finally { await h.service.shutdown({}, {}); }
 });
 

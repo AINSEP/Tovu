@@ -262,7 +262,8 @@ test('start-up settle: a failed or thrown status keeps every file, shows nothing
   assert.match(f.events[1] ?? '', /older shared-key store could not be checked; it was left in place/);
   assert.match(f.events[1] ?? '', /Error/);
   assert.match(f.events[1] ?? '', /EACCES/);
-  assert.doesNotMatch(f.events[1] ?? '', /boom|SECRETSECRETSECRETSECRET/);
+  assert.match(f.events[1] ?? '', /boom/, "the log says what went wrong, not only the error class");
+  assert.doesNotMatch(f.events[1] ?? '', /SECRETSECRETSECRETSECRET/);
 });
 
 test('global disconnect requires native approval and binds apply to the reviewed revision and grant digest', async () => {
