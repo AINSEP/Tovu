@@ -29,6 +29,7 @@ const identityPolicyPermissionsCatalog: AgentToolDefinition[] = buildIdentityPol
 
 import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/sites/agent-tools.js";
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
+import { InMemoryPublishContentPeerRepo } from "../../features/publish-content/peers.js";
 import { catalog as themePagePublishedCatalog } from "../../features/theme/page-publish-tool.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -201,7 +202,7 @@ contributions.contributors.register({ contribution: { domain: 'agent-plugin-guid
 const WORKSPACE_ID = "ws-tools";
 const PRINCIPAL_ID = "principal-under-test";
 
-/** A `RouteDeps` stand-in carrying only the fields `contentTypesDeps()` reads. Permissive by design — authorization is the sibling file's subject. */
+/** Minimal catalog and content-type dependencies. Authorization is covered by the sibling test file. */
 function fakeRouteDeps(existing?: ContentTypeRecord) {
   const deps = testSiteLayoutContext({
     workspaceId: WORKSPACE_ID,
@@ -221,6 +222,7 @@ function fakeRouteDeps(existing?: ContentTypeRecord) {
       tearDownAllIndexesForContentType: async () => {},
     },
     outbox: { enqueue: async () => {} },
+    publishContentPeerRepo: new InMemoryPublishContentPeerRepo(),
     // Catalog construction binds the SEO host port; these cases never execute SEO.
     seoDeps: { dispatch: async () => { throw new Error("SEO is outside this fixture"); } },
   });
