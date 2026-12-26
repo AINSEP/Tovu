@@ -932,7 +932,7 @@ test('per-chat consent is published when the offered guidance is committed', asy
 
   const abandoned = await offer({ runId: 'abandoned' });
   f.runs.forget({ runId: abandoned.scope.runId });
-  assert.deepEqual(f.published, [], 'abandoning the offer leaves the next turn with no saved consent');
+  assert.equal(f.published.length, 0, 'abandoning the offer leaves the next turn with no saved consent');
 
   const current = await offer({ runId: 'committed' });
   assert.equal(cards, 2, 'a new turn asks again after an abandoned choice');
