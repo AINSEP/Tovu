@@ -1,3 +1,4 @@
+import { EXECUTION_PROVIDER_KEYS_KEY } from "@tovu/contracts/execution-provider-keys";
 import type { UUID } from "@jini-ai/core/primitives";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
@@ -74,6 +75,7 @@ type ExecutionSettingKey =
   | "byok.baseUrl"
   | "byok.model"
   | "byok.maxTokens"
+  | typeof EXECUTION_PROVIDER_KEYS_KEY
   | "localCli.agentId"
   | "localCli.model"
   | "localCli.reasoning";
@@ -81,11 +83,12 @@ type ExecutionSettingKey =
 /** Narrows the shared spec's open `key: string` to this namespace's own key
  *  union, so a typo here is a compile error rather than a definition
  *  registered under a key nothing reads.
- * The 9 registered `core.execution.*` definitions. No `byok.apiKey` — see
+ * The registered `core.execution.*` definitions. No `byok.apiKey` — see
  *  this file's header. Scope is the shared default (workspace): one operator's
  *  endpoint choice doesn't silently become every workspace's. The three composer axes also
  *  admit a user override: each person's picker inherits the existing workspace default. */
 const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>[] = [
+  { key: EXECUTION_PROVIDER_KEYS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user },
   { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
   {
     key: "byok.protocol",
@@ -171,7 +174,7 @@ interface EnsureExecutionSettingDefinitionsInput {
 }
 
 /**
- * Idempotently registers the 9 `core.execution.*` definitions. Safe to call on
+ * Idempotently registers the `core.execution.*` definitions. Safe to call on
  * every boot. The skip-if-registered loop, the `ownerKind: "core"` /
  * `workspaceId: null` namespace-fence handling, and the boot-trust shim all
  * live in `Jini packages/core/src/settings/ensure-definitions.ts` — this module owns only

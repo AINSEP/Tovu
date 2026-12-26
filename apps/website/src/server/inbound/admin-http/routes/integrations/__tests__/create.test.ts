@@ -48,6 +48,7 @@ function buildApp(depsOverrides: Partial<IntegrationsRouteDeps> = {}): express.E
     workspaceId: base.workspaceId,
     authorize: async () => ({ allowed: true, reason: "matched" }),
     clock: base.clock,
+    trash: base.trash,
     idGen: base.idGen,
     webhookSubscriptionRepo: base.webhookSubscriptionRepo,
     webhookDeliveryRepo: base.webhookDeliveryRepo,

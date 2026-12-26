@@ -1,3 +1,7 @@
+import { createCollectionEntryTrashAdapter } from "./entry-trash-adapter.js";
+import { ENTRY_TRASH_TYPE } from "#src/features/entries/entry-trash";
+import { createWebhookTrashAdapter } from "./webhook-trash-adapter.js";
+import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
 import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import { tableExists } from "@jini-ai/db/kernel";
 import { MediaStillReferencedError } from "@jini-ai/cms/media";
@@ -112,6 +116,8 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
     // written once and driven entirely by each entry's own registration, so this line never changes
     // as G2-G4 add more entries.
     ...[...trashRegistry.values()].map((entry) => {
+      if (entry.entityType === ENTRY_TRASH_TYPE) return [entry.entityType, createCollectionEntryTrashAdapter({ kernel })] as const;
+      if (entry.entityType === WEBHOOK_TRASH_TYPE) return [entry.entityType, createWebhookTrashAdapter({ kernel })] as const;
       const tableAdapter = createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES });
       const adapter = entry.entityType === "member"
         ? createMemberTrashAdapter({ adapter: tableAdapter, db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" } })

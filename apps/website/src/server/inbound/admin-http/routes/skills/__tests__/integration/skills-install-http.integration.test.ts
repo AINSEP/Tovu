@@ -41,6 +41,26 @@ test("the composed skills module installs, lists, loads, disables and removes an
     assert.deepEqual(await disabled.json(), { error: "Skill was not found or is disabled.", code: "NOT_FOUND" });
     assert.deepEqual(await (await fetch(`${base}/skill_uploaded_check`, { method: "DELETE", headers })).json(), { removed: true });
     assert.deepEqual(await (await fetch(base, { headers })).json(), { skills: [] });
+
+    const target = { workspaceId: deps.workspaceId, entityType: "skill", entityId: expected.toolId };
+    const items = () => deps.trash.list({ workspaceId: deps.workspaceId, now: deps.clock.nowIso(), limit: 10 });
+    const { items: parked } = await items();
+    assert.equal(parked.length, 1);
+    assert.equal(parked[0]?.displayTitle, expected.name);
+    assert.equal(Date.parse(parked[0]!.purgeAfter) - Date.parse(parked[0]!.trashedAt), 30 * 86_400_000);
+    assert.equal(await deps.trash.restore({ ...target, at: deps.clock.nowIso() }), "restored");
+    assert.deepEqual(await (await fetch(base, { headers })).json(), { skills: [{ ...expected, enabled: false }] });
+    assert.deepEqual(await (await fetch(`${base}/skill_uploaded_check`, { method: "PATCH", headers, body: JSON.stringify({ enabled: true }) })).json(), { updated: true });
+    assert.deepEqual(await (await fetch(`${base}/skill_uploaded_check/guidance`, { headers })).json(), { skillName: "uploaded-check", guidance: markdown, files: [SKILL_STATE_FILE_NAME], bundledFiles: [] });
+    assert.deepEqual(await (await fetch(`${base}/skill_uploaded_check`, { method: "DELETE", headers })).json(), { removed: true });
+    const { items: removedAgain } = await items();
+    const report = await deps.trash.purgeSelected({
+      workspaceId: deps.workspaceId, ids: [removedAgain[0]!.id],
+      actor: { principalId: removedAgain[0]!.actorPrincipalId }, authorizeItem: async () => true,
+    });
+    assert.deepEqual(report.results, [{ id: removedAgain[0]!.id, outcome: "purged" }]);
+    assert.equal(await deps.trash.restore({ ...target, at: deps.clock.nowIso() }), "not-found");
+    assert.deepEqual((await items()).items, []);
   } finally {
     if (previous === undefined) delete process.env.TOVU_SKILLS_DIR;
     else process.env.TOVU_SKILLS_DIR = previous;

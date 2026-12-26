@@ -1,3 +1,4 @@
+import { ENTRY_TRASH_TYPE, readCollectionTrashSnapshot } from "#src/features/entries/entry-trash";
 import { readLiveSnapshot } from "@jini-ai/cms/trash/sql";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -63,6 +64,7 @@ export interface TrashRouteDeps {
   trash: TrashPort;
   registry: TrashRegistry;
   db: TrashDb;
+  entryRepo?: Parameters<typeof readCollectionTrashSnapshot>[0]["entryRepo"];
   userRepo: UserRepoPort;
   /** Kinds outside `registry` that move themselves (a theme folder) — the move reaches them through
    *  `moveToTrash`. Absent: only registry kinds can be trashed here. */
@@ -126,7 +128,9 @@ export const registerAdminTrashPurgeRoute: TrashRouteRegistrar = ({ errors, app,
 
 export const registerAdminTrashMoveToTrashRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: trashMoveRoute, deps: trashMountDeps({ deps, own: {
-    moveToTrash: (input: Parameters<TrashMoveFn>[0]) => moveToTrash(input, { registry: deps.registry, trash: deps.trash, authorize: deps.authorize, clock: deps.clock, ...(deps.movers ? { movers: deps.movers } : {}), readLiveSnapshot: input => readLiveSnapshot(input, { kernel: deps.db, registry: deps.registry }) }),
+    moveToTrash: (input: Parameters<TrashMoveFn>[0]) => moveToTrash(input, { registry: deps.registry, trash: deps.trash, authorize: deps.authorize, clock: deps.clock, ...(deps.movers ? { movers: deps.movers } : {}), readLiveSnapshot: input => input.entry.entityType === ENTRY_TRASH_TYPE && deps.entryRepo
+      ? readCollectionTrashSnapshot({ ...input, entryRepo: deps.entryRepo })
+      : readLiveSnapshot(input, { kernel: deps.db, registry: deps.registry }) }),
   } }) }, adminRouteMountOptions({ operation: "routes/trash/items", authorization: "direct" }));
 };
 
