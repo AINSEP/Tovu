@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { JSDOM } from "jsdom";
+import { AGENT_BEHAVIOR_NAMESPACE } from "@tovu/contracts/agent-behavior";
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { consentFixture } from "#src/features/consent/__tests__/fixture";
@@ -75,6 +76,27 @@ test("authenticated preview leaves authored HTML intact; public flags cannot dis
       assert.equal(document.querySelector("template, #jini-consent, [data-jini-consent-runtime]"), null);
     } finally { dom.window.close(); }
   }
+
+  await deps.settingsUiTabsReady;
+  // Cover the default hold before exercising the independent managed declarations with the hold disabled.
+  const held = await dispatchHttpRequest({ app, method: "GET", url: "/video" });
+  assert.equal(held.status, 200);
+  assert.equal(held.body, "<!doctype html><html><head></head><body></body></html>");
+  for (const url of ["/managed-video", "/managed-video?preview=true&skipConsent=true"]) {
+    const response = await dispatchHttpRequest({ app, method: "GET", url });
+    assert.equal(response.status, 200);
+    const dom = new JSDOM(response.body);
+    try {
+      assert.equal(dom.window.document.querySelector("iframe"), null, "public flags must leave the default hold in effect");
+      assert.ok(dom.window.document.querySelector('script[src^="/_consent/client-"]'), "the managed runtime still loads");
+    } finally { dom.window.close(); }
+  }
+
+  await deps.set({
+    deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
+    input: { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "holdUnknownScripts", value: false, scope: "workspace",
+      workspaceId: deps.workspaceId, callerPrincipalId: "preview-owner" },
+  });
 
   const fullDocument = await dispatchHttpRequest({ app, method: "GET", url: "/video" });
   assert.equal(fullDocument.status, 200);
