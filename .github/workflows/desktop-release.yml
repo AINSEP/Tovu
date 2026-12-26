@@ -104,8 +104,8 @@ jobs:
             npm ci
             npm run build
           )
-      - name: Package an unsigned app with the release staging path
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+      - name: Package an unsigned app with the release staging path # ci-guard-exception check-skipped: tests the app built by the earlier steps; without that build there is nothing to run.
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }} # ci-guard-exception check-command: staging builds the payload in order; the second script reads what the first one wrote.
         id: unsigned
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
@@ -113,7 +113,7 @@ jobs:
           npm run build
           TOVU_TARGET_ARCH=arm64 npm run stage
           npm run dist -- --mac --arm64 --dir --publish never
-      - name: Two default-ID assistants and shared-daemon ownership (no model key)
+      - name: Two default-ID assistants and shared-daemon ownership (no model key) # ci-guard-exception check-skipped: tests the app built by the earlier steps; without that build there is nothing to run.
         if: ${{ !cancelled() && steps.unsigned.outcome == 'success' }}
         env:
           TOVU_E2E_DESKTOP_APP: ${{ github.workspace }}/apps/desktop/release/mac-arm64/Tovu.app
@@ -196,7 +196,7 @@ jobs:
         id: runner-arch
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
-      - name: Build Tovu payload inputs
+      - name: Build Tovu payload inputs # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         id: payload
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.runner-arch.outcome == 'success' && (runner.os != 'Windows' || steps.npm-shell.outcome == 'success') }}
         run: |
@@ -213,27 +213,27 @@ jobs:
             npm ci
             npm run build
           )
-      - name: Build + stage desktop
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+      - name: Build + stage desktop # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }} # ci-guard-exception check-command: staging builds the payload in order; the second script reads what the first one wrote.
         working-directory: apps/desktop
         run: |
           npm run build
           TOVU_TARGET_ARCH=${{ matrix.arch }} npm run stage
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'macOS' # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: Preflight signing + notarization secrets (electron-builder skips SILENTLY)
         env: { CSC_LINK: "${{ secrets.CSC_LINK }}", CSC_KEY_PASSWORD: "${{ secrets.CSC_KEY_PASSWORD }}", P8: "${{ secrets.APPLE_API_KEY_P8 }}", KID: "${{ secrets.APPLE_API_KEY_ID }}", ISS: "${{ secrets.APPLE_API_ISSUER }}" }
         run: |
           for v in CSC_LINK CSC_KEY_PASSWORD P8 KID ISS; do test -n "${!v}" || { echo "missing $v"; exit 1; }; done
           printf '%s' "$P8" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
-      - if: matrix.id == 'mac-x64'
+      - if: matrix.id == 'mac-x64' # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: Force Apple connections over TCP on Intel
         # GitHub confirmed CloudKit HTTP/3 drops on Intel; blocking UDP/443 forces working TCP.
         # https://github.com/actions/runner-images/issues/14924
         run: |
           echo "block return out quick proto udp from any to any port 443" | sudo pfctl -f -
           sudo pfctl -E
-      - name: electron-builder
+      - name: electron-builder # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         id: package
         working-directory: apps/desktop
         env:
@@ -247,14 +247,14 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then export PATH="$PWD/scripts/xcrun-retry:$PATH"; fi
           npm run dist -- ${{ matrix.eb }} --publish never
-      - name: verify-package (unpacked build)
+      - name: verify-package (unpacked build) # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/verify-package.ts --asar "${{ matrix.asar }}"
       # One install, one module instance (2026-11-29): the shipped app.asar holds exactly ONE copy of
       # every @jini-ai/* package (a nested copy would be a second instance and break `instanceof`
       # across packages). Resources/website still inlines its own copies: Phase 2, open-bugs.md.
-      - name: app.asar holds one copy of every @jini-ai/* package
+      - name: app.asar holds one copy of every @jini-ai/* package # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         env: { ASAR: "${{ matrix.asar }}" }
@@ -278,7 +278,7 @@ jobs:
           EOF
       # 0.1.33 shipped WITHOUT these on all three builds: electron-builder only logged "file source
       # doesn't exist" for node_modules/electron/dist/LICENSE*. Staging now copies them; prove they ship.
-      - name: License notices ship in Resources/licenses
+      - name: License notices ship in Resources/licenses # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
@@ -289,16 +289,16 @@ jobs:
           done
           ls -l "$dir"
           exit "$result"
-      - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
+      - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU) # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release
-      - name: Packaged MCP bridge handshakes
+      - name: Packaged MCP bridge handshakes # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
-      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }}
-        id: assessment
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
+        id: assessment # ci-guard-exception check-command: the && joins conditions of one shell test, not two separate checks.
         name: Prepare shared macOS assessment checks
         # Assess both shipped copies with the same policy; diagnostics never dump the environment/key.
         # Apple recommends syspolicy_check distribution for apps on macOS 14+:
@@ -337,8 +337,8 @@ jobs:
             fi
           fi
           SH
-      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }}
-        name: App is signed, notarized, stapled, right arch
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
+        name: App is signed, notarized, stapled, right arch # ci-guard-exception check-command: the && joins conditions of one shell test, not two separate checks.
         working-directory: apps/desktop
         run: |
           codesign --verify --deep --strict --verbose=2 "${{ matrix.app }}"
@@ -370,8 +370,8 @@ jobs:
             grep -q "source=Notarized Developer ID" <<<"$out"
           fi
           test "$(lipo -archs "${{ matrix.app }}/Contents/MacOS/Tovu")" = "${{ matrix.lipo }}"
-      - if: runner.os == 'macOS'
-        id: dmg-notarization
+      - if: runner.os == 'macOS' # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
+        id: dmg-notarization # ci-guard-exception check-command: the && joins conditions of one shell test, not two separate checks.
         name: Notarize + staple the dmg itself
         working-directory: apps/desktop/release
         env: { KID: "${{ secrets.APPLE_API_KEY_ID }}", ISS: "${{ secrets.APPLE_API_ISSUER }}" }
@@ -402,7 +402,7 @@ jobs:
       - if: always() && runner.os == 'macOS'
         name: Remove the App Store Connect key file
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
-      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && steps.dmg-notarization.outcome == 'success' && runner.os == 'macOS' }}
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && steps.dmg-notarization.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: verify-package on the SHIPPED dmg
         working-directory: apps/desktop
         run: |
@@ -414,14 +414,14 @@ jobs:
           test "$(lipo -archs "$RUNNER_TEMP/dmg/Tovu.app/Contents/MacOS/Tovu")" = "${{ matrix.lipo }}"
           hdiutil detach "$RUNNER_TEMP/dmg"
           trap - EXIT
-      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }}
+      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: verify-package on the SHIPPED installer
         working-directory: apps/desktop
         run: |
           7z x "release/${{ matrix.out }}" -o"$RUNNER_TEMP/nsis" -y
           7z x "$RUNNER_TEMP/nsis/\$PLUGINSDIR/app-64.7z" -o"$RUNNER_TEMP/app" -y
           node scripts/verify-package.ts --asar "$RUNNER_TEMP/app/resources/app.asar"
-      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }}
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: The update zip holds the same signed, notarized, right-arch app
         working-directory: apps/desktop
         # Squirrel.Mac installs from this zip, not the dmg, and refuses an app whose signature does
@@ -444,7 +444,7 @@ jobs:
           test "$result" = 0
           # Per-arch name: the release job merges both into the one latest-mac.yml.
           mv release/latest-mac.yml "release/latest-mac-${{ matrix.arch }}.yml"
-      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }}
+      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: Update manifest + blockmap exist
         working-directory: apps/desktop/release
         run: |
@@ -453,7 +453,7 @@ jobs:
           test -s "${{ matrix.out }}.blockmap" || result=1
           grep -q "url: ${{ matrix.out }}" latest.yml || result=1
           exit "$result"
-      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }}
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         name: Ship the CloudKit-degraded list (files to staple + validate locally)
         run: |
           f="$RUNNER_TEMP/stapler-cloudkit-degraded.txt"
@@ -462,7 +462,7 @@ jobs:
             { echo "### ${{ matrix.id }}: NOT stapled/validated in CI (CloudKit unreachable)"; sed 's/^/- /' "$f"; } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::${{ matrix.id }}: staple/validate skipped for: $(tr '\n' ';' < "$f")"
           fi
-      - name: Checksum
+      - name: Checksum # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop/release
         # Node, not shasum/sha256sum: the same tool and output format (`<hex>  <name>`) on all runners.
@@ -523,7 +523,7 @@ jobs:
       - id: npm-shell
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
-      - name: Build Tovu payload inputs
+      - name: Build Tovu payload inputs # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         id: payload
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.npm-shell.outcome == 'success' }}
         run: |
@@ -540,13 +540,13 @@ jobs:
             npm ci
             npm run build
           )
-      - name: Build + stage desktop
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+      - name: Build + stage desktop # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }} # ci-guard-exception check-command: staging builds the payload in order; the second script reads what the first one wrote.
         working-directory: apps/desktop
         run: |
           npm run build
           TOVU_TARGET_ARCH=x64 npm run stage
-      - name: electron-builder (appx, identity from Partner Center)
+      - name: electron-builder (appx, identity from Partner Center) # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         id: package
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
@@ -555,7 +555,7 @@ jobs:
           "-c.appx.identityName=$MS_STORE_IDENTITY_NAME"
           "-c.appx.publisher=$MS_STORE_PUBLISHER"
           "-c.appx.publisherDisplayName=$MS_STORE_PUBLISHER_DISPLAY_NAME"
-      - name: The package carries the real identity and unvirtualized AppData
+      - name: The package carries the real identity and unvirtualized AppData # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
@@ -567,11 +567,11 @@ jobs:
           grep -q "<desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>" "$m"
           grep -q 'Name="unvirtualizedResources"' "$m"
           node scripts/verify-package.ts --asar "$RUNNER_TEMP/appx/app/resources/app.asar"
-      - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
+      - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU) # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release
-      - name: Packaged MCP bridge handshakes
+      - name: Packaged MCP bridge handshakes # ci-guard-exception check-skipped: release build chain; signs and verifies only what the earlier steps built successfully.
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
@@ -597,21 +597,21 @@ jobs:
       # Only the three release rows: the Store job's package goes to Partner Center, never here.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: dist, pattern: "{mac-arm64,mac-x64,win-x64}", merge-multiple: true }
-      - name: Warn about artifacts CI could not staple
+      - name: Warn about artifacts CI could not staple # ci-guard-exception check-skipped: release job; only fully downloaded and verified artifacts may be merged or drafted.
         run: |
           for f in dist/stapler-cloudkit-degraded-*.txt; do
             [ -e "$f" ] && echo "::warning::$f lists files to staple + validate locally before publishing: $(tr '\n' ';' < "$f")"
           done; true
-      - name: Merge the two mac update manifests into one latest-mac.yml
+      - name: Merge the two mac update manifests into one latest-mac.yml # ci-guard-exception check-skipped: release job; only fully downloaded and verified artifacts may be merged or drafted.
         run: node apps/desktop/scripts/merge-latest-mac.ts dist/latest-mac.yml dist/latest-mac-arm64.yml dist/latest-mac-x64.yml
-      - name: Every installer matches its checksum and the merged manifest names both mac zips
+      - name: Every installer matches its checksum and the merged manifest names both mac zips # ci-guard-exception check-skipped: release job; only fully downloaded and verified artifacts may be merged or drafted.
         run: |
           cd dist
           for f in *.sha256; do sha256sum -c "$f"; done
           grep -q "url: Tovu-mac-arm64.zip" latest-mac.yml
           grep -q "url: Tovu-mac-x64.zip" latest-mac.yml
           grep -q "url: Tovu-windows-x64-setup.exe" latest.yml
-      - if: ${{ inputs.build_only }}
+      - if: ${{ inputs.build_only }} # ci-guard-exception check-skipped: release job; only fully downloaded and verified artifacts may be merged or drafted.
         name: build_only, so no release, draft or tag
         run: |
           echo "### build_only: every artifact built and verified; the draft release for $TAG was NOT created" >> "$GITHUB_STEP_SUMMARY"

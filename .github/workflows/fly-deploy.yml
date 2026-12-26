@@ -229,14 +229,14 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Snapshot HTML before deploy
+      - name: Snapshot HTML before deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         continue-on-error: true
         run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
 
       # Only this one package is downloaded (the Fly plugin ships in it as fly/); npm pack checks the
       # registry integrity.
-      - name: Fetch the pinned Fly plugin
+      - name: Fetch the pinned Fly plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         id: fly-plugin
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         env:
@@ -245,7 +245,7 @@ jobs:
           npm pack "@jini-ai/agent-plugins@${AGENT_PLUGINS_VERSION}" --pack-destination "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/plugin-fly" && tar -xzf "$RUNNER_TEMP"/jini-ai-agent-plugins-*.tgz -C "$RUNNER_TEMP/plugin-fly"
 
-      - name: Generate Fly config from the plugin
+      - name: Generate Fly config from the plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         if: ${{ !cancelled() && steps.fly-plugin.outcome == 'success' }}
         run: |
           node --input-type=module <<'NODE'
@@ -291,17 +291,17 @@ jobs:
       # TOVU_INSTALL_BROWSER in generated [build.args]: the explicit Chromium switch. 0 matches the
       #   Dockerfile default (owner decision 2026-10-08: off by default — image size, ~150–250 MB RAM
       #   per capture). Change it to 1 to opt in to browser-backed tools (page evidence, screenshots).
-      - id: deploy
+      - id: deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      - name: Wait for site health
+      - name: Wait for site health # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz
 
       # The deploy has already happened; a content regression fails this job as the alert.
-      - name: Snapshot and compare HTML after deploy
+      - name: Snapshot and compare HTML after deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: |
           node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev after.json

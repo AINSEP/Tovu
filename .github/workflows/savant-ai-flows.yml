@@ -75,7 +75,7 @@ jobs:
         id: cli
         run: |
           npm i -g opencode-ai
-          opencode --version
+          echo "opencode $(opencode --version)"
       # OpenCode reports its own crashes to the chat only as "Unexpected server error" + an err_ ref (12-17: 68 of
       # 70 runs). Wrap the binary so every spawn also writes its debug log to stderr, teed into an uploaded folder.
       - name: Log every OpenCode spawn
@@ -94,7 +94,7 @@ jobs:
 
       - name: Run the 20 flows
         id: flows
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.admin.outcome == 'success' && steps.browser.outcome == 'success' && steps.cli.outcome == 'success' && steps.spawn-log.outcome == 'success' && steps.key.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.admin.outcome == 'success' && steps.browser.outcome == 'success' && steps.cli.outcome == 'success' && steps.spawn-log.outcome == 'success' }}
         continue-on-error: true
         # Below the job's 60 so a slow battery still reaches the evidence uploads.
         timeout-minutes: 48

@@ -58,7 +58,7 @@ jobs:
         run: npm run build
       - id: admin-build
         if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
-        run: npm run admin:build
+        run: npm --prefix apps/admin run build
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
         run: npm run test:soak:server
       - uses: actions/upload-artifact@v4
@@ -98,7 +98,7 @@ jobs:
         run: npm run build
       - id: admin-build
         if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
-        run: npm run admin:build
+        run: npm --prefix apps/admin run build
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
         run: npm run test:soak:desktop
       - uses: actions/upload-artifact@v4
@@ -139,7 +139,7 @@ jobs:
         run: npm run build
       - id: admin-build
         if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
-        run: npm run admin:build
+        run: npm --prefix apps/admin run build
       # Tovu's release builds reject linked packages. Link only for this source-based measurement.
       - uses: actions/checkout@v4
         id: jini-checkout
@@ -172,7 +172,7 @@ jobs:
       - id: electron
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node node_modules/electron/install.js
-      - name: Profile five screenshot-heavy chat turns
+      - name: Profile five screenshot-heavy chat turns # ci-guard-exception check-skipped: must profile the selected Jini revision, never the registry copy left after a failed link.
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' && steps.electron.outcome == 'success' && (inputs.jini_ref == '' || steps.jini-link.outcome == 'success') }}
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory

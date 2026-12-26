@@ -104,7 +104,7 @@ jobs:
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Route tests + coverage (${{ matrix.part }})
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.browser.outcome == 'success' && steps.database.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.browser.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
         # A red test result still leaves coverage and TAP for the separate route gates.
         env:
           TEST_CONCURRENCY: 2
@@ -195,7 +195,7 @@ jobs:
           exit "$result"
 
       - name: Check route coverage floor
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Aggregate route coverage must clear the floor. See check-route-coverage-floor.ts for the
         # thresholds and where they came from. It merges the two tiers' reports.
         id: gate-coverage-floor
@@ -203,7 +203,7 @@ jobs:
         run: npm run check:route-coverage-floor
 
       - name: Check route coverage diff
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Every new/modified route file must individually clear BOTH: unit branch coverage >= 99%
         # AND integration branch coverage >= 95% (2026-08-18 two-tier redesign, replacing the
         # original single 80%-branch bar — see development/scripts/check-route-coverage-diff.ts's

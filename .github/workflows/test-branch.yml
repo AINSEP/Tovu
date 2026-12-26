@@ -176,7 +176,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Test (one shard)
-        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.db.outcome == 'success' && steps.video.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         env:
           PGHOST: localhost
           PGPORT: 5432

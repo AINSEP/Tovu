@@ -532,7 +532,7 @@ jobs:
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Collect full-suite coverage
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.database.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         # This step produces input for the integrity gate. The test workflow owns test verdicts.
         continue-on-error: true
         env:
@@ -590,7 +590,7 @@ jobs:
           node --expose-internals development/scripts/merge-route-coverage.cjs \
             development/coverage/lcov.info "${shards[@]}"
       - name: Check coverage-integrity
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Added 2026-09-03 (CI gate wiring audit) — this script existed and passed locally the
         # whole time but was never referenced by any workflow. Verified non-vacuous before
         # wiring: `npm run check:coverage-integrity` evaluates 799 first-party test blocks (470
