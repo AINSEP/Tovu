@@ -3,6 +3,7 @@ import { integrationsApi } from "@/features/integrations/integrations-host-ports
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import type { AgentPluginListRow } from "@jini-ai/admin/agent-plugins/models";
 import { pagesApi } from "../../features/pages/api/pages-api";
+import { mediaApi } from "../../features/media/api/media-api";
 import { lookupAdminNavigationEntity } from "../agent-navigation-entities";
 import { buildAdminAgentPages } from "../agent-pages";
 import * as router from "@jini-ai/admin/shell/lib/router";
@@ -73,4 +74,19 @@ it("does not resolve inherited property names as entity types", async () => {
   vi.stubGlobal("fetch", fetch);
   await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("opens one media asset through the Media screen's ?id= link", async () => {
+  const listMediaGrid = vi.spyOn(mediaApi, "listMediaGrid").mockResolvedValue({ media: [{ id: "asset-1" }] } as Awaited<ReturnType<typeof mediaApi.listMediaGrid>>);
+  const navigate = vi.spyOn(router, "navigate");
+  await buildAdminAgentPages()["media"]!.navigate({ entity: { type: "media", id: "asset-1" } });
+  expect(listMediaGrid).toHaveBeenCalledExactlyOnceWith({ tab: "all", orderBy: "created" }, { itemId: "asset-1" });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/media?id=asset-1" });
+});
+
+it("an asset that is missing or trashed cannot be opened", async () => {
+  vi.spyOn(mediaApi, "listMediaGrid").mockResolvedValue({ media: [] } as unknown as Awaited<ReturnType<typeof mediaApi.listMediaGrid>>);
+  const navigate = vi.spyOn(router, "navigate");
+  await expect(buildAdminAgentPages()["media"]!.navigate({ entity: { type: "media", id: "gone" } })).rejects.toThrow("not found");
+  expect(navigate).not.toHaveBeenCalled();
 });
