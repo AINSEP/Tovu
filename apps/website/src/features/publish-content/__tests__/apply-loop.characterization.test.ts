@@ -57,10 +57,8 @@ function harness(overrides: Partial<PublishContentDeps> = {}) {
   let n = 0;
   const idGen = { newId: () => `id-${++n}` };
   const publishContentDeps: PublishContentDeps = { workspaceId: WS, clock, idGen, ports: {}, ...overrides };
-  const scripts = new Map<string, Script>();
   const register = (type: string, overrides: Partial<Script> = {}): Script => {
     const script: Script = { current: new Map(), apply: async ({ entity }) => ({ changeSetId: `cs-${entity.id}` }), extra: {}, builtWith: [], ...overrides };
-    scripts.set(type, script);
     registerPublishContentContributor({
                                         contributor: { entityType: type, dependsOn: [], build: (deps) => {
         script.builtWith.push(deps);

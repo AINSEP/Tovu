@@ -64,11 +64,11 @@ test('BUG T-B05: shutdown lets in-flight payment reconciliation finish without a
   let closing: Promise<void> | undefined;
   let notifyLookup!: () => void;
   const lookup = new Promise<void>(resolve => { notifyLookup = resolve; });
-  runtime = composeCommerce({ ...ports, workerOwner: true, providers: { paymentProviders: required => {
+  runtime = composeCommerce({ ...ports, workerOwner: true, providers: { paymentProviders: () => {
     // Reconciliation has entered provider lookup but has not resolved payment context yet.
     closing ??= runtime!.close();
     notifyLookup();
-    return paymentProviders(required);
+    return paymentProviders();
   } } }, options);
   await lookup;
   await closing;

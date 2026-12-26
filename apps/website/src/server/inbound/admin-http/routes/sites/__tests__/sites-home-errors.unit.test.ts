@@ -23,8 +23,7 @@ function fixture(t: TestContext, { failWrite = false, env = {} }: { failWrite?: 
   const ports = createNodeDurableJsonPorts({});
   if (failWrite) ports.filesystem.renameSync = () => { throw new Error(`storage failed ${KEY}`); };
   const workspace = createSitesWorkspace({}, { homeDir: root, env, platform: "linux", sourceRoots: [], ports });
-  const logs: unknown[][] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  t.mock.method(console, "error", () => {});
   const app = express();
   app.use((_req, res, next) => {
     res.locals.principal = { id: "owner" };

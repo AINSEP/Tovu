@@ -33,7 +33,7 @@ async function fixture({ t }: { t: TestContext }, { credentialKind = "session", 
   let available = true;
   let ensureError: Error | undefined;
   const recoveryWrites: unknown[] = [];
-  let discard: SiteKeyKeyWriter["discardNotOpening"] = async () => { throw new Error("unexpected discard"); };
+  let discard: SiteKeyKeyWriter["discardNotOpening"] = async (_input) => { throw new Error("unexpected discard"); };
   const writer: SiteKeyKeyWriter = {
     ensureSiteKeyForSite: async () => { events.push("ensure"); if (ensureError) throw ensureError; return ensured; },
     checkKey: async () => { events.push("check"); return check; },

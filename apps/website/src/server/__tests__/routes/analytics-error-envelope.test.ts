@@ -49,8 +49,7 @@ for (const failure of ["authorize", "sink"] as const) {
   const routeErrors = { ...createRouteIncidentReporter().errors, reporter: recorded.reporter };
       const secret = "ghp_" + "x".repeat(36);
       const fail = async () => { throw new Error(`private ${failure} failure ${secret}`); };
-      const logs: unknown[][] = [];
-      t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+      const consoleError = t.mock.method(console, "error", () => {});
 
       const app = express();
       applyRequestTracking({ app, deps: { tracker: createTracker({}), env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
@@ -84,6 +83,7 @@ for (const failure of ["authorize", "sink"] as const) {
       assert.match(JSON.stringify(recorded.records), new RegExp(`private ${failure} failure`));
       assert.match(recorded.reports[0]![0].error.message, new RegExp(`private ${failure} failure`));
       assert.equal(JSON.stringify(recorded.records).includes(secret), false);
+      assert.equal(JSON.stringify(consoleError.mock.calls.map(call => call.arguments)).includes(secret), false);
       assert.equal(recorded.reports[0]![0].error.message.includes(secret), false);
       assert.doesNotMatch(JSON.stringify(response.body), new RegExp(`private|${secret}`));
     });

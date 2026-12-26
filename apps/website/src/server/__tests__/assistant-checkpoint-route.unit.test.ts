@@ -166,9 +166,8 @@ test('a durable run start answers 201 with the accepted run, 404 when the ledger
         request: input.request, recoveryCount: 0, cancelReason: null, message: { id: input.messageId, role: 'assistant', content: '', runStatus: 'running' } };
     },
   };
-  const captures: unknown[] = [];
   const deps = { workspaceId: 'ws', siteStoragePaths: { chatAttachmentsDir: '/unused' }, chatRunLedger: { durable },
-    tracker: { capture: (...args: unknown[]) => { captures.push(args); }, error: () => {} } } as unknown as RouteDeps;
+    tracker: { capture: () => {}, error: () => {} } } as unknown as RouteDeps;
   const watched: unknown[] = [];
   assistantRunFinalizerFor({ ledger: deps.chatRunLedger }, {}).watch = (input: unknown) => { watched.push(input); };
   createAssistantModule({ routeDeps: deps, byokSurfaceExchanges: {} as never }).registerRoutes!({ app });
