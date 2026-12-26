@@ -1,8 +1,9 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminExportRunSnapshot } from "@jini-ai/admin/core";
 import type { AdminPublishRunSnapshot, AdminStaticPublishPreview } from "@jini-ai/admin/deployment/api/deployment-api.types";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
+import { ApiError } from "@/lib/admin-http/request";
 import { NETLIFY_TARGET } from "./publish-targets.fixture";
 
 /** Exercise the retained host binding through its real API adapters. The controller suites use
@@ -30,7 +31,7 @@ vi.mock("@/features/deployment/deployment-host-ports", async (importOriginal) =>
 
 vi.mock("@/hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => "es" }));
 
-const { STATIC_SITE_TAB_PROPS } = await import("../StaticSiteTab");
+const { StaticSiteTab, STATIC_SITE_TAB_PROPS } = await import("../StaticSiteTab");
 const EXPORT_RUN: AdminExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
 const PUBLISH_RUN: AdminPublishRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, target: null };
 const PREVIEW: AdminStaticPublishPreview = {
@@ -82,4 +83,31 @@ describe("StaticSiteTab host controllers", () => {
     expect(api.triggerPublish).toHaveBeenCalledWith({ config, projectName: "host-site" });
     expect(result.current.publishError).toBeNull();
   });
+});
+
+it("shows the consent review choices on a refused publish and clears them on retry", async () => {
+  const warning = "Optional scripts may run without a visitor choice.";
+  api.triggerPublish.mockRejectedValueOnce(new ApiError({ status: 409, message: "Review cookie consent before publishing." }, {
+    code: "CONSENT_REVIEW_REQUIRED",
+    body: { choices: [
+      { id: "fix-now", label: "Fix now" },
+      { id: "publish-without-banner", label: "Publish without banner", warning },
+      { id: "unknown", label: "Unknown choice", href: "https://example.test" },
+    ] },
+  }));
+  const { container } = render(<StaticSiteTab />, { wrapper: FetchQueryProvider });
+  const publish = () => container.querySelector('[data-agent-element="deployment-static-site-publish-trigger"]') as HTMLButtonElement;
+  const project = () => container.querySelector('[data-agent-element="deployment-static-site-publish-project-name"]') as HTMLInputElement;
+  await waitFor(() => expect(project()).toBeInTheDocument());
+  fireEvent.change(project(), { target: { value: "example-site" } });
+  await waitFor(() => expect(publish()).toBeEnabled());
+  fireEvent.click(publish());
+
+  expect(await screen.findByRole("link", { name: "Fix now" })).toHaveAttribute("href", "/admin/consent?tab=overview");
+  expect(screen.getByRole("link", { name: "Publish without banner" })).toHaveAttribute("href", "/admin/consent?tab=rules");
+  expect(screen.getByText(warning)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Unknown choice" })).toBeNull();
+
+  fireEvent.click(publish());
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Fix now" })).toBeNull());
 });
