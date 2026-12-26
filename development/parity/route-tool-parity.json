@@ -2465,6 +2465,12 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "context:media|/media": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-MEDIA-MEDIA",
+      "watch": "ineligible"
+    },
     "context:members": {
       "context": "route",
       "toolId": "get_page_context",
