@@ -78,6 +78,19 @@ shows the browser sign-in card. `connected` means continue; `waiting-for-sign-in
 means wait for the person, then call once again. The manual connection procedure
 below is recovery for an existing operator-managed connection, not the normal setup.
 
+### Checking the credit balance
+
+For a balance request, use the saved connection or open its sign-in card with
+`agent_plugin_connect { pluginId: "higgsfield-media" }`.
+If it returns `waiting-for-sign-in`, tell the person you cannot read the credit balance
+until they finish browser sign-in. After sign-in, use `external_mcp_probe_connection`
+and `external_mcp_get_admissions` to find an admitted read-only balance or usage tool.
+Report the balance or usage that tool actually returns. If the connection does not
+offer an admitted balance lookup, direct the person to the Higgsfield account dashboard
+to check their credits. A generation request spends credits and is never a balance check.
+
+### Discovering available tools and models
+
 At the start of use, read `account.json` with
 `agent_plugin_higgsfield_media__memory_read({"entryPath":"account.json"})`.
 A missing file means rediscover, not a broken plugin. This package's worked examples are historical,
