@@ -43,6 +43,7 @@ import { ASSISTANT_DOCK_HOST_FIELDS } from "./app-i18n";
 import type { AdminNavGroup } from "@jini-ai/core/contracts/site/nav";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { adminBrowserStreamPorts } from "./lib/shell-collaborators";
+import { useFabPosition } from "@jini-ai/admin/shell/components/ChatFab/ChatFab.hooks";
 
 /**
  * @file `App`'s state/effects/refs/DOM logic (2026-08-12 extraction, same pattern
@@ -418,6 +419,13 @@ export function useInternalLinkInterceptor(): void {
  */
 function translateAssistantDockLabel({ locale, key }: { locale: string; key: string }, _options: Record<string, never> = {}): string {
   return translateAssistantDockDictLabel({ locale, key, ...ASSISTANT_DOCK_HOST_FIELDS });
+}
+
+/** Let the desktop layout constrain the rendered position while preserving the saved drag position. */
+export function useSidebarAwareFabPosition(options: Parameters<typeof useFabPosition>[0]) {
+  const fab = useFabPosition(options);
+  const style = { ...fab.style, "--admin-chat-fab-right": `${fab.style.right}px` };
+  return { ...fab, style };
 }
 
 /**

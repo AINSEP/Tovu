@@ -51,6 +51,7 @@ import { usePublishRequest } from "./features/publish-content/hooks/publish-requ
 import { t as translateDashboard } from "./features/dashboard/dashboard-i18n";
 import {
   resolveChatFabClearance,
+  useSidebarAwareFabPosition,
   createAdminShellTranslators,
   useAdminAssistantAvailability,
   useAdminSession,
@@ -412,6 +413,7 @@ function AssistantChrome({
         avoidBottomPx={avoidBottomPx}
         avoidRightPx={avoidRightPx}
         positionStorageKey={FAB_POSITION_STORAGE_KEY}
+        useFab={useSidebarAwareFabPosition}
       />
     </>
   );
