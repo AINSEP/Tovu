@@ -240,3 +240,78 @@
   }
   setupMobileNav();
 })();
+
+(function () {
+  const dialog = document.querySelector('[data-site-search]');
+  const open = document.querySelector('[data-site-search-open]');
+  if (!dialog || !open || typeof dialog.showModal !== 'function') return;
+
+  const form = dialog.querySelector('[role="search"]');
+  const input = form.elements.q;
+  const status = dialog.querySelector('[role="status"]');
+  const results = dialog.querySelector('[data-site-search-results]');
+  const more = dialog.querySelector('[data-site-search-more]');
+  let query = '';
+  let cursor = null;
+  let pending;
+
+  function appendHit(hit) {
+    const url = new URL(hit.url, window.location.origin);
+    if (!['https:', 'http:'].includes(url.protocol) || url.origin !== window.location.origin) return;
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = url.href;
+    link.textContent = hit.title || url.pathname;
+    item.append(link);
+    if (hit.snippet) {
+      const snippet = document.createElement('p');
+      snippet.textContent = hit.snippet;
+      item.append(snippet);
+    }
+    results.append(item);
+  }
+
+  async function search(nextCursor) {
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    more.disabled = true;
+    status.textContent = 'Searching…';
+    const params = new URLSearchParams({ q: query });
+    if (nextCursor) params.set('cursor', nextCursor);
+    try {
+      const response = await fetch('/api/search?' + params, { signal: request.signal });
+      if (!response.ok) throw new Error('Search request failed');
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      data.hits.forEach(appendHit);
+      cursor = data.nextCursor;
+      more.hidden = !cursor;
+      status.textContent = results.childElementCount
+        ? results.childElementCount + ' results shown'
+        : 'No matching pages.';
+    } catch {
+      if (!request.signal.aborted) status.textContent = 'Search is unavailable. Please try again.';
+    } finally {
+      if (pending === request) more.disabled = false;
+    }
+  }
+
+  open.hidden = false;
+  open.addEventListener('click', () => dialog.showModal());
+  dialog.addEventListener('close', () => open.focus());
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    query = input.value.trim();
+    if (!query) {
+      input.value = '';
+      input.reportValidity();
+      return;
+    }
+    results.replaceChildren();
+    cursor = null;
+    more.hidden = true;
+    void search(null);
+  });
+  more.addEventListener('click', () => void search(cursor));
+})();
