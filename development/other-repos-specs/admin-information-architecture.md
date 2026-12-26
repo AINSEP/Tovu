@@ -82,10 +82,10 @@ This draft describes the current groups and the descriptor rules for additions. 
 | Content | Pages, posts, media, library, collections, menus, widgets, taxonomy, forms. Lists own their create and edit routes. Collection definitions and entries have distinct views within the collection area. |
 | People | Users, authentication, roles, members, comments. Staff administration and visitor records have separate entry points. |
 | Studio | Themes, admin appearance, and playground. Theme inspection and preview remain child workflows. |
-| Add-Ons | Plugins, agent plugins, skills, and integrations. Plugin detail owns contributed settings and admin surfaces. |
+| Add-Ons | Plugins, agent plugins, skills, and Integrations (`providers`). Plugin detail owns contributed settings and admin surfaces. |
 | Commerce | Orders, products, subscriptions, and billing. Use module availability for the owning panel. |
-| Operations | Database, recovery, storage, deployment, source control, access tokens, observability, and activity log. |
-| Administration | Settings, cookie consent, workspace, email, notifications, and trash. Some panels are reachable by link without a sidebar entry. |
+| Operations | Database, recovery, storage, deployment, source control, Secrets (`access-tokens`), observability, and activity log. |
+| Administration | Settings, cookie consent, email, and trash. The workspace route redirects to the Workspace tab in Settings. The notifications route redirects to Email. |
 | Marketing | SEO, redirects, newsletter, and analytics. |
 
 [Panel registry](../../apps/admin/src/panels.tsx) · [Navigation projection](../../apps/admin/src/nav.ts)
