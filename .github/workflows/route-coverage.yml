@@ -24,9 +24,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The server suite runs three times (combined for the floor gate and failure baseline, unit-only and
-  # integration-only for the two-tier diff gate), so each run is its own shard; `route-coverage` below
-  # gates on their reports. It is scoped to src/server, not the full suite, to stay off the critical path.
+  # Unit and integration partition the server suite. The gates reuse both tiers' reports.
+  # The suite is scoped to src/server to stay off the full suite's critical path.
   suite:
     name: route suite (${{ matrix.part }})
     if: github.event.pull_request.draft != true
@@ -37,8 +36,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The combined suite covers both tiers. Give it time to write LCOV after both finish.
-          - { part: combined, script: "test:cov:server", timeout: 180 }
           - { part: unit, script: "test:cov:server:unit", timeout: 120 }
           - { part: integration, script: "test:cov:server:integration", timeout: 90 }
     # Same Postgres fixture as test-branch.yml: pg-fixture.ts is fail-closed without a server.
@@ -112,13 +109,24 @@ jobs:
           export -f node
           npm --script-shell=bash run "$SCRIPT"
 
+      - name: Package raw route coverage (${{ matrix.part }})
+        env:
+          PART: ${{ matrix.part }}
+        shell: bash
+        run: |
+          compact=$(mktemp -d)
+          node --import tsx development/scripts/route-coverage-v8.mts compact "development/coverage/v8.$PART" "$compact"
+          tar -czf "development/coverage/route-v8.$PART.tgz" -C "$compact" .
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: route-coverage-${{ matrix.part }}
           path: |
-            development/coverage/*.info
-            development/coverage/*.tap
+            development/coverage/lcov.${{ matrix.part }}.info
+            development/coverage/test-results.${{ matrix.part }}.tap
+            development/coverage/route-v8.${{ matrix.part }}.tgz
+          if-no-files-found: error
 
   route-coverage:
     needs: suite
@@ -156,13 +164,18 @@ jobs:
           path: development/coverage
 
       - name: Check route coverage floor
-        # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
-        # margin) — see development/scripts/check-route-coverage-floor.ts's header for the exact
-        # thresholds and where they came from. Unchanged by the 2026-08-18 two-tier redesign below —
-        # still reads the combined development/coverage/lcov.info.
+        # Aggregate route coverage must clear the floor. See check-route-coverage-floor.ts for the
+        # thresholds and where they came from. Node renders the union from the two tiers' V8 profiles.
         id: gate-coverage-floor
         continue-on-error: true
-        run: npm run check:route-coverage-floor
+        shell: bash
+        run: |
+          for tier in unit integration; do
+            dir="development/coverage/v8.$tier"
+            mkdir -p "$dir"
+            tar -xzf "development/coverage/route-v8.$tier.tgz" -C "$dir"
+          done
+          npm run check:route-coverage-floor
 
       - name: Check route coverage diff
         # Every new/modified route file must individually clear BOTH: unit branch coverage >= 99%
@@ -184,10 +197,10 @@ jobs:
       - name: Check route test-failure baseline
         # THE real gate for the "test step is red" problem in this job's scope: fails on any NEW
         # failing test under src/server/** not already in development/scripts/route-test-failure-baseline.json
-        # (the 28 known-pre-existing ones), tolerates those. See check-test-baseline.ts's own header
-        # for the full reasoning, the ratchet precedent it mirrors (check:admin-complexity-drift,
-        # Jini's guard:drift), and its one known limitation (test names, not fully-qualified
-        # per-file identities).
+        # (the 28 known-pre-existing ones), tolerates those. Reads TAP from both tiers.
+        # See check-test-baseline.ts's header for the full reasoning, the ratchet precedent it
+        # mirrors (check:admin-complexity-drift, Jini's guard:drift), and its one known limitation
+        # (test names, not fully-qualified per-file identities).
         id: gate-test-baseline
         continue-on-error: true
         run: npm run check:route-test-baseline

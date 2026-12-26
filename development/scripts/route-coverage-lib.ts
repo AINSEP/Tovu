@@ -2,12 +2,10 @@
  * Shared lcov-parsing helpers for the `src/server/routes/**` coverage gates
  * (`check-route-coverage-floor.ts`, `check-route-coverage-diff.ts`).
  *
- * Both gates read `development/coverage/lcov.info`, produced by `npm run test:cov` — they do NOT
- * run tests themselves. `npm run test:cov` already fails the build on any test failure (its own
- * `node --test` exit code), and per the 2026-08-16 coverage audit's §3, node:test still writes the
- * lcov reporter's destination file even when a test in the run fails — so CI can run `test:cov` once
- * and run both gates as fast, pure-parsing steps after it. If `test:cov` itself fails, the workflow
- * stops there (fail-fast) and these gates never need to re-detect that failure independently.
+ * The tiered server test runs write `development/coverage/lcov.unit.info` and `lcov.integration.info`
+ * for the diff gate. The floor checks both reports and reads LCOV rendered from both tiers' raw
+ * V8 profiles. Per the 2026-08-16 coverage audit's §3, node:test writes LCOV even when a test fails,
+ * so the failure baseline can handle test results alongside the coverage gates.
  *
  * ## The trap this file works around
  *
@@ -123,4 +121,16 @@ export function loadLcov(lcovPath: string = LCOV_PATH): FileCoverage[] {
 
 export function loadRouteCoverage(lcovPath: string = LCOV_PATH): FileCoverage[] {
   return loadLcov(lcovPath).filter((record) => isMeasurableRouteFile(record.file));
+}
+
+export function loadCompletedRouteCoverage({ lcovPath }: { lcovPath: string }, _options = {}): FileCoverage[] {
+  const text = readFileSync(lcovPath, "utf8");
+  if (!text.trimEnd().endsWith("\nend_of_record")) {
+    throw new Error(`${lcovPath} is empty or unfinished (expected an LCOV end_of_record)`);
+  }
+  const reader: SourceReaderPort = { readText: () => text };
+  const files = loadSharedLcov({ lcovPath, repoRoot: REPO_ROOT, reader });
+  const routes = files.filter(({ file }) => isMeasurableRouteFile(file));
+  if (!routes.some(({ lf }) => lf > 0)) throw new Error(`${lcovPath} contains no measurable route coverage`);
+  return routes;
 }

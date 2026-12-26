@@ -6,10 +6,9 @@
  * could silently drift from the documented convention (see `route-coverage-lib.ts`'s own header on
  * `isIntegrationTestFile` for what that convention is).
  *
- * Consumed by `test:cov:server:unit` / `test:cov:server:integration` (package.json) via shell command
- * substitution: `node --test ... $(tsx development/scripts/list-server-test-files.ts unit)`. Prints
- * one repo-relative path per line; the caller is responsible for turning that into `node --test`'s
- * positional file arguments.
+ * Consumed by `test:cov:server:unit` / `test:cov:server:integration` (package.json). Prints one
+ * repo-relative path per line. The caller checks for a successful, nonempty list before passing it
+ * to `node --test`; without file arguments, Node would run its default discovery.
  *
  * 2026-09-02: repointed the `find` target from `src/server` to `apps/website/src/server` — the
  * apps/website restructure moved the tree but not this string, so `find` failed with "No such file
