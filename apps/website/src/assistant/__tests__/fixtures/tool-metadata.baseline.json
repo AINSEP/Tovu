@@ -4232,15 +4232,7 @@
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back",
-    "pages_move_region",
-    "pages_write_html",
-    "pages_write_region",
-    "theme_copy_file",
-    "theme_edit_file",
-    "theme_rename_file",
-    "theme_reset_file",
-    "theme_restore_trashed_file",
-    "theme_write_file"
+    "markup_review_response"
   ],
   "exchangeOnlyIds": [
     "assistant_tool_access",
@@ -4318,16 +4310,7 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back",
-    "pages_move_region",
-    "pages_write_html",
-    "pages_write_region",
-    "theme_copy_file",
-    "theme_edit_file",
-    "theme_rename_file",
-    "theme_reset_file",
-    "theme_restore_trashed_file",
-    "theme_write_file"
+    "theme_restore_held_back"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
