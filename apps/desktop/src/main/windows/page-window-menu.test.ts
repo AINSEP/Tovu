@@ -55,10 +55,11 @@ test("History does nothing with no focused window, a closed one, or one without 
 
 test("attach mode: default menus with View and History, then the given Settings; the app menu on macOS only", () => {
   const settings = { label: "Settings" };
-  const rest = ["fileMenu", "editMenu", "View", "History", "windowMenu", "help", "Settings"];
+  const rest = ["File", "editMenu", "View", "History", "windowMenu", "help", "Settings"];
   for (const platform of ["darwin", "win32", "linux"] as const) {
     const template = attachMenuTemplate({ platform, settings });
     assert.deepEqual(template.map((item) => item.role ?? item.label), platform === "darwin" ? ["appMenu", ...rest] : rest, platform);
     assert.equal(template.at(-1), settings);
+    assert.deepEqual(template.find((item) => item.label === "File")?.submenu, [{ role: "close" }], platform);
   }
 });

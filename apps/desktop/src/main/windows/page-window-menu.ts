@@ -23,16 +23,29 @@ const PAGE_ZOOM_ITEMS: MenuItemConstructorOptions[] = [
   { role: "zoomOut" },
 ];
 
+/** Native role items that own-server and attach mode both show, declared once. */
+export const CLOSE_ITEM = { role: "close" } as const;
+export const EDIT_MENU = { role: "editMenu" } as const;
+export const WINDOW_MENU = { role: "windowMenu" } as const;
+
+/** The application menu exists on macOS only. @complexity O(1). */
+export function appMenus({ platform }: { platform: NodeJS.Platform }, _optional = {}): MenuItemConstructorOptions[] {
+  return platform === "darwin" ? [{ role: "appMenu" }] : [];
+}
+
 /** The focused window as a menu click hands it over; a `BaseWindow` has no `webContents`. */
 interface PageWindow {
   isDestroyed(): boolean;
   webContents?: { navigationHistory: { goBack(): void; goForward(): void } };
 }
 
+export type PageHistoryDirection = "goBack" | "goForward";
+
 /** Move the focused window's own page through its history. @complexity O(1). */
-function navigatePage({ window, direction }: { window: PageWindow | undefined; direction: "goBack" | "goForward" }, _optional = {}): void {
-  if (!window || window.isDestroyed()) return;
-  window.webContents?.navigationHistory[direction]();
+export function navigatePage({ window, direction }: { window: PageWindow | undefined; direction: PageHistoryDirection }, _optional = {}): boolean {
+  if (!window || window.isDestroyed() || !window.webContents) return false;
+  window.webContents.navigationHistory[direction]();
+  return true;
 }
 
 /** View (reload, DevTools, zoom, full screen) and History (Back, Forward). @complexity O(1). */
@@ -52,12 +65,11 @@ export function pageWindowMenus(_required: Record<string, never>, _optional = {}
 /** Attach mode's application menu: Electron's default menus with working View and History, then Settings. @complexity O(1). */
 export function attachMenuTemplate({ platform, settings }: { platform: NodeJS.Platform; settings: MenuItemConstructorOptions }, _optional = {}): MenuItemConstructorOptions[] {
   return [
-    // `as const`: a conditional spread otherwise widens this role, and every entry after it, to `string`.
-    ...(platform === "darwin" ? [{ role: "appMenu" } as const] : []),
-    { role: "fileMenu" },
-    { role: "editMenu" },
+    ...appMenus({ platform }),
+    { label: "File", submenu: [CLOSE_ITEM] },
+    EDIT_MENU,
     ...pageWindowMenus({}),
-    { role: "windowMenu" },
+    WINDOW_MENU,
     { role: "help", submenu: [] },
     settings,
   ];

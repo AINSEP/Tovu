@@ -234,7 +234,7 @@ import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./updates/update-history.ts";
-import { attachMenuTemplate } from "./windows/page-window-menu.ts";
+import { attachMenuTemplate, navigatePage } from "./windows/page-window-menu.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
@@ -642,8 +642,11 @@ const siteTransitions = createChildTransitions({});
 // if its crash-safety row was already removed, the next launch cannot discover that orphan.
 const pendingTeardowns = createShutdownTracker({});
 
-/** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. */
-const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env });
+/** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. Its data root is the profile folder
+ *  (already settled above), so Jini keeps Codex's chat state in `<profile>/codex-state`: without that store a Codex
+ *  follow-up turn cannot resume. It is app-private, outside every site folder, so no publish, export or backup of a site
+ *  carries those transcripts. */
+const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env }, { appDataDir: app.getPath("userData") });
 let desktopChatHost: ReturnType<typeof startDesktopChat> | undefined;
 // Electron partitions live for the process; every site's bridge must share their FIFO leases.
 const capturePool = createElectronUrlCapturePool({});
@@ -788,6 +791,11 @@ const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   siteRef: desktopSiteUi.siteRef,
   readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
   readScreen: desktopSiteUi.readScreen,
+  navigatePage: ({ direction }) => {
+    const window = BrowserWindow.getFocusedWindow();
+    if (!window || ![...openSites.values()].some(entry => entry.window === window)) return false;
+    return navigatePage({ window, direction });
+  },
   openSiteTab: desktopSiteUi.openSiteTab,
   powerSite: async (input, options = {}) => {
     if (!siteLifecycle) throw new SitePowerRefusal({ guidance: "Open Projects before managing the site's power." });

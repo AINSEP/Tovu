@@ -17,7 +17,7 @@ async function fixture(t: test.TestContext, { deferEndpoint = false, hostParity 
   const hostCalls: string[] = [];
   const host = await startMcpHttpToolServer({ name: "desktop", version: "1", resolveBaseUrl: () => "", tools: [
     { name: "list_sites", description: "List websites", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, handler: async () => ({ count: 2 }) },
-    ...(hostParity ? ["get_page_context", "site_open", "site_power"].map(name => ({
+    ...(hostParity ? ["get_page_context", "site_open", "site_power", "page_window_history"].map(name => ({
       name, description: "Desktop " + name, inputSchema: { type: "object" as const },
       annotations: { readOnlyHint: name === "get_page_context" },
       handler: async () => { hostCalls.push(name); return { name }; },
@@ -176,14 +176,19 @@ test("the desktop preset discovers and invokes host parity tools only for an eli
   const { surface, hostCalls } = await fixture(t, { hostParity: true });
   await surface.readFederationAdmissions({}, {});
   const tools = await surface.daemonCalls.listToolsFor({ principalId: "owner" });
-  for (const name of ["get_page_context", "site_open", "site_power"]) {
+  const inputs = new Map([
+    ["get_page_context", {}],
+    ["site_open", { id: "opaque" }],
+    ["site_power", { id: "opaque" }],
+    ["page_window_history", { direction: "forward" }],
+  ]);
+  for (const [name, input] of inputs) {
     const toolId = "mcp__tovu-desktop__" + name;
     assert.ok(tools.some(tool => tool.id === toolId));
-    const input = name === "get_page_context" ? {} : { id: "opaque" };
     const result = await surface.daemonCalls.executor.execute({ principal: { id: "owner" }, run: { id: name }, toolId, input });
     assert.equal(result.status, "completed", JSON.stringify(result));
     const denied = await surface.daemonCalls.executor.execute({ principal: { id: "visitor" }, run: { id: name }, toolId, input });
     assert.notEqual(denied.status, "completed");
   }
-  assert.deepEqual(hostCalls, ["get_page_context", "site_open", "site_power"]);
+  assert.deepEqual(hostCalls, [...inputs.keys()]);
 });

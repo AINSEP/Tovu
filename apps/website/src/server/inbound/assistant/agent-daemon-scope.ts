@@ -1,7 +1,7 @@
 import { createRunStartHandler, type RunStartRequired } from "./agent-daemon-run-start.js";
 import { createScopeApp } from "./agent-daemon-scope-http.js";
 import { createAttachmentRunFieldsResolver, createRunUserMessageDelivery, openScopeAttachments, mountScopeAttachments } from "./agent-daemon-scope-attachments.js";
-import { createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
+import { createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, codexSessionStoreDirectory, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
 import { scopeLiveChats } from "./assistant-live-chats.js";
 import { createScopeToolRegistry, createScopeToolExecutor } from "./agent-daemon-scope-tools.js";
 import { createScopeLifetime } from "./agent-daemon-scope-lifetime.js";
@@ -235,8 +235,12 @@ const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGu
 const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
 
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
+// A Codex chat turn can resume only if its earlier rollout survives: Jini needs an app-private store for that, and
+// the rollouts are chat transcripts. They go in this site's private `ops/` folder beside `chat.db`, never in a
+// served, published, duplicated or backed-up content folder. Per site, because one daemon process hosts several.
+const codexSessionStoreDir = codexSessionStoreDirectory({ contentDbPath: routeDeps.siteStoragePaths.contentDbPath });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
-  lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console: siteLog.console,
+  lifecycle, assistantRuntime, codexSessionStoreDir, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console: siteLog.console,
   liveChats: scopeLiveChats({ env, pool: liveChatPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
     revoke: ({ runId }) => runCredentials.revoke({ runId }, {}) }),
 });

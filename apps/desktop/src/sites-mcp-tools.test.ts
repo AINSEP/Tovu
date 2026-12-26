@@ -79,11 +79,27 @@ test("describeSitesMcpTools publishes the table without leaking handlers", () =>
   const described = describeSitesMcpTools();
   assert.deepEqual(
     described.map((tool) => tool.name),
-    ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
+    ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power", "page_window_history"],
   );
   for (const tool of described) {
     assert.equal("handler" in tool, false, "a handler function reached the wire payload");
   }
+});
+
+test("page_window_history dispatches both directions to the native window port", async () => {
+  const { context } = fakeContext();
+  const directions: string[] = [];
+  const call = (direction: string) => runSitesMcpTool({
+    name: "page_window_history", args: { direction },
+    context: { ...context, navigatePage: ({ direction: nativeDirection }) => { directions.push(nativeDirection); return true; } },
+  });
+  assert.deepEqual((await call("back")).structuredContent, { direction: "back", requested: true });
+  assert.deepEqual((await call("forward")).structuredContent, { direction: "forward", requested: true });
+  assert.equal((await call("reload")).isError, true);
+  assert.deepEqual(directions, ["goBack", "goForward"]);
+  const unavailable = await runSitesMcpTool({ name: "page_window_history", args: { direction: "back" }, context });
+  assert.equal(unavailable.isError, true);
+  assert.match(unavailable.content[0]!.text, /Focus a standalone site window/);
 });
 
 test("list_sites reports the tracked sites and whether each folder still exists", async () => {

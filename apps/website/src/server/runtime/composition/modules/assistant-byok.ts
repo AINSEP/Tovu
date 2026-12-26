@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { registerAdminToolCallRoute, type LocalAccessShell } from "#src/server/inbound/admin-http/routes/tools/call";
+import { bindAdminOperatorWrites } from "./admin-operator-writes.js";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SiteStoragePort } from "./storage-routes.js";
@@ -243,6 +244,7 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
     },
     registerAdminToolCallRoute: ({ app, errors }) => registerAdminToolCallRoute({ app, errors, deps: {
       ...(localAccess ? { localAccess } : {}),
+      operatorWrites: bindAdminOperatorWrites({ deps: routeDeps, reporter: errors.reporter }),
       workspaceId: routeDeps.workspaceId, authorize: args => routeDeps.authorize(args), mintOperationId: randomUUID,
       execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
       describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),

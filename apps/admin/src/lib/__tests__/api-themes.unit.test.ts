@@ -135,12 +135,16 @@ test("getThemeFile encodes both themeId and path independently", async () => {
 
 // --- putThemeFile ---------------------------------------------------------------
 
-test("putThemeFile PUTs path+content to the theme's /file route", async () => {
+test("putThemeFile calls the theme write tool with the version read from Explore", async () => {
   const { calls, body } = stubFetchCapturing(okJson({ path: "pages/about.html", bytes: 10 }));
-  const result = await themesApi.putThemeFile({ themeId: "basic", path: "pages/about.html", content: "<p>hi</p>" });
-  expect(calls[0].url).toBe(`${BASE}/themes/basic/file`);
-  expect(calls[0].init?.method).toBe("PUT");
-  expect(body()).toEqual({ path: "pages/about.html", content: "<p>hi</p>" });
+  const expectedHash = "a".repeat(64);
+  const result = await themesApi.putThemeFile({ themeId: "basic", path: "pages/about.html", content: "<p>hi</p>" }, { expectedHash });
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url).toBe(`${BASE}/tools/call`);
+  expect(calls[0].init?.method).toBe("POST");
+  expect(body()).toEqual({
+    toolId: "theme_write_file", input: { themeId: "basic", path: "pages/about.html", content: "<p>hi</p>", expectedHash },
+  });
   expect(result).toEqual({ path: "pages/about.html", bytes: 10 });
 });
 
