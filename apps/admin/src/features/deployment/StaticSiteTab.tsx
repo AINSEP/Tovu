@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { bindStaticSiteTab, createStaticSiteTabProps } from "@jini-ai/devops/deploy/react/StaticSiteTab";
+import { bindStaticPublish } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import { Icon, useWiredCopyToClipboard } from "@jini-ai/ui";
 import { PUBLISH_RUN_RESULT_CLASSES } from "./deployment-classes";
 import { LINE_ICON } from "@jini-ai/admin/shell/components/line-icon";
@@ -14,6 +15,7 @@ import { TabBar } from "@jini-ai/ui/tab-strip";
 import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { t } from "./deployment-host-i18n";
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
+import { PublishConsentNotice, PublishConsentReview, readPublishConsentReview } from "./PublishConsentNotice";
 
 export const STATIC_SITE_TAB_PROPS = createStaticSiteTabProps({
   ...STATIC_SITE_CONTROLLER_BINDINGS,
@@ -92,4 +94,28 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
   };
 }
 
-export const StaticSiteTab = bindStaticSiteTabWithFormWarning({ props: STATIC_SITE_TAB_PROPS });
+export function StaticSiteTab() {
+  const [review, setReview] = useState<ReturnType<typeof readPublishConsentReview>>();
+  const [Tab] = useState(() => {
+    const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
+    const useStaticPublish = bindStaticPublish({ hooks, deps: { ...deps, port: {
+      ...deps.port,
+      async triggerPublish(required, optional) {
+        setReview(undefined);
+        try {
+          return await deps.port.triggerPublish(required, optional);
+        } catch (error) {
+          // Capture the typed refusal before the controller formats it as a general failure.
+          setReview(readPublishConsentReview({ error }));
+          throw error;
+        }
+      },
+    } } });
+    return bindStaticSiteTabWithFormWarning({ props: {
+      ...STATIC_SITE_TAB_PROPS,
+      kit: { ...STATIC_SITE_TAB_PROPS.kit, ErrorNotice: PublishConsentNotice },
+      hooks: { ...STATIC_SITE_TAB_PROPS.hooks, useStaticPublishHook: () => useStaticPublish({}) },
+    } });
+  });
+  return <PublishConsentReview.Provider value={review}><Tab /></PublishConsentReview.Provider>;
+}
