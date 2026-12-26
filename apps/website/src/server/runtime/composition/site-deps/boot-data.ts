@@ -35,7 +35,10 @@ interface StartBootDataRequired {
 export function startBootData(required: StartBootDataRequired, { mediaStorageReady = Promise.resolve() }: { mediaStorageReady?: Promise<void> } = {}) {
   const { kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger } = required;
 
-  // The derived index starts in sync with stored menus. A rebuild failure is logged without blocking boot.
+  // Rebuild the derived index once per boot from the menus in the open database. Both
+  // repositories must share its kernel so reads and replacement use the same transaction.
+  // Like settingsReady, this promise lets callers await readiness while a logged rebuild
+  // failure still allows the rest of the site to start.
   const menuRepo = new SqlMenuRepo({ kernel: schemaErasedKernel({ store: kernel }), tables: NAVIGATION_TABLES }, {});
   const navLocationBindingRepo = new SqlNavLocationBindingRepo({ kernel: schemaErasedKernel({ store: kernel }), tables: NAVIGATION_TABLES }, {});
   const menuBindingsReady = kernel.transaction(async () => {

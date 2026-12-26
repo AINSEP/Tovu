@@ -722,8 +722,12 @@ async function expectCenteredEntry({ page, selector, width }: { page: Page; sele
 
   const leftGutter = box.x;
   const rightGutter = width - (box.x + box.width);
-  // Allow for the scrollbar. Symmetric zero-width gutters would also pass the balance check.
+  // Balanced gutters is the acceptance criterion itself: todos.md's bug is the article
+  // anchored to the left with all the slack pushed into the right gutter. A small tolerance
+  // absorbs the scrollbar's own width reducing the effective right-hand viewport.
   expect(Math.abs(leftGutter - rightGutter)).toBeLessThanOrEqual(20);
+  // And the column must not have collapsed to (or near) the full viewport width — that
+  // would hide a starved-gutter bug behind "both gutters are ~0".
   expect(box.width).toBeLessThan(width * 0.9);
 }
 
