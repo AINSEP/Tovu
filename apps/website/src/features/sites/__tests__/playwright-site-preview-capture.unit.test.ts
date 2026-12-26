@@ -12,7 +12,7 @@ import { importPlaywrightChromium, playwrightModuleLoader } from "../../../platf
  * fake browser (no Chromium; injected launcher and real Sharp encoding).
  */
 
-function fakeLauncher({ failAt, png = Buffer.from("png") }: { failAt?: "launch" | "goto"; png?: Buffer } = {}) {
+function fakeLauncher({ failAt, status = 200, png = Buffer.from("png") }: { failAt?: "launch" | "goto"; png?: Buffer; status?: number } = {}) {
   const calls: string[] = [];
   const browser: PreviewBrowser = {
     async newContext(options) {
@@ -20,7 +20,7 @@ function fakeLauncher({ failAt, png = Buffer.from("png") }: { failAt?: "launch" 
       return {
         async newPage() {
           return {
-            async goto(url, options) { calls.push(`goto:${url}:${options.waitUntil}:${options.timeout}`); if (failAt === "goto") throw new Error("net::ERR_CONNECTION_REFUSED"); },
+            async goto(url, options) { calls.push(`goto:${url}:${options.waitUntil}:${options.timeout}`); if (failAt === "goto") throw new Error("net::ERR_CONNECTION_REFUSED"); return { status: () => status }; },
             async waitForTimeout(ms) { calls.push(`settle:${ms}`); },
             async screenshot(options) { calls.push(`shot:${options.type}`); return png; },
           };
@@ -225,4 +225,18 @@ test("encodeJpeg honors an explicit quality instead of its default", async () =>
   assert.deepEqual([encoded.width, encoded.height], [32, 20]);
   assert.deepEqual(encoded.bytes, await sharp(png).jpeg({ quality: 35 }).toBuffer());
   assert.notDeepEqual(encoded.bytes, await sharp(png).jpeg({ quality: 72 }).toBuffer());
+});
+
+test("both preview engines discard HTTP error pages before resizing", async t => {
+  const { launcher, calls } = fakeLauncher({ status: 404 });
+  const options = { log: () => {}, resize: async () => Buffer.from("unexpected") };
+  const deps = { imageCodec: new SharpImageTransformer() };
+  const browser = createPlaywrightSitePreviewCapture(deps, { ...options, loadLauncher: async () => launcher });
+  t.after(() => browser.close());
+  const native = createSitePreviewCaptureForHost(deps, { ...options, capture: { async captureUrl(input) {
+    return { png: Buffer.from("error"), finalUrl: input.url, title: "", status: 503, pageHeight: 800, capturedHeight: 800, blockedRequests: 0 };
+  } } });
+  for (const port of [browser, native]) assert.equal(await port.capture({ url: "https://localhost:3101/" }), null);
+  assert.equal(calls.includes("shot:png"), false);
+  assert.equal(calls.at(-1), "context-close");
 });

@@ -64,8 +64,14 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     try {
       for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
         active = target.name;
-        const bytes = await capture.capture({ url: target.url });
-        const written = bytes === null ? null : store.write({ name: target.name, bytes });
+        let written: number | null;
+        try {
+          const bytes = await capture.capture({ url: target.url });
+          written = bytes === null ? null : store.write({ name: target.name, bytes });
+        } catch {
+          // An unexpected port exception stays eligible for retry on the next listing.
+          continue;
+        }
         if (written === null) {
           failedAt.set(target.name, now());
         } else {
@@ -84,11 +90,21 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     const wasIdle = queue.length === 0 && active === null;
     queue.push(target);
     if (!wasIdle) return;
+    const previousDrain = drain;
     drain = new Promise<void>((resolve) => {
-      defer(() => { void runQueue().then(resolve, resolve); });
+      // A listing can enqueue work while the previous browser is still closing.
+      defer(() => { void previousDrain.then(runQueue).then(resolve, resolve); });
     });
   }
-  return { enqueue, get active() { return active; }, idle: () => drain };
+  async function idle(): Promise<void> {
+    // Closing the browser can overlap a listing that schedules another drain.
+    let current: Promise<void>;
+    do {
+      current = drain;
+      await current;
+    } while (current !== drain);
+  }
+  return { enqueue, get active() { return active; }, idle };
 }
 
 

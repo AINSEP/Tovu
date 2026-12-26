@@ -132,3 +132,39 @@ test("default options: the drain runs off the request path on its own, and a cap
   await service.idle();
   assert.deepEqual(attempts, [ALPHA.url, ALPHA.url], "a thrown capture is not recorded as a failure, so the next listing retries it");
 });
+
+test("a throwing capture leaves the next queued site runnable", async () => {
+  const saved: string[] = [];
+  const service = createSitePreviewService({
+    store: { version: () => null, read: () => null, write: ({ name }) => { saved.push(name); return T0; } },
+    capture: {
+      async capture({ url }) {
+        if (url === ALPHA.url) throw new Error("browser crashed");
+        return Buffer.from("jpeg");
+      },
+      async close() {},
+    },
+  });
+  service.versions({ sites: SITES, targets: [ALPHA, BETA] });
+  await service.idle();
+  assert.deepEqual(saved, ["beta"]);
+});
+
+test("idle waits for work queued during browser shutdown", async () => {
+  const events: string[] = [];
+  const service = createSitePreviewService({
+    store: { version: () => null, read: () => null, write: () => T0 },
+    capture: {
+      async capture({ url }) { events.push(url); return Buffer.from("jpeg"); },
+      async close() {
+        events.push("closing");
+        if (events.length === 2) service.versions({ sites: SITES, targets: [BETA] });
+        await new Promise<void>(resolve => setImmediate(resolve));
+        events.push("closed");
+      },
+    },
+  });
+  service.versions({ sites: SITES, targets: [ALPHA] });
+  await service.idle();
+  assert.deepEqual(events, [ALPHA.url, "closing", "closed", BETA.url, "closing", "closed"]);
+});
