@@ -1,0 +1,26 @@
+import { render, screen } from "@/__tests__/fetch-query-render";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import { JiniChatProvider, type ChatTransport } from "@jini-ai/chat/react";
+import { navigate } from "@jini-ai/admin/shell/lib/router";
+import { ChatPaneWithAgentSettings } from "../ChatPaneWithAgentSettings";
+
+vi.mock("@jini-ai/admin/shell/lib/router", async importOriginal => ({
+  ...await importOriginal<typeof import("@jini-ai/admin/shell/lib/router")>(),
+  navigate: vi.fn(),
+}));
+
+const transport: ChatTransport = {
+  startRun: vi.fn(),
+  reattachRun: vi.fn(),
+  fetchRunStatus: vi.fn(),
+  stopRun: vi.fn(),
+};
+
+it("offers execution settings when inventory settles without a usable agent", async () => {
+  const user = userEvent.setup();
+  render(<JiniChatProvider transport={transport}><ChatPaneWithAgentSettings transport={transport} agents={[]} /></JiniChatProvider>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("No usable CLI is selected.");
+  await user.click(await screen.findByRole("button", { name: "Choose an AI agent" }));
+  expect(navigate).toHaveBeenCalledWith({ routePath: "/settings?tab=execution" });
+});
