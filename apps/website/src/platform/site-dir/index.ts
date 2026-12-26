@@ -91,6 +91,9 @@ export { runtimeSchemaVersion, isBundledSchemaIdentity } from "./schema-guard.js
  * into `ensureSiteKey`.
  */
 export { findSiteKeyDependentData } from "./site-key-dependent-data.js";
+// Share the listener ownership types without loading boot modules through this barrel.
+export type { BootSiteDirResult } from "./boot-site-dir.js";
+export type { claimSiteRunning } from "./site-running.js";
 /** Activation observes the same lease owner as server boot, through this domain's public door. */
 export { readSiteRunning, runningSiteUrl } from "./site-running.js";
 
