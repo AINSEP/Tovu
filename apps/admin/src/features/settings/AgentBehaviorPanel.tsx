@@ -1,7 +1,9 @@
-import { useSettingsSlice } from "@jini-ai/ui/panel-kit";
+import type { useI18n } from "@jini-ai/ui";
+import type { useSettingsSlice } from "@jini-ai/ui/panel-kit";
 import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES, agentBehaviorValue, type AgentBehaviorKey } from "@tovu/contracts/agent-behavior";
 import { loadNamespaceValues, saveChangedEntries } from "@/lib/ledger-slice";
 import { settingsRefreshPort } from "@/lib/shell-collaborators";
+import { t } from "./host-settings-i18n";
 
 type Behavior = Partial<Record<AgentBehaviorKey, boolean>>;
 
@@ -21,25 +23,29 @@ async function saveBehavior({ next, previous }: { next: Behavior; previous: Beha
   });
 }
 
-export function AgentBehaviorPanel() {
-  const { value, onChange, loadError, saveState } = useSettingsSlice<Behavior>({
+export function AgentBehaviorPanel({ useI18nHook, useSettingsSliceHook }: {
+  useI18nHook: typeof useI18n;
+  useSettingsSliceHook: typeof useSettingsSlice;
+}) {
+  const { locale } = useI18nHook();
+  const { value, onChange, loadError, saveState } = useSettingsSliceHook<Behavior>({
     load: loadBehavior, save: saveBehavior, defaultValue: {}, refreshPort: settingsRefreshPort,
     namespaces: [AGENT_BEHAVIOR_NAMESPACE],
   });
-  return <section className="jini-settings-section" aria-label="Agent behavior">
+  return <section className="jini-settings-section" aria-label={t({ locale, key: "Agent behavior" })}>
     {AGENT_BEHAVIOR_SWITCHES.map(({ key, label, defaultValue }) => (
       <label key={key} className="jini-settings-subsection">
         <input type="checkbox" role="switch" checked={value?.[key] ?? defaultValue}
           disabled={value === null || Boolean(loadError)}
-          onChange={event => onChange({ ...value, [key]: event.currentTarget.checked })} /> {label}
+          onChange={event => onChange({ ...value, [key]: event.currentTarget.checked })} /> {t({ locale, key: label })}
       </label>
     ))}
-    {loadError && <p role="alert">Could not load agent behavior settings.</p>}
-    <BehaviorSaveStatus status={saveState.status} />
+    {loadError && <p role="alert">{t({ locale, key: "Could not load agent behavior settings." })}</p>}
+    <BehaviorSaveStatus status={saveState.status} locale={locale} />
   </section>;
 }
 
-function BehaviorSaveStatus({ status }: { status: "idle" | "saving" | "saved" | "error" }) {
+function BehaviorSaveStatus({ status, locale }: { status: "idle" | "saving" | "saved" | "error"; locale: string }) {
   const message = { idle: "", saving: "Saving…", saved: "Saved", error: "Could not save agent behavior settings." };
-  return <p role={status === "error" ? "alert" : "status"}>{message[status]}</p>;
+  return <p role={status === "error" ? "alert" : "status"}>{t({ locale, key: message[status] })}</p>;
 }

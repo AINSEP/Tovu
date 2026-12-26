@@ -10,7 +10,8 @@ import { tSettingsCapabilities as tCapability } from "../../lib/i18n-common";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useTovuSettingsExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "../../hooks/use-tovu-execution-policy.hooks";
-import { ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { useI18n, ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { useSettingsSlice } from "@jini-ai/ui/panel-kit";
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
@@ -23,6 +24,7 @@ import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settings-locale-sync.hooks";
 import { DisposableRetentionPanel } from "./DisposableRetentionPanel";
 import { AgentBehaviorPanel } from "./AgentBehaviorPanel";
+import { t as tHostSettings } from "./host-settings-i18n";
 import { ProviderKeysSetting } from "./ProviderKeysSetting";
 import { CredentialMessageSettings } from "./CredentialMessageSettings";
 import { LocalAccessSettingsPanel } from "./LocalAccessSettingsPanel";
@@ -59,9 +61,12 @@ export const hooks: SettingsUiProps["hooks"] = {
 export const kit: SettingsUiProps["kit"] = {
   BrowserAgentSettingsPanel,
   I18nProvider,
-  ...createSettingsUiKitAdapters({ SettingsDialogShell: SettingsShellWithHostTabs, ExecutionTab }),
+  ...createSettingsUiKitAdapters({
+    SettingsDialogShell: props => <SettingsShellWithHostTabs {...props} useI18nHook={useI18n} />,
+    ExecutionTab,
+  }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
-  PrivacyTab: (props) => <><PrivacyTab {...props} /><CredentialMessageSettings /><LocalAccessSettingsPanel /></>,
+  PrivacyTab: (props) => <><PrivacyTab {...props} /><CredentialMessageSettings useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({
     version: `Tovu Admin ${TOVU_ADMIN_VERSION}`,
     explanationKey: "Tovu is a server CMS — new versions ship with a deployment, not an in-app updater.",
@@ -85,17 +90,21 @@ export const deps: SettingsUiProps["deps"] = {
 };
 
 const HOST_SETTINGS_TABS = [
-  { id: "storage", label: "Storage", panel: <DisposableRetentionPanel /> },
-  { id: "agent-behavior", label: "Agent behavior", panel: <AgentBehaviorPanel /> },
+  { id: "storage", label: "Storage", panel: <DisposableRetentionPanel useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /> },
+  { id: "agent-behavior", label: "Agent behavior", panel: <AgentBehaviorPanel useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /> },
 ];
 const RequestedHostTab = createContext<string | undefined>(undefined);
 
 /** The shared settings screen filters requested IDs against its built-in tabs. Preserve a
  * host tab's deep link when augmenting the shared shell through its existing kit seam.
  */
-function SettingsShellWithHostTabs({ tabs, activeTabId, ...props }: ComponentProps<typeof SettingsDialogShell>) {
+function SettingsShellWithHostTabs({ tabs, activeTabId, useI18nHook, ...props }: ComponentProps<typeof SettingsDialogShell> & {
+  useI18nHook: typeof useI18n;
+}) {
   const selected = useContext(RequestedHostTab) ?? activeTabId;
-  return <SettingsDialogShell {...props} tabs={[...tabs, ...HOST_SETTINGS_TABS]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
+  const { locale } = useI18nHook();
+  const hostTabs = HOST_SETTINGS_TABS.map(tab => ({ ...tab, label: tHostSettings({ locale, key: tab.label }) }));
+  return <SettingsDialogShell {...props} tabs={[...tabs, ...hostTabs]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
 }
 
 const BoundSettingsUi = bindSettingsUi({ hooks, kit, deps });

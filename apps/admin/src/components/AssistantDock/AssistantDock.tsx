@@ -1,6 +1,6 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
-import { ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
+import { ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useI18n, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
 import { ChatPaneWithAgentSettings } from "./ChatPaneWithAgentSettings";
@@ -41,7 +41,7 @@ import "@jini-ai/ui/settings-dialog.css";
 
 const DockShell = bindAssistantDockShell({
   state: {
-    kit: { ChatPane: ChatPaneWithAgentSettings }, hooks: {
+    kit: { ChatPane: props => <ChatPaneWithAgentSettings {...props} useI18nHook={useI18n} /> }, hooks: {
       useDockRendererRegistry, useAdminBrowserAgentSettings, useChrome: useAssistantDockChrome, useChatDisplayPreferences,
       useChatAgentPlugins: useChatAgentPluginsPreference, useAssistantRuntimePreferences: useAssistantRuntimePreferencesPreference,
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,

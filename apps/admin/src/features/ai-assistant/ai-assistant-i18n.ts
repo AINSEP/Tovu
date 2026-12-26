@@ -34,6 +34,7 @@ import { VISITOR_TOOLS_DICT } from "./visitor-tools-i18n";
 import { createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
   es: {
+    "Choose an AI agent": "Elegir un agente de IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Permitir eliminaciones permanentes desde el chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Desactivado por defecto. Solo se permiten las herramientas marcadas. Cada eliminación requiere confirmación humana de los destinos exactos. Prefiere la Papelera.",
@@ -150,6 +151,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "No implementado",
   },
   id: {
+    "Choose an AI agent": "Pilih agen AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Izinkan penghapusan permanen dari chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Nonaktif secara default. Hanya alat yang dicentang yang diizinkan. Setiap penghapusan tetap memerlukan konfirmasi manusia atas sasaran yang tepat. Utamakan Sampah.",
@@ -249,6 +251,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Belum diterapkan",
   },
   de: {
+    "Choose an AI agent": "KI-Agenten auswählen",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Dauerhafte Löschungen im Chat erlauben",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Standardmäßig aus. Nur markierte Werkzeuge sind erlaubt. Jede Löschung erfordert eine menschliche Bestätigung der genauen Ziele. Papierkorb bevorzugen.",
@@ -348,6 +351,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Nicht implementiert",
   },
   "zh-CN": {
+    "Choose an AI agent": "选择 AI 智能体",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "允许通过聊天永久删除",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "默认关闭。仅允许勾选的工具。每次删除仍需人工确认确切目标。优先使用回收站。",
@@ -443,6 +447,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "尚未实现",
   },
   "zh-TW": {
+    "Choose an AI agent": "選擇 AI 代理程式",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "允許透過聊天永久刪除",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "預設關閉。僅允許勾選的工具。每次刪除仍需人工確認確切目標。優先使用垃圾桶。",
@@ -538,6 +543,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "尚未實作",
   },
   "pt-BR": {
+    "Choose an AI agent": "Escolher um agente de IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Permitir exclusões permanentes pelo chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Desativado por padrão. Somente ferramentas marcadas são permitidas. Cada exclusão exige confirmação humana dos alvos exatos. Prefira a Lixeira.",
@@ -637,6 +643,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Não implementado",
   },
   ru: {
+    "Choose an AI agent": "Выбрать ИИ-агента",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Разрешить безвозвратное удаление из чата",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "По умолчанию выключено. Разрешены только отмеченные инструменты. Каждое удаление требует подтверждения человеком точных целей. Предпочитайте Корзину.",
@@ -736,6 +743,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Не реализовано",
   },
   fa: {
+    "Choose an AI agent": "یک عامل هوش مصنوعی انتخاب کنید",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "اجازهٔ حذف دائمی از گفتگو",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "به‌طور پیش‌فرض خاموش است. فقط ابزارهای انتخاب‌شده مجازند. هر حذف همچنان به تأیید انسانی اهداف دقیق نیاز دارد. سطل زباله را ترجیح دهید.",
@@ -834,6 +842,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "پیاده‌سازی نشده",
   },
   ar: {
+    "Choose an AI agent": "اختر وكيل ذكاء اصطناعي",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "السماح بالحذف الدائم من الدردشة",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "معطّل افتراضيًا. يُسمح بالأدوات المحددة فقط. كل حذف يتطلب تأكيدًا بشريًا للأهداف الدقيقة. يُفضّل استخدام سلة المهملات.",
@@ -931,6 +940,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "غير منفَّذ",
   },
   ja: {
+    "Choose an AI agent": "AI エージェントを選択",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "チャットからの完全削除を許可",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "初期設定はオフです。選択したツールのみ許可されます。削除のたびに、正確な対象を人が確認する必要があります。ゴミ箱の使用を推奨します。",
@@ -1028,6 +1038,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "未実装",
   },
   ko: {
+    "Choose an AI agent": "AI 에이전트 선택",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "채팅에서 영구 삭제 허용",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "기본적으로 꺼져 있습니다. 선택한 도구만 허용됩니다. 삭제할 때마다 사람이 정확한 대상을 확인해야 합니다. 휴지통을 우선 사용하세요.",
@@ -1125,6 +1136,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "구현되지 않음",
   },
   pl: {
+    "Choose an AI agent": "Wybierz agenta AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Zezwalaj na trwałe usuwanie z czatu",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Domyślnie wyłączone. Dozwolone są tylko zaznaczone narzędzia. Każde usunięcie wymaga potwierdzenia dokładnych celów przez człowieka. Preferuj Kosz.",
@@ -1223,6 +1235,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Niewdrożone",
   },
   hu: {
+    "Choose an AI agent": "MI-ügynök kiválasztása",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Végleges törlések engedélyezése a csevegésből",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Alapértelmezés szerint kikapcsolva. Csak a kijelölt eszközök engedélyezettek. Minden törléshez a pontos célok emberi jóváhagyása kell. Inkább a Kukát használja.",
@@ -1321,6 +1334,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Nincs megvalósítva",
   },
   fr: {
+    "Choose an AI agent": "Choisir un agent IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Autoriser les suppressions définitives depuis le chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Désactivé par défaut. Seuls les outils cochés sont autorisés. Chaque suppression exige une confirmation humaine des cibles exactes. Privilégiez la Corbeille.",
@@ -1419,6 +1433,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Non implémenté",
   },
   uk: {
+    "Choose an AI agent": "Вибрати ШІ-агента",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Дозволити безповоротне видалення з чату",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Типово вимкнено. Дозволені лише позначені інструменти. Кожне видалення потребує підтвердження людиною точних цілей. Надавайте перевагу Кошику.",
@@ -1516,6 +1531,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Не реалізовано",
   },
   tr: {
+    "Choose an AI agent": "Bir yapay zekâ ajanı seçin",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Sohbetten kalıcı silmeye izin ver",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Varsayılan olarak kapalıdır. Yalnızca işaretli araçlara izin verilir. Her silme için kesin hedeflerin insan tarafından onaylanması gerekir. Çöp Kutusu’nu tercih edin.",
@@ -1614,6 +1630,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Uygulanmadı",
   },
   th: {
+    "Choose an AI agent": "เลือกเอเจนต์ AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "อนุญาตให้ลบถาวรจากแชต",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "ปิดโดยค่าเริ่มต้น อนุญาตเฉพาะเครื่องมือที่เลือก การลบแต่ละครั้งยังต้องให้มนุษย์ยืนยันเป้าหมายที่แน่นอน ควรใช้ถังขยะก่อน",
@@ -1711,6 +1728,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "ยังไม่ได้ใช้งาน",
   },
   it: {
+    "Choose an AI agent": "Scegli un agente IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Consenti eliminazioni permanenti dalla chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Disattivato per impostazione predefinita. Sono consentiti solo gli strumenti selezionati. Ogni eliminazione richiede conferma umana dei destinatari esatti. Preferisci il Cestino.",
@@ -1809,6 +1827,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Non implementato",
   },
   hi: {
+    "Choose an AI agent": "AI एजेंट चुनें",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "चैट से स्थायी हटाने की अनुमति दें",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "डिफ़ॉल्ट रूप से बंद। केवल चुने गए टूल अनुमत हैं। हर बार हटाने के लिए सटीक लक्ष्यों की मानव पुष्टि आवश्यक है। ट्रैश को प्राथमिकता दें।",
@@ -1908,6 +1927,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "लागू नहीं किया गया",
   },
   ur: {
+    "Choose an AI agent": "ایک مصنوعی ذہانت کا ایجنٹ منتخب کریں",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "چیٹ سے مستقل حذف کی اجازت دیں",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "پہلے سے بند ہے۔ صرف منتخب ٹولز کی اجازت ہے۔ ہر حذف کے لیے درست اہداف کی انسانی تصدیق ضروری ہے۔ کوڑے دان کو ترجیح دیں۔",
@@ -2007,6 +2027,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "نافذ نہیں کیا گیا",
   },
   bn: {
+    "Choose an AI agent": "একটি এআই এজেন্ট বেছে নিন",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "চ্যাট থেকে স্থায়ীভাবে মুছে ফেলার অনুমতি দিন",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "ডিফল্টভাবে বন্ধ। শুধু নির্বাচিত টুল অনুমোদিত। প্রতিবার মুছতে সঠিক লক্ষ্যগুলোর মানবীয় নিশ্চিতকরণ দরকার। ট্র্যাশকে অগ্রাধিকার দিন।",

@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
-  ChatPane, useChatPaneRuntimeInventory, type ChatPaneProps, type ChatPaneReadinessReason,
+  ChatPane, useChatPaneRuntimeInventory, type useI18n, type ChatPaneProps, type ChatPaneReadinessReason,
   type UseChatPaneRuntimeInventoryOptions,
 } from "@jini-ai/chat/react";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
+import { t } from "../../features/ai-assistant/ai-assistant-i18n";
 
 const InventoryPending = createContext<(pending: boolean) => void>(() => {});
 
@@ -15,8 +16,9 @@ function useReportedInventory(options: UseChatPaneRuntimeInventoryOptions) {
   return inventory;
 }
 
-export function ChatPaneWithAgentSettings(props: ChatPaneProps) {
+export function ChatPaneWithAgentSettings({ useI18nHook, ...props }: ChatPaneProps & { useI18nHook: typeof useI18n }) {
   const { footer, onReadinessChange, scanningAgents } = props;
+  const { locale } = useI18nHook();
   const [reason, setReason] = useState<ChatPaneReadinessReason | null>(null);
   const [inventoryPending, setInventoryPending] = useState(true);
   const readReadiness = useCallback<NonNullable<ChatPaneProps["onReadinessChange"]>>(readiness => {
@@ -27,6 +29,6 @@ export function ChatPaneWithAgentSettings(props: ChatPaneProps) {
   return <InventoryPending.Provider value={setInventoryPending}>
     <ChatPane {...props} onReadinessChange={readReadiness} useChatPaneRuntimeInventoryHook={useReportedInventory}
       footer={<>{footer}{showSettings && <button className="jini-button" type="button"
-        onClick={() => navigate({ routePath: "/settings?tab=execution" })}>Choose an AI agent</button>}</>} />
+        onClick={() => navigate({ routePath: "/settings?tab=execution" })}>{t({ locale, key: "Choose an AI agent" })}</button>}</>} />
   </InventoryPending.Provider>;
 }
