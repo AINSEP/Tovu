@@ -7,6 +7,9 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
 import { startVisibleInterval } from '@jini-ai/ui/visible-interval';
 import type { SiteRecord } from '../contracts/project.js';
+import { desktopIpcFailureError, readDesktopIpcFailure } from '../contracts/desktop-ipc-failure.js';
+
+const CATALOG_LOAD_FALLBACK = "Couldn't load projects.";
 
 /**
  * Polls Runner's project inventory on a 4s interval.
@@ -54,11 +57,16 @@ export function useSitesPolling(
         .listSites()
         .then((result) => {
           if (cancelled || startedAt !== mutationEpoch.current) return;
+          if (!Array.isArray(result)) {
+            const failure = readDesktopIpcFailure({ value: result });
+            setLoadError(failure ? `${desktopIpcFailureError({ failure }).message} (${failure.code})` : CATALOG_LOAD_FALLBACK);
+            return;
+          }
           setProjectsState(result);
           setLoadError(null);
         })
         .catch(() => {
-          if (!cancelled) setLoadError("Couldn't load projects.");
+          if (!cancelled && startedAt === mutationEpoch.current) setLoadError(CATALOG_LOAD_FALLBACK);
         })
         .finally(() => {
           if (!cancelled) setProjectsLoading(false);

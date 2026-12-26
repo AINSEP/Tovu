@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act, useState, type Dispatch, type SetStateAction } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
+import type { DesktopIpcFailure } from '../contracts/desktop-ipc-failure.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { deferred, settle, site } from './app-hooks.test-support.js';
 import { useApplySiteRecord, useSiteRescan, useSitesPolling } from './use-sites-inventory.hooks.js';
@@ -22,7 +23,7 @@ test('useSitesPolling: without a bridge it stops loading and never starts the in
 });
 
 test('useSitesPolling: loads, re-polls on each tick, reports a failed poll, and recovers on the next', async (t) => {
-  const responses: Promise<readonly SiteRecord[]>[] = [];
+  const responses: Promise<readonly SiteRecord[] | DesktopIpcFailure>[] = [];
   const bridge = { listSites: () => responses.shift()! };
   const ticks: (() => void)[] = [];
   let stopped = 0;
@@ -41,6 +42,21 @@ test('useSitesPolling: loads, re-polls on each tick, reports a failed poll, and 
   await settle();
   assert.equal(hook.current().loadError, "Couldn't load projects.");
   assert.deepEqual(hook.current().projects.map((p) => p.id), ['a'], 'a failed poll keeps the last good list');
+
+  responses.push(Promise.resolve({
+    kind: 'desktop-failure', code: 'PROJECT_CATALOG_FAILED', errorId: 'ERR-1234-5678-ABCD-0001',
+  }));
+  ticks[0]!();
+  await settle();
+  assert.equal(hook.current().loadError, 'Could not read the websites list. Open Projects and try again. Reference ERR-1234-5678-ABCD-0001. (PROJECT_CATALOG_FAILED)');
+  assert.deepEqual(hook.current().projects.map((p) => p.id), ['a']);
+
+  // A malformed reply must not replace the last good list.
+  responses.push(Promise.resolve({} as DesktopIpcFailure));
+  ticks[0]!();
+  await settle();
+  assert.equal(hook.current().loadError, "Couldn't load projects.");
+  assert.deepEqual(hook.current().projects.map((p) => p.id), ['a']);
 
   responses.push(Promise.resolve([site('a'), site('b')]));
   ticks[0]!();

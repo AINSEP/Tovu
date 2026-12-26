@@ -264,7 +264,7 @@ function consentHarness(options: {
     app,
     dialog: {
       showMessageBox: async (window, options) => {
-        if (failDialog) throw new Error("no dialog");
+        if (failDialog) throw Object.assign(new Error("Dialog unavailable"), { code: "ERR_DIALOG_UNAVAILABLE" });
         shown.push({ window, options });
         return { response };
       },
@@ -276,7 +276,7 @@ function consentHarness(options: {
   }, {
     readSharing: () => stored,
     writeSharing: ({ patch }) => {
-      if (failWrite) throw new Error("DESKTOP_PREFERENCES_UNREADABLE");
+      if (failWrite) throw Object.assign(new Error("Preferences disk is full"), { code: "ENOSPC" });
       writes.push(patch);
       stored = { crashes: patch.crashes ?? false, usage: patch.usage ?? false, installationId: "id", decidedAt: "now" };
       return stored;
@@ -364,12 +364,21 @@ test("the product is read when the window shows, not when the dialog was armed",
   assert.equal(consents.length, 1);
 });
 
-test("a failed save or a failed dialog shows the sharing error and changes nothing", async () => {
-  for (const failure of [{ failWrite: true }, { failDialog: true }]) {
+test("a failed save or dialog logs its cause and leaves the sharing choice unchanged", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  for (const [failure, message, code] of [
+    [{ failWrite: true }, "Preferences disk is full", "ENOSPC"],
+    [{ failDialog: true }, "Dialog unavailable", "ERR_DIALOG_UNAVAILABLE"],
+  ] as const) {
+    warn.mock.resetCalls();
     const h = consentHarness(failure);
     h.openWindow({ visible: true }).emit("show");
     await settle();
     assert.deepEqual(h.errorBoxes, [["Tovu", SHARING_SAVE_ERROR]]);
+    assert.equal(warn.mock.callCount(), 1);
+    const diagnostic = warn.mock.calls[0]?.arguments.join(" ") ?? "";
+    assert.ok(diagnostic.includes(message));
+    assert.ok(diagnostic.includes(code));
     assert.deepEqual(h.consents, []);
     assert.deepEqual(h.sharing.map(item => item.checked), [false, false]);
   }

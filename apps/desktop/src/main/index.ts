@@ -712,7 +712,7 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
   showMessageBox: ({ window, options }) => dialog.showMessageBox(window, options),
   quit: () => app.quit(),
   keepChildrenRunning: () => siteLifecycle?.keepAwake(),
-  reportError: ({ error }) => console.error(`[tovu-desktop] could not ask before quitting: ${(error as Error).message}`),
+  reportError: ({ error }) => console.error("Could not show the quit prompt.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
 } });
 
 /** Every app window, as it is created. Capture windows do not come through here. */
@@ -726,7 +726,7 @@ function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): 
 function offerFailedUpdateAgain(offer: UpdateRetryOffer): void {
   offerUpdateRetry({ dialog, windows: BrowserWindow, ...offer })
     .then(async (retry) => { if (retry) await updateCheck.checkNow(); })
-    .catch((error: unknown) => console.error(`[tovu-desktop] could not retry the update: ${errorMessageOf({ error })}`));
+    .catch((error: unknown) => console.error("Could not retry the update.", describeUpdateErrorForLog({ error })));
 }
 
 /** App windows for the Dock-click check. `getAllWindows()` also lists hidden capture windows, which would stop a click reopening the app. The self-test does not watch windows, so it keeps the plain count. */
@@ -1227,8 +1227,8 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
       const entry = openSites.get(siteDir);
       if (!window || window.isDestroyed() || !entry) return;
       entry.window = window;
-      await window.loadURL(entry.server.adminUrl).catch(() => {
-        console.warn("tovu desktop: the site restarted, but its window could not load. Reopen the site.");
+      await window.loadURL(entry.server.adminUrl).catch((error: unknown) => {
+        console.warn("The site restarted, but its window could not load. Reopen the site.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
       });
     },
     // The other half of what a card reads as a site's status: `openSites` says whether its

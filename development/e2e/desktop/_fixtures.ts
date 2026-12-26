@@ -418,10 +418,7 @@ export async function clickAppMenuItem(app: ElectronApplication, label: string):
   }, label);
 }
 
-/** The sites list exactly as the renderer gets it from main (status, port, origin). */
-export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
-  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
-}
+export { listSites } from "./catalog.js";
 
 /** True when something answers HTTP on `port` on loopback. */
 export async function portAnswers(port: number): Promise<boolean> {
