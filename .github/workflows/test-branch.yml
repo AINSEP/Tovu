@@ -27,6 +27,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  jini-ci-workflow:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+      - uses: actions/setup-node@v4
+        id: node
+        with: { node-version: 24, check-latest: true, cache: npm }
+      - uses: pnpm/action-setup@v4
+        id: pnpm
+        with:
+          version: 10
+      - name: Install dependencies for the workflow checker
+        id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' && steps.pnpm.outcome == 'success' }}
+        run: npm ci --ignore-scripts
+      - name: Check CI workflows
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm exec jini-host-checks ci-workflow
+
   plan:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
