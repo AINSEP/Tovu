@@ -20,7 +20,7 @@ function shards(count: number) {
 }
 
 function full(reason: string) {
-  return { full: true, reason, root: [], admin: [], rootShards: shards(8), adminShards: shards(2), desktop: true, journeys: true };
+  return { full: true, reason, root: [], admin: [], rootShards: shards(32), adminShards: shards(8), desktop: true, journeys: true };
 }
 
 function empty() {

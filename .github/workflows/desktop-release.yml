@@ -77,12 +77,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - name: Install release inputs (root and apps/desktop, one workspace install)
+        id: install
         run: npm ci
       - name: Site identity guard and release-wiring regression tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          npm run quality:site-identity
-          node --import tsx --test --test-timeout=60000 --test-concurrency=2 development/eslint-rules/__tests__/site-identity-keys.unit.test.ts development/scripts/__tests__/desktop-assistant-release-gate.unit.test.ts
+          node development/scripts/run-ci-checks.mjs \
+            "npm run quality:site-identity" \
+            "node --import tsx --test --test-timeout=60000 --test-concurrency=2 development/eslint-rules/__tests__/site-identity-keys.unit.test.ts development/scripts/__tests__/desktop-assistant-release-gate.unit.test.ts"
       - name: Real Swift speech helper compiles and answers its availability check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: apps/desktop
         run: npm run smoke:speech-helper
       - name: Build the shipping payload and both admin surfaces
@@ -91,6 +95,7 @@ jobs:
           (cd apps/admin && npm ci && npx vite build)
           (cd apps/site-chat && npm ci && npm run build)
       - name: Package an unsigned app with the release staging path
+        id: unsigned
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
         run: |
@@ -98,6 +103,7 @@ jobs:
           TOVU_TARGET_ARCH=arm64 npm run stage
           npm run dist -- --mac --arm64 --dir --publish never
       - name: Two default-ID assistants and shared-daemon ownership (no model key)
+        if: ${{ !cancelled() && steps.unsigned.outcome == 'success' }}
         env:
           TOVU_E2E_DESKTOP_APP: ${{ github.workspace }}/apps/desktop/release/mac-arm64/Tovu.app
         run: |
@@ -126,13 +132,21 @@ jobs:
       # real CLI (`bin.tovu` -> dist/src/cli/main.js), which a fresh checkout does not have.
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
       # Jini APIs; the registry `@jini-ai/*` pins now cover them, so `npm ci` alone is enough.
-      - run: npm ci && npm run build
+      - id: install
+        run: npm ci
+      - id: cli
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
       # The renderer layout tests (src/renderer/websites-width.test.ts) launch real headless
       # Chromium through the root `playwright`; a fresh runner has no browser.
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run gates
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.cli.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: npm run gates
         working-directory: apps/desktop
       - name: Tag matches desktop version
+        if: ${{ !cancelled() }}
         run: test "$TAG" = "desktop-v$(node -p "require('./apps/desktop/package.json').version")"
 
   build:
@@ -165,6 +179,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"   # npm scripts assume bash
       - name: Runner arch is the target arch (never cross-build)
+        if: ${{ !cancelled() }}
         run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
       - name: Build Tovu payload inputs
         run: |
@@ -189,6 +204,7 @@ jobs:
           echo "block return out quick proto udp from any to any port 443" | sudo pfctl -f -
           sudo pfctl -E
       - name: electron-builder
+        id: package
         working-directory: apps/desktop
         env:
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
@@ -202,12 +218,14 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then export PATH="$PWD/scripts/xcrun-retry:$PATH"; fi
           npm run dist -- ${{ matrix.eb }} --publish never
       - name: verify-package (unpacked build)
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/verify-package.ts --asar "${{ matrix.asar }}"
       # One install, one module instance (2026-11-29): the shipped app.asar holds exactly ONE copy of
       # every @jini-ai/* package (a nested copy would be a second instance and break `instanceof`
       # across packages). Resources/website still inlines its own copies: Phase 2, open-bugs.md.
       - name: app.asar holds one copy of every @jini-ai/* package
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         env: { ASAR: "${{ matrix.asar }}" }
         run: |
@@ -231,14 +249,22 @@ jobs:
       # 0.1.33 shipped WITHOUT these on all three builds: electron-builder only logged "file source
       # doesn't exist" for node_modules/electron/dist/LICENSE*. Staging now copies them; prove they ship.
       - name: License notices ship in Resources/licenses
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
           dir="$(dirname "${{ matrix.asar }}")/licenses"
-          test -s "$dir/LICENSE.electron.txt" && test -s "$dir/LICENSES.chromium.html" && test -s "$dir/LICENSE.tovu.txt" && test -s "$dir/NOTICE.tovu.txt" && ls -l "$dir"
+          result=0
+          for name in LICENSE.electron.txt LICENSES.chromium.html LICENSE.tovu.txt NOTICE.tovu.txt; do
+            test -s "$dir/$name" || { echo "::error::Missing $name"; result=1; }
+          done
+          ls -l "$dir"
+          exit "$result"
       - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release
       - name: Packaged MCP bridge handshakes
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
       - if: runner.os == 'macOS'
@@ -356,7 +382,7 @@ jobs:
           test "$(lipo -archs "$RUNNER_TEMP/dmg/Tovu.app/Contents/MacOS/Tovu")" = "${{ matrix.lipo }}"
           hdiutil detach "$RUNNER_TEMP/dmg"
           trap - EXIT
-      - if: runner.os == 'Windows'
+      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }}
         name: verify-package on the SHIPPED installer
         working-directory: apps/desktop
         run: |
@@ -379,12 +405,15 @@ jobs:
           grep -q "url: Tovu-mac-${{ matrix.arch }}.zip" release/latest-mac.yml
           # Per-arch name: the release job merges both into the one latest-mac.yml.
           mv release/latest-mac.yml "release/latest-mac-${{ matrix.arch }}.yml"
-      - if: runner.os == 'Windows'
+      - if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }}
         name: Update manifest + blockmap exist
         working-directory: apps/desktop/release
         run: |
-          test -s latest.yml && test -s "${{ matrix.out }}.blockmap"
-          grep -q "url: ${{ matrix.out }}" latest.yml
+          result=0
+          test -s latest.yml || result=1
+          test -s "${{ matrix.out }}.blockmap" || result=1
+          grep -q "url: ${{ matrix.out }}" latest.yml || result=1
+          exit "$result"
       - if: runner.os == 'macOS'
         name: Ship the CloudKit-degraded list (files to staple + validate locally)
         run: |
@@ -454,6 +483,7 @@ jobs:
         working-directory: apps/desktop
         run: npm run build && TOVU_TARGET_ARCH=x64 npm run stage
       - name: electron-builder (appx, identity from Partner Center)
+        id: package
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
         run: >-
@@ -462,6 +492,7 @@ jobs:
           "-c.appx.publisher=$MS_STORE_PUBLISHER"
           "-c.appx.publisherDisplayName=$MS_STORE_PUBLISHER_DISPLAY_NAME"
       - name: The package carries the real identity and unvirtualized AppData
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
           7z x release/Tovu-windows-x64-store.appx -o"$RUNNER_TEMP/appx" -y
@@ -473,9 +504,11 @@ jobs:
           grep -q 'Name="unvirtualizedResources"' "$m"
           node scripts/verify-package.ts --asar "$RUNNER_TEMP/appx/app/resources/app.asar"
       - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release
       - name: Packaged MCP bridge handshakes
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

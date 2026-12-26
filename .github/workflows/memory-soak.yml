@@ -45,11 +45,19 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       # Website-only: keeps apps/desktop's packages (one shared root lockfile) out of the server soak.
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
-      - run: npm run test:soak:server
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm run admin:build
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
+        run: npm run test:soak:server
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,11 +82,19 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       # One install: apps/desktop is a root npm workspace, so this also installs the desktop's packages.
-      - run: npm ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
-      - run: npm run test:soak:desktop
+      - id: install
+        run: npm ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm run admin:build
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
+        run: npm run test:soak:desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -104,10 +120,17 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
+      - id: install
+        run: npm ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm run admin:build
       # Tovu's release builds reject linked packages. Link only for this source-based measurement.
       - uses: actions/checkout@v4
         if: inputs.jini_ref != ''
@@ -127,11 +150,14 @@ jobs:
           # Build outside the Tovu checkout: tsc adds every ancestor node_modules/@types by default, so
           # Tovu's own @types would replace Jini's lockfile types and fail Jini's build (TS2375/TS2339).
           mv .soak-jini "$RUNNER_TEMP/soak-jini"
-          (cd "$RUNNER_TEMP/soak-jini" && pnpm install --frozen-lockfile && pnpm -r run build)
+          (cd "$RUNNER_TEMP/soak-jini" && pnpm install --frozen-lockfile && pnpm -r --no-bail run build)
           JINI_PACKAGES_DIR="$RUNNER_TEMP/soak-jini/packages" node development/scripts/link-jini.mjs
       # Electron 45 has no postinstall: its binary arrives only through the install-electron bin.
-      - run: node node_modules/electron/install.js
+      - id: electron
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node node_modules/electron/install.js
       - name: Profile five screenshot-heavy chat turns
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' && steps.electron.outcome == 'success' }}
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
           mkdir -p evidence

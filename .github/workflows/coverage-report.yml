@@ -44,22 +44,34 @@ jobs:
             package-lock.json
             apps/site-chat/package-lock.json
       - name: Install root dependencies (website-only)
+        id: install
         run: node development/scripts/install-without-desktop.mjs ci
       - name: Build packages/sdk
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
       - name: Install site-chat dependencies
+        id: chat
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/site-chat
       - name: Headless Chromium for layout tests
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
+        id: db
+        if: ${{ !cancelled() }}
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
       - name: Video preview binaries
+        id: video
+        if: ${{ !cancelled() }}
         # A stalled download once held a shard until the job limit, so its tests never ran.
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Root tests with coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.db.outcome == 'success' && steps.video.outcome == 'success' }}
         id: tests
         continue-on-error: true
         # Leave time for always() uploads when a test hangs.
@@ -76,12 +88,12 @@ jobs:
           mkdir -p coverage-shard
           node --import tsx development/scripts/coverage-report-runner.ts root "$TEST_SHARD" coverage-shard/lcov.info
       - name: Record test outcome (also after setup failure)
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p coverage-shard
           printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: raw-coverage-root-${{ matrix.shard }}
           path: coverage-shard/
@@ -106,10 +118,16 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       # Same setup as test-branch.yml; shipped Vitest config retains include/reportOnFailure.
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Admin tests with coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
         id: tests
         continue-on-error: true
         timeout-minutes: 40
@@ -117,12 +135,12 @@ jobs:
           npm --prefix apps/admin run test:cov -- --maxWorkers=2
           --shard=${{ matrix.shard }}/8 --coverage.reportsDirectory="$GITHUB_WORKSPACE/coverage-shard"
       - name: Record test outcome
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p coverage-shard
           printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: raw-coverage-admin-${{ matrix.shard }}
           path: coverage-shard/
@@ -143,10 +161,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # desktop.yml supplies the real CLI and browser needed by desktop integration/layout tests.
-      - run: npm ci
-      - run: npm run build
-      - run: npx playwright install --with-deps --only-shell chromium
+      - id: install
+        run: npm ci
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx playwright install --with-deps --only-shell chromium
       - name: Desktop tests with coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         id: tests
         continue-on-error: true
         timeout-minutes: 40
@@ -154,12 +178,12 @@ jobs:
           mkdir -p coverage-shard
           node --import tsx development/scripts/coverage-report-runner.ts desktop-${{ matrix.pass }} ${{ matrix.shard }}/4 coverage-shard/lcov.info
       - name: Record test outcome
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p coverage-shard
           printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: raw-coverage-desktop-${{ matrix.pass }}-${{ matrix.shard }}
           path: coverage-shard/
@@ -168,26 +192,29 @@ jobs:
   report:
     name: Merge and report coverage
     needs: [root, admin, desktop]
-    if: always() && github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
-      - run: node development/scripts/install-without-desktop.mjs ci
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
       - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
         # A completely red setup can produce zero artifacts; the report still lists missing shards.
         continue-on-error: true
         with:
           pattern: raw-coverage-*
           path: coverage-inputs
       - name: Write full report and worst 40 to job summary
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: >-
           node --import tsx development/scripts/coverage-report.ts coverage-inputs
           root:32,admin:8,desktop-node:4,desktop-tsx:4 coverage-output
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: coverage-report
           path: |

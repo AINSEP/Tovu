@@ -55,8 +55,8 @@ test("unresolved sources, deleted files and shared inputs force every suite even
   ]) {
     const result = plan([admin, file], { ...files, [file]: "" });
     assert.equal(result.full, true, file);
-    assert.equal(result.rootShards.length, 8);
-    assert.deepEqual(result.adminShards, ["1/2", "2/2"]);
+    assert.deepEqual(result.rootShards, Array.from({ length: 32 }, (_, i) => `${i + 1}/32`));
+    assert.deepEqual(result.adminShards, Array.from({ length: 8 }, (_, i) => `${i + 1}/8`));
     assert.equal(result.desktop && result.journeys, true);
   }
   assert.equal(plan([feature + "/deleted.test.ts"]).full, true);
