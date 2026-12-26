@@ -97,7 +97,7 @@
       ]
     },
     {
-      "file": "apps/website/src/server/runtime/composition/retention.test.ts",
+      "file": "apps/website/src/server/runtime/composition/__tests__/retention.test.ts",
       "operation": "storage.retention",
       "tests": [
         "a failed retention policy marks the pass failed and its sibling still measures"
@@ -164,7 +164,7 @@
     {
       "file": "apps/website/src/server/runtime/composition/modules/__tests__/assistant-byok.inputs-pin.test.ts",
       "tests": [
-        "a throwing BYOK per-run tool binding ends the open stream with one referenced failure"
+        "a throwing BYOK provider tool list ends the open stream with one referenced failure"
       ]
     }
   ],

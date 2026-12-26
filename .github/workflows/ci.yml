@@ -53,6 +53,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
 
       - name: Install root dependencies
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
@@ -120,6 +121,9 @@ jobs:
         continue-on-error: true
         run: npm run typecheck:scripts
 
+      - name: Install site-chat dependencies
+        run: npm ci --prefix apps/site-chat
+
       - name: Typecheck (site-chat)
         id: gate-site-chat-typecheck
         continue-on-error: true
@@ -129,13 +133,6 @@ jobs:
         id: gate-tests-typecheck
         continue-on-error: true
         run: npm run typecheck:tests
-
-      # apps/desktop's own tsrs typecheck. desktop.yml runs it with the other desktop gates, but only
-      # on a schedule, and the pre-push hook can be skipped; this keeps it on every push and PR.
-      - name: Typecheck (desktop)
-        id: gate-desktop-typecheck
-        continue-on-error: true
-        run: npm --workspace apps/desktop run typecheck
 
       - name: Check shipped theme and reference-site drift
         # This is a dedicated gate: the broad Test step has a legacy failure baseline, so
@@ -307,6 +304,7 @@ jobs:
         # assertions vs their merge-base copy; untouched historical ones never fail this step.
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          ROUTE_COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
         id: gate-test-safety
         continue-on-error: true
         run: npm run check:test-safety
@@ -395,7 +393,6 @@ jobs:
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
-          check "${{ steps.gate-desktop-typecheck.outcome }}"  "typecheck (desktop)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
           check "${{ steps.gate-architecture-citations.outcome }}" "architecture citations"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
@@ -446,7 +443,12 @@ jobs:
           node-version: 24
           check-latest: true
           cache: npm
-      - run: npm ci
+      - name: Install desktop dependencies
+        id: desktop-install
+        run: npm ci
+
+      - name: Build desktop SDK dependency
+        run: npm run build --workspace=packages/sdk
       - name: Audit typed desktop task ownership
         env:
           ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -455,3 +457,10 @@ jobs:
         run: |
           npm run check:boundary-scenarios -- desktop-main
           npm run check:boundary-scenarios -- desktop-renderer
+
+      # The preload and renderer require packages omitted by the website-only install.
+      # apps/desktop's own tsrs typecheck. desktop.yml runs it with the other desktop gates, but only
+      # on a schedule, and the pre-push hook can be skipped; this keeps it on every push and PR.
+      - name: Typecheck (desktop)
+        if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
+        run: npm --workspace apps/desktop run typecheck
