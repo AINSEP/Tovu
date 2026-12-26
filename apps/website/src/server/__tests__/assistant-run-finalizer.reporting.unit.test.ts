@@ -48,7 +48,9 @@ test("a watch that fails is logged once, with the run id in the line and the err
   const recording = recordingLedger();
   recording.hooks.onSettle = () => Promise.reject(settleError);
   const daemon: RunDaemonClient = { openEvents: async () => new Response(end(RUN), { status: 200 }), runStatus: async () => 200 };
-  const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon, scheduler: manualScheduler().scheduler });
+  t.mock.method(console, "warn", () => undefined);
+  const scheduler = manualScheduler({ auto: (entry) => entry.delayMs === 7 }).scheduler;
+  const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon, scheduler, reconnectDelayMs: 7 });
   finalizer.watch(watchInput());
   await finalizer.idle();
   assert.equal(finalizer.activeCount(), 0);
@@ -101,7 +103,9 @@ for (const failure of reporterFailures) {
     const errors = t.mock.method(console, "error", failure.fail);
     const recording = recordingLedger();
     recording.hooks.onSettle = () => Promise.reject(new Error("database is locked"));
-    const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon: endedDaemon(), scheduler: manualScheduler().scheduler });
+    t.mock.method(console, "warn", () => undefined);
+    const scheduler = manualScheduler({ auto: (entry) => entry.delayMs === 7 }).scheduler;
+    const finalizer = createAssistantRunFinalizer({ ledger: recording.ledger, daemon: endedDaemon(), scheduler, reconnectDelayMs: 7 });
     finalizer.watch(watchInput());
     await finalizer.idle();
     await flush();
