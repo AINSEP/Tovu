@@ -904,7 +904,7 @@ for (const agentId of ['deepseek', 'claude']) test(`selected adapter chooses plu
   f.runs.forget({ runId: 'daemon-test-run' });
 });
 
-test('per-chat consent is published when the offered guidance is committed', async t => {
+for (const delivery of ['full', 'catalog'] as const) test(`per-chat consent is published when the ${delivery} offer is committed`, async t => {
   const f = await fixture(t);
   const principalId = f.context.principal.id;
   await f.principalRepo.save({ id: principalId, workspaceId: f.workspaceId, kind: 'user', displayName: 'Reviewer', status: 'active', createdAt: f.clock.nowIso() });
@@ -936,10 +936,11 @@ test('per-chat consent is published when the offered guidance is committed', asy
 
   const current = await offer({ runId: 'committed' });
   assert.equal(cards, 2, 'a new turn asks again after an abandoned choice');
-  assert.deepEqual(await f.runs.commit({ ...current, deliveredIds: [f.pluginId] }), { guidanceIds: [f.pluginId] });
+  const deliveredIds = delivery === 'full' ? [f.pluginId] : [];
+  assert.deepEqual(await f.runs.commit({ ...current, deliveredIds }), { guidanceIds: deliveredIds });
   assert.equal(f.published.length, 1);
   assert.deepEqual(f.published[0]?.state.decision?.selected, [f.pluginId]);
-  assert.deepEqual(f.published[0]?.state.decision?.delivered, [f.pluginId]);
+  assert.deepEqual(f.published[0]?.state.decision?.delivered ?? [], deliveredIds);
 });
 
 test('access approval denies a missing person or an active agent but accepts the active human in this workspace', async () => {
