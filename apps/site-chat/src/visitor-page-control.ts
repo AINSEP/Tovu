@@ -161,27 +161,39 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
   let attaching: Promise<PageBinding | undefined> | undefined;
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
+  let generation = 0;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close() });
-  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
-  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
-  const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
+  // A closed binding must be forgotten so the next turn can attach again on this document.
+  const invalidate = () => { generation++; attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: invalidate });
   const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })
     .then(attached => {
       // A page closed mid-attach must not keep the bridge that finished attaching after it.
       if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
+      // A temporary credential refusal must not disable all later turns.
+      if (!attached) attaching = undefined;
       binding = attached; return attached;
-    }, (error: unknown) => { invalidate(); throw error; });
+    }, (error: unknown) => { attaching = undefined; throw error; });
   return {
-    async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+    async headers({ signal }: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+      if (signal?.aborted || attachAbort.signal.aborted) return {};
+      const current = ++generation;
+      const stale = () => current !== generation || signal?.aborted;
       turnBound = false;
       resetTurn({ state });
+      const attached = await ensureAttached();
+      if (!attached || stale()) return {};
       try {
-        const attached = await ensureAttached();
-        await attached?.rebind();
-      } catch (error) { invalidate(); throw error; }
+        await attached.rebind();
+      } catch (error) {
+        // A stopped turn may time out while a newer turn is awaiting the same bridge.
+        if (stale()) return {};
+        invalidate();
+        throw error;
+      }
+      if (stale()) return {};
       turnBound = true;
-      return binding?.headers() ?? {};
+      return attached.headers();
     },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this
