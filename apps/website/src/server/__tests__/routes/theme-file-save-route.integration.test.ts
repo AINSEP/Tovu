@@ -7,8 +7,7 @@ import test from "node:test";
 
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
-import { bootAuthenticated } from "../helpers/http-test-server.js";
-import type { RouteDeps } from "../../routes/types.js";
+import { bootAuthenticated, loginAsBarePrincipal } from "../helpers/http-test-server.js";
 
 /**
  * @file The Explore screen's save → preview loop.
@@ -134,4 +133,38 @@ test("a save based on text that has since changed is refused and the newer text 
 
   assert.equal((await put({ content: "<p>second</p>", expectedHash: hash })).status, 200);
   assert.equal(fs.readFileSync(file, "utf8"), "<p>second</p>");
+});
+
+test("the operator tool transport returns the next hash and preserves the stale-save refusal", async (t) => {
+  const themesRoot = makeThemesRoot();
+  t.after(() => fs.rmSync(themesRoot, { recursive: true, force: true }));
+  const deps = testDeps(themesRoot);
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const url = fileUrl(baseUrl, deps.workspaceId, "scratch");
+  const headers = { cookie, origin: baseUrl, "content-type": "application/json" };
+  const target = { path: "pages/index.html" };
+  const { hash: expectedHash } = await (await fetch(`${url}?path=${target.path}`, { headers })).json();
+  assert.equal(typeof expectedHash, "string");
+  const save = (input: { content: string; expectedHash: string }, session = cookie) =>
+    fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/tools/call`, {
+      method: "POST", headers: { ...headers, cookie: session },
+      body: JSON.stringify({ toolId: "theme_write_file", input: { themeId: "scratch", ...target, ...input } }),
+    });
+  const bareSession = await loginAsBarePrincipal(deps, baseUrl);
+  const forbidden = await save({ content: "<p>denied</p>", expectedHash }, bareSession);
+  assert.equal(forbidden.status, 403);
+
+  const content = "<p>first</p>";
+  const first = await save({ content, expectedHash });
+  assert.equal(first.status, 200, await first.clone().text());
+  const { hash, bytes } = await first.json();
+  assert.equal(typeof hash, "string");
+  assert.equal(bytes, Buffer.byteLength(content));
+
+  const stale = await save({ content: "stale", expectedHash });
+  const directStale = await fetch(url, { method: "PUT", headers, body: JSON.stringify({ ...target, content: "stale", expectedHash }) });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), await directStale.json());
+  assert.equal(fs.readFileSync(path.join(themesRoot, "static", "scratch", target.path), "utf8"), content);
+  assert.equal((await save({ content: "<p>second</p>", expectedHash: hash })).status, 200);
 });

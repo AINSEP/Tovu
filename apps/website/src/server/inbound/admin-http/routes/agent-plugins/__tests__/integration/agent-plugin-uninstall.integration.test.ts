@@ -12,6 +12,7 @@ import { createNoopTracker } from "@jini-ai/observability";
 
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
+import { createAssistantByokModule } from "#src/server/runtime/composition/modules/assistant-byok";
 import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { agentPluginActivations } from "#src/features/agent-plugins/activation-effects";
@@ -86,7 +87,7 @@ async function writeKeptNote(pluginId: string): Promise<string> {
 
 const exists = (file: string) => access(file).then(() => true, () => false);
 
-async function boot(t: TestContext) {
+async function boot(t: TestContext, { operatorTools = false } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-agent-plugin-uninstall-test-"));
   const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
   process.env.TOVU_AGENT_PLUGINS_DIR = dir;
@@ -112,6 +113,11 @@ async function boot(t: TestContext) {
   app.use("/api/admin", requireAdminSession(baseDeps));
   registerAgentPluginsListRoute({ errors: createRouteIncidentReporter().errors, app, deps });
   registerAgentPluginUninstallRoute({ errors: createRouteIncidentReporter().errors, app, deps });
+  if (operatorTools) {
+    const { errors } = createRouteIncidentReporter();
+    createAssistantByokModule({ routeDeps: { ...baseDeps, agentPluginLayout: deps.agentPluginLayout, mcp: deps.mcp }, reporter: errors.reporter })
+      .registerAdminToolCallRoute({ app, errors });
+  }
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const collection = `${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/agent-plugins`;
   return {
@@ -122,6 +128,11 @@ async function boot(t: TestContext) {
     uninstall: (pluginId: string, body: unknown = {}) => fetch(`${collection}/${pluginId}`, {
       method: "DELETE", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body),
     }),
+    invokeUninstall: ({ pluginId, deleteMemory }: { pluginId: string; deleteMemory: boolean }) =>
+      fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/tools/call`, {
+        method: "POST", headers: { cookie, origin: baseUrl, "content-type": "application/json" },
+        body: JSON.stringify({ toolId: "plugins_uninstall", input: { family: "agent-plugin", pluginId, deleteMemory } }),
+      }),
   };
 }
 
@@ -173,4 +184,22 @@ test("an id that is not installed is a 404", async (t) => {
 
   assert.equal(response.status, 404);
   assert.equal(((await response.json()) as { code: string }).code, "AGENT_PLUGIN_NOT_FOUND");
+});
+
+test("the operator tool transport preserves the uninstall refusal and memory choice", async (t) => {
+  const api = await boot(t, { operatorTools: true });
+  await installBuiltIn("shipped-plugin");
+  await install("added-plugin");
+  const note = await writeKeptNote("added-plugin");
+
+  const direct = await api.uninstall("shipped-plugin", { deleteMemory: true });
+  const refused = await api.invokeUninstall({ pluginId: "shipped-plugin", deleteMemory: true });
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), await direct.json());
+
+  const removed = await api.invokeUninstall({ pluginId: "added-plugin", deleteMemory: true });
+  assert.equal(removed.status, 200);
+  assert.equal((await removed.json()).memoryDeleted, true);
+  assert.equal(await exists(note), false);
+  assert.deepEqual(await installedIds(), ["shipped-plugin"]);
 });

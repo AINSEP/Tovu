@@ -7084,7 +7084,7 @@ exports[`request-shape table: what every fetching member sends > putThemeFile 1`
   "full": {
     "calls": [
       {
-        "body": "{"path":"<path>","content":"<content>"}",
+        "body": "{"toolId":"theme_write_file","input":{"themeId":"<themeId>","path":"<path>","content":"<content>"}}",
         "cache": undefined,
         "credentials": "same-origin",
         "hasSignal": true,
@@ -7095,8 +7095,8 @@ exports[`request-shape table: what every fetching member sends > putThemeFile 1`
           ],
         ],
         "keepalive": undefined,
-        "method": "PUT",
-        "url": "/api/admin/v1/workspaces/workspace-local/themes/%3CthemeId%3E/file",
+        "method": "POST",
+        "url": "/api/admin/v1/workspaces/workspace-local/tools/call",
       },
     ],
     "outcome": "resolved",
@@ -7104,7 +7104,7 @@ exports[`request-shape table: what every fetching member sends > putThemeFile 1`
   "min": {
     "calls": [
       {
-        "body": "{"path":"<path>","content":"<content>"}",
+        "body": "{"toolId":"theme_write_file","input":{"themeId":"<themeId>","path":"<path>","content":"<content>"}}",
         "cache": undefined,
         "credentials": "same-origin",
         "hasSignal": true,
@@ -7115,8 +7115,8 @@ exports[`request-shape table: what every fetching member sends > putThemeFile 1`
           ],
         ],
         "keepalive": undefined,
-        "method": "PUT",
-        "url": "/api/admin/v1/workspaces/workspace-local/themes/%3CthemeId%3E/file",
+        "method": "POST",
+        "url": "/api/admin/v1/workspaces/workspace-local/tools/call",
       },
     ],
     "outcome": "resolved",

@@ -52,8 +52,8 @@ export function createDesktopMcpRuntime({ env }: { env: NodeJS.ProcessEnv }, _op
       const url = pinned.endpointUrl({});
       if (url === null) return null;
       return { config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: DESKTOP_MCP_ID, label: "Tovu Desktop",
-        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
-        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder", "site_open", "site_power"], readOnlyRemoteNames: new Set(["list_sites", "get_page_context"]),
+        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power", "page_window_history"],
+        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder", "site_open", "site_power", "page_window_history"], readOnlyRemoteNames: new Set(["list_sites", "get_page_context"]),
       }, launch: { url, headers: {} } };
     },
   };

@@ -1,31 +1,27 @@
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import type { AgentPluginsPort } from "@jini-ai/admin/screens/integrations/agent-plugin-ports";
-import { authenticatedAdminRequest } from "@/lib/admin-http/request";
+import { requestOnce } from "@/lib/admin-http/request";
+import { createAdminToolInvoke, type AdminToolInvoke } from "@/lib/admin-http/tool-invoke";
 import { defaultAgentPluginsPort } from "./hooks/agent-plugins-dependencies.hooks";
 
 /**
- * @file The Agent Plugins screen's uninstall, over the server's existing
- * `DELETE /workspaces/:workspaceId/agent-plugins/:pluginId` route. Without this port the Jini screen
- * offers no way to remove a plugin the owner uploaded, so the only route was to ask the assistant.
+ * @file The Agent Plugins screen's uninstall, over the single-use admin tool transport.
+ * Without this port the screen offers no way to remove a plugin the owner uploaded.
  */
-
-type Send = (required: { path: string; method: string; body?: unknown }) => Promise<unknown>;
 
 /**
  * The port's `uninstallAgentPlugin`: removes the package and, when the owner ticked it, the plugin's
  * saved memory. The server refuses a built-in plugin, and that refusal reaches the screen as-is.
  *
- * @param required.send the authenticated admin request, injected so a test can see the request.
- * @param required.workspaceId the workspace the plugin is installed in.
+ * @param required.invoke the authenticated admin tool transport.
  */
 export function createAgentPluginUninstall(
-  { send, workspaceId }: { send: Send; workspaceId: string },
+  { invoke }: { invoke: AdminToolInvoke },
   _optional: Record<string, never> = {},
 ): NonNullable<AgentPluginsPort["uninstallAgentPlugin"]> {
-  return ({ pluginId, input }, _unused = {}) => send({
-    path: `/workspaces/${workspaceId}/agent-plugins/${encodeURIComponent(pluginId)}`,
-    method: "DELETE",
-    body: { deleteMemory: input.deleteMemory === true },
+  return ({ pluginId, input }, _unused = {}) => invoke({
+    toolId: "plugins_uninstall",
+    input: { family: "agent-plugin", pluginId, deleteMemory: input.deleteMemory === true },
   });
 }
 
@@ -33,7 +29,6 @@ export function createAgentPluginUninstall(
 export const agentPluginsScreenPort: Pick<AgentPluginsPort, "listAgentPlugins" | "uninstallAgentPlugin"> = {
   listAgentPlugins: () => defaultAgentPluginsPort.listAgentPlugins(),
   uninstallAgentPlugin: createAgentPluginUninstall({
-    send: (required) => authenticatedAdminRequest<unknown>(required),
-    workspaceId: WORKSPACE_ID,
+    invoke: createAdminToolInvoke({ request: requestOnce, workspaceId: WORKSPACE_ID }),
   }),
 };

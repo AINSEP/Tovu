@@ -77,7 +77,7 @@ async function removeAgentPlugin({ deps, pluginId, deleteMemory }: { deps: Agent
 interface UninstallInput { pluginId: string; deleteMemory: boolean }
 interface UninstallAnswer { uninstalled: true; pluginId: string; removedDigests: readonly string[]; memoryDeleted: boolean; restartRequired: true }
 
-function uninstallRoute(deps: AgentPluginsRouteDeps) {
+export function agentPluginUninstallSpec({ deps }: { deps: AgentPluginsRouteDeps }, _optional = {}) {
   return defineJsonRoute<UninstallInput, UninstallAnswer, unknown, OperatorPrincipalRecord>({
     method: "delete",
     path: "/api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId",
@@ -100,6 +100,6 @@ function uninstallRoute(deps: AgentPluginsRouteDeps) {
 }
 
 export const registerAgentPluginUninstallRoute: AgentPluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: uninstallRoute(deps), deps: adminRoutePortDeps({ deps }) },
+  mountAdminJsonRoute({ errors, app, spec: agentPluginUninstallSpec({ deps }), deps: adminRoutePortDeps({ deps }) },
     adminRouteMountOptions({ operation: "routes/agent-plugins/uninstall", authorization: "guarded" }));
 };

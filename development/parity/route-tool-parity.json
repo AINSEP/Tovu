@@ -2173,8 +2173,11 @@
         "redirects_create",
         "redirects_update",
         "settings.local_access.get",
-        "settings.local_access.set"
-      ]
+        "settings.local_access.set",
+        "plugins_uninstall",
+        "theme_write_file"
+      ],
+      "note": "The Agent Plugin uninstall and theme file save use the existing operator handlers. The corresponding assistant tools use their own authorization and approval policies."
     },
     "GET /api/admin/v1/local-access/mcp-connection": {
       "chatless": "secret-once",
@@ -3175,8 +3178,8 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
-    "request:features/plugins/agent-plugin-uninstall-port.ts|DELETE|unresolved|unresolved": {
-      "transport": "legacy",
+    "invoke:features/plugins/agent-plugin-uninstall-port.ts|POST|plugins_uninstall|d5a25eda6947": {
+      "transport": "invoke",
       "action": "Uninstall an Agent Plugin, with memory removal chosen in the confirmation",
       "toolId": "plugins_uninstall",
       "input": {
@@ -3639,8 +3642,8 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
-    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|de00997bfd70": {
-      "transport": "legacy",
+    "invoke:features/themes/api/themes-api.ts|POST|theme_write_file|90492511c9e9": {
+      "transport": "invoke",
       "action": "Save full theme file if it still matches the read version",
       "toolId": "theme_write_file",
       "input": {
@@ -3820,6 +3823,8 @@
     }
   },
   "uiControls": {
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:aea00dc28356": "tool:page_window_history",
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:65ba44274047": "tool:page_window_history",
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
@@ -4326,16 +4331,10 @@
     "apps/desktop/src/main/updates/settings-menu.ts#click:b59b0f66b6bd": "D02",
     "apps/desktop/src/main/updates/settings-menu.ts#maximumLiveSiteViewsMenu:3a2c5252400b": "D06",
     "apps/desktop/src/main/updates/settings-menu.ts#productTelemetryMenu:745ba9d39f79": "D05",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:1baf5e2ce072": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:607cebcef59a": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:7e27fcda964c": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:f673d2ca6eeb": "D01",
     "apps/desktop/src/main/windows/page-window-menu.ts#role:7e27fcda964c": "D01",
     "apps/desktop/src/main/windows/page-window-menu.ts#role:f673d2ca6eeb": "D01",
-    "apps/desktop/src/main/windows/page-window-menu.ts#role:d2c19ba14c6e": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:1baf5e2ce072": "D01",
     "apps/desktop/src/main/windows/page-window-menu.ts#role:607cebcef59a": "D01",
-    "apps/desktop/src/main/windows/page-window-menu.ts#click:aea00dc28356": "D37",
-    "apps/desktop/src/main/windows/page-window-menu.ts#click:65ba44274047": "D37",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onBack:7e7858971d71": "D13",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onCreate:64bd9d71a65e": "D12",
     "apps/desktop/src/renderer/App.tsx#FindBar:ef5d3f851ec3": "D04",
