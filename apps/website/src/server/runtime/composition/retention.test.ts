@@ -392,3 +392,32 @@ test("a failed retention policy marks the pass failed and its sibling still meas
     assert.deepEqual(spans, [{ name: "storage.retention" }, { outcome: "failed", failed: true }]);
   } finally { await lifecycle.stop(); }
 });
+
+test("scheduled cleanup shares the boot tick and interval while previews only measure", async () => {
+  const timers: Array<() => void> = [];
+  const events: string[] = [];
+  const lifecycle = startSiteRetention({
+    createRunner: createRetentionRunner,
+    policiesForSignal: () => [{
+      id: "manual-only", kind: "old-copy",
+      measure: async () => { events.push("measured"); return { bytes: 0 }; },
+      sweep: async () => assert.fail("scheduled cleanup must not sweep general policies"),
+    }],
+    scheduledSweepForSignal: () => async () => { events.push("scheduled cleanup"); },
+    clock: { now: () => 0 },
+    scheduler: {
+      setTimeout: callback => timers.push(callback), clearTimeout: () => {},
+      setInterval: callback => timers.push(callback), clearInterval: () => {},
+    },
+    reportError: ({ error }) => assert.fail(error), log: () => {},
+  });
+  await lifecycle.runOnce({ dryRun: true });
+  assert.deepEqual(events, ["measured"]);
+  lifecycle.listenerReady();
+  timers[0]!();
+  await new Promise(resolve => setImmediate(resolve));
+  timers[1]!();
+  await new Promise(resolve => setImmediate(resolve));
+  await lifecycle.stop();
+  assert.deepEqual(events, ["measured", "scheduled cleanup", "measured", "scheduled cleanup", "measured"]);
+});

@@ -1,3 +1,4 @@
+import { DISPOSABLE_RETENTION, parseDisposableRetentionDays } from "@tovu/contracts/disposable-retention";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import { ForbiddenError, ValueValidationFailedError, resolveDefinitionRaw, type ClearValueRequired, type SetValueRequired } from "@jini-ai/core/settings";
 import {
@@ -55,7 +56,13 @@ export const SETTINGS_WRITE_POLICIES: SiteSettingsWritePolicies = {
 export const DEDICATED_SETTINGS_WRITERS = dedicatedSettingsWriters({ writePolicies: SETTINGS_WRITE_POLICIES });
 
 /** The package chokepoint `set` with this host's write policy bound. @complexity As the package `set`. */
-export const set: SiteSettingsSetFn = (required, optional = {}) => setWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES }, optional);
+export const set: SiteSettingsSetFn = async (required, optional = {}) => {
+  const { namespace, key, value } = required.input;
+  if (namespace === DISPOSABLE_RETENTION.namespace && key === DISPOSABLE_RETENTION.key && parseDisposableRetentionDays({ value }) === undefined) {
+    throw new ValueValidationFailedError("Enter a whole number of days, or 0 to turn off automatic cleanup.");
+  }
+  return setWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES }, optional);
+};
 
 /** The guarded `clear` with this host's write policy bound. @complexity As the package `clear`. */
 export function clear(required: ClearValueRequired, _optional = {}): Promise<{ revisionSeq: number }> {

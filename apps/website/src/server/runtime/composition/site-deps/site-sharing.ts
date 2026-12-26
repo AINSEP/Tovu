@@ -73,7 +73,7 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
       const registry = new SiteShareRegistry({ directory: resolveShareDirectory({ siteDir: resolvedSiteBinding.dir, dbPath, contentRoots }), now: () => routeDeps.clock.nowMs() });
       const credentials = composePublishCredentialSource({ workspaceId, executionMode: routeDeps.publishExecutionMode,
         dbDeps: { repo: routeDeps.vendorCredentialSetRepo, sealer: siteAssistantSecretSealer, loadDeployTargets: routeDeps.loadDeployTargets } });
-      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipFolderFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipFolderFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
         prepare: ({ signal, ...selection }) => prepareShareContent({ dbOps: routeDeps.dbOps, snapshotRoot: SITE_TEMP_PARENT, sources, sanitize: sanitizeShareDatabase, blobStore, imageTransformer: routeDeps.imageTransformer, rewriteMedia: rewriteArchiveMedia, savedKeys, ...selection }, { signal, packageThemesRoot: routeDeps.packageThemesDir }),
         staticSite: {
           render: input => routeDeps.exportSiteBound({ ...input, includeThemePreviews: false }),

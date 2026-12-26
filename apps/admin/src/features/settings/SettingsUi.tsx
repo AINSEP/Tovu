@@ -1,3 +1,4 @@
+import { createContext, useContext, type ComponentProps } from "react";
 import { bindSettingsAboutPanel, createSettingsUiKitAdapters } from "@jini-ai/admin/screens/settings/settings-ui-bindings";
 import { bindSettingsUi, type SettingsUiProps } from "@jini-ai/admin/screens/settings/SettingsUi";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -20,6 +21,7 @@ import { Workspace } from "../workspace/Workspace";
 import { t as tWorkspace } from "../workspace/workspace-i18n";
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settings-locale-sync.hooks";
+import { DisposableRetentionPanel } from "./DisposableRetentionPanel";
 import { LocalAccessSettingsPanel } from "./LocalAccessSettingsPanel";
 import { useSettingsUi } from "./hooks/use-settings-ui.hooks";
 import { useSettingsActiveTabScroll } from "@jini-ai/admin/screens/settings/hooks/use-settings-active-tab-scroll.hooks";
@@ -54,7 +56,7 @@ export const hooks: SettingsUiProps["hooks"] = {
 export const kit: SettingsUiProps["kit"] = {
   BrowserAgentSettingsPanel,
   I18nProvider,
-  ...createSettingsUiKitAdapters({ SettingsDialogShell, ExecutionTab }),
+  ...createSettingsUiKitAdapters({ SettingsDialogShell: SettingsShellWithStorage, ExecutionTab }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
   PrivacyTab: (props) => <><PrivacyTab {...props} /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({
@@ -78,4 +80,23 @@ export const deps: SettingsUiProps["deps"] = {
   now: () => Date.now(),
 };
 
-export const SettingsUi = bindSettingsUi({ hooks, kit, deps });
+const STORAGE_TAB = { id: "storage", label: "Storage", panel: <DisposableRetentionPanel /> };
+const StorageTabRequested = createContext(false);
+
+/** The shared settings screen filters requested IDs against its built-in tabs. Preserve a
+ * host tab's deep link when augmenting the shared shell through its existing kit seam.
+ */
+function SettingsShellWithStorage({ tabs, activeTabId, ...props }: ComponentProps<typeof SettingsDialogShell>) {
+  const selected = useContext(StorageTabRequested) ? STORAGE_TAB.id : activeTabId;
+  return <SettingsDialogShell {...props} tabs={[...tabs, STORAGE_TAB]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
+}
+
+const BoundSettingsUi = bindSettingsUi({ hooks, kit, deps });
+
+export function SettingsUi(props: Pick<SettingsUiProps, "tabId">) {
+  return (
+    <StorageTabRequested.Provider value={props.tabId === STORAGE_TAB.id}>
+      <BoundSettingsUi {...props} />
+    </StorageTabRequested.Provider>
+  );
+}
