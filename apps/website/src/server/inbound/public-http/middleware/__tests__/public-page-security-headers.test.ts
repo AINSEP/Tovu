@@ -118,12 +118,21 @@ test("public middleware excludes all three headers on admin paths before downstr
   }) }));
   app.use((_req, res) => res.status(200).end());
   const baseUrl = await startTestServer(app, t);
-  for (const route of ["/public", "/admin", "/admin/users", "/api/admin/v1/me"]) {
+  const routes = [
+    { route: "/public", publicHeaders: true },
+    { route: "/api/administrator", publicHeaders: true },
+    { route: "/admin", publicHeaders: false },
+    { route: "/admin/users", publicHeaders: false },
+    { route: "/api/admin/v1/me", publicHeaders: false },
+    { route: "/ADMIN/users", publicHeaders: false },
+    { route: "/API/Admin/v1/me", publicHeaders: false },
+  ];
+  for (const { route, publicHeaders } of routes) {
     const res = await fetch(`${baseUrl}${route}`);
     assert.equal(res.status, 200, route);
-    assert.equal(res.headers.get("x-content-type-options"), route === "/public" ? "fixture-nosniff" : null, route);
-    assert.equal(res.headers.get("referrer-policy"), route === "/public" ? "fixture-referrer" : null, route);
-    assert.equal(res.headers.get("content-security-policy-report-only"), route === "/public" ? "fixture-csp" : null, route);
+    assert.equal(res.headers.get("x-content-type-options"), publicHeaders ? "fixture-nosniff" : null, route);
+    assert.equal(res.headers.get("referrer-policy"), publicHeaders ? "fixture-referrer" : null, route);
+    assert.equal(res.headers.get("content-security-policy-report-only"), publicHeaders ? "fixture-csp" : null, route);
     await res.text();
   }
 });

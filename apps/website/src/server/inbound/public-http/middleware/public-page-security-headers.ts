@@ -30,7 +30,8 @@ import { publicPageSecurityHeaders as defaultSecurityHeaders } from "#src/featur
  */
 
 function isAdminPath({ path }: { path: string }, _optional = {}): boolean {
-  return path === "/admin" || path.startsWith("/admin/") || path.startsWith("/api/admin");
+  // Match the default router mounts at a segment boundary, including case variants.
+  return /^\/(?:api\/)?admin(?:\/|$)/i.test(path);
 }
 
 /**

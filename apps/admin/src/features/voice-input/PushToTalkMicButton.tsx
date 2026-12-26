@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type PointerEvent } from "react";
 import { useT } from "@jini-ai/chat/react";
 
 import { useMicButtonView } from "@jini-ai/voice/react";
@@ -39,18 +39,22 @@ interface PushToTalkMicButtonProps {
 export function PushToTalkMicButton({ onTranscript, voicePort, overrides, useTHook = useT, usePushToTalkHook = usePushToTalk, useMicButtonViewHook = useMicButtonView, useSpaceHoldToTalkHook = useSpaceHoldToTalk }: PushToTalkMicButtonProps, _optional = {}) {
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const holdSource = useRef<"space" | "pointer" | null>(null);
+  // Touch and pen events can arrive while a different pointer owns the hold.
+  const holdSource = useRef<"space" | number | null>(null);
   const { available, unavailableReason, indicator, startHold, endHold } = usePushToTalkHook({ options: { onTranscript, voicePort }, overrides });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
-  const startFrom = (source: "space" | "pointer") => {
+  const startFrom = (source: "space" | number) => {
     if (startHold()) holdSource.current = source;
   };
-  const endFrom = (source: "space" | "pointer") => {
+  const endFrom = (source: "space" | number) => {
     if (holdSource.current !== source) return;
     holdSource.current = null;
     endHold();
   };
-  const endPointerHold = () => endFrom("pointer");
+  const startPointerHold = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button === 0) startFrom(event.pointerId);
+  };
+  const endPointerHold = (event: PointerEvent<HTMLButtonElement>) => endFrom(event.pointerId);
   useSpaceHoldToTalkHook({
     anchorRef: buttonRef,
     enabled: available === true,
@@ -70,7 +74,7 @@ export function PushToTalkMicButton({ onTranscript, voicePort, overrides, useTHo
       aria-pressed={view.isRecording}
       aria-label={label}
       title={label}
-      onPointerDown={() => startFrom("pointer")}
+      onPointerDown={startPointerHold}
       onPointerUp={endPointerHold}
       onPointerLeave={endPointerHold}
       onPointerCancel={endPointerHold}
