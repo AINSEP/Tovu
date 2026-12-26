@@ -65,6 +65,9 @@ export function isBundledSchemaIdentity(required: { schema: RuntimeSchemaVersion
   return journal.entries.some(entry => entry.idx === required.schema.index && entry.tag === required.schema.tag);
 }
 
+export const SCHEMA_RECOVERY_GUIDANCE =
+  "Update the app to a version that supports this database. To keep using this app version, stop the site and restore a site backup from before the database was updated.";
+
 interface CompareSchemaVersionRequired {
   schemaVersion: number;
   schemaTag: string;
@@ -91,13 +94,13 @@ export function compareSchemaVersion(required: CompareSchemaVersionRequired, _op
 
   if (schemaVersion > runtime.index) {
     throw new SiteNewerThanRuntimeError(
-      { message: `site schema (v${schemaVersion}) is newer than this runtime supports (v${runtime.index}) — upgrade tovu` }
+      { message: `This app cannot open the site database because it was updated by a newer version. ${SCHEMA_RECOVERY_GUIDANCE} (Database version: ${schemaVersion}. Supported version: ${runtime.index}.)` }
     );
   }
   if (schemaVersion === runtime.index) {
     if (schemaTag !== runtime.tag) {
       throw new SiteNewerThanRuntimeError(
-        { message: `site schema index (v${schemaVersion}) matches this runtime, but its schemaTag ("${schemaTag}") diverges from the runtime's ("${runtime.tag}") — divergent lineage, refusing rather than guessing` }
+        { message: `This app cannot open the site database because it uses a different set of database updates. ${SCHEMA_RECOVERY_GUIDANCE} (Version ${schemaVersion}: "${schemaTag}" differs from "${runtime.tag}".)` }
       );
     }
     return "compatible";
