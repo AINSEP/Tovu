@@ -116,7 +116,10 @@ function useThemesPresentation({ port, t }: { port: ThemesDependencies["port"]; 
   const key = useMemo(() => ["themes", "presentation"] as const, []);
   const fetchPresentation = useCallback(async () => {
     try { return await port.getPresentation(); }
-    catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load themes")); }
+    catch (error) {
+      if (error instanceof Error) throw error;
+      throw new Error(t("failed to load themes"));
+    }
   }, [port, t]);
   const query = useFetchQuery({ key, fetch: fetchPresentation }, { staleTime: 0 });
   const loader = useCachedLoader({ key, fetch: fetchPresentation }, { staleTime: 0 });
