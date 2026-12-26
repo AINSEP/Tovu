@@ -1,6 +1,7 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecrets } from "@jini-ai/core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
@@ -110,7 +111,7 @@ function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { err
  * @complexity O(n) in the reply text. */
 function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
   const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
-  return redactSecrets({ input: text });
+  return maskDiagnosticPaths({ text: redactSecrets({ input: text }) });
 }
 
 async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
