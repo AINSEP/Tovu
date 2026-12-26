@@ -32,6 +32,8 @@ import {
   type SourceReaderPort,
 } from "@jini-ai/devops/checks/coverage";
 
+import { readCompletedTap } from "./check-test-baseline.js";
+
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 export const LCOV_PATH = path.join(REPO_ROOT, "development/coverage/lcov.info");
 /** Produced by `npm run test:cov:server:unit` — every `*.test.ts` file EXCEPT the integration tier
@@ -40,6 +42,25 @@ export const LCOV_UNIT_PATH = path.join(REPO_ROOT, "development/coverage/lcov.un
 /** Produced by `npm run test:cov:server:integration` — only files matching `isIntegrationTestFile`.
  *  Read by `check-route-coverage-diff.ts`'s integration tier. */
 export const LCOV_INTEGRATION_PATH = path.join(REPO_ROOT, "development/coverage/lcov.integration.info");
+
+/** A complete LCOV is insufficient when a shard did not finish writing its tests. */
+export function requireCompletedRouteTaps({ directory, tier }: {
+  directory: string;
+  tier: string;
+}, { shardCount }: { shardCount?: string | undefined } = {}): void {
+  const name = `test-results.${tier}.tap`;
+  if (shardCount === undefined) {
+    readCompletedTap({ tapPath: path.join(directory, name) });
+    return;
+  }
+  const total = Number(shardCount);
+  if (!Number.isSafeInteger(total) || total < 1) {
+    throw new Error(`Invalid route coverage shard count: ${shardCount}`);
+  }
+  for (let shard = 1; shard <= total; shard++) {
+    readCompletedTap({ tapPath: path.join(directory, "shards", `route-coverage-${tier}-${shard}`, name) });
+  }
+}
 
 /** True for files either gate should evaluate: real `src/server/routes/**` source, excluding test
  *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and this repo's established

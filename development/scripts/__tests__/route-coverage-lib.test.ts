@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -13,6 +13,7 @@ import {
   loadLcov,
   loadRouteCoverage,
   mergeRouteTiers,
+  requireCompletedRouteTaps,
 } from "../route-coverage-lib.js";
 
 /**
@@ -172,4 +173,23 @@ test("loadCompletedRouteCoverage: rejects a missing, empty or unfinished report"
   assert.throws(read, /no measurable route coverage/);
   writeFileSync(lcovPath, record(["DA:1,1", "LF:1", "LH:1"]));
   assert.equal(read().length, 1);
+});
+
+test("the route floor requires a completed TAP report from every expected shard", t => {
+  const directory = mkdtempSync(path.join(tmpdir(), "route-floor-tap-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const tier = { directory, tier: "unit" };
+  const options = { shardCount: "2" };
+  const complete = "# tests 1\n# duration_ms 2\n";
+  for (const i of [1, 2]) {
+    const folder = path.join(directory, "shards", `route-coverage-unit-${i}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "test-results.unit.tap"), i === 1 ? complete : "TAP version 13\n");
+  }
+  assert.throws(() => requireCompletedRouteTaps(tier, options), /empty or unfinished/);
+  const second = path.join(directory, "shards", "route-coverage-unit-2", "test-results.unit.tap");
+  writeFileSync(second, complete);
+  assert.doesNotThrow(() => requireCompletedRouteTaps(tier, options));
+  rmSync(second);
+  assert.throws(() => requireCompletedRouteTaps(tier, options), /ENOENT/);
 });

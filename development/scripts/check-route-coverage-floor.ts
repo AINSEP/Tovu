@@ -23,8 +23,7 @@
  */
 import path from "node:path";
 import { evaluateFloor } from "@jini-ai/devops/checks/coverage";
-import { readCompletedTap } from "./check-test-baseline.js";
-import { LCOV_INTEGRATION_PATH, LCOV_UNIT_PATH, loadCompletedRouteCoverage, mergeRouteTiers } from "./route-coverage-lib.js";
+import { LCOV_INTEGRATION_PATH, LCOV_UNIT_PATH, loadCompletedRouteCoverage, mergeRouteTiers, requireCompletedRouteTaps } from "./route-coverage-lib.js";
 
 const FLOOR = { line: 99, branch: 68, funcs: 93 };
 const COVERAGE_DIR = path.dirname(LCOV_UNIT_PATH);
@@ -35,7 +34,7 @@ const TIERS = [
 
 function loadCoverageUnion() {
   const tiers = TIERS.map(({ name, lcovPath }) => {
-    readCompletedTap({ tapPath: path.join(COVERAGE_DIR, `test-results.${name}.tap`) });
+    requireCompletedRouteTaps({ directory: COVERAGE_DIR, tier: name }, { shardCount: process.env.ROUTE_COVERAGE_SHARDS });
     // Rejects an unfinished or empty report, which would otherwise read as 100%.
     return loadCompletedRouteCoverage({ lcovPath });
   });
