@@ -24,3 +24,14 @@ test('a pending image job advertises a real wait before polling without a red Ba
   }
   assert.match(playbook, /Pending job: `wait_for` with its poll_after_seconds/);
 });
+
+test('image URL guidance offers import before using the library viewer', () => {
+  assert.match(playbook, /Image URL to inspect.*Offer import first/);
+  assert.match(playbook, /`media_import_from_url`.*`media_view_image` by ID or slug/);
+});
+
+test('the image route waits for approval and preserves nearby drawing and accessibility guidance', () => {
+  assert.match(playbook, /Image URL to inspect.*Offer import first\. On approval, .*media_import_from_url/);
+  assert.match(playbook, /Show, draw or chart.*assistant_render_ui/);
+  assert.match(playbook, /Use my picture.*alt="" for decoration/);
+});

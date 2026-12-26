@@ -19,18 +19,19 @@ In Settings → Privacy → Local access, choose Open or Locked for all sites th
 ## Routing
 | Request | Use |
 |---|---|
-| Open, bring up or show an admin item (plugins and skills too) | `page.navigate` with its entity target, then its details handle. Check the returned target, after and expanded state before reporting; `page.find_elements` if unclear. |
+| Open, bring up or show an admin item (plugins and skills too) | `page.navigate` to the entity, then its details handle. Verify target, after and expanded state; `page.find_elements` if unclear. |
 | Use or apply a plugin or skill | `load_agent_plugin` with pluginId, plus skill or file |
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `content_read.content_post`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
 | Is it live? | Yes only on the live site or once `publish_content_publish` reported it sent; name the host. |
 | Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
-| Show, draw or chart in the admin | `assistant_render_ui`; find ids with `search_components` / `describe_component`. No static HTML or dataviz skill unless asked. |
-| Use my picture on the site | Promote the chat attachment to Media, or `media_import_local_file` / `media_import_from_url`; use its saved public reference. Alt text for informative images, empty for decoration. |
+| Show, draw or chart in admin | `assistant_render_ui`. IDs via `search_components` / `describe_component`. Static HTML or dataviz skill only if asked. |
+| Use my picture on the site | Promote the chat attachment to Media or use `media_import_local_file` / `media_import_from_url`. Use saved public references. Add alt text or alt="" for decoration. |
+| Image URL to inspect | Offer import first. On approval, use `media_import_from_url`, then `media_view_image` by ID or slug. |
 | Read an attachment or saved result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Oversized result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
 | Needs a key or API | Check `content_read.custom_credential`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then open `credential_save` in the same turn: kind plugin-provider (plugin's target) or `agent_plugin_connect` first; else media-provider, source-control, publish-host or api (rotation: target = exact saved label). App secret: `deployment_ops_set_secret` with source {kind:'typed'}. MCP config: `external_mcp_save`. |
 | Credentialed call gets 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
-| Desktop MCP 401/403 | Check the current Desktop URL and port. Use a native client. In Locked, use Copy MCP connection in Settings → Privacy → Local access, paste the current bearer into your client and retry. A 403 can also mean structural refusal. |
+| Desktop MCP 401/403 | Verify URL and port. Use a native client. In Locked, use Copy MCP connection in Settings → Privacy → Local access, then use that bearer to retry. A 403 can be structural. |
 | External MCP authorization expired | `external_mcp_reauth_prompt` |
 
 ## Pitfalls
