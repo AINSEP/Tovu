@@ -2,47 +2,7 @@
   {
     "file": "apps/admin/src/App.hooks.ts",
     "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/admin/src/components/AssistantDock/hooks/assistant-transport.hooks.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/auth/hooks/use-login.hooks.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/collections/hooks/use-collection-entry-editor.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/admin/src/features/collections/hooks/use-collections.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/admin/src/features/collections/hooks/use-edit-fields-dialog.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/collections/hooks/use-new-content-type-dialog.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/database/hooks/use-migrate-forward-section.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "apps/admin/src/features/deployment/deployment-i18n.tsx",
-    "rule": "no-generic-failure-text",
-    "value": 2
   },
   {
     "file": "apps/admin/src/features/deployment/hooks/use-deployment-overview.hooks.ts",
@@ -50,109 +10,14 @@
     "value": 1
   },
   {
-    "file": "apps/admin/src/features/deployment/hooks/use-publish-credentials.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/deployment/hooks/use-publish-credentials.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 4
-  },
-  {
-    "file": "apps/admin/src/features/deployment/hooks/use-static-export.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/deployment/hooks/use-static-export.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 3
-  },
-  {
-    "file": "apps/admin/src/features/media/hooks/use-edit-media-panel.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/admin/src/features/media/hooks/use-media.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/admin/src/features/media/hooks/use-remote-image-import.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/admin/src/features/pages/hooks/theme-canvas-dependencies.hooks.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "apps/admin/src/features/pages/hooks/use-page-editor.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/admin/src/features/pages/hooks/use-theme-canvas-styling.hooks.ts",
     "rule": "catch-reads-error",
     "value": 3
-  },
-  {
-    "file": "apps/admin/src/features/pages/hooks/use-theme-pages.hooks.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 3
-  },
-  {
-    "file": "apps/admin/src/features/plugins/hooks/use-plugins.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "apps/admin/src/features/providers/hooks/use-always-allow.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/recovery/hooks/use-recovery.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/roles/hooks/roles-row-actions.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/admin/src/features/security/hooks/use-access-tokens.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/security/hooks/use-access-tokens.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/security/hooks/use-other-credentials.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 2
-  },
-  {
-    "file": "apps/admin/src/features/security/security-i18n.ts",
-    "rule": "no-generic-failure-text",
-    "value": 23
-  },
-  {
-    "file": "apps/admin/src/features/security/SiteKeyTab.hooks.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/settings/hooks/use-external-mcp.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
   },
   {
     "file": "apps/admin/src/features/sites/hooks/use-live-import-site.hooks.ts",
@@ -170,57 +35,12 @@
     "value": 21
   },
   {
-    "file": "apps/admin/src/features/source-control/source-control-i18n.ts",
-    "rule": "no-generic-failure-text",
-    "value": 21
-  },
-  {
-    "file": "apps/admin/src/features/taxonomy/hooks/use-new-taxonomy-form.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/taxonomy/hooks/use-new-term-form.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/lib/admin-http/request.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/lib/settings-events.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/admin/src/lib/widget-embed-extension.hooks.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "apps/desktop/src/desktop-agent-inventory.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/desktop/src/desktop-agent-service.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/desktop/src/main/index.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/desktop/src/main/updates/product-telemetry-boot.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -233,26 +53,6 @@
     "file": "apps/desktop/src/owner-store-cli.ts",
     "rule": "catch-reads-error",
     "value": 4
-  },
-  {
-    "file": "apps/desktop/src/owner-store-cli.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "apps/desktop/src/owner-store-ipc.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/desktop/src/product-telemetry-preference.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/desktop/src/project-ipc.delete.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
   },
   {
     "file": "apps/desktop/src/project-ipc.server.ts",
@@ -280,11 +80,6 @@
     "value": 1
   },
   {
-    "file": "apps/desktop/src/renderer/use-site-preview.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/desktop/src/renderer/use-site-workspace.hooks.ts",
     "rule": "catch-reads-error",
     "value": 7
@@ -292,11 +87,6 @@
   {
     "file": "apps/desktop/src/renderer/use-sites-inventory.hooks.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/desktop/src/renderer/use-sites-inventory.hooks.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -327,12 +117,7 @@
   {
     "file": "apps/desktop/src/site-theme-preview.ts",
     "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/desktop/src/smoke-packaged-chat.ts",
-    "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/desktop/src/workspace-chat-ipc.ts",
@@ -352,11 +137,6 @@
   {
     "file": "apps/website/src/assistant/admin-screen-link-tool.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/assistant/cli-probe-cache.ts",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -380,11 +160,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/assistant/site/visitor-tool-budgets.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/cli/commands/agent-plugin-tokens.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -396,16 +171,6 @@
   },
   {
     "file": "apps/website/src/cli/commands/init.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/cli/commands/init.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/cli/commands/owner-store.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -415,108 +180,8 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/features/agent-plugins/exports/runtime.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/website/src/features/comments/provider-selection.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/database-transfer/destination-store.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/deployments/deploy-config-registry.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "apps/website/src/features/deployments/deploy-ops/agent-tools.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/deployments/deploy-targets/host-kit.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/deployments/publish-agent-tools.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/deployments/publish-credentials/store.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/deployments/publish-credentials/store.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/deployments/static-publish/adapter.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/deployments/static-publish/inspection.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/deployments/static-publish/publish-run.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/deployments/static-publish/verify.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/external-mcp/tool-registrations.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/form-destinations/deliver.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/form-destinations/deliver.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/form-destinations/port.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/forms/protect-existing-files.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/forms/submission-ip-expiry-sweep.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/features/fs-files/site-file-request.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/identity/api-key-secret.ts",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -525,122 +190,12 @@
     "value": 2
   },
   {
-    "file": "apps/website/src/features/identity/tool-registrations.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/mail-status/provider-operations.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/media/analytics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/media/view-image-tool.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/member-login/oidc-login.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/website/src/features/members/member-sign-in.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/members/repo.memory.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/newsletter/delivery/tool-registrations.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/newsletter/delivery/tool-registrations.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/newsletter/launch-gate.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/newsletter/tool-registrations.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/post/go-live-sweep.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/post/preview-tool.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/features/presentation/set-active-theme.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "apps/website/src/features/publish-content/apply-retire.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/publish-trust/handshake-client.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/publish-trust/keys.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/settings/settings-write-policies.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/settings/settings-write-policies.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/settings/visitor-tools-write.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/archive-media.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/features/site-backup/archive-paths.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/backup-service.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/static-export-selection.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -658,26 +213,6 @@
     "file": "apps/website/src/features/sites/site-preview/site-preview-store.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "apps/website/src/features/source-control/provider-registry.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/source-control/store.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "apps/website/src/features/source-control/store.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/source-control/tool-registrations.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
   },
   {
     "file": "apps/website/src/features/theme/duplicate-theme.ts",
@@ -705,16 +240,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/features/vendor-credentials/vault-adapter.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/platform/db/journal-kernel.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/platform/db/key-dependent-data.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -728,11 +253,6 @@
     "file": "apps/website/src/platform/db/vault-credential-inventory.ts",
     "rule": "catch-reads-error",
     "value": 4
-  },
-  {
-    "file": "apps/website/src/platform/express/async-route.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
   },
   {
     "file": "apps/website/src/platform/server-logs/index.ts",
@@ -762,7 +282,7 @@
   {
     "file": "apps/website/src/platform/site-dir/duplicate-pglite-store.ts",
     "rule": "failure-text-from-catalog",
-    "value": 3
+    "value": 2
   },
   {
     "file": "apps/website/src/platform/site-dir/duplicate-site.ts",
@@ -835,16 +355,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/admin-http/routes/media/put-providers.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/admin-http/routes/sites/sites-home.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/inbound/admin-http/routes/sites/warm-site-control.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -860,33 +370,18 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/admin-http/routes/users/create.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/inbound/assistant/agent-daemon-idle-park.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/assistant/agent-daemon-run-start.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/assistant/agent-daemon-server.ts",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -900,28 +395,8 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/public-http/http/site/member-auth-script.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/middleware/published-webmcp.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/server/inbound/public-http/middleware/site-consent.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/middleware/site-cookie-consent.ts",
-    "rule": "catch-reads-error",
-    "value": 12
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/middleware/site-cookie-consent.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -930,64 +405,9 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/public-http/routes/agent-plugin-surfaces/export-files.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/content/posts/get-by-slug.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/mail-feedback.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/members/unlink-identity.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/inbound/public-http/routes/oauth/callback-page.ts",
     "rule": "no-generic-failure-text",
     "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site-share.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site/analytics-ingest.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site/media-rendition.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site/media-rendition.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site/media-rendition.ts",
-    "rule": "no-generic-failure-text",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/site/search.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/shared/admin-failure.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/boot/boot-readiness-warnings.ts",
@@ -1007,12 +427,12 @@
   {
     "file": "apps/website/src/server/runtime/boot/process-error-guards.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/boot/production-readiness-gate.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/server/runtime/boot/site-key-boot-notice.ts",
@@ -1027,7 +447,7 @@
   {
     "file": "apps/website/src/server/runtime/composition/browser-analytics-http.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/server/runtime/composition/browser-analytics.ts",
@@ -1055,11 +475,6 @@
     "value": 2
   },
   {
-    "file": "apps/website/src/server/runtime/composition/modules/assistant-byok.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/server/runtime/composition/modules/assistant-chats.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -1073,11 +488,6 @@
     "file": "apps/website/src/server/runtime/composition/modules/assistant.ts",
     "rule": "catch-reads-error",
     "value": 3
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/modules/assistant.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
   },
   {
     "file": "apps/website/src/server/runtime/composition/modules/core.ts",
@@ -1102,7 +512,7 @@
   {
     "file": "apps/website/src/server/runtime/composition/move-site-storage.ts",
     "rule": "failure-text-from-catalog",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/server/runtime/composition/other-site-keys.ts",
@@ -1122,7 +532,7 @@
   {
     "file": "apps/website/src/server/runtime/composition/pending-agent-plugin-tokens.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/composition/plugin-credential-cards.ts",
@@ -1223,105 +633,5 @@
     "file": "apps/website/src/server/runtime/lifecycle/local-site-process.ts",
     "rule": "catch-reads-error",
     "value": 4
-  },
-  {
-    "file": "apps/website/src/server/runtime/lifecycle/site-idle-park.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/admin/src/features/security/hooks/use-copy-keys.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/media/verify-published-media.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/publish-content/connect-destination.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/publish-content/disconnect-tool.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/publish-content/peer-transport.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/publish-content/peers.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/publish-content/peers.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 3
-  },
-  {
-    "file": "apps/website/src/features/publish-content/publish-tool.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/site-backup/bundled-export-file-policy.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/import-restore-placement.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-backend.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-hosting.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-preparation-steps.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-registry.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-service.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-service.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/share-zip.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/site-backup/sources.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/features/site-backup/static-download-layout.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   }
 ]
