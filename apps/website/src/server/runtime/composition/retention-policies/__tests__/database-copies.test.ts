@@ -7,7 +7,7 @@ import test from "node:test";
 import { selectDatabaseCopiesToPrune } from "@jini-ai/db/sqlite";
 import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
-import { createDatabaseCopyPolicy } from "./database-copies.js";
+import { createDatabaseCopyPolicy } from "../database-copies.js";
 
 const fs = { readdir, lstat, unlink };
 const stamp = (day: number) => `pre-migrations-2026-11-${String(day).padStart(2, "0")}T10-00-00-000Z.db`;
@@ -134,10 +134,10 @@ test("an abort between ops folders stops the pass before the next folder", async
 });
 
 test("migration callback uses pruneMigrationCopies", () => {
-  const contentDb = readFileSync(new URL("../../../../platform/db/sqlite/content-db.ts", import.meta.url), "utf8");
+  const contentDb = readFileSync(new URL("../../../../../platform/db/sqlite/content-db.ts", import.meta.url), "utf8");
   assert.match(contentDb, /onBackupComplete:[\s\S]*?pruneMigrationCopies\(/);
   assert.match(contentDb, /runExclusive\(\{ opsDir[\s\S]*?migrateContentDatabase/);
   assert.doesNotMatch(contentDb, /pruneDatabaseCopies/);
-  const policy = readFileSync(new URL("./database-copies.ts", import.meta.url), "utf8");
+  const policy = readFileSync(new URL("../database-copies.ts", import.meta.url), "utf8");
   assert.match(policy, /runExclusive\([\s\S]*?pruneMigrationCopies\(/);
 });

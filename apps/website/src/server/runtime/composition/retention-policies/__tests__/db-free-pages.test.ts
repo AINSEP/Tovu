@@ -9,7 +9,7 @@ import type { SqliteCompactionFs, SqliteCompactionMarker, SqliteCompactionMarker
 import { withIdleTurn } from "@jini-ai/db/kernel";
 import { convertToIncrementalVacuum, incrementalVacuumStep } from "@jini-ai/db/sqlite";
 import { openSqliteFileKernel, sqliteConnectionOf } from "#src/platform/db/kernel/drivers/sqlite";
-import { createDbFreePagesPolicy, type DbFreePagesRequired, type SweepableDatabase } from "./db-free-pages.js";
+import { createDbFreePagesPolicy, type DbFreePagesRequired, type SweepableDatabase } from "../db-free-pages.js";
 
 const nodeFs: SqliteCompactionFs = {
   size: async (f) => fsp.stat(f).then((s) => s.size, (error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return 0; throw error; }),
@@ -132,7 +132,7 @@ test("shutdown drains before closing SQLite", async (t) => {
 });
 
 test("the policy never opens a second connection", () => {
-  const source = readFileSync(new URL("./db-free-pages.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../db-free-pages.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /openNativeSqlite|new Database/);
 });
 

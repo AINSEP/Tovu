@@ -17,9 +17,9 @@ import { captureStaticSite } from "#src/features/site-backup/static-download-hos
 import { captureDatabaseSnapshot } from "#src/features/site-backup/sources";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { POST_SEARCH_HOST } from "#src/features/post/search-host-config";
-import { createSiteTempRootPolicy } from "./temp-roots.js";
+import { createSiteTempRootPolicy } from "../temp-roots.js";
 
-const source = (file: string) => fs.readFileSync(new URL(file, import.meta.url), "utf8");
+const source = (file: string) => fs.readFileSync(new URL(file, new URL("../", import.meta.url)), "utf8");
 const OLD = new Date(0);
 const noSpace = async () => ({ bavail: 0, bsize: 1 });
 
@@ -172,7 +172,7 @@ test("root kept while the worker runs", async t => {
 
 test("a root with a live marker from another process is kept", { timeout: 30_000 }, async t => {
   const parent = tempParent(t);
-  const fixture = fileURLToPath(new URL("../../../../platform/db/sqlite/__tests__/import-database-parent.fixture.ts", import.meta.url));
+  const fixture = fileURLToPath(new URL("../../../../../platform/db/sqlite/__tests__/import-database-parent.fixture.ts", import.meta.url));
   const stage = async () => {
     const child = childProcess.fork(fixture, [], { execArgv: ["--import", "tsx"], stdio: ["ignore", "ignore", "inherit", "ipc"], env: { ...process.env, TMPDIR: parent, TMP: parent, TEMP: parent } });
     const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
@@ -203,5 +203,5 @@ test("the temp-root tidy is registered with the serving policies and the old sta
   const hostSource = source("../../../../features/site-backup/import-backend.ts");
   assert.equal((hostSource.match(/tidyImportDatabases/g) ?? []).length, 2);
   assert.doesNotMatch(hostSource, /tidyImportDatabases\s*\(/);
-  assert.match(fs.readFileSync(new URL("../../../../../../../node_modules/@jini-ai/devops/dist/backup/site/import-backend.js", import.meta.url), "utf8"), /registry\.expire\(\{\}\)/);
+  assert.match(fs.readFileSync(new URL("../../../../../../../../node_modules/@jini-ai/devops/dist/backup/site/import-backend.js", import.meta.url), "utf8"), /registry\.expire\(\{\}\)/);
 });
