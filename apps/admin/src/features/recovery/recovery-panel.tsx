@@ -48,5 +48,8 @@ export function Recovery({ useRecoveryHook = useWiredRecovery, useRestoreFlowHoo
     dictionaries={SETTINGS_DIALOG_DICTIONARIES} viewerTimeZone={VIEWER_TIME_ZONE}
     copy={{ t, sinceDiscardMessage, discardCountLine, baselineUnavailableMessage, restorePlanReadyMessage, restoreDoneMessage,
       categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone,
-      restoreButtonAccessibleName: input => names.get(input.point.id) ?? restoreButtonAccessibleName(input) }} />;
+      restoreButtonAccessibleName: input => {
+        const pointId = "id" in input.point && typeof input.point.id === "string" ? input.point.id : undefined;
+        return (pointId && names.get(pointId)) || restoreButtonAccessibleName(input);
+      } }} />;
 }
