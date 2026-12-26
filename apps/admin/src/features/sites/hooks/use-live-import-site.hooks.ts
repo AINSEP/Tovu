@@ -63,8 +63,12 @@ function sleep({ ms, signal }: { ms: number; signal: AbortSignal }): Promise<voi
 }
 
 /** A site is ready for import only when it is running and has an admin address. @complexity O(1). */
-function hasRunningAdmin({ state }: { state: AdminLocalSiteState | undefined }, _optional = {}): boolean {
-  return Boolean(state?.status === "running" && state.adminUrl);
+function runningAdminUrl({ state }: { state: AdminLocalSiteState | undefined }, _optional = {}): string | null {
+  return state?.status === "running" && state.adminUrl ? state.adminUrl : null;
+}
+
+function retryPause({ wait, signal }: { wait?: (required: { ms: number }) => Promise<void>; signal: AbortSignal }) {
+  return wait ?? (({ ms }: { ms: number }) => sleep({ ms, signal }));
 }
 
 /**
@@ -76,15 +80,17 @@ async function startAndWait(
   { port, name, wait, attempts, signal }: { port: SitesPort; name: string; wait?: (required: { ms: number }) => Promise<void>; attempts: number; signal: AbortSignal },
   _optional = {},
 ): Promise<string | null> {
+  const pause = retryPause({ wait, signal });
   let state = (await port.manageLocalSite?.({ name, action: "start", confirmed: true })) as AdminLocalSiteState | undefined;
-  for (let tries = 0; !hasRunningAdmin({ state }); tries += 1) {
+  for (let tries = 0; ; tries += 1) {
+    const adminUrl = runningAdminUrl({ state });
+    if (adminUrl) return adminUrl;
     if (tries >= attempts || state?.status === "crashed") return null;
     signal.throwIfAborted();
-    await (wait ? wait({ ms: 1000 }) : sleep({ ms: 1000, signal }));
+    await pause({ ms: 1000 });
     signal.throwIfAborted();
     state = (await port.listSites()).localSites?.find((site) => site.name === name);
   }
-  return state?.adminUrl ?? null;
 }
 
 function liveImportFailureReason(failure: unknown, t: Translate): string {

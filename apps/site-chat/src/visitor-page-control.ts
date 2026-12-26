@@ -105,8 +105,7 @@ async function beginInvocation(
 
 type AttachArgs = { document: Document; send: typeof fetch; signal: AbortSignal; state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void };
 
-/** Attaches this document once; `undefined` when the page publishes nothing or the server declines. */
-async function attachPage({ document, send, signal, state, beforeNavigate, navigateWhenReady }: AttachArgs, _options = {}): Promise<PageBinding | undefined> {
+async function readPageAttachment({ document, send, signal }: Pick<AttachArgs, "document" | "send" | "signal">) {
   const config = document.getElementById('tovu-visitor-publication');
   const root = document.querySelector<HTMLElement>('[data-visitor-page-root]');
   if (!config || !root || signal.aborted) return undefined;
@@ -115,6 +114,14 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   if (!response.ok || signal.aborted) return undefined;
   const { tabCredential } = await response.json();
   if (signal.aborted || typeof tabCredential !== 'string') return undefined;
+  return { root, publication, tabCredential };
+}
+
+/** Attaches this document once; `undefined` when the page publishes nothing or the server declines. */
+async function attachPage({ document, send, signal, state, beforeNavigate, navigateWhenReady }: AttachArgs, _options = {}): Promise<PageBinding | undefined> {
+  const attachment = await readPageAttachment({ document, send, signal });
+  if (!attachment || signal.aborted) return undefined;
+  const { root, publication, tabCredential } = attachment;
   const credentials = () => ({ 'x-frontend-tab': tabCredential, 'x-visitor-publication': publication.revision });
   const pages: Record<string, DomPageDriverPage> = {};
   let sessionId: string | undefined;
@@ -176,7 +183,7 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
     }, (error: unknown) => { attaching = undefined; throw error; });
   return {
     async headers({ signal }: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
-      if (signal?.aborted || attachAbort.signal.aborted) return {};
+      if ([signal, attachAbort.signal].some(candidate => candidate?.aborted)) return {};
       const current = ++generation;
       const stale = () => current !== generation || signal?.aborted;
       turnBound = false;

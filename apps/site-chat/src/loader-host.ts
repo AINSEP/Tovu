@@ -42,7 +42,7 @@ export function startSiteChatLoader({ install, loadAssets }: {
     }
   });
   events.addEventListener('click', event => {
-    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!isUnmodifiedPrimaryClick(event)) return;
     const target = event.target as Element | null;
     const anchor = target?.closest?.('a[href="#open-chat"]');
     if (!anchor || anchor.hasAttribute('download')) return;
@@ -51,6 +51,11 @@ export function startSiteChatLoader({ install, loadAssets }: {
     event.preventDefault();
     void loader.activate({});
   });
+}
+
+function isUnmodifiedPrimaryClick(event: MouseEvent): boolean {
+  return !event.defaultPrevented && event.button === 0
+    && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
 function prepareSiteChatLoadIntent({ document, root, button, location }: {

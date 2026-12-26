@@ -249,6 +249,10 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     flags.failed = true;
     handlers.onError(visitorFacingError({ error }));
   };
+  const notifyFinished = (duplicate?: VisitorDuplicateOutcome): void => {
+    if (duplicate && handlers.onDuplicate) handlers.onDuplicate(duplicate);
+    else handlers.onDone(collected);
+  };
   const finish = ({ expectReply = true, duplicate }: { expectReply?: boolean; duplicate?: VisitorDuplicateOutcome } = {}): void => {
     if (flags.settled) return;
     const noReply = expectReply && !duplicate && !flags.failed && !flags.replied;
@@ -260,8 +264,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     approvalSlot.clearApproval();
     if (noReply) handlers.onError(visitorFacingError({ error: new VisitorRunError({ message: NO_REPLY_REASON, code: "NO_REPLY" }) }));
     options.onToolConfirmation?.({ directive: null });
-    if (duplicate && handlers.onDuplicate) handlers.onDuplicate(duplicate);
-    else handlers.onDone(collected);
+    notifyFinished(duplicate);
   };
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
@@ -397,18 +400,27 @@ function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventC
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
-function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>; ctx: EventContext }, _options = {}) {
+type RunFinishedEvent = Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>;
+
+function parkFinishedApproval({ event, ctx }: { event: RunFinishedEvent; ctx: EventContext }): boolean {
+  if (event.outcome?.type !== "interrupt") return false;
+  const interrupt = readAgUiConfirmationInterrupt({ event }, {});
+  const directive = interrupt && approvalDirective({ interrupt,
+    metadata: event.outcome.interrupts.find(value => value.id === interrupt.interruptId)?.metadata });
+  if (!directive) {
+    ctx.life.fail({ error: new VisitorRunError({ message: "the site sent an invalid approval request", code: "INVALID_APPROVAL" }) });
+    return false;
+  }
+  parkApproval({ directive, ctx });
+  return true;
+}
+
+function handleRunFinished({ event, ctx }: { event: RunFinishedEvent; ctx: EventContext }, _options = {}) {
   if (!ctx.wire.started || !matchesActiveRun({ event, wire: ctx.wire })) return;
   const { input, options, runId } = ctx.args;
   const { life } = ctx;
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
-  if (event.outcome?.type === "interrupt") {
-    const interrupt = readAgUiConfirmationInterrupt({ event }, {});
-    const directive = interrupt && approvalDirective({ interrupt,
-      metadata: event.outcome.interrupts.find(value => value.id === interrupt.interruptId)?.metadata });
-    if (directive) return parkApproval({ directive, ctx });
-    life.fail({ error: new VisitorRunError({ message: "the site sent an invalid approval request", code: "INVALID_APPROVAL" }) });
-  }
+  if (parkFinishedApproval({ event, ctx })) return;
   life.finish();
   // Only "navigation" releases the deferred page action; any other reason is server telemetry.
   const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
@@ -457,6 +469,17 @@ function handleAgUiEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
   (EVENT_HANDLERS[event.type] as ((args: { event: AGUIEvent; ctx: EventContext }) => void) | undefined)?.({ event, ctx });
 }
 
+function readRefusalText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function resolveHttpRefusal({ body, message, httpCode }: { body: unknown; message: string; httpCode: string }) {
+  const refusal: Record<string, unknown> = isRecord(body) ? body : {};
+  const reference = readRefusalText(refusal.errorId);
+  const reason = readRefusalText(refusal.error) ?? message;
+  return { message: reference ? reason + ` Error ID: ${reference}` : reason, code: readRefusalText(refusal.code) ?? httpCode };
+}
+
 async function settleRefusal({ response, ctx }: { response: Response; ctx: EventContext }, _options = {}) {
   const { life, args } = ctx;
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
@@ -472,15 +495,12 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
       return;
     }
   }
-  const refusal = isRecord(body) ? body : undefined;
-  const code = typeof refusal?.code === "string" && refusal.code ? refusal.code : httpCode;
-  if (response.status === 409 && code === "DUPLICATE_TURN") {
+  const refusal = resolveHttpRefusal({ body, message, httpCode });
+  if (response.status === 409 && refusal.code === "DUPLICATE_TURN") {
     life.finish({ duplicate: args.identity });
     return;
   }
-  const reference = typeof refusal?.errorId === "string" && refusal.errorId ? ` Error ID: ${refusal.errorId}` : "";
-  const reason = typeof refusal?.error === "string" && refusal.error ? refusal.error : message;
-  life.fail({ error: new VisitorRunError({ message: reason + reference, code }) });
+  life.fail({ error: new VisitorRunError(refusal) });
   life.finish();
 }
 
