@@ -4,6 +4,7 @@ import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contrac
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { dirname, join } from "node:path";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { createToolRegistry } from "@jini-ai/core";
 import { type LiveChatsOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
@@ -133,8 +134,22 @@ export function warmClaudeEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean 
   return env.TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
 }
 
-export function createScopeAgentExecutor({ liveChats, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console = globalThis.console }: {
-  lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>;
+/**
+ * Where this site's Codex chat state lives: `ops/codex-state` beside its databases (`content.db`, `chat.db`).
+ * Codex writes each conversation's rollout (the transcript) into this store so a later turn can resume it, so the
+ * store holds chat history and follows the same rule as `chat.db`: it sits in the site's private `ops/` folder,
+ * which is not served, not a publish or duplicate input, and not part of a content backup. Jini creates the folder
+ * owner-only on the first staged run, and the folder name is fixed so the state survives restarts.
+ * @param contentDbPath - The site's content database, as the daemon's bootstrap snapshot reports it.
+ * @returns An absolute path when `contentDbPath` is absolute; nothing is created here.
+ * @complexity O(1). No I/O.
+ */
+export function codexSessionStoreDirectory({ contentDbPath }: { contentDbPath: string }, _optional = {}): string {
+  return join(dirname(contentDbPath), "ops", "codex-state");
+}
+
+export function createScopeAgentExecutor({ liveChats, lifecycle, assistantRuntime, codexSessionStoreDir, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console = globalThis.console }: {
+  lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>; codexSessionStoreDir: string;
   liveChats: LiveChatsOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
   console?: Pick<Console, 'error'>;
 }, _optional = {}) {
@@ -143,7 +158,10 @@ const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostE
 // `@jini-ai/daemon` pins its own exact `@jini-ai/agent-runtime`, which an install can nest as an older copy, and a runtime of its own
 // would look agents up there, so a CLI the picker shows (e.g. one added in a newer agent-runtime) would fail to start with an unknown
 // agent id. The binding also owns the runtime state and the Codex / Pi definition policies, so none is passed to the executor.
-const agentRuntime = createAgentRuntimeBindings({ runtime: assistantRuntime }) satisfies AgentRuntimePort;
+// The Codex session store is passed here, not to `createNativeAgentRuntime`, because the site's database folder is only known
+// once the bootstrap snapshot arrives, after that runtime exists. Without a store Jini stages every Codex run in a throwaway
+// home and refuses any follow-up turn that carries a resume id, so a second chat message would fail instead of resuming.
+const agentRuntime = createAgentRuntimeBindings({ runtime: assistantRuntime }, { codexSessionStoreDir }) satisfies AgentRuntimePort;
 const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, hostEnv: assistantRuntime.hostEnv, agentRuntime }, {
   onCleanupFailure: ({ runId }) => { cleanupFailures.add(runId); console.error('[agent-daemon] CLI cleanup failed'); },
   liveChats,

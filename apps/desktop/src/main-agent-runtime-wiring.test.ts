@@ -6,9 +6,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL } from "node:url";
-import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
+import { createAgentRuntimeBindings, createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
@@ -112,12 +114,16 @@ test("desktop app creates one runtime outside window/site callbacks", async () =
   assert.equal((source.match(/createNativeAgentRuntime\(/g) ?? []).length, 1);
   let creations = 0;
   const env = { PATH: "/fixture/desktop", CODEX_DISABLE_PLUGINS: "1" };
+  const profile = path.join(os.tmpdir(), "fixture-desktop-profile");
   const context = vm.createContext({
     process: { env },
-    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0]) => {
+    app: { getPath: (name: string) => name === "userData" ? profile : assert.fail(`unexpected path ${name}`) },
+    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0], optional?: Parameters<typeof createNativeAgentRuntime>[1]) => {
       creations++;
       assert.equal(input.env, env);
-      return createNativeAgentRuntime(input);
+      // The profile folder is where Jini keeps Codex chat state, so follow-up turns can resume.
+      assert.equal(optional?.appDataDir, profile);
+      return createNativeAgentRuntime(input, optional);
     },
   });
   vm.runInContext(declarations[0]!, context);
@@ -126,7 +132,45 @@ test("desktop app creates one runtime outside window/site callbacks", async () =
   assert.equal(first, second);
   assert.equal(creations, 1);
   assert.deepEqual(first.hostEnv, env);
+  assert.equal(first.codex.sessionStoreDirectory, path.resolve(profile, "codex-state"));
   await first.dispose({});
+});
+
+/** Regression: without an app-private store Jini refuses every Codex turn that carries a resume id. */
+test("desktop chat can stage a resumed Codex turn from the app profile store", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-codex-store-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const profile = path.join(root, "profile");
+  const nativeHome = path.join(root, "native-codex");
+  fs.mkdirSync(nativeHome);
+  const env = { PATH: process.env.PATH ?? "", HOME: root, CODEX_HOME: nativeHome };
+  const context = vm.createContext({
+    process: { env }, app: { getPath: () => profile },
+    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0], optional?: Parameters<typeof createNativeAgentRuntime>[1]) =>
+      createNativeAgentRuntime(input, optional),
+  });
+  vm.runInContext((source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [])[0]!, context);
+  const runtime = vm.runInContext("desktopAgentRuntime", context) as ReturnType<typeof createNativeAgentRuntime>;
+  t.after(() => runtime.dispose({}));
+  // The same binding desktop chat builds in bindDesktopExecution, with no second argument.
+  const bindings = createAgentRuntimeBindings({ runtime });
+  const def = bindings.defs.get({ id: "codex" });
+  assert.ok(def);
+  const writes = new Map<string, string>();
+  const { mcpHome } = bindings.strategies.for({ def });
+  assert.ok(mcpHome, "Codex declares a staged home");
+  const staged = await mcpHome.stage({
+    runId: "resume-turn", resumeSessionId: "thread-from-first-turn", hostEnv: runtime.hostEnv,
+    io: { readFile: async () => "", writeFile: async ({ path: file, content }) => { writes.set(file, content); } },
+  });
+  assert.equal(staged.kind, "staged", staged.kind === "refused" ? staged.message : "");
+  if (staged.kind !== "staged") return;
+  const store = path.join(profile, "codex-state");
+  assert.ok(staged.home.path.startsWith(path.join(store, "run-homes")), staged.home.path);
+  assert.match(writes.get(path.join(staged.home.path, "config.toml")) ?? "", /^sqlite_home\s*=.*codex-state/m);
+  // Jini creates the store lazily and owner-only, because it holds chat transcripts.
+  if (process.platform !== "win32") assert.equal(fs.statSync(store).mode & 0o077, 0);
+  await staged.home.cleanup();
 });
 
 test("quit waits for owned runtime disposal even without sites and disposes once across repeated quits", async () => {
