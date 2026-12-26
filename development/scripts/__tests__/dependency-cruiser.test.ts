@@ -92,6 +92,15 @@ test("deep-import rules exempt tests and current composition, retaining other pr
     fs.writeFileSync(callerPath, imports.join("\n"));
   }
 
+  const registrationCaller = "server/runtime/composition/tool-catalog-manifest.ts";
+  fs.writeFileSync(path.join(src, "features/theme/tool-registrations.ts"), "export {};\n");
+  fs.writeFileSync(path.join(src, "features/theme/trash-theme-tool.ts"), "export {};\n");
+  fs.writeFileSync(path.join(src, registrationCaller), [
+    'import "../../../features/theme/tool-registrations.js";',
+    'import "../../../features/theme/trash-theme-tool.js";',
+    'import "../../../features/theme/internal.js";',
+  ].join("\n"));
+
   const result = spawnSync(process.execPath, [
     path.join(REPO_ROOT, "node_modules/dependency-cruiser/bin/dependency-cruise.mjs"),
     "--config", ".dependency-cruiser.mjs", "--output-type", "json", "apps/website/src",
@@ -115,4 +124,10 @@ test("deep-import rules exempt tests and current composition, retaining other pr
     (violation: { rule: { name: string }; from: string }) =>
       violation.rule.name.startsWith("no-deep-value-imports-from-db-sqlite:") && violation.from.endsWith("consumer.test.ts"),
   ), false, "colocated adapter tests must also be exempt from the companion rules");
+  assert.deepEqual(report.summary.violations.filter(
+    (violation: { rule: { name: string } }) => violation.rule.name.startsWith("no-non-seam-deep-imports-from-tool-registration-caller:"),
+  ).map((violation: { from: string; to: string; rule: { severity: string } }) =>
+    [violation.from, violation.to, violation.rule.severity]), [
+    [`apps/website/src/${registrationCaller}`, "apps/website/src/features/theme/internal.ts", "error"],
+  ], "registration and reviewed bindings are allowed while private imports fail");
 });
