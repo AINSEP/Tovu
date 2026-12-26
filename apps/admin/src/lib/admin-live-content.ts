@@ -233,8 +233,7 @@ function applyTransferChange({ active, basis, input, id, stale, consumeOffer }: 
   return result;
 }
 
-function isCurrentMovePanel({ active, basis, id, expectedSavedVersion }: {
-  active: AdminContentTarget;
+function isCurrentMovePanel(active: AdminContentTarget, { basis, id, expectedSavedVersion }: {
   basis: PanelOffer;
   id: unknown;
   expectedSavedVersion: unknown;
@@ -253,7 +252,7 @@ function applyMoveChange({ active, basis, itemId, direction, id, expectedSavedVe
   stale: ToolResult;
   consumeOffer: () => void;
 }): ToolResult {
-  if (!isCurrentMovePanel({ active, basis, id, expectedSavedVersion })) return stale;
+  if (!isCurrentMovePanel(active, { basis, id, expectedSavedVersion })) return stale;
   if (typeof itemId !== "string" || (direction !== "up" && direction !== "down") ||
       !active.move({ itemId, direction: direction === "up" ? -1 : 1 })) {
     return { status: "unavailable", guidance: "That item cannot move in this direction. Check its ID and order with get_page_context." };
@@ -304,7 +303,7 @@ function readTransferPanel({ panel, ports, offer }: {
   return { ...state, revision };
 }
 
-function offerMove({ target, ports }: { target: AdminContentTarget | undefined; ports: ContentPorts }): PanelOffer | undefined {
+function offerMove({ target, ports }: { target: AdminContentTarget | null | undefined; ports: ContentPorts }): PanelOffer | undefined {
   if (!target || !("panel" in target) || !target.draftRevision) return undefined;
   return { kind: "move", revision: target.draftRevision, version: target.panel.version, binding: ports.readBinding?.() };
 }
