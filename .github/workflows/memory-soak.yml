@@ -150,7 +150,11 @@ jobs:
           # Build outside the Tovu checkout: tsc adds every ancestor node_modules/@types by default, so
           # Tovu's own @types would replace Jini's lockfile types and fail Jini's build (TS2375/TS2339).
           mv .soak-jini "$RUNNER_TEMP/soak-jini"
-          (cd "$RUNNER_TEMP/soak-jini" && pnpm install --frozen-lockfile && pnpm -r --no-bail run build)
+          (
+            cd "$RUNNER_TEMP/soak-jini"
+            pnpm install --frozen-lockfile
+            pnpm -r --no-bail run build
+          )
           JINI_PACKAGES_DIR="$RUNNER_TEMP/soak-jini/packages" node development/scripts/link-jini.mjs
       # Electron 45 has no postinstall: its binary arrives only through the install-electron bin.
       - id: electron

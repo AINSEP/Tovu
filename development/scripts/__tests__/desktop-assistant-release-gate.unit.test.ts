@@ -64,11 +64,13 @@ test('the autonomous release chain stops at a draft without adding a prerelease 
 // 2026-11-13: a bare `npx vite build` in apps/site-chat runs only the main config and ships no
 // site-assistant-loader.js or vanilla bundle, so packaged sites showed no chat bubble.
 test('every site-chat build in the release workflow runs the full npm build (all three vite configs)', () => {
-  const lines = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? [])
-    .flatMap((step: any) => String(step.run ?? '').split('\n'))
-    .filter((line: string) => line.includes('apps/site-chat'));
-  assert.ok(lines.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
-  for (const line of lines) assert.match(line, /\(cd apps\/site-chat && npm ci && npm run build\)/, line);
+  const commands = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? [])
+    .map((step: any) => String(step.run ?? ''))
+    .filter((run: string) => run.includes('apps/site-chat'));
+  assert.ok(commands.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
+  for (const run of commands) {
+    assert.match(run, /\(\s*cd apps\/site-chat\s+npm ci\s+npm run build\s*\)/, run);
+  }
 });
 
 // 2026-11-29: build_only proves a candidate (all rows signed and verified, manifests merged,
