@@ -1,25 +1,33 @@
+import { useEffect, type ReactNode } from "react";
 import type { AuthenticationSettingsShellProps } from "@jini-ai/admin/screens/authentication/authentication-host-slots";
-import { I18nProvider, SETTINGS_DIALOG_DICTIONARIES, SettingsDialogShell } from "@jini-ai/ui";
+import { I18nProvider, SETTINGS_DIALOG_DICTIONARIES, SettingsDialogShell, useI18n } from "@jini-ai/ui";
 import "@jini-ai/ui/settings-dialog.css";
 import "@jini-ai/admin/screens/authentication/authentication.css";
 
-/**
- * @file The host's bindings for the Jini Authentication screen — what Tovu injects besides its
- * hooks, product name, provider catalog and secret input: the inline settings-dialog shell, inside
- * the shell's own i18n provider (the shell's chrome copy is its own dictionary, independent of the
- * admin locale) and with the shell's stylesheet plus this page's `jini-source-config-*` rules loaded.
- */
+/** Keep the provider mounted on locale changes so the inline shell retains its selected tab. */
+function SyncAuthenticationLocale({ locale }: { locale: string }) {
+  const { locale: activeLocale, setLocale } = useI18n();
+  useEffect(() => {
+    if (activeLocale !== locale) setLocale(locale);
+  }, [activeLocale, locale, setLocale]);
+  return null;
+}
 
-/** `@jini-ai/ui`'s settings shell as the Authentication page's `SettingsShell` slot. */
-export function AuthenticationSettingsShell(props: AuthenticationSettingsShellProps) {
+export function AuthenticationLocaleProvider({ children, locale }: { children: ReactNode; locale: string }) {
   return (
-    <I18nProvider
-      initialLocale="en"
-      dictionaries={SETTINGS_DIALOG_DICTIONARIES}
-      fallbackLocale="en"
-      syncDocumentAttributes={false}
-    >
-      <SettingsDialogShell {...props} tabs={[...props.tabs]} />
+    <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES}
+      fallbackLocale="en" syncDocumentAttributes={false}>
+      <SyncAuthenticationLocale locale={locale} />
+      {children}
     </I18nProvider>
   );
+}
+
+export function useAuthenticationLocale(): string {
+  return useI18n().locale;
+}
+
+/** Bind the inline shell and its styles at the host boundary. */
+export function AuthenticationSettingsShell(props: AuthenticationSettingsShellProps) {
+  return <SettingsDialogShell {...props} tabs={[...props.tabs]} />;
 }
