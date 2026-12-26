@@ -94,27 +94,31 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
   };
 }
 
-export function StaticSiteTab({ useStaticPublishHook = useStaticPublish }: { useStaticPublishHook?: typeof useStaticPublish } = {}) {
+function createStaticPublishHook({ setReview }: { setReview: (review: ReturnType<typeof readPublishConsentReview>) => void }) {
+  const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
+  const useStaticPublish = bindStaticPublish({ hooks, deps: { ...deps, port: {
+    ...deps.port,
+    async triggerPublish(required, optional) {
+      setReview(undefined);
+      try {
+        return await deps.port.triggerPublish(required, optional);
+      } catch (error) {
+        // Capture the typed refusal before the controller formats it as a general failure.
+        setReview(readPublishConsentReview({ error }));
+        throw error;
+      }
+    },
+  } } });
+  return () => useStaticPublish({});
+}
+
+export function StaticSiteTab({ createPublishHook = createStaticPublishHook }: { createPublishHook?: typeof createStaticPublishHook } = {}) {
   const [review, setReview] = useState<ReturnType<typeof readPublishConsentReview>>();
   const [Tab] = useState(() => {
-    const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
-    const useStaticPublish = bindStaticPublish({ hooks, deps: { ...deps, port: {
-      ...deps.port,
-      async triggerPublish(required, optional) {
-        setReview(undefined);
-        try {
-          return await deps.port.triggerPublish(required, optional);
-        } catch (error) {
-          // Capture the typed refusal before the controller formats it as a general failure.
-          setReview(readPublishConsentReview({ error }));
-          throw error;
-        }
-      },
-    } } });
     return bindStaticSiteTabWithFormWarning({ props: {
       ...STATIC_SITE_TAB_PROPS,
       kit: { ...STATIC_SITE_TAB_PROPS.kit, ErrorNotice: PublishConsentNotice },
-      hooks: { ...STATIC_SITE_TAB_PROPS.hooks, useStaticPublishHook: () => useStaticPublishHook({}) },
+      hooks: { ...STATIC_SITE_TAB_PROPS.hooks, useStaticPublishHook: createPublishHook({ setReview }) },
     } });
   });
   return <PublishConsentReview.Provider value={review}><Tab /></PublishConsentReview.Provider>;
