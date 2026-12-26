@@ -209,7 +209,7 @@ test("a JSON request for an absent home listing falls through to the site 404", 
   const baseUrl = await startTestServer(createApp(deps), t);
   const home = await fetch(`${baseUrl}/`);
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /<main>home<\/main>/);
+  assert.match(await home.text(), /This is your home page\./);
 
   const response = await fetch(`${baseUrl}/_more/1/0.json`);
 
