@@ -212,11 +212,18 @@ test("CLI selects changed routes, loads both LCOV tiers, and returns failure or 
   assert.ok(passing.stdout.includes(`${route}: unit 99.00% branch, integration 95.00% branch`));
 });
 
-test("evaluateFileTiers: tiers that disagree on the static branch total fail both tiers instead of trusting the unit record", () => {
-  const result = evaluateFileTiers("src/server/routes/site/example.ts", fileCoverage({ brf: 100, brh: 100 }), fileCoverage({ brf: 90, brh: 90 }));
-  assert.equal(result.ok, false);
-  assert.equal(result.unit.detail, "inconsistent branch totals between tiers");
-  assert.equal(result.integration.detail, "inconsistent branch totals between tiers");
+test("evaluateFileTiers applies each threshold to that tier's own branch total", () => {
+  const file = "src/server/routes/site/example.ts";
+  const unit = fileCoverage({ brf: 100, brh: 99 });
+  const passing = evaluateFileTiers(file, unit, fileCoverage({ brf: 80, brh: 76 }));
+  assert.equal(passing.ok, true);
+  assert.equal(passing.unit.pctValue, 99);
+  assert.equal(passing.integration.pctValue, 95);
+
+  const failing = evaluateFileTiers(file, unit, fileCoverage({ brf: 80, brh: 75 }));
+  assert.equal(failing.ok, false);
+  assert.equal(failing.unit.ok, true);
+  assert.equal(failing.integration.pctValue, 93.75);
 });
 
 test("evaluateFileTiers: no record on either tier keeps this repo's 'never loaded' explanation", () => {

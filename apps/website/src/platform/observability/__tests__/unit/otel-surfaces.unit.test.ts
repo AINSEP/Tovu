@@ -54,6 +54,8 @@ test("an outbound failure exports ERROR status, error.type and an exception even
   assert.equal(span.status.code, SpanStatusCode.ERROR);
   assert.equal(span.attributes["error.type"], "ECONNREFUSED");
   assert.deepEqual(span.events.map((event) => [event.name, event.attributes?.["exception.type"]]), [["exception", "ECONNREFUSED"]]);
+  assert.equal(span.events[0]?.attributes?.["exception.message"], undefined);
+  assert.equal(span.events[0]?.attributes?.["exception.stacktrace"], undefined);
   assert.doesNotMatch(JSON.stringify(span.attributes), /hooks|s3cret/);
 });
 
