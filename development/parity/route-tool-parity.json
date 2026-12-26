@@ -4126,6 +4126,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
     "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
     "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#LocalAccessControls:fef40676bf30": "chatless:the wrapper renders individually inventoried mode buttons and a private clipboard action.",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:eb8acf47a3b3": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3c407ec66361": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
