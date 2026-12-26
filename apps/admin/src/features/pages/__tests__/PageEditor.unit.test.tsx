@@ -950,6 +950,13 @@ describe("view toggle (Preview / Interactive / HTML)", () => {
     expect(screen.getByTitle("Page preview")).toBeInTheDocument();
   });
 
+  it("shows the cookie consent warning for a direct frame while keeping its source editable", () => {
+    const html = '<iframe src="https://video.example/player"></iframe>';
+    renderEditor({ view: "html", html });
+    expect(screen.getByText(/load without asking visitors for cookie consent/)).toBeVisible();
+    expect(screen.getByDisplayValue(html)).not.toHaveAttribute("readonly");
+  });
+
   it("renders an editable HTML textarea (not the preview) in html view", () => {
     renderEditor({ view: "html", html: "<p>hi</p>" });
     expect(screen.getByLabelText("Page HTML")).toHaveValue("<p>hi</p>");

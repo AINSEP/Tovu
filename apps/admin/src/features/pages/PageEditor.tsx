@@ -1,3 +1,4 @@
+import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ComponentProps } from "react";
 import { bindPageEditorHost } from "@jini-ai/admin/pages/page-editor-host";
 import { DevicePreviewFrame } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewFrame";
@@ -51,10 +52,12 @@ function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, 
   const controller = usePageEditorHook({ routeSlug: props.slug });
   useOpenHtmlAfterConversion({ controller, result: conversion.result });
   const readOnly = pageBodyIsReadOnly({ page: controller.page });
+  const consentWarning = !readOnly && htmlConsentWarning({ html: controller.html });
   const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
   return (
     <>
       <PageBodyNotice controller={controller} conversion={conversion} readOnly={readOnly} />
+      {consentWarning ? <div className="notice warning" role="status">{controller.t(consentWarning)}</div> : null}
       <BoundPageEditor {...props} usePageEditorHook={() => shown} />
     </>
   );

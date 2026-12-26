@@ -1,4 +1,6 @@
-import type { PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
+import { contributePagesTools, type PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
+import type { ToolRegistration } from "@jini-ai/core";
+import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
 import type { RecordedHtmlWrites, RecordPageHtmlWritePort } from "@jini-ai/core/contracts/site/page-html-store";
@@ -64,3 +66,23 @@ export const pagesToolHost = {
   readTheme: readPageTheme,
   recordWrite: ({ deps }: { deps: PagesToolDeps }): RecordPageHtmlWritePort => (required, optional) => recordAssistantPageHtmlWrite({ deps: { ...deps, editPermission: PAGES_EDIT_HTML_PERMISSION, summary: SUMMARY }, ...required }, optional),
 };
+
+/** Add the site-specific notice after each successful authoring call, including items run in batches. */
+function warnOnPageHtmlWrite({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
+  const { id } = registration.descriptor;
+  if (id !== "pages_write_html" && id !== "pages_write_region") return registration;
+
+  return { ...registration, handler: async (ctx, options) => {
+    const result = await registration.handler(ctx, options) as { written: boolean; warning?: string };
+    if (!result.written) return result;
+    const { html } = ctx.input as { html: string };
+    const warning = htmlConsentWarning({ html });
+    return warning ? { ...result, warning: [result.warning, warning].filter(Boolean).join(" ") } : result;
+  } };
+}
+
+export function contributeSitePagesTools(_required: Record<string, never>, _options = {}) {
+  const contribution = contributePagesTools({ host: pagesToolHost });
+  return { ...contribution, build: (...args: Parameters<typeof contribution.build>) =>
+    contribution.build(...args).map(registration => warnOnPageHtmlWrite({ registration })) };
+}
