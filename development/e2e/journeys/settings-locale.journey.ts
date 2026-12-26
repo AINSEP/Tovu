@@ -209,7 +209,7 @@ test.describe("keyboard only", () => {
 });
 
 function registerKeyboardNavigationTests() {
-  test("first Tab reaches Skip to content, which moves focus into the main region", { tag: ["@unrun"] }, async ({ page }) => {
+  test("first Tab reaches Skip to content, which moves focus into the main region", async ({ page }) => {
     await page.goto("/admin/posts");
     // `goto` resolves on `load`, while the admin still shows its "Loading Tovu…" boot screen (the
     // session check): a Tab pressed then lands nowhere. Wait for the shell before the first Tab.
@@ -218,6 +218,8 @@ function registerKeyboardNavigationTests() {
     const skip = page.getByRole("link", { name: "Skip to content" });
     await expect(skip).toBeFocused();
     await expect(skip).toBeVisible(); // visually hidden only until focused
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#main-content$|\/admin\/posts$/);
     const insideMain = await page.evaluate(() => !!document.activeElement?.closest("#main-content"));
