@@ -2,7 +2,7 @@ import { render, screen } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { bindSettingsUi } from "@jini-ai/admin/screens/settings/SettingsUi";
-import { hooks as hostHooks, kit, deps } from "../SettingsUi";
+import { SettingsUi as AppSettingsUi, hooks as hostHooks, kit, deps } from "../SettingsUi";
 import { BrowserAgentSettingsPanel } from "@jini-ai/admin/screens/webmcp/BrowserAgentSettingsPanel";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import type { SettingsUiController } from "../hooks/use-settings-ui.hooks";
@@ -11,7 +11,13 @@ import { DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
 import { DEFAULT_INSTRUCTIONS, DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
 import { DEFAULT_INTERFACE, DEFAULT_LOCALE } from "../../../lib/admin-settings-defaults";
 import { DEFAULT_NOTIFICATIONS_PREFERENCES as DEFAULT_NOTIFICATIONS } from "@jini-ai/ui";
+import { loadNamespaceValues, saveChangedEntries } from "@/lib/ledger-slice";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
+
+vi.mock("@/lib/ledger-slice", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/ledger-slice")>();
+  return { ...actual, loadNamespaceValues: vi.fn(actual.loadNamespaceValues), saveChangedEntries: vi.fn(actual.saveChangedEntries) };
+});
 
 function slice<T>(value: T): SettingsSlice<T> {
   return { value, onChange: vi.fn(), loadError: null, saveState: { status: "idle" }, refresh: vi.fn(async () => {}) };
@@ -39,7 +45,10 @@ const hooks = {
 
 const SettingsUi = bindSettingsUi({ hooks: { ...hostHooks, ...hooks }, kit, deps });
 
-afterEach(() => { window.history.replaceState(null, "", "/"); });
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+  vi.restoreAllMocks();
+});
 
 it("supplies the original browser panel and BYOK translator factory", () => {
   expect(kit.BrowserAgentSettingsPanel).toBe(BrowserAgentSettingsPanel);
@@ -76,4 +85,29 @@ it.each([
   expect(window.location.pathname).toBe(pathname);
   expect(window.location.search).toBe(search);
   expect(window.history.length).toBe(length);
+});
+
+it("opens the Storage tab from its URL and saves an off value to the workspace ledger", async () => {
+  vi.spyOn(hostHooks, "useSettingsUiHook").mockImplementation(hooks.useSettingsUiHook);
+  vi.spyOn(hostHooks, "useExecutionPolicy").mockImplementation(hooks.useExecutionPolicy);
+  vi.spyOn(hostHooks, "useAdminExecutionCredentialHook").mockImplementation(hooks.useAdminExecutionCredentialHook);
+  vi.mocked(loadNamespaceValues).mockResolvedValue(new Map([["disposableRetentionDays", 60]]));
+  vi.mocked(saveChangedEntries).mockResolvedValue(["disposableRetentionDays"]);
+  window.history.replaceState(null, "", "/admin/settings?tab=storage");
+  const user = userEvent.setup();
+  render(<AppSettingsUi tabId="storage" />);
+  expect(screen.getByTestId("settings-dialog-nav-storage")).toBeInTheDocument();
+  expect(screen.getByTestId("settings-dialog-nav-privacy")).toBeInTheDocument();
+  const days = await screen.findByRole("spinbutton", { name: "Keep for (days)" });
+  expect(days).toHaveValue(60);
+  await user.clear(days);
+  await user.type(days, "0");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  expect(saveChangedEntries).toHaveBeenCalledWith({
+    namespace: "core.storage", scope: "workspace",
+    candidates: [{ key: "disposableRetentionDays", valueJson: 0, changed: true }],
+  });
+  await user.click(screen.getByTestId("settings-dialog-nav-language"));
+  expect(window.location.search).toBe("?tab=language");
 });
