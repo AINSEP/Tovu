@@ -1,4 +1,7 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
+import Database from "better-sqlite3";
+import { existsSync } from "node:fs";
+import type { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 import type { Page } from "@playwright/test";
 
 import { startFakeModelServer, toolResultsIn, type CapturedModelRequest, type FakeModelServer } from "../harness/fake-model-server.js";
@@ -38,14 +41,14 @@ async function putLedger(page: Page, key: string, valueJson: unknown): Promise<v
   await putExecutionSetting({ api: assistantJourneyApi({ page }), key, valueJson });
 }
 
-async function configureByok(page: Page, fake: FakeModelServer): Promise<void> {
+async function configureByok(page: Page, fake: FakeModelServer, model = FAKE_MODEL): Promise<void> {
   await putLedger(page, "byok.protocol", "anthropic");
   await putLedger(page, "byok.providerId", "anthropic");
   await putLedger(page, "byok.baseUrl", fake.baseUrl);
-  await putLedger(page, "byok.model", FAKE_MODEL);
+  await putLedger(page, "byok.model", model);
   await putLedger(page, "mode", "byok");
   const saved = await journeyJson<{ data: { isSet: boolean } }>({ api: assistantJourneyApi({ page }), url: CREDENTIAL_URL, method: "PUT",
-    data: { apiKey: FAKE_KEY, protocol: "anthropic", providerId: "anthropic", baseUrl: fake.baseUrl, model: FAKE_MODEL } });
+    data: { apiKey: FAKE_KEY, protocol: "anthropic", providerId: "anthropic", baseUrl: fake.baseUrl, model } });
   expect(saved.data.isSet).toBe(true);
 }
 
@@ -223,3 +226,60 @@ registerInvalidToolInputPin();
 registerDoubleSendPin();
 });
 }
+
+type TrashEntry = { id: string; entityId: string };
+
+async function trashEntry({ page, postId }: { page: Page; postId: string }): Promise<TrashEntry | undefined> {
+  const { items } = await journeyJson<{ items: TrashEntry[] }>({ api: assistantJourneyApi({ page }), url: `${WS_API}/trash?limit=200` });
+  return items.find(({ entityId }) => entityId === postId);
+}
+
+function completedRun({ tracePath, model }: { tracePath: string; model: string }): { outcome: string } | undefined {
+  if (!existsSync(tracePath)) return undefined;
+  const trace = new Database(tracePath, { readonly: true, fileMustExist: true });
+  try {
+    return trace.prepare<[string], { outcome: string }>(
+      "SELECT outcome FROM runs WHERE model = ? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1"
+    ).get(model);
+  } finally { trace.close(); }
+}
+
+test("closing a tab ends its pending confirmation without deleting the item", async ({ page, context }, testInfo) => {
+  const site = testInfo.project.metadata.isolatedJourneySite ?? testInfo.config.metadata.isolatedJourneySite;
+  const tracePath = (site as IsolatedJourneySite | undefined)?.assistantTracePath;
+  test.skip(CODEX_JOURNEY || !tracePath, "Requires scripted provider replies and a local run trace.");
+  const api = assistantJourneyApi({ page });
+  const { post } = await journeyJson<{ post: { id: string } }>({
+    api, url: `${WS_API}/posts`, method: "POST", data: { title: uniq("Unconfirmed item") }, status: 201,
+  });
+  await journeyJson({ api, url: `${WS_API}/posts/${post.id}`, method: "DELETE" });
+  const item = await trashEntry({ page, postId: post.id });
+  expect(item).toBeDefined();
+
+  // Keep the fixture's authenticated page available to inspect storage after the chat tab closes.
+  const tab = await context.newPage();
+  const fake = await startFakeModelServer("anthropic");
+  const model = `fixture-confirm-${post.id}`;
+  try {
+    await configureByok(page, fake, model);
+    fake.enqueue({ toolCalls: [{ id: "pending-purge", name: "execute_delegated_tool",
+      input: { toolId: "trash_purge_item", input: { trashItemId: item!.id } } }] });
+    const chat = createAdminChatDriver({ page: tab });
+    await chat.open({ navigate: true });
+    await chat.newConversation();
+    await chat.send({ text: "Show the confirmation for permanently deleting the draft." });
+    // The host exposes the pending confirmation before its sandbox finishes rendering the buttons.
+    await expect(chat.ui.root.locator('[data-mcpui-host][aria-label="Permanently delete one trashed item?"]')).toBeVisible();
+    await expect(chat.ui.root.getByText("Waiting for your answer above", { exact: true })).toBeVisible();
+    expect(await trashEntry({ page, postId: post.id })).toEqual(item);
+
+    await tab.close();
+    await expect.poll(() => completedRun({ tracePath: tracePath!, model }), { timeout: 10_000 })
+      .toEqual({ outcome: "cancelled" });
+    expect(fake.generationRequests()).toHaveLength(1);
+    expect(await trashEntry({ page, postId: post.id })).toEqual(item);
+  } finally {
+    await tab.close();
+    await restoreLocalCli(page).finally(() => fake.close());
+  }
+});

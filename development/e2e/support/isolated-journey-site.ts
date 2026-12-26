@@ -22,6 +22,7 @@ export interface IsolatedJourneySite {
   runtime: "default" | "local-cli";
   storageState: string;
   manifestPath: string;
+  assistantTracePath?: string;
   /** Set when `TOVU_E2E_PACKAGED_APP` names a released .app: its bundled server replaces source. */
   packaged?: { executablePath: string; payloadRoot: string; cliEntry: string; version: string };
 }
@@ -48,7 +49,8 @@ function resolvePackagedServer(): IsolatedJourneySite["packaged"] {
  */
 export async function createIsolatedJourneySite(
   { suite }: { suite: string },
-  { ports, database = "memory", runtime = "default", serveAdminFromApi = false }: {
+  { ports, database = "memory", runtime = "default", serveAdminFromApi = false, recordAssistantTrace = false }: {
+    recordAssistantTrace?: boolean;
     ports?: SitePorts; database?: IsolatedJourneySite["database"]; runtime?: IsolatedJourneySite["runtime"];
     serveAdminFromApi?: boolean;
   } = {},
@@ -84,6 +86,10 @@ export async function createIsolatedJourneySite(
   const site: IsolatedJourneySite = buildSite({ suite, runtimeDir, siteDir, ports, database, runtime, packaged });
   const env: Record<string, string> = buildEnv({ homeDir, runtimeDir, ports, database, siteDir, emptySeeds, site });
   if (packaged) applyPackagedServerEnv(env, packaged);
+  else if (recordAssistantTrace) {
+    site.assistantTracePath = path.join(runtimeDir, "assistant-trace.sqlite");
+    env.TOVU_AI_TRACE_PATH = site.assistantTracePath;
+  }
   writeFileSync(site.manifestPath, JSON.stringify({ site, env }), { mode: 0o600 });
   process.env[cacheKey] = JSON.stringify(site);
   return site;
