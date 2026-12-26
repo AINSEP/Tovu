@@ -413,8 +413,8 @@ export function byokProviderTurnOptions({ credential, system, messages, toolSurf
             // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
             // daemon path's distinct `source.addEventListener("error", ...)` on the client
             // (`assistant-transport.ts`), which is what actually calls `handlers.onError` rather than
-            // rendering an unrecognized `ext` event. Other events ride `agent`, with provider usage
-            // snapshots combined into the additive payload expected by `translateRunAgentPayload`.
+            // rendering an unrecognized `ext` event. Everything else rides `agent`, reusing
+            // `translateRunAgentPayload`'s existing switch on the client with zero new cases.
             onEvent,
           }, {
             ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
