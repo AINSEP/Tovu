@@ -97,6 +97,25 @@ describe("useSites — list", () => {
   });
 });
 
+it("the SQLite-only screen never requests optional token fields or sends a stop-serving request", async () => {
+  const routes: string[] = [];
+  const sitesPath = "/api/admin/v1/workspaces/workspace-local/system/sites";
+  const fetchSites = async (input: RequestInfo | URL) => {
+    const route = String(input);
+    if (route.includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
+    routes.push(route);
+    return route === sitesPath ? Response.json(snapshotFixture()) : Response.json({}, { status: 404 });
+  };
+  vi.stubGlobal("fetch", fetchSites);
+  try {
+    const { result } = renderHook(() => useWiredSites(), { wrapper });
+    await waitFor(() => expect(result.current.listStatus).toBe("success"));
+    expect(result.current.pluginTokens.fields).toEqual([]);
+    await expect(defaultSitesPort.manageLocalSite!({ name: "alpha", action: "stop-serving" })).rejects.toThrow("unavailable");
+    expect(routes).toEqual([sitesPath]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 describe("useSites — create", () => {
   it("creates through the port, clears the field, and names what it made", async () => {
     const snapshot = snapshotFixture();
