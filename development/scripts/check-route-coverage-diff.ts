@@ -1,4 +1,9 @@
 /**
+ * The original two-tier design is recorded below. Jini now evaluates each tier against
+ * its own V8 branch total. No records still fail both tiers. If all available records
+ * have zero branches, both tiers pass vacuously. Otherwise, a missing tier fails at 0%.
+ */
+/**
  * `src/server/routes/**` changed-file branch-coverage gate — job 2 of 2 (see
  * `check-route-coverage-floor.ts`'s header for job 1 and the shared audit/report context).
  *
@@ -26,9 +31,21 @@
  * for `check-route-coverage-floor.ts`, which this redesign deliberately leaves alone — see that
  * script's own header).
  *
- * V8 can report different branch totals across the runs. Each tier uses its own branch total.
- * If neither tier has a record, both fail. If every available record reports zero branches,
- * both pass vacuously. Otherwise a missing record fails that tier at 0%.
+ * A changed file's branch total (`brf`) is a static property of the source file, not of which test
+ * tier happened to load it, so it should be identical in both lcov files whenever both have a record
+ * for that file. `brf` is read from whichever tier's record is present (unit preferred when both
+ * exist) to decide, once, whether the file has any branches at all:
+ *   - Neither tier has ANY record for the file (never loaded by ANY src/server test at all): fail
+ *     both tiers outright — the strongest possible "genuinely untested" signal.
+ *   - The file genuinely has zero branches (`brf === 0` in whichever record exists): vacuously 100%
+ *     on BOTH tiers, regardless of whether the other tier has a record at all (see
+ *     `route-coverage-lib.ts`'s header for why an absent record and a present `brf: 0` record are
+ *     different things, and why a 0-branch file cannot fail either bar — this is the existing
+ *     distinction the original single-tier gate already made, preserved and applied per-tier here).
+ *   - The file has real branches (`brf > 0`) but ONE tier has no record for it at all (e.g. a route
+ *     only ever exercised by unit tests, never booted by an integration test): that tier reads as
+ *     0% branch — a real failure on that tier's bar, not vacuous, per the file having provably
+ *     nonzero branches nothing in that tier's run ever touched.
  *
  * Base ref resolution, in order: `ROUTE_COVERAGE_DIFF_BASE` env var, a positional CLI arg, else
  * `GITHUB_BASE_REF` (GitHub Actions sets this on `pull_request` events — a bare branch name like
