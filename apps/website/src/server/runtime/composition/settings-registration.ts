@@ -3,6 +3,7 @@
  * both composition roots (`app.ts`'s in-memory root, `deps.ts`'s SQLite root) call it.
  */
 
+import { DEFAULT_DISPOSABLE_RETENTION_DAYS, DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { ensureCommentsProviderDefinition } from "@jini-ai/cms/comments/site/provider-selection";
 import { ensureSeoSettingDefinitions, type EnsureSeoSettingDefinitionsDeps, type SeoSettingsLedgerBindings } from "@jini-ai/cms/seo/site/settings";
 import { seoSettingsHostBindings } from "#src/features/seo/index";
@@ -71,7 +72,11 @@ export function startSettingsRegistration(required: {
   // Chained after `executionSettingsReady` rather than fired alongside it for the same
   // single-SQLite-connection-transaction reason every registration above documents.
   const settingsUiTabsReady = executionSettingsReady.then(() =>
-    ensureSettingsUiTabDefinitions(deps, { systemPrincipalId }).then(() => undefined)
+    ensureSettingsUiTabDefinitions(deps, { systemPrincipalId }).then(() =>
+      ensureSettingDefinitions(deps, {
+        namespace: DISPOSABLE_RETENTION.namespace, systemPrincipalId,
+        definitions: [{ key: DISPOSABLE_RETENTION.key, schema: { type: "number" }, defaultValue: DEFAULT_DISPOSABLE_RETENTION_DAYS }],
+      })).then(() => undefined)
   );
 
   // The public analytics beacon's `core.analytics.*` definitions (`analytics/config.settings.ts`).
