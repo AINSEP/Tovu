@@ -9,7 +9,7 @@ import { renderStaticPage } from '../static-render.js';
 import { edit, themeBatchFixture, type ThemeBatchFixture } from './theme-batch-fixture.js';
 
 function approve(f: ThemeBatchFixture, toolId: string, input: unknown) {
-  return f.run(toolId, input, { emitSurface: async () => f.answer(toolId) });
+  return f.run(toolId, input, { emitSurface: async () => f.answer('markup_review_response') });
 }
 
 test('direct script loads independently while declared script still waits for consent', async t => {
@@ -144,7 +144,7 @@ test('the card shows literal code and the source and saves only after confirmati
   const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
   const content = '<script src="https://cdn.example/widget.js?a=1&amp;b=2"></script>';
   const input = { themeId: 'copy', path: 'nav.html', content };
-  await assert.rejects(f.run('theme_write_file', input, { emitSurface: async () => f.answer('theme_write_file', 'cancel') }), /not approved/);
+  await assert.rejects(f.run('theme_write_file', input, { emitSurface: async () => f.answer('markup_review_response', 'cancel') }), /not approved/);
   assert.equal(f.read('nav.html'), 'original');
   assert.equal(existsSync(join(f.themeDir, '.trash')), false);
   await f.run('theme_write_file', input, { emitSurface: async emission => {
@@ -154,7 +154,7 @@ test('the card shows literal code and the source and saves only after confirmati
     const values = [...dom.window.document.querySelectorAll('dd')].flatMap(node => node.querySelector('pre')?.textContent ?? []);
     assert.deepEqual(values, [content, 'https://cdn.example/widget.js?a=1&b=2']);
     assert.equal(f.read('nav.html'), 'original');
-    f.answer('theme_write_file');
+    f.answer('markup_review_response');
   } });
   assert.equal(f.read('nav.html'), content);
   const changed = content.replace('widget.js', 'updated.js');

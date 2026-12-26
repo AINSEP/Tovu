@@ -2,7 +2,7 @@ import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions } 
 import type { SurfaceDetail } from "@jini-ai/core/contracts/cards";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
-import { requireHumanConfirm } from "./human-confirm.js";
+import { confirmMarkupReview } from "./human-confirm.js";
 
 const EXAMPLE_ORIGIN = "https://site.invalid/";
 
@@ -77,17 +77,7 @@ export async function requireMarkupApproval(
   }
   const approver = { toolId, principalId: ctx.principal.id };
   await surfaces.assertAccessApprover?.(approver);
-  const result = await requireHumanConfirm({ ctx, surfaces, spec: {
-    toolId,
-    errorCode: "MARKUP_REVIEW",
-    title: "Save these script or iframe changes?",
-    description: "Review the exact markup and source values before saving.",
-    details: [
-      { label: "Target", value: target },
-      ...markupReviewDetails({ resources }),
-    ],
-    confirmLabel: "Approve and save",
-  } }, options);
+  const result = await confirmMarkupReview({ ctx, surfaces, target, details: markupReviewDetails({ resources }) }, options);
   if (!result.confirmed) throw new ToolInputError({ message: "The script or iframe changes were not approved. Nothing was written." });
   await surfaces.assertAccessApprover?.(approver);
   ctx.signal.throwIfAborted();

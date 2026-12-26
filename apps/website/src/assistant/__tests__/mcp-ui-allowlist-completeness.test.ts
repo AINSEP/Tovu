@@ -54,9 +54,6 @@ const PARAMETERISED_EXCHANGE_TOOL_IDS = new Set<string>([
   "trash_empty", "trash_purge_item", "media_purge_asset", "comments_purge_comment",
   "identity_user_delete", "external_mcp_delete", "custom_credential_delete",
   "deployment_delete_provider_credential", "source_control_delete_credential",
-  // The markup review adapter opens the exchange under the original page or theme tool id.
-  "pages_write_html", "pages_write_region", "pages_move_region",
-  "theme_write_file", "theme_edit_file", "theme_reset_file", "theme_copy_file", "theme_rename_file", "theme_restore_trashed_file",
   // Newsletter's shared confirmation helper receives the ID from the tested caller.
   "newsletter_send_campaign", "newsletter_schedule_campaign", "newsletter_resume_campaign",
 ]);
@@ -87,7 +84,6 @@ interface ExchangeScan {
 // These exact dynamic expressions are adapters for handlers tested through real exchanges.
 // New unresolved expressions fail closed, including in these same files.
 const DYNAMIC_BINDINGS = new Map<string, ReadonlySet<string>>([
-  ["contracts/core/review-authored-markup.ts", new Set(["toolId"])],
   ["contracts/core/human-confirm.ts", new Set(["toolId", "description"])],
   ["assistant/external-mcp-call-confirmation.ts", new Set(["actionConfirmSpec(spec, context.approvalRequest)"])],
   ["assistant/tool-approval-policy.ts", new Set(["toolId", "description"])],

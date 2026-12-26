@@ -108,6 +108,9 @@ export const postUpdateSearch = {
   ],
 } as const;
 
+/** Callback identifier for an already parked markup review. It is never registered as a callable tool. */
+export const MARKUP_REVIEW_RESPONSE_ID = 'markup_review_response';
+
 function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly AgentToolDefinition[] }, _optional = {}) {
   const definition = catalog.find(tool => tool.name === id);
   return { ...definition?.metadata, approval: { class: 'edit', confirmation: 'direct' } as const };
@@ -162,12 +165,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'members', tools: members },
   { domain: 'navigation', tools: navigation },
   { domain: 'newsletter', tools: newsletter },
-  { domain: 'pages', tools: {
-    ...pages,
-    pages_write_html: { ...pages.pages_write_html, mcpUi: { redeemable: true, exchangeOnly: true } },
-    pages_write_region: { ...pages.pages_write_region, mcpUi: { redeemable: true, exchangeOnly: true } },
-    pages_move_region: { ...pages.pages_move_region, mcpUi: { redeemable: true, exchangeOnly: true } },
-  } },
+  { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
   { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },

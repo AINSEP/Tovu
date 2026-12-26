@@ -41,7 +41,9 @@ test('H2: guidance points to plugin embeds, and owner-authorized page HTML is st
       assert.equal(row.version, version);
       const resource = (emission.payload as { resource: { resource: { uri: string } } }).resource.resource;
       const exchangeId = resource.uri.split('/').at(-1)!;
-      assert.deepEqual(surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { decision: 'confirm' } }, { toolId: name }), { ok: true });
+      const response = { exchangeId, principalId: 'owner', params: { decision: 'confirm' } };
+      assert.equal(surfaceExchanges.deliver(response, { toolId: name }).ok, false);
+      assert.deepEqual(surfaceExchanges.deliver(response, { toolId: 'markup_review_response' }), { ok: true });
     } }) as { written: boolean; warning: string };
     assert.equal(result.written, true);
     assert.match(result.warning, /load without asking visitors for cookie consent/);

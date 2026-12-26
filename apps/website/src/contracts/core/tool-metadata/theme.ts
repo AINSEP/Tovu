@@ -40,7 +40,6 @@ export const toolMetadata = {
   },
 
   "theme_copy_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     guidanceCapabilities: [THEME_AUTHORING, "ui-design"],
     search: {
       keywords: "theme file copy duplicate clone branch variant new name",
@@ -66,7 +65,6 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'policy', rule: 'theme-activation' },
   },
   "theme_edit_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     guidanceCapabilities: [THEME_AUTHORING, "ui-design"],
     search: {
       keywords: "theme stylesheet css template edit change design code file one line small change patch replace single word snippet section footer copyright text font fonts typography color colors colour primary brand palette style styles look",
@@ -138,7 +136,6 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "theme_rename_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     search: {
       keywords: "theme file rename renaming move name change filename css template stylesheet",
     },
@@ -159,7 +156,6 @@ export const toolMetadata = {
   },
   // Prefer the dedicated copy tool; read+write remains a valid composition with pinned vocabulary.
   "theme_reset_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     title: 'Restore the original theme file',
     summary: 'This replaces the customized theme file with its original contents.',
     guidanceCapabilities: [THEME_AUTHORING, "ui-design"],
@@ -176,7 +172,6 @@ export const toolMetadata = {
     approval: { class: 'restore-over-existing', confirmation: 'direct' },
   },
   "theme_restore_trashed_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     search: {
       keywords: "theme file bring back undelete recover",
     },
@@ -232,7 +227,6 @@ export const toolMetadata = {
     approval: { class: 'trash', confirmation: 'policy' },
   },
   "theme_write_file": {
-    mcpUi: { redeemable: true, exchangeOnly: true },
     guidanceCapabilities: [THEME_AUTHORING, "ui-design"],
     search: {
       keywords: "theme stylesheet css template edit change design code file overwrite replace whole file copy duplicate clone font fonts typography color colors colour primary brand palette style styles look",
