@@ -1,0 +1,46 @@
+import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+
+import { runExportCommand, type RunExportCommandOptional } from "../../commands/export.js";
+import { createRouteDeps } from "#src/server/runtime/composition/app";
+
+type Boot = Awaited<ReturnType<NonNullable<RunExportCommandOptional["bootSiteDir"]>>>;
+
+const PAGE = '<!doctype html><html><head></head><body><a href="/about">About</a>'
+  + '<form method="post" action="/forms/contact/submit"><button>Send</button></form></body></html>';
+
+test("tovu export disables forms that need a server and warns about each page", async t => {
+  const out = await mkdtemp(path.join(tmpdir(), "tovu-export-forms-"));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const deps = createRouteDeps();
+  deps.createSiteApp = () => {
+    const app = express();
+    app.use((req, res) => {
+      res.statusCode = req.url.includes("tovu-export-404-check") ? 404 : 200;
+      res.setHeader("content-type", "text/html");
+      res.end(PAGE);
+    });
+    return app;
+  };
+  const errors: string[] = [];
+  t.mock.method(process.stdout, "write", () => true);
+  t.mock.method(process.stderr, "write", (chunk: string) => { errors.push(String(chunk)); return true; });
+  try {
+    await runExportCommand({ dir: "/tmp/site", out, clean: true }, {
+      registerPluginSdkResolver: () => {},
+      bootSiteDir: async () => ({ workspaceId: deps.workspaceId }) as Boot,
+      createSiteRouteDeps: async () => deps,
+      reconcileInterruptedMigrationOnBoot: async () => ({ blocked: false }),
+      closeSiteDirBoot: async () => {},
+    });
+  } finally { t.mock.restoreAll(); }
+
+  const html = await readFile(path.join(out, "about/index.html"), "utf8");
+  assert.doesNotMatch(html, /\baction=|method="post"/);
+  assert.ok(errors.some(line => line.includes("dropped action on /about: /forms/contact/submit (needs-server)")));
+});
