@@ -1,3 +1,4 @@
+import { ProviderKeysSetting } from "../settings/ProviderKeysSetting";
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
 import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
@@ -205,7 +206,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         canDiscoverModels={adminCredential.canDiscoverModels}
         describeProbeError={createProbeErrorDescriber({ t })}
         apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-key" t={t} />}
-        formFooter={<AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} />}
+        formFooter={<><AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} /><ProviderKeysSetting t={t} /></>}
       />
       {/*
         Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent

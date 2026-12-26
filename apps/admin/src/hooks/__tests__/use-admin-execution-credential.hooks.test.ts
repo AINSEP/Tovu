@@ -81,8 +81,10 @@ beforeEach(() => {
       expect(method).toBe("GET");
       return Response.json({ data: [] });
     }
-    expect(url).toMatch(/\/assistant\/execution-credential$/);
+    const credentialUrl = new URL(url, "https://example.test");
+    expect(credentialUrl.pathname).toMatch(/\/assistant\/execution-credential$/);
     expect(["GET", "PUT"]).toContain(method);
+    if (method === "GET") expect(credentialUrl.searchParams.has("providerId")).toBe(true);
     try {
       const body = method === "GET"
         ? await getAdminExecutionCredential()
@@ -167,6 +169,9 @@ describe("useAdminExecutionCredential — save success", () => {
     // The key and NOTHING else, since the two-button split (2026-09-02). protocol/model moved to
     // `saveSettings` — see the "two buttons write disjoint patches" block at the end of this file.
     expect(setAdminExecutionCredential).toHaveBeenCalledWith({ apiKey: "sk-typed-key" });
+    const writes = vi.mocked(fetch).mock.calls.filter(([, request]) => request?.method === "PUT");
+    expect(writes).toHaveLength(1);
+    expect(new URL(String(writes[0]?.[0]), "https://example.test").searchParams.get("providerId")).toBe("anthropic");
     expect(onByokChange).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "" }));
     expect(result.current.saveState).toEqual({ status: "saved" });
     expect(result.current.apiKeyStoredExternally).toBe(true);

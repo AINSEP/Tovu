@@ -23,17 +23,18 @@ export function assistantVaultKeyView({ row }: { row: VaultRecord }, _options = 
  * @complexity One singleton read and one CAS write. */
 export async function upsertAssistantVaultRow({ vault, context, write }: {
   vault: AssistantVaultRepo; context: VaultContext; write: AssistantVaultRowWrite;
-}, _options = {}): Promise<void> {
-  const existing = await vault.findOne(context);
-  await vault.put(existing ? replacedRow({ context, existing, write }) : createdRow({ context, write }));
+}, { target }: { target?: { existing: VaultRecord | null; put: AssistantVaultRepo["put"] } } = {}): Promise<void> {
+  const existing = target ? target.existing : await vault.findOne(context);
+  const put = target?.put ?? vault.put.bind(vault);
+  await put(existing ? replacedRow({ context, existing, write }) : createdRow({ context, write }));
 }
 
 /** Clearing is a nullable-envelope replacement, preserving settings and singleton identity.
  * A missing singleton writes nothing. @complexity One singleton read and at most one CAS write. */
 export async function clearAssistantVaultKey({ vault, context, updatedAt }: {
   vault: AssistantVaultRepo; context: VaultContext; updatedAt: string;
-}, _options = {}): Promise<void> {
-  const existing = await vault.findOne(context);
+}, { record }: { record?: VaultRecord | null } = {}): Promise<void> {
+  const existing = record === undefined ? await vault.findOne(context) : record;
   if (!existing) return;
   await vault.put({ expectedRevision: existing.revision, record: { ...existing,
     sealed: null, last4: null, tokenLength: null, revision: existing.revision + 1, updatedAt } });
