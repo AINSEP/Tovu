@@ -119,6 +119,19 @@ export const postUpdateSearch = {
   ],
 } as const;
 
+const pluginSetEnabled = pluginRuntimeToolMetadata.plugins_set_enabled;
+/** Jini 0.7.57's catalog ranks settings and per-feature update tools above the plugin switch and the
+ * publish status check, so the host adds the everyday phrasing for those two. */
+const pluginSetEnabledSearch = {
+  ...pluginSetEnabled.search,
+  queries: [...pluginSetEnabled.search.queries, "Disable the comments plugin."],
+} as const;
+const publishStatus = publish_content.publish_content_status;
+const publishStatusSearch = {
+  ...publishStatus.search,
+  queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
+} as const;
+
 function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly AgentToolDefinition[] }, _optional = {}) {
   const definition = catalog.find(tool => tool.name === id);
   return { ...definition?.metadata, approval: { class: 'edit', confirmation: 'direct' } as const };
@@ -175,9 +188,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'newsletter', tools: { ...newsletter, ...newsletterImportMetadata } },
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
-  { domain: 'plugin-runtime', tools: { ...pluginRuntimeToolMetadata, ...pluginPreviewMetadata } },
+  { domain: 'plugin-runtime', tools: { ...pluginRuntimeToolMetadata, ...pluginPreviewMetadata,
+    plugins_set_enabled: { ...pluginSetEnabled, search: pluginSetEnabledSearch } } },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
-  { domain: 'publish-content', tools: publish_content },
+  { domain: 'publish-content', tools: { ...publish_content, publish_content_status: { ...publishStatus, search: publishStatusSearch } } },
   { domain: 'recovery', tools: recovery },
   { domain: 'redirects', tools: redirects },
   { domain: 'local-access', tools: localAccess },
