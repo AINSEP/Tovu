@@ -23,3 +23,20 @@ The root [`package.json`](../../package.json) lists the Jini packages. Follow th
 ## Locate a site's files
 
 [`apps/website/src/platform/site-dir/site-root.ts`](../../apps/website/src/platform/site-dir/site-root.ts) resolves the selected site or `TOVU_SITE_DIR`. [`apps/website/src/server/runtime/composition/site-paths.ts`](../../apps/website/src/server/runtime/composition/site-paths.ts) resolves uploads, themes, plugins and exports. Check [database placement](database-and-migrations.md) before copying a site. [`apps/website/src/platform/site-dir/site-databases.ts`](../../apps/website/src/platform/site-dir/site-databases.ts) can place SQLite content and chat files outside the site directory. [`apps/website/src/server/runtime/composition/open-site-store.ts`](../../apps/website/src/server/runtime/composition/open-site-store.ts) also supports Postgres and PGlite.
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Site | A serving instance with content, presentation, and runtime configuration. |
+| Workspace | The scope used by admin requests, credentials, and assistant tool admission. |
+| Port | A contract owned by the feature that needs an operation. Composition injects an adapter. |
+| Site plugin | An extension attached by the site host that contributes hooks or capabilities. |
+| Agent plugin | An installable package that contributes assistant guidance, tools, or provider declarations. |
+| Command surface | The registry, discovery view, and executor used to admit and run assistant tools. |
+
+## Architecture documentation milestones
+
+1. When a module changes, update its `__specs__` alongside behavior and tests. Keep inputs, permissions, persistence, and failure outcomes aligned with the entry point.
+2. When a feature gains its first module spec, record the normal entry point and link the coverage that shows the supported behavior. Review high-risk authorization, data changes, and cross-process contracts first. See [testing and CI](testing-and-ci.md).
+3. When a milestone changes a shared term or moves responsibility across an app or adapter boundary, update this glossary and the corresponding architecture guide in the same change.

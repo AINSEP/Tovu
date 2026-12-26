@@ -22,3 +22,9 @@ For Tier 2, [`server/runtime/plugin-tier2/run-in-worker.ts`](../../apps/website/
 [`features/agent-plugins/layout.ts`](../../apps/website/src/features/agent-plugins/layout.ts) binds the workspace layout and requires an absolute `TOVU_AGENT_PLUGINS_DIR` override. [`features/agent-plugins/lifecycle.ts`](../../apps/website/src/features/agent-plugins/lifecycle.ts) supplies Node filesystem effects and locking to Jini. [`features/agent-plugins/set-enabled.ts`](../../apps/website/src/features/agent-plugins/set-enabled.ts) connects enablement to readiness checks and provider bindings.
 
 To include a packaged agent plugin, add its selection in [`features/agent-plugins/bundled-catalog.ts`](../../apps/website/src/features/agent-plugins/bundled-catalog.ts), keep one payload per ID and run `npm run agent-plugins:compose` at the repository root. Restart the API to seed the bundle. See [`development/scripts/compose-bundled-agent-plugins.mjs`](../../development/scripts/compose-bundled-agent-plugins.mjs) at the root and [the assistant guide](ai-assistant.md) for tool exposure.
+
+## Architecture reference
+
+The domain-driven hexagon example puts use cases inside feature modules, keeps infrastructure behind outbound ports, and separates command and query responsibilities. This matches the plugin runtime's split between a feature-owned contract and adapters assembled in the host. [Domain-driven hexagon](https://github.com/Sairyss/domain-driven-hexagon#application-core)
+
+For a new contribution, let the consuming feature define the smallest port it needs and translate plugin inputs at the adapter boundary. Keep activation, trust checks and provider selection in composition. Separate read and write contracts where they have different authorization, consistency or transactional needs. A command bus or separate read store needs its own justification. [Ports and adapters](https://github.com/Sairyss/domain-driven-hexagon#ports)
