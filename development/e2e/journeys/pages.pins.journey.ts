@@ -15,7 +15,10 @@ test.describe("Pages editor scroll restoration and active text edits", () => {
   registerScrollRestorationTests();
 
   test("Save flushes text still being edited in the real Interactive canvas", async ({ page }) => {
-    await page.getByRole("textbox", { name: "Page HTML" }).fill("<h1>Active text</h1>");
+    // A full canvas export normalizes attribute quotes and whitespace in unrelated markup.
+    const original = "<h1>Active text</h1>\n<p    data-example='preserve'>Keep &amp; reuse</p>";
+    const expected = original.replace("Active text", "Active text pending edit");
+    await page.getByRole("textbox", { name: "Page HTML" }).fill(original);
     await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     const editorUrl = page.url();
@@ -36,11 +39,13 @@ test.describe("Pages editor scroll restoration and active text edits", () => {
       response.request().method() === "PUT" && /\/pages\/[^/]+\/html$/.test(new URL(response.url()).pathname)
     );
     await save.evaluate((button: HTMLButtonElement) => button.click());
-    expect((await savedBody).ok()).toBe(true);
+    const response = await savedBody;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON()).toMatchObject({ html: expected });
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.goto(editorUrl);
     await page.getByRole("tab", { name: "HTML" }).click();
-    await expect(page.getByRole("textbox", { name: "Page HTML" })).toHaveValue(/Active text pending edit/);
+    await expect(page.getByRole("textbox", { name: "Page HTML" })).toHaveValue(expected);
   });
 });
 });
