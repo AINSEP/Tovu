@@ -39,6 +39,7 @@ async function createSeededFork({ port, plan, sourceHref, verifyOwnership, isCur
     return unavailable;
   }
   try {
+    // POST seeds the title only. Persist the context before select loads the new pane.
     const message = buildForkSeed({ summary: plan.summary, sourceHref, conversationId: conversation.id });
     await port.saveMessage({ conversationId: conversation.id, message });
   } catch (error) {

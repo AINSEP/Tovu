@@ -28,6 +28,14 @@ There are two directions. To expose site tools to an agent CLI, [`assistant/mcp-
 
 For a changed allowlist, trace the roster listener and reload in [`server/runtime/composition/modules/assistant-server-federation.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-server-federation.ts). Check the call-time connection policy in [`assistant/mcp-federation/registrations.ts`](../../apps/website/src/assistant/mcp-federation/registrations.ts). Discovery can outlive permission to execute.
 
+## Paged tool results
+
+Read a saved result promptly with `read_tool_result` in the same run. It returns a `nextOffset` until there is no more text. If the result is unavailable, use a narrower read-only request. Keep the original write's outcome and avoid repeating the write to retrieve its output.
+
+Saved result pages are temporary. For results held in memory, a command surface keeps up to 32 caller or run scopes, with up to 32 pages and 2 million UTF-16 code units per scope and 8 million code units per surface. A shared HTTP surface shares this capacity across callers. Read access to a result stays bound to its scope.
+
+Oversized catalog results use separate storage with the same access rules. Each expires after 30 minutes without a read. The store keeps up to 32 results and targets 32 million UTF-16 code units in total. It retains the newest result even if that result alone exceeds the target.
+
 ## Trace an incident
 
 - [`assistant/tool-audit-preset.ts`](../../apps/website/src/assistant/tool-audit-preset.ts) records catalog attempts for `search_tools` and `describe_tool`. [`assistant/tool-recovery-preset.ts`](../../apps/website/src/assistant/tool-recovery-preset.ts) binds redacted failures and recovery UI to Jini's executor. A failed audit sink does not undo tool execution.

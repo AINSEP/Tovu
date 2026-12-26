@@ -6,11 +6,12 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
+import sharp from "sharp";
 import { SiteShareRegistry } from "../share-registry.js";
 import { createSiteShare } from "../share-service.js";
 import { registerPublicShareRoutes } from "../../../server/inbound/public-http/routes/site-share.js";
 import { createSiteImportBackend } from "../import-backend.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { openContentDb } from "../../../platform/db/sqlite/content-db.js";
 import { closeSqliteConnection } from "../../../platform/db/kernel/drivers/sqlite.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
@@ -190,4 +191,28 @@ for (const kind of ["post", "page"]) test(`production export retains dotted OAut
     const chunks: Buffer[] = []; for await (const chunk of entry.openReadStream({})) chunks.push(Buffer.from(chunk));
     if (entry.entryPath === "content.db") assert.equal(Buffer.concat(chunks).includes(Buffer.from(token)), true);
   }
+});
+
+test("a multi-megabyte export uploads and restores its complete asset", async (t) => {
+  const h = await importFixture(t);
+  const assetPath = "themes/static/site/assets/sample.png";
+  const width = 2_200;
+  const height = 2_000;
+  const asset = await sharp(randomBytes(width * height * 3), { raw: { width, height, channels: 3 } })
+    .png().toBuffer();
+  h.files.set(assetPath, asset);
+  const { archive } = await h.prepareProductionShare();
+  // Incompressible bytes exercise a real upload size, even when the ZIP writer compresses.
+  assert.ok(archive.length >= asset.length);
+
+  const { uploadId } = await h.backend.upload({ principalId: "recipient", archive });
+  const pending = await h.backend.importBackup({ principalId: "recipient", source: { uploadId } });
+  assert.equal(pending.state, "needs-owner");
+  await h.backend.completeOwner({ principalId: "recipient", importId: pending.importId, adminPassword: OWNER_PASSWORD });
+
+  const [restored] = h.workspace.registry({}).list({});
+  assert.ok(restored);
+  const bytes = fs.readFileSync(path.join(restored.path, assetPath));
+  assert.equal(bytes.length, asset.length);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), createHash("sha256").update(asset).digest("hex"));
 });
