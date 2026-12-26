@@ -5,8 +5,8 @@ import { createConsoleMailProvider, toPositionalMailer } from "@jini-ai/platform
 import { wrapPositionalMailerWithPurposeGate } from "@jini-ai/platform/mail";
 import type { OutboundEmail } from "@jini-ai/platform/mail";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
-import { InMemoryWebhookSubscriptionRepo, InMemoryWebhookDeliveryRepo } from "@jini-ai/integrations/webhooks/site/repo.memory";
-import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
+import { SqliteWebhookSubscriptionRepo } from "#src/platform/db/sqlite/webhook-repo.sqlite";
+import { InMemoryWebhookDeliveryRepo } from "@jini-ai/integrations/webhooks/site/repo.memory";
 import { createKeyringBackedSigner } from "@jini-ai/integrations/webhooks/site/signing.keyring";
 import { InMemoryImageTransformer } from "@jini-ai/cms/media";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
@@ -80,7 +80,7 @@ export function memoryMemberMediaDeps(required: MemoryRootContext, _optional = {
     }),
     menuRepo,
     navLocationBindingRepo,
-    webhookSubscriptionRepo: new InMemoryWebhookSubscriptionRepo({ assertVersionedWrite }),
+    webhookSubscriptionRepo: new SqliteWebhookSubscriptionRepo({ store: required.sqliteTrashDb }),
     webhookDeliveryRepo: new InMemoryWebhookDeliveryRepo(),
     // ADR-PIPE-015 Phase 1 T017: the real createKeyringBackedSigner code path, backed by an
     // in-memory KeyringPort so this hermetic test/dev composition never touches a real file or

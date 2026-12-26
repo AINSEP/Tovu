@@ -84,11 +84,7 @@ function makeDelivery(overrides: Partial<WebhookDeliveryRecord> = {}): WebhookDe
 type IntegrationsTestDeps = ReturnType<typeof createRouteDeps> & IntegrationsRouteDeps;
 
 function buildTestApp(): { app: express.Express; deps: IntegrationsTestDeps } {
-  const deps: IntegrationsTestDeps = {
-    ...createRouteDeps(),
-    webhookSubscriptionRepo: new InMemoryWebhookSubscriptionRepo({ assertVersionedWrite }),
-    webhookDeliveryRepo: new InMemoryWebhookDeliveryRepo(),
-  };
+  const deps: IntegrationsTestDeps = createRouteDeps();
 
   const app = express();
   app.use(express.json());
@@ -368,22 +364,8 @@ test("integrations routes: delete surfaces an unexpected repo failure as 500 (ge
   });
   const { subscription } = (await created.json()) as { subscription: { id: string } };
 
-  // Swap the repo AFTER creation so `findById` still sees the row (delegated through the SAME
-  // original instance, preserving its internal `this`-bound state) but `save` (the delete's write)
-  // fails with a plain Error — exercises delete.ts's generic `catch` -> 500 branch, distinct from the
-  // `WebhookSubscriptionNotFoundError` -> 404 branch already covered above. Same technique as the
-  // integration-tier `create-delete-pause.integration.test.ts`'s "delete: an unexpected repo failure
-  // 500s" test — see its comment for why arrow-delegation (not bare method references) is required.
-  const originalRepo = deps.webhookSubscriptionRepo;
-  deps.webhookSubscriptionRepo = {
-    insert: (record) => originalRepo.insert(record),
-    findById: (input) => originalRepo.findById(input),
-    listByWorkspace: (input) => originalRepo.listByWorkspace(input),
-    findMatching: (input) => originalRepo.findMatching(input),
-    save: async () => {
-      throw new Error("boom");
-    },
-  };
+  // Fail the removal's write while keeping the real subscription lookup and route error mapping.
+  t.mock.method(deps.trash, "trash", async () => { throw new Error("boom"); });
 
   const res = await fetch(
     `${baseUrl}/api/admin/v1/workspaces/workspace-local/integrations/subscriptions/${subscription.id}`,
@@ -657,4 +639,35 @@ test("integrations routes: SPEC-006 REQ-05 — a principal without admin.integra
   };
   const row = stillActiveList.find((s) => s.id === subscription.id);
   assert.equal(row?.status, "active", "the denied pause/delete attempts must not have applied");
+});
+
+test("a deleted webhook restores its prior paused state and can be permanently removed", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const base = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/integrations/subscriptions`;
+  const headers = { cookie, "content-type": "application/json" };
+  const created = await fetch(base, { method: "POST", headers,
+    body: JSON.stringify({ label: "Editor notifications", targetUrl: "https://example.com/hooks", topics: ["*"] }) });
+  assert.equal(created.status, 201);
+  const { subscription } = (await created.json()) as { subscription: { id: string } };
+  const target = `${base}/${subscription.id}`;
+  assert.equal((await fetch(`${target}/pause`, { method: "POST", headers, body: JSON.stringify({ paused: true }) })).status, 200);
+  assert.equal((await fetch(target, { method: "DELETE", headers })).status, 200);
+
+  const identity = { workspaceId: deps.workspaceId, entityType: "webhook_subscription", entityId: subscription.id };
+  const listTrash = () => deps.trash.list({ workspaceId: deps.workspaceId, now: deps.clock.nowIso(), limit: 10 });
+  const stored = () => deps.webhookSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscription.id });
+  assert.equal((await stored())?.status, "disabled");
+  assert.equal((await listTrash()).items[0]?.priorMarker, "paused");
+  assert.equal(await deps.trash.restore({ ...identity, at: deps.clock.nowIso() }), "restored");
+  assert.equal((await stored())?.status, "paused");
+  assert.equal((await stored())?.disabledAt, null);
+  assert.equal((await stored())?.targetUrl, "https://example.com/hooks");
+
+  assert.equal((await fetch(target, { method: "DELETE", headers })).status, 200);
+  const { items } = await listTrash();
+  const result = await deps.trash.purgeSelected({ workspaceId: deps.workspaceId, ids: [items[0]!.id],
+    actor: { principalId: items[0]!.actorPrincipalId }, authorizeItem: async () => true });
+  assert.equal(result.purged, 1);
+  assert.equal(await stored(), null);
 });

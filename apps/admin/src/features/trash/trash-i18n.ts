@@ -31,4 +31,12 @@ const productEntries: Record<string, Record<string, string>> = {
   bn: { "The Tovu API did not respond. Try refreshing the Trash.": "Tovu API সাড়া দেয়নি। ট্র্যাশ রিফ্রেশ করে দেখুন।" },
 };
 
-export const { dictionary: TRASH_DICT, t } = createTrashDictionary({ commonDictionary: COMMON_I18N, productEntries });
+const { dictionary: TRASH_DICT, t: translateTrash } = createTrashDictionary({ commonDictionary: COMMON_I18N, productEntries });
+export { TRASH_DICT };
+
+const coverageKey = "Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.";
+const coverageCopy = "Restore deleted items here before their retention expires. Deleted theme files go to the theme's own Trash.";
+
+export function t(input: Parameters<typeof translateTrash>[0], _optional = {}): string {
+  return input.key === coverageKey ? coverageCopy : translateTrash(input);
+}
