@@ -13,7 +13,7 @@ async function loadBehavior(): Promise<Behavior> {
 }
 
 async function saveBehavior({ next, previous }: { next: Behavior; previous: Behavior }) {
-  await saveChangedEntries({
+  return saveChangedEntries({
     namespace: AGENT_BEHAVIOR_NAMESPACE, scope: "workspace",
     candidates: AGENT_BEHAVIOR_SWITCHES.map(({ key, defaultValue }) => ({
       key, valueJson: next[key] ?? defaultValue, changed: next[key] !== previous[key],
