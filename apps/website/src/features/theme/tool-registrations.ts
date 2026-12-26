@@ -93,6 +93,7 @@ export const themesDerivedRisk: DerivedRiskByToolId = new Map<string, AgentToolS
 
 export function buildThemesRegistrations(
   routeDeps: ThemeToolDeps,
+  surfaces?: AssistantSurfaceDeps,
 ): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     preview_reload: preview_reload.bind(undefined, routeDeps),
@@ -102,12 +103,12 @@ export function buildThemesRegistrations(
     theme_list_files: theme_list_files.bind(undefined, routeDeps),
     theme_read_file: theme_read_file.bind(undefined, routeDeps),
     theme_write_file: theme_write_file.bind(undefined, routeDeps),
-    theme_edit_file: theme_edit_file.bind(undefined, routeDeps),
-    theme_reset_file: theme_reset_file.bind(undefined, routeDeps),
-    theme_rename_file: theme_rename_file.bind(undefined, routeDeps),
-    theme_copy_file: theme_copy_file.bind(undefined, routeDeps),
+    theme_edit_file: (ctx, options) => theme_edit_file(routeDeps, ctx, options, surfaces),
+    theme_reset_file: (ctx, options) => theme_reset_file(routeDeps, ctx, options, surfaces),
+    theme_rename_file: (ctx, options) => theme_rename_file(routeDeps, ctx, options, surfaces),
+    theme_copy_file: (ctx, options) => theme_copy_file(routeDeps, ctx, options, surfaces),
     theme_trash_file: theme_trash_file.bind(undefined, routeDeps),
-    theme_restore_trashed_file: theme_restore_trashed_file.bind(undefined, routeDeps),
+    theme_restore_trashed_file: (ctx, options) => theme_restore_trashed_file(routeDeps, ctx, options, surfaces),
   };
 
   // Every handler here reads the roster, and another process (the web server's admin Duplicate or
@@ -119,7 +120,7 @@ export function buildThemesRegistrations(
     return handler(ctx, options);
   }]));
 
-  return protectThemeFileTools({ deps: routeDeps, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
+  return protectThemeFileTools({ deps: routeDeps, surfaces, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
     domain: "themes",
     catalogModule: "features/theme/agent-tools.ts",
     catalog: CATALOG_BY_ID,

@@ -1,10 +1,11 @@
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { decodeApiError } from "@jini-ai/protocol";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
 import { maskLocalPaths } from '@jini-ai/diagnostics';
-import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
+import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';
 import { answerSurface } from '#src/assistant/surface-answer';
@@ -161,6 +162,10 @@ async function proxyRunStart(req: Request, res: Response, daemon: DaemonCallOpti
   // Recovery session choices and the routine marker are server decisions, never client-controlled
   // fields; stripped here so the non-durable proxy fallback below cannot forward them either.
   const decoded = sanitizeBrowserRunContext({ decoded: parsed }, {});
+  if (await shouldBlockCredentialMessage({ detected: decoded.secretRedacted, deps })) {
+    res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+    return;
+  }
   if (await proxyAcceptedRun({ decoded, body, deps, res }, {})) return;
   const upstream = await fetchAgentDaemon({ req, res }, { ...daemon, body: {
     ...body,

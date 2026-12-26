@@ -24,6 +24,7 @@ import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settin
 import { DisposableRetentionPanel } from "./DisposableRetentionPanel";
 import { AgentBehaviorPanel } from "./AgentBehaviorPanel";
 import { ProviderKeysSetting } from "./ProviderKeysSetting";
+import { CredentialMessageSettings } from "./CredentialMessageSettings";
 import { LocalAccessSettingsPanel } from "./LocalAccessSettingsPanel";
 import { useSettingsUi } from "./hooks/use-settings-ui.hooks";
 import { useSettingsActiveTabScroll } from "@jini-ai/admin/screens/settings/hooks/use-settings-active-tab-scroll.hooks";
@@ -60,7 +61,7 @@ export const kit: SettingsUiProps["kit"] = {
   I18nProvider,
   ...createSettingsUiKitAdapters({ SettingsDialogShell: SettingsShellWithHostTabs, ExecutionTab }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
-  PrivacyTab: (props) => <><PrivacyTab {...props} /><LocalAccessSettingsPanel /></>,
+  PrivacyTab: (props) => <><PrivacyTab {...props} /><CredentialMessageSettings /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({
     version: `Tovu Admin ${TOVU_ADMIN_VERSION}`,
     explanationKey: "Tovu is a server CMS — new versions ship with a deployment, not an in-app updater.",

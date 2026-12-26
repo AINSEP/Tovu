@@ -1,9 +1,13 @@
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { assertThemeMarkupReviewCurrent, reviewThemeMarkup } from "./review-theme-markup.js";
+import { readThemeFileVersion } from "@jini-ai/cms/themes/files/atomic-write";
+import { themeFileWritePorts } from "./theme-file-write-ports.js";
+import { ThemeFileChangedError } from "./theme-file-errors.js";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { describeHardcodedLinkList } from "./hardcoded-link-lists.js";
 import { themeHtmlConsentWarning } from "./html-write-warning.js";
-import { assertNoRawExternalEmbeds } from "./raw-embed-policy.js";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { readThemeFile } from "./theme-files.js";
@@ -31,7 +35,6 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertThemeFileWritable({ theme, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content });
-        assertNoRawExternalEmbeds({ relativePath, content });
         let previousRevision: { trashedPath: string; note: string } | undefined;
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized,
@@ -64,7 +67,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       } });
     }
 
-    export async function theme_edit_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_edit_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -81,12 +84,22 @@ import { toThemeToolView } from "./theme-tool-view.js";
         // an agent gets one clear reason rather than a read that then turns out pointless.
         assertThemeFileWritable({ theme, relativePath });
 
-        const currentContent = readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, ports: themeFileWritePorts };
+        const reviewed = readThemeFileVersion(file);
+        const currentContent = readThemeFile(file);
         const { nextContent, occurrencesReplaced } = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
         // A replacement can complete a URL already partly present in the file.
-        assertNoRawExternalEmbeds({ relativePath, content: nextContent });
+        const manifestReview = await reviewThemeMarkup({ ctx, surfaces, toolId: "theme_edit_file", location: file,
+          theme, relativePath, content: nextContent, previousContent: currentContent }, options);
+        if (manifestReview) {
+          await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
+          // An edit is based on earlier bytes and can wait on the card. Never apply it to a later version.
+          const current = readThemeFileVersion(file);
+          if (reviewed.target !== current.target || reviewed.version !== current.version) throw new ThemeFileChangedError();
+          assertThemeMarkupReviewCurrent(file, manifestReview);
+        }
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });

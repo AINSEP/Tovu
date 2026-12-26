@@ -1,4 +1,6 @@
 import { contributePagesTools, type PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { bindPageMarkupReview } from "./markup-review-store.js";
 import type { ToolRegistration } from "@jini-ai/core";
 import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
@@ -83,6 +85,10 @@ function warnOnPageHtmlWrite({ registration }: { registration: ToolRegistration 
 
 export function contributeSitePagesTools(_required: Record<string, never>, _options = {}) {
   const contribution = contributePagesTools({ host: pagesToolHost });
-  return { ...contribution, build: (...args: Parameters<typeof contribution.build>) =>
-    contribution.build(...args).map(registration => warnOnPageHtmlWrite({ registration })) };
+  return { ...contribution, build: (deps: PagesToolDeps, surfaces?: HumanConfirmSurfaceDeps) => {
+    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, surfaces });
+    return contribution.build({ ...deps, pagesHtmlStore: review.store }, undefined)
+      .map(registration => review.wrap({ registration }))
+      .map(registration => warnOnPageHtmlWrite({ registration }));
+  } };
 }

@@ -1,3 +1,5 @@
+import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
+import type { getEffective, SettingsRepoPort } from "@jini-ai/core/settings";
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -63,4 +65,21 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
     if (this === safe.userMessage && key === "content") return value;
     return redactChatText({ text: value }, {}).text;
   });
+}
+
+/** Read policy only when the current message matched the existing detector. Older history can
+ * still be redacted independently without preventing a new message. */
+export async function shouldBlockCredentialMessage(
+  { detected, deps }: {
+    detected: unknown;
+    deps: { getEffective: typeof getEffective; settingsRepo: SettingsRepoPort; workspaceId: string; assistantSettingsReady?: Promise<unknown> };
+  },
+  _optional = {},
+): Promise<boolean> {
+  if (detected !== true) return false;
+  await deps.assistantSettingsReady;
+  const setting = await deps.getEffective({
+    deps: { repo: deps.settingsRepo }, ...CREDENTIAL_MESSAGE_POLICY, scopeContext: { workspaceId: deps.workspaceId },
+  });
+  return setting?.value === true;
 }
