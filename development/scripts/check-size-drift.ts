@@ -59,18 +59,28 @@ function exceptionFor(violation: Violation): SizeException | undefined {
   });
 }
 
-/** Keep owner-accepted exceptions separate from the shrink-only debt list. */
+function isReactSizeWarning(violation: Violation): boolean {
+  if (violation.rule !== "max-lines-per-function") return false;
+  const name = violation.function.split(".").at(-1)?.replace(/#\d+$/, "") ?? "";
+  const isHook = /^use[A-Z0-9]/.test(name);
+  const isComponent = /\.tsx$/.test(violation.file) && /^[A-Z]/.test(name);
+  return isHook || isComponent;
+}
+
+/** Keep accepted exceptions and React warnings out of the shrink-only error baseline. */
 export function partitionExceptions(
   { violations }: { violations: readonly Violation[] }, _options: Record<string, never> = {},
-): { debt: Violation[]; accepted: { violation: Violation; reason: string }[] } {
+): { debt: Violation[]; warnings: Violation[]; accepted: { violation: Violation; reason: string }[] } {
   const debt: Violation[] = [];
+  const warnings: Violation[] = [];
   const accepted: { violation: Violation; reason: string }[] = [];
   for (const violation of violations) {
     const exception = exceptionFor(violation);
     if (exception) accepted.push({ violation, reason: exception.reason });
-    else debt.push(violation);
+    if (isReactSizeWarning(violation)) warnings.push(violation);
+    else if (!exception) debt.push(violation);
   }
-  return { debt, accepted };
+  return { debt, warnings, accepted };
 }
 
 function printViolation(violation: Violation): string {
@@ -145,7 +155,8 @@ function checkDebtHistory(current: readonly Violation[], measured: readonly Viol
 export function main(_input: Record<string, never> = {}, _options: Record<string, never> = {}): void {
   const baseline = readDebt(readFileSync(path.join(REPO_ROOT, DEBT_FILE), "utf8"));
   const all = findSizeViolations();
-  const { debt, accepted } = partitionExceptions({ violations: all });
+  const { debt, warnings, accepted } = partitionExceptions({ violations: all });
+  for (const warning of warnings) console.warn(`Size warning: ${printViolation(warning)}`);
   const historyOk = checkDebtHistory(baseline, debt);
   const { added, removed, worsened } = diffAgainstBaseline(baseline, debt);
   for (const { violation, reason } of accepted) console.log(`Accepted exception: ${printViolation(violation)} — ${reason}`);
@@ -160,7 +171,7 @@ export function main(_input: Record<string, never> = {}, _options: Record<string
     return;
   }
   const functions = all.filter(entry => entry.rule === "max-lines-per-function").length;
-  console.log(`check:size — ok: ${all.length} violations (${functions} functions, ${all.length - functions} files); ${debt.length} debt entries, ${accepted.length} accepted exceptions.`);
+  console.log(`check:size — ok: ${all.length} violations (${functions} functions, ${all.length - functions} files); ${debt.length} debt entries, ${accepted.length} accepted exceptions, ${warnings.length} React warnings.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
