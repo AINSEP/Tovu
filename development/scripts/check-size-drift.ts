@@ -61,11 +61,13 @@ function exceptionFor(violation: Violation): SizeException | undefined {
 
 function isReactSizeWarning(violation: Violation): boolean {
   if (violation.rule !== "max-lines-per-function") return false;
-  const name = violation.function.split(".").at(-1)?.replace(/#\d+$/, "") ?? "";
+  // A callback inside a hook is still a helper, even if its name starts with use.
+  if (violation.function.includes(".")) return false;
+  const name = violation.function.replace(/#\d+$/, "");
   const isHookSource = /\.hooks\.[jt]sx?$|\.[jt]sx$/.test(violation.file)
     || /^apps\/(?:admin\/src|site-chat\/src|desktop\/src\/renderer)\//.test(violation.file);
   const isHook = isHookSource && /^use[A-Z0-9]/.test(name);
-  const isComponent = /\.tsx$/.test(violation.file) && /^[A-Z]/.test(name);
+  const isComponent = /\.[jt]sx$/.test(violation.file) && /^[A-Z]/.test(name);
   return isHook || isComponent;
 }
 

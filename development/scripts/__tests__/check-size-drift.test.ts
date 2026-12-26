@@ -25,3 +25,10 @@ test("size gate warns for React functions and retains errors for helpers and fil
   assert.deepEqual(result.debt, [helper, callback, constructor, ordinaryUse, file]);
   assert.deepEqual(result.accepted, []);
 });
+
+test("nested callbacks keep their size limit even with hook-like names", () => {
+  const nested = { ...longFunction, function: "useScreen#1.useBuffer#1" };
+  const result = partitionExceptions({ violations: [nested] });
+  assert.deepEqual(result.debt, [nested]);
+  assert.deepEqual(result.warnings, []);
+});

@@ -302,13 +302,6 @@ async function prepareSiteApp({ deps }: Pick<Awaited<ReturnType<typeof openSiteD
   await ensureAgentDaemonPortResolved();
 }
 
-function installSiteIncidents() {
-  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
-  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
-  bindProcessIncidentReporter({ reporter: incidents.reporter });
-  return incidents;
-}
-
 async function startBootListener({ runningLease }: { runningLease: Awaited<ReturnType<typeof prepareSiteBoot>> }) {
   // Reserve the actual HTTP(S) listener before composition derives origins or spawns daemons.
   // During boot it answers 503; attaching the app later keeps this SAME socket bound throughout.
@@ -322,7 +315,9 @@ async function startBootListener({ runningLease }: { runningLease: Awaited<Retur
 }
 
 async function main(): Promise<void> {
-  const incidents = installSiteIncidents();
+  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
+  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
+  bindProcessIncidentReporter({ reporter: incidents.reporter });
   const runningLease = await prepareSiteBoot({ useMemory }, {});
   if (runningLease?.attached) return;
 
