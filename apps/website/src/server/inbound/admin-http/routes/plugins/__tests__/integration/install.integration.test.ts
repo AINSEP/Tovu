@@ -41,6 +41,9 @@ test("local admin installs without opt-in: preview -> install disabled -> enable
       throw error;
     }
   };
+  // Production waits for plugin boot before serving. Otherwise boot can observe the new
+  // activation row and compete with this request to attach the same plugin.
+  await deps.pluginRuntimeReady;
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const base = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/plugins`;
   const headers = { cookie, "content-type": "application/json" };
