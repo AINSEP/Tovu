@@ -83,7 +83,12 @@ async function renderTemplatedPreview(required: { req: Request; res: Response; d
 
     const themeId = String(req.params.themeId ?? "");
     const templateId = String(req.params.templateId ?? "");
-    sendPreview(res, await templatedThemePagePreview({ themeId, templateId, deps: templatedPreviewDeps(deps) }));
+    const preview = await templatedThemePagePreview({ themeId, templateId, deps: templatedPreviewDeps(deps) });
+    if (preview.status === 200) {
+      // Match static previews so the document has an opaque origin even when opened directly.
+      res.set("Content-Security-Policy", "sandbox allow-scripts allow-forms");
+    }
+    sendPreview(res, preview);
   } catch (error) {
     const { errorId } = reportServerFailure({ error, operation: "theme-preview:render" }, { reporter: failureReporterOf({ res }) });
     sendPreview(res, templatedPreviewFailureResponse({ errorId }));
