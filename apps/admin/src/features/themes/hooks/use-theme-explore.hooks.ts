@@ -864,6 +864,7 @@ export function useThemeExplore(
   // returned no text.
   const [fileReadNonce, setFileReadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -1151,21 +1152,27 @@ export function useThemeExplore(
     // effect's `loadedFile` clear being the only thing standing between a stale buffer and the server.
     // An externally deleted file may deliberately still have an unsaved buffer open.
     if (selected === null || !sourceLoaded || selectedReadable !== true) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     const selectedPath = selected;
     setSaving(true);
     setError(null);
     try {
       await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
-      setSavedSource(source);
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      // Reopening the same path or resetting it creates a different buffer.
+      if (current.selected === selectedPath && current.loadedFile === loadedFile) setSavedSource(source);
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
+      if (openFileRef.current.themeId === themeId) setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
       return;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, sourceLoaded, selectedReadable, source, port, refreshModifiedState]);
+  }, [themeId, selected, loadedFile, sourceLoaded, selectedReadable, source, port, refreshModifiedState]);
 
   /**
    * Restore the open file to its catalog original.
@@ -1177,6 +1184,7 @@ export function useThemeExplore(
   const reset = useCallback(async () => {
     if (selected === null) return;
     const selectedPath = selected;
+    const started = openFileRef.current;
     setResetting(true);
     setError(null);
     try {
@@ -1186,20 +1194,23 @@ export function useThemeExplore(
       // past the server's text-read limit. Its bytes are restored, but there is no text to edit, so
       // the editor is emptied and left unloaded, and the file is read again: GET `/file` refuses it,
       // which lands on the same error and the same unsaveable state as opening that file directly.
-      if (r.content === null) {
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      const sameBuffer = current.selected === selectedPath && current.loadedFile === started.loadedFile;
+      if (sameBuffer && r.content === null) {
         setSource("");
         setSavedSource("");
         setLoadedFile(null);
         setFileReadNonce((n) => n + 1);
-      } else {
-        setSource(r.content);
+      } else if (sameBuffer && r.content !== null) {
+        if (current.source === started.source) setSource(r.content);
         setSavedSource(r.content);
         setLoadedFile({ themeId, path: selected });
       }
       setNotice(translateWith({ t: tRef.current, key: "Reset {file} to the original", token: "file", value: selected }));
       setResetConfirmOpen(false);
     } catch (e) {
-      setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
+      if (openFileRef.current.themeId === themeId) setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
       return;
     } finally {
       setResetting(false);
@@ -1384,31 +1395,41 @@ export function useThemeExplore(
       if (copyingRef.current) return;
       if (!confirmLeave()) return;
       copyingRef.current = true;
+      const started = openFileRef.current;
+      const generation = selectionGeneration.next();
       setCopyingPath(path);
       setError(null);
       try {
         const r = await write.mutate({ input: () => port.copyThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.copyThemeFile>>;
+        if (openFileRef.current.themeId !== themeId) return;
         modifiedRefreshSettlement.next();
         // The copy is done whatever the re-read says — see `refetchAfterMutation`. Selecting the new
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
+        const current = openFileRef.current;
+        if (current.themeId !== themeId) return;
         const adopted = adoptRefetchedState({ refetched });
         if (!adopted) return;
+        if (!selectionGeneration.isCurrent({ generation }) || !isSameOpenFile(current, started) || current.source !== started.source) return;
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
         const copied = adopted.files.find((f) => f.path === r.path);
-        if (copied) writeThemeExploreSelectionToUrl(copied);
+        if (!copied) {
+          setError(tRef.current("failed to refresh file list"));
+          return;
+        }
+        writeThemeExploreSelectionToUrl(copied);
         setSelected(r.path);
         setPendingSelection(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
+        if (openFileRef.current.themeId === themeId) setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
       } finally {
         setCopyingPath(null);
         copyingRef.current = false;
       }
     },
-    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState]
+    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState, selectionGeneration]
   );
 
   /**
