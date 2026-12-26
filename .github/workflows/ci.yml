@@ -17,7 +17,7 @@ name: CI
 # and apps/site-chat/package.json moved from `file:../Jini/packages/*` sibling-checkout links to
 # published npm registry semver ranges (verified: zero `file:` specifiers remain in any of the
 # three manifests or lockfiles). Every job below now installs them exactly like any other
-# dependency, via `npm ci` against the registry -- no sibling Jini checkout, no `pnpm`, no separate
+# dependency, via `npm ci` against the registry -- no sibling Jini checkout or separate
 # build step. This workflow used to clone and build a sibling `Jini/` checkout before every
 # `npm ci` to satisfy the old `file:` links; that machinery (and the `pnpm/action-setup@v4` step it
 # required, since Jini alone used pnpm) is gone as of this commit. See this file's git history from
@@ -54,10 +54,14 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
       - name: Install root dependencies
         id: root-install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
-        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # `daa74a65`) -- no sibling Jini checkout or build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
@@ -102,6 +106,12 @@ jobs:
       # gates. A failed `npm ci` should stop the job immediately rather than running six gates
       # against a broken tree and reporting six meaningless failures.
       # ---------------------------------------------------------------------------------------
+      - name: Check CI workflows
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-ci-workflow
+        continue-on-error: true
+        run: pnpm exec jini-host-checks ci-workflow
+
       - name: Typecheck (root)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
         id: gate-typecheck
@@ -389,6 +399,7 @@ jobs:
             esac
           }
           echo "--- build-and-test gates ---"
+          check "${{ steps.gate-ci-workflow.outcome }}"        "Jini CI workflow guard"
           check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
@@ -498,7 +509,7 @@ jobs:
       - name: Install root dependencies
         id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
-        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # `daa74a65`) -- no sibling Jini checkout or build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
