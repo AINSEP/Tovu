@@ -1,8 +1,14 @@
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { addedMarkupResources, requireMarkupApproval } from "../../contracts/core/review-authored-markup.js";
+import { isThemeMarkup } from "@tovu/contracts/html-consent-warning";
+import { readThemeFileVersion } from "@jini-ai/cms/themes/files/atomic-write";
+import { themeFileWritePorts } from "./theme-file-write-ports.js";
+import { ThemeFileChangedError } from "./theme-file-errors.js";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { describeHardcodedLinkList } from "./hardcoded-link-lists.js";
 import { themeHtmlConsentWarning } from "./html-write-warning.js";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { readThemeFile } from "./theme-files.js";
@@ -62,7 +68,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       } });
     }
 
-    export async function theme_edit_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_edit_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -83,6 +89,18 @@ import { toThemeToolView } from "./theme-tool-view.js";
         const { nextContent, occurrencesReplaced } = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
+        if (isThemeMarkup({ path: relativePath })) {
+          const resources = addedMarkupResources({ before: currentContent, after: nextContent });
+          if (resources.length > 0) {
+            const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, ports: themeFileWritePorts };
+            const reviewed = readThemeFileVersion(file);
+            await requireMarkupApproval({ ctx, surfaces, toolId: "theme_edit_file", target: relativePath, resources }, options);
+            await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
+            // An edit is based on earlier bytes and can wait on the card. Never apply it to a later version.
+            const current = readThemeFileVersion(file);
+            if (reviewed.target !== current.target || reviewed.version !== current.version) throw new ThemeFileChangedError();
+          }
+        }
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });

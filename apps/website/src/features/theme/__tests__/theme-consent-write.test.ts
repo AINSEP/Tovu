@@ -6,7 +6,11 @@ import { renderBanner } from '@jini-ai/cookie-consent/render';
 import { JSDOM, ResourceLoader, VirtualConsole } from 'jsdom';
 import { TOKEN_STYLESHEET_SENTINEL } from '../static-asset-contract.js';
 import { renderStaticPage } from '../static-render.js';
-import { edit, themeBatchFixture } from './theme-batch-fixture.js';
+import { edit, themeBatchFixture, type ThemeBatchFixture } from './theme-batch-fixture.js';
+
+function approve(f: ThemeBatchFixture, toolId: string, input: unknown) {
+  return f.run(toolId, input, { emitSurface: async () => f.answer(toolId) });
+}
 
 test('direct script loads independently while declared script still waits for consent', async t => {
   const managed = 'https://cdn.example/managed.js';
@@ -15,12 +19,12 @@ test('direct script loads independently while declared script still waits for co
   const page = { themeId: 'copy', path: 'pages/index.html' };
   const local = '<script>document.body.dataset.ready = "yes"</script>';
   const content = `<!doctype html><head>${TOKEN_STYLESHEET_SENTINEL}</head><body>${local}</body>`;
-  await f.run('theme_write_file', { ...page, content });
+  await approve(f, 'theme_write_file', { ...page, content });
   const manifest = JSON.parse(f.read('theme.json'));
   manifest.scripts = [{ src: managed, consent: ['analytics'] }];
   await f.run('theme_write_file', { themeId: 'copy', path: 'theme.json', content: JSON.stringify(manifest) });
   const updated = content.replace('</body>', `<script src="${raw}"></script></body>`);
-  assertConsentWarning(await f.run('theme_write_file', { ...page, content: updated }));
+  assertConsentWarning(await approve(f, 'theme_write_file', { ...page, content: updated }));
   assert.equal(f.read(page.path), updated);
 
   const theme = f.deps.themes[0];
@@ -62,7 +66,7 @@ function assertConsentWarning(result: unknown) {
 test('a write warns without including private URL values and keeps the previous revision', async t => {
   const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
   const content = '<SCRIPT SRC="https://cdn.example/widget.js?key=private"></SCRIPT>';
-  const result = await f.run('theme_write_file', { themeId: 'copy', path: 'nav.html', content }) as {
+  const result = await approve(f, 'theme_write_file', { themeId: 'copy', path: 'nav.html', content }) as {
     warning: string;
     previousRevision: { trashedPath: string };
   };
@@ -75,7 +79,7 @@ test('a write warns without including private URL values and keeps the previous 
 test('an edit warns about script and iframe tags in the resulting source', async t => {
   const source = '<iframe src="/player"></iframe>';
   const f = themeBatchFixture(t, { files: { 'home.liquid': source } });
-  assertConsentWarning(await f.run('theme_edit_file', edit('home.liquid', 'player', '/video.example/player')));
+  assertConsentWarning(await approve(f, 'theme_edit_file', edit('home.liquid', 'player', '/video.example/player')));
   assert.equal(f.read('home.liquid'), '<iframe src="//video.example/player"></iframe>');
   assert.ok(existsSync(join(f.themeDir, '.trash')));
 });
@@ -84,7 +88,7 @@ test('other markup extensions preserve external script tags and warn', async t =
   const f = themeBatchFixture(t, { files: {} });
   for (const [path, src] of [['a.hbs', '&#47;&#47;outside.test/x'], ['b.HANDLEBARS', '/\\outside.test/x'], ['c.htm', 'https://outside.test/x']]) {
     const content = `<script src="${src}"></script>`;
-    assertConsentWarning(await f.run('theme_write_file', { themeId: 'copy', path, content }));
+    assertConsentWarning(await approve(f, 'theme_write_file', { themeId: 'copy', path, content }));
     assert.equal(f.read(path), content);
   }
 });
@@ -95,7 +99,7 @@ test('script tags with a base URL or in SVG also warn and keep their source', as
     '<base href="https://cdn.example/"><script src="widget.js"></script>',
     '<svg><script xlink:href="//cdn.example/widget.js"></script></svg>',
   ]) {
-    assertConsentWarning(await f.run('theme_write_file', { themeId: 'copy', path: 'nav.html', content }));
+    assertConsentWarning(await approve(f, 'theme_write_file', { themeId: 'copy', path: 'nav.html', content }));
     assert.equal(f.read('nav.html'), content);
   }
 });
@@ -111,7 +115,7 @@ test('local assets and inline code warn, while inert examples and non-markup fil
     ['example.html', inert, false],
     ['main.js', `const example = '${frame}'`, false],
   ] as const) {
-    const result = await f.run('theme_write_file', { themeId: 'copy', path, content: text });
+    const result = await approve(f, 'theme_write_file', { themeId: 'copy', path, content: text });
     if (warns) assertConsentWarning(result);
     else assert.equal((result as { warning?: string }).warning, undefined);
     assert.equal(f.read(path), text);
@@ -121,13 +125,54 @@ test('local assets and inline code warn, while inert examples and non-markup fil
 test('a batch saves all files and attaches the notice to the item containing a direct tag', async t => {
   const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
   const content = '<iframe src="//video.example/watch"></iframe>';
-  const batch = await f.run('theme_write_file', { items: [
+  const input = { items: [
     { themeId: 'copy', path: 'nav.html', content: 'changed' },
     { themeId: 'copy', path: 'footer.html', content },
-  ] }) as { results: Array<{ ok: boolean; result: { warning?: string } }> };
+  ] };
+  await assert.rejects(f.run('theme_write_file', input), /require approval/);
+  assert.equal(f.read('nav.html'), 'original');
+  assert.equal(existsSync(join(f.themeDir, 'footer.html')), false);
+  const batch = await approve(f, 'theme_write_file', input) as { results: Array<{ ok: boolean; result: { warning?: string } }> };
   assert.equal(f.read('nav.html'), 'changed');
   assert.equal(f.read('footer.html'), content);
   assert.deepEqual(batch.results.map(item => item.ok), [true, true]);
   assert.equal(batch.results[0]?.result.warning, undefined);
   assertConsentWarning(batch.results[1]?.result);
+});
+
+test('the card shows literal code and the source and saves only after confirmation', async t => {
+  const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
+  const content = '<script src="https://cdn.example/widget.js?a=1&amp;b=2"></script>';
+  const input = { themeId: 'copy', path: 'nav.html', content };
+  await assert.rejects(f.run('theme_write_file', input, { emitSurface: async () => f.answer('theme_write_file', 'cancel') }), /not approved/);
+  assert.equal(f.read('nav.html'), 'original');
+  assert.equal(existsSync(join(f.themeDir, '.trash')), false);
+  await f.run('theme_write_file', input, { emitSurface: async emission => {
+    const resource = (emission.payload as { resource: { resource: { text: string } } }).resource.resource;
+    const dom = new JSDOM(resource.text);
+    t.after(() => dom.window.close());
+    const values = [...dom.window.document.querySelectorAll('dd')].flatMap(node => node.querySelector('pre')?.textContent ?? []);
+    assert.deepEqual(values, [content, 'https://cdn.example/widget.js?a=1&b=2']);
+    assert.equal(f.read('nav.html'), 'original');
+    f.answer('theme_write_file');
+  } });
+  assert.equal(f.read('nav.html'), content);
+  const changed = content.replace('widget.js', 'updated.js');
+  await assert.rejects(f.run('theme_write_file', { ...input, content: changed }), /require approval/);
+  assert.equal(f.read('nav.html'), content);
+});
+
+test('copy and restore ask before adding markup under another file identity', async t => {
+  const content = '<script src="/assets/widget.js"></script>';
+  const f = themeBatchFixture(t, { files: { 'nav.html': content } });
+  const source = { themeId: 'copy', path: 'nav.html' };
+  await assert.rejects(f.run('theme_copy_file', source), /require approval/);
+  const copied = await approve(f, 'theme_copy_file', source) as { path: string };
+  assert.equal(f.read(copied.path), content);
+  const trashed = await f.run('theme_trash_file', source) as { trashedPath: string };
+  const restore = { themeId: 'copy', trashedPath: trashed.trashedPath };
+  await assert.rejects(f.run('theme_restore_trashed_file', restore), /require approval/);
+  assert.equal(f.read(trashed.trashedPath), content);
+  await approve(f, 'theme_restore_trashed_file', restore);
+  assert.equal(f.read(source.path), content);
 });

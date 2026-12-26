@@ -162,7 +162,12 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'members', tools: members },
   { domain: 'navigation', tools: navigation },
   { domain: 'newsletter', tools: newsletter },
-  { domain: 'pages', tools: pages },
+  { domain: 'pages', tools: {
+    ...pages,
+    pages_write_html: { ...pages.pages_write_html, mcpUi: { redeemable: true, exchangeOnly: true } },
+    pages_write_region: { ...pages.pages_write_region, mcpUi: { redeemable: true, exchangeOnly: true } },
+    pages_move_region: { ...pages.pages_move_region, mcpUi: { redeemable: true, exchangeOnly: true } },
+  } },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
   { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
