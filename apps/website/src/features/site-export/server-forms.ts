@@ -17,7 +17,7 @@ function sourceEditsForExportPage({ basePath, publicOrigin, page }: Pick<ExportR
     ...downloadHtmlSourceEdits,
     attribute: (input: Parameters<typeof downloadHtmlSourceEdits.attribute>[0]) => {
       const value = downloadHtmlSourceEdits.attribute(input);
-      if (input.node.tagName !== "a" || input.name !== "href" || !value || !URL.canParse(value, pageUrl)) return value;
+      if (input.node.tagName !== "a" || input.name !== "href" || !value || !URL.canParse(value, pageUrl.href)) return value;
       const target = new URL(value, pageUrl);
       return target.origin === pageUrl.origin && target.pathname === signInPath ? "/signin" : value;
     },
