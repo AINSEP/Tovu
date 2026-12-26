@@ -1,3 +1,4 @@
+import { adminFailureChannel } from "@/lib/admin-failure-channel";
 import { Plugins as HostPlugins } from "../Plugins";
 import { HOST_PLUGIN_SCREEN } from "./plugin-host-deps";
 import { act, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
@@ -212,6 +213,28 @@ describe("row-action split: Installed carries the toggle, Downloaded carries Rem
     const row = await screen.findByRole("listitem", { name: "Valid Site Plugin" });
     expect(within(row).getByRole("button", { name: "Enable Valid Site Plugin" })).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Remove Valid Site Plugin" })).toBeEnabled();
+  });
+
+  it("shows a refused plugin load on the screen without also raising a page failure", async () => {
+    adminFailureChannel.reset();
+    try {
+      const user = userEvent.setup();
+      const reason = "plugin 'valid-site-plugin' failed to load (PLUGIN_SETUP_FAILED)";
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(AC11_PLUGINS_RESPONSE))
+        .mockResolvedValueOnce(jsonResponse({
+          error: reason, code: "PLUGIN_LOAD_FAILED", details: { reason: "PLUGIN_SETUP_FAILED" },
+        }, 500));
+
+      render(<Plugins {...HOST_PLUGIN_SCREEN} tabId="downloaded" />);
+      await user.click(await screen.findByRole("button", { name: "Enable Valid Site Plugin" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+      expect(screen.getByRole("button", { name: "Enable Valid Site Plugin" })).toBeEnabled();
+      expect(adminFailureChannel.getSnapshot()).toBeNull();
+    } finally {
+      adminFailureChannel.reset();
+    }
   });
 
   it("clicking Enable on a disabled Downloaded row PATCHes {enabled:true} directly, with no confirm dialog", async () => {
