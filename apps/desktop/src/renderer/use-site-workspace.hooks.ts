@@ -303,7 +303,8 @@ export function createWorkspaceActions(input: {
       void input.bridge?.openSiteExternal({ siteId: input.siteId, view: surface }).catch((error: unknown) => {
         if (error instanceof Error && error.message.includes(PROJECT_NOT_OPEN_MESSAGE)) return;
         console.error("[workspace] Could not open the site in a browser", describeErrorForLog({ err: error }));
-        input.reportOpenError?.(`Could not open the site in your browser: ${describeErrorForLog({ err: error })}`);
+        // The same words the site card and attach failures show; the log form keeps only the error class.
+        input.reportOpenError?.(`Could not open the site in your browser: ${error instanceof Error ? error.message : String(error)}`);
       });
     },
   };
