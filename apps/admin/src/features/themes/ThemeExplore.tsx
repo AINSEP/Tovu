@@ -169,7 +169,6 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
 
   // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
   const value = mode === "unloaded" ? "" : source;
-  const editable = mode === "editable";
 
   return (
     <>
@@ -177,14 +176,23 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
         ? "This template is inherited from the bundled theme and is read-only."
         : "This file type is read-only in Explore.")}</div> : null}
       <ThemeSourceConsentNotice file={file} source={value} t={t} />
-      <textarea
-        className="page-html-source"
-        value={value}
-        readOnly={!editable}
-        spellCheck={false}
-        onChange={editable ? (e) => setSource(e.target.value) : undefined}
-        aria-label={t(editable ? "Theme file source" : "Theme file source (read-only)")}
-      />
+      {mode === "editable" ? (
+        <textarea
+          className="page-html-source"
+          value={source}
+          spellCheck={false}
+          onChange={(e) => setSource(e.target.value)}
+          aria-label={t("Theme file source")}
+        />
+      ) : (
+        <textarea
+          className="page-html-source"
+          value={value}
+          readOnly
+          spellCheck={false}
+          aria-label={t("Theme file source (read-only)")}
+        />
+      )}
     </>
   );
 }

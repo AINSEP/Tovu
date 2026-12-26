@@ -46,6 +46,7 @@ import { namePasteHandler } from '../contracts/site-name.js';
 import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, closeMenuThen, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
 import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
 import { useDismissibleDropdown, useMenuKeyboard } from '@jini-ai/ui/browser';
+import { KeyboardMenuSurface } from './KeyboardMenuSurface.js';
 import { useWiredSiteListPrefs } from './use-site-list-prefs.hooks.js';
 import { useSiteRename, renameInputKeyDown, showsInvalidNameHint } from './use-site-rename.hooks.js';
 import { useSiteActions } from './use-site-actions.hooks.js';
@@ -621,7 +622,8 @@ function SiteCardMenu({
   actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
 }) {
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
-  const { menuRef, triggerRef, onMenuKeyDown } = useMenuKeyboard<HTMLDivElement, HTMLButtonElement>({ open });
+  const keyboard = useMenuKeyboard<HTMLDivElement, HTMLButtonElement>({ open });
+  const { triggerRef } = keyboard;
   const running = status === 'running';
   const menuLabel = `More actions for ${project.displayName}`;
 
@@ -652,7 +654,7 @@ function SiteCardMenu({
         </svg>
       </button>
       {open && (
-        <div className="card__menulist" role="menu" aria-label={menuLabel} ref={menuRef} onKeyDown={onMenuKeyDown}>
+        <KeyboardMenuSurface className="card__menulist" label={menuLabel} keyboard={keyboard}>
           {/* An unavailable menu item stays focusable without allowing activation. */}
           <button type="button" role="menuitem" className="card__menuitem" aria-disabled={renameDisabled || undefined}
             onClick={renameDisabled ? undefined : choose({ act: onRename })}>
@@ -682,7 +684,7 @@ function SiteCardMenu({
           >
             {copy.menuItemLabel}
           </button>
-        </div>
+        </KeyboardMenuSurface>
       )}
     </div>
   );
