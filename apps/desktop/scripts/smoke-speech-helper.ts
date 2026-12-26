@@ -22,11 +22,7 @@ describe("the real Swift helper (darwin toolchain)", { skip: process.platform !=
   }, { timeout: 120000 });
   after(() => fs.rmSync(buildDir, { recursive: true, force: true }));
 
-  test("the real Swift helper check command emits the availability JSON contract", { timeout: 30000 }, (t) => {
-    if (compiled?.error && "code" in compiled.error && compiled.error.code === "ENOENT") {
-      t.skip("Swift toolchain is not installed");
-      return;
-    }
+  test("the real Swift helper check command emits the availability JSON contract", { timeout: 30000 }, () => {
     assert.equal(compiled?.status, 0, compiled?.stderr || String(compiled?.error));
     const checked = spawnSync(path.join(buildDir, "helper"), ["check", "en-US"], { encoding: "utf8", timeout: 20000 });
     assert.equal(checked.status, 0, checked.stderr);
