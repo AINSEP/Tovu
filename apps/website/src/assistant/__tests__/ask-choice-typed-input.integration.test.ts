@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 import { ASK_CHOICE_ANSWER_TICKET_PARAM } from "@jini-ai/mcp/tools/ask-choice";
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -29,6 +30,9 @@ function createTypedChoiceFixture(_required: Record<string, never>, _options = {
     handler: async ({ args }) => {
       gateInputs.push(args);
       const result = await executeRegisteredTool({ registration, input: args });
+      if (result.status === 'failed' && result.errorKind === 'validation') {
+        throw new ToolInputError({ message: result.error ?? result.status });
+      }
       if (result.status !== 'completed') throw new Error(result.error ?? result.status);
       return result.output;
     },
