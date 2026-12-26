@@ -28,7 +28,8 @@ export interface StorageItemIds<T> {
 
 /**
  * @param optional.itemTtlMs how long an issued ID or confirmation stays valid (default 10 minutes).
- * @complexity Reset scans current items and confirmations. Confirmation issuance scans at most 256 entries.
+ * @complexity Resolving and issuing item IDs is O(1) per call; `reset` is O(n) in live entries.
+ * Confirmation issuance searches for expired entries and evicts the oldest at the cap.
  */
 export function createStorageItemIds<T>(
   { randomId, now }: StorageItemIdsRequired,

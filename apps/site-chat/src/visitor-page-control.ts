@@ -144,6 +144,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
     accept: ({ runId, action }) => bridge.acceptRunInvocation?.({ runId, action }),
     close: () => bridge.close(),
   };
+  // The initial rebind rejects once the first attachment has not completed within 10 s, closing the half-open bridge.
   // The abortable rebind also waits for the initial attachment. Observe the parallel ready
   // promise so an explicit refusal is handled even though the waiter reports it.
   void bridge.ready.catch(() => {});
@@ -171,6 +172,8 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
   let generation = 0;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
   // A closed binding must be forgotten so the next turn can attach again on this document.
+  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
+  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
   const invalidate = () => { generation++; attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
   const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: invalidate });
   const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })

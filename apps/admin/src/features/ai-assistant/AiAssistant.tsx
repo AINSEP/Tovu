@@ -113,6 +113,20 @@ function TabIcon({ children }: { children: React.ReactNode }) {
 }
 
 // `t` is required: the only caller (`AiAssistant`) always threads its own, so a default never applied.
+/**
+ * The previous layout gave the roadmap its own tab rather than a trailing accordion on the visitor tab.
+ *
+ * Worth stating why, because the original placement had a real argument behind it: the roadmap
+ * sat directly under the enable switch so that somebody about to turn the assistant on would
+ * read "no cost ceiling, no live spend view" in the same glance as the switch itself. That
+ * argument was sound when this screen was one column. It stops working once the visitor tab
+ * also carries a credential form — the gaps end up below a fold, after the thing an operator
+ * actually came to do, which is worse than a tab they can see the label of from the top.
+ *
+ * The label stays blunt ("Not built yet") specifically so the tab strip keeps doing the
+ * disclosure job the accordion used to do. A softer label like "Roadmap" would hide it.
+ * The current disclosure names the missing controls explicitly for the same reason.
+ */
 function RoadmapChecklist({ t }: { t: (key: string) => string }) {
   return (
     <section className="assistant-roadmap">
@@ -656,7 +670,8 @@ export function AiAssistant(props: AiAssistantProps) {
   }
   if (!settings) return <div className="notice">{t("Loading AI assistant settings…")}</div>;
 
-  // Visitor and admin credentials stay on separate tabs. The visitor disclosure describes current limits.
+  // Visitor and admin credentials stay on separate tabs; planned controls have their own disclosure.
+  // The visitor disclosure describes the current limits in the provider panel.
   const tabs: SettingsDialogTab[] = [
     {
       id: "visitor",

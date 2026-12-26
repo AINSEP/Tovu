@@ -248,6 +248,14 @@ describe("the not-yet-built roadmap accordion", () => {
   // would otherwise advertise an unbuilt feature that now exists.
   const EXPECTED = [/token \/ cost budget caps/i, /live status and recent activity/i];
 
+  // Earlier helper rationale, from when the controls had their own tab.
+  // The roadmap moved from an accordion on the Visitor tab to its own "Not built yet" tab in
+  // 6c54aaf ("light theme, single scroller, roadmap tab, explicit Test Key") — a deliberate,
+  // browser-verified UX change, not a regression: interleaving the gap list with the visitor
+  // credential form pushed it below the fold. `SettingsDialogShell` renders every tab's nav button
+  // up front (`data-testid="settings-dialog-nav-<id>"`) regardless of which panel is active, so this
+  // helper switches to it before any of these tests query `.assistant-roadmap`.
+  // Open the disclosure within the visitor panel before checking its rows.
   async function openRoadmapDisclosure() {
     await waitFor(() => expect(theSwitch()).toBeInTheDocument());
     const disclosure = screen.getByText("Operator controls that are planned but not implemented.", { selector: "summary" });

@@ -122,7 +122,9 @@ export interface ThemeExploreFileGroupsController {
  * (see `ThemeExplore.tsx`'s "STAYS LOCAL" comment), and a static controller fake still gets a
  * working tray.
  *
- * Expansion is remembered per group, so opening another group preserves earlier choices.
+ * Expansion is remembered per group (`expandedGroup`), so opening Assets and switching to Pages and
+ * back keeps Assets open, while every other long group still starts collapsed.
+ * The current set remembers each open group independently.
  *
  * @complexity O(n) per render over the theme's files (tab counts, active-group filter).
  */

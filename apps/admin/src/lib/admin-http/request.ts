@@ -180,10 +180,10 @@ type AdminApiBasePath = "/api/admin/v1" | "/api/admin/storage" | "/api/assistant
 /** Per-call options for {@link request}, {@link requestOnce} and {@link authenticatedAdminRequest}. */
 export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminApiBasePath, "page">;
 
-/** These routes already explain their refusals on the screen that owns the action.
- * A host without site creation returns UNAVAILABLE for import history. A plugin that cannot
- * start returns PLUGIN_LOAD_FAILED with a reason for the row. A page failure would cover that
- * reason with a generic notice. Unexpected failures on either route still report page-wide.
+/** A host that makes no sites answers the import history read this way. The Import tab says so
+ * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * A plugin that cannot start returns PLUGIN_LOAD_FAILED with a reason for the row. A page
+ * failure would cover that reason with a generic notice.
  * @complexity O(path length). */
 function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
   if (method === "PATCH" && status === 500 && code === "PLUGIN_LOAD_FAILED") {

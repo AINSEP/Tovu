@@ -540,6 +540,8 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
   const { life, wire } = ctx;
   ctx.accepted?.(false);
   if (wire.interrupted || life.flags.settled) return;
+  // Before the body streams, failures are classified (network, refusal body); a broken or
+  // invalid stream gets fixed recovery wording for its failure class and keeps its cause privately.
   life.fail({ error: classifyDeliveryFailure({ error, streaming: wire.streaming }) });
   life.finish();
 }
@@ -589,7 +591,7 @@ async function performRun(
       life.recordResponseBytes({ byteLength });
       life.armIdleTimer();
     },
-    // Classify the original failure before the shared agent replaces it with generic public copy.
+    // Preserve the recognized browser network failure before the shared fetch agent sanitizes it.
     reporter: {
       record({ error }) {
         deliveryFailure = classifyDeliveryFailure({ error, streaming: wire.streaming });
