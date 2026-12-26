@@ -125,7 +125,7 @@
   "mailer:Object",
   "menuRepo:TrashAwareInMemoryMenuRepo",
   "navLocationBindingRepo:InMemoryNavLocationBindingRepo",
-  "webhookSubscriptionRepo:InMemoryWebhookSubscriptionRepo",
+  "webhookSubscriptionRepo:SqliteWebhookSubscriptionRepo",
   "webhookDeliveryRepo:InMemoryWebhookDeliveryRepo",
   "webhookSigner:Object",
   "mediaRepo:InMemoryVersionedMediaRepo",
