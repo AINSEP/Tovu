@@ -1488,9 +1488,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    `.page:has(.page-header-split)`, the plugin lists) keep winning their own unnamed/named queries. */
 .jini-admin-content { container-type: inline-size; container-name: admin-content; }
 
-/* Mobile top bar — hidden above the tablet breakpoint (desktop keeps the always-visible
-   sidebar and needs no drawer toggle or page-orientation label). */
-.admin-topbar { display: none; }
+/* The scheme control is shared by both layouts. The drawer controls are mobile-only. */
+.admin-topbar {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3);
+  padding: 0 var(--space-4); min-height: 44px; flex-shrink: 0;
+}
+.admin-topbar .admin-topbar-menu, .admin-topbar-title { display: none; }
+.admin-topbar-scheme { margin-inline-start: auto; }
 .admin-topbar-toggle {
   background: transparent; border: 1px solid var(--border-strong); color: var(--fg-2);
   width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: var(--r-sm);
@@ -1745,11 +1749,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    ============================================================ */
 @media (max-width: 900px) {
   .admin-topbar {
-    display: flex; align-items: center; gap: var(--space-3);
-    padding: 0 var(--space-4); height: 52px; flex-shrink: 0;
+    justify-content: flex-start; min-height: 52px;
     border-bottom: 1px solid var(--border); background: var(--surface);
     position: sticky; top: 0; z-index: 20;
   }
+
+  .admin-topbar .admin-topbar-menu { display: grid; }
+  .admin-topbar-title { display: inline; }
 
   /* Off-canvas drawer. `position: fixed` pulls the sidebar out of `.jini-admin-layout`'s flex row
      entirely, so `.admin-main-col` reclaims the full width instead of leaving a 232px gap.

@@ -1,6 +1,6 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /** Home2 review: exercise registered route handlers against the real shared settings owner. */
-import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import fs from "node:fs";

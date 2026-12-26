@@ -1,3 +1,4 @@
+import { getThemesAgentToolCatalog } from '../agent-tools.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,7 +116,6 @@ test('a raw embed in a later full write fails batch validation before the first 
   assert.equal(f.read('nav.html'), 'original');
 });
 
-
 test('a batch attaches the consent notice to the item with allowed inline code', async t => {
   const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
   const content = '<script>const ready = true;</script>';
@@ -128,4 +128,13 @@ test('a batch attaches the consent notice to the item with allowed inline code',
   assert.deepEqual(result.results.map(item => item.ok), [true, true]);
   assert.equal(result.results[0]?.result.warning, undefined);
   assert.match(result.results[1]?.result.warning ?? '', /load without asking visitors for cookie consent/);
+});
+
+test('both authoring tools explain when the server supplies the consent loader', () => {
+  const tools = getThemesAgentToolCatalog();
+  for (const name of ['theme_write_file', 'theme_edit_file']) {
+    const tool = tools.find(candidate => candidate.name === name);
+    assert.ok(tool);
+    assert.match(tool.description, /when consent is enabled, the server adds the consent loader/i);
+  }
 });

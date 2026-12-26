@@ -31,11 +31,11 @@ const pickerAgents: DetectedAgent[] = [{
 }];
 
 
-function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }) {
+function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }, { secret = false } = {}) {
   const definition: SettingDefinitionRecord = {
     settingId: "setting-1", version: 1, workspaceId: namespace.startsWith("site.") ? "ws-1" : null,
     namespace, key, ownerKind: namespace.startsWith("site.") ? "site" : "core", ownerId: null,
-    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret: false,
+    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret,
     status: "active", aliasOfNamespace: null, aliasOfKey: null, coercionTag: null,
     createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
   };
@@ -72,6 +72,16 @@ for (const toolId of ["settings_set_value", "settings_clear_value"]) {
     assert.equal(listed.data[0]!.agentWritable, false);
   });
 }
+
+test("the tool lists a secret setting without offering to write it", async () => {
+  const f = fixture("core.presentation", "fixtureSecret", { type: "string" }, { secret: true });
+  const { data } = await f.call("settings_list_definitions", {}) as {
+    data: Array<{ namespace: string; key: string; agentWritable: boolean }>;
+  };
+  const listed = data.find(({ namespace, key }) => namespace === "core.presentation" && key === "fixtureSecret");
+  assert.ok(listed);
+  assert.equal(listed.agentWritable, false);
+});
 
 test("normal setting runs directly and both writes are durable, not readOnly", async () => {
   const f = fixture("core.presentation", "timezone");

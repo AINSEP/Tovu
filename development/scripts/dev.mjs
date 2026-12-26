@@ -938,14 +938,7 @@ async function main() {
   // bundled root the API seeds from. Children inherit it (buildDevChildEnv spreads process.env).
   process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot: REPO_ROOT, env: process.env });
 
-  const tlsActive = resolveDevTlsActive({
-    certPath: CERT_PATH,
-    keyPath: KEY_PATH,
-    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
-  });
-  const scheme = deriveDevScheme(tlsActive);
-  const certificate = tlsActive ? readFileSync(CERT_PATH) : undefined;
-  const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
+  const { scheme, certificate, extraCaCerts } = prepareDevTransport();
 
   console.log(
     `tovu dev: starting API on port ${API_PORT} (compiling TypeScript)…\n` +
@@ -953,21 +946,7 @@ async function main() {
   );
 
   const { apiEnv, runtime } = await prepareApiLaunch({ selectedSite, scheme, lite, extraCaCerts });
-  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
-  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
-  try {
-    unlinkSync(restartRequestFile);
-  } catch {
-    /* no stale request */
-  }
-  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
-  apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
-  const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
-  const child = apiRestarter.start(apiEnv);
-  watchRestartRequests(restartRequestFile, (request) => {
-    void handleDevRestartRequest({ request, requestFile: restartRequestFile, restarter: apiRestarter })
-      .catch(() => console.warn("tovu dev: could not acknowledge the restart request; inspect the supervisor output."));
-  });
+  const child = startSupervisedApi({ runtime, selectedSite, scheme, certificate, apiEnv });
 
   /**
    * Vite starts only once the API is accepting connections.
@@ -996,6 +975,38 @@ async function main() {
       shutdown(0);
     });
   }
+}
+
+function prepareDevTransport() {
+  const tlsActive = resolveDevTlsActive({
+    certPath: CERT_PATH,
+    keyPath: KEY_PATH,
+    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
+  });
+  return {
+    scheme: deriveDevScheme(tlsActive),
+    certificate: tlsActive ? readFileSync(CERT_PATH) : undefined,
+    extraCaCerts: resolveMkcertRootCaPath(tlsActive),
+  };
+}
+
+function startSupervisedApi({ runtime, selectedSite, scheme, certificate, apiEnv }, _optional = {}) {
+  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
+  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
+  try {
+    unlinkSync(restartRequestFile);
+  } catch {
+    /* no stale request */
+  }
+  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
+  apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
+  const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
+  const child = apiRestarter.start(apiEnv);
+  watchRestartRequests(restartRequestFile, (request) => {
+    void handleDevRestartRequest({ request, requestFile: restartRequestFile, restarter: apiRestarter })
+      .catch(() => console.warn("tovu dev: could not acknowledge the restart request; inspect the supervisor output."));
+  });
+  return child;
 }
 
 function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv }) {

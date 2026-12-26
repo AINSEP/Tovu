@@ -6,10 +6,10 @@ import path from "node:path";
 import test from "node:test";
 import { createRetentionRunner } from "@jini-ai/platform/retention";
 import { SiteShareRegistry } from "#src/features/site-backup/share-registry";
-import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention } from "./retention.js";
-import { createMediaBytesPolicy } from "./retention-policies/media-bytes.js";
+import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention } from "../retention.js";
+import { createMediaBytesPolicy } from "../retention-policies/media-bytes.js";
 
-const source = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+const source = (file: string) => readFileSync(new URL(file, new URL("../", import.meta.url)), "utf8");
 
 test("never starts on a client role", () => {
   assert.match(source("./serving-app.ts"), /optional\.runningLease && !optional\.runningLease\.attached[\s\S]*?startSiteRetention/);

@@ -15,6 +15,7 @@ import "./styles/native-domain-dialogs.css";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
+import { AdminThemeSchemeToggle } from "./features/admin-themes";
 import { t as tApp } from "./app-i18n";
 import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
 
@@ -146,7 +147,7 @@ export function ChatDockAside(props: {
   );
 }
 
-/** Mobile shell chrome follows the same drawer state as the sidebar and backdrop. */
+/** The top bar shares its mobile drawer state with the sidebar and backdrop. */
 function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
   sidebarOpen: boolean; setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void; navLocale: string;
 }) {
@@ -154,7 +155,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
     <div className="admin-topbar">
       <button
         type="button"
-        className="admin-topbar-toggle"
+        className="admin-topbar-toggle admin-topbar-menu"
         aria-expanded={sidebarOpen}
         aria-controls="admin-sidebar"
         aria-label={tApp({ locale: navLocale, key: sidebarOpen ? "Close navigation" : "Open navigation" })}
@@ -165,6 +166,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
         </svg>
       </button>
       <span className="admin-topbar-title">Tovu</span>
+      <AdminThemeSchemeToggle />
     </div>
   );
 }
@@ -183,8 +185,6 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
 }) {
   return (
     <div className="admin-main-col">
-      {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
-          `.admin-topbar` in styles.css. */}
       <AdminTopbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} />
       {/* `data-agent-page` is how the page driver reports where it is: `page.find_elements` tags
           every handle with its nearest `[data-agent-page]` ancestor, and `page.navigate` reads it
