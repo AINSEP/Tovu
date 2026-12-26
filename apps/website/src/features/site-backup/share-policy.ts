@@ -1,3 +1,4 @@
+import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import type { TransformParams } from "@jini-ai/core/contracts/site/cms-media";
 
 import { archiveRefusalName, SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
@@ -32,12 +33,25 @@ export const SHARE_LEGACY_PRIVATE_TABLES = new Set([
   "_plugin_identity", "_plugin_migrations", "_plugin_migration_journal",
 ]);
 
+// The archive uses the original extension for Library documents. Ordinary files keep their cap.
+function exceedsFileLimit({ path, bytes }: { path: string; bytes: number }, documentProbe: boolean): boolean {
+  if (bytes <= SHARE_LIMITS.maxFileBytes || path === "database/content.db" || path === "content.db") return false;
+  const extension = /^media\/[^/]+\.([a-z0-9]+)$/.exec(path)?.[1];
+  // After import validation the projection has replaced archive names with content keys.
+  const projected = /^uploads\/ws\/[^/]+\/blobs\/[a-f0-9]{2}\/[a-f0-9]{64}$/.test(path);
+  if (!documentProbe && !projected && !(extension && Object.hasOwn(DOCUMENT_CONTENT_TYPES, extension))) return true;
+  if (bytes > MAX_DOCUMENT_BYTES) {
+    throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: `Library document exceeds the ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB limit.` });
+  }
+  return false;
+}
+
 /** Reject before allocating or uploading. No required content is silently skipped. O(n). */
-export function checkShareLimits(required: { files: readonly { path: string; bytes: number }[]; totalBytes?: number }, _optional: Record<string, never> = {}): void {
+export function checkShareLimits(required: { files: readonly { path: string; bytes: number }[]; totalBytes?: number }, { documentProbe = false }: { documentProbe?: boolean } = {}): void {
   if (required.files.length > SHARE_LIMITS.maxFiles) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: "Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports." });
   const total = required.files.reduce((sum, file) => sum + file.bytes, 0);
   if (Math.max(total, required.totalBytes ?? 0) > SHARE_LIMITS.maxExpandedBytes) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: "Share exceeds the 300 MiB expanded cap. Reduce the site or wait for streaming exports." });
-  const large = required.files.find(file => file.path !== "database/content.db" && file.path !== "content.db" && file.bytes > SHARE_LIMITS.maxFileBytes);
+  const large = required.files.find(file => exceedsFileLimit(file, documentProbe));
   if (large) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: `Share file '${archiveRefusalName({ name: large.path })}' exceeds the 64 MiB ordinary-file cap.` });
 }
 
