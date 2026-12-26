@@ -199,9 +199,9 @@ function lookupInList(required: { resource: string; listToolId: string; lookup: 
     let page: Record<string, unknown>;
     do {
       seen.add(cursor);
-      const listed = await list({ ...ctx, input: cursor === undefined ? listInput : { ...listInput, cursor } });
+      const listed = { value: await list({ ...ctx, input: cursor === undefined ? listInput : { ...listInput, cursor } }) };
       if (!isRecord(listed)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
-      page = listed;
+      page = listed.value;
       const match = matchInPage({ page, lookup, id, listToolId, cardId });
       if (match) return match;
       cursor = typeof page.nextCursor === "string" ? page.nextCursor : undefined;
