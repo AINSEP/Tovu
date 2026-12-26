@@ -100,6 +100,6 @@ test("t02: present id still selects get rather than list with the new optional f
 
 test("the generic content reader directs saved HTML reads to the page reader", () => {
   const { card } = fixture();
-  const [description] = card.descriptor.description.split(KEYWORD_MARKER);
+  const [description] = (card.descriptor.description ?? "").split(KEYWORD_MARKER);
   assert.match(description, /saved HTML page content, call pages_read_html with the page ID, including for drafts/);
 });
