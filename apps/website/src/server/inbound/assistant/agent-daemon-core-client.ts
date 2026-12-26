@@ -9,14 +9,20 @@ import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AiTraceEvent, AiTraceSink, AiContentCapture } from "@jini-ai/core/contracts/ai-trace";
+import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
+import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
+import type { ToolAttemptAuditSink, ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { getEffective } from "@jini-ai/core/settings";
-import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest, type DaemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { daemonToolConsentSnapshot } from "@jini-ai/daemon/core-rpc-schema";
 import type { DaemonCoreRequest, DaemonToolConsentSnapshot, DaemonCliConsentTarget, DaemonCliConsentAllow } from "@jini-ai/core/contracts/site/daemon-core-rpc";
 
 export interface DaemonCoreClient {
   bootstrap(): Promise<DaemonCoreSnapshot>;
   readonly durable: DaemonDurableRunStore;
+  readonly agentSessions: AgentSessionStore;
+  readonly conversationToolApprovals: ConversationToolApprovalStore;
+  readonly toolAttemptAuditSink: ToolAttemptAuditSink;
   readonly getEffective: typeof getEffective;
   readonly tracker: Tracker;
   readToolConsentSnapshot(input: DaemonCliConsentTarget, options?: Record<string, never>): Promise<DaemonToolConsentSnapshot>;
@@ -52,7 +58,7 @@ export function createDaemonCoreClient({ baseUrl, token }: { baseUrl: string; to
   const tracker = createDaemonTracker(send);
   const readEffective = createDaemonSettingsReader(call);
   return { bootstrap: async () => daemonCoreSnapshot.parse(await call({ operation: "bootstrap", input: {} })), durable,
-    getEffective: readEffective, tracker, flush, close: async () => { telemetry.stop(); await flush(); },
+    ...createDaemonStoreClients({ call }), getEffective: readEffective, tracker, flush, close: async () => { telemetry.stop(); await flush(); },
     readToolConsentSnapshot: async (input: DaemonCliConsentTarget, _options = {}) => daemonToolConsentSnapshot.parse(await call({ operation: "cliConsentSnapshot", input })),
     allowRunTools: async (input: DaemonCliConsentAllow, _options = {}) => z.boolean().parse(await call({ operation: "cliConsentAllow", input: { ...input, keys: [...input.keys] } })),
     getSessionForAttempt: async (input: { runId: string }, _options = {}) => z.string().nullable().parse(await call({ operation: "sessionForAttempt", input })),
@@ -70,7 +76,7 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
   let traceCapture: AiContentCapture = "metadata";
 
   /** One owner call, never retrying an uncertain write. The envelope distinguishes null from refusal. */
-  async function call(request: DaemonCoreRequest | DaemonPlaybookRequest | DaemonPeerRequest): Promise<unknown> { return transmit({ body: JSON.stringify(request) }); }
+  async function call(request: DaemonCoreRequest | DaemonPlaybookRequest | DaemonPeerRequest | DaemonStoreRequest): Promise<unknown> { return transmit({ body: JSON.stringify(request) }); }
   /** Send an already serialized host envelope without retaining a second object graph. */
   async function transmit({ body }: { body: string }, { signal }: { signal?: AbortSignal } = {}): Promise<unknown> {
     if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new DaemonCoreError({ reason: "retained-state request exceeds 16 MiB" });
@@ -85,6 +91,29 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
     return envelope.value;
   }
   return { call, transmit, get capture() { return traceCapture; }, setCapture(capture: AiContentCapture) { traceCapture = capture; } };
+}
+
+function createDaemonStoreClients({ call }: { call: ReturnType<typeof createDaemonCoreTransport>["call"] }, _optional = {}):
+  Pick<DaemonCoreClient, "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink"> {
+  return {
+    agentSessions: {
+      getSessionId: async input => z.string().nullable().parse(await call({ operation: "sessionGet", input })),
+      setSessionId: async input => { await call({ operation: "sessionSet", input }); },
+      clearSessionId: async input => { await call({ operation: "sessionClear", input }); },
+    },
+    conversationToolApprovals: {
+      has: async input => z.boolean().parse(await call({ operation: "approvalHas", input })),
+      hasIdentity: async input => z.boolean().parse(await call({ operation: "approvalHasIdentity", input })),
+      grant: async input => { await call({ operation: "approvalGrant", input }); },
+    },
+    toolAttemptAuditSink: {
+      append: async (event, optional) => {
+        const input: typeof event & Pick<ToolAttemptEvent, "detail"> = event;
+        const detail = optional?.detail === undefined ? input.detail : optional.detail;
+        await call({ operation: "auditAppend", input: { ...input, detail } });
+      },
+    },
+  };
 }
 
 function createDaemonDurableStore(call: ReturnType<typeof createDaemonCoreTransport>["call"]): DaemonDurableRunStore {
