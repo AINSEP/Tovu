@@ -12,6 +12,7 @@ import { installFirstPartyToolContributors } from "../../server/runtime/composit
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { deriveContentReadRegistrations } from "../content-read-tool.js";
+import { KEYWORD_MARKER } from "../tool-search-keywords.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -95,4 +96,10 @@ test("t02: present id still selects get rather than list with the new optional f
   assert.deepEqual(dispatched, [
     { id: "content_post_get", input: { kind: "page", id: "missing", query: "Guide", fields: ["slug"] } },
   ]);
+});
+
+test("the generic content reader directs saved HTML reads to the page reader", () => {
+  const { card } = fixture();
+  const [description] = card.descriptor.description.split(KEYWORD_MARKER);
+  assert.match(description, /saved HTML page content, call pages_read_html with the page ID, including for drafts/);
 });
