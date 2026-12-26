@@ -68,12 +68,26 @@ describe("vault hot paths [postgres]", () => {
   // Same lookup as vault-hot-path.test.ts: the query restates the group in the
   // secrets_vault_default index expressions with a literal is_default (2026-10-12), so a pooled
   // server plans it on that index; before, it used secrets_vault_group_label without the provider.
-  test("vendor group default repository lookup: one LIMIT 1 read on the default index, no group scan", async () => {
-    const statements = await measure(() => d.vendor.repo.findDefaultByVendor({ workspaceId: "ws", vendorId: "vendor-tie" }));
-    assert.equal(statements.length, 1, statements.map(s => s.sql).join("\n"));
-    assert.match(statements[0].sql, /limit/i);
+  test("vendor group default repository lookup: one LIMIT 1 read on the default index, no group scan", async t => {
+    const vendorId = "vendor-tie";
+    const fixturePrefix = "plan-candidate-";
+    // Add inactive rows to the real default's group so the index costs can differ.
+    t.after(async () => {
+      await fixture.kernel.execute(sql`DELETE FROM secrets_vault WHERE workspace_id = 'ws' AND starts_with(id, ${fixturePrefix})`);
+    });
+    await fixture.kernel.execute(sql`
+      INSERT INTO secrets_vault (workspace_id, id, kind, owner_key, provider, label, is_default, revision, meta, created_at, updated_at)
+      SELECT seed.workspace_id, ${fixturePrefix} || ordinal, seed.kind, seed.owner_key, seed.provider,
+        'Plan candidate ' || ordinal, false, 1, seed.meta, seed.created_at, seed.updated_at
+      FROM secrets_vault AS seed
+      CROSS JOIN generate_series(1, 128) AS candidates(ordinal)
+      WHERE seed.workspace_id = 'ws' AND seed.id = 'tie-b'
+    `);
     // Unanalyzed, this index and secrets_vault_group_label cost the same (vault-hot-path.test.ts).
     await fixture.kernel.execute(sql`ANALYZE secrets_vault`);
+    const statements = await measure(() => d.vendor.repo.findDefaultByVendor({ workspaceId: "ws", vendorId }));
+    assert.equal(statements.length, 1, statements.map(s => s.sql).join("\n"));
+    assert.match(statements[0].sql, /limit/i);
     // A pool hands each statement any connection: the plan runs in one transaction so the
     // `SET enable_seqscan = off` in explainPlan applies to the EXPLAIN that follows it.
     const plan = await fixture.kernel.transaction(() => explainPlan(fixture.kernel, statements[0]));
