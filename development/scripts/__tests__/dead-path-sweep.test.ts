@@ -840,7 +840,11 @@ test("generated coverage artifacts are not reported as dead paths", () => {
   for (const a of artifacts) {
     assert.ok(Object.keys(NOT_A_CHECKOUT_PATH).some((key) => key.endsWith(`:${a}`)), `${a} needs a not-a-checkout-path row`);
   }
-  const reported = sweepTheRepo().filter((f) => artifacts.includes(f.attempted[0]!));
+  const reported = sweepTheRepo().filter((finding) =>
+    artifacts.some((artifact) =>
+      finding.specifier === artifact && finding.attempted.includes(pathThatMustExist(artifact))
+    )
+  );
   assert.deepEqual(reported, []);
 });
 
