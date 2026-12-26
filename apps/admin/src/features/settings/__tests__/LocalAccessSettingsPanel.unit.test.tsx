@@ -10,6 +10,8 @@ afterEach(() => {
 
 const workspacePath = "/api/admin/v1/workspaces/workspace-local";
 const languagePath = `${workspacePath}/settings/effective?namespace=core.language`;
+const assistantPath = `${workspacePath}/settings/effective?namespace=site.assistant`;
+const settingsPaths = [languagePath, assistantPath];
 const toolPath = `${workspacePath}/tools/call`;
 
 function renderPrivacy() {
@@ -19,14 +21,14 @@ function renderPrivacy() {
 
 it("hides local access for an attached shell without ownership proof", async () => {
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
-    if (url === languagePath) return Response.json({ data: [] });
+    if (settingsPaths.includes(url)) return Response.json({ data: [] });
     expect(url).toBe(toolPath);
     expect(JSON.parse(String(init.body))).toEqual({ toolId: "settings.local_access.get", input: {} });
     return Response.json({ code: "FORBIDDEN" }, { status: 403 });
   });
   vi.stubGlobal("fetch", fetch);
   await act(async () => { renderPrivacy(); });
-  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([languagePath, toolPath].sort());
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([...settingsPaths, toolPath].sort());
   expect(screen.queryByText("Local access")).toBeNull();
   expect(screen.getByText("Product analytics")).toBeInTheDocument();
 });
@@ -37,7 +39,7 @@ it("shows the effective mode and copies current MCP details only on demand", asy
   const endpoint = { url: "http://127.0.0.1:3210/mcp", token: ["demo", "credential"].join("-") };
   const calls: unknown[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
-    if (url === languagePath) return Response.json({ data: [] });
+    if (settingsPaths.includes(url)) return Response.json({ data: [] });
     if (String(url).endsWith("/local-access/mcp-connection")) {
       expect(init.cache).toBe("no-store");
       return Response.json(endpoint, { headers: { "Cache-Control": "no-store" } });
@@ -53,10 +55,10 @@ it("shows the effective mode and copies current MCP details only on demand", asy
   expect(screen.queryByRole("button", { name: "Copy MCP connection" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Locked" }));
   const copy = await screen.findByRole("button", { name: "Copy MCP connection" });
-  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([languagePath, toolPath, toolPath].sort());
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([...settingsPaths, toolPath, toolPath].sort());
   fireEvent.click(copy);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(endpoint)));
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(5);
   expect(container.textContent).not.toContain(endpoint.token);
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Copy MCP connection" })).toBeNull());
@@ -71,7 +73,7 @@ it("reports an unexpected read failure and shows the typed write refusal after r
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   let reads = 0;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-    if (url === languagePath) return Response.json({ data: [] });
+    if (settingsPaths.includes(url)) return Response.json({ data: [] });
     expect(url).toBe(toolPath);
     const { toolId } = JSON.parse(String(init.body));
     if (toolId === "settings.local_access.set") {
