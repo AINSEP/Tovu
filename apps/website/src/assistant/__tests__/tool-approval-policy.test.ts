@@ -86,6 +86,26 @@ test('permanent deletes and actions that leave this site refuse without a human 
     assert.equal(result.status,'failed',id); assert.equal(f.calls(),0,id);
   }
 });
+test('theme activation reads the current setting on every call; other publishing still asks', async () => {
+  let ask = true;
+  const options = { askBeforeThemeSwitch: async () => ask };
+  for (const [toolId, input] of [
+    ['theme_set_active', { themeId: 'example' }],
+    ['theme_duplicate', { sourceThemeId: 'example', activate: true }],
+  ] as const) {
+    ask = true;
+    const f = fixture(toolId, options);
+    const execute = () => f.executor.execute({ toolId, input, principal: { id: 'owner' }, run: { id: 'run' } });
+    assert.equal((await execute()).status, 'failed');
+    assert.equal(f.calls(), 0);
+    ask = false;
+    assert.equal((await execute()).status, 'completed');
+    assert.equal(f.calls(), 1);
+  }
+  assert.equal((await fixture('publish_content_publish', options).executor.execute({
+    toolId: 'publish_content_publish', input: {}, principal: { id: 'owner' }, run: { id: 'run' },
+  })).status, 'failed');
+});
 test('one principal-bound confirmation approves one frozen call; cancel changes nothing',async()=>{
   for (const decision of ['confirm','cancel']) {
     const f=fixture('publish_content_publish');

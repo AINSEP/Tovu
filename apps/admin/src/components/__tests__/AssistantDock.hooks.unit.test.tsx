@@ -1043,9 +1043,8 @@ describe("useLocalCliSelection", () => {
         expect.any(Error),
       ),
     );
-    // The optimistic UI pick itself is not rolled back on a save failure — same posture as
-    // `useByokRuntime`'s equivalent test.
-    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
+    expect(setExecutionConfig).toHaveBeenCalledTimes(2);
+    expect(setExecutionConfig.mock.calls[1]?.[0]).toEqual(expect.any(Function));
   });
 
   it("persists a cleared agent (empty agentId) as null, leaving the saved per-agent model map untouched", () => {

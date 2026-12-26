@@ -1,3 +1,4 @@
+import { connectedPeerRepo } from "#src/features/publish-content/peers";
 import { adminRouteMountOptions, adminRoutePortsWithoutEntity } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -76,7 +77,7 @@ function connectWith({ deps, own }: { deps: PublishContentRouteDeps; own: Publis
     const trustDeps = { httpClient: deps.publishContentPeerHttpClient, protocol: PUBLISH_TRUST_WIRE, keyring: deps.siteAssistantSecretKeyring, provisioning: own.provisioning, clock: deps.clock, nowIso, workspaceId };
     return connectAndRecordDestination({
       deps: {
-        repo: deps.publishContentPeerRepo, clock: deps.clock, idGen: deps.idGen,
+        repo: connectedPeerRepo({ repo: deps.publishContentPeerRepo }), clock: deps.clock, idGen: deps.idGen,
         connectGrant: (input, _options: Record<string, never> = {}) => connectDestination({ deps: trustDeps, input }),
         reverseGrant: () => disconnectDestination({ deps: trustDeps }),
       },
@@ -89,7 +90,7 @@ function connectWith({ deps, own }: { deps: PublishContentRouteDeps; own: Publis
 function disconnectWith({ deps, own }: { deps: PublishContentRouteDeps; own: PublishDestinationDeps }, _optional: Record<string, never> = {}) {
   return ({ workspaceId }: { workspaceId: string }, _o: Record<string, never> = {}) => disconnectAndForgetDestination({
     deps: {
-      repo: deps.publishContentPeerRepo, clock: deps.clock, idGen: deps.idGen,
+      repo: connectedPeerRepo({ repo: deps.publishContentPeerRepo }), clock: deps.clock, idGen: deps.idGen,
       reverseGrant: () => disconnectDestination({ deps: { keyring: deps.siteAssistantSecretKeyring, provisioning: own.provisioning, workspaceId } }),
     },
     input: { workspaceId },

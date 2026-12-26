@@ -1,8 +1,9 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
-import { ChatPane, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
+import { ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
+import { ChatPaneWithAgentSettings } from "./ChatPaneWithAgentSettings";
 import { ChatSettingsDialogWithCompaction } from "./ChatSettingsDialogWithCompaction";
 import { nativeFolderPickerDeps } from "../../features/fs-files/api/fs-files-api";
 import { useChatDisplayPreferences } from "./chat-display-preferences.adapter";
@@ -40,7 +41,7 @@ import "@jini-ai/ui/settings-dialog.css";
 
 const DockShell = bindAssistantDockShell({
   state: {
-    kit: { ChatPane }, hooks: {
+    kit: { ChatPane: ChatPaneWithAgentSettings }, hooks: {
       useDockRendererRegistry, useAdminBrowserAgentSettings, useChrome: useAssistantDockChrome, useChatDisplayPreferences,
       useChatAgentPlugins: useChatAgentPluginsPreference, useAssistantRuntimePreferences: useAssistantRuntimePreferencesPreference,
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,

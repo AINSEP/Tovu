@@ -243,9 +243,11 @@ async function importRequest({ request, userDataDir }: { request: Record<string,
   // The legacy readers order every row, so the same source always serializes the same way.
   const sourceDigest = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
   if (request.apply && request.expectedDigest !== sourceDigest) throw new ImportSourceChangedError();
-  const entries = await Promise.all(snapshot.entries.map(async entry => entry.ownerKey === 'tovu'
-    ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry));
-  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean }) }, optional);
+  const report = await withProjectVault({ userDataDir, loadInventory: true,
+    work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot, target }, {
+      apply: request.apply as boolean,
+      mapEntry: async entry => entry.ownerKey === 'tovu' ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry,
+    }) }, optional);
   return { ...report, sourceDigest };
 }
 

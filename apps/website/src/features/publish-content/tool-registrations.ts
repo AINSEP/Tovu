@@ -1,3 +1,4 @@
+import { connectedPeerRepo } from "./peers.js";
 import { bindPublishContentTools } from "@jini-ai/cms/publish/content/tool-bindings";
 import { confirm as gatewayConfirm, execute as gatewayExecute, plan as gatewayPlan } from "#src/contracts/core/gated-mutations/gateway";
 import { publishContentDerivedRisk } from "@jini-ai/cms/publish/content/tool-helpers";
@@ -6,7 +7,7 @@ import { connectDestination, disconnectDestination, PublishTrustConnectError } f
 import type { PublishContentToolDeps } from "./tool-deps.js";
 import type { ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
+import { PUBLISH_CONTENT_CONNECT_TOOL_ID, publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 import { humanConfirmedToolHandler } from "../../contracts/core/human-confirm.js";
 import { refuseUnexpectedKeysPort as refuseUnexpectedKeys } from "@jini-ai/core";
 import { planHashOf, resolveActorClassIdentity } from "../../contracts/core/gated-mutations/composition.js";
@@ -22,7 +23,7 @@ import type { PublishContentDeps } from "./type-registry.js";
 /** Tovu's gated-mutation gateway (its own token store and TTL), handed to Jini as the host gateway. */
 const TOVU_GATEWAY = { plan: gatewayPlan, confirm: gatewayConfirm, execute: gatewayExecute };
 
-export const { buildPublishContentRegistrations } = bindPublishContentTools<PublishContentToolDeps>({
+const { buildPublishContentRegistrations: buildTools } = bindPublishContentTools<PublishContentToolDeps>({
   resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog: publishContentAgentToolCatalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
     listPublishContentContributors, buildPublishContentCatalog, planHashOf, resolveActorClassIdentity, publishTrustProtocol: PUBLISH_TRUST_WIRE,
     humanConfirmedToolHandler, refuseUnexpectedKeys, buildPublishContentImportHooks, PublishContentBundleNotFoundError,
@@ -32,6 +33,14 @@ export const { buildPublishContentRegistrations } = bindPublishContentTools<Publ
     publishContentFromTool: ({ principalId }, input) => publishContentFromTool({ deps: routeDeps, principalId }, input),
   }),
 }, {});
+
+export function buildPublishContentRegistrations({ routeDeps, surfaces }: Parameters<typeof buildTools>[0], _options = {}) {
+  const registrations = buildTools({ routeDeps, surfaces });
+  if (!routeDeps.publishContentPeerRepo || !registrations.some(tool => tool.descriptor.id === PUBLISH_CONTENT_CONNECT_TOOL_ID)) return registrations;
+  const connectedTools = buildTools({ routeDeps: { ...routeDeps, publishContentPeerRepo: connectedPeerRepo({ repo: routeDeps.publishContentPeerRepo }) }, surfaces });
+  const connect = connectedTools.find(tool => tool.descriptor.id === PUBLISH_CONTENT_CONNECT_TOOL_ID);
+  return registrations.map(tool => tool.descriptor.id === PUBLISH_CONTENT_CONNECT_TOOL_ID && connect ? connect : tool);
+}
 
 // RESTORED (w2-201 cut): the adapter is optional again — without one the host's own
 // makePublishContentDeps projection is kept; needed by backstop-gaps-tool.test.ts.

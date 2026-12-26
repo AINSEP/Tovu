@@ -79,11 +79,21 @@ async function prepareWarnedShareFixture({ t }: { t: TestContext }) {
   return { directory, plan };
 }
 
+test("a warned export is blocked by default before an artifact is recorded", async t => {
+  const { directory, plan } = await prepareWarnedShareFixture({ t });
+  const registry = new SiteShareRegistry({ directory, now: () => Date.now() });
+  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, registry, site: "ws",
+    prepare: async () => plan, zip: zipFolderFiles, delivery: async () => undefined });
+  await assert.rejects(backend.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 }),
+    { code: "UNSAFE_FILE" });
+  assert.deepEqual(await backend.list({}), []);
+});
+
 test("export keeps database values and complete plugin packages; download requires a durable acknowledgement", async t => {
   const routeErrors = createRouteIncidentReporter().errors;
   const { directory, plan } = await prepareWarnedShareFixture({ t });
   const registry = new SiteShareRegistry({ directory, now: () => Date.now() });
-  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy,  registry, site: "ws", prepare: async () => plan, zip: zipFolderFiles, delivery: async () => undefined });
+  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, blockSecretLookingExports: async () => false, registry, site: "ws", prepare: async () => plan, zip: zipFolderFiles, delivery: async () => undefined });
   const created = await backend.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 }) as { shareId: string; credentialWarnings: CredentialWarning[]; needsAcknowledgement: boolean; url: string | null };
   assert.equal(created.needsAcknowledgement, true); assert.equal(created.url, null);
   assert.ok(created.credentialWarnings.some(warning => warning.path === "agent-plugins/custom/package/SKILL.md"));

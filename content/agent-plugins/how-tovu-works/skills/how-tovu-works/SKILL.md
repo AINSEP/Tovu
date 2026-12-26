@@ -23,6 +23,8 @@ In Settings → Privacy → Local access, choose Open or Locked for all sites th
 | Use or apply a plugin or skill | `load_agent_plugin` with pluginId, plus skill or file |
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `content_read.content_post`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
+| What title is saved for this page? | Call `content_read.content_post` with the saved slug or entry ID in `id` and `kind:"page"`. Read the returned title. Use public HTML only for a question about what visitors see. |
+| Remember this | Use personal assistant memory when available. If durable personal memory is unavailable, say so. Create a site note only when the person explicitly asks for one. |
 | Is it live? | Yes only on the live site or once `publish_content_publish` reported it sent; name the host. |
 | Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
 | Show, draw or chart in the admin | `assistant_render_ui`; find ids with `search_components` / `describe_component`. No static HTML or dataviz skill unless asked. |
@@ -47,4 +49,4 @@ In Settings → Privacy → Local access, choose Open or Locked for all sites th
 - Same operation on several items: one call with `items: [...]`. Why: single calls flooded approvals.
 - Expired external MCP: the id is the part between `mcp__` and the next `__`; retry the original call once. Why: it was retried in a loop.
 - Reuse a configured credential; `credentialConfigured:true` with ready:false is not missing; network failures are not auth failures. Why: cards replaced working keys.
-- Optional scripts are declared as {src, consent:[category]}, also when written with fs_write_files or a shell. Why: consent holds only declared scripts.
+- Optional scripts are declared as {src, consent:[category]}, also when written with fs_write_files or a shell. Why: a declaration gives each resource an explicit consent purpose.
