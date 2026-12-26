@@ -12,7 +12,7 @@ import { CONTENT_BODY_EXTENSIONS } from "@/lib/content-body-extensions";
 import { navigate as defaultNavigate } from "@jini-ai/admin/shell/lib/router";
 import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
-import { entryLifecycleFailureMessage, t as translate } from "../collections-i18n";
+import { collectionEntryEditorText, entryLifecycleFailureMessage } from "../collections-i18n";
 import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collections-host-ports";
 
 /**
@@ -66,7 +66,7 @@ export function useWiredCollectionEntryEditor(props: {
   entryId: string | null;
 }): JiniCollectionEntryEditorController<Editor> {
   const locale = useAdminLocale();
-  const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
+  const t = ({ key }: { key: string }, _optional = {}): string => collectionEntryEditorText({ locale, key });
   const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
   const { entry, contentType, loaded, loadError } = controller;
   const base = "/collections/" + encodeURIComponent(props.contentTypeKey);
