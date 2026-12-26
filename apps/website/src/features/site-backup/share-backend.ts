@@ -12,6 +12,8 @@ import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-p
 import type { SiteSharePlanContent } from "./plan-content.js";
 import type { prepareShareContent } from "./share-preparation.js";
 import { buildShareZip, buildStaticSiteZip } from "./share-zip.js";
+import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
+import { siteStaticCopyRoot, siteTempRoot } from "#src/platform/temp/site-temp-roots";
 import { captureStaticSite } from "./static-download-host.js";
 import { createSiteShare, acknowledgeSiteShare, isOwnShareFolder, revokeSiteShare } from "./share-service.js";
 import type { ShareDelivery } from "@jini-ai/devops/backup/site/share-hosting";
@@ -65,6 +67,7 @@ export type HostSiteShareBackend = SiteShareBackend & { readonly registry: SiteS
 type ShareBackendRequired = {
   registry: SiteShareRegistry;
   site: string;
+  siteDir?: string;
   prepare: (required: { signal: AbortSignal; includeSavedKeys?: boolean; shareId: string; workspaceId: string }) => ReturnType<typeof prepareShareContent>;
   zip: typeof zipFolderFiles;
   delivery: (required: { provider?: string; binding?: string }) => Promise<ShareDelivery | undefined>;
@@ -78,9 +81,13 @@ type ShareBackendRequired = {
 /** Binds the engine share backend to this host's collaborators; see `SITE_SHARE_HOST`. Each backup
  * archive gets a fresh bundled-file policy from the injected `createBundledFilePolicy`. */
 export function createSiteShareBackend(required: ShareBackendRequired, optional: SiteShareBackendOptional = {}): HostSiteShareBackend {
-  const { createBundledFilePolicy, ...engineRequired } = required;
+  const { createBundledFilePolicy, siteDir, ...engineRequired } = required;
+  const staticCopyRoot: OwnedTempRootScope | undefined = siteDir
+    ? input => siteTempRoot(siteStaticCopyRoot({ siteDir }))(input)
+    : undefined;
   const host: SiteShareHost = {
     ...SITE_SHARE_HOST,
+    captureStaticSite: (ports, options) => captureStaticSite(ports, { ...options, ...(staticCopyRoot ? { tempRoot: staticCopyRoot } : {}) }),
     buildShareZip: (zipRequired, zipOptional) => buildShareZip(zipRequired as Parameters<typeof buildShareZip>[0], { ...zipOptional, bundledFilePolicy: createBundledFilePolicy() }),
   };
   return createEngineSiteShareBackend({ ...(engineRequired as unknown as Omit<SiteShareBackendRequired, "host">), host }, optional) as HostSiteShareBackend;

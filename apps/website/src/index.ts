@@ -157,12 +157,6 @@ async function prepareSiteBoot(
   // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
   // right after the rejection guard so boot-time failures are captured too.
   installServerLogCapture({ release: processBuildRelease({}), environment: telemetryEnvironment({ env: process.env }) });
-  // Persist it to `<site>/ops/logs/server.log` (L2) so errors survive a restart, and read the agent
-  // daemon's `daemon.log` alongside it. A memory-DB run has no site of its own to write into.
-  if (!useMemory) {
-    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
-    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
-  }
 
   // SPEC-005 (ADR-005-ARCH, CIC U-002, ESCALATE_SECURITY): must run synchronously, before any
   // other boot step, and unconditionally before `createApp(deps)` wires any route or before any
@@ -186,6 +180,10 @@ async function prepareSiteBoot(
   const runningLease = useMemory ? undefined : await claimServingSite({ dir: siteDir(), app: "Web", scheme: devTls.active ? "https" : "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease?.attached) return runningLease;
   if (!useMemory) {
+    // Only the serving owner can rotate this log. Buffered boot lines are flushed on attachment,
+    // and readers also see the daemon's separate log. Memory boots keep their logs in memory.
+    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
+    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
     reportSitesSyncWarning({});
     await guardContentDbSchemaOrExit({ dbPath: defaultContentDbPath() });
     // site-key plan §A3a: gated identically to the schema guard right above — a `:memory:` boot has

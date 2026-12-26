@@ -219,13 +219,12 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   // Must precede EVERY `siteDir()`-derived read below (and the daemon spawn much further down) —
   // see {@link pinServedSiteDirIntoEnv} for the divergence this closes.
   pinServedSiteDirIntoEnv({ target: target });
-  // Persist captured log lines to `<site>/ops/logs/server.log` (L2), including those buffered since
-  // `installServerLogCapture()` above, so errors survive a restart; reads merge the daemon's log too.
-  const logFiles = serverLogFilePaths({ siteDir: target });
-  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   pinPlainHttpIntoEnv();
   const runningLease = await claimServingSite({ dir: target, app: bootEnv.TOVU_RUNNING_APP === "Desktop" ? "Desktop" : "Web", scheme: "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease.attached) return;
+  // The serving owner alone rotates the log. Flush its buffered boot lines after acquiring the lease.
+  const logFiles = serverLogFilePaths({ siteDir: target });
+  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   let bootResult: BootSiteDirResult;
   try { bootResult = await bootSiteDir({ dir: target }, { workspaceId: input.workspaceId }); }
   catch (error) { runningLease.release(); throw error; }

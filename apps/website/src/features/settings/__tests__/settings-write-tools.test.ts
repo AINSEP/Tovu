@@ -839,3 +839,17 @@ test("visitor settings keep the revision guard inside the write when readiness r
   assert.equal(current?.valueJson, false);
   assert.equal(current?.seq, 1);
 });
+
+test("automatic cleanup settings require confirmation on write and reset", async () => {
+  const f = fixture("core.storage", "disposableRetentionDays", { type: "number" });
+  const coordinate = { namespace: "core.storage", key: "disposableRetentionDays" };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: 60 }));
+  await assert.rejects(f.call("settings_clear_value", coordinate));
+  assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
+  const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async () => {
+    f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
+  };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: -1 }, { emitSurface }), /whole number of days/);
+  await f.call("settings_set_value", { ...coordinate, value: 60 }, { emitSurface });
+  assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
+});
