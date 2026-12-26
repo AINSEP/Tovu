@@ -25,6 +25,7 @@ type RecoveryController = ReturnType<typeof useWiredRecovery>;
 function restoreRowNames({ points, locale }: Pick<RecoveryController, "points" | "locale">) {
   const byName = new Map<string, string[]>();
   for (const point of points ?? []) {
+    if (point.costClass === "unavailable") continue;
     const name = restoreButtonAccessibleName({ locale, point, viewerTimeZone: VIEWER_TIME_ZONE });
     const rows = byName.get(name) ?? [];
     rows.push(point.id);

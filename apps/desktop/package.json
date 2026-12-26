@@ -27,7 +27,7 @@
     "prepackage": "npm run release:inputs",
     "stage": "node scripts/stage-payload.ts && node scripts/stage-website-shared.ts",
     "dist": "electron-builder",
-    "package": "npm run gates && npm run build && npm run stage && electron-builder --mac && node scripts/verify-package.ts && node scripts/smoke-native.ts --platform-dir release && node scripts/smoke-bridge.ts --platform-dir release"
+    "package": "npm run gates && node --test scripts/smoke-speech-helper.ts && npm run build && npm run stage && electron-builder --mac && node scripts/verify-package.ts && node scripts/smoke-native.ts --platform-dir release && node scripts/smoke-bridge.ts --platform-dir release"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",

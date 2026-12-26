@@ -191,6 +191,17 @@ describe("restore points list", () => {
     expect(screen.getAllByRole("button", { name: /^Restore…/ })).toHaveLength(2);
   });
 
+  it("distinguishes restore points within the same displayed minute", () => {
+    renderRecovery({ points: [
+      POINT,
+      { ...POINT, id: "unavailable", costClass: "unavailable" },
+      { ...POINT, id: "rp3", createdAt: "2026-08-01T12:34:59.000Z" },
+    ] });
+    for (const position of [1, 2]) {
+      expect(screen.getByRole("button", { name: `Restore… 2026-08-01 12:34 (${position})` })).toBeInTheDocument();
+    }
+  });
+
   it("renders 'No restore-point mechanism available' instead of a button when costClass is unavailable", () => {
     renderRecovery({ points: [UNAVAILABLE_POINT] });
     expect(screen.queryByRole("button", { name: /^Restore…/ })).not.toBeInTheDocument();
