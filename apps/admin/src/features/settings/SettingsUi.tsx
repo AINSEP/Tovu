@@ -9,7 +9,8 @@ import { tSettingsCapabilities as tCapability } from "../../lib/i18n-common";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useTovuSettingsExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "../../hooks/use-tovu-execution-policy.hooks";
-import { ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { HostExecutionTab } from "../../components/HostExecutionTab";
+import { InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
@@ -54,7 +55,7 @@ export const hooks: SettingsUiProps["hooks"] = {
 export const kit: SettingsUiProps["kit"] = {
   BrowserAgentSettingsPanel,
   I18nProvider,
-  ...createSettingsUiKitAdapters({ SettingsDialogShell, ExecutionTab }),
+  ...createSettingsUiKitAdapters({ SettingsDialogShell, ExecutionTab: HostExecutionTab }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
   PrivacyTab: (props) => <><PrivacyTab {...props} /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({

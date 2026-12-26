@@ -5,41 +5,44 @@
  * were chosen). Job 2 is `check-route-coverage-diff.ts` — read that file's header for why the floor
  * alone is not enough.
  *
- * Reads `development/coverage/lcov.info` (produced by `npm run test:cov`; this script does not run
- * tests itself — see `route-coverage-lib.ts`'s header, including the Node test-file-name-collision
- * bug that `test:cov` now works around) and fails if the aggregate line/branch/func % across every
- * measurable `src/server/routes/**` file drops below the floor.
+ * Verifies that both tiers' TAP and LCOV are complete, merges the two reports (`mergeRouteTiers`),
+ * and fails if aggregate line/branch/function coverage across every measurable route file drops
+ * below the floor.
+ * See `route-coverage-lib.ts`'s header for the Node test-file-name collision workaround.
  *
- * Thresholds are set a few points under the 2026-08-16 measured baseline — line 92.15%, branch
- * 73.86%, funcs 97.52% (corrected for the Node bug above; see the report for the raw lcov sums) — so
- * this gate is GREEN today and only fails on real backsliding, not on noise. It is deliberately the
- * coarse net: an aggregate floor absorbs one badly-tested new file (e.g.
+ * The original thresholds used the 2026-08-16 measured baseline — line 92.15%, branch 73.86%,
+ * funcs 97.52% (corrected for the Node bug above; see the report for the raw LCOV sums). The
+ * current thresholds are declared below. The aggregate floor can absorb one badly-tested new file (e.g.
  * `admin/newsletter/update-campaign.ts` sits at 42.9% branch today while this aggregate reads
  * 73.86%) — `check-route-coverage-diff.ts` is the gate that catches that shape of regression.
  *
- * Usage: npx tsx development/scripts/check-route-coverage-floor.ts
- * Exit codes: 0 = at/above floor on all three axes. 1 = below floor on at least one, or lcov.info
- * is missing/unreadable.
+ * Usage: npm run check:route-coverage-floor after running both `npm run test:cov:server:unit` and
+ * `npm run test:cov:server:integration` to completion. The suite runs produce the inputs under
+ * `development/coverage/` even when they report test failures. The gate itself only reads them.
+ * Exit codes: 0 = at/above floor on all three axes. 1 = below floor or coverage inputs are invalid.
  */
+import path from "node:path";
 import { evaluateFloor } from "@jini-ai/devops/checks/coverage";
-import { loadRouteCoverage } from "./route-coverage-lib.js";
+import { LCOV_INTEGRATION_PATH, LCOV_UNIT_PATH, loadCompletedRouteCoverage, mergeRouteTiers, requireCompletedRouteTaps } from "./route-coverage-lib.js";
 
 const FLOOR = { line: 99, branch: 68, funcs: 93 };
+const COVERAGE_DIR = path.dirname(LCOV_UNIT_PATH);
+const TIERS = [
+  { name: "unit", lcovPath: LCOV_UNIT_PATH },
+  { name: "integration", lcovPath: LCOV_INTEGRATION_PATH },
+];
+
+function loadCoverageUnion() {
+  const tiers = TIERS.map(({ name, lcovPath }) => {
+    requireCompletedRouteTaps({ directory: COVERAGE_DIR, tier: name }, { shardCount: process.env.ROUTE_COVERAGE_SHARDS });
+    // Rejects an unfinished or empty report, which would otherwise read as 100%.
+    return loadCompletedRouteCoverage({ lcovPath });
+  });
+  return mergeRouteTiers({ tiers });
+}
 
 function main(): void {
-  const files = loadRouteCoverage();
-  // Zero measurable files is never a legitimate pass: this repo has 200+ real route files, so an
-  // empty result means development/coverage/lcov.info exists but is empty or truncated (e.g. read
-  // mid-write, or `npm run test:cov` was killed before it finished) -- without this check `pct()`'s
-  // 0-found-is-100% convention (correct for a single file with no branches) would silently read as
-  // a full pass here instead of surfacing the real problem: no coverage data.
-  if (files.length === 0) {
-    console.error(
-      "check:route-coverage-floor — FAIL: 0 measurable src/server/routes/** files found in development/coverage/lcov.info. " +
-        "That file is missing, empty, or stale -- run `npm run test:cov` to completion first."
-    );
-    process.exit(1);
-  }
+  const files = loadCoverageUnion();
   const { line, branch, funcs, failures } = evaluateFloor({ files, floors: FLOOR });
 
   console.log(`check:route-coverage-floor — ${files.length} measurable src/server/routes/** files`);
@@ -55,4 +58,9 @@ function main(): void {
   console.log(`check:route-coverage-floor — OK`);
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(`check:route-coverage-floor — FAIL: ${error instanceof Error ? error.message : error}`);
+  process.exitCode = 1;
+}

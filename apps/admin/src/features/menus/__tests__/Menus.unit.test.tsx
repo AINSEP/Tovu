@@ -54,6 +54,7 @@ afterEach(() => {
 });
 
 describe("Move to trash", () => {
+  // Jini 0.7.50 names each row button for the menu it acts on ("Trash: <menu title>").
   it("opens ConfirmDialog on click (not window.confirm), calls nothing until confirmed, then moves the menu to the Trash", async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm");
@@ -61,7 +62,7 @@ describe("Move to trash", () => {
 
     render(<Menus />);
 
-    await user.click(await screen.findByRole("button", { name: /^trash$/i }));
+    await user.click(await screen.findByRole("button", { name: "Trash: Primary nav" }));
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(await screen.findByText('Move "Primary nav" to trash?')).toBeInTheDocument();
@@ -92,7 +93,7 @@ describe("Move to trash", () => {
 
     render(<Menus />);
 
-    await user.click(await screen.findByRole("button", { name: /^trash$/i }));
+    await user.click(await screen.findByRole("button", { name: "Trash: Primary nav" }));
     expect(await screen.findByText('Move "Primary nav" to trash?')).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^cancel$/i }));
@@ -107,7 +108,7 @@ describe("Move to trash", () => {
 
     render(<Menus />);
 
-    await user.click(await screen.findByRole("button", { name: /^trash$/i }));
+    await user.click(await screen.findByRole("button", { name: "Trash: Primary nav" }));
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ error: "changed", code: "TRASH_VERSION_CHANGED" }, 409),
     );

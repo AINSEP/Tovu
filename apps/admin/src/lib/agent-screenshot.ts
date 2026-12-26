@@ -2,8 +2,8 @@ import html2canvas from "html2canvas-pro";
 import type { CapturedCanvas } from "@jini-ai/admin/shell/lib/agent-screenshot";
 
 /**
- * The real capture adapter — `html2canvas-pro` adds ~230KB to the admin load; it was previously
- * deferred until this capability was invoked. Not exercised by this module's
+ * The real capture adapter. `html2canvas-pro` is ~230KB, so `App.hooks.ts` imports this file only
+ * when the assistant takes a screenshot. Not exercised by this module's
  * own unit tests (see `@jini-ai/admin/shell/lib/agent-screenshot`'s module doc): jsdom does not lay out or paint, so a test importing
  * the real library here would assert nothing about real rendering while paying real cost to run it.
  * Real verification is manual/browser (see the handoff's Self-Validation section) — which is what

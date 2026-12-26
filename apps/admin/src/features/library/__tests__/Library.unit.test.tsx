@@ -367,7 +367,7 @@ describe("Library translations", () => {
     "Waiting…", "Uploading…", "Uploaded", "Upload failed.", "This file type isn't supported.",
     "This file is empty.", "View in Documents", "Clear list", "You don't have permission to upload documents.",
     "Loading documents…", "Couldn't load documents.", "No documents yet.",
-    "Upload Markdown, text, PDF, Word, CSV or JSON files for the assistant to read.", "Upload documents", "Type", "Size",
+    "Folder package: in Pages/Keynote, save as a single file, then upload again.", "Upload documents", "Type", "Size",
     "Upload date", "Uploaded by", "Unknown", 'Actions for "{title}"', "Preview", "Download", "Rename", "Move to Trash",
     "Moving…", "Moved to Trash.", "Open Trash", "Move to Trash failed.", "New name", "Rename failed.", "Close",
     "Loading preview…", "Preview failed.", "No preview for this file type. Download it to open it.",
@@ -596,8 +596,21 @@ describe("Library page states", () => {
 
   it("shows the list error instead of the table", () => {
     renderStub(stubController({ listError: "Couldn't load documents." }), "documents");
-    expect(screen.getByText("Couldn't load documents.")).toHaveClass("jini-notice", "jini-notice-error");
+    // Jini 0.7.47: the failure is an alert box that holds the message (and, with a reload, Try again).
+    expect(screen.getByRole("alert")).toHaveClass("jini-notice", "jini-notice-error");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load documents.");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("says what failed, shows the server's reason and offers Try again when the list can be reloaded", async () => {
+    const reload = vi.fn();
+    renderStub(stubController({ listError: "Service unavailable (503)", reload }), "documents");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load documents.");
+    expect(alert).toHaveTextContent("Service unavailable (503)");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("shows a loading notice until the list arrives", () => {

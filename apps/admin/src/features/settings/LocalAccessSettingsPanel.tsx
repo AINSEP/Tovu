@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-import { ApiError, requestOnce } from "../../lib/admin-http/request";
+import { ApiError, describeApiError, requestOnce } from "../../lib/admin-http/request";
 import { createAdminToolInvoke } from "../../lib/admin-http/tool-invoke";
 
 type Mode = "open" | "locked";
@@ -24,12 +24,16 @@ const translate = createDictionaryTranslator({ featureDictionary: {
   },
 } });
 
-export function LocalAccessSettingsPanel() {
-  const locale = useAdminLocale();
+export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }: {
+  useAdminLocaleHook?: typeof useAdminLocale;
+}) {
+  const locale = useAdminLocaleHook();
   const t = (key: string) => translate({ locale, key });
   const [mode, setMode] = useState<Mode>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  // The server's own words for a refusal, shown after the translated line that says what failed.
+  const [reason, setReason] = useState("");
 
   // Only the owning Desktop can read this setting. Recheck on focus after a change elsewhere.
   useEffect(() => {
@@ -54,12 +58,14 @@ export function LocalAccessSettingsPanel() {
   async function change({ localAccess }: Settings) {
     setBusy(true);
     setNotice("");
+    setReason("");
     try {
       const result = await invoke<Settings>({ toolId: "settings.local_access.set", input: { localAccess } });
       setMode(result.localAccess);
     } catch (error) {
       if (error instanceof ApiError && [401, 403].includes(error.status)) setMode(undefined);
       setNotice("Could not confirm the change. Reopen Privacy to check the current mode.");
+      setReason(describeApiError({ e: error, fallback: "" }));
     } finally {
       setBusy(false);
     }
@@ -68,20 +74,34 @@ export function LocalAccessSettingsPanel() {
   async function copy() {
     setBusy(true);
     setNotice("");
+    setReason("");
     try {
       const { url, token } = await requestOnce<{ url: string; token: string }>({
         path: "/local-access/mcp-connection", init: { cache: "no-store" },
       }, { requireJson: true });
       await navigator.clipboard.writeText(JSON.stringify({ url, token }));
       setNotice("Copied the MCP URL and bearer. Keep them private.");
-    } catch {
+    } catch (error) {
       setNotice("Could not copy the connection. Check the current mode and clipboard permissions.");
+      setReason(describeApiError({ e: error, fallback: "" }));
     } finally {
       setBusy(false);
     }
   }
 
   if (!mode) return null;
+  return <LocalAccessControls {...{ t, mode, busy, notice, reason, change, copy }} />;
+}
+
+function LocalAccessControls({ t, mode, busy, notice, reason, change, copy }: {
+  t: (key: string) => string;
+  mode: Mode;
+  busy: boolean;
+  notice: string;
+  reason: string;
+  change: (input: Settings) => Promise<void>;
+  copy: () => Promise<void>;
+}) {
   return (
     <section className="jini-settings-section" aria-label={t("Local access")}>
       <div className="jini-settings-subsection">
@@ -100,7 +120,7 @@ export function LocalAccessSettingsPanel() {
             aria-pressed={mode === "locked"} disabled={busy || mode === "locked"} onClick={() => change({ localAccess: "locked" })}>{t("Locked")}</button>
         </div>
         {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={copy}>{t("Copy MCP connection")}</button>}
-        <p className="jini-hint" role="status">{notice ? t(notice) : ""}</p>
+        <p className="jini-hint" role="status">{notice ? `${t(notice)} ${reason}`.trim() : ""}</p>
       </div>
     </section>
   );

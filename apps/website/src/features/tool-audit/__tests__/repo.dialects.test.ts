@@ -4,9 +4,9 @@ import test from "node:test";
 
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { MAX_VISITOR_ROWS_PER_WORKSPACE } from "@jini-ai/diagnostics/tool-audit/repo";
+import { MAX_VISITOR_ROWS_PER_WORKSPACE } from "@jini-ai/observability/tool-audit/repo";
 import { SqliteToolAttemptAuditSink } from "../repo.sqlite.js";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import type { ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 
 /** @file The tool-attempt audit sink's one Kysely body on SQLite and PGlite (storage plan §4). */

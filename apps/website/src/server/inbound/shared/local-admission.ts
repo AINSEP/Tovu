@@ -1,11 +1,12 @@
 /** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
 import type { IncomingMessage } from "node:http";
-import type { Express, RequestHandler } from "express";
+import type { Express, Request, RequestHandler, Response } from "express";
 import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+import { listenerAddressFor, sendLocalRefusalPage, wantsRefusalPage } from "./local-admission-page.js";
 
 type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
 type Options = { listener?: () => SiteListener; localAccess?: Access };
@@ -96,6 +97,12 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
   next();
 };
 
+function refuseVisitor({ req, res, status, bound }: { req: Request; res: Response; status: number; bound: SiteListener }): void {
+  const address = status === 403 ? listenerAddressFor({ req, bound }) : undefined;
+  if (address) return void res.set("Cache-Control", "no-store").redirect(302, address);
+  sendLocalRefusalPage({ res, status, bound });
+}
+
 /** Mount before CORS, public parsers and the private router. Public and member routes fall through. */
 export function applyLocalAdmission(
   { app, listener, localAccess = siteLocalAccess }: Options & { app: Express },
@@ -113,7 +120,8 @@ export function applyLocalAdmission(
     if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
         !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();
     const refusal = check(req, path, bound, localAccess);
-    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
-    next();
+    if (!refusal) return next();
+    if (SHELL.test(path) && wantsRefusalPage({ req })) return refuseVisitor({ req, res, status: refusal.status, bound });
+    res.status(refusal.status).json({ code: refusal.code });
   });
 }

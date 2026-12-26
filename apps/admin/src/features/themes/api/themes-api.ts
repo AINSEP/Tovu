@@ -1,12 +1,14 @@
 import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
 import type { ThemeExploreDetailResponse, ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-import { request } from "../../../lib/admin-http/request";
+import { request, requestOnce } from "../../../lib/admin-http/request";
+import { createAdminToolInvoke } from "../../../lib/admin-http/tool-invoke";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { AdminThemeSummary, PresentationSettings, ThemeTier } from "./themes-api.types";
 
 /** Copy and rename return the same physical-file metadata; modified is required on these writes. */
 type ThemeFileWriteResult = Required<Pick<ThemeExploreFileEntry, "path" | "group" | "readable" | "editable" | "resettable" | "modified">>;
+const invoke = createAdminToolInvoke({ request: requestOnce, workspaceId: WORKSPACE_ID });
 
 /** Centralize theme-id encoding; operation suffixes retain their own query encoding. */
 function themePath({ themeId }: { themeId: string }, { suffix = "" }: { suffix?: string } = {}): string {
@@ -46,16 +48,16 @@ export const themesApi = {
     } }),
   /** Raw source of one file inside a theme, relative to the theme root (`pages/about.html`). */
   getThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
-    request<{ path: string; content: string }>(
+    request<{ path: string; content: string; hash?: string; supportsExpectedHash?: true }>(
       { path: themePath({ themeId }, { suffix: `/file?path=${encodeURIComponent(path)}` }) }
     ),
   /** Overwrite one file inside a theme. Refused for catalog originals — those are never editable —
-   *  and for read-only groups (scripts, `other`); see `ApiError.code === "READ_ONLY_FILE"`. */
-  putThemeFile: ({ themeId, path, content }: { themeId: string; path: string; content: string }, _optional: Record<string, never> = {}) =>
-    request<{ path: string; bytes: number }>(
-      { path: themePath({ themeId }, { suffix: `/file` }) },
-      { init: { method: "PUT", body: JSON.stringify({ path, content }) } }
-    ),
+   *  and for read-only groups (scripts, `other`); see `ApiError.code === "READ_ONLY_FILE"`. With
+   *  `expectedHash`, also refused (409 `VERSION_CONFLICT`) when the file no longer holds that text. */
+  putThemeFile: ({ themeId, path, content }: { themeId: string; path: string; content: string }, { expectedHash }: { expectedHash?: string } = {}) =>
+    invoke<{ path: string; bytes: number; hash?: string }>({
+      toolId: "theme_write_file", input: { themeId, path, content, expectedHash },
+    }),
   /**
    * Duplicate one file inside a theme. The server computes the destination name (`about.html` ->
    * `about-1.html`, following collisions) — this call takes only the source path, nothing operator-

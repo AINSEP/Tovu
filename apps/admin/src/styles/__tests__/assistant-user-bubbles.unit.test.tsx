@@ -48,8 +48,8 @@ it.each([
   const rules = Array.from(container.querySelector<HTMLStyleElement>('.jini-chat-pane style')!.sheet!.cssRules) as CSSStyleRule[];
   const rule = rules.find(rule => rule.selectorText === '.jini-chat-pane .jini-message-user .jini-message-content')!;
   // The package rule consumes the host tokens for both DOM shapes; jsdom does not resolve var().
-  expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, #1a1b1c)');
-  expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, #fff)');
+  expect(rule.style.getPropertyValue('background')).toBe('var(--jini-chat-user-bubble, var(--jini-chat-text))');
+  expect(rule.style.getPropertyValue('color')).toBe('var(--jini-chat-user-bubble-ink, var(--jini-chat-user-bubble-contrast, var(--jini-chat-bg)))');
   for (const bubble of bubbles) {
     expect(bubble.matches(rule.selectorText)).toBe(true);
   }
@@ -66,15 +66,18 @@ it.each([
   // jsdom can leave row-gap at its initial 'normal' value instead of expanding the gap shorthand.
   const rowGap = listStyle.rowGap === 'normal' ? '' : listStyle.rowGap;
   const listGap = parseFloat(rowGap || listStyle.gap || '0');
-  const ordinaryGap = parseFloat(getComputedStyle(assistant).marginBottom || '0')
-    + parseFloat(getComputedStyle(followingUser).marginTop || '0') + listGap;
-  const firstGap = parseFloat(getComputedStyle(firstUser).marginBottom || '0')
-    + parseFloat(getComputedStyle(assistant).marginTop || '0') + listGap;
-  expect(firstGap).toBe(ordinaryGap);
-  const midRunGap = parseFloat(getComputedStyle(assistant).marginBottom || '0')
-    + parseFloat(getComputedStyle(midRun).marginTop || '0') + listGap;
-  expect(midRunGap).toBe(ordinaryGap);
-  expect(ordinaryGap).toBe(32);
+  // jsdom does not resolve var(), so read a margin's fallback from its text.
+  const px = (value: string) => parseFloat(/^var\(--[\w-]+,\s*([^)]+)\)$/.exec(value)?.[1] ?? (value || '0'));
+  const gapBetween = (above: Element, below: Element) =>
+    px(getComputedStyle(above).marginBottom) + px(getComputedStyle(below).marginTop) + listGap;
+  // Jini 0.7.48 trims the space under a finished reply, whose copy and fork controls already close the
+  // turn (`.jini-message-assistant[data-finished]`: 8px), so a user row keeps 32 and a reply leaves 20.
+  expect(gapBetween(firstUser, assistant)).toBe(32);
+  const ordinaryGap = gapBetween(assistant, followingUser);
+  expect(ordinaryGap).toBe(20);
+  // The mid-run input is an ordinary row: it sits under the reply like the next user message does.
+  expect(gapBetween(assistant, midRun)).toBe(ordinaryGap);
+  expect(gapBetween(midRun, followingUser)).toBe(32);
   expect(getComputedStyle(followingUser).marginBottom).toBe('0px');
   expect(midRun).not.toHaveClass('jini-message-user--mid-run');
   expect(midRun.parentElement).toBe(list);

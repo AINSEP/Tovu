@@ -79,7 +79,7 @@ async function withSeededWorkspace<T>(fn: (context: { readonly workspaceRoot: st
   }
 }
 
-test("higgsfield-media seeds from the real bundled tree and is recorded INACTIVE, like every bundled plugin", async () => {
+test("higgsfield-media seeds from the real bundled tree and is recorded ACTIVE, like every bundled plugin", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
     const installed = await listInstalledPlugins({ workspaceRoot: layout.root });
@@ -92,7 +92,9 @@ test("higgsfield-media seeds from the real bundled tree and is recorded INACTIVE
     );
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceRoot });
-    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, false, "a bundled plugin must ship OFF — enabling it is the operator's decision");
+    // Why: Jini 0.7.43 seeds every bundled plugin ON and the owner ruled plugins default ON with an operator
+    // switch-off honoured (af8cab555c). The "off means off" half is the next test in this file.
+    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, true, "a bundled plugin seeds ON; only an explicit operator switch-off turns it off");
     assert.equal(activations.plugins[PLUGIN_ID]?.origin, "bundled");
     assert.equal(activations.plugins[PLUGIN_ID]?.updatedBy, "system:seed");
   });

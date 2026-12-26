@@ -7,5 +7,21 @@ import { createDeploymentApi } from "@jini-ai/admin/deployment/api/deployment-ap
  * host's authenticated requests and workspace.
  */
 
+/** One app deploy the site asked a host for. "accepted" means the host took the request, not that
+ * the app is live. */
+export interface DeployHistoryRow {
+  kind: string;
+  target: string;
+  projectName: string;
+  url: string;
+  status: string;
+  publishedAt: string;
+  triggeredBy: "admin_ui" | "agent_tool";
+  deploymentId?: string;
+}
+
 /** The admin API calls of the deployment feature, over this host's requests. */
-export const deploymentApi = createDeploymentApi({ request, authenticatedRequest: authenticatedAdminRequest, workspaceId: WORKSPACE_ID });
+export const deploymentApi = {
+  ...createDeploymentApi({ request, authenticatedRequest: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }),
+  listDeployHistory: () => request<{ deploys: DeployHistoryRow[] }>({ path: `/workspaces/${WORKSPACE_ID}/system/deploy-history` }),
+};

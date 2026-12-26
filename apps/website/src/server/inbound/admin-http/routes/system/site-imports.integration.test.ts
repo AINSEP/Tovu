@@ -3,7 +3,7 @@ import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests
 /** Approved round17 B: principal/session/Origin setup boundary, raw authenticated upload.
  * Baseline RED: route family and needs-owner handoff absent. Never executes source markup.
  */
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";

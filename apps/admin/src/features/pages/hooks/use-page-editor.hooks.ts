@@ -13,6 +13,7 @@ import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import { editorTemplateOptions } from "@jini-ai/admin/shell/lib/editor-template-options.rules";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { embedMarkerTarget, parseEmbedMarkerConfig } from "@jini-ai/cms/widgets/markers";
+import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { applySavedPage, applySaveFailure, PageBodyWriteError, writePage } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
 import { readVersionConflict } from "../../../lib/shell-collaborators";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -37,6 +38,8 @@ export const { usePageEditor, useWiredPageEditor: useBoundPageEditor } = bindPag
     HOME_PAGE_HANDLE, PAGES_RESOURCE, pageAdminPath, resolveCanvasTemplateChoice, isDevMode: import.meta.env.DEV,
     writePage, PageBodyWriteError, applySavedPage, applySaveFailure, readVersionConflict,
     embedMarkerTarget, parseEmbedMarkerConfig, setTimeout, clearTimeout, document, window,
+    // Without the post-address rule the editor leaves a new draft's address as stored while the title is typed.
+    derivePostSlugBase, isAutomaticPostSlug,
   },
   navigate,
 });

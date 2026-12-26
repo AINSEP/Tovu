@@ -18,7 +18,6 @@ import { siteBackupPlanStore, type SiteBackupPlanContent } from "./plan-content.
 import { readPlannedFile, SITE_BACKUP_MANIFEST_PATH, captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, type SiteBackupSources } from "./sources.js";
 import { requireShareSecretFree } from "./share-file-policy.js";
 import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
-import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 
 /** The slice of the route-deps bag these tools read. Structural, so this module never imports
  *  `server/routes/types`. */
@@ -53,11 +52,16 @@ const CREDENTIAL_MESSAGES = {
   ),
 };
 
+const REFUSE_UNSANITIZED: ShareDatabaseSanitizer = () => Promise.reject(new Error("site backup needs the request's siteBackupSanitize"));
+
 const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; createdAt: string }) => `Tovu site backup: ${siteName} (${createdAt})`;
 
 /** Tovu's archive format, product text and site-aware key lookup; reusable mechanics live in Jini. */
 export const TOVU_SITE_BACKUP_POLICY = {
-  siteBackupSanitize: sanitizeShareDatabase,
+  // Composition passes the trusted sanitizer on every request (`TovuSiteBackupDeps.siteBackupSanitize`),
+  // and Jini prefers it. Features may not import `server/`, so this fallback only refuses: a snapshot
+  // must never leave the site unsanitized because a caller left the sanitizer out.
+  siteBackupSanitize: REFUSE_UNSANITIZED,
   siteBackupPlanStore,
   /**
    * This site's own site key status ({@link inspectSiteKeyMaterial}), resolved over THIS site's

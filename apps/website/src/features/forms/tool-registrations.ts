@@ -73,8 +73,20 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
   };
 }
 
+/** The saved form's editor address and the editor's own button label, beside the definition the
+ * package returns. Without them a reply has to guess both, and guesses a link with no `/admin`. */
+function withEditorPointers<T>(result: T): T {
+  const definition = (result as { definition?: { id?: unknown; status?: unknown } } | null)?.definition;
+  if (!definition || typeof definition.id !== "string") return result;
+  return {
+    ...(result as T & object),
+    adminUrl: "/admin/forms/" + encodeURIComponent(definition.id),
+    statusButtonLabel: definition.status === "active" ? "Disable" : "Enable",
+  };
+}
+
 export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplicateName }: { deriveDuplicateName: DeriveDuplicateName }): ToolRegistration[] {
-  return withPanelVersion({ toolId: "forms_set_definition_status", build: check => {
+  const registrations = withPanelVersion({ toolId: "forms_set_definition_status", build: check => {
     let deps = toPackageDeps({ routeDeps, deriveDuplicateName });
     if (check) {
       const repo = routeDeps.formDefinitionRepo;
@@ -94,6 +106,10 @@ export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplic
     }
     return withToolMetadata({ registrations: buildFormsToolRegistrations({ deps }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
   } });
+  return registrations.map(registration => ({
+    ...registration,
+    handler: async (ctx, options) => withEditorPointers(await registration.handler(ctx, options)),
+  }));
 }
 
 /**
@@ -112,7 +128,7 @@ export function contributeFormsDuplicateHandlers({ deriveDuplicateName }: { deri
       resource: "form",
       build: (routeDeps, _optional = {}) => ({
         permission: "admin.forms.manage",
-        duplicate: (input, _optional = {}) => duplicateFormDefinition({ deps: toPackageDeps({ routeDeps, deriveDuplicateName }), input }),
+        duplicate: async (input, _optional = {}) => withEditorPointers(await duplicateFormDefinition({ deps: toPackageDeps({ routeDeps, deriveDuplicateName }), input })),
       }),
     },
   ];

@@ -363,9 +363,13 @@ test("lowering tool access notifies and cancels the affected run before confirmi
     unsubscribe();
     const notices: unknown[] = [];
     const replay = await h.scope.lifecycle.stream({ runId, onEvent: event => {
-      if (event.kind === "agent") notices.push(event.payload);
+      if (event.kind === "agent") { notices.push(event.payload); changed.emit("change"); }
     } });
     if (replay.kind !== "ok") assert.fail("the live run's notice stream must be readable");
+    // Why: Jini sends the stop notice without awaiting it so Stop is never delayed, and this lifecycle
+    // logs emits through its media-offload queue, so the second notice can land after cleanup began.
+    await until(() => notices.some(value => typeof value === "object" && value !== null
+      && "delta" in value && value.delta === "\n\nStopped because tool access changed."));
     replay.unsubscribe();
     assert.ok(notices.some(value => typeof value === "object" && value !== null
       && "label" in value && value.label === "tool_access_changed"
@@ -633,22 +637,22 @@ test("a run naming an attachment the opened store never registered fails before 
 
 // Mutations: page approval reads the view through something other than the scope's own executor (the closure
 // answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
-test("an opaque click with no admin tab reads the view through the scope's audited executor, then refuses without parking", { timeout: 10_000 }, async () => {
+test("an opaque click with no admin tab is denied before any view read and never parks", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {
     controls.execution = gate();
     const runId = await h.start("click-without-tab");
     await until(() => controls.launches.length === 1);
     const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
-    assert.deepEqual([result.status, result.status === "failed" ? result.error : undefined],
-      ["failed", "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view."]);
-    // The memory-mode sink keeps its rows readable; the view read is the click's own nested, audited attempt.
+    // Why: Jini's frontend control denies a page action before its handler runs when no tab is attached
+    // (daemon `http/frontend-control.js` `explainUnavailableTools`), so the click is refused up front: no
+    // view read is attempted, and the refusal is a denial the model can retry after the tab reconnects.
+    assert.deepEqual([result.status, result.errorCode], ["denied", "TOOL_OPERATION_DENIED"]);
+    assert.match(result.error ?? "", /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
     const sink = controls.deps!.toolAttemptAuditSink as { events?: readonly { runId: string; toolId: string; principalId: string; phase: string; detail: string | null }[] };
-    assert.deepEqual(sink.events?.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
+    assert.deepEqual(sink.events?.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
-      ["page.find_elements", "owner", "requested", "keys: query"],
-      ["page.find_elements", "owner", "failed", "errorId"],
-      ["page.click", "owner", "failed", null],
+      ["page.click", "owner", "denied", null],
     ]);
     assert.equal(h.scope.hasExchanges(), false);
   } finally { await h.close(); }
@@ -735,7 +739,7 @@ test("component discovery for a live run answers 503 with the recorded reference
     await until(() => controls.launches.length === 1);
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
     const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
-    const { code, errorId } = await response.json();
+    const { error: { code, details: { errorId } } } = await response.json();
     assert.equal(response.status, 503);
     assert.equal(code, "COMPONENT_CATALOG_UNAVAILABLE");
     assert.match(errorId, /^ERR-/);

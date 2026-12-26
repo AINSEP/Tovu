@@ -273,3 +273,40 @@ test("the default transport reads global fetch at request time and forwards the 
   ]);
   assert.deepEqual(signals, [abort.signal, undefined]);
 });
+
+test("opening a run's events sends the resume position only when there is one", async () => {
+  const headers: Record<string, string>[] = [];
+  const client = createHttpRunDaemonClient({ observability }, {
+    currentUrl: () => "http://127.0.0.1:4200",
+    fetch: async (_url, init) => { headers.push(init?.headers as Record<string, string>); return new Response(""); },
+  });
+  const run = { runId: "resumed", principalId: "owner" };
+  await client.openEvents(run);
+  await client.openEvents(run, { afterCursor: "12" });
+  assert.equal(headers[0]?.["Last-Event-ID"], undefined);
+  assert.equal(headers[1]?.["Last-Event-ID"], "12");
+});
+
+test("a refused continuation names the daemon's reason", async (t) => {
+  withToken(t, undefined);
+  const { fetch } = recordingFetch(() => Response.json({ error: { code: "RUN_EXISTS", message: "that run already finished" } }, { status: 409 }));
+  const client = createHttpRunDaemonClient({ observability }, { ensureReady: async () => {}, currentUrl: () => "http://127.0.0.1:4200", fetch });
+  await assert.rejects(client.launch!({ run: { runId: "run-9", principalId: "owner" } as never, request: { contextRef: "ctx-1" } }, {}),
+    { message: "continuation rejected (409): RUN_EXISTS: that run already finished" });
+});
+
+test("an unreadable run status is logged once without the run id or token, and an abort is not logged", async (t) => {
+  withToken(t, "tok-status");
+  const warn = t.mock.method(console, "warn", () => {});
+  const { fetch } = recordingFetch(() => { throw new Error("socket closed for run-secret with tok-status"); });
+  const client = createHttpRunDaemonClient({ observability }, { currentUrl: () => "http://127.0.0.1:4200", fetch });
+
+  assert.equal(await client.runStatus({ runId: "run-secret", principalId: "owner" }), null);
+  assert.equal(warn.mock.callCount(), 1);
+  const logged = String(warn.mock.calls[0]!.arguments[1]);
+  assert.match(logged, /socket closed/);
+  assert.doesNotMatch(logged, /run-secret|tok-status/);
+
+  assert.equal(await client.runStatus({ runId: "run-secret", principalId: "owner" }, { signal: AbortSignal.abort() }), null);
+  assert.equal(warn.mock.callCount(), 1);
+});

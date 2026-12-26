@@ -234,6 +234,7 @@ import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./updates/update-history.ts";
+import { attachMenuTemplate, navigatePage } from "./windows/page-window-menu.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
@@ -300,9 +301,9 @@ const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-s
  *  absence rather than opening a blank window on a source-only checkout. */
 const SITES_RENDERER_PATH = path.join(DESKTOP_ROOT, "dist", "renderer", "index.html");
 
-/** Electron's ESM loader requires an unsandboxed renderer and a .mjs preload.
- *  Only Projects needs it. Admin windows and guests keep the sandboxed speech bundle. */
-const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.mjs");
+/** Bundled to one CommonJS file because the sites home window is sandboxed. Only that window needs
+ *  it; admin windows and guests keep the speech bundle. */
+const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.cjs");
 
 /** The Tovu mark for the macOS dock tile — see {@link applyDockIcon}. Copied into this directory
  *  from the tovu-theme theme rather than referenced out of `sites/tovu-dev/`, which is a user's live
@@ -480,7 +481,7 @@ const desktopOperations: Pick<ObservabilityPort, "trackOperation"> = {
 // Only the payload child opens project.db or a legacy owner.db. Electron chooses the profile
 // (Roaming on Windows) and the native backup picker; no path comes from the renderer.
 const runOwnerStore: Parameters<typeof createOwnerStoreController>[0]["run"] = (input) =>
-  runOwnerStoreCli({ ...input, repoRoot: PAYLOAD_ROOT, userDataDir: app.getPath("userData") }, { cliMode: resolveCliMode() });
+  runOwnerStoreCli({ ...input, repoRoot: PAYLOAD_ROOT, userDataDir: app.getPath("userData") }, { cliMode: resolveCliMode(), reporter: desktopReporter });
 const ownerStore = createOwnerStoreController({
   run: runOwnerStore, reporter: desktopReporter,
   pickBackup: async () => {
@@ -641,8 +642,11 @@ const siteTransitions = createChildTransitions({});
 // if its crash-safety row was already removed, the next launch cannot discover that orphan.
 const pendingTeardowns = createShutdownTracker({});
 
-/** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. */
-const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env });
+/** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. Its data root is the profile folder
+ *  (already settled above), so Jini keeps Codex's chat state in `<profile>/codex-state`: without that store a Codex
+ *  follow-up turn cannot resume. It is app-private, outside every site folder, so no publish, export or backup of a site
+ *  carries those transcripts. */
+const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env }, { appDataDir: app.getPath("userData") });
 let desktopChatHost: ReturnType<typeof startDesktopChat> | undefined;
 // Electron partitions live for the process; every site's bridge must share their FIFO leases.
 const capturePool = createElectronUrlCapturePool({});
@@ -780,13 +784,18 @@ const desktopSiteUi = createDesktopSiteUi({
 
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
-const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreferencesPath() });
+const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreferencesPath() }, { reporter: desktopReporter });
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: desktopProjectsPath(),
   siteRef: desktopSiteUi.siteRef,
   readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
   readScreen: desktopSiteUi.readScreen,
+  navigatePage: ({ direction }) => {
+    const window = BrowserWindow.getFocusedWindow();
+    if (!window || ![...openSites.values()].some(entry => entry.window === window)) return false;
+    return navigatePage({ window, direction });
+  },
   openSiteTab: desktopSiteUi.openSiteTab,
   powerSite: async (input, options = {}) => {
     if (!siteLifecycle) throw new SitePowerRefusal({ guidance: "Open Projects before managing the site's power." });
@@ -862,7 +871,7 @@ const livePreviewGuests = createLivePreviewGuests<BrowserWindow, WebContents>({
 });
 const captureSitePreview = createSitePreviewCapture({ ports: {
   liveGuest: input => livePreviewGuests.liveGuest(input),
-  writePreview: ({ siteDir, png }) => writePreview({ userDataDir: app.getPath("userData"), siteDir, bytes: png }),
+  writePreview: ({ siteDir, png }) => writePreview({ userDataDir: app.getPath("userData"), siteDir, bytes: png }, { reporter: desktopReporter }),
   warn: ({ message }) => console.warn(message),
 } });
 const sitePreviewScheduler = createPreviewScheduler<ReturnType<typeof setTimeout>, PreviewTarget & { siteDir: string }>({ ports: {
@@ -1223,8 +1232,8 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
       const entry = openSites.get(siteDir);
       if (!window || window.isDestroyed() || !entry) return;
       entry.window = window;
-      await window.loadURL(entry.server.adminUrl).catch(() => {
-        console.warn("tovu desktop: the site restarted, but its window could not load. Reopen the site.");
+      await window.loadURL(entry.server.adminUrl).catch((error: unknown) => {
+        console.warn(`tovu desktop: the site restarted, but its window could not load. Reopen the site. (${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)})`);
       });
     },
     // The other half of what a card reads as a site's status: `openSites` says whether its
@@ -1409,6 +1418,7 @@ async function bootSitesHomeMode(): Promise<void> {
 
 /** Boot mode 3 — attach to an already-running site at `TOVU_DESKTOP_URL`. Always exactly one window. */
 function bootAttachMode({ url }: { url: string }): void {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(attachMenuTemplate({ platform: process.platform, settings: desktopUpdateSettingsMenu() })));
   openSingleWindow({ ports: singleWindowPorts({ openWindow: () => { createWindow({ url }, { title: "Tovu" }); } }) });
 }
 

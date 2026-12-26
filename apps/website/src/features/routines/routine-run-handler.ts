@@ -3,6 +3,7 @@ import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import type { RoutineRun, RoutineRunCompletion, RoutineRunHandler, RoutineRunHandlerStart } from "@jini-ai/daemon";
 import type { AgentSummary } from "@jini-ai/daemon/http";
 import { routineUserTurnId, type RoutineActor, type RoutineRunMarker } from "@tovu/contracts/routines";
+import { redactedFailureText } from "../../platform/failure-text.js";
 
 /**
  * @file Jini's `RoutineRunHandler` for Tovu (P3-T2.T): a routine fire is an ordinary OWNER CHAT turn.
@@ -168,7 +169,9 @@ async function watchToCompletion({ required, actor, assistantMessageId, signal, 
     if (result.status === "completed") settle({ status: "succeeded", summary });
     else if (result.status === "canceled") settle({ status: "canceled", summary });
     else settle({ status: "failed", summary, error: "The assistant could not finish this routine run." });
-  } catch {
+  } catch (error) {
+    // An abort is this handler's own discard, not a fault.
+    if (!signal.aborted) console.warn("[routines] a routine run's result could not be read:", redactedFailureText({ error }));
     settle({ status: "failed", error: "Tovu could not read the result of this routine run." });
   }
 }

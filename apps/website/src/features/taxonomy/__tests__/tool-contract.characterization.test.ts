@@ -164,12 +164,13 @@ const DENIED: ReadonlyArray<{ id: string; input: Record<string, unknown>; permis
   { id: "taxonomy_get_term", input: { termId: "t1" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
   { id: "taxonomy_list", input: {}, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
   { id: "taxonomy_get_assigned_terms", input: { contentType: "post", contentId: "c" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
-  { id: "taxonomy_create_taxonomy", input: { name: "Tags" }, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
-  { id: "taxonomy_create_term", input: { taxonomyId: "x", name: "A" }, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
-  { id: "taxonomy_rename_term", input: { termId: "t", newName: "B" }, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
-  { id: "taxonomy_assign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ForbiddenError", coded: false },
-  { id: "taxonomy_unassign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ForbiddenError", coded: false },
-  { id: "taxonomy_plan_merge_term", input: { fromTermId: "a", intoTermId: "b" }, permission: "admin.taxonomy.manage", cls: "ForbiddenError", coded: false },
+  { id: "taxonomy_create_taxonomy", input: { name: "Tags" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
+  { id: "taxonomy_create_term", input: { taxonomyId: "x", name: "A" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
+  { id: "taxonomy_rename_term", input: { termId: "t", newName: "B" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
+  { id: "taxonomy_assign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ToolInputError", coded: true },
+  { id: "taxonomy_unassign_terms", input: { contentType: "post", contentId: "c", termIds: ["t"] }, permission: "content.write", cls: "ToolInputError", coded: true },
+  // The model-facing rules now include authorization refusals from the merge gateway.
+  { id: "taxonomy_plan_merge_term", input: { fromTermId: "a", intoTermId: "b" }, permission: "admin.taxonomy.manage", cls: "ToolInputError", coded: true },
 ];
 
 test("(d) a principal without the permission gets the same error class, code and message", async () => {

@@ -174,6 +174,22 @@ describe("theme grid", () => {
     expect(cardOrder()[0]).toBe("Activate tovu-official");
   });
 
+  it("activates once on a double-click, even if the grid moves between the two clicks", async () => {
+    const user = userEvent.setup();
+    const activate = vi.fn().mockResolvedValue(undefined);
+    render(<Themes useThemesHook={() => baseController({ activate })} />);
+    await user.dblClick(screen.getByRole("switch", { name: "Activate column" }));
+    expect(activate.mock.calls).toEqual([[{ themeId: "column" }]]);
+  });
+
+  it("stays on the tab it opened on when the theme is turned off, so other cards do not appear under the pointer", () => {
+    const themeTiers = { signal: "static" } as const;
+    const opened = render(<Themes useThemesHook={() => baseController({ themeTiers })} />);
+    opened.rerender(<Themes useThemesHook={() => baseController({ themeTiers, settings: { ...SETTINGS, activeThemeId: NO_THEME_ID } })} />);
+    expect(screen.getByRole("tab", { name: /^Static/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("signal")).toBeInTheDocument();
+  });
+
   it("disables every Activate switch while any one theme is busy, and names Activating… on that one", () => {
     render(<Themes useThemesHook={() => baseController({ busyTheme: "column" })} />);
     const columnSwitch = screen.getByRole("switch", { name: "Activating… column" });
@@ -307,7 +323,8 @@ describe("tier tabs", () => {
         useThemesHook={() => baseController({ themeTiers: { "tovu-official": "handlebars" } })}
       />,
     );
-    expect(screen.getByRole("tab", { name: "TemplatedSoon1" })).toBeInTheDocument();
+    // Jini ui 0.7.48 gives a tagged tab a spaced accessible name ("label tag count"); its text content stays "TemplatedSoon1".
+    expect(screen.getByRole("tab", { name: "Templated Soon 1" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Handlebars/ })).not.toBeInTheDocument();
   });
 

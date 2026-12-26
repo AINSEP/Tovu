@@ -9,9 +9,11 @@ test('daemon attachment and catalog fixtures inspect the site factory while shut
   const body = statementsFor('agent-daemon-scope-http.ts', 'createScopeApp');
   const calls = body.filter(ts.isExpressionStatement).map(statement => statement.expression).filter(ts.isCallExpression);
   assert.deepEqual(calls.map(call => call.expression.getText()), [
-    'mountIntake', 'mountGuards', 'mountRunRoutes', 'mountDelegatedRoutes', 'mountSurfaceRoutes', 'app.use', 'app.use',
+    'mountIntake', 'mountGuards', 'app.post', 'mountRunRoutes', 'mountDelegatedRoutes', 'mountSurfaceRoutes', 'app.use', 'app.use',
   ]);
-  const [oversizedBody, closingResponder] = calls.slice(5);
+  // The chat-session close route is mounted after the guards so it is never reachable unauthenticated.
+  assert.equal(calls[2]!.arguments[0]!.getText(), '"/api/chat-session/close"');
+  const [oversizedBody, closingResponder] = calls.slice(6);
   assert.deepEqual(oversizedBody!.arguments.map(argument => argument.getText()), ['respondToOversizedBody']);
   assert.deepEqual(closingResponder!.arguments.map(argument => argument.getText()), [
     'createClosingResponder({ reporter: required.reporter }, { surface: "api" })',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProductEvent } from '@jini-ai/core/contracts/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { createTracker } from '@jini-ai/observability/node';
 import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo } from '@jini-ai/cms/forms';
 import { InMemoryEventBus } from '@jini-ai/infra/events/memory-bus';
 import { createFormsModule } from '../modules/forms.js';

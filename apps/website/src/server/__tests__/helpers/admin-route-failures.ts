@@ -49,7 +49,9 @@ export function testRouteFailureMatrix(routes: readonly RouteFailureCase[]): voi
       const { app } = fixture(route.register, { authorize: async () => { calls++; return { allowed: false, reason: 'no_grant' }; } });
       const result = await dispatchJsonRequest(app, route.method, route.path, route.body);
       assert.equal(result.status, 403);
-      assert.equal((result.body as { code: string }).code, 'FORBIDDEN');
+      // Most routes answer `{ code }`; the media text route (34f1ea51aa) answers the shared envelope `{ error: { code } }`.
+      const denied = result.body as { code?: string; error?: { code?: string } };
+      assert.equal(denied.code ?? denied.error?.code, 'FORBIDDEN');
       assert.equal(calls, 1);
     });
     if (route.path.startsWith(BASE)) {

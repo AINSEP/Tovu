@@ -214,6 +214,10 @@ const WRITE_FILE_SCHEMA = {
       type: "boolean",
       description: `Set to true only to replace an EXISTING file larger than ${MAX_THEME_FILE_BYTES} bytes. theme_read_file cannot read a file that size, so without this flag the write is refused instead of discarding contents you never saw. Not needed for a new file or one within the limit.`,
     },
+    expectedHash: {
+      type: "string",
+      description: "The contentHash that theme_read_file (or your last write or edit of this file) returned. Pass it when you are replacing a file you read: if the file has been saved since, nothing is written and you are told to read it again. Leave it out for a new file.",
+    },
   },
 } as const;
 

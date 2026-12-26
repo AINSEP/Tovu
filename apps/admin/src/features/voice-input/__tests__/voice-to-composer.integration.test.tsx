@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
@@ -60,6 +61,10 @@ const fakeVoicePort: VoiceInputPort = {
 
 function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransport; transcript: string }) {
   const voiceInput = useComposerVoiceInput<ChatPaneComposerHandle>();
+  const createSource = useCallback((bridge: VoiceInputPort) => ({
+    isAvailable: () => bridge.isAvailable(),
+    createCapture: () => createFakeCapture(transcript),
+  }), [transcript]);
   return (
     <ChatPane
       transport={transport}
@@ -70,7 +75,8 @@ function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransp
       leadingAccessory={
         <PushToTalkMicButton
           onTranscript={voiceInput.insertTranscript}
-          voicePort={fakeVoicePort} overrides={{ createCapture: () => createFakeCapture(transcript) }}
+          voicePort={fakeVoicePort}
+          createSource={createSource}
         />
       }
     />

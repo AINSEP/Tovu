@@ -50,6 +50,8 @@ export const INTERVAL_ALLOWLIST: Record<string, string> = {
   // 8ac88814c moved the main-process, unref'd 15-minute update tick into @jini-ai/desktop-host.
   // 79de6eff7: an attached external server has no owned ChildProcess exit event to subscribe to.
   "apps/desktop/src/shared-sites.ts": "main-process lease liveness check only while attached to an external server; unref'd 2s timer, removed on exit or detach; no renderer/GPU work",
+  // Both timers live in the Electron main process, are unref'd and draw nothing.
+  "apps/desktop/src/main/index.ts": "30s site-maintenance tick, cleared on Quit, plus the partition-lock repair retry (every 5s, only after a failed publish, bounded attempts); no renderer/GPU work",
 };
 
 // The Electron entry (`apps/desktop/src/main/index.ts`) is under `apps/desktop/src`; naming it again here would

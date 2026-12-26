@@ -57,7 +57,7 @@ describe("logFrontendSessionError", () => {
     logFrontendSessionError({ error: event });
 
     expect(errorSpy).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith("[admin] frontend session stream closed; reopen the admin to reconnect");
+    expect(warnSpy).toHaveBeenCalledWith("[admin] the assistant is not connected to this page right now; it reconnects when you open the assistant or send a message");
   });
 
   it.each([FakeEventSource.OPEN, null])("does not log an Event with readyState %s", (readyState) => {

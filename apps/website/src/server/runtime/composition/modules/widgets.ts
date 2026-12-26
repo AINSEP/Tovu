@@ -101,7 +101,7 @@ export const registerAdminWidgetListRoute: WidgetRouteRegistrar = ({ app, deps, 
 };
 
 export const registerAdminWidgetGetRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountWidgetJsonRoute({ app, errors, spec: widgetGetRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo } });
+  mountWidgetJsonRoute({ app, errors, spec: widgetGetRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo, postRepo: deps.postRepo } });
 };
 
 export const registerAdminWidgetCreateRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
@@ -162,7 +162,7 @@ export const registerAdminWidgetAgentToolsRoutes: WidgetRouteRegistrar = ({ app,
   mountWidgetJsonRoute({ app, errors, spec: widgetPlaceToolRoute, deps: { ...placement, idGen: deps.idGen } });
   mountWidgetJsonRoute({ app, errors, spec: widgetCreateToolRoute, deps: { ...placement, idGen: deps.idGen } });
   mountWidgetJsonRoute({ app, errors, spec: widgetRemoveToolRoute, deps: placement });
-  mountWidgetJsonRoute({ app, errors, spec: widgetDiagnoseToolRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo } });
+  mountWidgetJsonRoute({ app, errors, spec: widgetDiagnoseToolRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo, postRepo: deps.postRepo } });
 };
 
 /**

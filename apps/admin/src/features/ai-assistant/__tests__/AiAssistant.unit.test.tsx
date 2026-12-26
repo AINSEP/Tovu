@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AiAssistant } from "../AiAssistant";
+import { resetLocalAgentDetectionCache } from "@/lib/execution-settings";
 import { getNav } from "@/nav";
 import { publishAssistantDockState, resetAssistantDockBus, subscribeToAssistantDockRequests } from "@jini-ai/admin/shell/lib/assistant-dock-bus";
 
@@ -46,6 +47,9 @@ let fetchMock: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
+  // The execution port keeps the last CLI detection for the page's lifetime (so reopening the tab does not
+  // re-scan). Without this, the first case that answers "none found" decides what every later case sees.
+  resetLocalAgentDetectionCache();
 });
 
 afterEach(() => {
@@ -105,8 +109,8 @@ it("wcmp: the visitor Widget selector defaults to React and saves Lightweight wi
   render(<AiAssistant {...requiredAiAssistantHooks} />);
   const select = await screen.findByRole("combobox", { name: "Widget" });
   expect(select).toHaveValue("react");
-  expect(screen.getByRole("option", { name: "React (~210 KB)" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Pure JS (~35 KB)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Full widget" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Lightweight widget (loads faster)" })).toBeInTheDocument();
   await user.selectOptions(select, "vanilla");
   await waitFor(() => expect(select).toHaveValue("vanilla"));
   expect(state).toEqual({ publicEnabled: false, widget: "vanilla" });
@@ -403,4 +407,20 @@ describe("nav wiring", () => {
     // simply the path. That is what lets `activeSectionId` light this row up from the URL alone.
     expect(item?.href).toBe(`/${item?.id}`);
   });
+});
+
+it("draws each Local CLI card with the tool's mark, not the first letter of its name", async () => {
+  // Local CLI cards only show where the server says it runs on this computer (the deployed-site
+  // rule). The deployment overview is NOT wrapped in `{ data }` (the route returns the snapshot
+  // itself and the admin's request does not unwrap it), so a wrapped stub reads as "mode unknown"
+  // and keeps the cards hidden; the settings ledger rows ARE wrapped, as an array.
+  fetchMock.mockImplementation(async (url: string) => {
+    if (String(url).includes("/assistant/execution/detect-agents")) return jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] });
+    if (String(url).includes("/system/deployment-overview")) return jsonResponse({ mode: "local" });
+    if (String(url).includes("/settings/effective")) return jsonResponse({ data: [] });
+    return jsonResponse({ data: { publicEnabled: false } });
+  });
+  const { container } = render(<AiAssistant {...requiredAiAssistantHooks} tabId="admin" />);
+
+  await waitFor(() => expect(container.querySelector(".jini-agent-card-icon .agent-icon")).not.toBeNull());
 });

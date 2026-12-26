@@ -23,7 +23,6 @@ import {
   captureAdminScreenshotToolResult,
   type RenderElementToCanvas,
 } from "@jini-ai/admin/shell/lib/agent-screenshot";
-import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
 import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_BASE, currentRoutePath, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
@@ -692,6 +691,10 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }
 
+/** Loads the screenshot library (about 250 KB) when the assistant takes its first screenshot, not with the admin. */
+const renderScreenshotOnDemand: RenderElementToCanvas = async (element) =>
+  (await import("./lib/agent-screenshot")).renderAdminScreenshotCanvas(element);
+
 /**
  * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
  * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
@@ -719,7 +722,7 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
  */
 export function buildAdminCapabilityExecutors(
   { contentEl }: { contentEl: HTMLElement | null },
-  { renderElementToCanvas = renderAdminScreenshotCanvas, requestPublishFn = requestPublish }: {
+  { renderElementToCanvas = renderScreenshotOnDemand, requestPublishFn = requestPublish }: {
     renderElementToCanvas?: RenderElementToCanvas;
     requestPublishFn?: (criteria: PublishCriteria) => Promise<PublishRequestResult>;
   } = {},
@@ -762,7 +765,9 @@ export function logFrontendSessionError({ error }: { error: unknown }, _options:
     const source = error.target as { readyState?: unknown } | null;
     if (source?.readyState === EventSource.CLOSED) {
       // Native Events stringify to "[object Event]" in desktop logs. Keep the actionable fact.
-      console.warn("[admin] frontend session stream closed; reopen the admin to reconnect");
+      // Usual cause: the page loaded while the agent daemon was asleep (503). Opening the dock or
+      // sending a message wakes the daemon and rebinds the bridge, so no reload is needed.
+      console.warn("[admin] the assistant is not connected to this page right now; it reconnects when you open the assistant or send a message");
     }
     return;
   }

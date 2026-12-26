@@ -1,4 +1,6 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
+// Before the shell binding: its dock.css only adjusts these base rules.
+import "@jini-ai/chat/react/styles/conversation-list.css";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
 import { ChatPane, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
@@ -22,6 +24,7 @@ import { VOICE_INPUT_ENABLED } from "../../features/voice-input/voice-input-conf
 import { useComposerVoiceInput } from "@jini-ai/voice/react";
 import { createExecutionPort } from "../../lib/execution-settings";
 import { useAssistantDockChrome, resolveAssistantConversationTitle, useChatsSeam } from "./hooks/dock-chrome.hooks";
+import { useStopRunOnDockClose } from "./hooks/use-stop-run-on-dock-close.hooks";
 import { useAttachmentUploaderSeam, useAttachmentValidatorSeam, useFolderDropBridge, TOVU_LEGACY_MANIFEST_NAMES } from "./hooks/composer-files.hooks";
 import { useComposerCapabilitiesSeam, useComposerDiscoverySelect } from "./hooks/composer-discovery.hooks";
 import { useTovuAssistantTransport, useTovuLocalCliDaemonPrewarm } from "./hooks/assistant-transport.binding";
@@ -38,6 +41,13 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
+/** Jini's composer voice hook, which owns the composer handle "Stop on exit" needs. */
+const useDockComposerVoiceInput: typeof useComposerVoiceInput<ChatPaneComposerHandle> = function useDockComposerVoiceInput(...args) {
+  const voiceInput = useComposerVoiceInput<ChatPaneComposerHandle>(...args);
+  useStopRunOnDockClose({ composerHandle: voiceInput.composerHandle });
+  return voiceInput;
+};
+
 const DockShell = bindAssistantDockShell({
   state: {
     kit: { ChatPane }, hooks: {
@@ -46,7 +56,7 @@ const DockShell = bindAssistantDockShell({
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,
       useLocalCliSelectionSeam, useChatsSeam, useAssistantTransport: useTovuAssistantTransport, useAttachmentUploaderSeam, useAttachmentValidatorSeam,
       useSkillInstall, useRuntimeAccess, useAgentsPlaceholder, useComposerCapabilitiesSeam, useDiscoverySelect: useComposerDiscoverySelect,
-      useComposerVoiceInput: useComposerVoiceInput<ChatPaneComposerHandle>, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
+      useComposerVoiceInput: useDockComposerVoiceInput, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
     deps: { agUiApprovals: agUiApprovalPoster, translateMedia, legacyManifestNames: TOVU_LEGACY_MANIFEST_NAMES, createExecutionPort,
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
@@ -63,9 +73,10 @@ const DockShell = bindAssistantDockShell({
 });
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
-export function AssistantDock(props: Parameters<typeof DockShell>[0]) {
-  const chats = useChatsSeam({ override: props.useChats }, { principalId: props.principalId });
-  const { error, ...fork } = useForkFromMessage({
+export function AssistantDock({ useChatsHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }:
+  Parameters<typeof DockShell>[0] & { useChatsHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {
+  const chats = useChatsHook({ override: props.useChats }, { principalId: props.principalId });
+  const { error, ...fork } = useForkFromMessageHook({
     chats, principalId: props.principalId, port: defaultAssistantChatsPort,
     lookup: props.deepLinkPorts?.lookupConversation ?? lookupOwnedConversation,
   });

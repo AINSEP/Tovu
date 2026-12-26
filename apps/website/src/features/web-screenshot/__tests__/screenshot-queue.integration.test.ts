@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyBatchInputs } from '../../../assistant/batch-tool-inputs.js';
 import { delegatedText, executeDelegatedRegisteredTool, invokeRegisteredTool } from '../../../assistant/__tests__/fixtures/execute-registered-tool.js';
-import { buildWebScreenshotRegistrations, contributeWebScreenshotTools } from '@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations';
+import { buildWebScreenshotRegistrations, contributeWebScreenshotTools } from '@jini-ai/observability/web-evidence/web-screenshot/tool-registrations';
 import type { PageCaptureRequest } from '@jini-ai/core/contracts/site/web-screenshot';
 import { createWebScreenshotService, readWebScreenshotInput, type WebScreenshotPorts } from '@jini-ai/integrations/web-screenshot/web-screenshot';
 

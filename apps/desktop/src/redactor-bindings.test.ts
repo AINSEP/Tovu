@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 
 /**

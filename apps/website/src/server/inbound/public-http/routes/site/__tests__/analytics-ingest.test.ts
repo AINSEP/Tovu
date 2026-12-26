@@ -548,7 +548,7 @@ test("analytics-ingest: no forwarders (consent denied or sink \"local\") keeps t
 
 test('an active browser contribution owns PostHog pageviews; the local analytics sink still counts once', async t => {
   const events: unknown[] = [];
-  const { createTracker } = await import('@jini-ai/diagnostics/observability/node');
+  const { createTracker } = await import('@jini-ai/observability/node');
   const visitorTracker = createTracker({ productAnalytics: { capture: event => { events.push(event); }, identify() {} } });
   let active = true;
   const { app, sink } = buildApp(undefined, { visitorTracker, idGen: { newId: () => 'request-id' },

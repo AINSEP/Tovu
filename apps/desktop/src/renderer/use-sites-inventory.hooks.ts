@@ -7,6 +7,14 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
 import { startVisibleInterval } from '@jini-ai/ui/visible-interval';
 import type { SiteRecord } from '../contracts/project.js';
+import { humanSiteError } from './site-shell-policy.js';
+
+/** A recorded incident's text is written for people and says what to do; any other error text is not. */
+function projectLoadError({ error }: { error: unknown }): string {
+  const fallback = "Couldn't load projects.";
+  const reason = humanSiteError({ error, fallback });
+  return / Reference ERR-[0-9A-F-]+\.$/.test(reason) ? reason : fallback;
+}
 
 /**
  * Polls Runner's project inventory on a 4s interval.
@@ -57,8 +65,8 @@ export function useSitesPolling(
           setProjectsState(result);
           setLoadError(null);
         })
-        .catch(() => {
-          if (!cancelled) setLoadError("Couldn't load projects.");
+        .catch((error: unknown) => {
+          if (!cancelled) setLoadError(projectLoadError({ error }));
         })
         .finally(() => {
           if (!cancelled) setProjectsLoading(false);

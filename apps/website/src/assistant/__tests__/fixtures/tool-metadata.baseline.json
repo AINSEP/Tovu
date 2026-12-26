@@ -1,25 +1,38 @@
 {
   "crossSiteReads": {
-    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal.",
+    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal; trashMore says when entries were left out.",
     "siteInput": {
       "type": "string",
       "description": "Optional. Another local site's name from sites_list; reads that site instead of this one."
     }
   },
   "keywords": {
-    "library_list": "library documents document files markdown txt pdf docx csv json saved uploads earlier chat",
-    "library_read": "library document read open source text markdown txt csv json saved file next page",
-    "library_save_attachment": "library document save attachment attached file persist keep permanent markdown pdf docx generated text content write brand notes private",
-    "media_replace_file": "replace swap change image photo picture file bytes existing media in place same id slug version url local",
+    "system_get_deployment_overview": "runtime mode production default password environment variables database storage paths",
+    "system_get_site_key_status": "site key encryption key source file environment healthy missing mismatch status",
+    "assistant_get_key_status": "assistant own ai key visitor chat model status",
+    "publish_content_list_peers": "destinations peers saved sites connected targets",
+    "assistant_get_subagents_status": "subagents agent behavior delegate prefer subagents permission status",
+    "newsletter_import_subscriptions": "import bulk many subscribers members newsletter batch",
+    "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
+    "theme_save_original": "save store keep theme files as its original baseline for reset",
+    "fs_files_get_custom_root": "which extra custom folder root setting for file access",
+    "deployment_verify_publish_credential": "verify check publishing host accepts saved key",
+    "skills_list": "list show installed skills enabled disabled",
+    "skills_set_enabled": "turn skill on off enable disable installed skill",
+    "skills_uninstall": "uninstall remove delete installed skill",
+    "library_list": "library documents files list find search saved private uploads earlier chat PDF Markdown document txt docx csv json",
+    "library_read": "library document read open text markdown txt csv JSON saved file PDF extract next page source",
+    "library_save_attachment": "library document save attachment generated text markdown notes private PDF keep file attached persist permanent docx content write brand",
+    "media_replace_file": "replace swap change existing media file image clip in place same id slug references URL local photo picture bytes version",
     "assistant_chats_list": "previous earlier interrupted chat conversation history search resume continue what we were doing",
     "assistant_chat_read": "read previous chat transcript history tail messages resume interrupted continue conversation",
-    "content_stats": "how many count number of posts pages articles statistics stats word count words long length percentage chart pie breakdown",
+    "content_stats": "count number posts pages articles statistics word length average percentage chart breakdown how many of stats words long pie",
     "analytics_list_recent_hits": "analytics traffic visitors visits views page views hits who visited popular pages referrers where from recent",
     "system_get_mail_status": "email mail not arriving didn't get email sending configured smtp provider delivery magic link",
-    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500",
-    "taxonomy_get_assigned_terms": "which tags categories does this post have assigned terms show tags of page",
-    "media_list_providers": "image generation provider video generation which ai image provider configured set up api key available list providers images videos",
-    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500 module modules health telemetry export status assistant daemon readiness",
+    "taxonomy_get_assigned_terms": "assigned tags categories content post page collection item labels list show which does this have terms of",
+    "media_list_providers": "image video generation provider list configured saved credential key setup connection models which ai set up api available providers images videos",
+    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback email API mail delivery provider key",
     "identity_policy_list_permissions": "policy permissions permission rows grants resource constraints role access privileges what can role do inspect list read",
     "sites_list": "local sites computer clients registry list folders serving active current queued pending restart switching disabled",
     "publish_content_disconnect": "disconnect publishing live site connected destination stop computer forget grant undo connection",
@@ -41,30 +54,30 @@
     "deployment_ops_list_secrets": "list secrets environment variables env vars which secrets are set on my app server host names digests",
     "deployment_ops_set_secret": "set secret API_KEY on my app add environment variable env var copy site key to host server rename secret copy secret stage",
     "deployment_ops_unset_secret": "unset secret remove delete environment variable env var old secret from host server app",
-    "domain_lookup_dns": "domain DNS dig lookup resolve records A AAAA CNAME MX TXT NS nameservers propagation apex www IP mail verification ACME challenge _acme-challenge DKIM DMARC _dmarc _domainkey",
-    "domain_check_dns": "domain DNS custom points pointing host hosting deploy target expected compare mismatch apex www publish destination",
+    "domain_lookup_dns": "domain DNS dig lookup resolve records A AAAA CNAME MX TXT NS nameservers IP ACME DKIM DMARC propagation apex www mail verification challenge _acme-challenge _dmarc _domainkey",
+    "domain_check_dns": "custom domain DNS points wrong host hosting compare target mismatch apex www publish destination pointing deploy expected",
     "domain_tls_status": "domain TLS SSL HTTPS certificate status valid trust trusted expired hostname mismatch security",
     "email_template_create": "create new email template html email design welcome confirmation fields placeholders",
     "email_template_edit": "edit change update email template html subject fields layout",
     "email_template_get": "email template read open html subject fields",
     "email_template_list": "email template templates list html email transactional message design",
     "email_template_preview": "preview email template render fill-ins fields values sample inbox look plain text",
-    "dns_plan": "dns plan records changes needed required provider zone delegation nameserver registrar spf dkim dmarc mx verification connect custom domain set up",
-    "dns_instructions": "dns instructions steps rows copy paste enter add records registrar dns host manual table how to set up",
-    "dns_verify": "dns verify verification track tracking records entered done authoritative nameservers status propagated required records binding",
-    "mail_dns_status": "email mail dns sender domain records spf dkim dmarc mx verified verification status missing mismatch check provider sending domain",
+    "dns_plan": "DNS plan compare existing proposed required changes protected conflicts blockers delegation zone connect custom domain provider records needed nameserver registrar spf dkim dmarc mx verification set up",
+    "dns_instructions": "DNS instructions copy paste enter fields records registrar control panel manual table hostname value priority steps rows add host how to set up",
+    "dns_verify": "DNS verify recheck track tracking propagation live records authoritative nameservers custom domain verification entered done status propagated required binding",
+    "mail_dns_status": "email mail DNS sender domain SPF DKIM DMARC MX verification status missing mismatch provider sending records verified check",
     "mail_dns_verify": "email mail dns sender domain records verify recheck check again track propagation entered spf dkim dmarc",
-    "media_list_assets": "image images photo photos picture pictures file files upload uploads uploaded library gallery attachment attachments slug slugs",
-    "media_upload_asset": "image images photo upload uploads uploading add attach file files picture logo library uplaod",
-    "media_trash_asset": "image images photo delete remove trash file picture attachment delete remove photos photo images image picture pictures get rid",
-    "media_view_image": "look at see view open show display inspect describe image images picture pictures photo photos media alt text alt-text caption what does it show contain vision visual",
-    "media_update_metadata": "image alt text caption description rename file photo metadata video videos autoplay muted loop playsinline poster controls attribute attributes html class classes css lazy loading slug slugs",
-    "media_generate_asset": "image images generate generated generating create created ai art artwork draw drawing design logo banner illustration picture make making",
+    "media_list_assets": "image photo video picture media file uploaded library gallery browse search list slug images photos pictures files upload uploads attachment attachments slugs",
+    "media_upload_asset": "image photo upload add file picture logo media library base64 bytes SVG images uploads uploading attach files uplaod",
+    "media_trash_asset": "image media photo delete remove trash file picture clip library restore recover images attachment photos pictures get rid",
+    "media_view_image": "look see view open inspect describe still image picture photo media alt text caption visual at show display images pictures photos alt-text what does it contain vision",
+    "media_update_metadata": "media image alt text caption description credit rename metadata video autoplay muted CSS HTML attributes slug file photo videos loop playsinline poster controls attribute class classes lazy loading slugs",
+    "media_generate_asset": "image generate AI art artwork draw design logo banner illustration create picture prompt images generated generating created drawing make making",
     "media_convert_video": "video videos convert conversion transcode mov quicktime iphone hevc h265 mp4 h264 web safe browser chrome play playing plays playback compress smaller",
-    "media_promote_chat_attachment": "image images photo attachment attachments attached uploaded chat file files add save promote this the one I sent library gallery",
-    "media_view_video": "video videos clip clips movie movies watch see view look describe cat content frames stills screenshot timestamps duration audio attachment attached media library motion movement sequence interval intervals spacing gap gaps every seconds start count sampling sheet sheets grid tiles contact skim overview zoom",
-    "media_import_local_file": "upload import add local file files computer disk downloads desktop folder folders video videos image images photo photos to media library my mac hero mp4 logo theme",
-    "media_import_from_url": "url urls link links address addresses href http https web internet online remote external elsewhere cdn bucket import imports importing download downloads downloading fetch fetching grab pull get save saving store storing copy add attach image images photo photos picture pictures file files asset assets media library gallery",
+    "media_promote_chat_attachment": "image video photo attachment attached uploaded chat file save permanent media library images attachments files add promote this the one I sent gallery",
+    "media_view_video": "video clip movie watch see view inspect frames stills timestamps contact sheet duration motion interval samples videos clips movies look describe cat content screenshot audio attachment attached media library movement sequence intervals spacing gap gaps every seconds start count sampling sheets grid tiles skim overview zoom",
+    "media_import_local_file": "local file folder disk import upload image video photo computer site downloads desktop library add files folders videos images photos to media my mac hero mp4 logo theme",
+    "media_import_from_url": "URL link HTTPS web remote CDN import download fetch save image photo video media library urls links address addresses href http internet online external elsewhere bucket imports importing downloads downloading fetching grab pull get saving store storing copy add attach images photos picture pictures file files asset assets gallery",
     "webhooks_list_subscriptions": "webhook webhooks endpoint endpoints callback callbacks integration integrations outgoing notification configured",
     "webhooks_create_subscription": "webhook webhooks endpoint callback integration connect notify subscribe outgoing form submission submitted fires",
     "webhooks_delete_subscription": "webhook webhooks endpoint remove delete disconnect integration",
@@ -77,20 +90,20 @@
     "external_mcp_test_connection": "test check connection working works verify diagnose troubleshoot external tool server integration mcp",
     "external_mcp_oauth_connect": "connect sign in log in authorize authorization oauth account link external tool server integration mcp",
     "external_mcp_oauth_poll_device": "check status finished done connected ready oauth device code sign in external tool server mcp waiting",
-    "backup_create_restore_point": "snapshot snapshots backup backups checkpoint save point restore safety before break",
-    "backup_list_restore_points": "snapshot snapshots backup backups checkpoint restore points list history",
-    "backup_plan_restore": "restore rollback revert recover undo snapshot backup",
-    "backup_execute_restore": "restore rollback revert recover undo run execute confirm confirmed apply go back to an earlier version snapshot restore point actually do the restore",
-    "backup_get_capabilities": "backup snapshot restore support capability available",
-    "recovery_get_status": "backup restore status health check migration in progress warning banner problem",
-    "recovery_resolve_deep_link": "restore point link verify check database timeline deep link envelope",
-    "redirects_create": "url urls link links redirect forward point moved old new address route vanity short redirect blog url path forward 301 302 moved",
-    "redirects_list": "url urls link links redirect redirects forward list existing",
-    "redirects_get": "url link redirect read view details one specific existing",
-    "redirects_get_hits": "url link redirect hits traffic clicks visits how many people broken followed",
-    "redirects_update": "url link redirect change edit update destination target",
-    "redirects_tombstone": "url link redirect delete remove trash retire",
-    "redirects_import": "url urls link links redirect redirects import bulk upload csv batch add many rules all at once migrate old urls",
+    "backup_create_restore_point": "backup save checkpoint snapshot snapshots backups point restore safety before break",
+    "backup_list_restore_points": "backup list snapshots snapshot backups checkpoint restore points history",
+    "backup_plan_restore": "preview restore backup rollback revert recover undo snapshot",
+    "backup_execute_restore": "restore rollback recover revert undo run execute confirm confirmed apply go back to an earlier version snapshot point actually do the",
+    "backup_get_capabilities": "backup availability cost snapshot restore support capability available",
+    "recovery_get_status": "recovery warning status backup restore health check migration in progress banner problem",
+    "recovery_resolve_deep_link": "verify backup link restore point check database timeline deep envelope",
+    "redirects_create": "url link redirect forward moved old new address vanity path 301 302 urls links point route short blog",
+    "redirects_list": "url link redirects forward list existing all active disabled rules inventory urls links redirect",
+    "redirects_get": "url link redirect read view details existing source destination status code rule one specific",
+    "redirects_get_hits": "url link redirect hits traffic clicks visits count statistics used how many people broken followed",
+    "redirects_update": "url link redirect change edit update destination target status code",
+    "redirects_tombstone": "url link redirect delete remove trash retire restore undo",
+    "redirects_import": "url redirect import bulk upload batch add many rules migrate old urls link links redirects csv all at once",
     "identity_role_assign": "admin administrator access permission permissions grant give role promote make elevate someone user remove role unassign role take away role revoke",
     "identity_role_create": "role roles permission group admin editor create new access level",
     "identity_role_list": "role roles permission groups access levels who can",
@@ -129,9 +142,9 @@
     "newsletter_get_campaign": "email campaign read view details one specific status",
     "newsletter_update_campaign": "email campaign edit update change subject draft",
     "comments_list_moderation_queue": "comments waiting approval pending moderate moderation review queue unapproved held",
-    "comments_approve_comment": "comment approve publish allow accept moderation",
+    "comments_approve_comment": "comment approve publish allow accept moderation visible pending public",
     "comments_trash_comment": "comment hide remove delete trash reported abusive",
-    "comments_mark_comment_spam": "comment spam junk abusive reported flag",
+    "comments_mark_comment_spam": "comment spam junk abusive reported flag hide classify unsolicited",
     "comments_moderate_comment": "comment moderate approve accept allow publish spam junk hide restore recover undelete",
     "comments_restore_comment": "comment undelete bring back recover unspam un-spam",
     "comments_get_settings": "comment settings configuration config current rules how comments work",
@@ -140,41 +153,41 @@
     "forms_pull_submissions": "form submissions pull import fetch sync bring new entries signups waitlist hosting host waiting",
     "forms_delivery_status": "form submission delivery deliveries destination destinations sheet spreadsheet sent reached status retry retrying failed attempts",
     "forms_get_submission": "form submission response reply entry message detail",
-    "forms_list_definitions": "forms contact form list existing built",
-    "forms_create_definition": "form contact form build create new fields",
-    "forms_update_definition": "form edit change existing update fields recipients send email notify notification notifications submissions address recipient recipients inbox forward",
+    "forms_list_definitions": "forms contact signup survey list existing browse id name slug form built",
+    "forms_create_definition": "form contact survey signup build create new questions fields dropdown",
+    "forms_update_definition": "form edit change existing update fields recipients send email notify notification notifications submissions address recipient inbox forward",
     "forms_set_definition_status": "form enable disable turn off retire deactivate activate",
-    "menus_update_menu_tree": "navigation nav menu header top link links add item items reorder site structure html markup custom style",
-    "menus_create_menu": "navigation nav menu new create header footer",
-    "menus_list_menus": "navigation nav menus list existing header footer",
-    "menus_assign_location": "navigation nav menu location slot header footer place assign",
-    "menus_get_menu": "navigation nav menu read view details one specific existing item tree",
-    "seo_regenerate_sitemap": "sitemap google search engine index rebuild regenerate crawl submit",
-    "seo_analyze_entry": "seo search results ranking google visibility not showing up indexed problems audit page",
-    "seo_get_entry_meta": "seo meta title description tags page preview snippet",
-    "seo_set_entry_overrides": "seo meta title description override page tags hide google noindex robots search engines index indexing exclude",
-    "seo_get_settings": "seo settings current site wide defaults meta social",
-    "seo_set_settings": "seo settings change update site wide defaults meta social robots",
+    "menus_update_menu_tree": "navigation nav menu header links add items reorder replace tree HTML markup custom top link item site structure style",
+    "menus_create_menu": "navigation nav menu new create draft header footer slug links",
+    "menus_list_menus": "navigation nav menus list all existing header footer locations assignments inventory",
+    "menus_assign_location": "navigation nav menu location slot header footer place assign primary swap",
+    "menus_get_menu": "navigation nav menu read view details specific existing structure version nested links one item tree",
+    "seo_regenerate_sitemap": "sitemap refresh search engine rebuild regenerate crawl stale cache update google index submit",
+    "seo_analyze_entry": "SEO search score audit page visibility diagnostics missing metadata title description issues results ranking google not showing up indexed problems",
+    "seo_get_entry_meta": "SEO meta title description tags page preview snippet canonical structured data social sharing",
+    "seo_set_entry_overrides": "SEO meta title description override page tags hide noindex robots canonical indexing exclude google search engines index",
+    "seo_get_settings": "SEO settings current site wide defaults meta social sharing robots title template",
+    "seo_set_settings": "SEO settings change update site wide defaults meta social robots sharing template sitemap",
     "taxonomy_set_term_assignments": "add remove assign unassign tags categories labels terms categorize content post page collection",
-    "taxonomy_assign_terms": "tag tags label labels categorize category categories assign article post topic",
-    "taxonomy_create_term": "tag category term topic create new label",
-    "taxonomy_create_taxonomy": "taxonomy category system tags group create new",
-    "taxonomy_list": "tags categories taxonomies topics labels list",
-    "taxonomy_rename_term": "tag category term rename edit change name",
-    "taxonomy_plan_merge_term": "tag category term merge combine duplicate preview before",
-    "taxonomy_execute_merge_term": "tag category term merge combine execute run confirm confirmed apply proceed",
-    "widgets_bind_region": "widget sidebar footer region area slot place put add section",
-    "widgets_create_instance": "widget gallery images photos grid carousel masonry create add new block sidebar footer",
-    "widgets_list_regions": "widget regions areas slots sidebar footer available",
-    "widgets_list_instances": "widget widgets list existing placed blocks",
-    "widgets_get_instance": "widget read view details one existing current where used which pages use uses used usage where banner",
-    "widgets_get_region": "widget region read view current placements existing",
-    "widgets_update_instance": "widget update edit change config settings instance",
-    "widgets_trash_instance": "widget delete remove trash soft delete remove delete take off widget footer sidebar header",
-    "widgets_set_region_placements": "widget region replace set whole list sidebar footer bulk update",
-    "widgets_insert_embed": "widget embed insert add put inline post entry body content",
-    "widgets_remove_embed": "widget embed remove delete take out inline post body",
-    "widgets_reorder_embeds": "widget embed reorder rearrange change order position swap",
+    "taxonomy_assign_terms": "tag tags label labels categorize category categories assign article post topic add",
+    "taxonomy_create_term": "tag category term topic create new label subcategory taxonomy parent",
+    "taxonomy_create_taxonomy": "taxonomy category group tags create new hierarchy flat grouping content labels system",
+    "taxonomy_list": "tags categories taxonomies topics labels list structure hierarchy inventory terms",
+    "taxonomy_rename_term": "tag category term rename edit change name label fix typo",
+    "taxonomy_plan_merge_term": "tag category term merge combine duplicate preview impact overlap plan before",
+    "taxonomy_execute_merge_term": "tag category term merge combine execute confirm apply move consolidate replace assignments run confirmed proceed",
+    "widgets_bind_region": "widget sidebar footer region area slot bind set up empty theme place put add section",
+    "widgets_create_instance": "widget gallery images photos grid carousel masonry create new library block configuration add sidebar footer",
+    "widgets_list_regions": "widget regions areas slots sidebar footer available list bound theme locations inventory",
+    "widgets_list_instances": "widgets library list browse existing blocks filter active widget configuration types placed",
+    "widgets_get_instance": "widget read details current settings where used which pages placements embed usage view one existing use uses banner",
+    "widgets_get_region": "widget region read current placements sidebar broken existing slots version order view",
+    "widgets_update_instance": "widget update edit change config settings instance images layout content saved",
+    "widgets_trash_instance": "widget delete remove trash soft recover instance library placeholder take off footer sidebar header",
+    "widgets_set_region_placements": "widget region replace set whole list sidebar footer header bulk reorder placements update",
+    "widgets_insert_embed": "widget embed insert add append inline post entry body document content put",
+    "widgets_remove_embed": "widget embed remove delete take out inline post body entry placement",
+    "widgets_reorder_embeds": "widget embed reorder rearrange existing slots change order position swap document",
     "preview_reload": "preview reload refresh hard cache theme css stylesheet template navigate page changes saved",
     "theme_write_file": "theme stylesheet css template edit change design code file overwrite replace whole file copy duplicate clone font fonts typography color colors colour primary brand palette style styles look",
     "theme_edit_file": "theme stylesheet css template edit change design code file one line small change patch replace single word snippet section footer copyright text font fonts typography color colors colour primary brand palette style styles look",
@@ -184,7 +197,7 @@
     "theme_list": "theme themes design appearance skin installed",
     "theme_rescan": "rescan themes refresh themes new theme folder not showing reload themes",
     "fs_list_files": "folder directory local computer machine desktop dropped path browse inside contents list files explore shallow recursive depth cursor pagination",
-    "fs_read_file": "folder directory local computer machine desktop dropped path open view read show file contents text",
+    "fs_read_file": "folder directory local computer machine desktop dropped path open view read show file contents text absolute path outside workspace approved root",
     "fs_write_files": "folder directory local computer machine desktop picked write save create edit change update files",
     "theme_reset_file": "theme file reset restore revert original undo pristine default discard changes modified changed header footer template",
     "theme_rename_file": "theme file rename renaming move name change filename css template stylesheet",
@@ -193,45 +206,45 @@
     "theme_trash_file": "theme file delete remove trash soft delete",
     "theme_restore_trashed_file": "theme file bring back undelete recover",
     "theme_set_active": "theme switch activate change active theme live site look design",
-    "change_sets_list": "change set history recent edits undo list revert log",
-    "change_sets_revert": "change set undo revert restore rollback previous version post page edit",
+    "change_sets_list": "change history recent edits undo list revert log recorded pages posts set",
+    "change_sets_revert": "change undo revert restore rollback previous version post page edit recorded set",
     "database_transfer_plan": "transfer move copy migrate export my data database sqlite to postgres postgresql another database server",
     "database_transfer_run": "transfer move copy migrate export data database postgres postgresql confirm copy run",
     "database_transfer_set_destination": "transfer copy destination database address connection string postgres postgresql hosted database where to copy",
     "database_transfer_status": "transfer copy status last copy when copied database postgres postgresql",
-    "database_get_health": "database health healthy status ok working check diagnose",
-    "database_get_schema_state": "database schema tables structure state",
-    "database_list_pending_migrations": "database migration migrations pending upgrade schema",
-    "database_list_restore_points": "backup snapshot history available recovery points",
-    "database_plan_migrate_forward": "database migration migrate upgrade schema preview plan dry run what would happen before",
-    "database_execute_migrate_forward": "database migration migrate run execute apply confirm confirmed upgrade schema forward proceed go ahead",
+    "database_get_health": "database health connectivity healthy status ok working check diagnose",
+    "database_get_schema_state": "database structure versions schema tables state",
+    "database_list_pending_migrations": "database pending updates migration migrations upgrade schema",
+    "database_list_restore_points": "backup history checkpoints snapshot available recovery points",
+    "database_plan_migrate_forward": "preview database update migration migrate upgrade schema plan dry run what would happen before",
+    "database_execute_migrate_forward": "database update apply migration migrate run execute confirm confirmed upgrade schema forward proceed go ahead",
     "database_get_restore_guidance": "database restore recover rollback revert snapshot earlier version how do i where do i go recovery guidance link help",
-    "database_query_timeline": "database history log timeline events audit trail what happened ledger",
+    "database_query_timeline": "database history activity log timeline events audit trail what happened ledger",
     "sites_duplicate_site": "site sites copy duplicate clone new client starting point template sample landing based on existing existing site spin up stand up set up create from a copy of same content",
     "sites_create_site": "create a new site create a new website make a new site add another site start a blank site empty client folder init",
     "sites_switch_site": "switch site change site activate site serve served serving which site use open work on another different client website restart dev server go to",
-    "content_post_search": "post posts blog article articles find search title lookup copy duplicate clone",
-    "content_post_list": "post posts blog articles list all recent copy duplicate clone",
-    "content_post_create": "post blog article page pages about us contact write new create draft copy duplicate clone schedule featured image",
-    "content_post_update": "post page pages blog article edit change update publish draft unpublish unpublished take down offline hide draft status publish fix typo latest title template layout assign",
-    "content_post_delete": "post blog article delete remove trash",
-    "content_post_get": "post page article lookup find fetch read single one by id details specific copy duplicate clone",
-    "content_duplicate": "copy duplicate clone replicate reuse make a copy of this page make a copy of this post copy this form duplicate a form copy a page copy a post copy this image copy a media asset duplicate an image reuse this picture same image different alt text same content new name new title starting point template based on existing existing page existing post existing form existing media",
+    "content_post_search": "post page blog article find search topic title body phrases snippet relevant posts articles lookup",
+    "content_post_list": "posts pages blog articles list all browse inventory drafts published count total post recent",
+    "content_post_create": "post blog article page new create draft write schedule publish title slug featured image pages about us contact",
+    "content_post_update": "post page blog article edit change update publish draft unpublish offline status fix title template schedule pages unpublished take down hide typo latest layout assign",
+    "content_post_delete": "post page blog article delete remove trash take down retire recover restore",
+    "content_post_get": "post page article lookup fetch read single body id details version full content find one by specific",
+    "content_duplicate": "copy duplicate clone reuse replicate draft page post form image media asset make a of this an picture same different alt text content new name title starting point template based on existing",
     "collection_entry_set_visibility": "publish unpublish collection entry item product listing public live hide offline visibility release",
-    "collections_entry_publish": "publish live go public release draft entry post article product products listing",
-    "collections_entry_unpublish": "unpublish hide draft retract take down entry post",
-    "collections_entry_create": "entry create new record item content add",
-    "collections_entry_list": "entries records items content list all",
-    "collections_entry_update": "entry record item content edit change save update field value",
+    "collections_entry_publish": "collection entry publish live public release draft product listing visible time go post article products",
+    "collections_entry_unpublish": "collection entry unpublish hide retract offline take down item product listing keep draft post",
+    "collections_entry_create": "collection entry create draft new record item data fields add product event testimonial content",
+    "collections_entry_list": "collection entries records items list browse all inventory ids slugs products draft content",
+    "collections_entry_update": "collection entry record item edit change save update field values title version content value",
     "collections_plan_cleanup": "content type content types cleanup clean up purge wipe delete permanently preview plan check what would happen before dry run eligible eligibility tombstoned old unused",
     "collections_execute_cleanup": "content type content types cleanup clean up purge wipe delete permanently erase get rid of remove run execute confirm confirmed tombstoned old unused rows records data",
-    "collections_content_type_define": "content type custom fields schema model post type kind of content structure define build register new new content type collection kind model schema team staff products bio fields custom",
+    "collections_content_type_define": "content type custom collection fields schema model define register new products events structure post kind of build team staff bio",
     "collection_type_set_availability": "collection type retire deprecate pause block new entries reactivate reopen resume allow enable",
-    "collections_content_type_deprecate": "content type retire stop using disable old outdated no longer need freeze",
-    "collections_content_type_list": "content types schema models available what content kinds exist fields structure collections collection list what have",
-    "collections_content_type_reactivate": "content type bring back restore undeprecate enable again turn back on",
-    "collections_content_type_tombstone": "content type delete remove permanently destroy get rid of",
-    "collections_content_type_update_fields": "content type fields schema add remove change edit structure update model rename field add field new field fields column property collection products price schema",
+    "collections_content_type_deprecate": "collection content type retire deprecate freeze block new entries stop creating keep existing using disable old outdated no longer need",
+    "collections_content_type_list": "collection content types schema models list available fields structure active version definitions what kinds exist collections have",
+    "collections_content_type_reactivate": "content type collection reactivate restore undeprecate enable resume reopen active entries bring back again turn on",
+    "collections_content_type_tombstone": "content type permanently remove close tombstone shut down indexes irreversible retired collection delete destroy get rid of",
+    "collections_content_type_update_fields": "content type collection fields schema add remove edit structure update model columns properties change rename field new column property products price",
     "workspace_get": "site name title settings workspace details info about",
     "workspace_update": "site name title rename change workspace settings brand rename site site name rename my site",
     "workspace_create": "workspace site create new add",
@@ -240,10 +253,10 @@
     "settings_list_definitions": "setting settings configuration options available what can all site settings",
     "settings_get_raw": "setting raw value layer global workspace user default unresolved debug",
     "settings_set_ui_preference": "preference language theme accent color notification sounds personal admin ui my settings",
-    "settings_list_ui_locales": "supported available languages locale codes admin interface UI menus labels Spanish Portuguese pt-BR Italian Polish German English switch change language translation options",
+    "settings_list_ui_locales": "supported available languages locale codes admin interface menus labels Portuguese pt-BR options UI Spanish Italian Polish German English switch change language translation",
     "settings_set_value": "change set update setting settings option config configuration timezone time zone date format site setting turn on turn off enable disable agent plugins plugin mode auto ask first off change model switch to opus sonnet gpt effort thinking level chat agent runtime",
     "settings_clear_value": "reset setting back to default clear override undo setting",
-    "settings_reset": "setting settings reset all defaults wipe clear everything bulk namespace",
+    "settings_reset": "setting settings reset all defaults wipe everything bulk namespace",
     "settings_register_definitions": "setting settings definition definitions register schema rename change type deprecate add new remove",
     "plugins_set_enabled": "plugin plugins agent plugin agent-plugin agent-plugins enable disable turn on off activate deactivate switch on switch off extension addon add-on skill skills capability use it install it already installed not active inactive",
     "plugins_list": "plugin plugins extensions installed available list have installed my",
@@ -252,15 +265,15 @@
     "agent_plugins_update": "agent plugin update upgrade replace zip folder version digest",
     "agent_plugins_customize": "edit customize change bundled agent plugin tovu-theme fork copy skills source EACCES PLUGIN_BUNDLED",
     "plugins_install": "plugin plugins install add new upload folder zip attachment local package upgrade replace version site plugin tovu-plugin extension addon add-on",
-    "skills_install": "skill skills install add new repo repository url agent skill SKILL.md from",
+    "skills_install": "install skill add GitHub skills new repo repository url agent SKILL.md from",
     "search_agent_plugin_local": "agent plugin plugins agent-plugin agent-plugins search find looking for do I have installed capability capabilities skill skills addon add-on package packages extension extensions bundle available covers supports mcp server marketplace",
-    "search_components": "component components widget widgets chart charts graph graphs table tables button buttons checkbox card cards render rendering draw drawing display visualize visualization interactive ui shadcn recharts pie bar line",
-    "describe_component": "component props properties schema fields interactive ui widget render rendering",
-    "assistant_render_ui": "render show display draw put a chart here show me a graph draw a table build a dashboard visualize view results embed inline in chat",
-    "pages_read_html": "page html source code view read existing content current markup body regions region handles sections what is on the page show current version",
-    "pages_write_html": "custom page html code write create new design page build a page landing page whole entire full complete rewrite rewriting redo start over from scratch replace the page restructure add a section remove a section",
-    "pages_write_region": "section sections region regions part parts piece block chunk area one single just the only the hero headline heading title banner cta call to action pricing faq testimonial footer text copy edit editing change changing update updating tweak adjust revise reword swap replace fix amend without rewriting not the whole page leave the rest keep the rest surgical targeted in place handle data-agent-element",
-    "pages_move_region": "move moving reorder reordering rearrange rearranging reposition order ordering sequence position swap places above below before after higher lower up down earlier later top bottom first last",
+    "search_components": "find search charts graphs widgets components visualizations controls tables picker display calendar component widget chart graph table button buttons checkbox card cards render rendering draw drawing visualize visualization interactive ui shadcn recharts pie bar line",
+    "describe_component": "describe component properties props settings fields schema chart widget required options configuration interactive ui render rendering",
+    "assistant_render_ui": "render show display draw chart graph table dashboard visualize results inline chat put a here me build view embed in",
+    "pages_read_html": "page HTML source code view read existing current markup body editable sections version theme content regions region handles what is on the show",
+    "pages_write_html": "custom page HTML build design landing entire whole body rewrite replace restructure add remove sections code write create new a full complete rewriting redo start over from scratch the section",
+    "pages_write_region": "section region block hero headline banner call to action pricing footer edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
+    "pages_move_region": "move reorder rearrange reposition page blocks sections sequence swap before after above below moving reordering rearranging order ordering position places higher lower up down earlier later top bottom first last",
     "deployment_get_static_publish_status": "publish deployment job progress timeout finished uploaded files did it land status result",
     "deployment_get_static_publish_capabilities": "can I publish yet ready deploy hosting connected status providers hosts where static host",
     "deployment_preview_static_publish": "dry run check before deploy publish what would happen what will be published test authenticated hosting preview domain dns records bindings routes conflicts",
@@ -271,38 +284,38 @@
     "deployment_get_export_status": "progress done finished check static site build",
     "deployment_get_dockerfile": "docker container read view current build file",
     "deployment_set_dockerfile": "docker container write edit update change build file",
-    "source_control_get_capabilities": "git source control connected ready can I commit repository credentials setup",
-    "source_control_execute_commit": "commit my site to a git repository push the site code export to repo commit changes",
+    "source_control_get_capabilities": "git source control connected setup check credentials repository hosts providers connection folder support ready can I commit",
+    "source_control_execute_commit": "git commit push export site theme generated static files repo repository branch folder publish my to a the code changes",
     "site_backup_plan": "backup back up save copy snapshot archive keep safe my site database content repository private repo",
     "site_backup_push": "backup back up save copy snapshot archive site database repository confirm push",
     "site_get_profile": "site overview summary snapshot everything about the site inventory status",
-    "site_describe_capabilities": "describe_site_capabilities capabilities capability capable what can this site do features abilities possible available tools admin screens content types",
+    "site_describe_capabilities": "describe_site_capabilities capabilities capability capable what can this site do website features abilities possible available tools admin screens content types",
     "site_collect_page_evidence": "evidence audit check compliance verify rendered really does prove tracking consent",
     "fetch_live_url": "live site production deployed check live is it updated did it publish public website domain online real site compare local",
-    "content_post_preview": "preview draft before publishing how will it look render template unpublished see page unsaved edits",
+    "content_post_preview": "preview draft before publishing render layout template unpublished appearance unsaved edits how will it look see page",
     "fetch_published_page": "check local page visitor sees rendered output verify loads works test does it work find text on page search page contains visible text markup",
-    "assistant_ask_choice": "ask question decide decision confirm confirmation choose choice choices options option select single multi checklist checkbox radio approve approval permission go-ahead consent which one poll survey form dialog interactive get input from user administrator before doing proceed",
+    "assistant_ask_choice": "ask question choose choice options select single multiple checkbox radio form dialog input decision decide confirm confirmation choices option multi checklist approve approval permission go-ahead consent which one poll survey interactive get from user administrator before doing proceed",
     "admin.capture_screenshot": "screenshot screenshots screen capture picture image photo see view look looks looking visual visually appearance layout broken cramped misaligned overlapping clipped cut off ugly render rendering rendered how does this look what does this look like show me the screen check the ui verify visually",
     "admin.publish_content": "publish publishing go live push to live deploy deployment content site update the live site overwrite overwrite live replace what's on live make changes live send to production release ship pages posts media menus redirects navigation pending unpublished changes changed not yet published what would be published preview review before publishing without publishing dry run hasn't haven't been published yet",
-    "trash_restore_item": "recover undelete restore deleted bring back get back undo delete removed page post image",
-    "trash_list_items": "whats what's trash bin recycle deleted items recently deleted show list empty trash permanently delete purge",
-    "trash_item": "delete remove get rid of menu menus submission submissions form entry entries spam navigation nav header footer delete menu remove menu delete menus remove menus",
-    "publish_backstop_gaps": "manual send by hand backstop gaps sent manually not covered unsupported uncovered missing type history counts reasons",
+    "trash_restore_item": "recover undelete restore deleted bring back undo removed page post image trash get delete",
+    "trash_list_items": "trash bin recycle deleted items browse list recently removed pending expiry files whats what's show empty permanently delete purge",
+    "trash_item": "delete remove trash menu form submission navigation header footer recover reversible get rid of menus submissions entry entries spam nav",
+    "publish_backstop_gaps": "manual send hand backstop gaps unsupported types history counts reasons by sent manually not covered uncovered missing type",
     "publish_content_publish": "publish pending changes live posts pages publish selected items exclude leave out overwrite replace live content",
     "publish_content_status": "push changes live is my site set up to publish publishing setup readiness changes live go live update live site not updating",
-    "publish_content_connect": "changes live go live",
+    "publish_content_connect": "connect setup repair publishing link authorize grant public website destination computer changes live go",
     "publish_content_plan_pull": "pull download bring back sync from live copy live content down to local get changes from live site",
     "publish_content_execute_pull": "apply pull overwrite local with live confirm sync",
     "custom_credential_list": "credential credentials token tokens api key keys secret secrets saved connected account accounts provider providers registrar registrars dns domain domains hosting host deployment deploy deployments third-party thirdparty external outside service services vendor vendors inventory what do i have do i have list existing configured connections",
     "custom_credential_verify": "verify verifying valid invalid expired revoked revoke working works work test testing check checking credential token api key secret still good bad broken status health healthy alive dead stale current",
     "custom_credential_make_request": "call calling request requests curl wget http https api endpoint third-party thirdparty external outside service services vendor provider dns registrar hosting deployment domain credential credentials token tokens use using saved fetch send get post put patch delete hit query invoke run execute",
     "custom_credential_set_username": "credential username set add fix repair update change login sign in basic auth account name saved api key token 401 unauthorized broken not working",
-    "agent_plugin_connect": "connect sign in signin login link account database setup set up enable activate authorize authorization oauth plugin",
+    "agent_plugin_connect": "connect plugin sign in link account database setup oauth signin login set up enable activate authorize authorization",
     "web_screenshot_page": "screenshot screenshots screen capture captures snapshot picture image see look looks looking like view visual visually appearance layout design style styling render rendered rendering page pages webpage website websites site url link compare comparison parity side-by-side match matches mobile tablet desktop responsive viewport existing competitor reference import copy draft preview unpublished entry id dark light color colour scheme width height local localhost loopback",
     "web_fetch_page": "web webpage webpages page pages website websites site url urls link internet online public external remote fetch fetching read reading open visit browse scrape scraping crawl download get view html markdown text sitemap sitemaps robots css stylesheet import copy migrate existing competitor reference render rendered javascript js spa xhr json data cookie screenshot",
     "theme_duplicate": "theme duplicate copy clone fork new theme from existing create make start redesign variant based on scaffold",
-    "comments_get_comment": "comment single details read approved spam trash id version",
-    "taxonomy_get_term": "term tag category details parent taxonomy id read one",
+    "comments_get_comment": "comment single details text read exact id version moderation status approved spam trash",
+    "taxonomy_get_term": "term tag category details parent taxonomy id read one status",
     "theme_list_page_publications": "theme standalone page visibility publication published unpublished about pricing list",
     "sites_get_site": "site local client registry folder name details single serving queued",
     "workspace_list": "workspace list available current site id name slug",
@@ -328,12 +341,12 @@
     "site_share_list": "list site exports shares links archive downloads",
     "site_share_revoke": "revoke remove delete site export share link",
     "theme_import_local_file": "theme import local file folder drop tovuize font woff woff2 ttf otf image logo icon favicon binary asset copy",
-    "tool_gaps_list": "tool gaps fallback Bash shell direct file edit write missing tools audit",
-    "consent_get_settings": "cookie consent banner current settings draft published privacy",
-    "consent_get_readiness": "cookie consent readiness preview dry run trackers scripts categories placement",
-    "consent_explain_blocked": "cookie consent blocked scripts trackers iframe fonts why paused",
-    "consent_update_settings": "edit change cookie consent banner text appearance position css rules draft",
-    "consent_publish_settings": "publish enable disable cookie consent banner draft privacy policy",
+    "tool_gaps_list": "audit tool gaps missing unavailable fallback capability assistant history review tools bash shell file direct edit write",
+    "consent_get_settings": "cookie settings banner consent current draft published privacy",
+    "consent_get_readiness": "cookies readiness banner cookie consent preview dry run trackers scripts categories placement",
+    "consent_explain_blocked": "blocked scripts trackers cookie consent iframe fonts why paused",
+    "consent_update_settings": "edit banner draft change cookie consent text appearance position css rules",
+    "consent_publish_settings": "publish banner policy enable disable cookie consent draft privacy",
     "theme_get_preview_switcher": "theme preview switcher banner demo installed choices read settings",
     "theme_update_preview_switcher": "theme preview switcher banner demo enable disable themes labels top static live settings",
     "mail_set_provider": "email mail provider switch change choose smtp hosted api sending service configure set up",
@@ -351,8 +364,8 @@
     "search_status": "search index status health provider indexed pending failed backend builtin",
     "search_reindex": "search reindex rebuild refresh index full backfill",
     "search_set_provider": "search provider switch change backend builtin engine",
-    "comments_get_provider": "comments provider built-in active readiness pending",
-    "comments_set_provider": "comments provider select switch disable built-in",
+    "comments_get_provider": "comments provider current enabled active service readiness pending status built-in",
+    "comments_set_provider": "comments provider select switch replace enable disable built-in service",
     "visitor_tools_list": "visitor public assistant tools list modes limits permissions anonymous chatbot",
     "visitor_tool_configure": "visitor public assistant tools enable disable auto ask off mode limits rate budget",
     "visitor_tool_save": "visitor tool create update saved request api endpoint",
@@ -362,12 +375,11 @@
     "project_keys_list": "project keys saved credentials used sites attach",
     "project_key_use": "apply use attach detach project saved key stop using site",
     "site_restart": "restart site provider settings apply",
-    "observability_send_test_error": "observability telemetry test error analytics delivery",
-    "image_transform": "image picture photo logo icon favicon ico resize scale crop rotate flip convert webp avif png jpeg thumbnail social og 1200x630 apple-touch sizes compress optimize",
-    "files_copy": "files copy import assets folder picked custom local site theme media url glob overwrite rename fonts images transfer save library private document documents markdown pdf docx brand",
+    "image_transform": "image photo logo icon favicon resize scale crop rotate flip convert WebP PNG JPEG thumbnail social sizes picture ico avif og 1200x630 apple-touch compress optimize",
+    "files_copy": "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private custom overwrite rename save document markdown pdf docx brand",
     "page.find_elements": "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate",
     "page.click": "click activate open bring up show me inspect published handle admin UI",
-    "page.navigate": "open bring up show me go to navigate navigation admin UI screen panel page editor take me",
+    "page.navigate": "open page navigate to page by name go to screen bring up panel show me a page show editor take me to page plugin screen show me navigation admin UI",
     "site_export_static": "export static site html css javascript assets zip download",
     "forms_list_providers": "forms collection provider providers settings external embedded public answers validation",
     "site_update_check": "update upgrade new version available latest release check outdated",
@@ -382,6 +394,7 @@
     "routine_delete": "routine delete remove cancel scheduled recurring job",
     "email_template_rename": "rename change email template name",
     "media_where_used": "media asset references usage where used image posts pages widgets",
+    "media_set_captions": "video captions subtitles vtt webvtt caption track language add remove",
     "site_export_static_options": "static export theme options active available themes",
     "sites_get_config": "get read sites config settings home roots database placement",
     "sites_update_config": "change update sites settings config roots databases",
@@ -397,12 +410,90 @@
     "theme_restore_held_back": "restore recover quarantined held back imported theme",
     "external_mcp_list_grants": "external MCP OAuth connections standing approvals Always allow permissions",
     "external_mcp_revoke": "external MCP disconnect OAuth revoke Always allow tool approval",
-    "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
+    "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery",
+    "assistant_demo_a2ui": "demo sample example interactive display chat preview test visual controls",
+    "assistant_demo_choices": "demo sample example choice form select checkbox radio test answers",
+    "assistant_demo_image": "demo sample example image picture preview render display test chat",
+    "custom_credential_write_files": "commit repository files",
+    "deployment_get_publish_history": "publish history past publishes deploy history deployments log when was the site last published",
+    "chat_list_pending_attachments": "chat conversation message list attached attachments uploads current file names ids references",
+    "members_enable": "member enable unblock unban reactivate restore access",
+    "observability_run_self_test": "observability self-test verify error saving masking secrets",
+    "observability_read_timings": "slow performance latency timings percentiles p95 duration speed how long",
+    "observability_read_slowest": "slowest slow request trace waterfall bottleneck page load query",
+    "observability_clear_trace": "clear delete reset trace history timings performance data",
+    "observability_read_warning_settings": "warning limits current threshold sensitivity expected names on off",
+    "observability_change_warning_settings": "warning limits threshold sensitivity loop busy processor memory freezes settings",
+    "observability_read_examples": "examples occurrences samples of a request or query",
+    "observability_read_trace_spans": "trace spans waterfall steps",
+    "observability_read_launches": "launches restarts versions ended unexpectedly",
+    "observability_read_ai_runs": "ai runs agent model tokens retries slow reply",
+    "observability_read_ai_totals": "ai totals usage by model token",
+    "observability_read_error_groups": "errors failures exceptions what is broken",
+    "observability_read_error_occurrences": "error occurrences stack when did it fail",
+    "observability_read_error": "error id reference look up one error",
+    "observability_read_crashes": "crash crashed closed by itself killed",
+    "observability_read_resource_samples": "memory processor cpu readings",
+    "observability_read_resource_series": "memory over time cpu usage growing",
+    "observability_read_process_memory": "memory leak growth heap buffers per process",
+    "observability_read_freezes": "freeze hang unresponsive stuck",
+    "observability_read_warnings": "warning loop runaway busy processor memory growth",
+    "observability_read_jobs": "jobs queue background work stuck job",
+    "observability_read_job_totals": "queue size backlog job counts",
+    "observability_read_startup_steps": "startup launch time slow to start",
+    "observability_read_page_paints": "page views paint layout shift",
+    "observability_read_page_paint_totals": "page speed slow first contentful paint interaction",
+    "observability_read_export_status": "export sentry opentelemetry sending monitoring service",
+    "observability_read_losses": "lost records dropped records missing data incomplete counts",
+    "taxonomy_unassign_terms": "remove unassign detach take off tag category label term post page collection"
   },
   "queries": {
+    "system_get_deployment_overview": [
+      "Are we in production mode?"
+    ],
+    "system_get_site_key_status": [
+      "Is my site key healthy, and where does it come from?"
+    ],
+    "assistant_get_key_status": [
+      "Does the visitor chat have its AI key?"
+    ],
+    "publish_content_list_peers": [
+      "Which other sites are connected as destinations?"
+    ],
+    "assistant_get_subagents_status": [
+      "Are subagents enabled?"
+    ],
+    "newsletter_import_subscriptions": [
+      "Import all of these members as newsletter subscribers."
+    ],
+    "settings_reset": [
+      "Reset all the language settings to their defaults."
+    ],
+    "plugins_preview_before_save": [
+      "What would that plugin add to this draft?"
+    ],
+    "theme_save_original": [
+      "Save this theme as its original."
+    ],
+    "fs_files_get_custom_root": [
+      "Which extra folder have I given access to?"
+    ],
+    "deployment_verify_publish_credential": [
+      "Check that my publishing host accepts the saved key."
+    ],
+    "skills_list": [
+      "Which skills are installed?"
+    ],
+    "skills_set_enabled": [
+      "Turn off one of my skills"
+    ],
+    "skills_uninstall": [
+      "Uninstall a skill I added"
+    ],
     "library_save_attachment": [
       "Save this generated Markdown document to the private Library.",
-      "Save the BRAND.md text you wrote to the Library."
+      "Save the BRAND.md text you wrote to the Library.",
+      "Keep the PDF I just attached as a private Library document."
     ],
     "media_replace_file": [
       "Replace this image in place.",
@@ -415,7 +506,8 @@
     ],
     "assistant_chats_list": [
       "I had to start a new chat. Can you find what we were doing?",
-      "Find my previous conversation."
+      "Find my previous conversation.",
+      "Search my earlier chats for the January content plan."
     ],
     "publish_content_publish": [
       "Publish my changes to the live site.",
@@ -499,6 +591,8 @@
     "credential_save": [
       "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
       "Save a new API credential through a secure human form.",
+      "Save this API key.",
+      "Save this credential.",
       "Set up my hosting account with a hosting API token before deploying an app.",
       "Add a provider token so this site can use my hosting account.",
       "Rotate the token on an existing saved account without changing the username.",
@@ -532,9 +626,10 @@
       "What can this site do?",
       "What is this site capable of?",
       "What features and tools does this site have?",
+      "Which admin screens are available on this site?",
+      "What can you do on this site?",
       "What can I do with this site?",
       "What is possible here?",
-      "What can you do on this site?",
       "What can this website do for me?"
     ],
     "site_get_profile": [
@@ -550,6 +645,8 @@
       "Archive my content and database into a repository."
     ],
     "identity_policy_list_permissions": [
+      "What permissions exist?",
+      "Which permissions exist for this policy?",
       "What access does this policy grant?",
       "Show the permission rows and resource constraints for this policy.",
       "What can this role do after its policies are attached?",
@@ -700,8 +797,8 @@
       "Show the A and AAAA IP addresses for the apex and www.",
       "Look up the MX and TXT records for my domain.",
       "Which nameservers handle this domain?",
-      "Has the DNS change propagated yet?",
-      "Look up ACME challenge CNAME and DKIM or DMARC TXT records."
+      "Look up ACME challenge CNAME and DKIM or DMARC TXT records.",
+      "Has the DNS change propagated yet?"
     ],
     "domain_check_dns": [
       "Does my custom domain point at the right host?",
@@ -714,8 +811,9 @@
       "Is the TLS certificate for my domain valid?",
       "Check my SSL certificate status.",
       "Is HTTPS trusted on this domain?",
-      "Has my site's certificate expired?",
-      "Does the certificate match the domain hostname?"
+      "Check whether a browser will trust my site over HTTPS.",
+      "Does the certificate match the domain hostname?",
+      "Has my site's certificate expired?"
     ],
     "email_template_create": [
       "Make a welcome email template.",
@@ -740,8 +838,9 @@
     "dns_plan": [
       "What DNS changes does my domain need?",
       "Plan the DNS records for connecting my custom domain.",
-      "Which records must I add for my mail provider's SPF, DKIM and DMARC?",
-      "Is my domain delegated to the right nameservers?"
+      "Compare the mail provider’s required records against what is already in my zone.",
+      "Is my domain delegated to the right nameservers?",
+      "Which records must I add for my mail provider's SPF, DKIM and DMARC?"
     ],
     "dns_instructions": [
       "Give me the DNS records to enter at my registrar.",
@@ -759,8 +858,10 @@
       "Has my mail provider verified my sending domain?"
     ],
     "mail_dns_verify": [
-      "I added the email DNS records, check them again.",
-      "Start tracking my sender domain's mail records until they propagate."
+      "I added the email DNS records. Check them and save the verification status.",
+      "Start tracking my sender domain's mail records until they propagate.",
+      "Refresh the saved DNS check for email sending after I added the DKIM records.",
+      "I added the email DNS records, check them again."
     ],
     "external_mcp_list": [
       "Which external MCP servers are configured and enabled?",
@@ -836,10 +937,11 @@
     ],
     "collections_content_type_tombstone": [
       "How do I permanently get rid of a deprecated content type?",
-      "Can you fully remove a content type and its indexes?",
+      "Permanently close this retired type and tear down its field indexes.",
       "We're done with this content type forever, how do I tear it down?",
       "How do I clean up the search indexes for an old content type?",
-      "Is there a way to finalize deleting a content type that's already deprecated?"
+      "Is there a way to finalize deleting a content type that's already deprecated?",
+      "Can you fully remove a content type and its indexes?"
     ],
     "collections_entry_list": [
       "Show me all the entries for our 'Product' collection.",
@@ -878,8 +980,9 @@
       "How do I take this entry down without deleting it?",
       "Can you pull this published item back to unpublished?",
       "I want to hide this entry from the site but keep it around.",
-      "How do I revert something back to draft after publishing it?",
-      "Can you unpublish this collection item temporarily?"
+      "Hide this published product listing and keep its fields.",
+      "Can you unpublish this collection item temporarily?",
+      "How do I revert something back to draft after publishing it?"
     ],
     "comments_list_moderation_queue": [
       "What comments are waiting for me to approve?",
@@ -961,20 +1064,20 @@
       "How do I create a new page on the site?",
       "Can you make a new post that's published right away?",
       "I need a new page with this title, and can the URL be auto-generated?",
-      "How do I add a brand-new post to the site?",
-      "Write a post and schedule it to publish on Friday morning."
+      "Write a post and schedule it to publish on Friday morning.",
+      "How do I add a brand-new post to the site?"
     ],
     "content_post_update": [
       "Change which theme template this page uses.",
       "Unpublish this page for now, hide the page and take it offline.",
       "Can you change the title of this page?",
+      "Publish my existing draft post about this topic.",
+      "Can you schedule this post to go live next Monday at 9am?",
       "I need to fix a typo in the latest blog post title.",
       "How do I publish this post by updating its status?",
-      "Publish my existing draft post about this topic.",
       "Can you rewrite this page's body and slug at the same time?",
       "How do I take a live post back to draft?",
       "Can you unpublish this page for now and put it back in draft?",
-      "Can you schedule this post to go live next Monday at 9am?",
       "Temporarily unpublish an existing page and return it to draft in Pages.",
       "Unpublish a live CMS page and keep it offline for now.",
       "Take a published page offline until its edits are ready."
@@ -987,6 +1090,8 @@
       "How do I delete a post that's cluttering the list?"
     ],
     "database_query_timeline": [
+      "What's the history of database updates and restores?",
+      "What happened most recently to the database?",
       "What's the history of migrations and restores on our database?",
       "Can you show me a timeline of everything that's happened to the database?",
       "Was there an interrupted migration recently?",
@@ -994,6 +1099,8 @@
       "What database events happened most recently?"
     ],
     "database_list_restore_points": [
+      "Which database backups are available?",
+      "When was the last database backup taken?",
       "Which database restore points are available?",
       "When was the last database backup point taken?",
       "Can you list all the snapshots I could roll back to?",
@@ -1001,13 +1108,15 @@
       "Show me the database recovery points available."
     ],
     "database_get_health": [
+      "Is the database responding?",
+      "Can you check if the database can read its update history?",
       "Is the database okay right now?",
-      "Are we running low on disk space for the database?",
-      "Is there a stuck or pending migration I should worry about?",
       "Can you check if the database is connected and healthy?",
       "Is anything wrong with the database at the moment?"
     ],
     "database_get_schema_state": [
+      "Is our database structure out of sync?",
+      "Can you compare the current database version with the saved version?",
       "Is our database schema out of sync with what it should be?",
       "Has the database schema drifted from the expected version?",
       "Is the database ahead or behind on schema changes?",
@@ -1015,6 +1124,8 @@
       "Do we need to run a migration to fix schema drift?"
     ],
     "database_list_pending_migrations": [
+      "Which database updates haven't been applied?",
+      "Are there any database updates waiting?",
       "Are there any database migrations waiting to be applied?",
       "What updates haven't been run on the database yet?",
       "Can you show me the migrations that are queued but not done?",
@@ -1022,6 +1133,8 @@
       "What migrations are outstanding right now?"
     ],
     "database_plan_migrate_forward": [
+      "Can you preview the database update?",
+      "Can the site take a backup before the upgrade?",
       "What would happen if I ran the pending migrations right now?",
       "Can you preview the migration before actually running it?",
       "How much would it cost to migrate the schema forward?",
@@ -1045,10 +1158,10 @@
     "forms_update_definition": [
       "Can you add a new field to our existing form?",
       "I need to change who gets notified when this form is submitted.",
-      "Send this form's submissions to a different email address.",
       "Can you rename this form without changing its URL?",
       "How do I edit the fields on a form I already made?",
-      "Can I remove a field from a form, or does that get blocked?"
+      "Can I remove a field from a form, or does that get blocked?",
+      "Send this form's submissions to a different email address."
     ],
     "forms_set_definition_status": [
       "How do I turn off a form so people can't submit it anymore?",
@@ -1238,10 +1351,11 @@
     ],
     "media_upload_asset": [
       "Can you upload this image to the media library?",
-      "How do I add a new photo to our site's media?",
+      "Save these base64 image bytes as a new library asset.",
       "Can I upload an SVG file? What about a file that's too big?",
       "How do I add a new image from a base64 file?",
-      "If I upload the same picture twice, does it create two entries?"
+      "If I upload the same picture twice, does it create two entries?",
+      "How do I add a new photo to our site's media?"
     ],
     "media_view_image": [
       "Write alt text for this image.",
@@ -1254,17 +1368,18 @@
       "Can you change the alt text on this image?",
       "How do I update the caption for a media file?",
       "Can I edit the credit line on this photo?",
-      "I want to change the title of an uploaded image — can I replace the actual file this way?",
-      "How do I fix the metadata on an existing media asset?",
       "Can you make this video autoplay everywhere it's used?",
-      "How do I add a CSS class to an image?"
+      "How do I add a CSS class to an image?",
+      "I want to change the title of an uploaded image — can I replace the actual file this way?",
+      "How do I fix the metadata on an existing media asset?"
     ],
     "media_trash_asset": [
       "Can you delete this image from the media library?",
       "How do I remove a file I no longer need?",
-      "Is there a way to permanently purge a media asset, or just trash it?",
+      "Move this old photo to the Trash so it can be recovered later.",
       "I want to soft-delete this photo.",
-      "What happens if I try to trash an image that's already trashed?"
+      "What happens if I try to trash an image that's already trashed?",
+      "Is there a way to permanently purge a media asset, or just trash it?"
     ],
     "media_generate_asset": [
       "Can you generate an image of a red bicycle for me?",
@@ -1286,12 +1401,12 @@
     ],
     "media_import_from_url": [
       "I have a URL for an image, put it in the media library.",
-      "Put the image from this URL in my media library, saving the remote image link.",
       "Can you save the image at this link into our media library?",
-      "I have a URL for a picture — how do I get it into the CMS?",
       "Download this image from the web and add it to our media files.",
       "Another tool gave me a link to an image it made. Can you import it?",
-      "How do I add a photo that lives on someone else's site or CDN?"
+      "How do I add a photo that lives on someone else's site or CDN?",
+      "Put the image from this URL in my media library, saving the remote image link.",
+      "I have a URL for a picture — how do I get it into the CMS?"
     ],
     "members_list": [
       "Who are our site members right now?",
@@ -1324,7 +1439,7 @@
     "menus_list_menus": [
       "What menus do we have set up on the site?",
       "Can you show me all our navigation menus and where they're placed?",
-      "I need to see the current version of a menu before editing it.",
+      "List every saved menu even if it has no location yet.",
       "List every menu with its status and item tree.",
       "Show me the menus and what locations they're assigned to."
     ],
@@ -1506,6 +1621,8 @@
       "Is there an installed plugin that declares an MCP server, and what does it cover?"
     ],
     "recovery_get_status": [
+      "Is anything blocking database recovery?",
+      "Is a database update or restore already in progress?",
       "Is there anything wrong with our database recovery state right now?",
       "Is a migration currently stuck or interrupted?",
       "What's our current restore-point cost class?",
@@ -1513,6 +1630,8 @@
       "Are we missing a baseline watermark for recovery?"
     ],
     "recovery_resolve_deep_link": [
+      "Does this link point to a backup that still exists?",
+      "Can you find the backup from this database history link?",
       "Is this restore-point link still valid, or was it faked?",
       "Can you double check this deep link actually points to a real restore point?",
       "Someone sent me a database timeline link, is it legit?",
@@ -1522,9 +1641,10 @@
     "redirects_list": [
       "What redirects do we have set up on the site?",
       "Can you show me only the active redirect rules?",
-      "I need to see redirects filtered by source URL.",
+      "Show redirects created by the import, without the rules we added manually.",
       "List all our URL redirect rules.",
-      "What redirects are currently disabled?"
+      "What redirects are currently disabled?",
+      "I need to see redirects filtered by source URL."
     ],
     "redirects_get": [
       "Can you show me the details of this one redirect rule?",
@@ -1646,8 +1766,7 @@
       "What locale code do I use for Portuguese?",
       "Does the admin support Italian?",
       "List supported UI languages.",
-      "Can you switch to Polish?",
-      "Change the language to Spanish."
+      "Can you switch to Polish?"
     ],
     "settings_set_ui_preference": [
       "Can you switch my admin panel to dark theme?",
@@ -1693,8 +1812,9 @@
       "Can you tag this post with a couple categories?",
       "How do I assign tags to a piece of content?",
       "If I assign the same tag twice, does it duplicate?",
-      "Can this remove tags too, or only add them?",
-      "How do I attach existing terms to a collection entry?"
+      "Add the existing Finance category to this article.",
+      "How do I attach existing terms to a collection entry?",
+      "Can this remove tags too, or only add them?"
     ],
     "taxonomy_plan_merge_term": [
       "What would happen if I merged these two tags together?",
@@ -1743,7 +1863,8 @@
       "Read this file on my computer and tell me what it says.",
       "Show me the contents of a local HTML file.",
       "What does the index.html in that folder contain?",
-      "Read a text file from a directory on my machine."
+      "Read a text file from a directory on my machine.",
+      "Open a text file by its full path on this computer."
     ],
     "fs_write_files": [
       "Save these files into the folder I picked.",
@@ -1789,7 +1910,7 @@
       "What widget regions are currently bound on the site?",
       "Can you show me each region and how many widgets are placed there?",
       "I want to see which theme areas have widgets assigned.",
-      "Are there any regions that got orphaned after a theme switch?",
+      "List the bound widget areas for the active theme.",
       "What widget slots exist right now?"
     ],
     "widgets_get_region": [
@@ -1809,7 +1930,7 @@
     "widgets_update_instance": [
       "Can you change the settings on this existing widget?",
       "How do I edit a widget's config?",
-      "Can I change what type this widget is?",
+      "Change the gallery columns on this saved widget.",
       "I want to replace a widget's configuration entirely.",
       "How do I update the content inside a widget instance?"
     ],
@@ -1818,6 +1939,7 @@
       "What happens to the places this widget is used if I trash it?",
       "How do I remove a widget instance — is it a hard delete?",
       "Can I trash a widget even if it's currently placed somewhere?",
+      "Move this old widget from the library into Trash.",
       "Is there a way to permanently purge a widget, or just trash it?"
     ],
     "widgets_bind_region": [
@@ -1831,15 +1953,16 @@
       "How do I change which widgets show up in the sidebar?",
       "Can you replace the whole list of widgets in this region?",
       "What happens if I reference a widget that's trashed in the placement list?",
-      "I need to see the current placements before I overwrite them, right?",
-      "How do I reorder or swap out widgets in a region all at once?"
+      "Replace the old footer widget placements with these three.",
+      "How do I reorder or swap out widgets in a region all at once?",
+      "I need to see the current placements before I overwrite them, right?"
     ],
     "widgets_insert_embed": [
       "Can you embed a widget inside this post's body?",
       "How do I add an inline widget to a page's content?",
-      "Can I put a widget inside another widget?",
+      "Put this photo gallery inside the body of my draft.",
       "What happens if I try to embed too many widgets in one document?",
-      "How do I insert a widget reference into the middle of a page?"
+      "Append this gallery at the end of the post."
     ],
     "widgets_remove_embed": [
       "Can you remove this inline widget from the page body?",
@@ -1852,15 +1975,15 @@
       "Can you swap which widget shows in each embed slot?",
       "How do I change the widgets assigned to existing embed slots without changing the layout?",
       "I want to reassign what fills each inline widget spot in a document.",
-      "Can this add new embed slots, or only reshuffle existing ones?",
-      "Do I need to specify a widget for every single slot, or can I skip some?"
+      "Swap the gallery and testimonial widgets already in this article.",
+      "Do I need to specify a widget for every single slot, or can I skip some?",
+      "Can this add new embed slots, or only reshuffle existing ones?"
     ],
     "workspace_get": [
       "What's our workspace's name and id?",
       "Can you show me when this workspace was created?",
       "What's our current workspace slug?",
-      "I want basic info about our own workspace.",
-      "Do we have more than one workspace here?"
+      "I want basic info about our own workspace."
     ],
     "workspace_update": [
       "Can you rename our workspace?",
@@ -1870,6 +1993,8 @@
       "How do I change our site's workspace name?"
     ],
     "backup_create_restore_point": [
+      "Can you create a backup now?",
+      "Save a recovery point before I make these changes.",
       "Can you create a manual backup point right now?",
       "I want a new restore point outside of any migration.",
       "Does creating a backup point require me to acknowledge a cost first?",
@@ -1877,6 +2002,8 @@
       "How do I make a fresh restore point on demand?"
     ],
     "backup_list_restore_points": [
+      "What backups do we have for this site?",
+      "When was the last backup taken?",
       "What backup points do we have for this site?",
       "Can you list restore points newest first with what triggered them?",
       "How many restore points are there and what's their cost class?",
@@ -1884,6 +2011,8 @@
       "What restore points can I choose from?"
     ],
     "backup_get_capabilities": [
+      "Can this site take backups?",
+      "Does creating a backup take extra resources?",
       "How expensive would restoring from backup be for this site?",
       "What mechanism does our backup system use?",
       "What's the cost class for restore points on this site?",
@@ -1891,6 +2020,8 @@
       "Before I restore anything, what would it cost?"
     ],
     "backup_plan_restore": [
+      "If I restore this backup, what would I lose?",
+      "Show me what would happen before restoring.",
       "If I restore to this point, what would actually change?",
       "Can you preview a restore before I commit to it?",
       "How much data would I lose if I restored to this backup point?",
@@ -2024,19 +2155,24 @@
       "Import a local favicon into this theme."
     ],
     "consent_get_settings": [
-      "Read the cookie banner settings."
+      "Read the cookie banner settings.",
+      "What cookie policy is live right now?"
     ],
     "consent_get_readiness": [
-      "Is my cookie banner ready to turn on?"
+      "Is my cookie banner ready to turn on?",
+      "Can you check my homepage before I turn on the cookie banner?"
     ],
     "consent_explain_blocked": [
-      "Why are my scripts blocked before consent?"
+      "Why are my scripts blocked before consent?",
+      "Why do some things only load after I accept cookies?"
     ],
     "consent_update_settings": [
-      "Change my cookie banner settings."
+      "Change my cookie banner settings.",
+      "Save this new cookie banner wording as a draft."
     ],
     "consent_publish_settings": [
-      "Publish the reviewed cookie consent draft."
+      "Publish the reviewed cookie consent draft.",
+      "Make the new cookie banner settings live."
     ],
     "mail_set_provider": [
       "Switch my site's email to SMTP.",
@@ -2053,6 +2189,7 @@
       "What do I need to set up SMTP?"
     ],
     "mail_configure_provider": [
+      "Set up outgoing mail.",
       "Set up a mail provider without switching to it yet.",
       "Replace my email provider's API key.",
       "Save the SMTP password for my site's email."
@@ -2099,14 +2236,20 @@
       "How many documents are indexed?"
     ],
     "comments_get_provider": [
-      "Where do my comments live?"
+      "Where do my comments live?",
+      "Is the public comments provider currently enabled?",
+      "Check which service handles comments and whether it is ready."
     ],
     "comments_set_provider": [
-      "Switch my comments provider."
+      "Switch my comments provider.",
+      "Set up spam checking for comments.",
+      "Turn off public comments by disabling the provider.",
+      "Enable built-in comments for my website."
     ],
     "visitor_tools_list": [
       "What can visitors do in chat?",
-      "List visitor tools and limits."
+      "List visitor tools and limits.",
+      "Which actions are enabled in the public assistant?"
     ],
     "visitor_tool_configure": [
       "Turn off visitor search.",
@@ -2127,16 +2270,20 @@
     "image_transform": [
       "Make a favicon set from the site logo.",
       "Resize this image to 1200x630 for social sharing.",
+      "Convert this photo to WebP.",
+      "Create several thumbnail sizes from this photo.",
+      "Tell me the size and format of this image file.",
       "Convert these images to webp.",
       "Create thumbnails of a photo."
     ],
     "files_copy": [
       "Copy images from the picked folder into my theme.",
-      "Import local assets into the site without Bash.",
       "Copy a folder of fonts and images with a glob.",
-      "Download an image URL into the media library.",
+      "Copy these image and font URLs into the site assets folder.",
       "Save documents from the picked folder to the private Library.",
-      "Save a site file to the assistant Library."
+      "Save a site file to the assistant Library.",
+      "Import local assets into the site without Bash.",
+      "Download an image URL into the media library."
     ],
     "site_export_static": [
       "Export static site",
@@ -2144,7 +2291,8 @@
     ],
     "forms_list_providers": [
       "Which form providers can I use?",
-      "What public settings does this form provider need?"
+      "What public settings does this form provider need?",
+      "Where does each form service store submitted answers?"
     ],
     "site_update_check": [
       "Is there a newer version of the site software?",
@@ -2188,14 +2336,260 @@
     "email_template_rename": [
       "Rename my welcome email template"
     ],
+    "media_set_captions": [
+      "Add English captions to my video"
+    ],
     "media_where_used": [
       "Which pages use this image?"
     ],
     "site_export_static_options": [
       "Which themes can I export as static HTML?"
+    ],
+    "agent_plugin_connect": [
+      "Connect my plugin account.",
+      "Help me sign in so I can use this plugin."
+    ],
+    "assistant_chat_read": [
+      "Read the last messages from the chat I selected.",
+      "Open the transcript from this conversation id.",
+      "Continue reading the next page of this saved chat."
+    ],
+    "tool_gaps_list": [
+      "Show where the assistant was missing a tool.",
+      "Review recent tasks that needed a fallback.",
+      "Which tools did the assistant need but not have?"
+    ],
+    "assistant_ask_choice": [
+      "Ask me which of these options to use.",
+      "Show me a checklist so I can choose more than one answer.",
+      "Let me choose between the two formats before you continue."
+    ],
+    "assistant_demo_a2ui": [
+      "Show me an example of an interactive display in chat.",
+      "Test whether this chat can show an interactive sample.",
+      "Open the demonstration of chat display controls."
+    ],
+    "assistant_demo_choices": [
+      "Show me a sample choice form.",
+      "Test whether submitting a choice works in this chat.",
+      "Open the demo with example answers I can select."
+    ],
+    "assistant_demo_image": [
+      "Show an example image to test the display.",
+      "Run the sample image preview in chat.",
+      "Check that the assistant can receive a picture from a tool."
+    ],
+    "assistant_render_ui": [
+      "Show me a chart of these results right here in the chat.",
+      "Draw a table so I can compare these numbers.",
+      "Put a dashboard with these figures in the conversation."
+    ],
+    "describe_component": [
+      "What fields does this chart component need?",
+      "Show the accepted settings for the table widget I picked.",
+      "Look up the property rules for this specific control id."
+    ],
+    "search_components": [
+      "Find a chart component that can show a time series.",
+      "Is there an interactive table widget where I can click a row?",
+      "Look up a control that lets the user pick a date."
+    ],
+    "change_sets_list": [
+      "Show the last edits to our pages.",
+      "Find the change record for my last post edit.",
+      "List recent changes that can be undone."
+    ],
+    "change_sets_revert": [
+      "Undo this recorded edit to the About page.",
+      "Revert the selected change on this post.",
+      "Roll back this page change using its change id."
+    ],
+    "comments_get_comment": [
+      "Open the comment with this exact id.",
+      "Read the text and current version of this one comment.",
+      "Look up the status of a specific comment by id."
+    ],
+    "content_duplicate": [
+      "Copy this page.",
+      "Make a draft copy of this existing page.",
+      "Duplicate this form so I can start from the same fields.",
+      "Use the same picture in a new library entry with different alt text."
+    ],
+    "custom_credential_set_username": [
+      "Fix the username for my saved connection.",
+      "Remove the username from this saved account."
+    ],
+    "custom_credential_write_files": [
+      "Save these files to my repository.",
+      "Update these files on the project branch."
+    ],
+    "database_execute_migrate_forward": [
+      "Go ahead with the database update.",
+      "Can you start the database upgrade?"
+    ],
+    "deployment_get_publish_history": [
+      "When did I last publish or deploy?"
+    ],
+    "page.navigate": [
+      "Open this page.",
+      "Open a page by name.",
+      "Open the settings page.",
+      "Open the home page."
+    ],
+    "admin.publish_content": [
+      "What changes are waiting to be published?",
+      "Show the unpublished changes."
+    ],
+    "library_list": [
+      "Find the brand guidelines in the private Library.",
+      "What private documents did we save from earlier conversations?",
+      "List the PDFs in this site’s Library."
+    ],
+    "library_read": [
+      "Read the private brand guidelines we saved in the Library.",
+      "What does the saved Library PDF say about approval?",
+      "Read the next part of this saved Markdown document."
+    ],
+    "chat_list_pending_attachments": [
+      "Which files did I attach to this message?",
+      "Get the reference for the photo I just uploaded in chat.",
+      "List the attachments on my current message."
+    ],
+    "media_promote_chat_attachment": [
+      "Save the photo I attached in this chat to my media library.",
+      "Keep my attached video in the media library so we can embed it later.",
+      "Add the picture I just sent to the site’s media assets."
+    ],
+    "media_view_video": [
+      "Look at the video I attached and tell me what happens in it.",
+      "Show sampled frames from this clip every half second.",
+      "Make a contact sheet so I can skim this long video.",
+      "Inspect this video at 12 and 24 seconds."
+    ],
+    "members_enable": [
+      "Can you re-enable this member?",
+      "Unblock this subscriber so they can sign in again.",
+      "I disabled a member by mistake, can you undo it?",
+      "How do I give a suspended member their access back?",
+      "Please reactivate this member's account."
+    ],
+    "publish_content_connect": [
+      "Connect this computer to my live site for publishing.",
+      "Publishing says this machine is not connected. Set up its connection.",
+      "Repair the publishing link to the public website."
+    ],
+    "publish_backstop_gaps": [
+      "Which content types did we have to publish by hand?",
+      "Show me the history of manual sends that regular publishing missed.",
+      "What kinds of site changes are not covered by normal publishing?"
+    ],
+    "backup_execute_restore": [
+      "Restore this site from its last backup.",
+      "Put the site back to the backup I chose."
+    ],
+    "redirects_import": [
+      "Add redirects for all of these old and new URL pairs.",
+      "Import these forwarding rules in one batch after the site migration.",
+      "Set up redirects for dozens of old product pages from this list."
+    ],
+    "skills_install": [
+      "Install this skill from GitHub.",
+      "Add this skill so the assistant can use it."
+    ],
+    "source_control_execute_commit": [
+      "Commit the current site export to my Git repository.",
+      "Push the generated site files to the release branch.",
+      "Export the active theme into the static folder and commit the changes.",
+      "Preview which files a commit of the site would contain."
+    ],
+    "taxonomy_get_term": [
+      "What is the parent of this category?",
+      "Look up the details for this tag id.",
+      "Show the name and current status of this taxonomy term."
+    ],
+    "taxonomy_execute_merge_term": [
+      "Merge the old News category into Announcements.",
+      "Go ahead and combine these two tags after I confirm.",
+      "Move all posts tagged with the old term to the surviving tag."
+    ],
+    "taxonomy_unassign_terms": [
+      "Take the Archived tag off this blog post.",
+      "Remove this page’s Events category while keeping the category itself.",
+      "Unassign these labels from the collection item."
+    ],
+    "trash_list_items": [
+      "What is in the Trash right now?",
+      "List the pages I recently deleted.",
+      "When will this deleted item be removed from the recycle bin?"
+    ],
+    "trash_restore_item": [
+      "Bring back the page I accidentally deleted.",
+      "Restore this image from the Trash.",
+      "Undo the removal of this menu."
+    ],
+    "workspace_list": [
+      "Which workspace is this session connected to?",
+      "List the workspaces I can access from here.",
+      "Is another workspace available to switch to?"
     ]
   },
   "approvals": {
+    "system_get_deployment_overview": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_site_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "publish_content_list_peers": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_subagents_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "newsletter_import_subscriptions": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "settings_reset": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "plugins_preview_before_save": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "theme_save_original": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "fs_files_get_custom_root": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "deployment_verify_publish_credential": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_list": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "skills_set_enabled": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_uninstall": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
     "load_agent_plugin": {
       "class": "read",
       "confirmation": "direct"
@@ -3841,9 +4235,9 @@
       "confirmation": "plan",
       "input": "human-form"
     },
-    "observability_send_test_error": {
-      "class": "edit",
-      "confirmation": "direct"
+    "observability_clear_trace": {
+      "class": "delete",
+      "confirmation": "policy"
     },
     "image_transform": {
       "class": "edit",
@@ -3918,6 +4312,10 @@
       "confirmation": "direct"
     },
     "email_template_rename": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "media_set_captions": {
       "class": "edit",
       "confirmation": "direct"
     },
@@ -4049,17 +4447,131 @@
       "class": "edit",
       "confirmation": "policy",
       "rule": "page-control"
+    },
+    "deployment_get_publish_history": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "members_enable": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_run_self_test": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_read_timings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_slowest": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_warning_settings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_change_warning_settings": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_read_examples": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_trace_spans": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_launches": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_ai_runs": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_ai_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error_groups": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error_occurrences": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_crashes": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_resource_samples": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_resource_series": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_process_memory": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_freezes": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_warnings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_jobs": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_job_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_startup_steps": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_page_paints": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_page_paint_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_export_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_losses": {
+      "class": "read",
+      "confirmation": "direct"
     }
   },
   "policyConfirmationIds": [
-    "members_delete",
-    "page.click",
-    "page.drag",
+    "agent_plugins_update",
     "backup_execute_restore",
     "change_sets_revert",
     "collections_content_type_tombstone",
     "comments_purge_comment",
+    "comments_set_provider",
     "comments_trash_comment",
+    "commerce_resolve_unknown",
+    "consent_publish_settings",
+    "consent_update_settings",
     "content_post_delete",
     "custom_credential_delete",
     "custom_credential_make_request",
@@ -4071,56 +4583,58 @@
     "deployment_ops_set_secret",
     "deployment_ops_unset_secret",
     "external_mcp_delete",
+    "files_copy",
+    "fs_write_files",
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "image_transform",
+    "mail_clear_captured",
+    "mail_remove_suppression",
+    "mail_send_test",
+    "mail_set_provider",
+    "media_delete_provider_credential",
     "media_purge_asset",
     "media_trash_asset",
+    "members_delete",
+    "newsletter_import_subscriptions",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "agent_plugins_update",
+    "observability_clear_trace",
+    "page.click",
+    "page.drag",
+    "plugin_source_delete",
     "plugins_uninstall",
     "publish_content_execute_pull",
     "publish_content_publish",
     "redirects_tombstone",
+    "search_reindex",
+    "search_set_provider",
     "settings_clear_value",
+    "settings_reset",
     "settings_set_value",
+    "site_restart",
+    "site_storage_cleanup",
+    "site_update_apply",
+    "sites_delete_trashed_site",
+    "sites_set_home",
+    "sites_update_config",
+    "skills_uninstall",
     "source_control_delete_credential",
     "source_control_execute_commit",
     "taxonomy_execute_merge_term",
+    "theme_duplicate",
+    "theme_restore_held_back",
+    "theme_set_active",
     "theme_trash",
     "theme_trash_file",
-    "theme_set_active",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
-    "webhooks_delete_subscription",
-    "widgets_trash_instance",
-    "plugin_source_delete",
-    "consent_update_settings",
-    "consent_publish_settings",
-    "mail_set_provider",
-    "mail_remove_suppression",
-    "mail_clear_captured",
-    "mail_send_test",
-    "search_reindex",
-    "search_set_provider",
-    "comments_set_provider",
     "visitor_tool_configure",
-    "site_restart",
-    "fs_write_files",
-    "image_transform",
-    "files_copy",
-    "theme_duplicate",
-    "commerce_resolve_unknown",
-    "site_update_apply",
-    "site_storage_cleanup",
-    "sites_update_config",
-    "sites_set_home",
-    "sites_delete_trashed_site",
-    "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "webhooks_delete_subscription",
+    "widgets_trash_instance"
   ],
   "secretForms": {
     "credential_save": {
@@ -4150,6 +4664,8 @@
     }
   },
   "redeemableIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "members_delete",
     "credential_save",
     "external_mcp_save",
@@ -4181,6 +4697,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4231,9 +4748,12 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "exchangeOnlyIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "assistant_tool_access",
     "members_delete",
     "credential_save",
@@ -4266,6 +4786,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4309,7 +4830,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
@@ -4328,7 +4850,8 @@
       "identity_role_delete",
       "identity_policy_delete",
       "sites_delete_trashed_site",
-      "media_delete_provider_credential"
+      "media_delete_provider_credential",
+      "skills_uninstall"
     ],
     "alwaysForbiddenToolIds": [
       "workspace_delete",

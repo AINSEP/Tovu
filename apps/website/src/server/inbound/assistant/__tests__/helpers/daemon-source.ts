@@ -34,7 +34,7 @@ import { ASSISTANT_DISALLOWED_TOOLS, resolveAssistantDisallowedTools } from "@to
 import { resolveAssistantRuntimeLaunch } from "../../assistant-runtime-guidance.js";
 import { claimBrowserForRun, releaseBrowserForRun, releasingBrowserToo } from "../../assistant-browser-lease.js";
 import { createAgentSelectionResolver, getAgentDef } from "@jini-ai/agent-runtime";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 const rawSource = ts.createSourceFile(
   "agent-daemon-scope.ts",

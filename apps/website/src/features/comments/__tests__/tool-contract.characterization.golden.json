@@ -1,31 +1,36 @@
 {
   "comments_get_provider": {
     "id": "comments_get_provider",
-    "description": "Read the active site comments provider, readiness, revision and pending stored count. Existing stored comments remain recoverable when disabled.",
+    "description": "Read which service handles comments on the site.\nUse when: You want to check whether public comments are enabled and ready.\nDon't use when: You need approval rules or posting limits. Use comments_get_settings.\nArguments: No arguments are required.\nReturns: The active provider, readiness, saved revision, and pending comment count.\nSide effects: Reads the provider without changing the site.\nFails when: You lack permission to configure comments or the provider details are unavailable.",
+    "purpose": "Read which service handles comments on the site.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
-        "keywords": "comments provider built-in active readiness pending",
+        "keywords": "comments provider current enabled active service readiness pending status built-in",
         "queries": [
-          "Where do my comments live?"
+          "Where do my comments live?",
+          "Is the public comments provider currently enabled?",
+          "Check which service handles comments and whether it is ready."
         ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "comments_set_provider": {
     "id": "comments_set_provider",
-    "description": "Select built-in comments or disable public comments with null after a human confirmation card. Read comments_get_provider first for expectedRevision. Stored comments, settings and history are preserved.",
+    "description": "Choose the service that handles public comments on the site.\nUse when: You want to enable built-in comments or stop accepting public comments.\nDon't use when: You want to change moderation rules. Use comments_update_settings.\nArguments: Read the current revision with comments_get_provider and pass it with your choice.\nReturns: An approval request or the outcome of the provider change.\nSide effects: Changes the provider after human confirmation. Stored comments and their history are preserved.\nFails when: Confirmation is denied, the revision changed, or you lack permission to configure comments.",
+    "purpose": "Choose the service that handles public comments on the site.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -42,34 +47,44 @@
           "enum": [
             "built-in",
             null
-          ]
+          ],
+          "description": "Use built-in for site comments or null to disable public comments."
         },
         "expectedRevision": {
+          "minimum": 0,
           "type": "integer",
-          "minimum": 0
+          "description": "Current revision from comments_get_provider."
         }
       }
     },
+    "inputExample": {
+      "providerId": "built-in",
+      "expectedRevision": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Change the comments provider",
       "summary": "This changes the service that handles comments on this site.",
       "search": {
-        "keywords": "comments provider select switch disable built-in",
+        "keywords": "comments provider select switch replace enable disable built-in service",
         "queries": [
-          "Switch my comments provider."
+          "Switch my comments provider.",
+          "Set up spam checking for comments.",
+          "Turn off public comments by disabling the provider.",
+          "Enable built-in comments for my website."
         ]
       },
       "approval": {
         "class": "escalation",
         "confirmation": "plan"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "comments_get_comment": {
     "id": "comments_get_comment",
-    "description": "Reads one comment by id in any moderation status, including approved, spam and trash. Call when a queue page does not contain the comment you need. Returns {comment} with the same moderation view and version as the queue. Unknown ids and denied comments.read permission are refused.",
+    "description": "Read one comment by id, including its text, status, and version.\nUse when: You know the comment id and need its details before deciding what to do.\nDon't use when: You need to browse comments or find an id. Use comments_list_moderation_queue.\nArguments: Use the id from the moderation queue.\nReturns: The comment and its current version. Pass that version back when moderating it.\nSide effects: Reads the comment without changing it.\nFails when: The comment is missing or you lack permission to read comments.",
+    "purpose": "Read one comment by id, including its text, status, and version.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -78,27 +93,36 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
-          "description": "The comment's id. Get it from content_read.comment_moderation_queue's items[].id."
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
-        "keywords": "comment single details read approved spam trash id version"
+        "keywords": "comment single details text read exact id version moderation status approved spam trash",
+        "queries": [
+          "Open the comment with this exact id.",
+          "Read the text and current version of this one comment.",
+          "Look up the status of a specific comment by id."
+        ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "comments_list_moderation_queue": {
     "id": "comments_list_moderation_queue",
-    "description": "Lists comments filtered by moderation status (defaults to 'pending'), keyset-paginated. Read-only. Call this to find a comment's id and current version before approving, marking spam, trashing, or restoring it.",
+    "description": "List comments by moderation status.\nUse when: You want to review pending, approved, spam, or trashed comments.\nDon't use when: You already have a comment id and only need that comment. Use comments_get_comment.\nArguments: The first page defaults to pending comments. Pass nextCursor to fetch the next page with the same filter.\nReturns: Comments with their ids and versions, plus nextCursor when another page is available.\nSide effects: Reads the queue without updating any comments.\nFails when: The status or page cursor is invalid, or you lack permission to read comments.",
+    "purpose": "List comments by moderation status.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -127,6 +151,11 @@
         }
       }
     },
+    "inputExample": {
+      "status": "pending"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comments waiting approval pending moderate moderation review queue unapproved held",
@@ -142,19 +171,21 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "comments_get_settings": {
     "id": "comments_get_settings",
-    "description": "Reads the workspace's 6 comments.* settings (enabled, requireModeration, maxDepth, closeAfterDays, spamAutoRejectScore, maxPerIpPerHour). Read-only.",
+    "description": "Read the site settings for comment moderation and posting limits.\nUse when: You need to check whether approval is required or how posting is limited.\nDon't use when: You need to identify the active comments provider. Use comments_get_provider.\nArguments: No arguments are required.\nReturns: The settings for enabling comments, manual review, reply depth, closing dates, spam scores, and hourly limits.\nSide effects: Reads settings without changing them.\nFails when: You lack permission to configure comments or the settings cannot be read.",
+    "purpose": "Read the site settings for comment moderation and posting limits.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comment settings configuration config current rules how comments work",
@@ -170,13 +201,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "comments_update_settings": {
     "id": "comments_update_settings",
-    "description": "Updates one or more of the workspace's comments.* settings. A partial patch — omitted fields are left unchanged. At least one field must be supplied.",
+    "description": "Change the rules for accepting and moderating comments.\nUse when: You want to adjust approval, reply depth, closing dates, spam scores, or hourly limits.\nDon't use when: You intend to replace or disable the comments service. Use comments_set_provider.\nArguments: Supply one or more settings. Use comments_get_settings to see current values.\nReturns: The outcome of saving the supplied settings.\nSide effects: Updates the supplied comment rules and preserves settings you omit.\nFails when: No setting is supplied, a value is invalid, or you lack permission to configure comments.",
+    "purpose": "Change the rules for accepting and moderating comments.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -218,6 +248,11 @@
         }
       }
     },
+    "inputExample": {
+      "requireModeration": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment settings configure change require approval turn on off limit rate moderation rules",
@@ -233,13 +268,89 @@
         "class": "edit",
         "confirmation": "direct"
       }
+    }
+  },
+  "comments_moderate_comment": {
+    "id": "comments_moderate_comment",
+    "description": "Approve, mark as spam, or restore a comment.\nUse when: You want visitors to see a comment, hide it as spam, or undo a spam or trash decision.\nDon't use when: You want to move a comment to the trash. Use comments_trash_comment, which requires delete permission.\nArguments: Get the comment id and version from comments_get_comment or the moderation queue. Use approve to allow a comment, mark_spam to hide it as spam, or restore to make a spam or trashed comment public again.\nReturns: The id and new status in moderated.\nSide effects: Changes whether the comment is public and records your moderation decision.\nFails when: The action is invalid, the comment is missing, the version is stale, or you lack moderation permission.",
+    "purpose": "Approve, mark as spam, or restore a comment.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commentId",
+        "expectedVersion",
+        "action"
+      ],
+      "properties": {
+        "commentId": {
+          "minLength": 1,
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
+        },
+        "expectedVersion": {
+          "minimum": 0,
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional moderator note recorded in the append-only moderation log. Omit or pass null for none."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "mark_spam",
+            "restore"
+          ],
+          "description": "approve makes the comment visible, mark_spam hides it as spam, and restore makes a spam or trashed comment visible again."
+        }
+      }
+    },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1,
+      "action": "approve"
+    },
+    "metadata": {
+      "title": "Moderate a site comment",
+      "approval": {
+        "class": "edit",
+        "confirmation": "direct"
+      },
+      "actionVariants": {
+        "inputKey": "action",
+        "values": [
+          "approve",
+          "mark_spam",
+          "restore"
+        ]
+      },
+      "search": {
+        "aliases": [
+          "comments_approve_comment",
+          "comments_mark_comment_spam",
+          "comments_restore_comment"
+        ],
+        "keywords": "comment moderate approve accept allow publish spam junk hide restore recover undelete",
+        "queries": [
+          "Approve the pending comment so visitors can see it.",
+          "Mark this comment as spam and hide it.",
+          "Restore this comment from the trash."
+        ]
+      }
     },
     "readOnly": false,
     "sideEffects": "mutates-durable-state"
   },
   "comments_approve_comment": {
     "id": "comments_approve_comment",
-    "description": "Approves a pending (or previously spam/trashed) comment, making it publicly visible. Reversible via comments_mark_comment_spam, comments_trash_comment, or comments_restore_comment.",
+    "description": "Approve a comment and make it visible to visitors.\nUse when: A pending comment is ready to publish, or a hidden comment should be explicitly approved.\nDon't use when: You intend to mark a comment as junk. Use comments_mark_comment_spam.\nArguments: Get the comment id and current version from comments_get_comment or the moderation queue.\nReturns: The result of the moderation change.\nSide effects: Makes the comment public and records the moderation action.\nFails when: The comment is missing, the version is stale, or you lack moderation permission.",
+    "purpose": "Approve a comment and make it visible to visitors.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -249,14 +360,14 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
-          "description": "The comment's id. Get it from content_read.comment_moderation_queue's items[].id."
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
-          "description": "The comment's current version (CommentRecord.version), for optimistic concurrency. Read it first; a stale value is rejected rather than overwriting."
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
         },
         "note": {
           "type": [
@@ -267,9 +378,15 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
-        "keywords": "comment approve publish allow accept moderation",
+        "keywords": "comment approve publish allow accept moderation visible pending public",
         "queries": [
           "Can you approve this comment so it shows up publicly?",
           "This comment got flagged as spam but it's legit, can you approve it?",
@@ -282,13 +399,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "comments_mark_comment_spam": {
     "id": "comments_mark_comment_spam",
-    "description": "Marks a comment as spam, hiding it from public view. Reversible via comments_approve_comment or comments_restore_comment.",
+    "description": "Mark a comment as spam and hide it from visitors.\nUse when: A comment is junk and should be classified as spam.\nDon't use when: You want to move it to the trash without labeling it as spam. Use comments_trash_comment.\nArguments: Get the comment id and current version from comments_get_comment or the moderation queue.\nReturns: The result of the moderation change.\nSide effects: Hides the comment from public view and records the spam decision.\nFails when: The comment is missing, the version is stale, or you lack moderation permission.",
+    "purpose": "Mark a comment as spam and hide it from visitors.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -298,14 +414,14 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
-          "description": "The comment's id. Get it from content_read.comment_moderation_queue's items[].id."
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
-          "description": "The comment's current version (CommentRecord.version), for optimistic concurrency. Read it first; a stale value is rejected rather than overwriting."
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
         },
         "note": {
           "type": [
@@ -316,9 +432,15 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
-        "keywords": "comment spam junk abusive reported flag",
+        "keywords": "comment spam junk abusive reported flag hide classify unsolicited",
         "queries": [
           "This comment looks like spam, can you hide it?",
           "How do I flag a comment as junk?",
@@ -331,13 +453,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "comments_trash_comment": {
     "id": "comments_trash_comment",
-    "description": "Soft-deletes a comment (trash), hiding it from public view. This is NOT permanent — a trashed comment can be brought back with comments_restore_comment. For permanent removal, use comments_purge_comment if it is available to you; it waits for a human confirmation card. Otherwise link the human to /admin/trash.",
+    "description": "Move a comment to the trash and hide it from visitors.\nUse when: You want to remove a comment from view while keeping it recoverable.\nDon't use when: You need permanent removal with human confirmation. Use comments_purge_comment if available, or direct the user to the Trash screen.\nArguments: Get the comment id and current version from comments_get_comment or the moderation queue.\nReturns: The result of moving the comment to the trash.\nSide effects: Hides the comment. It can be recovered with comments_restore_comment.\nFails when: The comment is missing, the version is stale, or you lack permission to trash it.",
+    "purpose": "Move a comment to the trash and hide it from visitors.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -347,14 +468,14 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
-          "description": "The comment's id. Get it from content_read.comment_moderation_queue's items[].id."
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
-          "description": "The comment's current version (CommentRecord.version), for optimistic concurrency. Read it first; a stale value is rejected rather than overwriting."
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
         },
         "note": {
           "type": [
@@ -365,7 +486,15 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Move a comment to Trash",
+      "summary": "This moves the selected comment to the Trash, where it can be restored.",
       "search": {
         "keywords": "comment hide remove delete trash reported abusive",
         "queries": [
@@ -380,13 +509,12 @@
         "class": "trash",
         "confirmation": "policy"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "comments_restore_comment": {
     "id": "comments_restore_comment",
-    "description": "Restores a trashed or spam comment back to approved and publicly visible. The v1 restore ladder always targets 'approved', regardless of which status the comment was previously in.",
+    "description": "Restore a trashed or spam comment and make it visible to visitors.\nUse when: You want to undo a trash or spam decision.\nDon't use when: You want to approve a pending comment for the first time. Use comments_approve_comment.\nArguments: Get the comment id and current version from comments_get_comment or the moderation queue.\nReturns: The result of the moderation change.\nSide effects: Returns the comment to approved and makes it visible to visitors.\nFails when: The comment is missing, the version is stale, or you lack moderation permission.",
+    "purpose": "Restore a trashed or spam comment and make it visible to visitors.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -396,14 +524,14 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
-          "description": "The comment's id. Get it from content_read.comment_moderation_queue's items[].id."
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
-          "description": "The comment's current version (CommentRecord.version), for optimistic concurrency. Read it first; a stale value is rejected rather than overwriting."
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
         },
         "note": {
           "type": [
@@ -414,6 +542,12 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment undelete bring back recover unspam un-spam",
@@ -429,8 +563,6 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   }
 }

@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node development/scripts/hygiene-audit.mjs [--repo name=dir ...] [--out dir] [--skip-audit]
-// Defaults: tovu=/Users/la/Programming/Tovu, jini=/Users/la/Programming/tovu-integration-clones/ui-jini,
+// Defaults: tovu=<this checkout>, jini=<the Jini folder beside it>,
 //           out=<Tovu>/ADS-memory/.local-artifacts/extraction-survey/<today>/hygiene
 // Read-only on the repos: git ls-files, file reads, `npm audit` (network, read-only; never `audit fix`).
 // Writes only into --out. Env var VALUES are never read or printed — names only.
@@ -77,12 +77,13 @@ import { collectEnvReads } from "./lib/env-reads.mjs";
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const repoArgs = argv.flatMap((a, i) => (a === "--repo" ? [argv[i + 1]] : []));
+const TOVU = path.resolve(import.meta.dirname, "../..");
 const REPOS = (repoArgs.length ? repoArgs : [
-  "tovu=/Users/la/Programming/Tovu",
-  "jini=/Users/la/Programming/tovu-integration-clones/ui-jini",
+  `tovu=${TOVU}`,
+  `jini=${path.resolve(TOVU, "../Jini")}`,
 ]).map((s) => { const [name, dir] = s.split("="); return { name, dir: path.resolve(dir) }; });
 const today = new Date().toLocaleDateString("en-CA");
-const OUT = path.resolve(opt("--out") ?? `/Users/la/Programming/Tovu/ADS-memory/.local-artifacts/extraction-survey/${today}/hygiene`);
+const OUT = path.resolve(opt("--out") ?? `${TOVU}/ADS-memory/.local-artifacts/extraction-survey/${today}/hygiene`);
 const SKIP_AUDIT = argv.includes("--skip-audit");
 const req = createRequire(path.join(REPOS[0].dir, "package.json"));
 const ts = req("typescript");

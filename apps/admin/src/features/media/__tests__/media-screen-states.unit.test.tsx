@@ -13,8 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__
 import { describe, expect, it, vi } from "vitest";
 
 import { cloneElement, Suspense } from "react";
-import { renderMediaPanel } from "@/media-panel";
-import type { PanelRouteContext } from "@/panel-contracts";
+import { MediaPanel } from "@/media-panel";
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
 import { useMedia, type MediaController } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
@@ -96,6 +95,7 @@ function mediaController(overrides: Partial<MediaController> = {}): MediaControl
     fileInputRef: { current: null },
     selectedFileName: "",
     onFileChange: vi.fn(),
+    takeFiles: vi.fn(),
     upload: vi.fn(async () => {}),
     editingId: null,
     setEditingId: vi.fn(),
@@ -164,8 +164,19 @@ describe("Media screen states", () => {
   });
 
   it("replaces the whole screen with the error when the first load failed", () => {
+    // Jini 0.7.47 says what failed, then the server's reason.
     const { container } = renderMedia({ media: null, error: "Media is unavailable." });
-    expect(container.textContent).toBe("Media is unavailable.");
+    expect(container.textContent).toBe("Could not load media.Media is unavailable.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load media.");
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("offers Try again beside the first-load error when the list can be reloaded", () => {
+    const reload = vi.fn();
+    renderMedia({ media: null, error: "Media is unavailable.", reload });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load media.Media is unavailable.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
@@ -228,10 +239,10 @@ describe("Media screen states", () => {
 });
 
 it("the admin media mount passes a distinct injected hook state to the screen", async () => {
-  const mount = renderMediaPanel({ query: new URLSearchParams() } as PanelRouteContext);
+  const mount = MediaPanel({ tabId: null, itemId: null });
   const useMediaHook = vi.fn(() => mediaController({ media: null, error: "Injected mount state 731" }));
   const { container } = render(<FetchQueryProvider><Suspense fallback={null}>{cloneElement(mount, { hooks: { ...mount.props.hooks, useMediaHook } })}</Suspense></FetchQueryProvider>);
   await screen.findByText("Injected mount state 731");
   expect(useMediaHook).toHaveBeenCalled();
-  expect(container.textContent).toBe("Injected mount state 731");
+  expect(container.textContent).toBe("Could not load media.Injected mount state 731");
 });

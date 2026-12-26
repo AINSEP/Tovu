@@ -94,24 +94,36 @@ export const registerAdminThemeDetailRoute: ContentRouteRegistrar = ({ errors, a
   } }, EXPLORE_MOUNT);
 };
 
+/** The one text reader GET, the save's version check and reset share, so their hashes describe the same text. */
+function exploreReadDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
+  return { readThemeFile: ({ theme, path }: { theme: DiscoveredTheme; path: string }) => readThemeFile({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath: path }) };
+}
+
 /** GET the raw source of one file inside a theme. */
 export const registerAdminThemeFileGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: themeFileGetRoute, deps: {
     ...explorePortDeps({ deps }),
-    readThemeFile: ({ theme, path }: { theme: DiscoveredTheme; path: string }) => readThemeFile({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath: path }),
+    ...exploreReadDeps({ deps }),
+    supportsExpectedHash: true,
   } }, EXPLORE_MOUNT);
 };
 
 /** PUT one file inside a theme (the host's save gate decides what Explore may write). */
 export const registerAdminThemeFilePutRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: themeFilePutRoute, deps: {
+  mountAdminJsonRoute({ errors, app, spec: themeFilePutRoute, deps: themeFilePutDeps({ deps }) }, EXPLORE_MOUNT);
+};
+
+/** The direct route and the operator tool call share the same version check and write rules. */
+export function themeFilePutDeps({ deps }: { deps: ContentRouteDeps }, _optional = {}) {
+  return {
     ...explorePortDeps({ deps }),
     ...exploreWriteDeps({ deps }),
+    ...exploreReadDeps({ deps }),
     isPutWritable: ({ theme, path, writeScope }: { theme: DiscoveredTheme; path: string; writeScope: ThemeFileWriteScope }) => isPutWritable({ theme, path, writeScope }),
     writeThemeFile: ({ theme, path, content, overwriteOversized }: { theme: DiscoveredTheme; path: string; content: string; overwriteOversized: boolean }) =>
       writeThemeFile({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath: path, content }, { overwriteOversized }),
-  } }, EXPLORE_MOUNT);
-};
+  };
+}
 
 /** The originals-catalog side of a single-file reset: the resolved original, its layout check and the byte copy. */
 function resetOriginalDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
@@ -132,7 +144,7 @@ export const registerAdminThemeFileResetRoute: ContentRouteRegistrar = ({ errors
     ...resetOriginalDeps({ deps }),
     restoreGeneratedTree: ({ theme }: { theme: DiscoveredTheme }) => restoreBuiltThemeGeneratedTree({ themeDir: theme.dir, themesRoot: deps.themesDir, manifest: theme.manifest }),
     isGeneratedThemePath: ({ path }: { path: string }) => isGeneratedThemePath({ relativePath: path }),
-    readThemeFile: ({ theme, path }: { theme: DiscoveredTheme; path: string }) => readThemeFile({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath: path }),
+    ...exploreReadDeps({ deps }),
     maxThemeFileBytes: MAX_THEME_FILE_BYTES,
   } }, EXPLORE_MOUNT);
 };

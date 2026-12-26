@@ -34,6 +34,22 @@ function connections(): number {
   return Number(result.stdout.trim());
 }
 
+/**
+ * Open connections once the server has dropped the sockets the pool closed. node-postgres resolves
+ * `pool.end()` before each socket is closed, so the server can still list a backend for a moment
+ * after the store's `close()` returned. A connection that was really leaked never drains, so the
+ * count still ends at 0 only when everything was closed.
+ */
+async function connectionsAfterClose(): Promise<number> {
+  const deadline = Date.now() + 5_000;
+  let open = connections();
+  while (open > 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    open = connections();
+  }
+  return open;
+}
+
 before(async () => {
   process.env[URL_ENV] = freshPostgresDatabase(DATABASE);
   parent = fs.mkdtempSync(path.join(os.tmpdir(), "r1f-boot-site-dir-"));
@@ -75,7 +91,7 @@ test("bootSiteDir on a postgres site opens the store (migrated, workspace resolv
   } finally {
     await closeSiteDirBoot(boot);
   }
-  assert.equal(connections(), 0, "closeSiteDirBoot closed the pool");
+  assert.equal(await connectionsAfterClose(), 0, "closeSiteDirBoot closed the pool");
 });
 
 test("bootSiteDir honors an explicit Postgres workspace instead of the oldest", async () => {
@@ -127,7 +143,7 @@ test("createSiteRouteDeps reuses the store bootSiteDir opened (serve/export pass
     }
   }
   assert.ok(cleared.includes(sweeps[0]!), "composed close must stop the exact guest-chat sweep it started");
-  assert.equal(connections(), 0, "nothing else held a connection open");
+  assert.equal(await connectionsAfterClose(), 0, "nothing else held a connection open");
 });
 
 test("bootSiteDir on a postgres site rejects an unknown --workspace and closes the store it opened", async () => {
@@ -135,7 +151,7 @@ test("bootSiteDir on a postgres site rejects an unknown --workspace and closes t
     name: "ValidationError",
     message: 'resolveWorkspace: no workspace with id "no-such-workspace" exists in this content.db',
   });
-  assert.equal(connections(), 0, "the rejected boot left no connection open");
+  assert.equal(await connectionsAfterClose(), 0, "the rejected boot left no connection open");
 });
 
 test("createSiteRouteDeps refuses overrides.store without workspaceId (the pair rule covers the store too)", async () => {

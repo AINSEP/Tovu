@@ -1,7 +1,8 @@
 {
   "redirects_list": {
     "id": "redirects_list",
-    "description": "Lists the workspace's redirect rules, optionally filtered by status/source/matchType. Rules in the Trash (removed with redirects_tombstone) are not listed; 'disabled' rules here are ones switched off, not removed. Read-only.",
+    "description": "List the site’s URL redirect rules.\nUse when: You want to audit existing forwarding rules or see which ones are active or switched off.\nDon't use when: You already have the id of a specific rule. Use redirects_get.\nArguments: With no filters, the list includes every rule outside the Trash.\nReturns: Read rules for each source, destination, status, and id.\nSide effects: Reads redirect rules without changing site routing.\nFails when: The filters are invalid or you cannot manage redirects.",
+    "purpose": "List the site’s URL redirect rules.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -36,29 +37,34 @@
         }
       }
     },
+    "inputExample": {
+      "status": "active"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "List site redirect rules",
       "search": {
-        "keywords": "url link redirects forward list existing all active disabled rules inventory",
+        "keywords": "url link redirects forward list existing all active disabled rules inventory urls links redirect",
         "queries": [
           "What redirects do we have set up on the site?",
           "Can you show me only the active redirect rules?",
           "Show redirects created by the import, without the rules we added manually.",
           "List all our URL redirect rules.",
-          "What redirects are currently disabled?"
+          "What redirects are currently disabled?",
+          "I need to see redirects filtered by source URL."
         ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "redirects_get": {
     "id": "redirects_get",
-    "description": "Fetches a single redirect rule by id. Read-only.",
+    "description": "Read the source and destination of one redirect rule.\nUse when: You have a rule id and need to see what matches it, where it sends visitors, or its response code.\nDon't use when: You want traffic counts. Use redirects_get_hits.\nArguments: Get the id from redirects_list or an earlier redirect result.\nReturns: Read rule for the source pattern, destination, status code, and whether it is enabled.\nSide effects: Reads the rule without changing it.\nFails when: The id is missing, the rule cannot be found, or you cannot manage redirects.",
+    "purpose": "Read the source and destination of one redirect rule.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -73,10 +79,15 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "Read a redirect rule",
       "search": {
-        "keywords": "url link redirect read view details existing source destination status code rule",
+        "keywords": "url link redirect read view details existing source destination status code rule one specific",
         "queries": [
           "Can you show me the details of this one redirect rule?",
           "I have a redirect id, pull up its info.",
@@ -89,13 +100,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "redirects_get_hits": {
     "id": "redirects_get_hits",
-    "description": "Fetches aggregate hit stats (total hit count, last-hit time) for a redirect rule by id. Read-only. Returns hitCount:0 if the rule has never been hit.",
+    "description": "Check how often one redirect has been used.\nUse when: You are deciding whether an old redirect still receives traffic.\nDon't use when: You want to see where the redirect points. Use redirects_get.\nArguments: Get the redirect id from redirects_list or an earlier redirect result.\nReturns: Read stats.hitCount and stats.lastHitAt. A rule with no recorded use has a count of zero.\nSide effects: Reads traffic totals without changing the rule.\nFails when: The rule cannot be found or you cannot manage redirects.",
+    "purpose": "Check how often one redirect has been used.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -110,10 +120,15 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "Check redirect traffic totals",
       "search": {
-        "keywords": "url link redirect hits traffic clicks visits count statistics used",
+        "keywords": "url link redirect hits traffic clicks visits count statistics used how many people broken followed",
         "queries": [
           "How many times has this redirect actually been used?",
           "When was the last time someone hit this redirect?",
@@ -126,13 +141,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "redirects_create": {
     "id": "redirects_create",
-    "description": "Creates a new manual redirect rule. Rejects an unsafe/disallowed absolute target, collapses a one-hop chain onto an existing active rule's own target, and rejects a resulting cycle. Rejects a duplicate exact-match rule for the same fromPattern.",
+    "description": "Create a redirect from an old URL to a new destination.\nUse when: You moved a page or need a new forwarding rule for one URL or pattern.\nDon't use when: You want to change an existing rule or add many rules. Use redirects_update or redirects_import.\nArguments: Choose a matching rule and use a public site path or an approved external address. A one-hop chain can be shortened to the final destination.\nReturns: Read rule for the saved redirect, including its id and destination.\nSide effects: Saves a new rule that can forward matching public requests.\nFails when: Duplicate exact matches, loops, protected paths, disallowed targets, or insufficient permission prevent the write.",
+    "purpose": "Create a redirect from an old URL to a new destination.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -186,10 +200,18 @@
         }
       }
     },
+    "inputExample": {
+      "matchType": "exact",
+      "fromPattern": "/old-about",
+      "toTarget": "/about",
+      "statusCode": 301
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Create a URL redirect",
       "search": {
-        "keywords": "url link redirect forward moved old new address vanity path 301 302",
+        "keywords": "url link redirect forward moved old new address vanity path 301 302 urls links point route short blog",
         "queries": [
           "Can you set up a new redirect from the old URL to the new one?",
           "How do I create a redirect — will it stop me from making a loop?",
@@ -202,13 +224,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "redirects_update": {
     "id": "redirects_update",
-    "description": "Edits one or more fields on an existing redirect rule. Only provided fields change; omitted fields keep their current value. Same validation as redirects_create.",
+    "description": "Change an existing URL redirect rule.\nUse when: You want to change a destination, status code, or whether a redirect is switched on.\nDon't use when: You want to add a new rule or move a rule to the Trash. Use redirects_create or redirects_tombstone.\nArguments: Get the rule id from redirects_list. Supply only the fields you want to change, plus expectedVersion so a newer edit is not overwritten.\nReturns: Read rule for the updated source, destination, and status.\nSide effects: Saves the fields you provide. Omitted fields stay as they were.\nFails when: The rule is missing, the proposed redirect is invalid or unsafe, or you lack permission.",
+    "purpose": "Change an existing URL redirect rule.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -269,9 +290,20 @@
           "minimum": 0,
           "maximum": 1000,
           "description": "Tie-breaker within an equal-specificity band — higher wins. 0-1000. Omit to default to 0."
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule's version from redirects_list or redirects_get. The change is refused if the rule was edited since."
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect",
+      "status": "disabled"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Edit a URL redirect",
       "search": {
@@ -288,13 +320,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "redirects_tombstone": {
     "id": "redirects_tombstone",
-    "description": "Removes a redirect rule by moving it to the Trash: it stops matching and leaves the redirect rule list (only the Trash shows it). Works on an active or a switched-off rule. Restore it from the Trash, or with redirects_update status 'active'. Idempotent: removing a rule already in the Trash is a no-op.",
+    "description": "Move a URL redirect to the Trash.\nUse when: You want to remove a redirect from the rule list and keep it restorable.\nDon't use when: You want to switch a rule off while keeping it listed. Use redirects_update with disabled status.\nArguments: Use the rule id from redirects_list. You can restore it from the Trash or set its status to active with redirects_update.\nReturns: Read rule for the removed rule and tombstoned for its removal status.\nSide effects: Stops matching public requests and moves the rule to the Trash. Repeating the removal has no additional effect.\nFails when: The rule cannot be found or the removal is not allowed.",
+    "purpose": "Move a URL redirect to the Trash.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -309,8 +340,14 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Trash a redirect rule",
+      "summary": "This moves the selected redirect rule to the Trash, where it can be restored.",
       "search": {
         "keywords": "url link redirect delete remove trash retire restore undo",
         "queries": [
@@ -325,13 +362,12 @@
         "class": "trash",
         "confirmation": "policy"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "redirects_import": {
     "id": "redirects_import",
-    "description": "Creates up to 500 redirect rules in one call. Each rule gets the identical validation a single redirects_create call gets (pattern/target-allowlist/duplicate/cycle checks); a per-rule failure is reported in 'failed' and does not abort the rest of the batch.",
+    "description": "Create several URL redirects in one batch.\nUse when: You moved many URLs and have the old and new addresses for each.\nDon't use when: You need to edit existing redirects or add only one rule. Use redirects_update or redirects_create.\nArguments: Pass an array of rules. Each rule needs the same details you would use to create one redirect.\nReturns: Read created for saved rules and failed for individual rows that could not be saved.\nSide effects: Saves each accepted redirect. A rejected row does not undo other saved rows.\nFails when: A malformed array, too many rows, or insufficient permission prevents the batch. Invalid individual redirects are reported in failed.",
+    "purpose": "Create several URL redirects in one batch.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -343,7 +379,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 500,
-          "description": "1-500 redirect rules to create. Each rule is validated and written through the identical chokepoint a single redirects_create call uses (own pattern/target-allowlist/duplicate/cycle checks); one invalid rule does not abort the rest of the batch — check the response's 'failed' list.",
+          "description": "Between 1 and 500 new redirect rules. The result lists any rejected rules in failed.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -400,10 +436,22 @@
         }
       }
     },
+    "inputExample": {
+      "rules": [
+        {
+          "matchType": "exact",
+          "fromPattern": "/old-about",
+          "toTarget": "/about",
+          "statusCode": 301
+        }
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Import multiple URL redirects",
       "search": {
-        "keywords": "url redirect import bulk upload batch add many rules migrate old urls",
+        "keywords": "url redirect import bulk upload batch add many rules migrate old urls link links redirects csv all at once",
         "queries": [
           "Add redirects for all of these old and new URL pairs.",
           "Import these forwarding rules in one batch after the site migration.",
@@ -414,8 +462,6 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   }
 }

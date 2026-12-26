@@ -42,7 +42,7 @@ test("npm test and the coverage gate take their test passes from coverage-floors
   }
 });
 
-test("the npm runner attempts both passes, forwards arguments only to tsx, and fails if either pass fails", () => {
+test("the npm runner shards both passes, forwards extra arguments only to tsx, and reports either failure", () => {
   // Run the real entrypoint without launching either full suite. Capture its child calls in order.
   const fakeSpawn = `data:text/javascript,${encodeURIComponent(`
     import childProcess from 'node:child_process';
@@ -55,17 +55,26 @@ test("the npm runner attempts both passes, forwards arguments only to tsx, and f
     syncBuiltinESMExports();
   `)}`;
   const extra = "--test-name-pattern=renderer-only";
-  const expected = TEST_PASSES.map((pass) => ({
-    command: process.execPath,
-    args: [...pass.nodeArgs, "--test", ...pass.globs, ...(pass.id === "tsx" ? [extra] : [])],
-  }));
-  for (const [statuses, expectedExit] of [[[0, 0], 0], [[1, 0], 1], [[0, 1], 1]] as const) {
+  const cases = [
+    { statuses: [0, 0], expectedExit: 0 },
+    { statuses: [1, 0], expectedExit: 1, shard: "1/4" },
+    { statuses: [0, 1], expectedExit: 1, shard: "3/4" },
+  ];
+  for (const { statuses, expectedExit, shard } of cases) {
+    const env = { ...process.env, TOVU_TEST_PASS_STATUSES: JSON.stringify(statuses) };
+    if (shard) Object.assign(env, { TEST_SHARD: shard });
+    else Reflect.deleteProperty(env, "TEST_SHARD");
     const child = spawnSync(process.execPath, ["--import", fakeSpawn, "scripts/test.ts", extra], {
       cwd: DESKTOP_ROOT,
-      env: { ...process.env, TOVU_TEST_PASS_STATUSES: JSON.stringify(statuses) },
+      env,
       encoding: "utf8",
       timeout: 10_000,
     });
+    const expected = TEST_PASSES.map(pass => ({
+      command: process.execPath,
+      args: [...pass.nodeArgs, "--test", ...(shard ? [`--test-shard=${shard}`] : []), ...pass.globs,
+        ...(pass.id === "tsx" ? [extra] : [])],
+    }));
     assert.ifError(child.error);
     assert.equal(child.status, expectedExit, child.stderr);
     assert.deepEqual(child.stdout.trim().split("\n").map((line) => JSON.parse(line)), expected);

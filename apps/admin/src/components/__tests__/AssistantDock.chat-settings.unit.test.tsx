@@ -270,11 +270,11 @@ describe("AssistantDock Chat settings", () => {
     fullCliBody = { enabled: false, canEdit: true, unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." };
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
-    // Always on shares the tab but is not a permission: it has its own host lock, so this one leaves it usable.
-    const alwaysOn = await within(modal).findByRole("switch", { name: /Always on/i });
-    const permissions = within(modal).getAllByRole("switch").filter((toggle) => toggle !== alwaysOn);
+    const permissions = within(modal).getAllByRole("switch");
     expect(permissions.length).toBeGreaterThanOrEqual(9); // the master and its eight capabilities
     for (const toggle of permissions) expect(toggle).toBeDisabled();
-    expect(alwaysOn).toBeEnabled();
+    // Always on is not a permission: it has its own host lock, so this env lock leaves it usable.
+    await userEvent.setup().click(await within(modal).findByRole("tab", { name: "Agent behavior" }));
+    expect(await within(modal).findByRole("switch", { name: /Always on/i })).toBeEnabled();
   });
 });

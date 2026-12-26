@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createNoopObservabilityPort, type ObservabilityPort, type OperationAttributes } from "@jini-ai/core/contracts/observability";
 import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";

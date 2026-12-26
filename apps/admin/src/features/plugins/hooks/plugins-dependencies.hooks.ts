@@ -21,7 +21,7 @@ export const defaultPluginsPort: PluginsPort = {
   uninstallPlugin: ({ id }, _optional = {}) => pluginsApi.uninstallPlugin({ pluginId: id }),
   getPluginFiles: ({ id }, _optional = {}) => pluginsApi.getPluginFiles({ pluginId: id }),
   getProviderSettings: ({ id }, _optional = {}) => pluginsApi.getPluginProviderSettings({ pluginId: id }),
-  saveProviderSettings: ({ id, values }, _optional = {}) => pluginsApi.savePluginProviderSettings({ pluginId: id, values }),
+  saveProviderSettings: ({ id, values, revision }, _optional = {}) => pluginsApi.savePluginProviderSettings({ pluginId: id, values, revision }),
 };
 
 /** Seed state for {@link createFakePluginsPort}. */

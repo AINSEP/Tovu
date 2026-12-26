@@ -241,7 +241,9 @@ test("listener failure leaves site hosting available without falling back to a l
   assert.match(h.warns[0]!, /desktop tools.*retry/i);
   assert.match(h.warns[0]!, /Error/);
   assert.match(h.warns[0]!, /EADDRINUSE/);
-  assert.doesNotMatch(h.warns[0]!, /boom|SECRETSECRETSECRETSECRET/);
+  // bug#1131: the log says why (the message), not only the class; a credential inside it is masked.
+  assert.match(h.warns[0]!, /boom/);
+  assert.doesNotMatch(h.warns[0]!, /SECRETSECRETSECRETSECRET/);
 });
 
 test("a Locked restart awaits owned partition admission before probing a valid identity and never redeems", async t => {

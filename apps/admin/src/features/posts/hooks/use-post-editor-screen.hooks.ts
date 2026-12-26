@@ -11,6 +11,7 @@ import type { PostEditorActions } from "@jini-ai/cms/react/posts/editor/header/P
 import type { PostEditorHeader } from "@jini-ai/cms/react/posts/editor/header/PostEditorHeader";
 import type { PostEditorNotices } from "@jini-ai/cms/react/posts/editor/notices/PostEditorNotices";
 import type { PostEditorSlugCollisionWarning } from "@jini-ai/cms/react/posts/editor/notices/PostEditorSlugCollisionWarning";
+import { resolvePostPreviewBranches } from "@jini-ai/cms/react/posts/post-editor-rules";
 import type { PostPreview } from "@jini-ai/cms/react/posts/editor/preview/PostPreview";
 import type { PostEditorTemplateModalGateProps } from "@jini-ai/admin/posts/editor/template/PostEditorTemplateModalGate";
 import { TemplateSourceModal } from "@/components/TemplateSource/TemplateSourceModal";
@@ -82,7 +83,7 @@ function noticesBundle({ ctrl, post }: ReadyInput): PostEditorReadyScreen["notic
     discardRecoveredDraft: ctrl.discardRecoveredDraft,
     autosaveStaleBasis: ctrl.autosaveStaleBasis,
     saveConflict: ctrl.saveConflict,
-    saveOverwritingConflict: ctrl.saveOverwritingConflict,
+    saveOverwritingConflict: ctrl.saveOverwritingConflict, saving: ctrl.saving,
     dismissSaveConflict: ctrl.dismissSaveConflict,
     pendingExternalVersion: ctrl.pendingExternalVersion,
     loadExternalChange: ctrl.loadExternalChange,
@@ -150,9 +151,15 @@ function slugCollisionBundle({ ctrl }: ReadyInput): PostEditorReadyScreen["slugC
 }
 
 function previewBundle({ ctrl, post, device }: ReadyInput): PostEditorReadyScreen["preview"] {
+  const { canShowPendingContentPreview } = resolvePostPreviewBranches(ctrl);
   return {
     postId: post.id,
     bodyJson: ctrl.bodyJson,
+    // The renderer treats these fields as pending edits, so send them only for the preview form
+    // the controller will submit. Otherwise a published preview waits on a POST that never runs.
+    ...(canShowPendingContentPreview ? {
+      pendingFields: { author: ctrl.author, showAuthor: ctrl.showAuthor, featuredMediaId: ctrl.featuredMediaId },
+    } : {}),
     slug: ctrl.slug,
     status: ctrl.status,
     scheduled: ctrl.scheduled,

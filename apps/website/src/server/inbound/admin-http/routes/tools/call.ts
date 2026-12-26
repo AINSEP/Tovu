@@ -1,5 +1,6 @@
 import type { ToolDescriptor } from "@jini-ai/core";
-import { defineJsonRoute, err, ok, validationError, type Result, type RouteInputContext, type RouteErrorPorts, type ServerApiError } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, err, ok, routeReply, validationError, type JsonRouteSpec, type Result, type RouteInputContext, type RouteErrorPorts, type ServerApiError } from "@jini-ai/core/contracts/server";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { Express, Request, Response } from "express";
@@ -10,12 +11,14 @@ import type { OperatorPrincipalRecord } from "../../dev-auth.js";
 
 const TOOL_FIELDS = {
   redirects_create: ["matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
-  redirects_update: ["id", "status", "matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
+  redirects_update: ["id", "status", "matchType", "fromPattern", "toTarget", "statusCode", "priority", "override", "expectedVersion"],
 } as const;
 type PilotToolId = keyof typeof TOOL_FIELDS;
-type CallInput = { toolId: string; input: Record<string, unknown> };
-type CallOutput = { data: unknown; executionId: string };
+type CallInput = { toolId: string; input: Record<string, unknown>; raw: RouteInputContext };
+type CallOutput = unknown;
 type OperatorRun = { id: string; initiator: "operator-session" };
+type CallContext = Parameters<JsonRouteSpec<CallInput, CallOutput, AdminToolCallDeps, OperatorPrincipalRecord>["handle"]>[0];
+export type OperatorWrite = (required: Pick<CallContext, "input" | "context" | "authorize">, optional?: { signal?: AbortSignal | undefined }) => Promise<Result<CallOutput>>;
 
 export interface LocalAccessShell {
   acceptsCapability(required: { req: Request }): boolean;
@@ -25,6 +28,7 @@ export interface LocalAccessShell {
 export interface AdminToolCallDeps extends AdminJsonRoutePortDeps {
   localAccess?: LocalAccessToolHost & LocalAccessShell;
   trustedShell?: { appendCookie(): void };
+  operatorWrites?: ReadonlyMap<string, OperatorWrite>;
   execute: ToolExecutor["execute"];
   describe(required: { toolId: string }): ToolDescriptor | undefined;
   mintOperationId(): string;
@@ -35,11 +39,11 @@ function asRecord({ value }: { value: unknown }, _optional = {}): Record<string,
     ? value as Record<string, unknown> : undefined;
 }
 
-function parseCall({ body, query }: Pick<RouteInputContext, "body" | "query">, _optional = {}): Result<CallInput> {
-  if (Object.keys(query).length !== 0) {
+function parseCall(raw: RouteInputContext, _optional = {}): Result<CallInput> {
+  if (Object.keys(raw.query).length !== 0) {
     return err({ error: validationError({ message: "Send the tool call in the request body, without query parameters." }) });
   }
-  const candidate = asRecord({ value: body });
+  const candidate = asRecord({ value: raw.body });
   if (!candidate || Object.keys(candidate).some(key => key !== "toolId" && key !== "input")) {
     return err({ error: validationError({ message: "Send only toolId and input when calling a tool." }) });
   }
@@ -47,7 +51,7 @@ function parseCall({ body, query }: Pick<RouteInputContext, "body" | "query">, _
   if (typeof candidate.toolId !== "string" || !input) {
     return err({ error: validationError({ message: "Enter a tool ID and send its input as an object." }) });
   }
-  return ok({ value: { toolId: candidate.toolId, input } });
+  return ok({ value: { toolId: candidate.toolId, input, raw } });
 }
 
 function isPilotTool(required: { toolId: string }, _optional = {}): required is { toolId: PilotToolId } {
@@ -85,6 +89,11 @@ function failedCall({ result }: { result: ToolExecutionResult }, _optional = {})
   }
   // The model result may include input and recovery guidance. Only use its allowlisted code.
   if (result.errorKind === "validation") {
+    if (result.error?.startsWith(`${VERSION_CONFLICT_CODE}:`)) {
+      return ok({ value: routeReply({ status: 409, body: { error: {
+        code: VERSION_CONFLICT_CODE, message: "This redirect changed since it was read. Read it again before updating.",
+      } } }) });
+    }
     const code = /^REDIRECTS_[A-Z_]+(?=:)/.exec(result.error ?? "")?.[0] ?? "";
     return err({ error: REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION! });
   }
@@ -98,7 +107,7 @@ async function handleLocalAccess({ call, context, deps, signal }: {
   if (!deps.trustedShell || !await canManageLocalAccess({ host: deps.localAccess, principalId: context.id })) {
     return err({ error: { code: "FORBIDDEN", message: "Open this site as the owner in Tovu Desktop." } });
   }
-  const result = await deps.execute({ ...call, principal: { id: context.id },
+  const result = await deps.execute({ toolId: call.toolId, input: call.input, principal: { id: context.id },
     run: { id: `operator-session:${deps.mintOperationId()}` } }, signal ? { signal } : {});
   if (result.errorKind === "validation") return err({ error: validationError({ message: "Check the local access mode and input fields." }) });
   const localAccess = asRecord({ value: result.output })?.localAccess;
@@ -109,11 +118,19 @@ async function handleLocalAccess({ call, context, deps, signal }: {
   return ok({ value: { data: { localAccess }, executionId: result.executionId } });
 }
 
-async function handleCall({ input: call, context, deps }: {
-  input: CallInput; context?: OperatorPrincipalRecord | undefined; deps: AdminToolCallDeps;
-}, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<CallOutput>> {
-  if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to edit redirects." } });
+async function handleCall({ input: call, context, deps, authorize }: CallContext,
+  { signal }: { signal?: AbortSignal | undefined } = {},
+): Promise<Result<CallOutput>> {
+  if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to use admin tools." } });
   if (LOCAL_ACCESS_TOOL_IDS.has(call.toolId)) return handleLocalAccess({ call, context, deps, signal });
+  const operatorWrite = deps.operatorWrites?.get(call.toolId);
+  if (operatorWrite) return operatorWrite({ input: call, context, ...(authorize ? { authorize } : {}) }, { signal });
+  return handleRedirect({ call, context, deps, signal });
+}
+
+async function handleRedirect({ call, context, deps, signal }: {
+  call: CallInput; context: OperatorPrincipalRecord; deps: AdminToolCallDeps; signal: AbortSignal | undefined;
+}, _optional = {}): Promise<Result<CallOutput>> {
   if (!isPilotTool(call) || !admitted({ descriptor: deps.describe({ toolId: call.toolId }) })) {
     return err({ error: { code: "FORBIDDEN", message: "Only redirect creation and updates and local access controls are available through this admin tool route." } });
   }
@@ -148,8 +165,8 @@ export function registerAdminToolCallRoute({ app, errors, deps }: {
       const host = deps.localAccess;
       return host?.acceptsCapability({ req }) ? { ...deps, trustedShell: { appendCookie: () => host.appendCookie({ req, res }) } } : deps;
     },
-    sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to edit redirects. API keys are not accepted here." },
-    workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot edit redirects in that workspace." } } }),
+    sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to use admin tools. API keys are not accepted here." },
+    workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot use admin tools in that workspace." } } }),
     failure: { operation: "admin.tools.call", code: "INTERNAL_ERROR",
       message: EDIT_RESULT_UNKNOWN, failure: { step: "Edit redirect", action: CHECK_REDIRECT_LIST } },
   });

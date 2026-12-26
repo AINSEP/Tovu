@@ -5,7 +5,8 @@
  * against fakes: Electron (`net`, `session`, `BrowserWindow`), the child spawn, the crash-safety
  * registry, the shared-sites lease and the clock all arrive as ports. This module does no I/O itself.
  */
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { CliMode } from "../../tovu-server.ts";
 import type { DesktopAgentService } from "../../desktop-agent-service.ts";
 
@@ -221,7 +222,8 @@ async function spawnSiteServer<TServer extends SiteBackendServer>({ siteDir, ctx
   const captureBridge = await ports.startCaptureBridge();
   let desktopMcpEnv: Record<string, string> | undefined;
   try { desktopMcpEnv = await ports.desktopMcpEnv?.(); }
-  catch (error) { ports.warn({ message: `tovu-desktop: desktop tools listener unavailable; retrying automatically. Cause: ${describeErrorForLog({ err: error })}` }); }
+  // The message is what says why (a class name alone is "Error(ECONNREFUSED)"); the shared redactor masks any credential in it.
+  catch (error) { ports.warn({ message: `tovu-desktop: desktop tools listener unavailable; retrying automatically. Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}` }); }
   let server: TServer;
   try {
     server = await ports.startServer({

@@ -248,7 +248,7 @@ async function resume({ baseUrl, cookie, body, browserCursor }: { baseUrl: strin
   return { status: res.status, text: await res.text() };
 }
 
-const REFUSAL = JSON.stringify({ error: "This request expired. Ask again." });
+const REFUSAL = JSON.stringify({ error: { code: "BAD_REQUEST", message: "This request expired. Ask again." } });
 
 test("admin resume answers the parked card exactly once through the daemon's guarded answer", { timeout: 60_000 }, async (t) => {
   const { baseUrl, cookie, conversationId, ownerId } = await boot(t);
@@ -508,7 +508,7 @@ async function enableVisitorAsk({ t, deps, siteOrigin }: { t: import("node:test"
   const providerUrl = await startStubProviderServer(t, (count: number, body: Record<string, unknown>) => {
     providerRequests.push(body);
     return count === 1
-      ? { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "list_categories", args: {}, id: "ask-call" } }] }, index: 0 }] }) }
+      ? { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "list_categories", args: {}, id: "ask-call" } }] }, finishReason: "STOP", index: 0 }] }) }
       : { status: 200, body: chunk({ candidates: [{ content: { role: "model", parts: [{ text: "Finished." }] }, finishReason: "STOP", index: 0 }] }) };
   });
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
@@ -563,9 +563,12 @@ test("server shutdown abandons every parked visitor and admin approval once", { 
   serving.releaseOnShutdown();
 
   const adminLate = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: admin.runId, interruptId: admin.finished.outcome!.interrupts[0]!.id }) });
-  assert.deepEqual([adminLate.status, adminLate.text, answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");
+  // The serving app's request tracker adds its request id to the shared error envelope; the rest is the refusal.
+  const { requestId, ...adminRefusal } = (JSON.parse(adminLate.text) as { error: { requestId?: string } }).error;
+  assert.equal(typeof requestId, "string", "the refusal carries the request id");
+  assert.deepEqual([adminLate.status, JSON.stringify({ error: adminRefusal }), answers.length], [400, REFUSAL, 0], "the admin approval is gone after shutdown");
   const visitorLate = await visitor.lateAllow();
-  assert.deepEqual([visitorLate.status, (await visitorLate.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED], "the visitor approval is gone after shutdown");
+  assert.deepEqual([visitorLate.status, (await visitorLate.json() as { error: { message: string } }).error.message], [400, VISITOR_APPROVAL_EXPIRED], "the visitor approval is gone after shutdown");
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(providerRequests.length, 1, "the held visitor call ended: no continuation ran");
 });

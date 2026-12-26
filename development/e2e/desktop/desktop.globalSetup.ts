@@ -53,6 +53,6 @@ export default async function desktopGlobalSetup(): Promise<void> {
   }
   execFileSync("npm", ["run", "build"], { cwd: DESKTOP_DIR, stdio: "inherit" });
   assertFresh(path.join(DESKTOP_DIR, "dist", "renderer", "index.html"), path.join(DESKTOP_DIR, "src", "renderer"), "The renderer build did not refresh it.");
-  assertFresh(path.join(DESKTOP_DIR, "dist", "preload", "preload.mjs"), path.join(DESKTOP_DIR, "src", "preload"), "The preload build did not refresh it.");
+  assertFresh(path.join(DESKTOP_DIR, "dist", "preload", "preload.cjs"), path.join(DESKTOP_DIR, "src", "preload"), "The preload build did not refresh it.");
   assertFresh(path.join(ADMIN_DIR, "dist", "index.html"), path.join(ADMIN_DIR, "src"), "Run `npm run build` in apps/admin first; the site tab's guest admin is served from that build.");
 }

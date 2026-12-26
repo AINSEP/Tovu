@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { Server } from "node:http";
 import test from "node:test";
 import { selectConnectedDestination, type PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
-import { listKnownLiveOrigins } from "@jini-ai/diagnostics/web-evidence/live-url";
-import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { listKnownLiveOrigins } from "@jini-ai/observability/web-evidence/live-url";
+import { readPageBodyOptions, shapePageBody } from "@jini-ai/observability/web-evidence/page-body";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { fetchPublishedPage, type FetchPublishedPageDeps, type FetchPublishedPageOptions } from "@jini-ai/diagnostics/web-evidence/published-page";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { fetchPublishedPage, type FetchPublishedPageDeps, type FetchPublishedPageOptions } from "@jini-ai/observability/web-evidence/published-page";
+import { trackFetch } from "@jini-ai/observability";
 
 const origin = "https://site.example";
 
@@ -39,7 +39,7 @@ function peer(required: { baseUrl: string; updatedAt: string; keyed: boolean }):
 test("L131: origin sources retain keyed peers and latest connected peer, normalize, sort and deduplicate", async () => {
   const rows = [peer({ baseUrl: "https://old.example", updatedAt: "a", keyed: false }), peer({ baseUrl: origin + "/path", updatedAt: "b", keyed: false }), peer({ baseUrl: "https://keyed.example", updatedAt: "a", keyed: true })];
   assert.deepEqual(await listKnownLiveOrigins({ selectConnectedDestination, workspaceId: "w" }), []);
-  assert.deepEqual(await listKnownLiveOrigins({ selectConnectedDestination, workspaceId: "w", publishContentPeerRepo: { listByWorkspace: async input => { assert.equal(input.workspaceId, "w"); return rows; } }, publishHistoryStore: { listLiveUrls: async input => { assert.equal(input.workspaceId, "w"); return [origin, "https://history.example/page"]; } } }), ["https://history.example", "https://keyed.example", origin]);
+  assert.deepEqual(await listKnownLiveOrigins({ selectConnectedDestination, workspaceId: "w", publishContentPeerRepo: { listByWorkspace: async input => { assert.equal(input.workspaceId, "w"); return rows; } }, publishHistoryStore: { listLiveUrls: async input => { assert.equal(input.workspaceId, "w"); return [origin, "https://history.example/page"]; } } }), ["https://history.example/page", "https://keyed.example", origin, origin + "/path"]);
   assert.deepEqual(await listKnownLiveOrigins({ selectConnectedDestination, workspaceId: "w", publishHistoryStore: { listLiveUrls: async () => Array.from({ length: 200 }, () => origin) } }), [origin]);
   await assert.rejects(listKnownLiveOrigins({ selectConnectedDestination, workspaceId: "w", publishHistoryStore: { listLiveUrls: async () => Array.from({ length: 201 }, () => origin) } }), { message: "fetch_live_url: more than 200 distinct live addresses are recorded. Review the publish history before fetching." });
 });

@@ -28,10 +28,10 @@ test("admin screens expose each panel purpose and its entity/query contract to t
   const result = await buildSiteCapabilities({ deps, input: { principalId: PRINCIPAL_ID } });
   const screen = result.sections.adminScreens?.data?.screens.find(row => row.id === "agent-plugins");
   assert.ok(screen);
-  assert.equal(screen.description, "Manage agent plugins: install, view details, turn on/off.");
+  assert.equal(screen.description, "Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Add a plugin and Marketplace.");
   assert.equal(screen.path, "/addons/agent-plugins");
   assert.deepEqual(screen.entityTargets, [{ type: "agent-plugin", routeTemplate: "/addons/agent-plugins" }]);
-  assert.deepEqual(screen.allowedQueryParams?.tab, ["installed", "downloaded", "add", "marketplace"]);
+  assert.deepEqual(screen.allowedQueryParams?.tab, ["installed", "add", "marketplace"]);
 });
 
 test("admin screens expose the unsaved-post route without reserving a post slug", async () => {

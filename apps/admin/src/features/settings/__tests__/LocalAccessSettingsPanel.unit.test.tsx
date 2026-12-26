@@ -2,6 +2,7 @@ import { DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
 import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it, vi } from "vitest";
 import { kit } from "../SettingsUi";
+import { LocalAccessSettingsPanel } from "../LocalAccessSettingsPanel";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,4 +66,35 @@ it("shows the effective mode and copies current MCP details only on demand", asy
     { toolId: "settings.local_access.set", input: { localAccess: "locked" } },
     { toolId: "settings.local_access.set", input: { localAccess: "open" } },
   ]);
+});
+
+it("shows the server's reason when a mode change or a connection copy is refused", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === languagePath) return Response.json({ data: [] });
+    if (String(url).endsWith("/local-access/mcp-connection")) {
+      return Response.json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." }, { status: 503 });
+    }
+    const body = JSON.parse(String(init.body));
+    if (body.toolId === "settings.local_access.set") {
+      return Response.json({ code: "CONFLICT", error: "The Desktop app is restarting." }, { status: 409 });
+    }
+    return Response.json({ data: { localAccess: "locked" } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderPrivacy();
+  fireEvent.click(await screen.findByRole("button", { name: "Copy MCP connection" }));
+  await screen.findByText("Could not copy the connection. Check the current mode and clipboard permissions. Check Local access and try copying again.");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  await screen.findByText("Could not confirm the change. Reopen Privacy to check the current mode. The Desktop app is restarting.");
+});
+
+it("renders the effective access mode using the injected locale hook", async () => {
+  const useLocale = vi.fn(() => "es");
+  const fetch = vi.fn(async () => Response.json({ data: { localAccess: "open" } }));
+  vi.stubGlobal("fetch", fetch);
+  render(<LocalAccessSettingsPanel useAdminLocaleHook={useLocale} />);
+  expect(await screen.findByRole("button", { name: "Abierto" })).toHaveAttribute("aria-pressed", "true");
+  expect(useLocale).toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

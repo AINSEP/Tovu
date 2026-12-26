@@ -4,7 +4,7 @@ import test from "node:test";
 import { createToolExecutor } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import type { CapabilityDef } from "@jini-ai/core/contracts/capabilities";
 import type { ToolRegistration } from "@jini-ai/core";
@@ -47,7 +47,10 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
   const result = await createToolExecutor({ registry }).execute({
     principal: { id: "owner" }, run: { id: "run-unclassified" }, toolId: UNCLASSIFIED, input: {},
   }, { emitSurface: async () => { cards++; } });
-  assert.deepEqual(result, { executionId: result.executionId, status: "denied" });
+  // The refusal must say why, so the assistant can tell the person to open the admin.
+  const { error, ...refusal } = result;
+  assert.deepEqual(refusal, { executionId: result.executionId, status: "denied", errorCode: "TOOL_OPERATION_DENIED" });
+  assert.match(String(error), /^frontend_disconnected \(retryable\): no admin tab is connected/);
   assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 

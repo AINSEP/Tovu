@@ -37,7 +37,8 @@ jobs:
     # Keep setup in sync with the Root tests job in test-branch.yml.
     services:
       postgres:
-        image: postgres:16
+        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        image: postgres:18
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: >-
@@ -57,21 +58,41 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/site-chat/package-lock.json
+            apps/admin/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
+        id: install
         run: node development/scripts/install-without-desktop.mjs ci
       - name: Build packages/sdk
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
       - name: Install site-chat dependencies
+        id: chat
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/site-chat
+      # Some server tests load the admin's own package (editor schema, assistant activation).
+      - name: Install admin dependencies
+        id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Headless Chromium for the layout tests
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
+        id: db
+        if: ${{ !cancelled() }}
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
       - name: Video preview binaries
+        id: video
+        if: ${{ !cancelled() }}
+        # A stalled download once held a shard until the job limit, so its tests never ran.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils ffmpeg
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Test selected files
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.db.outcome == 'success' && steps.video.outcome == 'success' && steps.sdk.outcome == 'success' }}
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -119,10 +140,16 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Test selected admin files
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
         env:
           TEST_FILES: ${{ inputs.files }}
         shell: bash
@@ -152,11 +179,21 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
-      - run: npm ci --prefix apps/site-chat
-      - run: npx --no-install playwright install --with-deps --only-shell chromium
-      - run: >-
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.sdk.outcome == 'success' }}
+        run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable' --retries=0

@@ -2,7 +2,7 @@ import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributions } from "@jini-ai/core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import test from "node:test";
 

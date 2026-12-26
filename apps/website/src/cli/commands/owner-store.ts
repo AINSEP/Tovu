@@ -28,7 +28,7 @@ import { assertCredentialFreeField } from "#src/contracts/core/credential-token"
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { assertTestHomeIsolation, createSitesWorkspace, type SitesWorkspace } from "#src/platform/site-dir/index";
-import { mapOwnerApiKey } from './owner-store-mapping.js';
+import { LegacySourceControlKeyError, mapOwnerApiKey } from './owner-store-mapping.js';
 import { openProjectStore } from '#src/server/runtime/composition/project-store';
 import { EMPTY_IMPORT, importLegacyKeys, type LegacyImportReport } from "./owner-store-import.js";
 
@@ -214,7 +214,8 @@ function legacyFiles({ userDataDir }: { userDataDir: string }, _options = {}) {
 
 /** Read-only state for the desktop's start-up cleanup: only `empty` (0 entries AND 0 grants) may be
  * deleted. A store holding entries is `available` while the dry run would import something new, and
- * `settled` once nothing is new (so the notice stops after an import). No key is read for counting,
+ * `settled` once nothing is new (so the notice stops after an import, and when the only keys left are
+ * older ones the import cannot read). No key is read for counting,
  * and nothing is deleted here: the desktop removes an `empty` store after this process has exited.
  * @complexity Two count queries; a dry-run plan only when the store holds entries.
  */
@@ -243,10 +244,30 @@ async function importRequest({ request, userDataDir }: { request: Record<string,
   // The legacy readers order every row, so the same source always serializes the same way.
   const sourceDigest = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
   if (request.apply && request.expectedDigest !== sourceDigest) throw new ImportSourceChangedError();
-  const entries = await Promise.all(snapshot.entries.map(async entry => entry.ownerKey === 'tovu'
-    ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry));
-  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean }) }, optional);
+  const { entries, unreadable } = await mapLegacyEntries({ entries: snapshot.entries });
+  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean, unreadable }) }, optional);
   return { ...report, sourceDigest };
+}
+
+/** Map each Tovu-owned entry to the key it becomes. An older source-control key the host cannot map
+ * (no bundled provider, or no token) is set aside by id and imported by nothing, so one bad row no
+ * longer stops the readable ones; any other failure still rejects the whole import.
+ * @returns The entries (an unmappable one stays as read) and the ids of the unmappable ones.
+ * @complexity O(entries); one provider-registry load per source-control entry.
+ */
+async function mapLegacyEntries({ entries }: { entries: LegacyOwnerSnapshot["entries"] }, _options = {}): Promise<{ entries: LegacyOwnerSnapshot["entries"]; unreadable: Set<string> }> {
+  const unreadable = new Set<string>();
+  const mapped = await Promise.all(entries.map(async entry => {
+    if (entry.ownerKey !== 'tovu') return entry;
+    try {
+      return { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) };
+    } catch (error) {
+      if (!(error instanceof LegacySourceControlKeyError)) throw error;
+      unreadable.add(entry.id);
+      return entry;
+    }
+  }));
+  return { entries: mapped, unreadable };
 }
 
 /** owner.db read-only; its key is only read. An empty store needs no key and yields nothing. */

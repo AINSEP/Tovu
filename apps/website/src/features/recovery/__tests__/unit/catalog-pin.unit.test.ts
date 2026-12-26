@@ -4,7 +4,7 @@ import test from "node:test";
 import { recoveryAgentToolCatalog } from "../../tool-copy.js";
 
 /** Pins the model-facing recovery catalog byte-for-byte, so moving or re-binding it cannot drift the wording. */
-const PINNED_SHA256 = "c43f3dd6aabc998801a68b3566d48cd57796cd02b2668eaf7da26f66ba1432c6";
+const PINNED_SHA256 = "5378d4a0c5a7de82365ed7103936bc5295f46eca20c58d722dd88f340c6bad37";
 
 const EXPECTED = [
   ["backup_list_restore_points", "backup.read", "none"],
@@ -24,7 +24,15 @@ test("recovery catalog: backup guidance names the host's backup tools, export pa
   const capabilities = recoveryAgentToolCatalog.find((t) => t.name === "backup_get_capabilities");
   assert.equal(
     capabilities?.description,
-    "Reports this site's restore-point cost class and mechanism kind. For private full-site repository backups, call source_control_get_capabilities to discover installed hosts (including disabled ones), then site_backup_plan → site_backup_push. Portable .tovu.zip exports are available under Admin → Sites → Export. Rendered static output commits are a separate publishing workflow.",
+    [
+      "Check which restore-point mechanism is available for this site.",
+      "Use when: You want to find out whether restore-point captures are available and whether they require cost acknowledgment. For private full-site repository backups, call source_control_get_capabilities to discover installed hosts (including disabled ones), then site_backup_plan → site_backup_push. Portable .tovu.zip exports are available under Admin → Sites → Export. Rendered static output commits are a separate publishing workflow.",
+      "Don't use when: You want to find existing backups or investigate a recovery warning. Use backup_list_restore_points or recovery_get_status.",
+      "Arguments: No arguments.",
+      "Returns: costClass and kind, plus any host-provided capability guidance.",
+      "Side effects: Reads backup capabilities.",
+      "Fails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.",
+    ].join("\n"),
   );
   const plan = recoveryAgentToolCatalog.find((t) => t.name === "backup_plan_restore");
   const schema = plan?.inputSchema as { properties: { restorePointId: { description: string } } } | undefined;

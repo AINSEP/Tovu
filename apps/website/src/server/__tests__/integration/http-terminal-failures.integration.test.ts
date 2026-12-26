@@ -1,7 +1,7 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createNoopObservabilityPort, type ErrorReport } from "@jini-ai/core/contracts/observability";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { createTovuErrorReporter } from "../../runtime/composition/error-reporter.js";

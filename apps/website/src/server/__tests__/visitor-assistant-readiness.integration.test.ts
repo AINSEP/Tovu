@@ -136,7 +136,7 @@ for (const missing of ["key", "model", "unreadable-key", "unsupported-provider"]
     assert.doesNotMatch(html, /tovu-site-assistant-root|data-jini-chat-loader|\/site-chat\//);
     const chat = await fetch(f.baseUrl + "/api/site-assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Hello" }) });
     assert.equal(chat.status, 503);
-    assert.equal((await chat.json()).code, missing === "model" ? "MODEL_NOT_CONFIGURED" : missing === "unsupported-provider" ? "PROVIDER_UNSUPPORTED" : "NOT_CONFIGURED");
+    assert.equal((await chat.json()).error.code, missing === "model" ? "MODEL_NOT_CONFIGURED" : missing === "unsupported-provider" ? "PROVIDER_UNSUPPORTED" : "NOT_CONFIGURED");
     assert.equal(f.providerCalls(), 0);
   });
 }
@@ -169,11 +169,11 @@ for (const variant of ["react", "vanilla"] as const) {
       const chat = await fetch(f.baseUrl + "/api/site-assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Hello" }) });
       assert.equal(chat.status, 503);
       assert.match(chat.headers.get("content-type") ?? "", /application\/json/);
-      const error = await chat.json();
+      const { error } = await chat.json();
       assert.equal(error.code, removed === "key" ? "NOT_CONFIGURED" : "MODEL_NOT_CONFIGURED");
-      assert.match(error.error, /^The assistant couldn't answer right now/);
-      assert.ok(error.errorId);
-      assert.doesNotMatch(error.error, /provider|model|key/i);
+      assert.match(error.message, /^The assistant couldn't answer right now/);
+      assert.ok(error.details.errorId);
+      assert.doesNotMatch(error.message, /provider|model|key/i);
       assert.equal(f.providerCalls(), 0, "unusable requests never open a stream or call the provider");
       assert.equal(await resolveSiteAssistantWidgetForRequest({ request: { header: () => undefined }, deps: f.deps }), false);
     });
@@ -189,19 +189,19 @@ test("visitorai: imported enabled state with no credential emits no widget and c
   assert.doesNotMatch(await page.text(), /tovu-site-assistant-root|data-jini-chat-loader|\/site-chat\//);
   const chat = await fetch(f.baseUrl + "/api/site-assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Hello" }) });
   assert.equal(chat.status, 503);
-  const publicError = await chat.json();
-  assert.match(publicError.error, /^The assistant couldn't answer right now/);
-  assert.ok(publicError.errorId);
+  const { error: publicError } = await chat.json();
+  assert.match(publicError.message, /^The assistant couldn't answer right now/);
+  assert.ok(publicError.details.errorId);
   assert.equal(f.providerCalls(), 0);
   await deleteSiteAssistantCredential({ deps: { repo: f.deps.siteAssistantCredentialRepo, clock: f.deps.clock }, workspaceId: f.deps.workspaceId });
   const off = await put({ ...f, path: "/assistant/settings", body: { publicEnabled: false } });
   assert.equal(off.status, 200, "an operator can always turn the stale flag off");
   const disabled = await fetch(f.baseUrl + "/api/site-assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "Hello" }) });
   assert.equal(disabled.status, 404);
-  const disabledError = await disabled.json();
+  const { error: disabledError } = await disabled.json();
   assert.equal(disabledError.code, "ASSISTANT_DISABLED");
-  assert.ok(disabledError.errorId);
-  assert.match(disabledError.error, /^The assistant couldn't answer right now/);
+  assert.ok(disabledError.details.errorId);
+  assert.match(disabledError.message, /^The assistant couldn't answer right now/);
 });
 
 test("visitorai: an alias cannot bypass credential validation on the generic write API", async t => {

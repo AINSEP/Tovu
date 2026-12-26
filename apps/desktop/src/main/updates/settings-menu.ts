@@ -10,6 +10,7 @@ import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/prefere
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
 import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
+import { appMenus, CLOSE_ITEM, EDIT_MENU, pageWindowMenus, WINDOW_MENU } from "../windows/page-window-menu.ts";
 import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 
@@ -95,8 +96,7 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
   openRecent: (args: { dir: string }) => void;
 }, _optionalArgs = {}): MenuItemConstructorOptions[] {
   return [
-    // `as const`: a conditional spread otherwise widens this role, and every entry after it, to `string`.
-    ...(platform === "darwin" ? [{ role: "appMenu" } as const] : []),
+    ...appMenus({ platform }),
     {
       label: "File",
       submenu: [
@@ -109,11 +109,12 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
               : recents.map((dir) => ({ label: dir, click: () => openRecent({ dir }) })),
         },
         { type: "separator" },
-        { role: "close" },
+        CLOSE_ITEM,
       ],
     },
-    { role: "editMenu" },
+    EDIT_MENU,
+    ...pageWindowMenus({}),
     settings,
-    { role: "windowMenu" },
+    WINDOW_MENU,
   ];
 }

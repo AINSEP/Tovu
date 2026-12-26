@@ -1,11 +1,17 @@
-/* Email settings. `@jini-ai/user-management`'s mail views render `email-*` classes and ship no
-   stylesheet for them (`@jini-ai/admin`'s email.css names a different set), so the layout lives here.
-   Spacing only: type comes from `.jini-field-label`, `.jini-field-hint` and `.status`. */
-.email-provider-form { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; }
-.email-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.email-input-row { display: flex; gap: var(--space-2); min-width: 0; }
-.email-input-row > .jini-input, .email-input-row > .jini-secret { flex: 1; min-width: 0; }
-.email-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.email-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.email-providers { gap: var(--space-3); }
-.email-provider { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+/* Email settings. `@jini-ai/user-management/react/mail/email.css` lays out the `email-*` classes its mail
+   views render; `email-panel.tsx` imports it before this file. Only what this app draws differently is here. */
+
+/* Each provider keeps its frame, and its fields the full column, until the owner picks the package's
+   flat, narrower look (bug: inner gray border on the Provider tab). */
+.email-page { --jini-user-management-email-measure: none; }
+.email-sections .email-provider { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.email-sections .email-field > .jini-input { width: 100%; }
+.email-input-row > .jini-input,
+.email-input-row > .jini-secret { flex: 1; }
+
+/* No outer frame around a tab's section (owner, 2026-10-22, again 2026-12-22): the tab bar and the
+   pill already frame it. `@jini-ai/admin`'s email.css has this rule under `.jini-admin-email-sections`,
+   but the mounted view's wrapper is `.email-sections`, so it never matched. Three classes beat
+   `.settings-ui-section .jini-settings-section-card` (styles.css). */
+.email-sections .jini-settings-section-card.jini-admin-email-card { padding: 0; border: 0; border-radius: 0; background: none; }
+.email-sections > .jini-admin-email-section-untitled:first-child { margin-top: 0; }

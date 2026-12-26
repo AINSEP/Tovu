@@ -5,8 +5,10 @@ import { load } from 'js-yaml';
 
 const workflow = load(readFileSync(new URL('../../../.github/workflows/desktop-release.yml', import.meta.url), 'utf8')) as any;
 
-test('release and release-branch pushes require the packaged two-site gate', () => {
-  assert.deepEqual(workflow.on.push.branches, ['release/*']);
+test('release tag pushes require the packaged two-site gate', () => {
+  // cd81769e08 (owner CI rule, 2026-12-19: no second run of the same checks): a branch push no longer
+  // starts this workflow, so only a desktop tag (or a manual dispatch) can cut a release.
+  assert.equal(workflow.on.push.branches, undefined, 'a branch push must never start a release workflow');
   assert.deepEqual(workflow.on.push.tags, ['desktop-v*']);
   const gate = workflow.jobs['assistant-gate'];
   assert.equal(gate['runs-on'], 'macos-15');
@@ -21,6 +23,16 @@ test('release and release-branch pushes require the packaged two-site gate', () 
   assert.ok(workflow.jobs.release.needs.includes('assistant-gate'), 'draft release creation must wait for the packaged gate');
   assert.match(workflow.jobs.release.if, /refs\/tags\/desktop-v/);
   assert.ok(!gate['continue-on-error'], 'gate failures must block release');
+});
+
+// bug#1185: the desktop unit suite compiled the real Swift helper and timed out on busy machines,
+// while Linux CI skipped it. The Mac release gate is the only place that has to run it.
+test('the Mac release gate, not the desktop unit suite, compiles the real Swift speech helper', () => {
+  const step = workflow.jobs['assistant-gate'].steps.find((entry: any) => /smoke:speech-helper/.test(String(entry.run ?? '')));
+  assert.equal(step?.['working-directory'], 'apps/desktop');
+  assert.equal(step['continue-on-error'], undefined, 'a broken helper must block the release');
+  const unitTest = readFileSync(new URL('../../../apps/desktop/src/speech/mac-on-device-transcriber.test.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(unitTest, /node:child_process/, 'the unit test must not start a real compiler');
 });
 
 test('manual dispatch from main with a desktop tag runs the gate and every release job', () => {
@@ -38,7 +50,8 @@ test('manual dry-run dispatch keeps unsigned checks and excludes signing, Store 
     assert.doesNotMatch(workflow.jobs[job].if, /inputs\.dry_run/, 'unsigned checks must remain eligible during rehearsal');
   }
   for (const job of ['build', 'store-identity', 'win-x64-store', 'release']) {
-    assert.match(workflow.jobs[job].if, /^\$\{\{ !inputs\.dry_run && \(.+\) \}\}$/, 'rehearsal must exclude the entire signing, Store or release condition');
+    // The draft-PR guard (cd81769e08) sits in front; the dry-run exclusion must still wrap the whole remaining condition.
+    assert.match(workflow.jobs[job].if, /^github\.event\.pull_request\.draft != true && \(!inputs\.dry_run && \(.+\)\)$/, 'rehearsal must exclude the entire signing, Store or release condition');
   }
 });
 
@@ -51,11 +64,13 @@ test('the autonomous release chain stops at a draft without adding a prerelease 
 // 2026-11-13: a bare `npx vite build` in apps/site-chat runs only the main config and ships no
 // site-assistant-loader.js or vanilla bundle, so packaged sites showed no chat bubble.
 test('every site-chat build in the release workflow runs the full npm build (all three vite configs)', () => {
-  const lines = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? [])
-    .flatMap((step: any) => String(step.run ?? '').split('\n'))
-    .filter((line: string) => line.includes('apps/site-chat'));
-  assert.ok(lines.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
-  for (const line of lines) assert.match(line, /\(cd apps\/site-chat && npm ci && npm run build\)/, line);
+  const commands = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? [])
+    .map((step: any) => String(step.run ?? ''))
+    .filter((run: string) => run.includes('apps/site-chat'));
+  assert.ok(commands.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
+  for (const run of commands) {
+    assert.match(run, /\(\s*cd apps\/site-chat\s+npm ci\s+npm run build\s*\)/, run);
+  }
 });
 
 // 2026-11-29: build_only proves a candidate (all rows signed and verified, manifests merged,

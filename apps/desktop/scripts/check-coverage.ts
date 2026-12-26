@@ -49,7 +49,7 @@ import { spawnSync } from "node:child_process";
 import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from "node:fs";
 import os from "node:os";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { gateOutputExcerpt } from "../src/gate-output.ts";
 import path from "node:path";

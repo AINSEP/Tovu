@@ -40,3 +40,15 @@ function decodeRepeatedly({ path }: { path: string }, _options = {}): string | n
     return decoded;
   } catch { return null; } // Malformed percent-encoding is never a published page.
 }
+
+/**
+ * The slug of the public page at `path`, sent with a question so "this page" means something.
+ * Published pages live at `/<slug>`, the home entry at `/`; any other shape names no page.
+ * It is only a hint: the server checks it against published content.
+ */
+export function currentPageSlug({ path }: { path: string | undefined }, _options = {}): string | undefined {
+  if (path === '/') return path;
+  const segment = /^\/([^/]+)\/?$/.exec(path ?? '')?.[1];
+  if (segment === undefined) return undefined;
+  try { return decodeURIComponent(segment); } catch { return undefined; } // Not a published slug.
+}

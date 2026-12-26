@@ -11,9 +11,9 @@ import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy"
 import { readConsentReceiptStorage } from "@jini-ai/cookie-consent/node";
 import { createSiteConsentService } from "@jini-ai/cookie-consent/site/service";
 import { readSiteConsentAuthoringSettings, resolveSiteConsentActivation } from "@jini-ai/cookie-consent/site/settings";
-import { fetchPublishedPage } from "@jini-ai/diagnostics/web-evidence/published-page";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
-import { resolveSitePath } from "@jini-ai/diagnostics/web-evidence/site-path-policy";
+import { fetchPublishedPage } from "@jini-ai/observability/web-evidence/published-page";
+import { trackFetch } from "@jini-ai/observability";
+import { resolveSitePath } from "@jini-ai/observability/web-evidence/site-path-policy";
 
 import type { RouteDeps } from "#src/server/routes/types";
 import { CONSENT_RECEIPTS_DIR_NAME, createPrivacyPageCheck } from "../../inbound/public-http/middleware/site-consent.js";

@@ -20,7 +20,8 @@ describe('Observability Tool gaps filter', () => {
       provider: 'claude', toolUsed: 'Edit', summary: 'edited README.md', type: 'native_tool_used', gapLine: 'ignored line',
     }] })} /></FetchQueryProvider>);
     expect(await screen.findByText('edited README.md')).toBeInTheDocument();
-    expect(screen.getAllByText(/Native tool used/)).toHaveLength(2);
+    // Jini 0.7.48 shows one "Native tool used" label on the row (a pill), not a second line.
+    expect(screen.getAllByText(/Native tool used/)).toHaveLength(1);
     expect(screen.queryByText('ignored line')).not.toBeInTheDocument();
     expect(screen.queryByText(/Tool gap$/)).not.toBeInTheDocument();
   });

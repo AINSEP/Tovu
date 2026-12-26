@@ -33,17 +33,16 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   const cases = [
     { body: {}, error: "'messages' must end with a non-empty user message" },
     { body: { messages: [{ role: "assistant", content: "Hello" }] }, error: "'messages' must end with a non-empty user message" },
-    { body: { messages, attachmentIds: false }, error: /no usable BYOK credential/ },
+    { body: { messages, attachmentIds: false }, error: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again." },
     ...[null, false, Array(11).fill("file"), [""], [7]].map(attachmentIds => ({ body: { messages, byok, attachmentIds }, error: "Invalid message attachments" })),
     { body: { messages, byok, attachmentIds: ["missing.png"] }, error: "Attachment is unavailable. Reattach it before sending." },
   ];
   for (const entry of cases) {
     const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(entry.body) });
     assert.equal(response.status, 400);
-    const body = await response.json() as { error: string; code: string };
-    assert.equal(body.code, "VALIDATION_ERROR");
-    if (entry.error instanceof RegExp) assert.match(body.error, entry.error);
-    else assert.equal(body.error, entry.error);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "VALIDATION_ERROR");
+    assert.equal(error.message, entry.error);
   }
 });
 
@@ -292,7 +291,7 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   });
   assert.equal(response.status, 400);
   assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
-  assert.deepEqual(await response.json(), { error: "Invalid picked folders", code: "VALIDATION_ERROR" });
+  assert.deepEqual(await response.json(), { error: { code: "VALIDATION_ERROR", message: "Invalid picked folders" } });
   assert.equal(providerCalls, 0);
 });
 

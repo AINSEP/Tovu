@@ -24,7 +24,8 @@ import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
  *  - Quarantine (`automatic plugin quarantine`) and per-row `errors[]` (AC-24) moved from
  *    always-visible `DataTable` columns into the row's own expander — those tests now expand the
  *    row first.
- *  - The tier badge (AC-26) moved into the row's plain-text subline (`source · tier · status`) —
+ *  - The tier badge (AC-26) moved into the row's plain-text subline (`source · access · status`, in
+ *    words since Jini 0.7.48, e.g. "Installed on this site · Runs no code · No problems found") —
  *    asserted as that exact string instead of a separate `<span>`.
  *  - AC-19 ("activating Enable on a valid, disabled plugin") is NO LONGER REACHABLE through this
  *    screen's rendered UI: Installed only ever shows `enabled: true` rows (so its toggle only ever
@@ -269,9 +270,13 @@ describe("REQ-15/AC-23: loading and error states", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Plugin list unavailable." }, 409));
     render(<Plugins {...HOST_PLUGIN_SCREEN} />);
 
-    const notice = await screen.findByText("Plugin list unavailable.", { exact: true });
-    expect(notice).toHaveClass("notice", "error");
-    expect(notice).toHaveTextContent(/^Plugin list unavailable\.$/);
+    // Jini 0.7.47 draws a failed read as what failed, the server's reason and Try again.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load plugins.");
+    const reason = within(alert).getByText("Plugin list unavailable.", { exact: true });
+    expect(reason).toHaveClass("jini-load-failure-detail");
+    expect(reason).toHaveTextContent(/^Plugin list unavailable\.$/);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 });
@@ -423,7 +428,7 @@ describe("plugin name conflicts (2026-10-04): conflicts[] and the boot quarantin
   });
 });
 
-describe("REQ-18/AC-26: row subline shows source · tier · status verbatim, not hardcoded", () => {
+describe("REQ-18/AC-26: row subline shows source · access · status in plain words, from that record's own fields", () => {
   it("each row's subline reflects that record's own source/tier/status", async () => {
     const response = {
       plugins: [
@@ -436,9 +441,9 @@ describe("REQ-18/AC-26: row subline shows source · tier · status verbatim, not
     render(<Plugins {...HOST_PLUGIN_SCREEN} tabId="downloaded" />);
 
     await screen.findAllByRole("listitem");
-    expect(within(screen.getByRole("listitem", { name: "Tier One Plugin" })).getByText("site · tier-1 · valid")).toBeInTheDocument();
-    expect(within(screen.getByRole("listitem", { name: "Tier Two Plugin" })).getByText("site · tier-2 · invalid")).toBeInTheDocument();
-    expect(within(screen.getByRole("listitem", { name: "Word Count" })).getByText("built-in · tier-3 · valid")).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem", { name: "Tier One Plugin" })).getByText("Installed on this site · Runs no code · No problems found")).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem", { name: "Tier Two Plugin" })).getByText("Installed on this site · Runs with limited access · Invalid — see the errors below")).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem", { name: "Word Count" })).getByText("Built in — ships with Tovu · Runs with full access · No problems found")).toBeInTheDocument();
   });
 });
 
@@ -702,7 +707,7 @@ describe("Accessibility (React Component Testing Policy)", () => {
     const invalidRow = await screen.findByRole("listitem", { name: "Invalid Site Plugin" });
     // The (collapsed) detail panel repeats the id `invalid-site-plugin` — the assertion is about the
     // always-visible subline, so the panel is excluded.
-    expect(within(invalidRow).getByText(/invalid/, { ignore: ".jini-plugin-row-detail *" })).toBeVisible();
+    expect(within(invalidRow).getByText(/Invalid — see the errors below/, { ignore: ".jini-plugin-row-detail *" })).toBeVisible();
   });
 });
 

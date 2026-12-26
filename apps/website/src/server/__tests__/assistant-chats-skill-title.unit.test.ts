@@ -5,7 +5,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createAssistantChatsModule } from "../runtime/composition/modules/assistant-chats.js";
 import type { RouteDeps } from "../routes/types.js";
 import type { AssistantRunFinalizer } from "../runtime/composition/modules/run-finalizer/entry.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 type Handler = (req: Request, res: Response, next: NextFunction) => void;
 type SavedRow = { id: string; runId?: string; runStatus?: string };
@@ -65,11 +65,14 @@ test("a pasted secret is redacted from the auto title", async () => {
   assert.ok(!h.title()!.toLowerCase().includes(pasted), "the auto title must not contain the pasted secret");
 });
 
-test("a title that cannot be saved never fails the saved message; the chat stays untitled", async () => {
+test("a title that cannot be saved never fails the saved message; the chat stays untitled", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const h = harness({ renameFails: true });
   const result = await h.invoke("put /api/assistant/chats/:id/messages/:messageId", { role: "user", content: "Redesign the menu", createdAt: 1 });
   assert.equal(result.message.content, "Redesign the menu", "the message is still answered as saved");
   assert.equal(h.title(), null);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0]!.arguments[0]), /^\[assistant-chats\] could not name a chat: /);
 });
 
 test("deleting a chat cancels and recovers each queued or running turn first, then deletes it", async () => {

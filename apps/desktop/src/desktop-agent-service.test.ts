@@ -652,7 +652,7 @@ test("a daemon-unavailable notice the site cannot receive is logged, not thrown"
     await waitFor(() => errors.mock.callCount() === 1, "the failed notice was logged");
     const [message, detail] = errors.mock.calls[0]!.arguments as unknown[];
     assert.equal(message, "[desktop-agent-service] Could not notify the site that the daemon is unavailable");
-    assert.equal(typeof detail, "string");
+    assert.match(String(detail), /^Error: IPC (send failed|disconnected)$/);
   } finally { await h.service.shutdown({}, {}); }
 });
 

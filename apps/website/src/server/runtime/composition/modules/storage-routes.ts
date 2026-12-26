@@ -106,6 +106,7 @@ function reportView({ report, last }: { report: SiteStorageReport; last: Retenti
     totalBytes: report.totalBytes, knownBytes: report.knownBytes, categories: report.categories, classes: report.classes,
     unknownLocations: report.unknownPaths.length, skippedLinks: report.skippedSymlinks.length,
     lastPass: last === undefined ? null : passView({ pass: last }),
+    ...(report.lowSpace === undefined ? {} : { lowSpace: report.lowSpace }),
   };
 }
 

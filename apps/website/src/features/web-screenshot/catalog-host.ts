@@ -1,4 +1,4 @@
-import { createWebScreenshotCatalog } from "@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools";
+import { createWebScreenshotCatalog } from "@jini-ai/observability/web-evidence/web-screenshot/agent-tools";
 import { DEFAULT_WAIT_MS, MAX_FULL_PAGE_HEIGHT_PX, MAX_URL_LENGTH, MAX_WAIT_MS, VIEWPORT_NAMES } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 
 /** Same gate as `web_fetch_page`: any admin who may use the assistant may look at public pages through it. */

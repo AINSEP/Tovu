@@ -4,7 +4,7 @@ import {
   redactSecretShapes as redactDiagnosticSecrets,
   type RedactionPolicy,
   type SecretRedaction,
-} from "@jini-ai/diagnostics/redaction/secrets-only";
+} from "@jini-ai/observability/redaction/secrets-only";
 
 /** Host policy shared by browser copy blocks and server diagnostics; keep public key IDs visible. */
 export const TOVU_ERROR_REDACTION_OPTIONS = {

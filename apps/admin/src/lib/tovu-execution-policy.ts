@@ -28,4 +28,11 @@ export function preserveSavedExecutionMode(
   return allowed || saved.mode === next.mode ? next : { ...next, mode: saved.mode };
 }
 
+/** Why Local CLI cannot be picked. `ExecutionTab` receives it as `localCliUnavailableReason`; the
+ * switch itself is hidden by `local-cli-policy.css`, so this is a signal, not visible copy. */
+export const LOCAL_CLI_HIDDEN_REASON = 'BYOK';
+/** The saved choice is Local CLI and the server has not yet said where it runs, so the BYOK form on
+ * screen is only a placeholder: nobody chose that endpoint and it must not be contacted. */
+export const LOCAL_CLI_UNDECIDED_REASON = 'Checking where this site runs';
+
 export const DEPLOYED_LOCAL_CLI_NOTE = 'Local CLI is hidden on deployed sites for now. BYOK is used; your saved choice is unchanged.';

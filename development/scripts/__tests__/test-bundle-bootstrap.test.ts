@@ -5,9 +5,14 @@ import test from 'node:test';
 
 test('npm test readers see selected package plugins before importing any test fixture', () => {
   const { scripts } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> };
-  for (const name of ['test', 'test:ci', 'test:cov', 'test:cov:server', 'test:cov:server:unit', 'test:cov:server:integration']) {
+  for (const name of ['test', 'test:ci', 'test:cov', 'test:cov:server']) {
     assert.match(scripts[name]!, /--import \.\/development\/test-support\/composed-bundle-env\.ts/, name);
   }
+  for (const tier of ['unit', 'integration']) {
+    assert.equal(scripts[`test:cov:server:${tier}`], `node --import tsx development/scripts/run-route-coverage.ts ${tier}`);
+  }
+  const routeRunner = readFileSync(new URL('../run-route-coverage.ts', import.meta.url), 'utf8');
+  assert.match(routeRunner, /"--import", "\.\/development\/test-support\/composed-bundle-env\.ts"/);
   const env = { ...process.env };
   delete env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
   const child = spawnSync(process.execPath, ['--import', 'tsx', '--import', './development/test-support/composed-bundle-env.ts', '--input-type=module', '-e', `

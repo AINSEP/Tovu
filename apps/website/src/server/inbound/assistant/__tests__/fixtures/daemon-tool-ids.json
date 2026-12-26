@@ -203,7 +203,7 @@
     "newsletter_send_campaign",
     "newsletter_send_test",
     "newsletter_update_campaign",
-    "observability_send_test_error",
+    "observability_run_self_test",
     "pages_move_region",
     "pages_read_html",
     "pages_write_html",

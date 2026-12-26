@@ -35,17 +35,19 @@ const requiredAgentPluginsHooks = {
 
 /**
  * @file The Agent Plugins "Add a plugin" tab: one `.zip` chosen or dropped, validated before upload,
- * installed switched off, refusals in plain words, and "From a URL" shown disabled as Coming soon.
+ * a first install switched on (a replaced or updated one keeps its setting), refusals in plain words,
+ * and "From a URL" shown disabled as Coming soon.
  * Driven through the screen's two DI seams (`useAgentPluginsHook`, `agentPluginInstallPort`).
  */
 
+// A first install is switched on (the server answers with the stored row, `enabled: true`).
 const NOTE_TAKER: AgentPluginListRow = {
   pluginId: "note-taker",
   displayName: "Note Taker",
   version: "1.0.0",
   description: null,
   keywords: [],
-  enabled: false,
+  enabled: true,
   skills: [],
   mcpServerIds: [],
 };
@@ -78,7 +80,7 @@ async function openAddTab() {
   await userEvent.click(screen.getByRole("button", { name: /^Add a plugin/ }));
 }
 
-const installButton = () => screen.getByRole("button", { name: "Install (stays off)" });
+const installButton = () => screen.getByRole("button", { name: "Install" });
 
 describe("AgentPlugins — Add a plugin", () => {
   it("the working Add a plugin tab is untagged and opens", async () => {
@@ -102,7 +104,7 @@ describe("AgentPlugins — Add a plugin", () => {
     expect(screen.getByRole("button", { name: "Add from URL" })).toBeDisabled();
   });
 
-  it("installs a chosen .zip with its SHA-256, adds the row, and says it stays off", async () => {
+  it("installs a chosen .zip with its SHA-256, adds the row, and says it is switched on", async () => {
     const { port, onInstalled } = renderAddTab();
     await openAddTab();
 
@@ -112,8 +114,18 @@ describe("AgentPlugins — Add a plugin", () => {
 
     await waitFor(() => expect(onInstalled).toHaveBeenCalledWith(NOTE_TAKER));
     expect(port.uploads).toEqual([{ name: "note-taker.zip", sha256: "sha-of-note-taker.zip" }]);
-    expect(screen.getByRole("status")).toHaveTextContent("Note Taker is installed and switched off. Turn it on in Installed.");
+    expect(screen.getByRole("status")).toHaveTextContent("Note Taker is installed and switched on.");
     expect(installButton()).toBeDisabled();
+  });
+
+  it("tells the owner where to turn on a replaced plugin that was left switched off", async () => {
+    renderAddTab(createFakeAgentPluginInstallPort({ row: { ...NOTE_TAKER, enabled: false } }));
+    await openAddTab();
+
+    await userEvent.upload(screen.getByLabelText("Upload a .zip"), zip());
+    await userEvent.click(installButton());
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Note Taker is installed and switched off. Turn it on in Installed.");
   });
 
   it("accepts one dropped .zip and refuses a drop of several files", async () => {
@@ -262,7 +274,7 @@ it("tags every Agent Plugins add-tab control, including the disabled URL option"
   renderAddTab();
   await openAddTab();
   expect(screen.getByText("Drop a .zip here").closest(".jini-install-tab-dropzone")).toHaveAttribute("data-agent-element", "agent-plugin-add-dropzone");
-  for (const [name, handle] of [["Choose a file", "agent-plugin-add-choose"], ["Choose a folder", "agent-plugin-add-choose-folder"], ["Install (stays off)", "agent-plugin-add-install"], ["Add from URL", "agent-plugin-add-from-url"]]) {
+  for (const [name, handle] of [["Choose a file", "agent-plugin-add-choose"], ["Choose a folder", "agent-plugin-add-choose-folder"], ["Install", "agent-plugin-add-install"], ["Add from URL", "agent-plugin-add-from-url"]]) {
     expect(screen.getByRole("button", { name })).toHaveAttribute("data-agent-element", handle);
   }
   expect(screen.getByLabelText("Upload a .zip")).toHaveAttribute("data-agent-element", "agent-plugin-add-file-input");

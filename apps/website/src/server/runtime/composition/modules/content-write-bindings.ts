@@ -115,7 +115,7 @@ export function pageCreateInput(required: { body: unknown; workspaceId: string; 
   };
 }
 
-/** This route's seven writable PUT fields, read off an untyped body in one place.
+/** The post route's writable PUT fields, read off an untyped body in one place.
  *  Return type is pinned to `UpdatePostInput` itself (minus the id fields the
  *  route supplies separately) rather than left inferred, so a field this route
  *  stops forwarding — or a shape change in `UpdatePostInput` — fails to compile
@@ -125,7 +125,7 @@ export function parsePostUpdateBody(
   { rawBody }: { rawBody: unknown }, _options: Record<string, never> = {}
 ): Pick<
   UpdatePostInput,
-  "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "expectedVersion" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "hideCoverImageInBody" | "slugFromTitle"
+  "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "expectedVersion" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "hideCoverImageInBody" | "slugFromTitle" | "pageSlugFromTitle"
 > {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return {
@@ -140,11 +140,12 @@ export function parsePostUpdateBody(
 }
 
 /** The page PUT's writable fields (the post PUT's shared subset). @complexity O(1). */
-export function parsePageUpdateBody({ rawBody }: { rawBody: unknown }, _optional = {}): Pick<UpdatePostInput, "title" | "slug" | "bodyJson" | "status" | "expectedVersion" | "publishAt" | "featuredMediaId"> {
+export function parsePageUpdateBody({ rawBody }: { rawBody: unknown }, _optional = {}): Pick<UpdatePostInput, "title" | "slug" | "bodyJson" | "status" | "expectedVersion" | "publishAt" | "featuredMediaId" | "pageSlugFromTitle"> {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return {
     title: String(body.title ?? ""),
     slug: String(body.slug ?? ""),
+    pageSlugFromTitle: body.pageSlugFromTitle as UpdatePostInput["pageSlugFromTitle"],
     bodyJson: body.bodyJson as UpdatePostInput["bodyJson"],
     status: body.status as UpdatePostInput["status"],
     // Omitted ⇒ unchanged, `null` ⇒ cleared; `updatePost` validates both (scheduled publishing /
@@ -222,6 +223,9 @@ export function pageUpdateInverse({ prior }: { prior: PostRecord }, _optional = 
     status: prior.status,
     publishAt: prior.publishAt ?? null,
     featuredMediaId: prior.featuredMediaId ?? null,
+    // The reverter restores `ext` from the pre-image only (see `postUpdateInverse`), so leaving it
+    // out made undoing a page edit delete the page's plugin data.
+    ...(prior.ext !== undefined ? { ext: prior.ext } : {}),
   };
 }
 

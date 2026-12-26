@@ -1,3 +1,5 @@
+import type { JsonValue } from "@jini-ai/protocol";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { SiteShareExportFailure } from "@jini-ai/devops/backup/site/share-export-failure";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { sendSiteShareFailure } from "@jini-ai/cms/admin-http/routes/system/site-share-password";
@@ -85,7 +87,7 @@ function sendShareZip({ res, row, registry, fail }: { res: Response; row: { shar
     res.removeHeader("Content-Disposition");
     res.type("application/json");
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      res.status(404).json({ code: "NOT_FOUND", message: "Export download failed: the ZIP is missing from storage. Create a new export." });
+      respondToApiError({ res, code: "NOT_FOUND", message: "Export download failed: the ZIP is missing from storage. Create a new export." });
       return;
     }
     fail(res, error);
@@ -106,11 +108,12 @@ export function registerAdminSiteShareDownloadRoute(required: { app: Express; de
       if (!backend) return;
       const registry = backend.registry;
       const row = await registry.get({ shareId: String(req.params.shareId), site: deps.workspaceId });
-      if (!row || row.status === "revoked") { res.status(404).json({ code: "NOT_FOUND", message: "Export download failed: this export is missing or was revoked." }); return; }
+      if (!row || row.status === "revoked") { respondToApiError({ res, code: "NOT_FOUND", message: "Export download failed: this export is missing or was revoked." }); return; }
       // The expiry tombstone is published before the ZIP is unlinked, so this refuses before the file goes.
-      if (row.status === "expired") { res.status(410).json({ code: "EXPIRED", message: shareExpiredMessage({ row }) }); return; }
+      if (row.status === "expired") { respondToApiError({ res, code: "EXPIRED", message: shareExpiredMessage({ row }) }, { status: 410 }); return; }
       if (row.needsAcknowledgement) {
-        res.status(403).json({ code: "ACKNOWLEDGE_CREDENTIALS", message: "This export may contain credentials. Review the warnings and acknowledge that you understand before downloading.", credentialWarnings: row.credentialWarnings ?? [] });
+        respondToApiError({ res, code: "ACKNOWLEDGE_CREDENTIALS", message: "This export may contain credentials. Review the warnings and acknowledge that you understand before downloading." },
+          { status: 403, details: { credentialWarnings: row.credentialWarnings ?? [] } as unknown as JsonValue });
         return;
       }
       sendShareZip({ res, row, registry, fail });

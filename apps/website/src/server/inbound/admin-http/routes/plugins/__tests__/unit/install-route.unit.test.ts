@@ -1,6 +1,6 @@
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -153,7 +153,8 @@ test("installer errors map to 409 conflicts, 500 recovery, 400 other refusals an
   const cases: Array<[unknown, number, Record<string, string>]> = [
     ...["PLUGIN_SHADOWS_BUILT_IN", "PLUGIN_ID_CONFLICT", "PLUGIN_IN_TRASH", "PLUGIN_ENABLED", "PLUGIN_VERSION_EXISTS", "PLUGIN_DOWNGRADE", "PLUGIN_CHANGED_SINCE_PREVIEW", "PLUGIN_INSTALL_BUSY"]
       .map((code): [unknown, number, Record<string, string>] => [new PluginInstallError(code, `msg ${code}`), 409, { code, error: `msg ${code}` }]),
-    [new PluginInstallError("PLUGIN_INSTALL_RECOVERY_REQUIRED", "recover"), 500, { code: "PLUGIN_INSTALL_RECOVERY_REQUIRED", error: "recover" }],
+    // Jini answers a 5xx installer error with fixed copy; the installer's own text ("recover") stays in the incident record, never the response.
+    [new PluginInstallError("PLUGIN_INSTALL_RECOVERY_REQUIRED", "recover"), 500, { code: "PLUGIN_INSTALL_RECOVERY_REQUIRED", error: "Plugin installation needs recovery. Check the installed state before trying again." }],
     [new PluginInstallError("PLUGIN_MANIFEST_INVALID", "bad manifest"), 400, { code: "PLUGIN_MANIFEST_INVALID", error: "bad manifest" }],
     [new Error("/private/server/path exploded"), 500, { code: "INTERNAL_ERROR", error: "internal error" }],
   ];

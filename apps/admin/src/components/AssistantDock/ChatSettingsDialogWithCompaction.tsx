@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { ChatSettingsDialog } from "@jini-ai/chat/react";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
-import { ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
+import { ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_STOP_ON_EXIT_KEY } from "@tovu/contracts/assistant-live-chat-policy";
+import { describeApiError } from "../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../lib/admin-http/assistant-live-chats-api";
 import { settingsApi } from "../../lib/admin-http/settings-api";
 
 type Port = NonNullable<Parameters<typeof ChatSettingsDialog>[0]["historyCompaction"]>;
 
-/** One on/off switch's port, on the site's workspace ledger (a missing value reads as on, like the
- * server). Loads on first open; hidden (undefined) until then or when the read fails.
+/** One on/off switch's port, on the site's workspace ledger (a missing value reads as `defaultOn`,
+ * like the server). Loads on first open; hidden (undefined) until then or when the read fails.
  * @complexity O(1): one read on first open, one write per change. */
-function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; namespace: string; settingKey: string }, _optional = {}): Port | undefined {
+function useSiteSwitchPort({ open, namespace, settingKey, defaultOn }: { open: boolean; namespace: string; settingKey: string; defaultOn: boolean }, _optional = {}): Port | undefined {
   const [on, setOn] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,11 +20,11 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     if (!open || on !== undefined) return;
     let active = true;
     settingsApi.getSettingsEffective({ namespace }).then(
-      ({ data }) => { if (active) setOn(data.find(row => row.key === settingKey)?.value !== false); },
+      ({ data }) => { if (active) setOn(Boolean(data.find(row => row.key === settingKey)?.value ?? defaultOn)); },
       () => {},
     );
     return () => { active = false; };
-  }, [open, on, namespace, settingKey]);
+  }, [open, on, namespace, settingKey, defaultOn]);
 
   if (on === undefined) return undefined;
   const onChange = async ({ on: next }: { on: boolean }) => {
@@ -31,7 +32,7 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     try {
       await settingsApi.setSetting({ namespace, key: settingKey, scope: "workspace", valueJson: next });
       setOn(next);
-    } catch { setError("Could not save the change. Try again."); } finally { setBusy(false); }
+    } catch (e) { setError(describeApiError({ e, fallback: "Could not save the change. Try again." })); } finally { setBusy(false); }
   };
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
 }
@@ -49,10 +50,15 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
   return locked;
 }
 
-/** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction and Always on. */
-export function ChatSettingsDialogWithCompaction(props: Parameters<typeof ChatSettingsDialog>[0]) {
-  const historyCompaction = useSiteSwitchPort({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY });
-  const alwaysOn = useSiteSwitchPort({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY });
-  const locked = useLiveChatsHostLock({ open: props.open });
-  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} />;
+/** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction, Always on and Stop on exit. */
+export function ChatSettingsDialogWithCompaction({
+  useSiteSwitchPortHook = useSiteSwitchPort, useLiveChatsHostLockHook = useLiveChatsHostLock, ...props
+}: Parameters<typeof ChatSettingsDialog>[0] & {
+  useSiteSwitchPortHook?: typeof useSiteSwitchPort; useLiveChatsHostLockHook?: typeof useLiveChatsHostLock;
+}) {
+  const historyCompaction = useSiteSwitchPortHook({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY, defaultOn: true });
+  const alwaysOn = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY, defaultOn: true });
+  const stopOnExit = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_STOP_ON_EXIT_KEY, defaultOn: false });
+  const locked = useLiveChatsHostLockHook({ open: props.open });
+  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} {...(stopOnExit ? { stopOnExit } : {})} />;
 }

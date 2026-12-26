@@ -182,6 +182,18 @@ for (const maturity of ['untested', 'soon', undefined] as const) {
   });
 }
 
+test("a plugin on Tovu's own Soon list is marked soon in search although its manifest says nothing", async () => {
+  // Without the mark the assistant offers to turn on a plugin that Tovu then refuses to enable.
+  await withAgentPluginsDir(async () => {
+    await installReal(WORKSPACE_A, "posthog", {
+      "plugin.json": manifestJson("posthog", { keywords: ["compliance"] }),
+      "skills/site-compliance/SKILL.md": SITE_COMPLIANCE_SKILL,
+    }, "host-soon");
+    const result = await search(WORKSPACE_A, { query: "compliance" });
+    assert.deepEqual(result.matches.map(({ pluginId, maturity }) => ({ pluginId, maturity })), [{ pluginId: "posthog", maturity: "soon" }]);
+  });
+});
+
 test("the catalog carries exactly one tool, search_agent_plugin_local, with optional 'query' and 'limit'", async () => {
   const registrations = buildAgentPluginSearchRegistrations({ workspaceId: WORKSPACE_A, authorize: async () => ({ allowed: true, reason: "fixture" }), agentPluginLayout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) });
   assert.equal(registrations.length, 1);

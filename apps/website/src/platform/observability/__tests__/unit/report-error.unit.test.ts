@@ -7,7 +7,7 @@ import {
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 
-import { redactedError, reportErrorOnce, runWithErrorReportScope, type ErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import { redactedError, reportErrorOnce, runWithErrorReportScope, type ErrorReportScope } from "@jini-ai/observability/node";
 
 /** @file `reportErrorOnce`: one redacted report per error object, marking the current request scope. */
 

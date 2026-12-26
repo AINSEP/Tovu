@@ -2,8 +2,10 @@ import { registerAuthRoutes, registerMcpConnectionRoute, requireAdminSession, se
 import { closeAssistantLiveChats } from "./assistant-daemon-client.js";
 import { registerSignInHandoffRoutes } from "#src/server/inbound/admin-http/sign-in-handoff";
 import { requirePublishTrust } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { healthRoute, healthzRoute } from "@jini-ai/cms/public-http/routes/ops/health";
 import { mountPublicJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { createDatabaseProbe } from "#src/server/inbound/public-http/routes/ops/database-probe";
 import { registerReadyzRoute } from "#src/server/inbound/public-http/routes/ops/health";
 import { registerPublishTrustHandshakeRoutes } from "./publish-trust.js";
 import { InMemoryPublishChallengeStore } from "@jini-ai/cms/publish/trust/challenge";
@@ -64,7 +66,10 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
     registerRoutes: ({ app }, _options = {}) => {
       registerHealthRoute({ errors, app });
       mountPublicJsonRoute({ errors, app, spec: healthzRoute, deps: {}, failure: { operation: "ops:healthz", visitorError: "The server couldn’t answer the health check." } });
-      registerReadyzRoute({ app });
+      registerReadyzRoute({ app }, { databaseReadable: createDatabaseProbe(
+        { read: () => deps.workspaceRepo.findById({ id: deps.workspaceId }) },
+        { reportError: ({ error }) => { console.error("[readyz] database read failed", describeErrorForLog({ err: error })); } },
+      ) });
 
       // Unauthenticated by design and deliberately NOT under `/api/admin`: a source that has not
       // yet proved possession has no credential to present. See `handshake.ts`'s own header for

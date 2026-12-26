@@ -18,6 +18,7 @@ import type {
   SchemaStateSummary,
 } from "@jini-ai/core/contracts/site/database-introspection";
 import type { ContentDb } from "./content-db.js";
+import { redactedFailureText } from "../../failure-text.js";
 
 /**
  * @file SPEC-017 C-102/C-110 / REQ-20–REQ-23 — the real backing adapter for
@@ -114,6 +115,24 @@ const DEFAULT_JOURNAL_PATH = path.resolve(path.dirname(fileURLToPath(import.meta
  * status), not this one bent to fit. Same disposition, and the same reason, as
  * `database_get_restore_guidance`'s standing declination in `tool-registrations.ts`. */
 
+type ReadReport = (required: { what: string; error: unknown }) => void;
+
+/** One per status read, so a cause that fails several of its queries is logged once. */
+function createReadReport(_required: Record<string, never>, _optional = {}): ReadReport {
+  const logged = new Set<string>();
+  return ({ what, error }) => {
+    const cause = redactedFailureText({ error });
+    if (logged.has(cause)) return;
+    logged.add(cause);
+    console.warn(`[database] could not read ${what}:`, cause);
+  };
+}
+
+/** A file that is not there is an ordinary answer, not a failed read. */
+function isMissingFile({ error }: { error: unknown }, _optional = {}): boolean {
+  return (error as { code?: unknown } | null)?.code === "ENOENT";
+}
+
 /**
  * Real `DatabaseIntrospectionPort` over the site's content store. Reuses the caller's already-open
  * connection (the same one `openContentDb`/`bootSiteDir` already migrated) through its kernel rather
@@ -140,9 +159,10 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
    * @overallScore 100
    */
   async getHealth(): Promise<DatabaseHealthSummary> {
-    const canOpenDb = await this.canOpenDb();
-    const migrationsTableReadable = canOpenDb && (await this.canReadMigrationsTable());
-    const schemaState = canOpenDb ? await this.getSchemaState() : { status: "unknown" as const };
+    const report = createReadReport({});
+    const canOpenDb = await this.canOpenDb(report);
+    const migrationsTableReadable = canOpenDb && (await this.canReadMigrationsTable(report));
+    const schemaState = canOpenDb ? await this.readSchemaState(report) : { status: "unknown" as const };
 
     return { canOpenDb, migrationsTableReadable, driftStatus: schemaState.status };
   }
@@ -155,10 +175,14 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
    * @overallScore 100
    */
   async getSchemaState(): Promise<SchemaStateSummary> {
-    const siteMeta = this.readSiteMetaSnapshot();
+    return this.readSchemaState(createReadReport({}));
+  }
+
+  private async readSchemaState(report: ReadReport): Promise<SchemaStateSummary> {
+    const siteMeta = this.readSiteMetaSnapshot(report);
     // One journal read serves both sides, so the applied identity and the fallback head agree.
-    const journal = this.readJournal();
-    const runtime = await this.readAppliedSnapshot({ journal });
+    const journal = this.readJournal(report);
+    const runtime = await this.readAppliedSnapshot({ journal, report });
 
     if (!runtime) {
       // No real applied identity to compare; the bundled identity cannot stand in for it.
@@ -180,15 +204,16 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
    * @overallScore 100
    */
   async listPendingMigrations(): Promise<{ items: PendingMigration[] }> {
-    const applied = await this.readLedgerIds();
+    const report = createReadReport({});
+    const applied = await this.readLedgerIds(report);
     if (this.kernel.dialect === "postgres" || applied.has(LEGACY_BASELINE_ID)) {
       const pending = CONTENT_MIGRATIONS.map((step, index) => ({ index, tag: step.id })).filter((item) => !applied.has(item.tag));
       return { items: pending };
     }
-    const journal = this.readJournal();
+    const journal = this.readJournal(report);
     if (!journal) return { items: [] };
 
-    const appliedTimestamps = await this.readAppliedTimestamps();
+    const appliedTimestamps = await this.readAppliedTimestamps(report);
     const pending = journal.entries
       .filter((entry) => !appliedTimestamps.has(entry.when))
       .map((entry) => ({ index: entry.idx, tag: entry.tag }));
@@ -197,11 +222,12 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
   }
 
   /** A closed or unreachable connection throws on the first statement. */
-  private async canOpenDb(): Promise<boolean> {
+  private async canOpenDb(report: ReadReport): Promise<boolean> {
     try {
       await this.kernel.query(sql`SELECT 1`);
       return true;
-    } catch {
+    } catch (error) {
+      report({ what: "the database", error });
       return false;
     }
   }
@@ -211,20 +237,22 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
     return this.kernel.dialect === "postgres" ? LEDGER_TABLE : DRIZZLE_TABLE;
   }
 
-  private async migrationsTableExists(): Promise<boolean> {
+  private async migrationsTableExists(report: ReadReport): Promise<boolean> {
     try {
       return await tableExists({ kernel: this.kernel, table: this.migrationsTable() });
-    } catch {
+    } catch (error) {
+      report({ what: "the list of tables", error });
       return false;
     }
   }
 
-  private async canReadMigrationsTable(): Promise<boolean> {
-    if (!(await this.migrationsTableExists())) return false;
+  private async canReadMigrationsTable(report: ReadReport): Promise<boolean> {
+    if (!(await this.migrationsTableExists(report))) return false;
     try {
       await this.kernel.query(sql`SELECT COUNT(*) AS n FROM ${sql.table(this.migrationsTable())}`);
       return true;
-    } catch {
+    } catch (error) {
+      report({ what: "the migrations table", error });
       return false;
     }
   }
@@ -232,14 +260,15 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
   /** Reads `.site-meta.json`'s persisted `{schemaVersion, schemaTag}` — the sibling of `content.db`
    * at `dbPath`'s own directory (`bootSiteDir`'s own layout). Returns `null` (never fabricates) when
    * the file is missing (e.g. a dev boot with no install dir), unparseable, or shaped wrong. */
-  private readSiteMetaSnapshot(): SchemaSnapshot | null {
+  private readSiteMetaSnapshot(report: ReadReport): SchemaSnapshot | null {
     const siteMetaPath = path.join(path.dirname(this.dbPath), ".site-meta.json");
     try {
       const raw = fs.readFileSync(siteMetaPath, "utf8");
       const parsed = JSON.parse(raw) as Partial<{ schemaVersion: number; schemaTag: string }>;
       if (typeof parsed.schemaVersion !== "number" || typeof parsed.schemaTag !== "string") return null;
       return { version: parsed.schemaVersion, tag: parsed.schemaTag };
-    } catch {
+    } catch (error) {
+      if (!isMissingFile({ error })) report({ what: "the site's schema stamp", error });
       return null;
     }
   }
@@ -249,12 +278,13 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
    * Returns `null` when the table is unreadable, empty, or its latest row's `created_at` matches no
    * entry in the bundled journal (a divergent-lineage case this adapter refuses to guess at, rather
    * than fabricating a snapshot). */
-  private async readAppliedSnapshot({ journal }: { journal: LegacyJournal | null }): Promise<SchemaSnapshot | null> {
-    if (this.kernel.dialect === "postgres") return this.readAppliedPostgresSnapshot({ journal });
+  private async readAppliedSnapshot({ journal, report }: { journal: LegacyJournal | null; report: ReadReport }): Promise<SchemaSnapshot | null> {
+    if (this.kernel.dialect === "postgres") return this.readAppliedPostgresSnapshot({ journal, report });
     let latest: number | undefined;
     try {
       latest = await readLatestLegacyTimestamp({ kernel: this.kernel });
-    } catch {
+    } catch (error) {
+      report({ what: "the applied migrations", error });
       return null;
     }
     if (latest === undefined || journal === null) return null;
@@ -265,39 +295,42 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
 
   /** Postgres/PGlite: the bundled journal's head once `0000_legacy_baseline` is in `tovu_migrations`
    * (the baseline is the whole frozen drizzle chain), else `null` (no ledger, or no baseline yet). */
-  private async readAppliedPostgresSnapshot({ journal }: { journal: LegacyJournal | null }): Promise<SchemaSnapshot | null> {
-    if (!(await this.readLedgerIds()).has(LEGACY_BASELINE_ID)) return null;
+  private async readAppliedPostgresSnapshot({ journal, report }: { journal: LegacyJournal | null; report: ReadReport }): Promise<SchemaSnapshot | null> {
+    if (!(await this.readLedgerIds(report)).has(LEGACY_BASELINE_ID)) return null;
     const head = journal?.entries.at(-1);
     return head ? { version: head.idx, tag: head.tag } : null;
   }
 
   /** All dialects: the step ids recorded in `tovu_migrations`; empty when it is missing or unreadable. */
-  private async readLedgerIds(): Promise<Set<string>> {
+  private async readLedgerIds(report: ReadReport): Promise<Set<string>> {
     try {
       if (!(await tableExists({ kernel: this.kernel, table: LEDGER_TABLE }))) return new Set();
       const rows = await this.kernel.query<{ id: string }>(sql`SELECT id FROM ${sql.table(LEDGER_TABLE)}`);
       return new Set(rows.map((row) => row.id));
-    } catch {
+    } catch (error) {
+      report({ what: "the migration ledger", error });
       return new Set();
     }
   }
 
-  private async readAppliedTimestamps(): Promise<Set<number>> {
-    if (!(await this.migrationsTableExists())) return new Set();
+  private async readAppliedTimestamps(report: ReadReport): Promise<Set<number>> {
+    if (!(await this.migrationsTableExists(report))) return new Set();
     try {
       const rows = await this.kernel.query<{ created_at: number | string }>(
         sql`SELECT created_at FROM ${sql.table(DRIZZLE_TABLE)}`
       );
       return new Set(rows.map((row) => Number(row.created_at)));
-    } catch {
+    } catch (error) {
+      report({ what: "the applied migrations", error });
       return new Set();
     }
   }
 
-  private readJournal(): LegacyJournal | null {
+  private readJournal(report: ReadReport): LegacyJournal | null {
     try {
       return JSON.parse(fs.readFileSync(this.journalPath, "utf8")) as LegacyJournal;
-    } catch {
+    } catch (error) {
+      if (!isMissingFile({ error })) report({ what: "the migration journal", error });
       return null;
     }
   }

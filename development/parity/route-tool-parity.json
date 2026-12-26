@@ -301,6 +301,12 @@
         "plugins_set_enabled"
       ]
     },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId": {
+      "tools": [
+        "plugins_uninstall"
+      ],
+      "note": "The agent-plugin family calls the same uninstall service with the same plugin-scoped permission. Its confirmation includes the choice to keep or delete plugin memory."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/files": {
       "tools": [
         "fs_list_files",
@@ -359,8 +365,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the signed-in operator’s execution.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
       "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
@@ -397,8 +404,9 @@
       "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the workspace’s visitor assistant.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
@@ -544,8 +552,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "gap": "No tool reports whether the operator’s explicit filesystem boundary is configured, without altering it.",
-      "issue": "TOVU-PARITY-GET-FS-FILES-CUSTOM-ROOT"
+      "tools": [
+        "fs_files_get_custom_root"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
       "chatless": "human-act",
@@ -695,8 +704,9 @@
       "note": "serves the original bytes; the chat views them through media_view_image"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
-      "gap": "no tool replaces a media asset's file in place (same id, new bytes)",
-      "issue": "TOVU-PARITY-POST-MEDIA-MEDIAID-REPLACE"
+      "tools": [
+        "media_replace_file"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
@@ -724,6 +734,11 @@
         "content_read.media_asset"
       ],
       "note": "Lists or reads assets. The grid response is shaped for the admin picker."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/deploy-history": {
+      "tools": [
+        "deployment_get_publish_history"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
       "tools": [
@@ -898,8 +913,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import": {
-      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)",
-      "issue": "TOVU-PARITY-POST-NEWSLETTER-LISTS-LISTID-SUBSCRIPTIONS-IMPORT"
+      "tools": [
+        "newsletter_import_subscriptions"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation": {
       "tools": [
@@ -965,12 +981,14 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-GET-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-POST-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/install": {
       "tools": [
@@ -1170,8 +1188,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_list_peers"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
       "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
@@ -1325,8 +1344,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/reset": {
-      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)",
-      "issue": "TOVU-PARITY-POST-SETTINGS-RESET"
+      "tools": [
+        "settings_reset"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/settings/value": {
       "tools": [
@@ -1344,8 +1364,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills": {
-      "gap": "no tool lists installed skills with their enabled state",
-      "issue": "TOVU-PARITY-GET-SKILLS"
+      "tools": [
+        "skills_list"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/skills": {
       "tools": [
@@ -1353,12 +1374,14 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool uninstalls a skill",
-      "issue": "TOVU-PARITY-DELETE-SKILLS-TOOLID"
+      "tools": [
+        "skills_uninstall"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool enables/disables an installed skill",
-      "issue": "TOVU-PARITY-PATCH-SKILLS-TOOLID"
+      "tools": [
+        "skills_set_enabled"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/files": {
       "tools": [
@@ -1400,8 +1423,9 @@
       "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-DEPLOYMENT-OVERVIEW"
+      "tools": [
+        "system_get_deployment_overview"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1475,8 +1499,9 @@
       "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
-      "gap": "no tool re-verifies a saved static-publish credential against its host",
-      "issue": "TOVU-PARITY-POST-SYSTEM-PUBLISH-CREDENTIALS-ID-VERIFY"
+      "tools": [
+        "deployment_verify_publish_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/preview": {
       "tools": [
@@ -1488,8 +1513,9 @@
       "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
-      "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY"
+      "tools": [
+        "system_get_site_key_status"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
       "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
@@ -1559,9 +1585,9 @@
         "source_control_get_capabilities"
       ]
     },
-    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/test-error": {
+    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/self-test": {
       "tools": [
-        "observability_send_test_error"
+        "observability_run_self_test"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/tool-gaps": {
@@ -1762,7 +1788,8 @@
       "tools": [
         "theme_write_file",
         "theme_edit_file"
-      ]
+      ],
+      "note": "Use theme_write_file with the hash from theme_read_file for the editor's version-checked full save. Use theme_edit_file for a targeted replacement."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/duplicate": {
       "tools": [
@@ -1790,8 +1817,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL"
+      "tools": [
+        "theme_save_original"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/page/publish": {
       "tools": [
@@ -2145,8 +2173,11 @@
         "redirects_create",
         "redirects_update",
         "settings.local_access.get",
-        "settings.local_access.set"
-      ]
+        "settings.local_access.set",
+        "plugins_uninstall",
+        "theme_write_file"
+      ],
+      "note": "The Agent Plugin uninstall and theme file save use the existing operator handlers. The corresponding assistant tools use their own authorization and approval policies."
     },
     "GET /api/admin/v1/local-access/mcp-connection": {
       "chatless": "secret-once",
@@ -2952,7 +2983,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "disabled"
+        "status": "disabled",
+        "expectedVersion": 1
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -2963,7 +2995,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "active"
+        "status": "active",
+        "expectedVersion": 2
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -3141,6 +3174,17 @@
       "toolId": "site_backup_push",
       "input": {
         "planId": "approved-plan"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "invoke:features/plugins/agent-plugin-uninstall-port.ts|POST|plugins_uninstall|d5a25eda6947": {
+      "transport": "invoke",
+      "action": "Uninstall an Agent Plugin, with memory removal chosen in the confirmation",
+      "toolId": "plugins_uninstall",
+      "input": {
+        "family": "agent-plugin",
+        "pluginId": "example-plugin"
       },
       "surface": "server",
       "watch": "protected-needs-binding"
@@ -3598,14 +3642,15 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
-    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|f547eb0fbe69": {
-      "transport": "legacy",
-      "action": "Save full theme file",
+    "invoke:features/themes/api/themes-api.ts|POST|theme_write_file|90492511c9e9": {
+      "transport": "invoke",
+      "action": "Save full theme file if it still matches the read version",
       "toolId": "theme_write_file",
       "input": {
         "themeId": "static/example",
         "path": "pages/about.html",
-        "content": "<main>About</main>"
+        "content": "<main>About</main>",
+        "expectedHash": "0278ec47b5f21edf3ae433fb9e7951474c5b7f34d7975c2bf4e8b78ac75bdcd8"
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -3778,6 +3823,8 @@
     }
   },
   "uiControls": {
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:aea00dc28356": "tool:page_window_history",
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:65ba44274047": "tool:page_window_history",
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
@@ -3791,6 +3838,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:08c511c333b1": "tool:page.hover",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:4e48d2d48749": "tool:page.hover",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#HostExecutionTab.onConfigChange:65756b4146e1": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorToolsPanel:e8d528a777a6": "tool:visitor_tool_configure",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:79b83e867118": "tool:page.click",
@@ -3933,9 +3981,10 @@
     "apps/admin/src/features/themes/Themes.tsx#button:15ae1e316366": "tool:theme_rescan",
     "apps/admin/src/features/themes/Themes.tsx#button:9fa8a1e1a181": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#button:c44c34efc145": "tool:page.click",
-    "apps/admin/src/features/themes/Themes.tsx#button:f6bcf02743aa": "tool:theme_set_active",
+    "apps/admin/src/features/themes/Themes.tsx#button:3fbd680b568f": "tool:theme_set_active",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:843c29ef0dbc": "tool:theme_duplicate",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:faeec837b894": "tool:trash_item",
+    "apps/admin/src/integrations/jini-admin/detail-controllers.hooks.ts#document.addEventListener:a9dc38239762": "tool:widgets_set_region_placements",
     "apps/admin/src/integrations/jini-admin/forms-module.hooks.ts#createElement:b224ed163b4f": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/modules.hooks.ts#createElement:1d208484b20c": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/redirects-module.hooks.ts#createElement:ad707ea77fdb": "tool:admin.publish_content",
@@ -3948,6 +3997,7 @@
     "apps/admin/src/integrations/jini-kits.ts#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
     "apps/admin/src/media-panel.ts#createElement:5898718f2ff7": "tool:media_list_providers",
     "apps/admin/src/media-panel.ts#createElement:ef384a7c08f0": "tool:media_list_providers",
+    "apps/admin/src/media-panel.ts#createElement:3e9517b922ef": "tool:media_replace_file",
     "apps/admin/src/panels.tsx#AdminUi:03d33d67fede": "tool:page.click",
     "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "tool:agent_plugin_memory_read",
     "apps/admin/src/panels.tsx#Analytics:94c116ee118a": "tool:analytics_list_recent_hits",
@@ -3965,6 +4015,7 @@
     "apps/admin/src/panels.tsx#ImportExport:20672b644b83": "tool:site_backup_plan",
     "apps/admin/src/panels.tsx#IntegrationDeliveries:878057816d25": "tool:webhooks_get_deliveries",
     "apps/admin/src/panels.tsx#Library:dc20b3d5d2cd": "tool:library_read",
+    "apps/admin/src/panels.tsx#Media:e590e667322a": "tool:media_upload_asset",
     "apps/admin/src/panels.tsx#Members:1044a4c056d0": "tool:members_request_magic_link",
     "apps/admin/src/panels.tsx#MenuEditor:b109fbddf78d": "tool:menus_update_menu_tree",
     "apps/admin/src/panels.tsx#Menus:93534e3e8a8d": "tool:menus_create_menu",
@@ -4075,6 +4126,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
     "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
     "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#LocalAccessControls:fef40676bf30": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:eb8acf47a3b3": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3c407ec66361": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
@@ -4106,6 +4158,7 @@
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "A09",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#DockShell:63bbc4540f61": "A08",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PushToTalkMicButton:eb3fc3262d2b": "A06",
+    "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#JiniPushToTalkMicButton:a8b80b868104": "A06",
     "apps/admin/src/components/AssistantDock/chat-cleanup-kit.tsx#Button.onPress:76e83281e8c3": "A09",
     "apps/admin/src/components/EmbedInsertControl/EmbedInsertControl.tsx#JiniEmbedInsertControl:52f59bc3070e": "A42",
     "apps/admin/src/components/Select/Select.tsx#PackageSelect:e006d6e94399": "A24",
@@ -4114,10 +4167,10 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "A13",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onConfigChange:3a0509132ed3": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ExecutionTab.onConfigChange:a03deb72634a": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
+    "apps/admin/src/components/HostExecutionTab.tsx#ExecutionTab:5097f4411a7a": "A12",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674": "A120",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674.2": "A120",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:b632e012951e": "A120",
@@ -4235,11 +4288,7 @@
     "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1d87bb59b92.2": "A05",
     "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1df291e0d0f": "A05",
     "apps/admin/src/features/themes/hooks/use-theme-explore.hooks.ts#window.addEventListener:6daf7ab759d1": "A81",
-    "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#button:f6ad8a37cdef": "A06",
-    "apps/admin/src/features/voice-input/hooks/use-space-hold-to-talk.hooks.ts#textarea.addEventListener:880ce527e682": "A06",
     "apps/admin/src/hooks/use-tovu-execution-adapters.hooks.ts#onConfigChange:fadb5e5734e4": "A12",
-    "apps/admin/src/integrations/jini-kits.ts#createElement:fcfe4162dfb5": "A94",
-    "apps/admin/src/integrations/jini-kits.ts#onChange:9d653dd4b02c": "A94",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#a:85951a3f46d9": "A95",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#button:7a4e45fdd79f": "A95",
     "apps/admin/src/lib/media-embed-extension.tsx#MediaEditDialog.onCancel:df7261a5fbd5": "A43",
@@ -4267,7 +4316,6 @@
     "apps/admin/src/lib/widget-embed-extension.tsx#button:6a7051381325": "A44",
     "apps/admin/src/lib/widget-embed-extension.tsx#button:71b01fd67374": "A44",
     "apps/admin/src/lib/widget-embed-extension.tsx#button:f8a4ed4d6099": "A44",
-    "apps/admin/src/media-panel.ts#createElement:e0684f5759d7": "A147",
     "apps/admin/src/panels.tsx#AdminRecoveryBoundary:6b528a6c4347": "A95",
     "apps/admin/src/panels.tsx#AiAssistant:f24b4858d1fa": "A108",
     "apps/admin/src/panels.tsx#Authentication:66880d2d8216": "A120",
@@ -4284,10 +4332,10 @@
     "apps/desktop/src/main/updates/settings-menu.ts#click:b59b0f66b6bd": "D02",
     "apps/desktop/src/main/updates/settings-menu.ts#maximumLiveSiteViewsMenu:3a2c5252400b": "D06",
     "apps/desktop/src/main/updates/settings-menu.ts#productTelemetryMenu:745ba9d39f79": "D05",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:1baf5e2ce072": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:607cebcef59a": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:7e27fcda964c": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:f673d2ca6eeb": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:7e27fcda964c": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:f673d2ca6eeb": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:1baf5e2ce072": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:607cebcef59a": "D01",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onBack:7e7858971d71": "D13",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onCreate:64bd9d71a65e": "D12",
     "apps/desktop/src/renderer/App.tsx#FindBar:ef5d3f851ec3": "D04",

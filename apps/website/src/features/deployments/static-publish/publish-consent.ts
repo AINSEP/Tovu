@@ -1,7 +1,8 @@
 import { deploymentRefusal } from '#src/contracts/core/consent-refusal';
 import type { StaticPublishToolDeps } from '../publish-tool-deps.js';
 
-/** Consent remains a fail-closed check before publish approval and effects. */
+/** Consent problems are warnings on the finished export (`consent-export-warnings.ts`); this check
+ *  only authorizes, and refuses when no consent service is bound at all. */
 export async function checkToolPublishConsent({ deps, principalId }: {
   deps: StaticPublishToolDeps; principalId: string;
 }, _options = {}) {

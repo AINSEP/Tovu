@@ -1,7 +1,7 @@
 import { WEB_FETCH_PER_HOST } from "../policy.js";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { createSystemClock } from "@jini-ai/platform/system";
-import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { readPageBodyOptions, shapePageBody } from "@jini-ai/observability/web-evidence/page-body";
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
 import { createContributionRegistry } from "@jini-ai/core";
@@ -172,11 +172,14 @@ test("render filtering schema and guidance flow through single and batch registr
   assert.deepEqual(properties.textMode, { type: "string", enum: ["full", "none", "summary"], description: (webAgentToolCatalog[0]!.inputSchema!.properties as Record<string, { description: string }>).textMode!.description });
   assert.ok(properties.captureDataMatch);
   assert.match(registration!.descriptor.description!, /captureDataMatch \([^)]*listing non-matches in dataUnmatched\)/);
-  assert.match(registration!.descriptor.description!, /shared top-level fields are normalized into each item; item values win/);
   const result = await registration!.handler(ctx({ url: "https://a.example/", render: true, captureDataMatch: "/rows", textMode: "none" })) as Record<string, unknown>;
   assert.equal(result.content, "");
   assert.deepEqual(result.dataUnmatched, [{ url: "https://noise.example/data", status: 201, size: 20000 }]);
   const wrapped = withBatchInput({ registration: registration!, tool: BATCH_TOOL_SETTINGS.find(tool => tool.toolId === "web_fetch_page")! });
+  // Jini's web registration no longer carries the batch sentence itself; withBatchInput adds it, so the
+  // guidance is checked on the wrapped registration (the one the model is given) and absent from the single one.
+  assert.match(wrapped.descriptor.description!, /shared top-level fields are normalized into each item; item values win/);
+  assert.doesNotMatch(registration!.descriptor.description!, /normalized into each item/);
   const schema = wrapped.descriptor.inputSchema as { properties: Record<string, unknown> };
   assert.deepEqual(schema.properties.captureDataMatch, properties.captureDataMatch); assert.deepEqual(schema.properties.textMode, properties.textMode);
 });

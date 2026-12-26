@@ -6,7 +6,7 @@ const TRASH_ADMIN_PATH = "/admin/trash";
 
 const CONTENT_PURGES = "Content purges";
 /** Tovu owns these site-level grants; the shared policy persists tool IDs as strings. */
-export type TovuChatPermanentDeleteToolId = ChatPermanentDeleteToolId | "sites_delete_trashed_site" | "media_delete_provider_credential";
+export type TovuChatPermanentDeleteToolId = ChatPermanentDeleteToolId | "sites_delete_trashed_site" | "media_delete_provider_credential" | "skills_uninstall";
 
 /** Per-site chat grant; these labels and destinations are shared by server, UI and tests.
  * A null path means Tovu has no human admin screen for this operation. */
@@ -26,6 +26,7 @@ export const PERMANENT_DELETE_TOOLS = [
   { id: "identity_policy_delete", group: SETTINGS_DELETES, label: "Delete a custom policy and its permissions", adminPath: "/admin/roles" },
   { id: "sites_delete_trashed_site", group: CONTENT_PURGES, label: "Delete a local site from Trash", adminPath: "/admin/sites?tab=trash" },
   { id: "media_delete_provider_credential", group: SETTINGS_DELETES, label: "Delete a saved media provider credential", adminPath: "/admin/media?tab=external-providers" },
+  { id: "skills_uninstall", group: SETTINGS_DELETES, label: "Remove an installed skill", adminPath: "/admin/skills" },
 ] as const satisfies readonly { readonly id: TovuChatPermanentDeleteToolId; readonly group: string; readonly label: string; readonly adminPath: string | null }[];
 export const PERMANENT_DELETE_TOOL_IDS: readonly TovuChatPermanentDeleteToolId[] = PERMANENT_DELETE_TOOLS.map(tool => tool.id);
 export const ASSISTANT_PERMANENT_DELETES_NAMESPACE = "core.assistant-permanent-deletes";

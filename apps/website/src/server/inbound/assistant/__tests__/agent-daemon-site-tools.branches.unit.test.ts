@@ -70,8 +70,8 @@ test("a plugin preparation the site refuses fails the run's preparation", async 
   const preparing = site.preflight({ runId: "live" });
   await nextTick();
   assert.equal(held[1]?.path, "/internal/agent-plugin-preflight");
-  held[1]!.release(new Response("{}", { status: 503 }));
-  await assert.rejects(preparing, { message: "site plugin preparation is unavailable" });
+  held[1]!.release(Response.json({ code: "NOT_READY", message: "plugins are still loading" }, { status: 503 }));
+  await assert.rejects(preparing, { message: "site plugin preparation is unavailable (503): NOT_READY: plugins are still loading" });
 });
 
 test("a plugin preparation whose run ended while it was in flight is refused even when the site answered", async () => {
@@ -98,6 +98,45 @@ test("audited discovery records each search with the run, person and workspace",
   assert.equal(events[0]?.workspaceId, "ws-audit");
   assert.equal(events[0]?.runId, "audited");
   assert.equal(events[0]?.principalId, "member");
+});
+
+test("a describe the model asks for is recorded, but the server's own start-up read of the same tool is not", async () => {
+  const events: Array<Record<string, unknown>> = [];
+  const fixture = heldSite();
+  const site = fixture.host({ sink: { append: async (event: unknown) => { events.push(event as Record<string, unknown>); } }, workspaceId: "ws-audit" });
+  const starting = site.start({ runId: "audited", principalId: "member" });
+  await fixture.nextTick();
+  fixture.held[0]!.release(Response.json({ tools: [{ id: "member_records_read", description: "read distinctive record", readOnly: true }] }));
+  await starting;
+
+  const startup = site.withRun({ runId: "audited", fn: () => site.catalog.describeForStartup({ id: "member_records_read" }) });
+  await fixture.nextTick();
+  assert.equal(startup?.id, "member_records_read");
+  assert.equal(events.length, 0, "the server's start-up read is not a tool call");
+
+  const asked = site.withRun({ runId: "audited", fn: () => site.catalog.describe({ id: "member_records_read" }) });
+  await fixture.nextTick();
+  assert.equal(asked?.id, "member_records_read");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.toolId, "describe_tool");
+});
+
+test("both describe reads hand the caller's allowed tool ids on, so a family overview lists only those", async () => {
+  const fixture = heldSite();
+  const site = fixture.host();
+  const starting = site.start({ runId: "live", principalId: "member" });
+  await fixture.nextTick();
+  fixture.held[0]!.release(Response.json({ tools: [
+    { id: "content_read.allowed", description: "Read the allowed card.", readOnly: true },
+    { id: "content_read.hidden", description: "Read the hidden card.", readOnly: true },
+  ] }));
+  await starting;
+  const visibleToolIds = new Set(["content_read.allowed"]);
+  for (const read of [site.catalog.describe, site.catalog.describeForStartup]) {
+    const overview = site.withRun({ runId: "live", fn: () => read({ id: "content_read" }, { visibleToolIds }) });
+    assert.deepEqual(overview?.targetToolIds, ["content_read.allowed"]);
+    assert.doesNotMatch(overview?.description ?? "", /content_read\.hidden/);
+  }
 });
 
 /** Strict wire fake: only the catalog GET and plugin preparation POST belong to this fixture. */
@@ -157,11 +196,11 @@ test('a lost guidance receipt is retried once with the same delivered ids', asyn
 });
 
 test('a refused guidance commit is never retried', async () => {
-  const { site, sent } = pluginSite({ reply: () => new Response('{}', { status: 503 }) });
+  const { site, sent } = pluginSite({ reply: () => new Response('{"error":"the offer expired"}', { status: 503 }) });
   await site.start({ runId: 'live', principalId: 'member' });
   try {
     await assert.rejects(site.commitPluginGuidance({ runId: 'live', offerId: 'offer-7', deliveredIds: [] }),
-      { message: 'site plugin guidance could not be recorded' });
+      { message: 'site plugin guidance could not be recorded (503): the offer expired' });
     assert.deepEqual(sent, [{ op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: [] }]);
   } finally { site.finish({ runId: 'live' }); }
 });

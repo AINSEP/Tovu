@@ -56,6 +56,7 @@ describe("PAGE_EDITOR_DICT: cross-locale key parity", () => {
   // Save/Saving…/Delete deliberately stay in COMMON_I18N and are therefore absent here.
   const CALL_SITE_KEYS = [
     "failed to load page",
+    "This page does not exist.",
     "failed to save page",
     "failed to delete page",
     "could not re-read the current version — your changes are still here, try again",

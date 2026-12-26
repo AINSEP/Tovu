@@ -1,9 +1,11 @@
 
       - name: Wait for site health
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz
 
       # The deploy has already happened; a content regression fails this job as the alert.
       - name: Snapshot and compare HTML after deploy
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: |
           node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev after.json
           if [[ -f before.json ]]; then

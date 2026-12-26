@@ -1,7 +1,7 @@
 import { createTovuErrorReporter } from "../runtime/composition/error-reporter.js";
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -242,7 +242,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
         }
         if (startRunBehavior === "refusal-with-canary") {
           res.writeHead(409, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: `slot busy: ${PRIVATE_CANARY}`, code: "CHAT_RUN_BUSY", detail: PRIVATE_CANARY }));
+          res.end(JSON.stringify({ error: { code: "CHAT_RUN_BUSY", message: `slot busy: ${PRIVATE_CANARY}`, details: PRIVATE_CANARY } }));
           return;
         }
         if (startRunBehavior === "refusal-plain-text") {
@@ -634,8 +634,8 @@ test("a non-ok daemon response to POST /api/runs surfaces as DAEMON_START_FAILED
   });
 
   assert.equal(res.status, 429);
-  const payload = (await res.json()) as { code: string };
-  assert.equal(payload.code, "DAEMON_START_FAILED");
+  const payload = (await res.json()) as { error: { code: string } };
+  assert.equal(payload.error.code, "DAEMON_START_FAILED");
   assert.ok(!recorded.some((r) => (r.url ?? "").includes("/events")), "the events endpoint must never be reached after a start failure");
 });
 
@@ -650,8 +650,8 @@ test("a non-ok daemon response to the events subscribe request surfaces as a 502
   });
 
   assert.equal(res.status, 502);
-  const payload = (await res.json()) as { code: string };
-  assert.equal(payload.code, "BAD_GATEWAY");
+  const payload = (await res.json()) as { error: { code: string } };
+  assert.equal(payload.error.code, "BAD_GATEWAY");
 });
 
 test("a daemon that fails between accepting the run and the events subscribe answers the subscribe's own 503, never an AG-UI stream", async (t) => {
@@ -1022,10 +1022,10 @@ test("spans: a completed run is one root invoke_agent span (succeeded) plus a CL
   assert.equal(run.kind, SpanKind.INTERNAL);
   assert.equal(run.parentSpanContext, undefined, "a run is its own trace root");
   assert.equal(run.attributes["agent.run.id"], "daemon-run-1");
-  assert.equal(run.attributes["gen_ai.conversation.id"], "thread-otel");
+  assert.equal(run.attributes["gen_ai.conversation.id"], undefined);
   assert.equal(run.attributes["agent.run.status"], "succeeded");
   assert.equal(run.status.code, SpanStatusCode.UNSET);
-  assertSpanOmits(run, [TOKEN, "private prompt words"]);
+  assertSpanOmits(run, [TOKEN, "private prompt words", "thread-otel"]);
 
   const calls = exporter.getFinishedSpans().filter((span) => span.kind === SpanKind.CLIENT);
   assert.deepEqual(calls.map((span) => span.name), ["POST 127.0.0.1", "GET 127.0.0.1"]);
@@ -1231,12 +1231,12 @@ test("admin AG-UI refusals, failures, disconnects and no reply each leave one ac
   const refusalText = await refused.text();
   assert.equal(refused.status, 409);
   assert.ok(!refusalText.includes("PRIVATE-DIAGNOSTIC-CANARY"), `the refusal body leaked the daemon's private detail: ${refusalText}`);
-  const refusal = JSON.parse(refusalText) as { code: string; reason?: string; reportId?: string; error: string; detail?: unknown };
+  const { error: refusal } = JSON.parse(refusalText) as { error: { code: string; message: string; details?: { reason?: string; reportId?: string }; detail?: unknown } };
   assert.equal(refusal.code, "DAEMON_START_FAILED");
-  assert.equal(refusal.reason, "CHAT_RUN_BUSY", "a known refusal code stays actionable");
+  assert.equal(refusal.details?.reason, "CHAT_RUN_BUSY", "a known refusal code stays actionable");
   assert.equal(refusal.detail, undefined, "no raw daemon detail on the public route");
-  assert.match(refusal.error, /Send it again/);
-  assert.equal(refusal.reportId, undefined);
+  assert.match(refusal.message, /Send it again/);
+  assert.equal(refusal.details?.reportId, undefined);
   assert.deepEqual(reported, [], "an allowlisted refusal is an expected outcome");
 
   // Daemon/provider failure: the fixed failure sentence, one terminal, no daemon wording.
@@ -1296,12 +1296,12 @@ test("an unrecognized daemon start refusal returns its status and exactly one in
     const text = await response.text();
     assert.equal(response.status, status, `${behavior}: the daemon's status is kept`);
     assert.ok(!text.includes("PRIVATE-DIAGNOSTIC-CANARY"), `${behavior}: the refusal body leaked the daemon's private detail: ${text}`);
-    const refusal = JSON.parse(text) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], `${behavior}: no reason field for a non-code refusal`);
+    const { error: refusal } = JSON.parse(text) as { error: { code: string; message: string; details: Record<string, unknown> } };
+    assert.deepEqual(Object.keys(refusal.details), ["reportId"], `${behavior}: no reason field for a non-code refusal`);
     assert.equal(refusal.code, "DAEMON_START_FAILED");
-    assert.equal(refusal.error, `The assistant could not start that request. Send it again; if it keeps failing, restart the site. Reference ${refusal.reportId}.`);
-    assert.match(String(refusal.reportId), /^ERR-/);
-    assert.deepEqual(reported.splice(0), [refusal.reportId], `${behavior}: the reply and sole incident share a reference`);
+    assert.equal(refusal.message, `The assistant could not start that request. Send it again; if it keeps failing, restart the site. Reference ${refusal.details.reportId}.`);
+    assert.match(String(refusal.details.reportId), /^ERR-/);
+    assert.deepEqual(reported.splice(0), [refusal.details.reportId], `${behavior}: the reply and sole incident share a reference`);
   }
   startRunBehavior = "ok";
 });
@@ -1318,11 +1318,11 @@ test("a daemon refusal whose body cannot be read still answers with the daemon's
     method: "POST", headers: { "content-type": "application/json", cookie: session.cookie }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(response.status, 503);
-  const refusal = await response.json() as Record<string, unknown>;
-  assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], "a partial body never yields a refusal reason");
+  const { error: refusal } = await response.json() as { error: { code: string; details: Record<string, unknown> } };
+  assert.deepEqual(Object.keys(refusal.details), ["reportId"], "a partial body never yields a refusal reason");
   assert.equal(refusal.code, "DAEMON_START_FAILED");
-  assert.match(String(refusal.reportId), /^ERR-/);
+  assert.match(String(refusal.details.reportId), /^ERR-/);
   assert.equal(reported.length, 1);
-  assert.equal(reported[0]?.reportId, refusal.reportId);
+  assert.equal(reported[0]?.reportId, refusal.details.reportId);
   assert.doesNotMatch(reported[0]?.message ?? "", /PRIVATE-DIAGNOSTIC-CANARY/);
 });

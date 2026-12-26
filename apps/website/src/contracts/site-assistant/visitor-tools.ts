@@ -13,6 +13,10 @@ const UPGRADE_AUTO_TOOLS: ReadonlySet<string> = new Set([
   "navigate_to_entry", "scroll_to_entry", "highlight_entry", "site_guide",
 ]);
 
+/** Owner 2026-12-22: visitors can have any published Tovu form filled without the site owner first
+ * turning tools on. Filling still asks the visitor, and a saved choice (including Off) wins. */
+const FORM_FILL_AUTO_TOOLS: ReadonlySet<string> = new Set(["page.find_elements", "page.fill", "page.select_option", "page.set_checked"]);
+
 const VISITOR_PAGE_LEGACY_IDS: Readonly<Record<string, string>> = Object.freeze({
   'page.navigate': 'navigate_to_entry', 'page.scroll_to': 'scroll_to_entry', 'page.highlight': 'highlight_entry',
 });
@@ -81,14 +85,15 @@ export function parseVisitorToolPolicy({ value }: { value: unknown }, _options =
 }
 
 /** Settings can reduce or enable a declared capability, but cannot create eligibility.
- * @returns A saved choice, the frozen upgrade grant, or Off for a new id. @complexity O(1).
+ * @returns A saved choice, the frozen upgrade grant, the form-fill grant, or Off for a new id. @complexity O(1).
  * @example resolveVisitorToolChoice({ policy, toolId: "list_categories" });
  */
 export function resolveVisitorToolChoice({ policy, toolId }: { policy: VisitorToolPolicy; toolId: string }, _options = {}): VisitorToolChoice {
   if (Object.hasOwn(policy.tools, toolId)) return policy.tools[toolId]!;
   const previous = visitorToolBudgetId({ toolId });
   if (Object.hasOwn(policy.tools, previous)) return policy.tools[previous]!;
-  return { mode: UPGRADE_AUTO_TOOLS.has(previous) ? "auto" : "off", limits: VISITOR_TOOL_DEFAULT_LIMITS };
+  const granted = UPGRADE_AUTO_TOOLS.has(previous) || FORM_FILL_AUTO_TOOLS.has(toolId);
+  return { mode: granted ? "auto" : "off", limits: VISITOR_TOOL_DEFAULT_LIMITS };
 }
 
 /** A mixed-version saved policy cannot erase an explicit denial or widen an allowance. */

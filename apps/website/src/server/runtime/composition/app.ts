@@ -27,7 +27,7 @@ import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/r
 import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { bindSiteConsentService } from "./site-consent.js";
 import { createTovuPluginHost } from "./plugin-host.js";
-import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
+import { entryCollectionListPort } from "#src/features/entries/public-pages";
 import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
@@ -56,7 +56,7 @@ import { InMemorySettingsRepo, set } from "#src/features/settings/index";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { bindThemeTrashAdapter } from "#src/features/theme/theme-trash-binding";
 import { InMemoryWorkspaceRepo } from "@jini-ai/cms/workspace";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 /**
  * @file In-memory {@link ToolAttemptAuditSink} — the test double for the SQLite adapter, and the
  * sink `TOVU_DB=memory` gets.
@@ -64,7 +64,7 @@ import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-au
  * Architectural role:
  * `features/tool-audit` adapter. Depends only on this package's own `types.ts`.
  */
-// Now: the sink lives in `@jini-ai/diagnostics/tool-audit/repo.memory`; this hermetic composition binds it.
+// Now: the sink lives in `@jini-ai/observability/tool-audit/repo.memory`; this hermetic composition binds it.
 import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { deriveDevScheme, resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/index";
@@ -317,7 +317,7 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
       host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, mediaRepo, transformRepo: deferred.transformDefinitionRepo(), mediaContentTypeStore: deferred.mediaContentTypeStore(),
     } }),
     menus: { resolveMenuDoc },
-    collectionList: widgetCollectionListPort,
+    collectionList: entryCollectionListPort,
     resolveMenuTargetHref: createMenuPageTargetResolver({ postRepo }),
     entryList: entryRepo,
     navMenuReadModel: createNavMenuReadModel({ menuRepo, bindingRepo: navLocationBindingRepo }),

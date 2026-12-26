@@ -1,5 +1,6 @@
 import { createAssistantTransportClient } from "@jini-ai/chat/transports/http";
 import type { ChatMessage, StartRunInput } from "@jini-ai/chat/core";
+import type { MessageSaveResult } from "@jini-ai/chat/react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { promptWithSelectedSkills } from "@jini-ai/admin/screens/plugins/selected-skills";
 import { browserQueuedStartPorts, startQueuedDaemonRun } from "@jini-ai/admin/shell/lib/queued-daemon-start";
@@ -114,7 +115,7 @@ export interface CreateTovuAssistantTransportOptions {
    * exact user message, and the delta-driven `flush` can write the same ID afterward.
    * Its rejection is swallowed at the call site rather than failing the turn.
    */
-  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<void>;
+  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<MessageSaveResult | void>;
 }
 
 /** Track all execution modes through one host activity owner; dispatch behavior stays in Jini.

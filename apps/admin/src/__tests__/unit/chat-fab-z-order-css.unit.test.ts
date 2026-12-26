@@ -107,6 +107,17 @@ describe("chat FAB z-order", () => {
     }
   });
 
+  // Regression (2026-12-22): a FAB dragged left covered a menu item in the open phone drawer.
+  it("drops below the phone nav drawer and its backdrop while the drawer is open", () => {
+    const layers = zIndexLayers();
+    const zOf = (selector: string) => layers.filter((layer) => layer.selector === selector).map((layer) => Number(layer.value));
+    const lowered = zOf(".jini-admin-layout:has(.sidebar-backdrop) .chat-fab");
+    const drawer = [...zOf(".sidebar-backdrop"), ...zOf(".cms-nav")];
+    expect(lowered).toHaveLength(1);
+    expect(drawer).toHaveLength(2);
+    for (const value of drawer) expect(value).toBeGreaterThan(lowered[0]!);
+  });
+
   it("keeps blocking modals above the FAB", () => {
     const fab = fabZIndex();
     const layers = zIndexLayers();

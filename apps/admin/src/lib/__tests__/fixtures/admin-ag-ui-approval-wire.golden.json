@@ -12,6 +12,6 @@
   "refusal": {
     "status": 400,
     "contentType": "application/json",
-    "body": "{\"error\":\"This request expired. Ask again.\"}"
+    "body": "{\"error\":{\"code\":\"BAD_REQUEST\",\"message\":\"This request expired. Ask again.\"}}"
   }
 }

@@ -1,5 +1,7 @@
 import { TOVU_LEGACY_MCP_ALIASES } from "../../mcp-host-bindings.js";
 import { containAgentPluginStatePath } from "#src/features/agent-plugins/lifecycle";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import os from "node:os";
@@ -74,6 +76,10 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     await mkdir(legacy, { recursive: true });
     await writeFile(path.join(legacy, "note.md"), "preserve");
     const warnings = t.mock.method(console, "warn", (..._args: unknown[]) => {});
+    // Why: the memory host reaches the incident reporter through the process binding (021e2aaa85). With none
+    // bound Jini prints the plain sentence without a reference, so the test binds one like a process entry does.
+    const previousReporter = bindProcessIncidentReporter({ reporter: recordingComposedReporter().reporter });
+    t.after(() => { bindProcessIncidentReporter({ reporter: previousReporter }); });
     const calls: string[] = [];
     const tracked = { ...layout, forWorkspace: ({ workspaceId: id }: { workspaceId: string }) => { calls.push(id); return layout.forWorkspace({ workspaceId: id }); } };
     assert.deepEqual(await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout: tracked, workspaceId: "active" }), { complete: true, moved: 0 });

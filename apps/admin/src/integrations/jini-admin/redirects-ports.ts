@@ -1,7 +1,9 @@
 /** Host bindings for the Jini redirects owner; authentication stays with mediaTransport.
  * Pilot edits use the same session client through its single-send port. */
 import { createHttpRedirectsApi, type RedirectsTransportPort } from '@jini-ai/admin/redirects/adapters/http';
-import { REDIRECTS_RESOURCE, type AdminRedirect, type AdminRedirectsPort, type RedirectsEventsPort, type RedirectsTranslate } from '@jini-ai/admin/redirects';
+import { REDIRECTS_RESOURCE, type AdminRedirect, type AdminRedirectsPort, type AdminRedirectUpdatePatch, type RedirectsEventsPort, type RedirectsTranslate } from '@jini-ai/admin/redirects';
+import { AdminApiError } from '@jini-ai/core/admin-runtime';
+import { VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { hasPermission } from '@jini-ai/ui/panel-kit';
 import { requestOnce, toAdminApiError } from '../../lib/admin-http/request';
 import { WORKSPACE_ID } from '@jini-ai/admin/shell/lib/admin-http/config';
@@ -55,24 +57,41 @@ function isRedirectProjection(required: { rule: Partial<AdminRedirect> }, _optio
   return REDIRECT_PROJECTION_FIELDS.every(key => Object.hasOwn(required.rule, key));
 }
 
+type RedirectToolResult = { rule: Partial<AdminRedirect> & { id: string } };
+
 function withRedirectToolEdits({ api, invoke }: { api: AdminRedirectsPort; invoke: AdminToolInvoke }, _optional = {}): AdminRedirectsPort {
-  async function invokeRedirect(args: Parameters<AdminToolInvoke>[0], _optional = {}): Promise<AdminRedirect> {
+  async function invokeRedirect(args: Parameters<AdminToolInvoke>[0], _optional = {}): Promise<RedirectToolResult> {
     try {
-      const result = await invoke<{ rule: Partial<AdminRedirect> & { id: string } }>(args);
-      // The tool intentionally omits actor and lineage fields. Fetch only this row and retain the
-      // tool's fields, which describe this exact write even if another edit landed before the read.
-      if (isRedirectProjection(result)) return result.rule;
-      const { rule } = result;
-      const projection = await api.getRedirect({ id: rule.id });
-      return { ...projection, ...rule };
+      return await invoke<RedirectToolResult>(args);
     } catch (error) {
       toAdminApiError({ error });
     }
   }
+  async function readProjection(result: RedirectToolResult): Promise<AdminRedirect> {
+    // The tool intentionally omits actor and lineage fields. Fetch only this row and retain the
+    // tool's fields, which describe this exact write even if another edit landed before the read.
+    if (isRedirectProjection(result)) return result.rule;
+    const { rule } = result;
+    const projection = await api.getRedirect({ id: rule.id });
+    return { ...projection, ...rule };
+  }
+  async function updateRedirect({ id }: { id: string }, { expectedVersion, ...patch }: AdminRedirectUpdatePatch = {}): Promise<AdminRedirect> {
+    const save = (version: number) => invokeRedirect({ toolId: 'redirects_update', input: { ...patch, id, expectedVersion: version } });
+    const version = expectedVersion ?? (await api.getRedirect({ id })).version;
+    let result: RedirectToolResult;
+    try {
+      result = await save(version);
+    } catch (error) {
+      // A conflict proves the first write did not land. Reapply just the intended fields once.
+      if (!(error instanceof AdminApiError) || error.status !== 409 || error.code !== VERSION_CONFLICT_CODE) throw error;
+      result = await save((await api.getRedirect({ id })).version);
+    }
+    return readProjection(result);
+  }
   return {
     ...api,
-    createRedirect: (input, options = {}) => invokeRedirect({ toolId: 'redirects_create', input: { ...input, ...options } }),
-    updateRedirect: ({ id }, patch = {}) => invokeRedirect({ toolId: 'redirects_update', input: { ...patch, id } }),
+    createRedirect: async (input, options = {}) => readProjection(await invokeRedirect({ toolId: 'redirects_create', input: { ...input, ...options } })),
+    updateRedirect,
   };
 }
 

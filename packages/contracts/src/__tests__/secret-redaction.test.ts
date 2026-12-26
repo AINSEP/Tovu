@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { posix } from "node:path";
 import test from "node:test";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 // Consumers resolve this export to dist; exercise that runtime boundary as well as source below.
 import {
   redactSecretShapes as redactPackageSecrets,
@@ -84,9 +84,9 @@ test("package code-aware option protects source literals, keeps application-key 
     redactions: 2,
   });
   assert.deepEqual(redactPackageSecrets({ text }, { codeAware: false }), {
-    text: 'const password = "apricotjam"; const label = "spring"; ' +
+    text: 'const password = "[REDACTED:labeled_secret]"; const label = "spring"; ' +
       'const value = "tovu_ak_0123456789ab.[REDACTED:tovu_api_key]";',
-    redactions: 1,
+    redactions: 2,
   });
   assert.deepEqual(redactPackageSecrets({ text }, { codeAware: true, vendorOnly: true }), {
     text: 'const password = "apricotjam"; const label = "spring"; ' +

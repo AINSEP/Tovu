@@ -8,7 +8,7 @@
  * and from the assistant chat.
  *
  * Generic, not Tovu-specific: nothing here knows about sites, workspaces or the admin. It belongs in
- * `@jini-ai/diagnostics` next to `observability` and should move there once Jini publishing allows.
+ * `@jini-ai/observability/support-bundle` next to `observability` and should move there once Jini publishing allows.
  *
  * Redaction is applied ON WRITE, never on read: a secret must not sit in memory waiting for a reader
  * to forget the redaction step. The redactor is a required port so a caller cannot build a buffer

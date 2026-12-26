@@ -25,6 +25,7 @@ import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/u
 import { outboxEventValues } from "@jini-ai/db/events";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { withFollowUps } from "@jini-ai/cms/trash";
+import { announcePostRestores } from "../announced-post-restore.js";
 import type { composePluginRuntime } from "../plugin-runtime.js";
 import type { followProviderActivations } from "@jini-ai/agent-plugins/site/provider-plugin-link";
 import type { SiteStore } from "../open-site-store.js";
@@ -66,7 +67,11 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
   const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, trashFollowUpHooks } = required;
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
-    [POST_ENTITY_TYPE, createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) })],
+    [POST_ENTITY_TYPE, announcePostRestores({
+      adapter: createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) }),
+      postRepo: () => postRepo(),
+      outbox: new SqliteOutboxAdapter({ store: kernel }),
+    })],
     [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: schemaErasedKernel({ store: kernel }), tables: REDIRECT_TABLES })],
     [COMMENT_ENTITY_TYPE, createCommentTrashAdapter(kernel)],
     [PLUGIN_ENTITY_TYPE, pluginTrashAdapter],

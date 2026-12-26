@@ -1,7 +1,8 @@
 {
   "seo_get_entry_meta": {
     "id": "seo_get_entry_meta",
-    "description": "Resolves one entry's effective SEO meta (title, description, canonical, robots, OpenGraph, Twitter card, JSON-LD), applying the override > site-default > derived precedence. Read-only.",
+    "description": "Read the search and social preview information for one page or post.\nUse when: You want to see the effective title, description, sharing tags, or preferred URL, or need the version before editing.\nDon't use when: You want a score and suggestions. Use seo_analyze_entry.\nArguments: Get the entry id from a page or post read. The tool uses custom values first, then site defaults, then values derived from content.\nReturns: Read meta for the effective tags, preferred URL, crawl instructions, structured data, and version.\nSide effects: Reads the page’s information without changing it.\nFails when: The entry id is missing, the entry does not exist here, or you lack permission.",
+    "purpose": "Read the search and social preview information for one page or post.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -16,9 +17,15 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read a page’s search metadata",
       "search": {
-        "keywords": "seo meta title description tags page preview snippet",
+        "keywords": "SEO meta title description tags page preview snippet canonical structured data social sharing",
         "queries": [
           "What SEO title and description is actually showing for this page?",
           "Can you show me the effective meta tags for this entry?",
@@ -31,13 +38,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "seo_analyze_entry": {
     "id": "seo_analyze_entry",
-    "description": "Runs the SEO analysis (score 0-100 plus a list of issues, e.g. missing title/description) over one entry's effective SEO meta. Read-only.",
+    "description": "Score a page or post’s search metadata and identify issues.\nUse when: You want to find missing or weak titles, descriptions, or search settings.\nDon't use when: You only want to inspect the final tags or get the version before editing. Use seo_get_entry_meta.\nArguments: Get the entry id from a page or post read.\nReturns: Read analysis for a score from 0 to 100 and a list of issues to address.\nSide effects: Reviews the current information without changing the page or its settings.\nFails when: The entry id is missing, the entry does not exist here, or you lack permission.",
+    "purpose": "Score a page or post’s search metadata and identify issues.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -52,9 +58,15 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Audit a page’s SEO",
       "search": {
-        "keywords": "seo search results ranking google visibility not showing up indexed problems audit page",
+        "keywords": "SEO search score audit page visibility diagnostics missing metadata title description issues results ranking google not showing up indexed problems",
         "queries": [
           "How's this page's SEO score?",
           "What SEO issues does this page have, like a missing description?",
@@ -67,13 +79,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "seo_set_entry_overrides": {
     "id": "seo_set_entry_overrides",
-    "description": "Sets one or more per-entry SEO field overrides, merged onto the entry's existing overrides (omitted fields are left unchanged; an unregistered field name is rejected). Pass null for a field to clear that override back to inheriting the site default / derived value. If the patch touches 'noindex' or 'canonical', the sitemap cache is invalidated so the next sitemap read reflects the change. Pass expectedVersion from content_read.seo_entry_meta; if someone changed it since, nothing is saved and you must re-read.",
+    "description": "Set search and sharing information for one page or post.\nUse when: You want a custom title, description, preferred URL, sharing image, or indexing rule for a single entry.\nDon't use when: You want to change defaults across the whole site. Use seo_set_settings.\nArguments: Copy expectedVersion from content_read.seo_entry_meta. Omit fields to preserve them and pass null to revert a field to its default.\nReturns: Read overrides for the saved custom values.\nSide effects: Updates the specified entry. A change to noindex or canonical refreshes the sitemap the next time it is read.\nFails when: Invalid values, unknown fields, missing access, or a newer version prevent saving. If the version changed, read it again.",
+    "purpose": "Set search and sharing information for one page or post.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -213,9 +224,17 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page",
+      "expectedVersion": 1,
+      "title": "About the example team"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Edit one page’s SEO",
       "search": {
-        "keywords": "seo meta title description override page tags hide google noindex robots search engines index indexing exclude",
+        "keywords": "SEO meta title description override page tags hide noindex robots canonical indexing exclude google search engines index",
         "queries": [
           "Can you set a custom SEO title for just this one page?",
           "I want to override the meta description on this entry.",
@@ -228,22 +247,25 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "seo_get_settings": {
     "id": "seo_get_settings",
-    "description": "Reads the workspace's site-wide SEO settings (title template, default description/OG image/Twitter site, default robots directive, sitemap toggle, custom robots.txt rules). Read-only.",
+    "description": "Read the site’s default search and sharing settings.\nUse when: You need the title template, default social image, indexing rules, or sitemap setting for the whole site.\nDon't use when: You want the effective tags for one page or post. Use seo_get_entry_meta.\nArguments: This reads settings for the current site. It takes no arguments.\nReturns: Read settings for the SEO defaults, sitemap announcement, and custom robots.txt rules.\nSide effects: Reads saved settings without changing them.\nFails when: You lack permission or the settings cannot be loaded.",
+    "purpose": "Read the site’s default search and sharing settings.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read site SEO defaults",
       "search": {
-        "keywords": "seo settings current site wide defaults meta social",
+        "keywords": "SEO settings current site wide defaults meta social sharing robots title template",
         "queries": [
           "What are our site-wide SEO defaults?",
           "What's our default Open Graph image set to?",
@@ -256,13 +278,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "seo_set_settings": {
     "id": "seo_set_settings",
-    "description": "Updates one or more of the workspace's site-wide SEO settings. All-or-nothing: if any field in the patch fails validation, nothing is written. Omitted fields are left unchanged.",
+    "description": "Change the site’s default search and sharing settings.\nUse when: You want to update the default title pattern, description, sharing image, indexing rules, or sitemap announcement.\nDon't use when: You want to set a custom value for just one page or post. Use seo_set_entry_overrides.\nArguments: Send only the defaults you want to change. Use %s where the page’s own title should appear in a title template.\nReturns: Read settings for the saved site-wide values.\nSide effects: Updates the site defaults together. If any field is invalid, none of the changes are saved.\nFails when: The patch is invalid or you lack permission to change settings.",
+    "purpose": "Change the site’s default search and sharing settings.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -359,9 +380,15 @@
         }
       }
     },
+    "inputExample": {
+      "titleTemplate": "%s | Example Studio"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Change site SEO defaults",
       "search": {
-        "keywords": "seo settings change update site wide defaults meta social robots",
+        "keywords": "SEO settings change update site wide defaults meta social robots sharing template sitemap",
         "queries": [
           "Can you update our default meta description for the whole site?",
           "How do I change the site-wide title template?",
@@ -374,22 +401,25 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "seo_regenerate_sitemap": {
     "id": "seo_regenerate_sitemap",
-    "description": "Force-rebuilds the workspace's cached sitemap now, bypassing the cache-hit path. Never loses data — it only recomputes the same entries a normal cache-miss read would compute, sooner.",
+    "description": "Rebuild the sitemap from the site’s current pages.\nUse when: You have changed public pages and want the sitemap refreshed now.\nDon't use when: You want to change whether robots.txt tells crawlers about the sitemap. Use seo_set_settings.\nArguments: This runs on the current site and takes no arguments.\nReturns: The result has accepted set to true after the sitemap is rebuilt and an update is requested.\nSide effects: Refreshes the generated sitemap. It does not edit or remove any pages.\nFails when: You lack permission or the sitemap cannot be regenerated.",
+    "purpose": "Rebuild the sitemap from the site’s current pages.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Rebuild the site sitemap",
       "search": {
-        "keywords": "sitemap google search engine index rebuild regenerate crawl submit",
+        "keywords": "sitemap refresh search engine rebuild regenerate crawl stale cache update google index submit",
         "queries": [
           "Can you force the sitemap to rebuild right now?",
           "Our sitemap seems stale, can you refresh it?",
@@ -402,8 +432,6 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   }
 }

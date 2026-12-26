@@ -39,6 +39,7 @@ import { redeemBootSessionToken } from "#src/features/identity/boot-session-toke
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { isLoopbackAddress } from "@tovu/contracts/local-access";
+import { redactedFailureText } from "#src/platform/failure-text";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import { isSignInFromAgentRun } from "../../runtime/lifecycle/agent-run-caller.js";
 import { acceptsDesktopOwnerCapability, allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, hasProxyMarkerHeaders, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
@@ -584,7 +585,10 @@ export function registerMcpConnectionRoute(
         res.status(403).json({ code: "FORBIDDEN", error: "Open this site as the owner in Tovu Desktop." });
         return;
       }
-      const connection = await localAccess.connection().catch(() => undefined);
+      const connection = await localAccess.connection().catch((err: unknown) => {
+        console.warn("[admin-auth] local access connection details are unavailable:", redactedFailureText({ error: err }));
+        return undefined;
+      });
       if (!connection || !locked()) {
         res.status(503).json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });
         return;

@@ -23,11 +23,25 @@ You don't need to learn anything else to restyle a site. The rest of this guide 
 ## 2. What a theme is
 
 A theme is a folder of files that decides how your site looks. Your content (pages, posts,
-menus, media) lives in the database. The theme only decides where that content goes and how it
+menus, media) is stored apart from it. The theme only decides where that content goes and how it
 is styled. Switching themes never changes or deletes content.
 
 Themes live in your site folder under `themes/<tier>/<id>/`. A new site gets a copy of the
 built-in themes on first start. After that, the copies are yours to edit.
+
+### How your content gets into a theme
+
+A **template** is a page file in the theme with an empty slot for your writing. The slot is a
+**marker**, such as `<div data-embed-config='{"type":"content"}'></div>`. When someone visits a
+page or post, Tovu puts its body into that slot, then fills the other markers: header, footer,
+menus, post lists, widgets and media. You pick a template for each page or post in the editor.
+
+### Switching or editing themes
+
+- Your writing stays as it is. Only the templates and styles around it change.
+- If the new theme has no template with the name you picked, the page or post uses that theme's
+  first template instead.
+- Theme edits stay with that theme. Another theme does not pick them up.
 
 ### Tiers
 
@@ -35,7 +49,7 @@ A tier is the format a theme is written in. Pick **static** unless you have a re
 
 | Tier | You write | Code runs? | Use it when |
 |---|---|---|---|
-| **static** | Plain HTML, CSS, JS. One file per page. | Only your own JS, in the browser | Almost always. Every live site today uses it. |
+| **static** | Plain HTML, CSS, JS. One file per page. | Only your own JS, in the browser | Almost always. |
 | **templated** | LiquidJS templates | Template logic only, sandboxed. No JS. | You need loops and conditionals over live data. |
 | **declarative** | JSON block layouts | Nothing | You want a theme that is pure data. Reference only today. |
 | **handlebars** | Handlebars templates | Template logic only, sandboxed | Supported, but no example theme ships. |
@@ -64,7 +78,7 @@ themes/static/my-theme/          folder name must equal "id" in theme.json
 
 Three kinds of file under `render/`:
 
-- **Page:** a complete HTML document for one URL. `render/pages/pricing.html` is served at `/pricing`.
+- **Page:** a complete HTML document for one URL. `render/pages/pricing.html` is served at `/pricing` once you publish it. Theme pages start off: turn on the page's **Publish** switch under **Pages**.
 - **Partial:** a shared fragment, like the header, pulled into every page with one marker line.
 - **Template:** a page file that your own pages and posts can pick to render through. It has a
   `content` marker where the page or post body goes. You list templates in `theme.json`.
@@ -73,18 +87,21 @@ Three kinds of file under `render/`:
 
 ## 4. Create a theme, step by step
 
-1. **Copy a theme.** Copy `themes/static/basic` to `themes/static/my-theme`. Starting from a
+The quick way: in Admin → **Themes**, use **Duplicate** on a theme (or ask the assistant to),
+then skip to step 5. To do the copy by hand:
+
+1. **Copy a theme.** Copy `themes/static/tovu-starter` to `themes/static/my-theme`. Starting from a
    working theme is much faster than starting from nothing.
 2. **Rename it.** In `my-theme/theme.json`, set `"id": "my-theme"` and a new `"name"`. The id
    must equal the folder name or the theme won't load.
-3. **Fix the asset paths.** Search the copy for `/theme-assets/basic/` and replace it with
+3. **Fix the asset paths.** Search the copy for `/theme-assets/tovu-starter/` and replace it with
    `/theme-assets/my-theme/`. Otherwise your copy keeps loading the original's logo and icons.
-4. **Load it.** Admin → **Themes** → **Rescan**, then **Activate** on your theme.
+4. **Load it.** Admin → **Themes** → **Rescan themes**, then **Activate** on your theme.
 5. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
 6. **Edit the header and footer** in `render/partials/nav.html` and `footer.html`. Every page
    picks up the change.
-7. **Add a page.** Copy `render/pages/about.html` to `render/pages/team.html` and edit it. It is
-   served at `/team`.
+7. **Add a page.** Copy `render/pages/index.html` to `render/pages/team.html` and edit it. Then turn
+   on its **Publish** switch under **Pages**, and it is served at `/team`.
 8. **Check it.** If you run Tovu from source: `tovu theme validate themes/static/my-theme`.
 
 Every page file must keep this exact stylesheet line in its `<head>`. Tovu injects your tokens
@@ -314,8 +331,8 @@ The fields that do something:
 `pages` appears in the built-in themes but does nothing. Tovu finds pages by scanning
 `render/pages/`.
 
-**Templates vs pages.** A page file not listed in `templates` is served at its own URL
-(`pricing.html` → `/pricing`). A file listed in `templates` is a layout your content picks. In the
+**Templates vs pages.** A page file not listed in `templates` has its own URL
+(`pricing.html` → `/pricing`), and is served there once you publish it under **Pages**. A file listed in `templates` is a layout your content picks. In the
 page editor, the template picker lists them, and **View Template** opens the file.
 
 ---

@@ -7,7 +7,7 @@ import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-serve
  * @file Persisted tail of the server log buffer (slice L2, gap A-04): one JSON entry per line in
  * `<file>`, rotated to `<file>.1` at a size cap, so recent errors survive a crash/restart and so a
  * SECOND process (the agent daemon, where the daemon-path chat tool runs) can read what the main
- * process captured. Generic — moves to `@jini-ai/diagnostics` with the buffer.
+ * process captured. Generic — moves to `@jini-ai/observability/support-bundle` with the buffer.
  *
  * One writer per file: only the process that owns the console tee writes; readers only read. Entries
  * arrive already redacted from the buffer, so nothing unredacted ever reaches disk.

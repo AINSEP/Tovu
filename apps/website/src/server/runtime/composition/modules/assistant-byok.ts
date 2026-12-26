@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { registerAdminToolCallRoute, type LocalAccessShell } from "#src/server/inbound/admin-http/routes/tools/call";
+import { bindAdminOperatorWrites } from "./admin-operator-writes.js";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import type { SiteStoragePort } from "./storage-routes.js";
 import { admittedToolSources, stopRunsForToolAccessChange } from '@jini-ai/daemon';
 import type { ToolAccessChange } from '@jini-ai/core/contracts/site/daemon';
+import { loweringFailure } from "./assistant-tool-access-lowering.js";
 import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { askAgentPluginChoice } from "#src/assistant/ask-choice-tool";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -121,6 +122,9 @@ interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly activateServerFederation: (required: { readonly router: InternalRouteTarget }, optional?: Record<string, never>) => void;
 }
 
+/** How long a stopped provider turn gets to finish its cleanup. */
+const BYOK_CLEANUP_MS = 4_000;
+
 /** A provider ignoring Stop must produce a failure rather than leave the OFF request hanging.
  * Existing handlers receive the aborted turn signal; this deadline never claims they completed.
  * @complexity O(1), one cleared timer per affected live provider turn. */
@@ -128,7 +132,7 @@ async function awaitByokCleanup({ done }: { done: Promise<void> }, _optional = {
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([done, new Promise<void>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new ToolAccessLoweringError()), 4_000);
+      timer = setTimeout(() => reject(new Error('the provider answer did not finish stopping')), BYOK_CLEANUP_MS);
     })]);
   } finally { if (timer) clearTimeout(timer); }
 }
@@ -164,8 +168,10 @@ function createByokContributions(_required: Record<string, never>, _optional = {
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
   { routeDeps, reporter }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
+  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, followPluginChanges, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
     federationConnect?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
+    /** `false` for an app built for one check or export: its tool registry must not stay subscribed to the site's plugin changes. */
+    followPluginChanges?: boolean;
     /** The serving site's bound routine commands; supplied only when the routines release flag is on. Absent, no routine tool exists. */
     routines?: RoutineToolHost;
     localAccess?: Pick<LocalAccessToolHost, "mode" | "set"> & LocalAccessShell;
@@ -194,7 +200,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor, followPluginChanges }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } }, {
     // The system prompt already carries the playbook.
@@ -238,6 +244,7 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
     },
     registerAdminToolCallRoute: ({ app, errors }) => registerAdminToolCallRoute({ app, errors, deps: {
       ...(localAccess ? { localAccess } : {}),
+      operatorWrites: bindAdminOperatorWrites({ deps: routeDeps, reporter: errors.reporter }),
       workspaceId: routeDeps.workspaceId, authorize: args => routeDeps.authorize(args), mintOperationId: randomUUID,
       execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
       describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),
@@ -268,7 +275,7 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor, followPluginChanges }: {
   localAccess: LocalAccessToolHost | undefined;
   reporter: ErrorReporter;
   routines?: RoutineToolHost;
@@ -276,6 +283,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
   federationConnect: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
   attachmentLookup: AttachmentLookup | undefined;
   automaticPluginRuns: () => ReturnType<typeof createAutomaticPluginRuns>;
+  followPluginChanges: boolean | undefined;
 }): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
@@ -297,7 +305,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
       toolAttemptAudit: { sink: routeDeps.toolAttemptAuditSink, workspaceId: routeDeps.workspaceId },
       // Feature registrars `assistant/` must not import by value (module cycles) — injected here.
       registerInstalledExtensions: async ({ registry, deps, log }, _optional = {}) => {
-        await registerInstalledExtensionTools({ registry, deps, log, reporter });
+        await registerInstalledExtensionTools({ registry, deps, log, reporter }, { followPluginChanges });
         // The awaited extension pass also lets the run controller bind to this surface below.
         registry.register(automaticPluginRuns().loadRegistration);
       },
@@ -330,5 +338,6 @@ async function lowerLocal(change: ToolAccessChange, { liveToolRuns, resolvedTool
       waitForCleanup: ({ runId }) => { const entry = selectedRun({ runId, action: "await" }); return awaitByokCleanup({ done: entry.done }); },
       notice: async ({ runId, message }) => { const entry = selectedRun({ runId, action: "notify" }); const response = entry.res; writeStreamEvent({ res: response, event: 'agent', data: { type: 'status', label: message } }); writeStreamEvent({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
     }, {});
-    if (result.failedRunIds.length) throw new ToolAccessLoweringError();
+    const failed = result.failedRunIds.length;
+    if (failed) throw loweringFailure({ cause: new Error(`${failed} provider answer(s) did not finish stopping within ${BYOK_CLEANUP_MS / 1000} s`) });
   }

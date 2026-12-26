@@ -159,7 +159,9 @@ test('retired receipt and declined collector refuse delivery; non-full proofs re
   const denied = await dispatch({ app, method: 'POST', url: '/_consent/p/fixture/collect', headers: { origin: 'http://site.example', cookie } });
   assert.equal(denied.status, 403); assert.equal(deliveries, 0);
   let reads = 0;
-  const req = { get: (name: string) => { if (name === 'cookie') { reads++; return cookie; } return undefined; } } as unknown as Request;
+  // Express answers req.header() and req.get() alike; the preview check (33781cbc4a) reads the static-export marker through header().
+  const readHeader = (name: string) => { if (name === 'cookie') { reads++; return cookie; } return undefined; };
+  const req = { get: readHeader, header: readHeader } as unknown as Request;
   assert.equal(await readSiteAnalyticsProof({ deps, req }), undefined);
   assert.equal(reads, 1);
   // The preview is the loopback render app (4c110049ab): stamp its marker the way that app does,

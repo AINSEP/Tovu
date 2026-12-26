@@ -2,7 +2,7 @@ import { useExecutionCredential } from "@jini-ai/ui";
 import { useWiredAdminExecutionCredential } from "@/hooks/use-admin-execution-credential.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
-import { render, screen } from "@/__tests__/fetch-query-render";
+import { render, screen, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -113,7 +113,11 @@ describe("D-21 execution detection scope", () => {
     );
     const expected = desktop ? "Detected on this computer." : "Detected on the Tovu server, not on your own computer.";
     const other = desktop ? "Detected on the Tovu server, not on your own computer." : "Detected on this computer.";
-    expect(screen.getByText(expected)).toBeInTheDocument();
+    // Jini 0.7.53 gives the mode tab a fixed caption and keeps the host's scope beside the detected CLIs.
+    const modeTab = screen.getByRole("tab", { name: /^Local CLI/ });
+    expect(within(modeTab).getByText("Use a code-agent CLI")).toBeInTheDocument();
+    expect(document.querySelector(".jini-local-cli-scope")).toHaveTextContent(expected);
+    expect(screen.getByText(expected)).toHaveClass("jini-local-cli-scope");
     expect(screen.queryByText(other)).not.toBeInTheDocument();
   });
 });
@@ -159,7 +163,7 @@ describe("AdminExecutionMode — useAdminExecutionCredentialHook injection", () 
     // No migration prompt (nothing to fake a legacy key with), but the execution form itself renders.
     expect(screen.queryByText(/We found a saved key in this browser/)).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Local CLI/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: /^BYOK/ })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: /^API key/ })).toHaveAttribute("aria-selected", "false");
   });
 
   it("renders exactly one save-confirmation line when a BYOK settings save completes", () => {

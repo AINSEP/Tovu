@@ -1,7 +1,8 @@
 {
   "taxonomy_get_term": {
     "id": "taxonomy_get_term",
-    "description": "Reads one live term by termId, including its taxonomyId, parentId, name, status and version. Use for a tag or category's details before renaming or assigning it. Returns {term}; missing or trashed terms are refused. Requires admin.taxonomy.manage. Use content_read.taxonomy to list available terms.",
+    "description": "Read the details of one tag or category.\nUse when: You have a term id and want to see its name, parent, or status.\nDon't use when: You need all available terms. Use content_read.taxonomy.\nArguments: Get the term id from the list of terms.\nReturns: Read term for the name, taxonomy id, parent id, status, and version.\nSide effects: Reads one term without changing it.\nFails when: The term is missing or in the Trash, or you lack permission.",
+    "purpose": "Read the details of one tag or category.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -11,34 +12,49 @@
       "properties": {
         "termId": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "A term id, as returned by taxonomy_create_term or taxonomy_list."
         }
       }
     },
+    "inputExample": {
+      "termId": "example-term"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read one tag or category",
       "search": {
-        "keywords": "term tag category details parent taxonomy id read one"
+        "keywords": "term tag category details parent taxonomy id read one status",
+        "queries": [
+          "What is the parent of this category?",
+          "Look up the details for this tag id.",
+          "Show the name and current status of this taxonomy term."
+        ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "taxonomy_list": {
     "id": "taxonomy_list",
-    "description": "Lists every taxonomy in the workspace together with its terms — the Categories & Tags screen's own two-pane source.",
+    "description": "List the site’s groups of tags and categories and all their terms.\nUse when: You want to see which labels exist and how they are organized.\nDon't use when: You need the labels applied to one piece of content. Use taxonomy_get_assigned_terms.\nArguments: This lists the current site’s taxonomy. It takes no arguments.\nReturns: Read items for each taxonomy and its terms, including their ids.\nSide effects: Reads the groups and terms without changing assignments.\nFails when: You lack permission to read taxonomy data or it cannot be loaded.",
+    "purpose": "List the site’s groups of tags and categories and all their terms.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "List tags and categories",
       "search": {
-        "keywords": "tags categories taxonomies topics labels list",
+        "keywords": "tags categories taxonomies topics labels list structure hierarchy inventory terms",
         "queries": [
           "What categories and tags do we have?",
           "Can you show me all our taxonomies and their terms?",
@@ -51,13 +67,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "taxonomy_get_assigned_terms": {
     "id": "taxonomy_get_assigned_terms",
-    "description": "Reads which tags, categories or taxonomy terms are assigned to a post, page or live collection entry. Use to show the tags on this post or categories on this page before changing them. Returns {contentType, contentId, terms:[{termId,name,slug,taxonomyId,taxonomyName}]} sorted by taxonomy then term name; untagged content returns an empty terms array. Slugs are derived from term names, since terms have no stored slug. Does not change assignments. Requires admin.taxonomy.manage and the content's edit permission; unknown content types are refused. Use taxonomy_list for all available terms, taxonomy_assign_terms to add them.",
+    "description": "Read the tags and categories attached to one item.\nUse when: You want to see how a post, page, or collection entry is currently labeled.\nDon't use when: You want available labels across the site. Use taxonomy_list.\nArguments: Use the item’s type and id from its content read tool.\nReturns: Read terms for the assigned names, ids, URL names, and groups, sorted by group and term. An item with no labels has an empty list.\nSide effects: Reads assignments without changing them.\nFails when: The content type is unknown or you lack permission to manage terms and edit the content.",
+    "purpose": "Read the tags and categories attached to one item.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -72,14 +87,22 @@
           "description": "'post', 'page', or a Collection key (entries of that Collection)."
         },
         "contentId": {
+          "minLength": 1,
           "type": "string",
-          "minLength": 1
+          "description": "The id of the item whose tags and categories you want to read."
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read tags on an item",
       "search": {
-        "keywords": "which tags categories does this post have assigned terms show tags of page",
+        "keywords": "assigned tags categories content post page collection item labels list show which does this have terms of",
         "queries": [
           "Which tags does this post have?",
           "Show assigned categories for this page.",
@@ -92,13 +115,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "taxonomy_create_taxonomy": {
     "id": "taxonomy_create_taxonomy",
-    "description": "Creates a new taxonomy (a 'category'-shaped hierarchical grouping, or a 'tag'-shaped flat one — same shared table, distinguished only by the hierarchical flag).",
+    "description": "Create a new group for categories or tags.\nUse when: Content needs a new way to be organized, such as nested topics or a flat list of tags.\nDon't use when: You want to add a label to an existing group. Use taxonomy_create_term.\nArguments: Choose whether the group allows terms nested under parents.\nReturns: Read taxonomy for the new group’s id and settings.\nSide effects: Creates a group. It adds no terms or assignments.\nFails when: The group name or options are invalid, or you lack permission.",
+    "purpose": "Create a new group for categories or tags.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -118,9 +140,16 @@
         }
       }
     },
+    "inputExample": {
+      "name": "Topics",
+      "hierarchical": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Create a taxonomy group",
       "search": {
-        "keywords": "taxonomy category system tags group create new",
+        "keywords": "taxonomy category group tags create new hierarchy flat grouping content labels system",
         "queries": [
           "Can you create a new tag group?",
           "How do I set up a new hierarchical category taxonomy?",
@@ -133,13 +162,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "taxonomy_create_term": {
     "id": "taxonomy_create_term",
-    "description": "Creates a new term under an existing taxonomy. If parentId is supplied, the taxonomy must be hierarchical, the parent must exist and belong to the SAME taxonomy, and assigning it must not create a cycle — a freshly-created term has no descendants yet, so a cycle can never actually occur here, but the same validation chain runs regardless.",
+    "description": "Add a new tag or category to an existing group.\nUse when: You need a new label such as News or a subcategory under an existing label.\nDon't use when: You want to use a label that already exists. Use taxonomy_set_term_assignments.\nArguments: Get the group id from taxonomy_list. A parent must belong to the same group, and the group must allow nesting.\nReturns: Read term for the new label’s id, name, and parent.\nSide effects: Saves a term without applying it to content.\nFails when: The group or parent is missing, nesting is disallowed, the name is invalid, or you lack permission.",
+    "purpose": "Add a new tag or category to an existing group.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -164,9 +192,16 @@
         }
       }
     },
+    "inputExample": {
+      "taxonomyId": "example-taxonomy",
+      "name": "News"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Create a tag or category",
       "search": {
-        "keywords": "tag category term topic create new label",
+        "keywords": "tag category term topic create new label subcategory taxonomy parent",
         "queries": [
           "Can you add a new tag under this taxonomy?",
           "How do I create a subcategory under an existing category?",
@@ -179,13 +214,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "taxonomy_rename_term": {
     "id": "taxonomy_rename_term",
-    "description": "Renames an existing term in place (its id, taxonomy, parent, and status are unchanged).",
+    "description": "Change the displayed name of an existing tag or category.\nUse when: You need to fix a typo or relabel a term already in use.\nDon't use when: You need to combine two terms. Use taxonomy_plan_merge_term first.\nArguments: Get the term id from taxonomy_list or taxonomy_get_term.\nReturns: Read term for the new name and saved details.\nSide effects: Changes the name while keeping the id, group, parent, and assignments.\nFails when: The term is missing, the name is invalid, or you lack permission.",
+    "purpose": "Change the displayed name of an existing tag or category.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -206,9 +240,16 @@
         }
       }
     },
+    "inputExample": {
+      "termId": "example-term",
+      "newName": "Announcements"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Rename a tag or category",
       "search": {
-        "keywords": "tag category term rename edit change name",
+        "keywords": "tag category term rename edit change name label fix typo",
         "queries": [
           "Can you rename this tag?",
           "How do I fix a typo in a category name?",
@@ -221,13 +262,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "taxonomy_assign_terms": {
     "id": "taxonomy_assign_terms",
-    "description": "Assigns one or more existing terms to a piece of content (the same <TermPicker> operation the Collections editor and the Categories & Tags screen both use). This call ADDS assignments; calling it twice with the same term is a no-op (idempotent). Use taxonomy_unassign_terms to remove an assignment. Every termId is validated (must exist; its taxonomy must be applicable to contentType) before ANY row is written, so a bad id in the list rejects the whole call rather than partially assigning.",
+    "description": "Add existing tags or categories to one item.\nUse when: You want to label a post, page, or eligible collection entry with existing terms.\nDon't use when: You want to remove labels. Use taxonomy_unassign_terms.\nArguments: Get term ids from taxonomy_list and the item id from its content read tool.\nReturns: Read assignedTermIds for the terms requested and applied.\nSide effects: Adds assignments while keeping existing labels. Repeating the same assignment makes no extra copy.\nFails when: Any term or content id is invalid, the taxonomy cannot be applied to this content, or you lack permission. The entire list is checked before any write.",
+    "purpose": "Add existing tags or categories to one item.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -250,34 +290,45 @@
         "termIds": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "description": "One existing tag or category id."
           },
           "description": "Term ids to assign. May be empty (a no-op)."
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Add tags to content",
       "search": {
-        "keywords": "tag tags label labels categorize category categories assign article post topic",
+        "keywords": "tag tags label labels categorize category categories assign article post topic add",
         "queries": [
           "Can you tag this post with a couple categories?",
           "How do I assign tags to a piece of content?",
           "If I assign the same tag twice, does it duplicate?",
-          "Can this remove tags too, or only add them?",
-          "How do I attach existing terms to a collection entry?"
+          "Add the existing Finance category to this article.",
+          "How do I attach existing terms to a collection entry?",
+          "Can this remove tags too, or only add them?"
         ]
       },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "taxonomy_unassign_terms": {
     "id": "taxonomy_unassign_terms",
-    "description": "Removes one or more previously-assigned terms from a piece of content. Idempotent — removing a term that isn't currently assigned is a no-op, not an error. Every termId is validated the same way taxonomy_assign_terms validates them (must exist; its taxonomy must be applicable to contentType) before anything is removed.",
+    "description": "Remove existing tags or categories from one item.\nUse when: You want to take labels off a post, page, or collection entry while preserving the labels themselves.\nDon't use when: You want to add labels. Use taxonomy_assign_terms.\nArguments: Get the item id and the term ids from taxonomy_get_assigned_terms.\nReturns: Read unassignedTermIds for removals and notAssignedTermIds for terms already absent.\nSide effects: Removes assignments without deleting the terms. Repeating a removal has no additional effect.\nFails when: Any term or content id is invalid, its taxonomy cannot be used for this content, or you lack permission. The entire list is checked before any write.",
+    "purpose": "Remove existing tags or categories from one item.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -300,16 +351,113 @@
         "termIds": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "description": "One existing tag or category id."
           },
           "description": "Term ids to unassign. May be empty (a no-op)."
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Remove tags from content",
+      "search": {
+        "keywords": "remove unassign detach take off tag category label term post page collection",
+        "queries": [
+          "Take the Archived tag off this blog post.",
+          "Remove this page’s Events category while keeping the category itself.",
+          "Unassign these labels from the collection item."
+        ]
+      },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
+      }
+    }
+  },
+  "taxonomy_set_term_assignments": {
+    "id": "taxonomy_set_term_assignments",
+    "description": "Add or remove tags and categories on one piece of content.\nUse when: You want to organize a post, page, or collection entry using existing labels.\nDon't use when: You need a label that does not exist yet. Use taxonomy_create_term.\nArguments: Get the item type and id from its content read tool. Get available term ids from taxonomy_list and assigned ids from taxonomy_get_assigned_terms.\nReturns: Read assignedTermIds after adding labels, or unassignedTermIds and notAssignedTermIds after taking them off.\nSide effects: Changes the supplied assignments only. It leaves the labels and the content itself intact.\nFails when: A term or target is missing, a taxonomy cannot be used on that content, or you lack permission. The whole list is checked before changing assignments.",
+    "purpose": "Add or remove tags and categories on one piece of content.",
+    "inputSchema": {
+      "type": "object",
+      "description": "An item and the labels to add or remove.",
+      "additionalProperties": false,
+      "properties": {
+        "contentType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "'post', 'page', or a Collection key (entries of that Collection)."
+        },
+        "contentId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the content item."
+        },
+        "termIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "One existing tag or category id."
+          },
+          "description": "The labels to add or remove. An empty list leaves assignments unchanged."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "assign",
+            "unassign"
+          ],
+          "description": "assign adds the specified labels. unassign removes them without deleting the labels."
+        }
+      },
+      "required": [
+        "contentType",
+        "contentId",
+        "termIds",
+        "action"
+      ]
+    },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ],
+      "action": "assign"
+    },
+    "metadata": {
+      "title": "Change tags and categories",
+      "approval": {
+        "class": "edit",
+        "confirmation": "direct"
+      },
+      "actionVariants": {
+        "inputKey": "action",
+        "values": [
+          "assign",
+          "unassign"
+        ]
+      },
+      "search": {
+        "aliases": [
+          "taxonomy_assign_terms",
+          "taxonomy_unassign_terms"
+        ],
+        "keywords": "add remove assign unassign tags categories labels terms categorize content post page collection",
+        "queries": [
+          "Add the News category to this post.",
+          "Remove the sale tag from this page.",
+          "Change which labels are attached to this collection record."
+        ]
       }
     },
     "readOnly": false,
@@ -317,7 +465,8 @@
   },
   "taxonomy_plan_merge_term": {
     "id": "taxonomy_plan_merge_term",
-    "description": "Previews merging one term into another: recomputes and returns the current overlap-loss disclosure (how many pieces of content are already assigned to BOTH terms, whose duplicate assignment would be silently lost by the merge's own dedup step) plus a planId/planHash a human can use in the admin UI's own merge confirmation ceremony. Read-only — performs no merge. Rejects immediately if fromTermId equals intoTermId, before computing anything. To actually merge, call taxonomy_execute_merge_term, which asks the user to confirm first.",
+    "description": "Preview the impact of combining two tags or categories.\nUse when: You want to review affected assignments before combining two labels.\nDon't use when: You are ready to request the approved merge. Use taxonomy_execute_merge_term.\nArguments: Provide the source term and the term that would receive its assignments. Get both ids from taxonomy_list.\nReturns: Read details for how many items already have both tags and would lose a duplicate assignment. The result includes planId and planHash.\nSide effects: Computes the plan without changing terms or assignments.\nFails when: The source and destination are the same, the ids are invalid, or you lack permission.",
+    "purpose": "Preview the impact of combining two tags or categories.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -338,9 +487,16 @@
         }
       }
     },
+    "inputExample": {
+      "fromTermId": "example-old-term",
+      "intoTermId": "example-term"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Preview a term merge",
       "search": {
-        "keywords": "tag category term merge combine duplicate preview before",
+        "keywords": "tag category term merge combine duplicate preview impact overlap plan before",
         "queries": [
           "What would happen if I merged these two tags together?",
           "Can you preview a term merge before actually doing it?",
@@ -353,13 +509,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "taxonomy_execute_merge_term": {
     "id": "taxonomy_execute_merge_term",
-    "description": "Merges one term into another: every piece of content tagged with fromTermId is re-tagged with intoTermId, and fromTermId is deprecated. Shows the user a confirm dialog first and only merges if they confirm. The merge can't be undone. Call taxonomy_plan_merge_term first to see how many items are affected.",
+    "description": "Combine one tag or category into another after human confirmation.\nUse when: You reviewed the merge plan and want to move all affected content to the surviving term.\nDon't use when: You only want to see the impact. Use taxonomy_plan_merge_term.\nArguments: Provide the same source and destination ids you reviewed in the plan.\nReturns: Read merged and mergedCount for the outcome and number of moved assignments. A declined request reports cancellation.\nSide effects: Moves assignments to the destination, removes duplicates, and retires the source term. This cannot be undone.\nFails when: The terms are invalid, the plan cannot be confirmed, or the user declines the confirmation.",
+    "purpose": "Combine one tag or category into another after human confirmation.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -380,18 +535,27 @@
         }
       }
     },
+    "inputExample": {
+      "fromTermId": "example-old-term",
+      "intoTermId": "example-term"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Merge these terms",
-      "summary": "This moves content to the destination term and permanently removes the source term.",
+      "summary": "This moves content to the destination term, removes duplicate assignments, and retires the source term.",
       "search": {
-        "keywords": "tag category term merge combine execute run confirm confirmed apply proceed"
+        "keywords": "tag category term merge combine execute confirm apply move consolidate replace assignments run confirmed proceed",
+        "queries": [
+          "Merge the old News category into Announcements.",
+          "Go ahead and combine these two tags after I confirm.",
+          "Move all posts tagged with the old term to the surviving tag."
+        ]
       },
       "approval": {
         "class": "delete",
         "confirmation": "plan"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   }
 }

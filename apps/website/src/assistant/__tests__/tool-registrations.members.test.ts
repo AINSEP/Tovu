@@ -160,7 +160,9 @@ test("owner-approved Members create/profile tools are wired alongside the existi
     [...membersRegistrations(deps).keys()].sort(),
     // members_get_by_id and members_list MERGE into this single card (2026-09-08,
     // assistant/content-read-tool.ts): one wired tool, dispatching on whether memberId was supplied.
-    ["content_read.member", "members_create", "members_delete", "members_disable", "members_request_magic_link", "members_update_profile"],
+    // members_enable (Jini user-management) is members_disable's undo: the same member.manage permission and direct
+    // edit approval, mirroring Jini's admin enable route.
+    ["content_read.member", "members_create", "members_delete", "members_disable", "members_enable", "members_request_magic_link", "members_update_profile"],
   );
 });
 

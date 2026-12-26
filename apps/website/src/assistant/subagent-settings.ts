@@ -2,6 +2,7 @@ import { validateNativePermissionSnapshot, InvalidNativePermissionsError } from 
 import { readEffectiveFailClosed, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY, CLI_CAPABILITY_KEYS, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps } from "./runtime-preferences.js";
 
 /** Fresh, owner/site-scoped launch snapshot in the existing ledger. Legacy booleans are read only
  * when no owner snapshot exists. Invalid persisted permissions and read failures deny access.
@@ -71,4 +72,22 @@ export async function readAssistantSubagentsEnabled(required: {
       return setting === null ? true : setting.value === true;
     },
     denied: () => false }, optional);
+}
+
+/** The one "subagents" answer for Agent behavior. It is kept as two saved values (the owner's permission
+ * grant and each person's "Prefer subagents" preference), so it is on only when both are. Reads both,
+ * changes neither; an environment lock or hosted site can still turn a run's subagents off.
+ * @throws When the permission grant cannot be read, rather than reporting a false "off".
+ * @complexity O(1), a fixed number of effective-setting resolutions. */
+export async function readSubagentsBehavior(
+  { deps, permissionsReady, ownerPrincipalId, principalId }: {
+    deps: AssistantRuntimePreferenceDeps; permissionsReady: Promise<void>; ownerPrincipalId: string; principalId: string;
+  },
+  _optional = {},
+): Promise<{ on: boolean; permissionAllowed: boolean; preferSubagents: boolean }> {
+  const permissions = await readAssistantCliPermissions({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective,
+    settingsReady: permissionsReady, workspaceId: deps.workspaceId, principalId: ownerPrincipalId }, { readFailure: "throw" });
+  const { preferSubagents } = await readAssistantRuntimePreferences({ deps, principalId });
+  const permissionAllowed = permissions.capabilities.subagents;
+  return { on: permissionAllowed && preferSubagents, permissionAllowed, preferSubagents };
 }

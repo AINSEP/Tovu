@@ -76,11 +76,14 @@
  * relative print order across streams was scrambled. Fixed by moving the fixedFailures block onto
  * the same stream (`console.error`) as the newFailures block, so both share one FIFO write queue.
  *
- * Usage: npx tsx development/scripts/check-test-baseline.ts <baselineJsonPath> [tapPath]
+ * Usage: npx tsx development/scripts/check-test-baseline.ts [--capture] <baselineJsonPath> [tapPath ...]
  *   baselineJsonPath - path to a JSON file shaped { knownFailures: string[], ... }
- *   tapPath          - defaults to development/coverage/test-results.tap
+ *   tapPath          - defaults to development/coverage/test-results.tap for single-run callers.
+ *                      The route gate passes the unit and integration TAP files. A multi-report
+ *                      check or capture requires every report to contain a completed test run.
  * Exit codes: 0 = no failing test outside the baseline (baseline may be over-generous; reported,
- *             not failed). 1 = at least one NEW failing test, or the TAP file is missing/unreadable.
+ *             not failed). 1 = at least one NEW failing test, a missing/unreadable TAP file,
+ *             or an empty or unfinished report in a multi-report invocation.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -102,6 +105,24 @@ function parseFailingTestNames(tap: string): Set<string> {
     names.add(match[1].trim());
   }
   return names;
+}
+
+export function readCompletedTap({ tapPath }: { tapPath: string }, _options = {}): string {
+  const tap = readFileSync(tapPath, "utf8");
+  // Top-level Node summaries distinguish a finished run from per-file TAP or an empty run.
+  if (!/^# tests [1-9]\d*\r?$/m.test(tap) || !/^# duration_ms \d+(?:\.\d+)?\r?$/m.test(tap)) {
+    throw new Error(`${tapPath} is empty or unfinished (expected a positive test count and a # duration_ms summary)`);
+  }
+  return tap;
+}
+
+function readTestFailures(tapPaths: string[]): Set<string> {
+  const failures = new Set<string>();
+  for (const tapPath of tapPaths) {
+    const tap = tapPaths.length > 1 ? readCompletedTap({ tapPath }) : readFileSync(tapPath, "utf8");
+    for (const name of parseFailingTestNames(tap)) failures.add(name);
+  }
+  return failures;
 }
 
 /**
@@ -126,8 +147,8 @@ export function isFileLevelRollup(entry: string): boolean {
   return /[\\/]/.test(entry) && /\.(test|spec)\.[cm]?[jt]sx?$/.test(entry);
 }
 
-function captureBaseline({ tapPath, baselinePath }: { tapPath: string; baselinePath: string }, _options = {}): void {
-  const all = [...parseFailingTestNames(readFileSync(tapPath, "utf8"))];
+function captureBaseline({ currentFailures, baselinePath }: { currentFailures: Set<string>; baselinePath: string }): void {
+  const all = [...currentFailures];
   const rollups = all.filter(isFileLevelRollup);
   const knownFailures = all.filter((n) => !isFileLevelRollup(n)).sort((a, b) => a.localeCompare(b));
   const existing = existsSync(baselinePath)
@@ -147,43 +168,34 @@ function captureBaseline({ tapPath, baselinePath }: { tapPath: string; baselineP
 
 function main(): void {
   const args = process.argv.slice(2);
-  // `--capture` seeds (or re-seeds) a baseline from a TAP file instead of checking against one.
+  // `--capture` seeds (or re-seeds) a baseline from the TAP reports instead of checking against one.
   // Mirrors check-architecture.ts's `--update`. Added 2026-08-19: the route baseline had to be
   // hand-assembled, and a second scope (the repo-wide suite) needs the same treatment — doing that
   // by hand twice is how a baseline ends up subtly wrong. File-level roll-ups are excluded from a
   // captured baseline for the same reason they are excluded from the gate: they can never match.
   const capture = args.includes("--capture");
-  const [baselineArg, tapArg] = args.filter((a) => !a.startsWith("--"));
+  const [baselineArg, ...tapArgs] = args.filter((a) => !a.startsWith("--"));
   if (!baselineArg) {
-    console.error(
-      "check:route-test-baseline — usage: tsx check-test-baseline.ts [--capture] <baselineJsonPath> [tapPath]"
-    );
-    process.exit(1);
+    throw new Error("Usage: tsx check-test-baseline.ts [--capture] <baselineJsonPath> [tapPath ...]");
   }
-  const baselinePath = path.isAbsolute(baselineArg) ? baselineArg : path.join(REPO_ROOT, baselineArg);
-  const tapPath = tapArg ? (path.isAbsolute(tapArg) ? tapArg : path.join(REPO_ROOT, tapArg)) : DEFAULT_TAP_PATH;
-
-  if (!existsSync(tapPath)) {
-    console.error(
-      `check:route-test-baseline — FAIL: ${tapPath} does not exist. Run \`npm run test:cov:server\` first — this script only parses its TAP output, it does not run tests itself.`
-    );
-    process.exit(1);
-  }
+  const baselinePath = path.resolve(REPO_ROOT, baselineArg);
+  const tapPaths = tapArgs.length ? tapArgs.map((arg) => path.resolve(REPO_ROOT, arg)) : [DEFAULT_TAP_PATH];
+  const currentFailures = readTestFailures(tapPaths);
 
   if (capture) {
-    captureBaseline({ tapPath, baselinePath });
+    captureBaseline({ currentFailures, baselinePath });
     return;
   }
+  checkBaseline({ currentFailures, baselinePath });
+}
 
+function checkBaseline({ currentFailures, baselinePath }: { currentFailures: Set<string>; baselinePath: string }): void {
   if (!existsSync(baselinePath)) {
-    console.error(`check:route-test-baseline — FAIL: baseline file not found: ${baselinePath}`);
-    process.exit(1);
+    throw new Error(`baseline file not found: ${baselinePath}`);
   }
 
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Baseline;
   const knownFailures = new Set(baseline.knownFailures);
-  const currentFailures = parseFailingTestNames(readFileSync(tapPath, "utf8"));
-
   const unmatched = [...currentFailures].filter((name) => !knownFailures.has(name));
   const newFailures = unmatched.filter((name) => !isFileLevelRollup(name));
   const fileRollups = unmatched.filter(isFileLevelRollup);
@@ -241,5 +253,10 @@ function createReportKnownFailures(fixedFailures: string[], baselinePath: string
 // and its bare `process.exit(1)` would kill the whole test process instead of failing one
 // assertion, which is exactly the file-level death this script now classifies.
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  try {
+    main();
+  } catch (error) {
+    console.error(`check:route-test-baseline — FAIL: ${error instanceof Error ? error.message : error}`);
+    process.exitCode = 1;
+  }
 }

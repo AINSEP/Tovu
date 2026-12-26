@@ -45,8 +45,15 @@ const shareCreateSchema = {
   },
 };
 
+const BACKUP_PLAN_ID = "site_backup_plan";
+const backupPlanDiscovery = "source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes.";
+
 export const siteBackupAgentToolCatalog: AgentToolDefinition[] = [
-  ...backup.siteBackupAgentToolCatalog.map(tool => tool.name === "site_share_create" ? { ...tool, inputSchema: shareCreateSchema } : tool),
+  ...backup.siteBackupAgentToolCatalog.map(tool => {
+    if (tool.name === "site_share_create") return { ...tool, inputSchema: shareCreateSchema };
+    if (tool.name === BACKUP_PLAN_ID) return { ...tool, description: `${tool.description}\n${backupPlanDiscovery}` };
+    return tool;
+  }),
   staticOptionsTool,
 ];
 
@@ -82,6 +89,13 @@ function withShareExpiry({ registration, deps }: { registration: ToolRegistratio
   };
 }
 
+/** Publish the same provider discovery guidance in the tool that actually executes. */
+function withBackupPlanDiscovery({ registration }: { registration: ToolRegistration }): ToolRegistration {
+  const { descriptor } = registration;
+  if (descriptor.id !== BACKUP_PLAN_ID) return registration;
+  return { ...registration, descriptor: { ...descriptor, description: `${descriptor.description}\n${backupPlanDiscovery}` } };
+}
+
 export function buildSiteBackupRegistrations(
   required: { deps: TovuSiteBackupDeps; surfaces: AssistantSurfaceDeps },
   optional: Record<string, never> = {},
@@ -104,7 +118,9 @@ export function buildSiteBackupRegistrations(
       }
     } },
   });
-  return [...backup.buildSiteBackupRegistrations(required, optional).map(registration => withShareExpiry({ registration, deps })), ...options];
+  const registrations = backup.buildSiteBackupRegistrations(required, optional).map(registration =>
+    withBackupPlanDiscovery({ registration: withShareExpiry({ registration, deps }) }));
+  return [...registrations, ...options];
 }
 
 export function contributeSiteBackupTools(

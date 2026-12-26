@@ -1,5 +1,6 @@
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
 import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
+import { HostExecutionTab } from "../../components/HostExecutionTab";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -12,8 +13,8 @@ import { isDesktopAdmin, scopeKeys } from '../settings/ai-agent-presentation';
 import { localCliScopeCopy } from '@jini-ai/chat/react/admin-execution/ai-agent-presentation';
 import { hostLocalCliScopeLabel } from '../../integrations/jini-admin/settings-execution-copy';
 import {
+  AgentIcon,
   ByokProviderForm,
-  ExecutionTab,
   SETTINGS_DIALOG_DICTIONARIES,
 } from "@jini-ai/ui";
 import { I18nProvider, SettingsDialogShell, type SettingsDialogTab } from "@jini-ai/admin/react/kit";
@@ -183,12 +184,14 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
       {execution.loadError ? <div className="save-error">{execution.loadError}</div> : null}
       <AdminByokMigrationPrompt useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-migration" />
       {executionPolicy.note && <p className="muted-cell" role="status">{executionPolicy.note}</p>}
-      <ExecutionTab
+      <HostExecutionTab
         presets={DEFAULT_PROVIDER_PRESETS}
         config={executionPolicy.config}
         onConfigChange={executionPolicy.onConfigChange}
         localCliUnavailableReason={executionPolicy.unavailableReason}
         port={port.current}
+        // Without this the CLI cards draw the first letter of each tool's name instead of its mark.
+        renderAgentIcon={(agent) => <AgentIcon id={agent.id} />}
         // Detection runs wherever the Tovu SERVER runs. On desktop that is this computer;
         // on a deployed CMS it is a different one. Share Settings' bridge-based scope copy
         // so neither mount makes a false claim about whose CLIs these are.
@@ -203,6 +206,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         apiKeyStoredExternally={adminCredential.apiKeyStoredExternally}
         apiKeyPlaceholder={adminCredential.apiKeyPlaceholder}
         canDiscoverModels={adminCredential.canDiscoverModels}
+        credentialRead={adminCredential.credentialRead}
         describeProbeError={createProbeErrorDescriber({ t })}
         apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-key" t={t} />}
         formFooter={<AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} />}
@@ -399,7 +403,7 @@ export function VisitorCredentialKeyFooter({
 
 /**
  * The "Save model settings" control and status line, in `ByokProviderForm`'s `modelFooter` slot.
- * It saves Model plus the Base URL and Max tokens inside Advanced; it never writes the key.
+ * It saves Model plus the Base URL inside Advanced; it never writes the key.
  *
  * Gated on `dirty` exactly as the old single Save was: this is the button that could otherwise
  * offer, on load, to write back the values the server just sent — or, if hydration had failed, this
@@ -513,7 +517,7 @@ export function VisitorCredentialForm({
           UPSTREAM in `@jini-ai/ui` for this screen rather than a fork of the component — the standing
           decision on this workstream. Show sits on the key's own line, Test key + Save key in a row
           under it (owner, 2026-10-09); their results go directly under that; "Save model settings" sits directly under Model;
-          Base URL and Max tokens (rarely changed) fold behind "Advanced" after Model. */}
+          Base URL (rarely changed) folds behind "Advanced" after Model. */}
       <ByokProviderForm
         presets={DEFAULT_PROVIDER_PRESETS}
         config={config}
@@ -534,7 +538,7 @@ export function VisitorCredentialForm({
         apiKeyStoredExternally={hasUsableKey}
         deferMissingFeedback
         apiKeyPlaceholder={apiKeyPlaceholder}
-        collapseAdvanced
+        collapseAdvanced showMaxTokensField={false /* visitor replies use a fixed server limit */}
         apiKeyActions={
           <VisitorCredentialKeyActions
             config={config}
@@ -623,7 +627,7 @@ interface AiAssistantProps extends Pick<AdminExecutionModeProps, "useAdminLocale
   useAiAssistantTabHook: typeof useAiAssistantTab;
   useWiredAdminLocaleHook: typeof useWiredAdminLocale;
   useAiAssistantLocaleSyncHook: typeof useWiredSettingsLocaleSync;
-  /** Required controller hook; panels.tsx supplies the live binding and tests inject a fake. */
+  /** Required controller hook; ai-assistant-panel.tsx supplies the live binding and tests inject a fake. */
   useAiAssistantHook: typeof useWiredAiAssistant;
   /**
    * The `?tab=` query value from `panels.tsx`'s `ai-assistant` route (`URLSearchParams.get` returns

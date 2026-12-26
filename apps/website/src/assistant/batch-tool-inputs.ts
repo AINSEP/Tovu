@@ -4,7 +4,7 @@ import { PERMANENT_DELETE_TOOLS } from '../contracts/headless/index.js';
 
 export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
   return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
-    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
+    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" && toolId !== "skills_uninstall" &&
     PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
 }
 
@@ -57,6 +57,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "newsletter_send_campaign", reason: `emails a whole list; ${ASKS}` },
   { toolId: "newsletter_schedule_campaign", reason: `schedules a list-wide email; ${ASKS}` },
   { toolId: "newsletter_resume_campaign", reason: `resumes a list-wide email; ${ASKS}` },
+  { toolId: "newsletter_import_subscriptions", reason: `already takes a list of up to 500 subscribers in one call; ${ASKS}` },
   { toolId: "mail_send_test", reason: `sends mail through the provider; ${ASKS}` },
   { toolId: "mail_remove_suppression", reason: `lets mail reach one address again, each with its own recorded reason; ${ASKS}` },
   { toolId: "mail_clear_captured", reason: `deletes every reviewed captured test email of this site; ${ASKS}` },
@@ -72,6 +73,8 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "visitor_tool_configure", reason: `changes what public visitors' assistant may call; ${ASKS}` },
   { toolId: "settings_set_value", reason: `execution settings escalate and ${ASKS}` },
   { toolId: "settings_clear_value", reason: `execution settings escalate and ${ASKS}` },
+  { toolId: "settings_reset", reason: `resets a whole settings group at once; ${ASKS}` },
+  { toolId: "observability_clear_trace", reason: `empties the whole local trace; ${ASKS}` },
   { toolId: "database_execute_migrate_forward", reason: `migrates the whole database; ${ASKS}` },
   { toolId: "database_transfer_run", reason: `overwrites the destination database; ${ASKS}` },
   { toolId: "backup_execute_restore", reason: `restores the whole site over current data; ${ASKS}` },
@@ -88,6 +91,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "sites_set_home", reason: `changes where new sites can be created; ${ASKS}` },
   { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
   { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
+  { toolId: "skills_uninstall", reason: `removes one skill's files at a time; ${ASKS}` },
   { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },
   { toolId: "sites_switch_site", reason: "switches the active site; later calls run on the new site" },
   { toolId: "sites_create_site", reason: "creates and registers a whole site" },

@@ -71,6 +71,6 @@ test('media original: a hand-built request with no media id authorizes and looks
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: 'owner' };
   await extractRouteHandler(app, 'get', ROUTE)({ params: { workspaceId: WS } }, res);
-  assert.deepEqual(capture, { statusCode: 404, jsonBody: { error: "media '' was not found" } });
+  assert.deepEqual(capture, { statusCode: 404, jsonBody: { error: { code: "NOT_FOUND", message: "media '' was not found" } } });
   assert.deepEqual(calls, [{ principalId: 'owner', permission: 'media.read', workspaceId: WS, entityType: 'media', entityId: '' }]);
 });

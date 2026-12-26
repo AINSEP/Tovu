@@ -82,6 +82,11 @@ for (const script of ["dev.mjs", "dev-desktop.mjs"]) {
     const dir = makeTempEnvFile("TOVU_ADMIN_DEV_PORT=6517\n");
     const preload = path.join(dir, "env-order.mjs");
     const repoRoot = path.resolve(import.meta.dirname, "../../..");
+    // dev.mjs reads the port while it is imported; dev-desktop.mjs reads it at launch, through its
+    // exported resolver, so call that with the same `process.env` the launcher hands it.
+    const read = script === "dev-desktop.mjs"
+      ? `const resolved = await entry.resolveDesktopAdminVitePort({ env: process.env }); if (resolved.port !== 6517) process.exit(3);`
+      : "";
     try {
       fs.writeFileSync(preload, `
         import assert from "node:assert/strict";
@@ -111,7 +116,7 @@ for (const script of ["dev.mjs", "dev-desktop.mjs"]) {
       const env = { ...process.env };
       delete env.TOVU_ADMIN_DEV_PORT;
       const result = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href,
-        "--input-type=module", "-e", `process.argv[1] = "/fixture-import"; await import(${JSON.stringify(new URL(`../${script}`, import.meta.url).href)})`],
+        "--input-type=module", "-e", `process.argv[1] = "/fixture-import"; const entry = await import(${JSON.stringify(new URL(`../${script}`, import.meta.url).href)}); ${read}`],
         { encoding: "utf8", env, timeout: 10_000 });
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stderr);

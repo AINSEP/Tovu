@@ -1,11 +1,12 @@
 import { admittedDiagnosticAttributes, admittedOperation } from "../shared/diagnostic-metadata.js";
+import { refusalReason } from "../shared/refusal-reason.js";
 /** Private Tovu retained-state client. No retry or acceptance mirror: a lost mutation response
  * remains uncertain in the server's real ledger. Provider plugins also have that single owner. */
 import { z } from "zod/v3";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AiTraceEvent, AiTraceSink, AiContentCapture } from "@jini-ai/core/contracts/ai-trace";
@@ -77,7 +78,7 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
     const { response, text } = await fetchTextWithTimeout({ url: endpoint, timeoutMs: 5_000, init: {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error", cache: "no-store", ...(signal ? { signal } : {}),
     } }, { ...options, maxResponseBytes: 16 * 1024 * 1024, strictUtf8: true });
-    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})` });
+    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})${refusalReason({ text })}` });
     const envelope = z.object({ value: z.unknown(), traceCapture: z.enum(["off", "metadata", "full"]).optional() }).parse(JSON.parse(text) as unknown);
     // Durable intake reads before lifecycle.start, so the next recorder sees live provider policy.
     // The server's existing fan-out still enforces each destination's current consent on delivery.

@@ -15,8 +15,9 @@ import type { ReactElement } from "react";
 
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
-import { renderMediaPanel } from "../../../media-panel";
+import { ADMIN_PANELS } from "@/panels";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
+import { getPanelRouteScreen } from "@/__tests__/panel-route.fixture";
 
 const requiredMediaHooks = {
   ...MEDIA_PROPS.hooks,
@@ -90,7 +91,9 @@ function editDialog(): HTMLElement {
 
 describe("/admin/media?id= deep link", () => {
   it("the route hands ?id= to the Media screen", () => {
-    const element = renderMediaPanel({ query: new URLSearchParams("id=media-1&tab=images") } as never) as ReactElement<{ itemId?: string | null; tabId?: string | null }>;
+    // Every panel route is wrapped in the recovery boundary and Suspense; the fixture unwraps them to the screen element.
+    const route = ADMIN_PANELS.find((panel) => panel.id === "media")!.render({ query: new URLSearchParams("id=media-1&tab=images") } as never);
+    const element = getPanelRouteScreen({ route }) as ReactElement<{ itemId?: string | null; tabId?: string | null }>;
     expect(element.props.itemId).toBe("media-1");
     expect(element.props.tabId).toBe("images");
   });

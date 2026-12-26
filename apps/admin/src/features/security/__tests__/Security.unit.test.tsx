@@ -103,7 +103,7 @@ describe("Security — page shell", () => {
     expect(screen.getByText("Loading owner recovery…")).toBeInTheDocument();
   });
 
-  it("renders a page header (Operations kicker, Secrets title) above a TabBar", () => {
+  it("renders a page header (Operations kicker, Secrets title)", () => {
     renderPage({ canManageSiteKey: false });
     expect(screen.getByText("Operations")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Secrets" })).toBeInTheDocument();
@@ -165,16 +165,17 @@ describe("Security — page shell", () => {
     });
 
     it("hides the Site key tab entirely for a principal WITHOUT the permission", () => {
-      renderPage({ canManageSiteKey: false });
-      const tablist = screen.getByRole("tablist");
-      expect(within(tablist).queryByRole("tab", { name: /Site key/ })).not.toBeInTheDocument();
-      expect(within(tablist).getAllByRole("tab")).toHaveLength(1);
+      const { container } = renderPage({ canManageSiteKey: false });
+      // Jini 0.7.48 draws no tab bar when Access Tokens is the only panel; the panel still shows.
+      expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+      expect(container.querySelector('[data-agent-element="security-access-tokens"]')).toBeInTheDocument();
     });
 
     it("resolves a direct ?tab=site-key link to Access Tokens for a principal WITHOUT the permission, rendering neither the tab nor its panel", () => {
       const { container } = renderPage({ tabId: "site-key", canManageSiteKey: false });
-      expect(screen.getByRole("tab", { name: /Access Tokens/ })).toHaveAttribute("aria-selected", "true");
-      expect(screen.queryByRole("tab", { name: /Site key/ })).not.toBeInTheDocument();
+      expect(container.querySelector('[data-agent-element="security-access-tokens"]')).toBeInTheDocument();
+      expect(screen.queryByRole("tab")).not.toBeInTheDocument();
       // `SiteKeyTab.tsx`'s own root `<div>` carries `data-agent-element="security-site-key"`
       // (`agentHandle` — a plain data attribute, NOT a real ARIA role/label). Its absence proves the
       // panel itself never mounted, not just that its tab button is hidden.

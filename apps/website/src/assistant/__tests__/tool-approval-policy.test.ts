@@ -179,7 +179,9 @@ test('disclosed approval facts precede technical Input, computed from the frozen
   const f = fixture('publish_content_publish', { disclose: async ({ ctx: call }) => { seen.push(call.input); return [{ label: 'Account', value: 'alice@acme.test' }]; } });
   const card = await cardFor(f, 'publish_content_publish', { id: 'post-1' });
   const rows = [...card.html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
-  assert.deepEqual(rows, ['Account', 'ID']);
+  // The host's row is shown first; the card then names the argument that row did not show.
+  assert.deepEqual(rows, ['Account', 'Not shown above', 'ID']);
+  assert.match(card.html, /<dt>Not shown above<\/dt><dd>id<\/dd>/);
   assert.match(card.html, /<dt>Input<span class="mcpui-hint">Technical name: publish_content_publish<\/span><\/dt>/);
   assert.match(card.html, /<dd>alice@acme\.test<\/dd>/);
   assert.deepEqual(seen, [{ id: 'post-1' }]);
@@ -218,7 +220,10 @@ test('deployment approval shows catalog title and summary with technical input o
     assert.ok(disclosureStart > 0, 'the actual ui://tovu card must contain a closed technical disclosure');
     assert.match(card.html.slice(disclosureStart, disclosureEnd), /<summary aria-expanded="false">Details<\/summary>/);
     assert.ok(card.html.indexOf('Technical name: deployment_execute_static_publish') > disclosureStart);
-    assert.doesNotMatch(card.html.slice(card.html.indexOf('<body'), disclosureStart), /deployment_execute_static_publish|zoran-new/);
+    // With no host rows every argument is an open row; the technical name stays behind Details.
+    const openCard = card.html.slice(card.html.indexOf('<body'), disclosureStart);
+    assert.match(openCard, /<dt>Target<\/dt><dd>vercel<\/dd>\s*<dt>Project name<\/dt><dd>zoran-new<\/dd>/);
+    assert.doesNotMatch(openCard, /deployment_execute_static_publish/);
     assert.match(card.html, /<button[^>]*data-mcpui-action="confirm"[^>]*>Publish<\/button>/);
     assert.match(card.html, /class="mcpui-hint">Technical name: deployment_execute_static_publish<\/span>/);
     assert.match(card.html, /<dt>Project name<\/dt><dd>zoran-new<\/dd>/);

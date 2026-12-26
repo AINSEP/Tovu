@@ -9,9 +9,17 @@ import { createServerReconnect, probeReadyz, shouldRetryAfterReconnect, type Ser
  * and the retry wrapper `request()` uses. Fakes only — no real server, no module mocks.
  */
 
+/** Jini's default wait between the slow probes that go on after a reconnect has given up. */
+const SLOW_POLL_MS = 5_000;
+
+/** Short waits end at once. The slow wait never ends: ending it at once would make the slow probe loop spin forever. */
 function fakeClock() {
   let now = 0;
-  return { now: () => now, sleep: async ({ ms }: { ms: number }) => void (now += ms) };
+  const sleep = async ({ ms }: { ms: number }) => {
+    if (ms >= SLOW_POLL_MS) return new Promise<void>(() => {});
+    now += ms;
+  };
+  return { now: () => now, sleep };
 }
 
 function fakeReconnect(back: boolean): ServerReconnect & { waits: number; reached: number } {
@@ -72,14 +80,13 @@ describe("createServerReconnect", () => {
     expect(seen).toEqual(["reconnecting", "online"]);
   });
 
-  it("does not re-announce 'reconnecting' when a poll whose probe threw is retried", async () => {
+  it("treats a throwing probe as unavailable and keeps polling without re-announcing 'reconnecting'", async () => {
     const answers: Array<() => Promise<boolean>> = [async () => { throw new Error("probe crashed"); }, async () => true];
     const reconnect = createServerReconnect({ probe: () => answers.shift()!(), ...fakeClock() });
     const seen: string[] = [];
     reconnect.subscribe(() => seen.push(reconnect.getStatus()));
-    await expect(reconnect.waitUntilReachable()).rejects.toThrow("probe crashed");
-    expect(reconnect.getStatus()).toBe("reconnecting");
     expect(await reconnect.waitUntilReachable()).toBe(true);
+    expect(answers).toHaveLength(0);
     expect(seen).toEqual(["reconnecting", "online"]);
   });
 });
@@ -272,5 +279,39 @@ describe("browser reconnect wiring", () => {
     expect(live.getStatus()).toBe("online");
     expect(await live.waitUntilReachable()).toBe(true);
     expect(probes).toEqual(["/readyz"]);
+  });
+
+  describe("when the tab becomes visible", () => {
+    function showTab(state: DocumentVisibilityState) {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("calls the listener only while visible, and stops after it is unsubscribed", () => {
+      const listener = vi.fn();
+      const stop = browserServerReconnectDeps().onVisible?.(listener);
+      showTab("hidden");
+      expect(listener).not.toHaveBeenCalled();
+      showTab("visible");
+      expect(listener).toHaveBeenCalledTimes(1);
+      stop?.();
+      showTab("visible");
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the unreachable notice at once when the server is back, without waiting for the next slow probe", async () => {
+      const clock = fakeClock();
+      let serverUp = false;
+      const reconnect = createServerReconnect({
+        // The clock's slow wait never ends, so only the visible tab can trigger the next probe.
+        ...browserServerReconnectDeps(), probe: async () => serverUp, ...clock,
+      }, { timeoutMs: 100, pollMs: 50, slowPollMs: SLOW_POLL_MS });
+      expect(await reconnect.waitUntilReachable()).toBe(false);
+      expect(reconnect.getStatus()).toBe("unreachable");
+      serverUp = true;
+      showTab("visible");
+      await vi.waitFor(() => expect(reconnect.getStatus()).toBe("online"));
+    });
   });
 });

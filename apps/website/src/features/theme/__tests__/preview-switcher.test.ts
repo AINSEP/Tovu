@@ -67,6 +67,17 @@ test("banner script isolates controls and offsets fixed chrome and body without 
     config, activeThemeId: "one", currentThemeId: "two", path: "/", origin: "https://site.test", preview: true, delivery: "live" });
   const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) {
     window.HTMLElement.prototype.getBoundingClientRect = () => ({ height: 44, width: 375, top: 0, left: 0, right: 375, bottom: 44, x: 0, y: 0, toJSON: () => ({}) });
+    // jsdom ignores CSSStyleSheet.disabled when building computed styles. Simulate the body
+    // padding a browser reads while the preview spacing sheet is disabled.
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    window.getComputedStyle = (element, pseudoElement) => {
+      const style = getComputedStyle(element, pseudoElement);
+      const spacing = window.document.querySelector<HTMLStyleElement>("#tovu-theme-preview-spacing");
+      if (element === window.document.body && spacing?.sheet?.disabled) {
+        Object.defineProperty(style, "paddingTop", { value: "0px" });
+      }
+      return style;
+    };
   } });
   t.after(() => dom.window.close());
   const doc = dom.window.document;

@@ -12,6 +12,7 @@ import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { toolMetadata } from "../../contracts/core/tool-metadata/site-update.js";
+import { redactedFailureText } from "../../platform/failure-text.js";
 import { handOffApproved, type ApprovedHandoffPorts } from "./approved-handoff.js";
 
 import { readSiteUpdateStatus, siteUpdateStatusRead, type ReadSiteUpdateStatusRequired } from "./read-status.js";
@@ -95,6 +96,8 @@ async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExe
   return deps.build === undefined ? checked : { ...checked, build: deps.build };
 }
 
+const UPDATE_CHECK_FAILED = "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.";
+
 async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<object> {
   const read = siteUpdateStatusRead({ runtime: deps.runtime, reportFailure: deps.reportStatusFailure ?? (() => {}) });
   let runningVersion: string | undefined;
@@ -112,7 +115,7 @@ async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolE
     return { ...status, checked: true, available: false, runningVersion, message: `You are on the latest version (${runningVersion}).` };
   }
   const message = availability.kind === "unavailable" ? "Site updates are unavailable on this host."
-    : "Could not check for updates. Nothing was changed.";
+    : UPDATE_CHECK_FAILED;
   return { ...status, checked: false, available: false, ...(runningVersion === undefined ? {} : { runningVersion }), message };
 }
 
@@ -125,8 +128,9 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
   refuseUnexpectedKeys({ input: input, allowed: ["toVersion"] });
   await deps.authorize({ ctx, permission: "system.write" });
   const runningVersion = await runtime.runningVersion();
-  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch(() => {
-    throw new ToolInputError({ message: "Could not check for updates. Nothing was changed." });
+  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch((error: unknown) => {
+    deps.reportStatusFailure?.({ error });
+    throw new ToolInputError({ message: UPDATE_CHECK_FAILED });
   });
   if (!update) return { runningVersion, plan: null };
   if (input.toVersion !== undefined && input.toVersion !== update.latest) {
@@ -138,6 +142,18 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
 /** A runtime that may apply: site ports plus the durable supervisor hand-off. */
 type ApplyRuntime = SiteUpdateRuntime & { handoff: ApprovedHandoffPorts };
 
+const OWNER_NOT_CHECKED = "The site's owner could not be checked, so the update was not approved. Nothing was changed. Try again.";
+
+/** A failed read is kept apart from "someone else owns this site": both refuse, with different words. */
+async function readOwner({ deps }: { deps: SiteUpdateToolDeps }, _optional = {}) {
+  try {
+    return { read: true as const, id: await deps.readOwnerId({}) };
+  } catch (error) {
+    console.warn("[site-update] the site's owner could not be checked:", redactedFailureText({ error }));
+    return { read: false as const };
+  }
+}
+
 /** -> the durable hand-off with an approval minted from the plan the owner saw, so it can name no other version. */
 async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps: SiteUpdateToolDeps; runtime: ApplyRuntime; ctx: ToolExecutionContext; prepared: PreparedUpdate; approvedBy: string }, _optional = {}) {
   const { plan, runningVersion } = prepared;
@@ -145,8 +161,9 @@ async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps:
   await deps.authorize({ ctx, permission: "system.write" });
   // An authorized agent acting for a system writer is not, by itself, proof of installation-owner approval: the
   // click must be the owner's, checked here before any backup, staging or hand-off can start.
-  if (approvedBy !== await deps.readOwnerId({}).catch(() => null)) {
-    return { applied: false, outcome: "refused", runningVersion, message: "Only this site's installation owner can approve an update. Nothing was changed." };
+  const owner = await readOwner({ deps });
+  if (!owner.read || approvedBy !== owner.id) {
+    return { applied: false, outcome: "refused", runningVersion, message: owner.read ? "Only this site's installation owner can approve an update. Nothing was changed." : OWNER_NOT_CHECKED };
   }
   const guarded = async () => {
     // The card approved moving FROM the version it showed: if the site moved since, that approval is void.

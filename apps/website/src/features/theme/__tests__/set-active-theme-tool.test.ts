@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError } from "@jini-ai/core";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { InMemoryPresentationSettingsRepo } from "../../presentation/index.js";
 import { createFakeClock } from "../../../__tests__/support/fake-clock.js";

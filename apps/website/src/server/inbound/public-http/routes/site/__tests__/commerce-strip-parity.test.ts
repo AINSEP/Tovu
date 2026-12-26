@@ -53,20 +53,50 @@ const MCP_POINTERS = ["env_secret_id", "oauth_secret_id"];
 // Preserve the historical golden: these later migrations add columns, never exemptions from parity.
 // f6de81431 (0014), 14f5085fd (0015), c29687fd7 (0016/0017).
 // 50253e2d (0042): the optimistic-concurrency `version` column on six editable tables (`before: null` appends).
-const LATER_COLUMNS: Record<string, { before: string | null; classes: Record<string, string> }> = {
-  asset_blobs: { before: "content_type", classes: { document_owned: "boolean-flag" } },
-  media: { before: "title", classes: { kind: "plain-text", original_filename: "plain-text" } },
-  publish_history: { before: "published_at", classes: { credential_id: "plain-text", config_fields_json: "json-text", kind: "plain-text" } },
-  webhook_subscriptions: { before: "disabled_at", classes: { version: "plain-integer" } },
-  policies: { before: null, classes: { version: "plain-integer" } },
-  roles: { before: null, classes: { version: "plain-integer" } },
-  workspaces: { before: null, classes: { version: "plain-integer" } },
+// A table that grew in several steps lists its additions in the order they apply, each anchored on the
+// columns the earlier ones left.
+type ColumnAddition = { before: string | null; classes: Record<string, string> };
+const LATER_COLUMNS: Record<string, ColumnAddition[]> = {
+  asset_blobs: [
+    { before: "content_type", classes: { document_owned: "boolean-flag" } },
+    // 0048: why a blob was queued for deletion.
+    { before: null, classes: { purge_reason: "plain-text" } },
+  ],
+  media: [
+    { before: "title", classes: { kind: "plain-text", original_filename: "plain-text" } },
+    // 0045 (caption track) and 0046 (description).
+    { before: null, classes: { captions_media_id: "plain-text", captions_srclang: "plain-text", captions_label: "plain-text", description: "plain-text" } },
+  ],
+  publish_history: [{ before: "published_at", classes: { credential_id: "plain-text", config_fields_json: "json-text", kind: "plain-text" } }],
+  webhook_subscriptions: [
+    { before: "disabled_at", classes: { version: "plain-integer" } },
+    // 0043: who created the subscription, a person or an agent.
+    { before: "created_at", classes: { created_by_kind: "plain-text" } },
+  ],
+  policies: [{ before: null, classes: { version: "plain-integer" } }],
+  roles: [{ before: null, classes: { version: "plain-integer" } }],
+  workspaces: [{ before: null, classes: { version: "plain-integer" } }],
+  // 0044: who created the row, so agent-made work can be held for a person's approval.
+  newsletter_campaigns: [{ before: "created_at", classes: { created_by_kind: "plain-text" } }],
+  posts: [{ before: "featured_media_id", classes: { created_by_kind: "plain-text" } }],
+  // 0047 and 0050: whether a person or an agent made the change.
+  change_sets: [{ before: "status", classes: { actor_kind: "plain-text" } }],
+  post_revisions: [{ before: null, classes: { actor_kind: "plain-text" } }],
+  taxonomy_revisions: [{ before: null, classes: { actor_kind: "plain-text" } }],
+  trashed_items: [{ before: null, classes: { actor_kind: "plain-text", actor_id: "plain-text" } }],
 };
 
 // Later migrations' whole tables, pinned column by column the same way: copied tables enter the
 // transfer catalog in copy order before `before`; `form_receiver_pulls` is classified but never
 // copied (`database-transfer/exclusions.ts` says why). a8bce53c8 (0018), 6bee1800b (0019).
 const LATER_TABLES: Record<string, { before: string | null; classes: Record<string, string> }> = {
+  // 0044 (agent pause hold): a copy keeps the hold, so agent-made work stays paused until a person approves the resume.
+  // The golden's first table is the tool-attempt audit trail; copy order is by name among independent tables, so the hold leads it.
+  agent_pause_holds: { before: "agent_tool_attempts", classes: { workspace_id: "plain-text", held_since: "plain-text" } },
+  // 0048: the journal of queued blob deletions.
+  blob_gc_journal: { before: "change_set_items", classes: { workspace_id: "plain-text", storage_key: "plain-text", sha256: "plain-text",
+    kind: "plain-text", reason: "plain-text", journaled_at: "utc-timestamp-text", attempts: "plain-integer",
+    next_attempt_at: "utc-timestamp-text", last_error: "plain-text" } },
   form_delivery_jobs: { before: "form_submissions", classes: { job_id: "plain-text", workspace_id: "plain-text", submission_id: "plain-text",
     binding_id: "plain-text", adapter_id: "plain-text" } },
   form_delivery_plans: { before: "form_submissions", classes: { workspace_id: "plain-text", submission_id: "plain-text", form_id: "plain-text" } },
@@ -221,11 +251,13 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     for (const name of COMMERCE) assert.ok(name in golden.transfer, `pre-strip copied ${name}`);
     const actual = Object.fromEntries(collectTransferTables({ catalog: createCoreTableCatalog({}) }).map(table => [table.name, table.columns.map(column => column.name)]));
     const expected = without(golden.transfer, [...COMMERCE, "members"]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
+    for (const [table, additions] of Object.entries(LATER_COLUMNS)) {
       const columns = [...expected[table]];
-      const at = addition.before === null ? columns.length : columns.indexOf(addition.before);
-      assert.notEqual(at, -1, `${table}: the pre-strip insertion anchor must exist`);
-      columns.splice(at, 0, ...Object.keys(addition.classes));
+      for (const addition of additions) {
+        const at = addition.before === null ? columns.length : columns.indexOf(addition.before);
+        assert.notEqual(at, -1, `${table}: the insertion anchor must exist`);
+        columns.splice(at, 0, ...Object.keys(addition.classes));
+      }
       expected[table] = columns;
     }
     // 0037 (cloud snapshot 2a0c60ac): per-media source metadata follows the source hash.
@@ -251,8 +283,8 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     }
     for (const name of COMMERCE) assert.equal(name in actual, false, name);
     const expected = without(golden.classes, [...COMMERCE, ...VAULT_RETIRED]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
-      expected[table] = { ...expected[table], ...addition.classes };
+    for (const [table, additions] of Object.entries(LATER_COLUMNS)) {
+      for (const addition of additions) expected[table] = { ...expected[table], ...addition.classes };
     }
     expected.media = { ...expected.media, source_metadata_json: "json-text" };
     for (const [table, addition] of Object.entries(LATER_TABLES)) expected[table] = addition.classes;

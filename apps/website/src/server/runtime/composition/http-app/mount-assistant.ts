@@ -125,7 +125,9 @@ function bootAssistantByok(
   // both fan-in and fan-out above the graph median) — this file already transitively reaches that
   // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.
   // See `AssistantByokModuleHandle`'s own doc for the full trace.
-  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, ...(routines ? { routines } : {}),
+  // Same serving-only rule as federation below: an export/inspection app is dropped after use, and a plugin-change
+  // subscription on the site-wide contributions would keep its whole tool registry alive.
+  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, followPluginChanges: options.activateAssistantFederation === true, ...(routines ? { routines } : {}),
     ...(localAccess ? { localAccess } : {}),
     ...(options.routineApprovalReceiptsFor ? { routineApprovalReceiptsFor: options.routineApprovalReceiptsFor } : {}) });
   trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);

@@ -46,6 +46,11 @@ const DIRECT_PAGE_HANDLES: readonly (string | RegExp)[] = [
   'agent-plugin-add-install', 'agent-plugin-add-url', 'agent-plugin-add-from-url',
   'skills-add-url-input', 'skills-add-url', 'skills-add-files', 'skills-add-folder',
   'skills-install-cancel', 'skills-install-confirm',
+  // Post/page editor: view switches, preview size and saving delete nothing, and the save tools
+  // already run without a card. Publish and delete buttons stay out.
+  /^post-view-(?:edit|preview)$/, /^page-view-(?:preview|html|interactive)$/,
+  /^(?:post|page)-preview-(?:width-(?:desktop|tablet|mobile)|expand)$/,
+  'post-settings-open', 'post-save', 'page-save',
 ];
 
 export function directPageAction({ capabilityId, input }: { capabilityId: string; input: unknown }, _optional = {}): boolean {

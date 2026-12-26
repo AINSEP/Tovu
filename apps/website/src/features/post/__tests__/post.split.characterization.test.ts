@@ -103,16 +103,17 @@ test("retirement saves and revises the rename before removal at the renamed vers
   const existing = buildPostRecord({ slug: "live", version: 3 });
   const repo = new InMemoryPostRepo({}, { initialRows: [existing] });
   const trace: string[] = [];
-  const save = repo.save.bind(repo);
+  const saveIfVersion = repo.saveIfVersion.bind(repo);
   const appendRevision = repo.appendRevision.bind(repo);
   const remove = removeVia(repo);
-  repo.save = async (post) => { trace.push(`save:${post.slug}:${post.version}`); await save(post); };
+  // The rename is a conditional save on the version read, so a writer that landed during the slug lookup is never overwritten.
+  repo.saveIfVersion = async (input) => { trace.push(`saveIfVersion:${input.record.slug}:${input.record.version}:if${input.ifVersion}`); return saveIfVersion(input); };
   repo.appendRevision = async (input) => { trace.push(`revision:${input.op}:${input.seq}`); return appendRevision(input); };
   const outbox = { ...noopOutbox, enqueue: async (event: Parameters<OutboxPort["enqueue"]>[0]) => { trace.push(event.name); } };
   const result = await retirePostForReplacement({ deps: { repo, clock, outbox, remove: async (input) => {
     trace.push(`remove:${input.expectedVersion}`); return remove(input);
   } }, input: { workspaceId: WS, id: existing.id, expectedVersion: 3, today: "20261022" } });
-  assert.deepEqual(trace, ["save:live-replaced-20261022:4", "revision:update:4", "remove:4", "revision:delete:5", "entry.unpublished"]);
+  assert.deepEqual(trace, ["saveIfVersion:live-replaced-20261022:4:if3", "revision:update:4", "remove:4", "revision:delete:5", "entry.unpublished"]);
   assert.equal(result.post.version, 5);
   assert.equal(result.post.deletedAt, NOW);
 });

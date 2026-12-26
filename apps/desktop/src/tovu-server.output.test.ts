@@ -52,7 +52,7 @@ test("the boot output sink redacts across chunks before mirroring to its own str
   sink.write("boot to");
   sink.write(`k-a ready\n${"x".repeat(2_500)}\n`);
   await new Promise<void>((resolve) => sink.end(resolve));
-  const expected = `boot [redacted] ready\n${"x".repeat(2_000)}\n`;
+  const expected = `boot [redacted] ready\n${"x".repeat(1_994)} [cut]\n`;
   assert.equal(stderr.text(), expected);
   assert.equal(stdout.text(), "");
   assert.equal(state.outputTail, expected);

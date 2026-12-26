@@ -48,6 +48,8 @@ async function loginAsBarePrincipal(deps: RouteDeps, baseUrl: string): Promise<s
   return login.headers.get("set-cookie")?.split(";")[0] ?? "";
 }
 
+const SELF_TEST_RESULT = { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } as const;
+
 test("observability-status: an unauthorized principal (no grants) gets 403", async (t) => {
   const deps: ReturnType<typeof createRouteDeps> = { ...createRouteDeps() };
   const app = createApp(deps);
@@ -102,31 +104,30 @@ test("observability-status: an authorization failure answers a generic 500", asy
   assertAdminResponse({ actual: await res.json(), expected: { error: "internal error", code: "INTERNAL_ERROR" } }, { failure: { message: "The system information could not be loaded.", action: "Try loading them again. If it still fails, copy details and report this problem.", step: "Load system information" } });
 });
 
-test("telemetry test: owner invokes the fixed action once and submitted text is ignored", async (t) => {
+test("observability self-test: owner invokes the fixed action once and submitted text is ignored", async (t) => {
   const calls: unknown[] = [];
-  const result = { providers: [{ providerId: "test/errors", signals: ["error" as const, "span" as const] }] };
-  const deps = { ...createRouteDeps(), sendTelemetryTest: async (input: Record<string, never>) => { calls.push(input); return result; } };
+  const deps = { ...createRouteDeps(), runSelfTest: async (...input: unknown[]) => { calls.push(input); return SELF_TEST_RESULT; } };
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
-  const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/observability/test-error`, {
+  const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/observability/self-test`, {
     method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ error: "do not send this" }),
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), result);
-  assert.deepEqual(calls, [{}]);
+  assert.deepEqual(await response.json(), SELF_TEST_RESULT);
+  assert.deepEqual(calls, [[]]);
 });
 
-test("telemetry test: unauthenticated, unprivileged and wrong-workspace callers cannot dispatch", async (t) => {
+test("observability self-test: unauthenticated, unprivileged and wrong-workspace callers cannot dispatch", async (t) => {
   let calls = 0;
-  const deps = { ...createRouteDeps(), sendTelemetryTest: async () => { calls++; return { providers: [] }; } };
+  const deps = { ...createRouteDeps(), runSelfTest: async () => { calls++; return SELF_TEST_RESULT; } };
   const { baseUrl } = await bootAuthenticated(createApp(deps), t);
-  const endpoint = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/observability/test-error`;
+  const endpoint = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/observability/self-test`;
   const anonymous = await fetch(endpoint, { method: "POST" });
   assert.equal(anonymous.status, 401);
   const cookie = await loginAsBarePrincipal(deps, baseUrl);
   const forbidden = await fetch(endpoint, { method: "POST", headers: { cookie } });
   assert.equal(forbidden.status, 403);
-  assert.deepEqual(await forbidden.json(), { error: "not authorized to send a test error", code: "FORBIDDEN" });
-  const missing = await fetch(`${baseUrl}/api/admin/v1/workspaces/missing/system/observability/test-error`, { method: "POST", headers: { cookie } });
+  assert.deepEqual(await forbidden.json(), { error: "not authorized to run the observability self-test", code: "FORBIDDEN" });
+  const missing = await fetch(`${baseUrl}/api/admin/v1/workspaces/missing/system/observability/self-test`, { method: "POST", headers: { cookie } });
   assert.equal(missing.status, 404);
   assert.equal(calls, 0);
 });
@@ -134,11 +135,11 @@ test("telemetry test: unauthenticated, unprivileged and wrong-workspace callers 
 test("observability status includes delivery evidence and test permission without destinations", async (t) => {
   const providers = [{ providerId: "trace", lastExport: { phase: "export" as const, outcome: "failed" as const,
     host: "collector.test", errorClass: "Error", statusCode: 401, at: "2026-10-26T01:00:00.000Z" }, lastShutdown: null }];
-  const deps = { ...createRouteDeps(), telemetryStatus: () => providers, sendTelemetryTest: async () => ({ providers: [] }) };
+  const deps = { ...createRouteDeps(), telemetryStatus: () => providers, runSelfTest: async () => SELF_TEST_RESULT };
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/observability-status`, { headers: { cookie } });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: false, serviceName: null, canSendTestError: true, providers });
+  assert.deepEqual(await response.json(), { enabled: false, serviceName: null, canRunSelfTest: true, providers });
 });
 
 test('observability-status follows the live lease even when the composed port is an inert wrapper', async t => {

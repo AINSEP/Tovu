@@ -51,6 +51,19 @@ rather than assuming a generic default fits it. `retryable` is not permission
 to retry a mutation without its existing idempotency contract. Never serialize a
 raw exception, stack, SQL, credentials or unreviewed domain payload into `details`.
 
+## Extra fields a client reads
+
+One place: `error.details`, an object. `errorId` (incident reference), `restorePointId`,
+`retryAfterSeconds` and every other route field a client reads go there, never beside `error`.
+`retryable` is the one exception: it has its own field inside `error`. Jini's admin failure
+reporter already reads `details.errorId` and `details.failure`.
+
+A route that owns its code (`DUPLICATE_TURN`, `AGENT_DAEMON_PARKED`, ...) passes its existing
+HTTP status to `respondToApiError`; the default status is only for Jini's generic codes.
+
+Readers accept both shapes: `decodeApiError` for message, code and details, then the legacy
+top-level field as a fallback for extras (`details.errorId`, else `body.errorId`).
+
 ## Analytics pilot
 
 The bounded pilot is `GET /api/admin/v1/workspaces/:workspaceId/analytics/recent-hits`,

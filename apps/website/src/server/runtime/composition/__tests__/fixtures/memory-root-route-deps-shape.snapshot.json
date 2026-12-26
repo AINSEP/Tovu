@@ -217,6 +217,7 @@
   "resolveStorefrontProducts:function",
   "resolveActiveThemeId:function",
   "listPublishedPosts:function",
+  "listPublishedEntryPages:function",
   "publishHistoryStore:InMemoryPublishHistoryStore",
   "publishExecutionMode:string",
   "publishOutputRootDir:string",

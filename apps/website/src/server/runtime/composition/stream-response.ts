@@ -4,6 +4,11 @@ export function writeStreamEvent({ res, event, data }: { res: Response; event: s
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+/** `close` fires once, so a listener attached after an await never hears a client that already left. */
+export function abortIfAlreadyClosed({ res, abort }: { res: Response; abort: AbortController }, _optional = {}): void {
+  if ((res.destroyed || res.closed) && !res.writableEnded) abort.abort();
+}
+
 export function beginStream({ req, res }: { req: Request; res: Response }, _optional = {}): void {
   res.status(200).set({
     "content-type": "text/event-stream",

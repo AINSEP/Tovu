@@ -55,6 +55,20 @@ describe("useThemes — duplicate", () => {
     expect(result.current.duplicateNotice).toBeNull();
   });
 
+  // Regression (2026-12-22): two copies of one theme were both called "Basic copy".
+  it("numbers the copy when that name is already taken", async () => {
+    const port = createFakeThemesPort({ availableThemeIds: ["basic"], availableThemes: [{ id: "basic", name: "Basic", tier: "declarative" }] });
+    const portSpy = vi.spyOn(port, "duplicateTheme");
+    const { result } = renderHook(() => useThemes({ port, t: identity }));
+    await waitFor(() => expect(result.current.themes).toEqual(["basic"]));
+    for (let copies = 0; copies < 3; copies += 1) {
+      await act(async () => {
+        await result.current.duplicate?.({ themeId: "basic" });
+      });
+    }
+    expect(portSpy.mock.calls.map(([call]) => call.newName)).toEqual(["Basic copy", "Basic copy 2", "Basic copy 3"]);
+  });
+
   it("falls back to the theme id when the theme has no display name", async () => {
     const port = createFakeThemesPort({ availableThemeIds: ["quartz"], availableThemes: [{ id: "quartz", tier: "static" }] });
     const portSpy = vi.spyOn(port, "duplicateTheme");

@@ -927,10 +927,12 @@ test("a baseline failure after the content command durably records the landed it
   assert.ok(status?.items[0]?.changeSetId, "the landed command's change-set id must survive the later failure");
   assert.deepEqual(status?.changeSetIds, [status?.items[0]?.changeSetId]);
 
+  // A created row's plan recorded no destination row, so its retry key binds "destination absent".
   const expectedKey = publishContentItemIdempotencyKey({
     workspaceId: WORKSPACE_ID,
     sourcePrincipalId: SOURCE_PRINCIPAL_ID,
     entity,
+    destinationVersion: null,
   });
   assert.equal(status?.items[0]?.idempotencyKey, expectedKey);
   assert.equal(

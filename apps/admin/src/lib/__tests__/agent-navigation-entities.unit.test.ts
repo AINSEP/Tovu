@@ -9,12 +9,13 @@ import * as router from "@jini-ai/admin/shell/lib/router";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/admin"); });
 
+// Installed lists every package, switched on or off, so a switched-off one is opened there too: there is no Downloaded tab.
 it("resolves the real plugin id, correct tab and a discovery query without clicking a made-up details handle", async () => {
   vi.spyOn(integrationsApi, "listAgentPlugins").mockResolvedValue({ agentPlugins: [{ pluginId: "ui-ux-design", enabled: false } as AgentPluginListRow] });
   const navigate = vi.spyOn(router, "navigate");
   const result = await buildAdminAgentPages()["agent-plugins"]!.navigate({ entity: { type: "agent-plugin", id: "ui-ux-design" } });
-  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/addons/agent-plugins?tab=downloaded" });
-  expect(result).toEqual({ path: "/addons/agent-plugins?tab=downloaded", selection: "unsupported", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/addons/agent-plugins?tab=installed" });
+  expect(result).toEqual({ path: "/addons/agent-plugins?tab=installed", selection: "unsupported", nextAction: { query: "ui-ux-design", role: "button", intent: "details" } });
 });
 
 it("a missing plugin cannot navigate to a guessed destination", async () => {
@@ -73,4 +74,43 @@ it("does not resolve inherited property names as entity types", async () => {
   vi.stubGlobal("fetch", fetch);
   await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+/** Serves only the listed GET paths; every other read is the server's 404. */
+function serve(responses: Readonly<Record<string, unknown>>) {
+  vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>(async (input) => {
+    const path = String(input).replace("/api/admin/v1", "");
+    return Object.hasOwn(responses, path)
+      ? Response.json(responses[path])
+      : Response.json({ code: "NOT_FOUND", error: "Not found." }, { status: 404 });
+  }));
+}
+
+const WS = "/workspaces/workspace-local";
+const contentTypes = { "/content-types": { items: [{ key: "events" }] } };
+
+it.each([
+  ["media", "media-asset", "image-17", { [`${WS}/media/grid?tab=all&orderBy=created&itemId=image-17`]: { media: [{ id: "image-17" }] } }, "/media?id=image-17"],
+  ["forms", "form", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1"],
+  ["forms", "form-submissions", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1/submissions"],
+  ["collections", "collection-type", "events", contentTypes, "/collections/events"],
+  ["collections", "collection-entry", "e1", { ...contentTypes, "/entries": { items: [{ id: "e1", type: "events" }] } }, "/collections/events/e1"],
+  ["widgets", "widget-region", "footer", { [`${WS}/widgets/regions/footer`]: { id: "area-1" } }, "/widgets/regions/footer"],
+  // The screen's own path carries `?tab=webhooks` (ADDONS_PANEL_PATHS); an entity's own path drops it.
+  ["integrations", "webhook-subscription", "s1", { [`${WS}/integrations/subscriptions`]: { subscriptions: [{ id: "s1" }] } }, "/addons/integrations/s1"],
+  ["email", "email-template", "t1", { [`${WS}/email-templates/t1`]: { id: "t1" } }, "/email/templates/t1"],
+] as const)("%s opens an existing %s and refuses a missing one", async (screen, type, id, responses, routePath) => {
+  serve(responses);
+  const navigate = vi.spyOn(router, "navigate");
+  await buildAdminAgentPages()[screen]!.navigate({ entity: { type, id } });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath });
+
+  navigate.mockClear();
+  await expect(buildAdminAgentPages()[screen]!.navigate({ entity: { type, id: "absent" } })).rejects.toThrow("not found");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("a row that is not a collection entry has no editor to open", async () => {
+  serve({ ...contentTypes, "/entries": { items: [{ id: "a1", type: "widget_area" }] } });
+  await expect(lookupAdminNavigationEntity({ page: "collections", type: "collection-entry", id: "a1" })).resolves.toBeNull();
 });

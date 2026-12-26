@@ -43,8 +43,9 @@ console.log('published import has no startup effects');\n`);
 test('resolved emitted contracts document the security and ordering obligations a second host needs', () => {
   let functions = 0;
   const requiredNotes: Record<string, RegExp> = {
-    enabled: /Every enable requires a fresh explicit human answer.*previously approved revisions/i,
-    authorize: /same permission evaluator.*after human approval/i,
+    // Jini no longer documents a human answer for every enable (only deletion holds a call open, owner 12-13); the
+    // permission re-check just before the write stays pinned below.
+    authorize: /same permission evaluator.*immediately before the write/i,
     approvalFingerprint: /same fingerprint owner.*every supplied revision/i,
     executeCommand: /existing command gateway.*rollback/i,
     lowerToolAccess: /after durable OFF.*propagate cleanup failure/i,

@@ -13,7 +13,7 @@ import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { isDeniedFsFileName, readFsFile } from "#src/features/fs-files/fs-files";
 import { checkTreeFiles, checkTreePath } from "@jini-ai/cms/publish/content/file-tree-policy";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { scanTextForSecrets } from "@jini-ai/observability/redaction/secrets-only";
 import { collectSiteBackupFiles } from "#src/features/site-backup/sources";
 import { duplicateSite } from "../../duplicate-site.js";
 import { ValidationError } from "../../errors.js";

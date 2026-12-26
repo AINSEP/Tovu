@@ -37,20 +37,26 @@ function mount({ permissions = ['*'], grantsReady = true, tab = null as string |
   render(<KitProvider kit={tovuKit}><AdminModulesProvider useAdminLocaleHook={() => 'en'} permissions={permissions} grantsReady={grantsReady} useAdminModulesHook={() => runtime}><SecurityModulePanel tabId={tab} useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
   return { owner };
 }
-const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent?.trim());
+/** Jini 0.7.48 draws no tab bar when Access Tokens is the only panel, so "only Access Tokens" is: no tab at all, the Access Tokens
+ * panel (a labelled region in Jini's React module, which has no `security-access-tokens` agent handle on it), and no root-key part. */
+async function expectOnlyAccessTokens() {
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(await screen.findByRole('region', { name: 'Access tokens' })).toBeInTheDocument();
+  expect(document.querySelector('[data-jini-part^="security.root-key"]')).toBeNull();
+}
 
 describe('Security host panel', () => {
   it('signed in, grants loading: Access Tokens and owner controls render, no site-key tab, ?tab=site-key lands on Access Tokens', async () => {
     mount({ grantsReady: false, tab: 'site-key' });
-    expect(await screen.findByRole('tab', { name: 'Access Tokens' })).toHaveAttribute('aria-selected', 'true');
-    expect(tabNames()).toEqual(['Access Tokens']);
     expect(await screen.findByRole('heading', { name: 'Recovery codes' })).toBeInTheDocument();
+    await expectOnlyAccessTokens();
   });
 
   it('signed in, site-key denied after load: the same fallback', async () => {
     mount({ permissions: ['system.publish'], tab: 'site-key' });
-    expect(await screen.findByRole('tab', { name: 'Access Tokens' })).toHaveAttribute('aria-selected', 'true');
-    expect(tabNames()).toEqual(['Access Tokens']);
+    expect(await screen.findByRole('heading', { name: 'Secrets' })).toBeInTheDocument();
+    await expectOnlyAccessTokens();
   });
 
   it('site-key granted: ?tab=site-key opens the root-key tab and a tab change writes ?tab=site-key with replace', async () => {

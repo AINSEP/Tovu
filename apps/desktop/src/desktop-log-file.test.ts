@@ -41,7 +41,7 @@ test("main-process lines, child output and window errors are kept in the desktop
   assert.deepEqual(kept.map(line => [line.source, line.level]), [["desktop", "error"], ["site", "warn"], ["desktop", "error"]]);
   assert.ok(!kept[0]!.message.includes("hunter2"), "secrets are hidden");
   assert.equal(kept[1]!.message, "[site] could not open");
-  assert.match(kept[2]!.message, /window error \(http:\/\/127\.0\.0\.1:4000\/admin\/app\.js:7\): Uncaught TypeError: broken$/);
+  assert.match(kept[2]!.message, /window error \(http:\/\/\[REDACTED:ipv4\]:4000\/admin\/app\.js:7\): Uncaught TypeError: broken$/);
   assert.equal(String(child.read()), "[site] could not open\n", "the terminal mirror still receives child output");
   if (process.platform !== "win32") assert.equal(statSync(filePath).mode & 0o777, 0o600);
 });

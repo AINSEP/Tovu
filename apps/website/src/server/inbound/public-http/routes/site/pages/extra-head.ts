@@ -1,6 +1,7 @@
 import { createSeoPageHeadHook } from "@jini-ai/cms/seo/site/page-head-contributor";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 import { postPublicPath, urlFor } from "#src/platform/routing/index";
+import { entryPageSeoDeps } from "#src/features/entries/public-pages";
 import { resolveWorkspaceOrigin } from "@jini-ai/cms/seo";
 import { buildExtraHead as sharedBuildExtraHead } from "@jini-ai/cms/public-http/routes/site/pages/extra-head";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -34,19 +35,24 @@ import { resolveSiteTitleForRender } from "./render-context/site-title.js";
  * file header for why this lives there and not in `platform/routing`), same fix and same
  * degradation contract (no verified origin yet -> stays relative) as `seo.ts`'s `resolveCanonical`.
  */
-export async function buildExtraHead({ deps, route, siteTitle, post }: { deps: RouteDeps; route: "home" | "post" | "page"; siteTitle: string; post: PostRecord | undefined }, { canonicalFallbackPath = "/" }: { canonicalFallbackPath?: string } = {}): Promise<string> {
+export async function buildExtraHead({ deps, route, siteTitle, post }: { deps: RouteDeps; route: "home" | "post" | "page"; siteTitle: string; post: PostRecord | undefined }, { canonicalFallbackPath = "/", publicPath }: {
+  canonicalFallbackPath?: string;
+  /** Set for a collection entry, which lives at this address and is not in the posts table. */
+  publicPath?: string;
+} = {}): Promise<string> {
+  const seoDeps = publicPath === undefined || post === undefined ? deps.seoDeps : entryPageSeoDeps({ seoDeps: deps.seoDeps, record: post, path: publicPath });
   return sharedBuildExtraHead({
     workspaceId: deps.workspaceId,
     route,
     siteTitle,
     post,
     renderBaseUrl: deps.seoDeps.renderBaseUrl,
-    postCanonical: async ({ post }) => (await urlFor({ deps: { postRepo: deps.postRepo }, target: { kind: "entryRef", entryId: post.id, contentType: post.kind }, ctx: { workspaceId: deps.workspaceId } }))?.canonicalUrl,
-    postFallbackPath: ({ post }) => postPublicPath({ slug: post.slug }),
+    postCanonical: async ({ post }) => publicPath ?? (await urlFor({ deps: { postRepo: deps.postRepo }, target: { kind: "entryRef", entryId: post.id, contentType: post.kind }, ctx: { workspaceId: deps.workspaceId } }))?.canonicalUrl,
+    postFallbackPath: ({ post }) => publicPath ?? postPublicPath({ slug: post.slug }),
     resolveOrigin: ({ workspaceId }) => resolveWorkspaceOrigin({ originRegistry: deps.originRegistry, workspaceId, runtimeMode: deps.seoDeps.runtimeMode }, {}),
     seoContributor: createSeoPageHeadHook({
-      deps: deps.seoDeps,
-      rootSlug: deps.seoDeps.rootSlug,
+      deps: seoDeps,
+      rootSlug: seoDeps.rootSlug,
       siteTitle: () => resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }),
     }),
     pageHeadContributors: deps.pageHeadContributors ?? [],

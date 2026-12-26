@@ -16,6 +16,8 @@ export { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION } fr
 
 export { createContentDbTransactionRunner, SqliteTrashRepo } from "./repo.sqlite.js";
 
+export { attributeAssistantTrash } from "./assistant-actor.js";
+
 export { createCommentTrashAdapter, COMMENT_ENTITY_TYPE } from "./adapters/comment.js";
 /** The one host binding of the Jini rollback reporter: a failed unhide is written to stderr as one line
  *  ending in its incident reference; the shared incident record keeps the redacted error itself. Every

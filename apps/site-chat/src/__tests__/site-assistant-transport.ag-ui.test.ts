@@ -195,6 +195,24 @@ describe("visitor AG-UI transport", () => {
     assert.equal(finishes.length, 1);
   });
 
+  for (const reason of ["output_limit", "max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]) {
+    it(`a reply stopped by ${reason} says it is not complete`, async () => {
+      const server = controlledServer();
+      const run = makeHandlers();
+      await createSiteAssistantTransport({}, { fetch: server.fetch }).startRun(baseInput([userMessage("hi")]), run.handlers);
+      await flush();
+      server.answer();
+      server.send(server.started() + text("Half an ans") + server.finished(reason));
+      server.close();
+      await run.donePromise;
+      assert.deepEqual(run.events, [
+        { kind: "text", text: "Half an ans" },
+        { kind: "text", text: "\n\nThis reply reached a limit and is not complete. Ask for the rest." },
+      ]);
+      assert.deepEqual(run.errors, []);
+    });
+  }
+
   it("page navigation still navigates after saving the reply", async () => {
     const finishes: Array<{ navigation: boolean; messages?: ChatMessage[] }> = [];
     const frontend = { headers: async () => ({ "X-Visitor-Tab": "tab-1" }), acceptBrowserInvocation: () => {}, finish: (args: { navigation: boolean; messages?: ChatMessage[] }) => { finishes.push(args); } };

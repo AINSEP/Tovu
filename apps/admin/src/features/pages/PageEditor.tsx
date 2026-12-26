@@ -45,11 +45,12 @@ const BoundPageEditor = bindPageEditorHost({
 
 function ignoreViewChange() {}
 
-function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, ...props }: ComponentProps<typeof BoundPageEditor> & { conversion: PageHtmlConversion }) {
+function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, useOpenHtmlAfterConversionHook = useOpenHtmlAfterConversion, conversion, ...props }:
+  ComponentProps<typeof BoundPageEditor> & { conversion: PageHtmlConversion; useOpenHtmlAfterConversionHook?: typeof useOpenHtmlAfterConversion }) {
   // Called here, not inside the bound screen, because the screen has no seam for a page whose body
   // it cannot edit: it would show empty editors that discard what is typed into them.
   const controller = usePageEditorHook({ routeSlug: props.slug });
-  useOpenHtmlAfterConversion({ controller, result: conversion.result });
+  useOpenHtmlAfterConversionHook({ controller, result: conversion.result });
   const readOnly = pageBodyIsReadOnly({ page: controller.page });
   const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
   return (
@@ -60,8 +61,9 @@ function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, 
   );
 }
 
-export function PageEditor({ conversionApi, ...props }: ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi }) {
-  const conversion = usePageHtmlConversion({ api: conversionApi });
+export function PageEditor({ conversionApi, usePageHtmlConversionHook = usePageHtmlConversion, ...props }:
+  ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi; usePageHtmlConversionHook?: typeof usePageHtmlConversion }) {
+  const conversion = usePageHtmlConversionHook({ api: conversionApi });
   // A new key opens the editor again, which reads the stored page.
   return <PageEditorScreen key={conversion.generation} {...props} conversion={conversion} />;
 }

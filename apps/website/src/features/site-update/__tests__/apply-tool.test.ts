@@ -9,6 +9,7 @@ import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { createFakeSiteUpdate, finishPreparedSiteUpdate, type FakeSiteUpdateOptions, type SiteRelease, type SiteUpdateRunResult } from "@jini-ai/devops/deploy";
 import { createOperationLock } from "@jini-ai/db/recovery/operation-lock";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 import { createOperationUpdateLock } from "../operation-update-lock.js";
 import type { ApprovedHandoffPorts } from "../approved-handoff.js";
 import { buildSiteUpdateRegistrations, type SiteUpdateRuntime, type SiteUpdateToolDeps } from "../tools.js";
@@ -25,16 +26,17 @@ const OWNER = "owner-1";
 /** A durable supervisor stand-in: accepts the prepared update, then applies, verifies and rolls back out of band. */
 function createFakeSupervisor(fake: ReturnType<typeof createFakeSiteUpdate>) {
   const finished: SiteUpdateRunResult[] = [];
+  const { reporter, recorded } = recordingIncidents();
   const handoff: ApprovedHandoffPorts = {
     submitPrepared: async ({ prepared }) => {
       const apply = await fake.ports.site.applyUpdate({ plan: prepared.plan, backupId: prepared.backupId })
         .then(({ summary }) => ({ status: "landed" as const, summary }), () => ({ status: "failed" as const }));
-      finished.push(await finishPreparedSiteUpdate({ prepared, ports: { site: fake.ports.site, ids: fake.ports.ids }, apply }));
+      finished.push(await finishPreparedSiteUpdate({ prepared, ports: { site: fake.ports.site, ids: fake.ports.ids, reporter }, apply }));
       return { operationId: `op-${finished.length}` };
     },
     readLastAttempt: async () => undefined,
   };
-  return { handoff, finished };
+  return { handoff, finished, recorded };
 }
 
 function setup(options: FakeSiteUpdateOptions = {}, latest: SiteRelease = { version: "1.3.0", notes: "Faster pages." }) {
@@ -48,7 +50,7 @@ function setup(options: FakeSiteUpdateOptions = {}, latest: SiteRelease = { vers
   };
   const tool = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((r) => r.descriptor.id === APPLY)!;
   assert.ok(tool, "site_update_apply must be registered");
-  return { fake, surfaceExchanges, tool, deps, finished: supervisor.finished };
+  return { fake, surfaceExchanges, tool, deps, finished: supervisor.finished, recorded: supervisor.recorded };
 }
 
 function invoke(tool: ToolRegistration, input: unknown, emitSurface?: SurfaceEmitter) {
@@ -111,16 +113,19 @@ test("a version other than the one on offer is refused before any card or change
 });
 
 test("failed update preparation does not expose upstream details", async () => {
-  const { tool, fake } = setup();
+  const { tool, fake, deps } = setup();
   fake.ports.site.checkForUpdate = async () => { throw new Error("/private/site token=synthetic-private-marker"); };
+  const reported: unknown[] = [];
+  deps.reportStatusFailure = ({ error }) => { reported.push(error); };
   const { emitted, pending } = await raiseCard(tool);
   await assert.rejects(pending, (error: unknown) => {
     assert.ok(error instanceof ToolInputError);
-    assert.equal(error.message, "Could not check for updates. Nothing was changed.");
+    assert.equal(error.message, "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.");
     return true;
   });
   assert.deepEqual(emitted, []);
   assert.deepEqual(fake.calls, []);
+  assert.equal(reported.length, 1);
 });
 
 test("confirm: the approved version is handed to the durable supervisor, which applies it with a plain-words step log", async () => {
@@ -159,7 +164,7 @@ test("the approval is for the version on the card: a feed that moves on while th
 });
 
 test("a partially landed deployment is rolled back by the supervisor without claiming a successful update", async () => {
-  const { tool, fake, surfaceExchanges, finished } = setup();
+  const { tool, fake, surfaceExchanges, finished, recorded } = setup();
   const applyUpdate = fake.ports.site.applyUpdate;
   let partiallyDeployedVersion: string | undefined;
   fake.ports.site.applyUpdate = async (required, optional) => {
@@ -178,7 +183,9 @@ test("a partially landed deployment is rolled back by the supervisor without cla
   assert.equal(finished[0]!.outcome, "rolled-back");
   assert.equal(finished[0]!.backupId, "backup-1");
   assert.equal(finished[0]!.errorId, "ERR-FAKE-0000-0000-0001");
-  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed (The new version did not land.), so the site was rolled back to 1.2.0.");
+  // The reason is kept in the incident record under that id; the summary the owner reads names only the outcome.
+  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed, so the site was rolled back to 1.2.0.");
+  assert.deepEqual(recorded, ["The new version did not land."]);
   assert.deepEqual(finished[0]!.steps.map(({ step, status }) => [step, status]), [
     ["approval", "done"], ["backup", "done"], ["readiness", "done"], ["apply", "failed"], ["rollback", "done"],
   ]);
@@ -332,7 +339,8 @@ for (const { label, failure } of [
   { label: "an Error", failure: new Error("owner store unavailable at /private/owner-record") },
   { label: "a non-Error rejection", failure: "owner-store-private-details" },
 ]) {
-  test(`owner lookup failing with ${label} refuses a confirmed update before any update effects`, async () => {
+  test(`owner lookup failing with ${label} refuses a confirmed update before any update effects`, async (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
     const { tool, deps, fake, surfaceExchanges, finished } = setup();
     const events: unknown[] = [];
     deps.authorize = async ({ permission }) => { events.push(["authorize", permission]); };
@@ -347,8 +355,11 @@ for (const { label, failure } of [
 
     assert.deepEqual(await pending, {
       applied: false, outcome: "refused", runningVersion: "1.2.0",
-      message: "Only this site's installation owner can approve an update. Nothing was changed.",
+      message: "The site's owner could not be checked, so the update was not approved. Nothing was changed. Try again.",
     });
+    const line = warn.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+    assert.match(line, /owner could not be checked/);
+    assert.doesNotMatch(line, /\/private\/owner-record/);
     assert.deepEqual(events, [["authorize", "system.write"], ["authorize", "system.write"], ["read-owner", {}, undefined]]);
     assert.deepEqual(fake.calls, []);
     assert.deepEqual(finished, []);

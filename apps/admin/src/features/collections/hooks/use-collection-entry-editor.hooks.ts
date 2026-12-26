@@ -8,11 +8,13 @@ import {
 } from "@jini-ai/admin/screens/collections/hooks/use-collection-entry-editor.hooks";
 import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
 import TextAlign from "@tiptap/extension-text-align";
+import { Placeholder } from "@tiptap/extensions";
 import { CONTENT_BODY_EXTENSIONS } from "@/lib/content-body-extensions";
 import { navigate as defaultNavigate } from "@jini-ai/admin/shell/lib/router";
 import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { entryLifecycleFailureMessage, t as translate } from "../collections-i18n";
+import { t as postT } from "../../posts/posts-i18n";
 import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collections-host-ports";
 
 /**
@@ -25,13 +27,16 @@ import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collect
 /**
  * This host's body editor for a collection entry: the post editor's body vocabulary. StarterKit's
  * `codeBlock` is off because the shared list registers its own node of that name. `role` is
- * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives.
+ * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives. The
+ * placeholder is the post editor's, copy and default class names included: `.editor-body .is-empty`
+ * in `styles.css` draws it.
  */
-function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
+function useCollectionEntryBodyEditor({ ariaLabel, locale }: { ariaLabel: string; locale: string }, _optional = {}): Editor | null {
   return useEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
+      Placeholder.configure({ placeholder: postT({ locale, key: "Start writing…" }) }),
       ...CONTENT_BODY_EXTENSIONS,
     ],
     content: "",
@@ -39,17 +44,26 @@ function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _opt
   });
 }
 
-/** The host-owned collaborators every `useCollectionEntryEditor` mount here receives. */
-export const collectionEntryEditorHostDeps: Pick<
+/**
+ * The host-owned collaborators every `useCollectionEntryEditor` mount here receives. The body
+ * editor takes the same `locale` the hook was given: Jini hands `useBodyEditor` only the label, so
+ * reading the locale again inside it made a second, unrelated source for it (and a second fetch
+ * when the hook runs on an injected port).
+ */
+export function collectionEntryEditorHostDeps({ locale }: { locale: string }, _optional = {}): Pick<
   CollectionEntryEditorDependencies<Editor>,
   "kit" | "entryLifecycleFailureMessage" | "versionConflictMessage" | "slugRedirectPath" | "useBodyEditor"
-> = {
-  kit: collectionsHostKit,
-  entryLifecycleFailureMessage,
-  versionConflictMessage: VERSION_CONFLICT_MESSAGE,
-  slugRedirectPath,
-  useBodyEditor: useCollectionEntryBodyEditor,
-};
+> {
+  return {
+    kit: collectionsHostKit,
+    entryLifecycleFailureMessage,
+    versionConflictMessage: VERSION_CONFLICT_MESSAGE,
+    slugRedirectPath,
+    useBodyEditor: function useBodyEditor({ ariaLabel }) {
+      return useCollectionEntryBodyEditor({ ariaLabel, locale });
+    },
+  };
+}
 
 const navigateToEntry: CollectionEntryEditorDependencies<Editor>["navigate"] = (routePath, ...options) =>
   defaultNavigate({ routePath }, ...options);
@@ -67,7 +81,7 @@ export function useWiredCollectionEntryEditor(props: {
 }): JiniCollectionEntryEditorController<Editor> {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
+  const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps({ locale }) });
   const { entry, contentType, loaded, loadError } = controller;
   const base = "/collections/" + encodeURIComponent(props.contentTypeKey);
   const active = loaded && !loadError && contentType?.key === props.contentTypeKey;

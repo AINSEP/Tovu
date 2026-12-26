@@ -105,7 +105,9 @@ for (const categoryNames of [[], ["Travel", "News"]]) {
   });
 }
 
-test("visitorsafe: an empty Google response is a correlated provider error before end, not a silent success", async t => {
+// Jini 0.7.49 reads MAX_TOKENS as the output limit even when thinking used all of it and no text came back;
+// the visitor widget shows its "not complete" note for that ending, so it is a named cut-off, not a silent success.
+test("visitorsafe: a Google reply cut off at the output limit with no text ends as output_limit, with no second paid request", async t => {
   let calls = 0;
   const f = await boot({ t, reply: () => {
     calls++;
@@ -114,14 +116,28 @@ test("visitorsafe: an empty Google response is a correlated provider error befor
   const response = await post(f);
   assert.equal(response.status, 200);
   const frames = (await response.text()).trim().split("\n\n");
-  assert.equal(frames.length, 2);
+  assert.deepEqual(frames, ['event: end\ndata: {"reason":"output_limit"}']);
+  assert.deepEqual(f.logs, []);
+  assert.equal(calls, 1, "a cut-off answer never triggers a second paid request");
+});
+
+// The error frame is the visitor turn's only terminal: the `end` Jini sends after an error is not written.
+test("visitorsafe: an empty Google response is a correlated provider error as the one terminal, not a silent success", async t => {
+  let calls = 0;
+  const f = await boot({ t, reply: () => {
+    calls++;
+    return { status: 200, body: 'data: {"candidates":[{"finishReason":"SAFETY"}]}\n\n' };
+  } });
+  const response = await post(f);
+  assert.equal(response.status, 200);
+  const frames = (await response.text()).trim().split("\n\n");
+  assert.equal(frames.length, 1, "the error is the only terminal frame; no end frame follows it");
   assert.ok(frames[0]!.startsWith("event: error\n"));
   const error = JSON.parse(frames[0]!.slice("event: error\ndata: ".length));
   assert.equal(error.code, "provider_error");
   assert.equal(error.message, `The assistant couldn't answer right now. Please try again. (error ${error.errorId})`);
   assert.deepEqual(f.logs, [{ errorId: error.errorId, code: "provider_error",
-    diagnostic: "Google returned no text or tool calls (MAX_TOKENS)" }]);
-  assert.equal(frames[1], 'event: end\ndata: {"reason":"error"}');
+    diagnostic: "Google returned no text or tool calls (SAFETY)" }]);
   assert.equal(calls, 1, "an empty answer never triggers a second paid request");
 });
 
@@ -151,27 +167,27 @@ test("visitorsafe: preflight errors preserve 413/429 friendly text, codes, retry
   const f = await boot({ t, reply: () => { providerCalls++; return googleReply({ parts: [{ text: "unused" }] }); } });
   const tooLong = await post({ ...f, message: "x".repeat(2001) });
   assert.equal(tooLong.status, 413);
-  const lengthError = await tooLong.json();
+  const { error: lengthError } = await tooLong.json();
   assert.equal(lengthError.code, "TOO_LARGE");
-  assert.match(lengthError.error, /message is too long/);
-  assert.ok(f.logs.some(entry => entry.errorId === lengthError.errorId));
+  assert.match(lengthError.message, /message is too long/);
+  assert.ok(f.logs.some(entry => entry.errorId === lengthError.details.errorId));
   // A failing configuration still spends only the existing IP request slot, never provider tokens.
   await deleteSiteAssistantCredential({ deps: { repo: f.deps.siteAssistantCredentialRepo, clock: f.deps.clock }, workspaceId: f.deps.workspaceId });
   for (let i = 0; i < 10; i++) {
     const unavailable = await post(f);
     assert.equal(unavailable.status, 503);
-    const body = await unavailable.json();
-    assert.match(body.error, /^The assistant couldn't answer right now/);
-    assert.ok(f.logs.some(entry => entry.errorId === body.errorId));
-    assert.doesNotMatch(body.error, /provider|model|key|environment/i);
+    const { error: body } = await unavailable.json();
+    assert.match(body.message, /^The assistant couldn't answer right now/);
+    assert.ok(f.logs.some(entry => entry.errorId === body.details.errorId));
+    assert.doesNotMatch(body.message, /provider|model|key|environment/i);
   }
   const limited = await post(f);
   assert.equal(limited.status, 429);
   assert.ok(limited.headers.get("retry-after"));
-  const rateError = await limited.json();
+  const { error: rateError } = await limited.json();
   assert.equal(rateError.code, "RATE_LIMIT_EXCEEDED");
-  assert.match(rateError.error, /wait before trying again/);
-  assert.ok(f.logs.some(entry => entry.errorId === rateError.errorId));
+  assert.match(rateError.message, /wait before trying again/);
+  assert.ok(f.logs.some(entry => entry.errorId === rateError.details.errorId));
   assert.equal(providerCalls, 0);
 });
 
@@ -215,12 +231,12 @@ test("visitorsafe: JSON parser errors use the same safe error contract before pr
       method: "POST", headers: { "content-type": "application/json" }, body,
     });
     assert.equal(response.status, status);
-    const error = await response.json();
+    const { error } = await response.json();
     assert.equal(error.code, code);
-    assert.ok(error.errorId);
-    assert.ok(error.error.includes(error.errorId));
-    assert.ok(f.logs.some(entry => entry.errorId === error.errorId));
-    assert.doesNotMatch(error.error, /malformed|SyntaxError|stack/);
+    assert.ok(error.details.errorId);
+    assert.ok(error.message.includes(error.details.errorId));
+    assert.ok(f.logs.some(entry => entry.errorId === error.details.errorId));
+    assert.doesNotMatch(error.message, /malformed|SyntaxError|stack/);
   }
   assert.equal(calls, 0);
 });
@@ -230,11 +246,11 @@ test("visitorsafe: an unexpected preflight exception is redacted in logs and saf
   f.deps.siteAssistantRateLimiter = { check: async () => { throw new Error("Gemini internal-model diagnostic"); } } as typeof f.deps.siteAssistantRateLimiter;
   const response = await post(f);
   assert.equal(response.status, 500);
-  const error = await response.json();
+  const { error } = await response.json();
   assert.equal(error.code, "unavailable");
-  assert.ok(error.errorId);
-  assert.doesNotMatch(error.error, /Gemini|internal-model|diagnostic/);
-  const log = f.logs.find(entry => entry.errorId === error.errorId);
+  assert.ok(error.details.errorId);
+  assert.doesNotMatch(error.message, /Gemini|internal-model|diagnostic/);
+  const log = f.logs.find(entry => entry.errorId === error.details.errorId);
   assert.ok(log);
   assert.match(log.diagnostic, /Gemini internal-model diagnostic/);
 });
@@ -249,11 +265,11 @@ test("visitorsafe: credential decryption failures retain the real operator reaso
   };
   const response = await post(f);
   assert.equal(response.status, 503);
-  const error = await response.json();
+  const { error } = await response.json();
   assert.equal(error.code, "NOT_CONFIGURED");
-  assert.ok(error.errorId);
-  assert.doesNotMatch(error.error, /authentication|server-key|credential/);
-  const log = f.logs.find(entry => entry.errorId === error.errorId);
+  assert.ok(error.details.errorId);
+  assert.doesNotMatch(error.message, /authentication|server-key|credential/);
+  const log = f.logs.find(entry => entry.errorId === error.details.errorId);
   assert.ok(log);
   assert.match(log.diagnostic, /authentication-tag failure with server-key context/);
   assert.equal(calls, 0);

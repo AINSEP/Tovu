@@ -4,6 +4,7 @@ import { createToolRegistry } from "@jini-ai/core";
 
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";
 import { KEYWORD_MARKER } from "../tool-search-keywords.js";
+import { nativeToolMetadata } from "../../contracts/core/tool-metadata/index.js";
 
 /**
  * @file Tests this module's OWN contract — seeding a `ToolCatalogQuery` from a `ToolRegistry`-shaped
@@ -154,6 +155,25 @@ test("search words folded behind a sectioned description are still indexed, and 
 test("a content_read card is found by a search word placed after its sectioned description", () => {
   const catalog = buildToolCatalogQuery({ list: () => [{ id: "content_read.saved_thing", description: "Read one saved thing by its id.\n\nUse when: you have the id. — also known as: gadget" }] });
   assert.deepEqual(catalog.search({ query: "gadget" }).map((hit) => hit.id), ["content_read.saved_thing"]);
+});
+
+test("native example queries remain phrase matches when the registration omits search metadata", () => {
+  const query = nativeToolMetadata.queries["page.navigate"]?.at(0);
+  assert.ok(query, "the tool catalog registers a query handler");
+  const competingTool = "open_this_page";
+  const registry = { list: () => [
+    { id: competingTool, purpose: query, description: query, keywords: query },
+    { id: "page.navigate", description: "Move the attached browser to a published screen." },
+  ] };
+  const catalog = buildToolCatalogQuery(registry);
+  const withoutPhrases = buildToolCatalogQuery(registry, { includeDoc2query: false });
+  try {
+    assert.equal(catalog.search({ query }, { limit: 1 })[0]?.id, "page.navigate");
+    assert.equal(withoutPhrases.search({ query }, { limit: 1 })[0]?.id, competingTool);
+  } finally {
+    catalog.dispose();
+    withoutPhrases.dispose();
+  }
 });
 
 test("a descriptor with no description at all seeds an empty string, both with and without keyword folding", () => {

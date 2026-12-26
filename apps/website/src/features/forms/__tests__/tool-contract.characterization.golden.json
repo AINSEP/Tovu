@@ -1,42 +1,48 @@
 {
   "forms_list_providers": {
     "id": "forms_list_providers",
-    "description": "Lists the currently registered form collection providers, their public settings fields, answer location and validation behavior. Call before selecting a provider in forms_create_definition or forms_update_definition. Read-only; unavailable settings include an explanation and must not be guessed.",
+    "description": "List the available services that can collect form answers.\nUse when: You need to choose a form provider or check where it puts answers.\nDon't use when: You need a list of forms already created. Use forms_list_definitions.\nArguments: Call before selecting a provider in forms_create_definition or forms_update_definition.\nReturns: Provider ids, public settings, answer locations, and validation behavior. Unavailable settings include an explanation.\nSide effects: Reads provider options without changing any form.\nFails when: Provider details are unavailable or you lack permission to manage forms.",
+    "purpose": "List the available services that can collect form answers.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "forms collection provider providers settings external embedded public answers validation",
         "queries": [
           "Which form providers can I use?",
-          "What public settings does this form provider need?"
+          "What public settings does this form provider need?",
+          "Where does each form service store submitted answers?"
         ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none",
-    "inputExample": {}
+    }
   },
   "forms_list_definitions": {
     "id": "forms_list_definitions",
-    "description": "Lists every form definition in the workspace with its id, name, slug, status, and field count. Read-only. Call this to find a form's opaque id from its name or slug before calling forms_update_definition, forms_set_definition_status, forms_list_submissions, or forms_get_submission — those tools take formId, not slug.",
+    "description": "List the forms already set up on this site.\nUse when: You need to browse forms or find a form by name or link.\nDon't use when: You need answers submitted to a form. Use forms_list_submissions.\nArguments: No arguments are required.\nReturns: The form id, name, slug, status, and field count for each form. Use formId when editing a form or listing its answers.\nSide effects: Reads the list without changing forms.\nFails when: You lack permission to manage forms or the list cannot be read.",
+    "purpose": "List the forms already set up on this site.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
-        "keywords": "forms contact form list existing built",
+        "keywords": "forms contact signup survey list existing browse id name slug form built",
         "queries": [
           "What forms do we have set up on the site?",
           "I need the id for our contact form before I can edit it.",
@@ -49,14 +55,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none",
-    "inputExample": {}
+    }
   },
   "forms_create_definition": {
     "id": "forms_create_definition",
-    "description": "Creates a new form definition from a name, a URL slug, and a complete list of native field descriptors. Call forms_list_providers before selecting a public collection provider. For a dropdown, use type=select with options [{value,label}]. The slug must be unique within the workspace and can never be changed afterwards. To show this form in a post or other rich-text body, use widgets_create_instance to create a contact-form widget with config { formDefinitionId: <this form's id> }, then widgets_insert_embed it; HTML-format pages and theme templates can instead use a data-embed-config marker with {type:\"form\",id:<this form's id or slug>}.",
+    "description": "Create a form with a name, link, and complete set of fields.\nUse when: You need a new contact form, survey, or signup form.\nDon't use when: You want to edit a form that already exists. Use forms_update_definition.\nArguments: Use a unique permanent slug. Use type select and supply values and labels for dropdown choices. Check providers with forms_list_providers before choosing one.\nReturns: The saved form definition and its id. To place it in rich text, use widgets_create_instance with a contact-form widget and formDefinitionId, then widgets_insert_embed. For HTML pages, use a data-embed-config marker with {type:\"form\",id:<id or slug>}.\nSide effects: Saves the form definition. It does not place the form on a page.\nFails when: The slug is taken, field or provider settings are invalid, or access is denied.",
+    "purpose": "Create a form with a name, link, and complete set of fields.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -180,12 +184,14 @@
                     "value": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "description": "The saved value for this choice."
                     },
                     "label": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "description": "The label shown to the visitor."
                     }
                   }
                 },
@@ -316,9 +322,23 @@
         }
       }
     },
+    "inputExample": {
+      "name": "Contact us",
+      "slug": "contact",
+      "fields": [
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        }
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
-        "keywords": "form contact form build create new fields",
+        "keywords": "form contact survey signup build create new questions fields dropdown",
         "queries": [
           "How do I build a new contact form?",
           "Can you set up a new form with a specific URL slug?",
@@ -331,25 +351,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state",
-    "inputExample": {
-      "name": "Contact us",
-      "slug": "contact",
-      "fields": [
-        {
-          "id": "email",
-          "label": "Email",
-          "type": "email",
-          "required": true
-        }
-      ]
     }
   },
   "forms_update_definition": {
     "id": "forms_update_definition",
-    "description": "Updates an existing form definition's name, field list, notification recipients, or public collection provider. Call forms_list_providers before selecting a provider and explain its answer location and validation; republish all affected static pages and Cloudflare manifests after switching. The slug is immutable and is ignored if supplied. Existing field ids cannot be dropped — omitting one is rejected, not treated as a deletion. Pass expectedVersion from content_read.form_definition; if someone changed it since, nothing is saved and you must re-read.",
+    "description": "Edit the fields, name, notifications, or provider for an existing form.\nUse when: A saved form needs changes to what it asks, where answers go, or who gets notified.\nDon't use when: You only need to turn the form off or on. Use forms_set_definition_status.\nArguments: Use the form id and expectedVersion from content_read.form_definition. Keep every existing field id in a replacement list. Check forms_list_providers before switching providers and explain its answer location and validation.\nReturns: The saved definition and current version.\nSide effects: Saves the supplied changes and preserves the permanent slug. After a provider switch, republish affected static pages and their delivery settings.\nFails when: The version is stale, an existing field id is omitted, a value is invalid, or access is denied.",
+    "purpose": "Edit the fields, name, notifications, or provider for an existing form.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -476,12 +483,14 @@
                     "value": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "description": "The saved value for this choice."
                     },
                     "label": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "description": "The label shown to the visitor."
                     }
                   }
                 },
@@ -612,34 +621,35 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "expectedVersion": 1,
+      "name": "Contact our team"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
-        "keywords": "form edit change existing update fields recipients send email notify notification notifications submissions address recipient recipients inbox forward",
+        "keywords": "form edit change existing update fields recipients send email notify notification notifications submissions address recipient inbox forward",
         "queries": [
           "Can you add a new field to our existing form?",
           "I need to change who gets notified when this form is submitted.",
-          "Send this form's submissions to a different email address.",
           "Can you rename this form without changing its URL?",
           "How do I edit the fields on a form I already made?",
-          "Can I remove a field from a form, or does that get blocked?"
+          "Can I remove a field from a form, or does that get blocked?",
+          "Send this form's submissions to a different email address."
         ]
       },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state",
-    "inputExample": {
-      "formId": "example-form",
-      "expectedVersion": 1,
-      "name": "Contact our team"
     }
   },
   "forms_set_definition_status": {
     "id": "forms_set_definition_status",
-    "description": "Sets a form definition's status to 'active' or 'disabled'. Disabling is how a form is taken out of service without deleting it — no tool in this catalog can delete a form definition; permanent deletion happens only through the Trash.",
+    "description": "Turn a form on or take it out of service.\nUse when: You want to stop accepting new answers or reopen a form.\nDon't use when: You want to edit questions, notifications, or a provider. Use forms_update_definition.\nArguments: Get the form id from forms_list_definitions. Choose active to reopen it or disabled to stop accepting answers.\nReturns: The saved form status.\nSide effects: Changes whether people can submit the form. Existing submissions remain saved.\nFails when: The form id or requested status is invalid, the form is missing, or access is denied.",
+    "purpose": "Turn a form on or take it out of service.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -667,6 +677,12 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "status": "active"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form enable disable turn off retire deactivate activate",
@@ -682,17 +698,12 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state",
-    "inputExample": {
-      "formId": "example-form",
-      "status": "active"
     }
   },
   "forms_list_submissions": {
     "id": "forms_list_submissions",
-    "description": "Lists a form's submissions, newest-first, with each submission's field values, source IP, and submission time. Read-only. To remove a submission, move it to the Trash with trash_item (entityType 'form_submission'); permanent removal stays human-only, from the Trash screen.",
+    "description": "List the answers submitted to one form, newest first.\nUse when: You want to browse recent contact messages, signups, or survey answers.\nDon't use when: You already know the submission id and only want that answer. Use forms_get_submission.\nArguments: Use the form id from forms_list_definitions. Pass nextCursor back as cursor for another page.\nReturns: Submission ids, field values, source IPs, submission times, and the next cursor when available.\nSide effects: Reads saved submissions without changing them.\nFails when: The form does not exist, access is denied, or a page argument is invalid.",
+    "purpose": "List the answers submitted to one form, newest first.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -717,6 +728,11 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submitted submissions contact responses replies entries messages people sent enquiries",
@@ -732,16 +748,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none",
-    "inputExample": {
-      "formId": "example-form"
     }
   },
   "forms_get_submission": {
     "id": "forms_get_submission",
-    "description": "Reads one submission's full field values, source IP, and submission time by id. Read-only.",
+    "description": "Read one saved answer to a form.\nUse when: You want the full fields for a specific submission.\nDon't use when: You need to browse answers or find their ids. Use forms_list_submissions.\nArguments: Pass the form id and submission id from the list.\nReturns: The answer values, source IP, and submission time.\nSide effects: Reads the submission without updating it.\nFails when: The submission is missing from that form or access is denied.",
+    "purpose": "Read one saved answer to a form.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -760,6 +772,12 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "submissionId": "example-submission"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submission response reply entry message detail",
@@ -775,17 +793,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none",
-    "inputExample": {
-      "formId": "example-form",
-      "submissionId": "example-submission"
     }
   },
   "forms_delivery_status": {
     "id": "forms_delivery_status",
-    "description": "Shows whether form submissions reached the destinations configured to receive them (the site's form delivery bindings): per binding, its status (pending, retrying, completed or failed), attempts so far, the next retry time and a short error code. With submissionId, that submission's deliveries; without it, the most recent deliveries that have not completed. Read-only; never shows answers, destination addresses or credentials.",
+    "description": "Check whether form answers reached their configured destinations.\nUse when: You want to investigate an answer that was not delivered or is waiting for another attempt.\nDon't use when: You want to see what the visitor answered. Use forms_get_submission.\nArguments: Pass an optional submission id. Without it, the tool lists the most recent unfinished deliveries.\nReturns: Each delivery status, attempt count, next retry time, and short error code. Answers, credentials, and destination addresses are excluded.\nSide effects: Reads delivery records without retrying or resending them.\nFails when: The submission selector or limit is invalid, or access to delivery records is denied.",
+    "purpose": "Check whether form answers reached their configured destinations.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -803,6 +816,9 @@
         }
       }
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submission delivery deliveries destination destinations sheet spreadsheet sent reached status retry retrying failed attempts",
@@ -818,14 +834,12 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none",
-    "inputExample": {}
+    }
   },
   "forms_pull_submissions": {
     "id": "forms_pull_submissions",
-    "description": "Brings form submissions that a static export stored at its hosting provider back into Submissions here, checks them with the form's own rules, and sends the usual new-submission notifications. Only rows saved here are cleared at the host, so pulling again is always safe and never duplicates. Use it when the owner asks for new entries from a static export. Returns a plain summary per hosting target, counts per form (formId, formSlug, imported, alreadyImported, unmapped, failed) with totals, and ran: false with reason 'already-running' when another pull of the same host is still in progress.",
+    "description": "Import form answers collected by a static site host.\nUse when: The user asks to bring new answers from a published static site into the local Submissions list.\nDon't use when: You only need to browse answers already saved here. Use forms_list_submissions.\nArguments: Supply a hosting target id to pull only from that target. Leave it out to pull from every host that collects answers.\nReturns: Totals by host and form for imported, previously imported, unmatched, and failed submissions. A concurrent pull can return ran false with reason already-running.\nSide effects: Validates and saves new answers, sends normal notifications, and clears only successfully stored rows at the host. Repeating the pull does not duplicate saved answers.\nFails when: Access is denied or a host cannot be reached. Unmatched or invalid submissions are included in the counts.",
+    "purpose": "Import form answers collected by a static site host.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -838,6 +852,9 @@
         }
       }
     },
+    "inputExample": {},
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form submissions pull import fetch sync bring new entries signups waitlist hosting host waiting",
@@ -853,9 +870,6 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state",
-    "inputExample": {}
+    }
   }
 }

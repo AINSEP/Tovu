@@ -1,6 +1,6 @@
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
-import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
+import { attributeAssistantTrash, reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import { forgetPluginActivations } from "@jini-ai/plugins/host";
 import type { RemovePluginFn } from "@jini-ai/core/contracts/site/plugins-host";
 import { composeMemoryTrashAdapters } from "../../memory-deps/slices/trash-adapters.js";
@@ -66,14 +66,14 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
   if (!termTrashEntry || !taxonomyTrashEntry || !formTrashEntry) throw new Error("memory trash registry is missing a term, taxonomy, or form entry");
   const taxonomyFollowUps = { termRepo: taxonomyFollowUpTermRepo, trash: trashRepo, revisions: taxonomyFollowUpRevisions, outbox: taxonomyFollowUpOutbox, clock };
   const trashAdapters = composeMemoryTrashAdapters({
-    pluginTrashAdapter, postRepo, redirectRepo, commentRepo, mediaRepo, formSubmissionRepo, trashRepo, entryRepo,
+    pluginTrashAdapter, outbox, postRepo, redirectRepo, commentRepo, mediaRepo, formSubmissionRepo, trashRepo, entryRepo,
     formDefinitionRepo, entryRefsRepo,
     menuRepo, navLocationBindingRepo,
     term: { entry: termTrashEntry, db: sqliteTrashDb, followUps: taxonomyFollowUps },
     taxonomy: { entry: taxonomyTrashEntry, db: sqliteTrashDb, followUps: taxonomyFollowUps },
   });
   attachFormAttachmentPurge({ adapters: trashAdapters, formSubmissionRepo, mediaRepo, postRepo, clock, idGen, outbox, entryRefsRepo, routeDeps });
-  const trash = createTrashService({
+  const trash = attributeAssistantTrash({ trash: createTrashService({
     repo: trashRepo,
     adapters: trashAdapters,
     idGen: { newId: () => randomUUID() },
@@ -83,7 +83,7 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
     entityPolicy: ({ entityType }) => (trashAdapters).has(entityType)
   }, {
     retentionDays: TRASH_RETENTION_DAYS,
-  });
+  }) });
   // Folder moves before the Trash row is written; if that write throws, move the folder back.
   const removePlugin: RemovePluginFn = unhideIfRemoveThrows({ onRollbackError: reportDirectoryRollbackFailure, adapter: pluginTrashAdapter, remove: bindRemoveEntity({
     trash,

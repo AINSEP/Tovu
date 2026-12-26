@@ -2335,11 +2335,15 @@
   "min": [],
   "full": []
  },
+ "listDeployHistory": {
+  "min": [],
+  "full": []
+ },
  "getObservabilityStatus": {
   "min": [],
   "full": []
  },
- "sendObservabilityTestError": {
+ "runObservabilitySelfTest": {
   "min": [],
   "full": []
  },
@@ -2357,6 +2361,68 @@
     "limit": 7
    }
   ]
+ },
+ "readTimings": {
+  "min": [],
+  "full": [
+   {
+    "since": 7,
+    "until": 7,
+    "kinds": ["<kinds>"],
+    "nameContains": "<nameContains>",
+    "limit": 7,
+    "sort": "count",
+    "appVersion": "<appVersion>",
+    "arch": "<arch>"
+   }
+  ]
+ },
+ "readExamples": {
+  "min": [
+   {
+    "kind": "<kind>",
+    "name": "<name>"
+   }
+  ],
+  "full": [
+   {
+    "kind": "<kind>",
+    "name": "<name>",
+    "since": 7,
+    "until": 7,
+    "limit": 7,
+    "appVersion": "<appVersion>",
+    "arch": "<arch>"
+   }
+  ]
+ },
+ "readTraceSpans": {
+  "min": [
+   {
+    "traceId": "<traceId>"
+   }
+  ],
+  "full": [
+   {
+    "traceId": "<traceId>",
+    "limit": 7
+   }
+  ]
+ },
+ "readLaunches": {
+  "min": [],
+  "full": [
+   {
+    "since": 7,
+    "until": 7,
+    "appVersion": "<appVersion>",
+    "arch": "<arch>"
+   }
+  ]
+ },
+ "clearTrace": {
+  "min": [],
+  "full": []
  },
  "getMailStatus": {
   "min": [],

@@ -77,7 +77,7 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
       } });
     };
     return await Promise.race([aborted, send().then(response => {
-      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status}). Nothing was run. Try again; if it keeps failing, restart the website.` });
       return read(response, controller.signal);
     })]);
   } finally {
@@ -91,10 +91,11 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
 async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   text: string; emitSurface?: SurfaceEmitter; onTerminal?: () => void;
 }, _optional = {}): Promise<ToolExecutionResult | undefined> {
-  const line = parseToolExecutionLine({ text });
+  // This stream comes from the captured site generation through its authenticated owner session.
+  const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
   if (!line) throw new Error("Malformed site tool response");
   if (line.type === "surface") { await emitSurface?.(line.emission); return undefined; }
-  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }); }
+  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }, { authenticatedPeer: true }); }
   return line.result;
 }
 

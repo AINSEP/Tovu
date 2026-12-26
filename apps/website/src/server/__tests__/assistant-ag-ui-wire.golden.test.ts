@@ -278,7 +278,7 @@ for (const [name, script] of Object.entries(SCRIPTS)) {
     activeScript = script;
     const captured = await postRun(baseUrl, cookie);
     if (name === "end with a failed status" || name === "end with a cancelled status") {
-      const failedDetail = '"detail":"Check what finished before trying again. Details: exit code 1, resumable no."';
+      const failedDetail = '"detail":"Check what finished before trying again. The agent stopped with exit code 1."';
       const failed = name === "end with a failed status";
       assert.equal(captured.body.split(failedDetail).length - 1, failed ? 1 : 0);
       // Only the failed status carries the structured outcome. Nothing else may echo diagnostics.

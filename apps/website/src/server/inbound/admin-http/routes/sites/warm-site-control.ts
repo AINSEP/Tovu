@@ -1,4 +1,5 @@
 /** Warm children delegate Sites management to the original dev host, never own another pool. */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Express, Response } from 'express';
 import { requestLoopbackHttp } from '@jini-ai/platform/net';
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -42,7 +43,7 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
         sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, { operation: 'warm-sites:control', message: 'The dev site manager is unavailable. Return to the original dev server.' });
       } catch { /* Keep the original failure path if diagnostics fail. */
         console.warn('tovu dev: warm site management host is unavailable.', '[diagnostic unavailable]');
-        res.status(503).json({ error: 'The dev site manager is unavailable. Return to the original dev server.' });
+        respondToApiError({ res, code: 'SERVICE_UNAVAILABLE', message: 'The dev site manager is unavailable. Return to the original dev server.' }, { status: 503 });
       }
     }
   });

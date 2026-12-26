@@ -743,8 +743,9 @@ interface ObservabilityDeps {
   visitorTracker?: import("@jini-ai/core/contracts/site/diagnostics-observability").Tracker;
   observabilityEnabled?: () => boolean;
   flushTelemetry?: () => Promise<void>;
-  telemetryStatus?: ReturnType<typeof import("@jini-ai/diagnostics/observability").createTelemetryDeliveryMonitor>["read"];
-  sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<import("@jini-ai/diagnostics/observability").TelemetryTestResult>;
+  telemetryStatus?: ReturnType<typeof import("@jini-ai/observability").createTelemetryDeliveryMonitor>["read"];
+  runSelfTest?: NonNullable<import("@jini-ai/observability/tool-registrations").ObservabilityToolDeps["runSelfTest"]>;
+  sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<import("@jini-ai/observability").TelemetryTestResult>;
   /** AI-trace sink of trace providers and optional analytics generation hooks; absent means off. */
   aiTraceSink?: import("@jini-ai/core/contracts/ai-trace").AiTraceSink;
   /** Saved provider-plugin settings (project store, else site vault); the admin settings card reads/writes it. */
@@ -1396,6 +1397,8 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * re-threading `postRepo`/`workspaceId` as two more `RouteManifestDeps` reads at the call site.
    */
   listPublishedPosts: () => Promise<{ posts: PostRecord[] }>;
+  /** Published collection entry pages (`features/entries/public-pages.ts`), for the static export. */
+  listPublishedEntryPages?: () => Promise<{ path: string; title: string }[]>;
   /**
    * 2026-08-16 rework of the original flat-JSON-file design (see `static-publish/publish-history.ts`'s
    * own header) — the append-only `publish_history` table backing `deployment_get_static_publish_capabilities`'s

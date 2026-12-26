@@ -52,7 +52,7 @@ test('the copied corpus is the population the design names for this repository',
 });
 
 test('the three sites the judge named pass as written', () => {
-  for (const name of ['apps/desktop/src/renderer/SharedKeys.hooks.ts:137', 'apps/website/src/assistant/byok-meta-tool-result.ts:93', 'apps/website/src/features/consent/config.ts:79']) {
+  for (const name of ['apps/desktop/src/renderer/SharedKeys.hooks.ts:137', '@jini-ai/daemon/byok-meta-tool-result.js:72', 'apps/website/src/features/consent/config.ts:79']) {
     const site = siteAt(name);
     assert.deepEqual(copiedSiteFindings(site).filter(finding => finding.startsWith(`${site.catchLine}:`)), [], name);
   }

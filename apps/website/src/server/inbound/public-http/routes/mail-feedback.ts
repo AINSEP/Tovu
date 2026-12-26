@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { markRouteErrorAnswer, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import type { MailFeedbackRoute } from "@jini-ai/platform/mail";
@@ -22,7 +23,8 @@ function rawBody(route: MailFeedbackRoute) {
         return;
       }
       const tooLarge = (error as { type?: unknown }).type === "entity.too.large";
-      res.status(tooLarge ? 413 : 400).json({ ok: false, error: tooLarge ? "body too large" : "unreadable body" });
+      respondToApiError({ res, code: tooLarge ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST", message: tooLarge ? "body too large" : "unreadable body" },
+        { status: tooLarge ? 413 : 400 });
     });
   };
 }
@@ -34,7 +36,7 @@ function writeMailFeedbackFailure({ res, error, reporter }: { res: Response; err
   const message = "The mail provider's delivery report could not be recorded. The provider retries it.";
   // Why: Jini records any 500 that carries no receipt, so an unmarked answer logs the same fault twice.
   markRouteErrorAnswer({ answer: res, failure: { kind: "incident", status: 500, receipt, error: { code: "INTERNAL_ERROR", message, requestId: errorId } } });
-  res.status(500).json({ ok: false, error: message, errorId });
+  respondToApiError({ res, code: "INTERNAL_ERROR", message }, { status: 500, details: { errorId } });
 }
 
 /** @example registerMailFeedbackRoute({ app, errors, route: createMailFeedbackRoute(deps) }) */

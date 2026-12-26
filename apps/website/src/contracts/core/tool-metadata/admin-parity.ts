@@ -1,4 +1,6 @@
 import type { ToolMetadataById } from "@jini-ai/core";
+import { toolMetadata as frontendControlMetadata } from "@jini-ai/core/tool-metadata/frontend-control";
+import { toolMetadata as fsFilesMetadata } from "@jini-ai/core/tool-metadata/fs-files";
 
 export const emailTemplateRenameMetadata = {
   email_template_rename: {
@@ -7,9 +9,23 @@ export const emailTemplateRenameMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const mediaCaptionsMetadata = {
+  media_set_captions: {
+    search: { keywords: "video captions subtitles vtt webvtt caption track language add remove", queries: ["Add English captions to my video"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
 export const mediaUsageMetadata = {
   media_where_used: {
     search: { keywords: "media asset references usage where used image posts pages widgets", queries: ["Which pages use this image?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+export const publishHistoryMetadata = {
+  deployment_get_publish_history: {
+    search: { keywords: "publish history past publishes deploy history deployments log when was the site last published", queries: ["When did I last publish or deploy?"] },
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
@@ -81,6 +97,14 @@ export const mediaProviderDeleteMetadata = {
  * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
  * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
 export const pageVerbMetadata = {
+  // This host navigates the admin console as well as pages named in the generic capability.
+  "page.navigate": {
+    ...frontendControlMetadata["page.navigate"],
+    search: {
+      ...frontendControlMetadata["page.navigate"].search,
+      keywords: `${frontendControlMetadata["page.navigate"].search.keywords} show me navigation admin UI`,
+    },
+  },
   "page.scroll": { approval: { class: "read", confirmation: "direct" } },
   "page.wait_for": { approval: { class: "read", confirmation: "direct" } },
   "page.go_back": { approval: { class: "edit", confirmation: "direct" } },
@@ -101,5 +125,110 @@ export const operationsMetadata = {
   system_restart_assistant_daemon: {
     search: { keywords: "restart supervised assistant daemon process recovery" },
     approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+/** The Skills screen's list, on/off switch and Remove button. */
+export const skillsManageMetadata = {
+  skills_list: {
+    search: { keywords: "list show installed skills enabled disabled", queries: ["Which skills are installed?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  skills_set_enabled: {
+    search: { keywords: "turn skill on off enable disable installed skill", queries: ["Turn off one of my skills"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  skills_uninstall: {
+    title: "Remove an installed skill",
+    summary: "Deletes the files of one installed skill.",
+    search: { keywords: "uninstall remove delete installed skill", queries: ["Uninstall a skill I added"] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+/** The publish screen's "Verify" button. */
+export const publishCredentialVerifyMetadata = {
+  deployment_verify_publish_credential: {
+    search: { keywords: "verify check publishing host accepts saved key", queries: ["Check that my publishing host accepts the saved key."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+/** The extra-folder setting of the file tools, read only. */
+export const fsCustomRootMetadata = {
+  fs_read_file: {
+    ...fsFilesMetadata.fs_read_file,
+    search: {
+      ...fsFilesMetadata.fs_read_file.search,
+      keywords: `${fsFilesMetadata.fs_read_file.search.keywords} absolute path outside workspace approved root`,
+      queries: [...fsFilesMetadata.fs_read_file.search.queries, "Open a text file by its full path on this computer."],
+    },
+  },
+  fs_files_get_custom_root: {
+    search: { keywords: "which extra custom folder root setting for file access", queries: ["Which extra folder have I given access to?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+/** Explore's "Save as original" button. */
+export const themeSaveOriginalMetadata = {
+  theme_save_original: {
+    search: { keywords: "save store keep theme files as its original baseline for reset", queries: ["Save this theme as its original."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+/** A plugin's "Preview" on a draft; nothing is saved. */
+export const pluginPreviewMetadata = {
+  plugins_preview_before_save: {
+    search: { keywords: "preview what a plugin would add to a draft before saving", queries: ["What would that plugin add to this draft?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+/** The admin's namespace reset (`POST /settings/reset`). */
+export const settingsResetMetadata = {
+  settings_reset: {
+    title: "Reset a group of settings",
+    summary: "Removes the saved values in one settings group, so each goes back to its inherited or default value.",
+    search: { keywords: "setting settings reset all defaults wipe everything bulk namespace", queries: ["Reset all the language settings to their defaults."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+/** The admin's subscriber import (`POST .../subscriptions/import`). */
+export const newsletterImportMetadata = {
+  newsletter_import_subscriptions: {
+    title: "Import newsletter subscribers",
+    summary: "Adds many existing members to a subscriber list at once; each is emailed a confirmation link.",
+    search: { keywords: "import bulk many subscribers members newsletter batch", queries: ["Import all of these members as newsletter subscribers."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+/** Status the Deployment, Secrets, AI settings and Publishing screens show. */
+export const adminStatusMetadata = {
+  system_get_deployment_overview: {
+    search: { keywords: "runtime mode production default password environment variables database storage paths", queries: ["Are we in production mode?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  system_get_site_key_status: {
+    search: { keywords: "site key encryption key source file environment healthy missing mismatch status", queries: ["Is my site key healthy, and where does it come from?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_get_key_status: {
+    search: { keywords: "assistant own ai key visitor chat model status", queries: ["Does the visitor chat have its AI key?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_content_list_peers: {
+    search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_get_subagents_status: {
+    search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
+    approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;

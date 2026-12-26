@@ -249,7 +249,7 @@ test("a site with no agent inventory answers 503 AGENT_DAEMON_UNAVAILABLE withou
   Object.assign(deps, { assistantAgentInventory: undefined });
   const response = await fetch(`${baseUrl}/api/agents`, { headers: { cookie } });
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "the agent inventory is not configured", code: "AGENT_DAEMON_UNAVAILABLE" });
+  assert.deepEqual(await response.json(), { error: { code: "AGENT_DAEMON_UNAVAILABLE", message: "the agent inventory is not configured" } });
   assert.equal(daemonRequestCount, 0);
 });
 

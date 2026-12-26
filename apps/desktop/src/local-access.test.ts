@@ -118,3 +118,28 @@ test("a stalled child can be retired after the bounded acknowledgement wait and 
   assert.deepEqual(await live.set({ localAccess: "locked" }), { localAccess: "locked" });
   assert.equal(stopped, true);
 });
+
+test("a failed switch keeps each cause and records the failed acknowledgement", async t => {
+  const { preferencePath } = preferences(t);
+  const records: { error: unknown; operation: string }[] = [];
+  const live = createDesktopLocalAccess({ preferencePath }, { reporter: { record: ({ error, operation }) => {
+    records.push({ error, operation });
+    return { errorId: "ERR-0000-0000-0000-0001" };
+  } } });
+  const target = child();
+  await live.adopt(target);
+  const lost = new Error("IPC channel closed");
+  const stuck = new Error("kill refused");
+  target.server.applyLocalAccess = async () => { throw lost; };
+  target.server.stop = async () => { throw stuck; };
+  await assert.rejects(live.set({ localAccess: "locked" }), (error: Error) =>
+    error.message === "Local access switch incomplete." && (error.cause as Error).cause === stuck);
+  assert.deepEqual(records, [{ error: lost, operation: "desktop.local-access.acknowledge" }]);
+
+  const refused = new Error("cookie jar unavailable");
+  const newcomer = child();
+  newcomer.provision = async () => { throw refused; };
+  newcomer.server.stop = async () => { newcomer.exit(); };
+  await assert.rejects(live.adopt(newcomer), (error: Error) =>
+    error.message === "Could not provision the Desktop launch cookie." && error.cause === refused);
+});

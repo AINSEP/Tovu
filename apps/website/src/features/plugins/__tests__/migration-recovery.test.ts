@@ -18,8 +18,9 @@ import { staleColumnsOnSecondRead } from "./stale-columns-proxy.js";
 
 /**
  * @file ADR-023 §2 — boot-time crash recovery. Simulates a process death mid-DDL (a journal entry
- * left at a non-terminal phase, with a live db that has already diverged from its snapshot) and
- * proves the mandatory, blocking restore-or-complete step actually restores the pre-DDL state.
+ * left at a non-terminal phase) and proves the mandatory, blocking settle step marks it from the
+ * migration ledger without ever copying a snapshot over the database. A snapshot is restored only
+ * when a person asks for it (`restoreSqliteSnapshots`).
  *
  * The last test (POST-COMMIT DATA-LOSS WINDOW, BUG FIX 2026-08-12) is a different shape from the
  * ones above it: rather than hand-simulating a crash by calling the journal/snapshot primitives
@@ -32,23 +33,17 @@ import { staleColumnsOnSecondRead } from "./stale-columns-proxy.js";
  * genuine crash-recovery pass would mistake for its own.
  */
 
-/** What the site opener does: recover on a fresh connection, closed for (or after) the restore. */
+/** What the site opener does: recover on a fresh connection. */
 async function recoverAtBoot(dbPath: string): Promise<RecoveryResult> {
   const scan = new Database(dbPath);
-  let closed = false;
   try {
-    return await recoverIncompleteDataModuleMigrations({
-      store: contentKernel({ store: scan }),
-      restoreSnapshots: (entries) => {
-        closeSqliteConnection({ source: scan });
-        closed = true;
-        restoreSqliteSnapshots({ dbPath, entries });
-      },
-    });
+    return await recoverIncompleteDataModuleMigrations({ store: contentKernel({ store: scan }) });
   } finally {
-    if (!closed) closeSqliteConnection({ source: scan });
+    closeSqliteConnection({ source: scan });
   }
 }
+
+const outcomes = (result: RecoveryResult) => result.entries.map(({ pluginId, snapshotPath, action }) => ({ pluginId, snapshotPath, action }));
 
 function makeDbWithCoreContent(): { dir: string; dbPath: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-recovery-"));
@@ -68,7 +63,7 @@ test("no journal table yet (fresh db, never ran a dataModule declare) — recove
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("an incomplete journal entry (simulated crash mid-DDL) is restored from its snapshot on next boot", async () => {
+test("an incomplete journal entry (simulated crash mid-DDL) is settled on next boot without overwriting the database", async () => {
   const { dir, dbPath } = makeDbWithCoreContent();
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
@@ -82,6 +77,7 @@ test("an incomplete journal entry (simulated crash mid-DDL) is restored from its
   await beginJournalEntry({ db: contentKernel({ store: db }), pluginId: "crashed-plugin", snapshotPath: snapshotPath! });
   // Now actually diverge the live db from the snapshot, exactly as a mid-DDL crash would leave it.
   db.prepare(`CREATE TABLE "p_crashed_plugin__half_created" (id TEXT PRIMARY KEY)`).run();
+  db.prepare(`INSERT INTO posts VALUES ('p2')`).run();
   db.close();
 
   assert.ok(
@@ -94,19 +90,16 @@ test("an incomplete journal entry (simulated crash mid-DDL) is restored from its
   assert.equal(result.recovered, 1);
   assert.equal(result.entries[0].pluginId, "crashed-plugin");
 
-  const restored = new Database(dbPath);
-  assert.equal(
-    restored.prepare(`SELECT name FROM sqlite_master WHERE name = 'p_crashed_plugin__half_created'`).get(),
-    undefined,
-    "the half-created table must be gone — restored to the pre-DDL snapshot"
-  );
-  assert.ok(restored.prepare(`SELECT * FROM posts WHERE id = 'p1'`).get(), "pre-existing core content survives the restore");
-  restored.close();
+  assert.equal(result.entries[0].action, "rolled-back");
+  const settled = new Database(dbPath);
+  assert.deepEqual(settled.prepare("SELECT id FROM posts ORDER BY id").all(), [{ id: "p1" }, { id: "p2" }], "writes made after the snapshot survive");
+  assert.deepEqual(await findIncompleteJournalEntries({ store: contentKernel({ store: settled }) }), []);
+  settled.close();
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("recovery clears the WAL/SHM sidecars left by the crashed attempt (T8)", async () => {
+test("a restore a person asks for clears the WAL/SHM sidecars left by the crashed attempt (T8)", async () => {
   const { dir, dbPath } = makeDbWithCoreContent();
   const db = new Database(dbPath);
   db.pragma("journal_mode = WAL");
@@ -119,9 +112,10 @@ test("recovery clears the WAL/SHM sidecars left by the crashed attempt (T8)", as
   // death leaves the WAL sidecar behind; a clean close does not). Close immediately after the
   // check so the file is not held open when recovery's file copy runs.
   assert.ok(fs.existsSync(`${dbPath}-wal`), "sanity check: WAL sidecar exists before recovery (WAL mode)");
+  const entries = await findIncompleteJournalEntries({ store: contentKernel({ store: db }) });
   db.close();
 
-  await recoverAtBoot(dbPath);
+  restoreSqliteSnapshots({ dbPath, entries });
 
   assert.equal(fs.existsSync(`${dbPath}-wal`), false, "the crashed attempt's WAL sidecar must be cleared");
   assert.equal(fs.existsSync(`${dbPath}-shm`), false, "the crashed attempt's SHM sidecar must be cleared");
@@ -129,7 +123,7 @@ test("recovery clears the WAL/SHM sidecars left by the crashed attempt (T8)", as
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("multiple incomplete SQLite attempts are settled in one boot without reviving an earlier journal entry", async (t) => {
+test("multiple incomplete SQLite attempts are settled in one boot, and a later manual restore revives none of them", async (t) => {
   const { dir, dbPath } = makeDbWithCoreContent();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const db = new Database(dbPath);
@@ -144,16 +138,20 @@ test("multiple incomplete SQLite attempts are settled in one boot without revivi
   assert.notEqual(firstSnapshot, secondSnapshot);
   await beginJournalEntry({ db: contentKernel({ store: db }), pluginId: "second-pending", snapshotPath: secondSnapshot });
   assert.deepEqual((await findIncompleteJournalEntries({ store: contentKernel({ store: db }) })).map((entry) => entry.pluginId), ["first-pending", "second-pending"]);
+  const pending = await findIncompleteJournalEntries({ store: contentKernel({ store: db }) });
   db.close();
 
-  assert.deepEqual(await recoverAtBoot(dbPath), {
-    recovered: 2,
-    entries: [{ pluginId: "first-pending", snapshotPath: firstSnapshot }, { pluginId: "second-pending", snapshotPath: secondSnapshot }],
-  });
+  const result = await recoverAtBoot(dbPath);
+  assert.equal(result.recovered, 2);
+  assert.deepEqual(outcomes(result), [
+    { pluginId: "first-pending", snapshotPath: firstSnapshot, action: "rolled-back" },
+    { pluginId: "second-pending", snapshotPath: secondSnapshot, action: "rolled-back" },
+  ]);
+  restoreSqliteSnapshots({ dbPath, entries: pending });
   const restored = new Database(dbPath);
   try {
     assert.deepEqual(restored.prepare("SELECT * FROM posts").all(), [{ id: "p1" }]);
-    assert.deepEqual(await findIncompleteJournalEntries({ store: contentKernel({ store: restored }) }), [], "one recovery pass must settle both attempts");
+    assert.deepEqual(await findIncompleteJournalEntries({ store: contentKernel({ store: restored }) }), [], "the older snapshot is applied last, so no pending entry comes back");
   } finally { restored.close(); }
   assert.deepEqual(await recoverAtBoot(dbPath), { recovered: 0, entries: [] });
 });
@@ -243,14 +241,15 @@ test("postgres/PGlite: an incomplete entry is a rolled-back transaction — mark
       store: kernel,
       restoreSnapshots: () => assert.fail("a Postgres database has no snapshot to restore"),
     });
-    assert.deepEqual(result, { recovered: 1, entries: [{ pluginId: "pg-plugin", snapshotPath: "/nowhere" }] });
+    assert.equal(result.recovered, 1);
+    assert.deepEqual(outcomes(result), [{ pluginId: "pg-plugin", snapshotPath: "/nowhere", action: "rolled-back" }]);
     assert.deepEqual(await findIncompleteJournalEntries({ store: kernel }), []);
   } finally {
     await kernel.close();
   }
 });
 
-test("missing recovery snapshot rejects boot and keeps the incomplete attempt visible", async (t) => {
+test("a missing snapshot does not stop boot: recovery never needs it", async (t) => {
   const { dir, dbPath } = makeDbWithCoreContent();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const db = new Database(dbPath);
@@ -261,17 +260,10 @@ test("missing recovery snapshot rejects boot and keeps the incomplete attempt vi
   db.prepare('CREATE TABLE "p_missing__partial" (id TEXT PRIMARY KEY)').run();
   db.close();
   fs.rmSync(snapshotPath);
-  let bootContinued = false;
-  await assert.rejects(async () => {
-    await recoverAtBoot(dbPath);
-    bootContinued = true;
-  }, { code: "ENOENT" });
-  assert.equal(bootContinued, false);
+  assert.deepEqual(outcomes(await recoverAtBoot(dbPath)), [{ pluginId: "missing-snapshot", snapshotPath, action: "rolled-back" }]);
   const reopened = new Database(dbPath);
   try {
-    const incomplete = await findIncompleteJournalEntries({ store: contentKernel({ store: reopened }) });
-    assert.equal(incomplete.length, 1);
-    assert.equal(incomplete[0].pluginId, "missing-snapshot");
+    assert.deepEqual(await findIncompleteJournalEntries({ store: contentKernel({ store: reopened }) }), []);
     assert.deepEqual(reopened.prepare("SELECT * FROM posts").all(), [{ id: "p1" }]);
     assert.ok(reopened.prepare("SELECT name FROM sqlite_master WHERE name='p_missing__partial'").get());
   } finally { reopened.close(); }

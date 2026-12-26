@@ -19,27 +19,38 @@ on:
 
 permissions: { contents: read }
 
+env:
+  ROUTE_COVERAGE_SHARDS: 16
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The server suite runs three times (combined for the floor gate and failure baseline, unit-only and
-  # integration-only for the two-tier diff gate), so each run is its own shard; `route-coverage` below
-  # gates on their reports. It is scoped to src/server, not the full suite, to stay off the critical path.
+  # Unit and integration partition the server suite. The gates reuse both tiers' reports.
+  # The suite is scoped to src/server to stay off the full suite's critical path.
   suite:
-    name: route suite (${{ matrix.part }})
+    name: route suite (${{ matrix.part }} ${{ matrix.shard }})
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     # Without this a hung run holds a runner until GitHub's 6 h limit.
-    timeout-minutes: 90
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: combined, script: "test:cov:server" }
-          - { part: unit, script: "test:cov:server:unit" }
-          - { part: integration, script: "test:cov:server:integration" }
+        part: [unit, integration]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    # Same Postgres fixture as test-branch.yml: pg-fixture.ts is fail-closed without a server.
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +71,7 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
@@ -67,19 +79,35 @@ jobs:
         run: node development/scripts/install-without-desktop.mjs ci
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
-      # those never exit (bug#1186). The admin and site-chat installs match test-branch.yml's root tests.
+      # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
       - name: Build packages/sdk
+        id: sdk
         run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
-      - run: npm ci --prefix apps/site-chat
+      - id: admin
+        run: npm ci --prefix apps/admin
+      - id: site-chat
+        run: npm ci --prefix apps/site-chat
+      # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
+      - name: Headless Chromium
+        id: browser
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        id: database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Route tests + coverage (${{ matrix.part }})
-        # continue-on-error: these runs only produce the gates' input files. The suite has known
-        # failures, which check:route-test-baseline tolerates while failing on any new one.
-        continue-on-error: true
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.browser.outcome == 'success' && steps.database.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
+        # A red test result still leaves coverage and TAP for the separate route gates.
         env:
           TEST_CONCURRENCY: 2
-          SCRIPT: ${{ matrix.script }}
+          SCRIPT: test:cov:server:${{ matrix.part }}
+          SHARD: ${{ matrix.shard }}
+          ROUTE_V8_COVERAGE: ${{ github.workspace }}/development/coverage/raw
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         shell: bash
         run: |
           # Same wrapper as test-branch.yml: the timeout fails a hung test file by name, and the V8
@@ -88,15 +116,16 @@ jobs:
             command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
-          npm --script-shell=bash run "$SCRIPT"
+          TEST_SHARD="$SHARD/$ROUTE_COVERAGE_SHARDS" npm --script-shell=bash run "$SCRIPT"
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
-          name: route-coverage-${{ matrix.part }}
+          name: route-coverage-${{ matrix.part }}-${{ matrix.shard }}
           path: |
-            development/coverage/*.info
-            development/coverage/test-results.tap
+            development/coverage/raw
+            development/coverage/test-results.${{ matrix.part }}.tap
+          if-no-files-found: error
 
   route-coverage:
     needs: suite
@@ -121,6 +150,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install root dependencies
+        id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
@@ -128,21 +158,41 @@ jobs:
         run: node development/scripts/install-without-desktop.mjs ci
 
       - uses: actions/download-artifact@v4
+        id: download
+        if: ${{ !cancelled() }}
         with:
           pattern: route-coverage-*
-          merge-multiple: true
-          path: development/coverage
+          path: development/coverage/shards
+
+      - name: Merge route coverage for both tiers
+        id: merge
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        shell: bash
+        run: |
+          merge_tier() {
+            local part=$1
+            local -a shards=()
+            for ((i=1; i<=ROUTE_COVERAGE_SHARDS; i++)); do
+              shards+=("development/coverage/shards/route-coverage-$part-$i/raw")
+            done
+            node --expose-internals development/scripts/merge-route-coverage.cjs \
+              "development/coverage/lcov.$part.info" "${shards[@]}"
+          }
+          result=0
+          merge_tier unit || result=1
+          merge_tier integration || result=1
+          exit "$result"
 
       - name: Check route coverage floor
-        # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
-        # margin) — see development/scripts/check-route-coverage-floor.ts's header for the exact
-        # thresholds and where they came from. Unchanged by the 2026-08-18 two-tier redesign below —
-        # still reads the combined development/coverage/lcov.info.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
+        # Aggregate route coverage must clear the floor. See check-route-coverage-floor.ts for the
+        # thresholds and where they came from. It merges the two tiers' reports.
         id: gate-coverage-floor
         continue-on-error: true
         run: npm run check:route-coverage-floor
 
       - name: Check route coverage diff
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
         # Every new/modified route file must individually clear BOTH: unit branch coverage >= 99%
         # AND integration branch coverage >= 95% (2026-08-18 two-tier redesign, replacing the
         # original single 80%-branch bar — see development/scripts/check-route-coverage-diff.ts's
@@ -160,19 +210,29 @@ jobs:
         run: npm run check:route-coverage-diff
 
       - name: Check route test-failure baseline
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.download.outcome == 'success' }}
         # THE real gate for the "test step is red" problem in this job's scope: fails on any NEW
         # failing test under src/server/** not already in development/scripts/route-test-failure-baseline.json
-        # (the 28 known-pre-existing ones), tolerates those. See check-test-baseline.ts's own header
-        # for the full reasoning, the ratchet precedent it mirrors (check:admin-complexity-drift,
-        # Jini's guard:drift), and its one known limitation (test names, not fully-qualified
-        # per-file identities).
+        # (the 28 known-pre-existing ones), tolerates those. Reads TAP from both tiers.
+        # See check-test-baseline.ts's header for the full reasoning, the ratchet precedent it
+        # mirrors (check:admin-complexity-drift, Jini's guard:drift), and its one known limitation
+        # (test names, not fully-qualified per-file identities).
         id: gate-test-baseline
         continue-on-error: true
-        run: npm run check:route-test-baseline
+        shell: bash
+        run: |
+          taps=()
+          for part in unit integration; do
+            for ((i=1; i<=ROUTE_COVERAGE_SHARDS; i++)); do
+              taps+=("development/coverage/shards/route-coverage-$part-$i/test-results.$part.tap")
+            done
+          done
+          npm exec --no -- tsx development/scripts/check-test-baseline.ts \
+            development/scripts/route-test-failure-baseline.json "${taps[@]}"
 
       # See the identically-purposed step at the end of `build-and-test` for why this exists.
       - name: Gate summary (route-coverage)
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           fail=0
           skipped=0

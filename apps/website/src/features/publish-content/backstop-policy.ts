@@ -1,6 +1,6 @@
 import { checkTreePath, credentialBaseName, normalizeMode } from "@jini-ai/cms/publish/content/file-tree-policy";
 import type { RawBackstopPolicy, RawFilePolicy } from "@jini-ai/cms/publish/content/backstop-refusal";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { scanTextForSecrets } from "@jini-ai/observability/redaction/secrets-only";
 
 /** CMS-specific, immutable boundaries, run on BOTH peers. Neither a grant nor a confirmation
  * can relax these. Plugin tables are allowed (owner B3, 2026-10-04), subject to the same rules. */

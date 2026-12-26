@@ -6,7 +6,7 @@ import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@o
 
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createOtelObservabilityPort } from "../fixtures/otel-sdk.js";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 import type {
   ObservabilityPort,
   RequestTrackingInput,

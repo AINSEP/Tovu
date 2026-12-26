@@ -224,6 +224,29 @@ async function buildByokRole(routeDeps: ReturnType<typeof createRouteDeps>): Pro
   return { ids, publishContentTypes: currentPublishContentTypes(), duplicateResources: currentDuplicateResources() };
 }
 
+/** A Desktop site's local access host, so owner discovery shows the owner-only controls. */
+const OWNER_LOCAL_ACCESS: NonNullable<NonNullable<Parameters<typeof createAssistantByokModule>[1]>["localAccess"]> = {
+  mode: () => "open",
+  set: async ({ localAccess }) => ({ localAccess }),
+  acceptsCapability: () => false,
+  appendCookie: () => {},
+};
+
+/** (b2) The same BYOK root as the daemon asks it: per-principal discovery as the owner. Since
+ *  d1c1fbd9ae3/9825994693b an owner's discovery includes the permanent-delete tools (their human
+ *  card still gates every effect), while the static `registry.list({})` view above hides them under
+ *  the default OFF policy. Daemon-vs-BYOK drift is only meaningful between like views. */
+async function buildByokOwnerToolIds(routeDeps: ReturnType<typeof createRouteDeps>): Promise<ReadonlySet<string>> {
+  contributions.contributors.clear({});
+  resetPublishContentContributorsForTests();
+  resetDuplicateResourceHandlersForTests();
+  await routeDeps.identityReady;
+  const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps }, { localAccess: OWNER_LOCAL_ACCESS });
+  await byok.toolSurface.ready;
+  const tools = await byok.toolSurface.daemonCalls.listToolsFor({ principalId: await routeDeps.ownerPrincipalId });
+  return new Set(tools.map((d) => d.id));
+}
+
 /** (c) Execute the daemon's own construction statements and installed-extension attach seam.
  * No boot order or argument bag is reimplemented here; the helper supplies only external ports.
  * Federation is constructed without connecting, and full process readiness remains integration work. */
@@ -237,12 +260,7 @@ async function buildDaemonRole(routeDeps: ReturnType<typeof createRouteDeps>): P
   await routeDeps.identityReady;
   const registry = await buildDaemonToolSurface(routeDeps, {
     principalId: await routeDeps.ownerPrincipalId,
-    localAccess: {
-      mode: () => "open",
-      set: async ({ localAccess }) => ({ localAccess }),
-      acceptsCapability: () => false,
-      appendCookie: () => {},
-    },
+    localAccess: OWNER_LOCAL_ACCESS,
   });
   const ids = new Set(registry.list({}).map((d) => d.id));
   return { ids, publishContentTypes: currentPublishContentTypes(), duplicateResources: currentDuplicateResources() };
@@ -277,9 +295,10 @@ test("the daemon construction seam and real BYOK root expose identical installed
   // sides agree when neither has one. Building `byok` outside this wrapper (as before the fix, when
   // BYOK never read either tree at all) would have been harmless; after the fix it would silently
   // stop proving anything, since BYOK's own disk read would see no installed skill either.
-  const { byok, daemon } = await withEmptyAgentPluginsDir(() =>
+  const { byok, byokOwnerIds, daemon } = await withEmptyAgentPluginsDir(() =>
     withOneInstalledSkill(async (routeDeps) => ({
       byok: await buildByokRole(routeDeps),
+      byokOwnerIds: await buildByokOwnerToolIds(routeDeps),
       daemon: await buildDaemonRole(routeDeps),
     }))
   );
@@ -293,7 +312,8 @@ test("the daemon construction seam and real BYOK root expose identical installed
   const missingFromDaemon = [...byok.ids].filter((id) => !daemon.ids.has(id));
   assert.deepEqual(missingFromDaemon.sort(), [], "BYOK must never expose a tool id the daemon does not also carry — that would mean the daemon is missing something BYOK has, the opposite of the documented gap");
 
-  const extraOnDaemon = [...daemon.ids].filter((id) => !byok.ids.has(id));
+  // The daemon asks as the owner, so its extras are measured against BYOK's owner discovery too.
+  const extraOnDaemon = [...daemon.ids].filter((id) => !byokOwnerIds.has(id));
   assert.deepEqual(
     extraOnDaemon.sort(),
     [...KNOWN_DAEMON_ONLY_EXTRA_TOOL_IDS].sort(),
@@ -361,18 +381,11 @@ test("BYOK's federation is a real, non-stubbed FederationRuntime that boots lazi
 
 // REGRESSION: fails if permissionMode is moved back into agentExecutor.run's first argument.
 test("daemon dev mode passes bypass in the executor's options bag", async () => {
-  const { default: ts } = await import("typescript");
-  const { daemonSource, evaluateDaemonExpression } = await import("../../../inbound/assistant/__tests__/helpers/daemon-source.js");
-  let runCall: import("typescript").CallExpression | undefined;
-  let permissionFunction: import("typescript").FunctionDeclaration | undefined;
-  function visit(node: import("typescript").Node): void {
-    if (ts.isCallExpression(node) && node.expression.getText(daemonSource) === "agentExecutor.run") runCall = node;
-    if (ts.isFunctionDeclaration(node) && node.name?.text === "resolvePermissionMode") permissionFunction = node;
-    ts.forEachChild(node, visit);
-  }
-  visit(daemonSource);
-  assert.ok(runCall);
-  assert.ok(permissionFunction?.body);
+  const { daemonFunction, statementsFor, evaluateDaemonStatements } = await import("../../../inbound/assistant/__tests__/helpers/daemon-source.js");
+  // The run launch moved out of the scope file into agent-daemon-run-launch.ts (executeRun) and the
+  // permission rule into agent-daemon-scope-runtime.ts, so both are read from their real owners.
+  const permissionFunction = daemonFunction("resolvePermissionMode");
+  assert.ok(permissionFunction.body);
   const env = {};
   // The daemon's own function delegates to the shared resolver (hardwiring audit #5); evaluate its
   // real body against that real resolver with an empty env, i.e. local mode.
@@ -381,28 +394,35 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   const { resolveNativeToolPolicy } = await import("@jini-ai/agent-runtime/native-tool-policy");
   const { getAgentDef } = await import("@jini-ai/agent-runtime");
   const nativeCapabilities = assistantCliPermissions({ enabled: false }).capabilities;
-  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText(daemonSource));
+  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText(permissionFunction.getSourceFile()));
   const mode = resolvePermissionMode(env, resolveAgentPermissionMode, () => ({ hosted: false, nativeToolsRestricted: false, labels: [] }));
   assert.equal(mode, "bypass");
-  const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
-    agentExecutor: { run: async (required: Record<string, unknown>, optional: Record<string, unknown> = {}) => ({ required, optional }) },
-    run: { id: "run-dev" }, sessionBinding: { agentId: "claude", sessionFields: {} },
-    prompt: "Review a page", process: { env, cwd: () => "/tmp/dev-run" },
-    routeDeps: { siteBinding: { dir: "/tmp/dev-site" } },
-    resolvePermissionMode: () => mode,
-    // 3f93c4618 made the runtime's pure policy owner authoritative for launch permission mode.
-    policy: resolveNativeToolPolicy({ def: getAgentDef({ id: "claude" }) ?? {}, policy: { nativeCapabilities } }),
-    resolveAssistantDisallowedTools: () => ["Bash"], subagentsEnabled: false, ASSISTANT_SETTING_SOURCES: [],
-    // This expression runs outside onStarted; supply the locked launch snapshot it closes over.
-    nativeToolAccess: false, nativeCapabilities, parityEnv: undefined, pickedFolder: undefined,
-    resolveAssistantRunSettings: () => undefined, homedir: () => "/tmp/dev-home", existsSync: () => false,
-    model: undefined, reasoning: undefined, attachmentRunFields: {},
-    // Chrome/subagent preferences resolve before the run; OFF contributes no options here.
-    runtimeLaunch: { guidance: "", runOptions: {} },
-    // The launch closure now also reads the run's admitted Agent Plugin ids; none are admitted in this dev-mode run.
-    pluginIds: [],
-  });
-  const { required, optional } = await captured;
+  // Run the real executeRun body: it is where the executor's required and options bags are assembled.
+  const captured = await evaluateDaemonStatements<{ required: Record<string, unknown>; optional: Record<string, unknown> }>(
+    statementsFor("agent-daemon-run-launch.ts", "executeRun"),
+    {
+      ports: {
+        agentExecutor: { run: async (required: Record<string, unknown>, optional: Record<string, unknown> = {}) => ({ required, optional }) },
+        run: { id: "run-dev" }, sessionBinding: { agentId: "claude", sessionFields: {} },
+        runState: { prompt: "Review a page" },
+        env, routeDeps: { siteBinding: { dir: "/tmp/dev-site" } },
+        resolvePermissionMode: () => mode,
+        // 3f93c4618 made the runtime's pure policy owner authoritative for launch permission mode.
+        policy: resolveNativeToolPolicy({ def: getAgentDef({ id: "claude" }) ?? {}, policy: { nativeCapabilities } }),
+        resolveAssistantDisallowedTools: () => ["Bash"], subagentsEnabled: false,
+        // This body runs outside the launch pipeline; supply the locked launch snapshot it reads.
+        nativeToolAccess: false, nativeCapabilities, parityEnv: undefined, pickedFolder: undefined,
+        resolveAssistantRunSettings: () => undefined, homedir: () => "/tmp/dev-home", existsSync: () => false,
+        model: undefined, reasoning: undefined, attachmentRunFields: {},
+        // Chrome/subagent preferences resolve before the run; OFF contributes no options here.
+        runtimeLaunch: { guidance: "", runOptions: {} },
+        // No Agent Plugin is admitted in this dev-mode run, so no prompt variants are prepared.
+        pluginIds: [], filesystemAccess: "local-full", liveChat: undefined,
+      },
+      ASSISTANT_SETTING_SOURCES: [],
+    },
+  );
+  const { required, optional } = captured;
   assert.equal(Object.hasOwn(required, "permissionMode"), false);
   assert.equal(optional.permissionMode, "bypass");
   assert.deepEqual(optional.disallowedTools, ["Bash"]);

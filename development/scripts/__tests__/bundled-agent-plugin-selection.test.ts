@@ -9,7 +9,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SELECTED_AGENT_PLUGIN_PACKAGES } from '../../../apps/website/src/features/agent-plugins/bundled-catalog.ts';
+import {
+  BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, HOST_SOON_AGENT_PLUGINS, RETIRED_BUNDLED_AGENT_PLUGINS, RETIRED_PLUGIN_REPLACEMENTS, SELECTED_AGENT_PLUGIN_PACKAGES,
+} from '../../../apps/website/src/features/agent-plugins/bundled-catalog.ts';
 import { agentPluginSourceDir } from '../../test-support/agent-plugin-source.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -59,4 +61,19 @@ test('the source helper reads a selected plugin from its package payload and any
   assert.equal(agentPluginSourceDir({ pluginId: 'jev' }, { selection, repoRoot }), path.join(packageRoot, 'jev'));
   assert.equal(agentPluginSourceDir({ pluginId: 'tovu-theme' }, { selection, repoRoot }), path.join(repoRoot, 'content/agent-plugins/tovu-theme'));
   assert.throws(() => agentPluginSourceDir({ pluginId: 'gone' }, { selection, repoRoot }), /gone\/plugin\.json/);
+});
+
+test('the selection file yields the same enabled, soon and retired sets and package names', () => {
+  assert.deepEqual([...BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED].sort(), ['github', 'how-tovu-works', 'kuinetic', 'site-import', 'tovu-theme', 'ui-ux-design']);
+  assert.deepEqual([...HOST_SOON_AGENT_PLUGINS].sort(), ['google-forms', 'opentelemetry', 'posthog', 'sentry', 'stripe']);
+  assert.deepEqual(Object.fromEntries(RETIRED_BUNDLED_AGENT_PLUGINS), {
+    'tovu-deploy-fly': 'fly',
+    deploy: ['fly', 'render', 'railway', 'vercel', 'netlify', 'cloudflare', 'github-pages', 's3-compatible'],
+    'cloudflare-pages': 'cloudflare',
+    'create-tovu-theme': 'tovu-theme',
+    'tovuize-site': 'tovu-theme',
+    formspree: [],
+  });
+  assert.deepEqual(Object.fromEntries(RETIRED_PLUGIN_REPLACEMENTS), { deploy: 'fly', 'cloudflare-pages': 'cloudflare' });
+  for (const [pluginId, packageName] of SELECTED_AGENT_PLUGIN_PACKAGES) assert.equal(packageName, `@jini-ai/agent-plugins/${pluginId}`);
 });

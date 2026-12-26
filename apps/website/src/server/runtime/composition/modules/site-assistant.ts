@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { beginStream } from "../stream-response.js";
@@ -248,9 +249,9 @@ function handleSiteAssistantRequest({ req, res, context }: {
             (stream.writer ?? createVisitorLegacyWriter({ res })).finish({ outcome: { kind: "error", ...publicError } });
             res.end();
           } else {
-            const { message, ...metadata } = publicError;
-            markTerminalResponse({ res }, { errorId: metadata.errorId });
-            res.status(500).json({ error: message, ...metadata });
+            const { code, message, errorId } = publicError;
+            markTerminalResponse({ res }, { errorId });
+            respondToApiError({ res, code, message }, { status: 500, details: { errorId } });
           }
         });
 }
@@ -264,7 +265,7 @@ async function handleChat({ req, res, context }: { req: Request; res: Response; 
   const { deps, env, reportError } = context;
   const preflight = await runSiteAssistantPreflight({ req, res, deps, env, reportError, wire: context.stream.wire });
   if (!preflight.ok) return;
-  const { message, priorTurns, provider, turnId, attemptId, wireIds } = preflight;
+  const { message, priorTurns, provider, turnId, attemptId, wireIds, pageSlug } = preflight;
   // A resend keeps both IDs. User Retry changes attemptId even when the user message is unchanged.
   const turn = context.turnDedupe.admit({ scope: `${deps.workspaceId}|${resolveClientIp(req)}`, turnId, attemptId });
   if (!turn.admitted) {
@@ -276,7 +277,7 @@ async function handleChat({ req, res, context }: { req: Request; res: Response; 
     const writer = createVisitorTurnWriter({ res, deps, stream: context.stream, wireIds });
     context.stream.writer = writer;
     context.stream.wireIds = wireIds;
-    await handleAdmittedChat({ req, res, context, writer, preflight: { message, priorTurns, provider }, turn });
+    await handleAdmittedChat({ req, res, context, writer, preflight: { message, priorTurns, provider, pageSlug }, turn });
   } finally {
     turn.finish({ delivered: res.writableEnded });
   }

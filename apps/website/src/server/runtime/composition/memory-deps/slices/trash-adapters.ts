@@ -1,4 +1,6 @@
+import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import type { TrashAdapter } from "@jini-ai/cms/trash";
+import { announcePostRestores } from "../../announced-post-restore.js";
 import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
@@ -15,6 +17,7 @@ type FormsWidgets = Parameters<typeof memoryFormTrashAdapter>[0] & Parameters<ty
 
 export type MemoryTrashAdaptersInput = Content & FormsWidgets & {
   pluginTrashAdapter: TrashAdapter;
+  outbox: OutboxPort;
   term: MemoryTaxonomyTrashInput;
   taxonomy: MemoryTaxonomyTrashInput;
 };
@@ -27,7 +30,7 @@ export type MemoryTrashAdaptersInput = Content & FormsWidgets & {
 export function composeMemoryTrashAdapters(required: MemoryTrashAdaptersInput, _optional = {}): Map<string, TrashAdapter> {
   return new Map<string, TrashAdapter>([
     [PLUGIN_ENTITY_TYPE, required.pluginTrashAdapter],
-    [POST_ENTITY_TYPE, memoryPostTrashAdapter(required)],
+    [POST_ENTITY_TYPE, announcePostRestores({ adapter: memoryPostTrashAdapter(required), postRepo: () => required.postRepo, outbox: required.outbox })],
     [REDIRECT_ENTITY_TYPE, memoryRedirectTrashAdapter(required)],
     [COMMENT_ENTITY_TYPE, memoryCommentTrashAdapter(required)],
     [MEDIA_ENTITY_TYPE, memoryMediaTrashAdapter(required)],

@@ -35,7 +35,7 @@ import { watchProviderRevisions as startProviderRevisionWatch } from "@jini-ai/p
 import { providerPluginOf } from "@jini-ai/user-management/project-keys/service";
 import { siteProviderRevisions } from "../provider-revision-watch.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
+import { instrumentStorageKernel } from "@jini-ai/observability";
 import { composeMailHttp } from "./mail-http.js";
 import { composeContentStores } from "./content-stores.js";
 import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";

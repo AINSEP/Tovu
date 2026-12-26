@@ -19,6 +19,7 @@ import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
+import { A2UI_RENDER_RECEIPT_ACTION } from "@jini-ai/protocol/a2ui";
 
 import { MCP_UI_REDEEMABLE_TOOL_IDS } from "../mcp-ui-tool-calls.js";
 import { RENDER_UI_TOOL_ID, buildRenderUiRegistrations } from "../render-ui-tool.js";
@@ -116,6 +117,12 @@ const NON_EXCHANGE_OPEN_CALLS = new Map<string, ReadonlySet<string>>([
   ["server/runtime/composition/modules/settings.ts", new Set(["settingsEventsRoute.open(feed)"])],
   // 7f97eb6f0: owner MFA unseals its stored authenticator secret; no card or exchange is involved.
   ["server/inbound/admin-http/owner-mfa-deps.ts", new Set(["secrets().open(input)"])],
+  // Site-key recovery unseals each stored value through the sealed-secret port to move it to the new key; the
+  // calls take a workspace, a principal and a sealed string, never a binding, so no card or exchange is involved.
+  ["platform/db/sealed-secret-recovery.ts", new Set([
+    "required.port.open({ ...required.scope, sealedSecret: required.sealedSecret })",
+    "deps.target.open({ ...scope, sealedSecret })",
+  ])],
   // f82b172d6 (A04) / ab8ccf9f3: the credential stores open their injected CredentialVaultBinding,
   // which returns a SecretsVaultService over sealed vault rows; no card or exchange is involved.
   ["features/deployments/publish-credentials/store.ts", new Set([
@@ -396,9 +403,11 @@ test("the scan finds the known exchange openers (guards against a scan that sile
   }
 });
 
-test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds its own id on the A2UI channel", async () => {
+test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds its own id on the render-receipt channel", async () => {
   // The source scan cannot see an opener that lives in a package, so drive the real registration and
-  // record the binding it opens. The A2UI channel is what justifies A2UI_EXCHANGE_TOOL_IDS' carve-out.
+  // record the binding it opens. A channel other than the MCP-UI callback's is what justifies A2UI_EXCHANGE_TOOL_IDS'
+  // carve-out: the exchange store refuses a delivery whose channel differs from the binding's, so the tool-calls
+  // endpoint (which delivers on the MCP-UI channel) can never answer this exchange.
   const opened: unknown[] = [];
   const surfaceExchanges = { open: (input: { binding: unknown }) => { opened.push(input.binding); throw new Error("stop after open"); } };
   const [registration] = buildRenderUiRegistrations({ surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
@@ -406,7 +415,8 @@ test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds 
   assert.ok(registration, "the render-ui tool must be wired");
   await assert.rejects(registration.handler({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, signal: new AbortController().signal,
     input: { components: [{ id: "root", component: "Text", text: "hi" }] } } as never, { emitSurface: async () => {} }), /stop after open/);
-  assert.deepEqual(opened, [{ toolId: "assistant_render_ui", principalId: "p", channel: "a2ui" }]);
+  assert.deepEqual(opened, [{ toolId: "assistant_render_ui", principalId: "p", channel: A2UI_RENDER_RECEIPT_ACTION }]);
+  assert.notEqual(A2UI_RENDER_RECEIPT_ACTION, "mcp-ui");
   assert.ok(A2UI_EXCHANGE_TOOL_IDS.has(RENDER_UI_TOOL_ID));
 });
 

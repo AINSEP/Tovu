@@ -259,6 +259,16 @@ export function contributeSitesTools(): ToolContributor<SitesToolDeps, unknown> 
   };
 }
 
+/** Trash entries one `sites_list` answer carries. The host reads one more, so the answer can say when some were left out. */
+export const TOOL_TRASH_LIMIT = 50;
+const TRASH_MORE_NOTE = `Only ${TOOL_TRASH_LIMIT} Trash entries are listed here. The Sites screen in the admin lists all of them.`;
+
+function withTrash<T extends object>({ listed, trash }: { listed: T; trash: readonly AdminTrashedSite[] | undefined }) {
+  if (trash === undefined) return listed;
+  if (trash.length <= TOOL_TRASH_LIMIT) return { ...listed, trash };
+  return { ...listed, trash: trash.slice(0, TOOL_TRASH_LIMIT), trashMore: TRASH_MORE_NOTE };
+}
+
 /** The boot binding is supplied by composition, never re-derived from current environment. */
 export interface SitesReadToolDeps { workspaceId: string; authorize: AuthorizeFn; siteBinding: SiteBinding; listSites?: (optional?: ListSitesOptional) => readonly SiteListEntry[]; readPersistedActiveSite?: (optional?: { cwd?: string }) => string | null; isSiteSwitcherEnabled?: () => boolean; listTrashForTools?: () => readonly AdminTrashedSite[] | undefined; }
 
@@ -290,8 +300,7 @@ export function buildSitesReadRegistrations(deps: SitesReadToolDeps, _optional: 
   };
   const handlers: Record<string, ToolHandler> = { sites_list: async ctx => {
     const listed = await listSites(ctx);
-    const trash = deps.listTrashForTools?.();
-    return trash === undefined ? listed : { ...listed, trash };
+    return withTrash({ listed, trash: deps.listTrashForTools?.() });
   } };
   /** A list is complete locally, so filtering its card is an authoritative single-site read. */
   handlers.sites_get_site = async ctx => {
@@ -388,7 +397,7 @@ function purgeSiteHandler({ deps, surfaces }: { deps: SitesAdminToolDeps; surfac
     },
     describe: ({ prepared }) => ({
       toolId: DELETE_TRASH, errorCode: "PERMANENT_DELETE", title: "Permanently delete this local site?",
-      details: [{ label: "Site", value: prepared.displayName }, { label: "Folder", value: prepared.name }, { label: "Trash ID", value: prepared.id }],
+      details: [{ label: "Site", value: prepared.displayName }, { label: "Folder", value: prepared.name }],
       warning: "This deletes the site folder and its unshared databases. It cannot be undone.",
       danger: true, confirmLabel: "Permanently delete site",
     }),

@@ -1,6 +1,7 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
-import { maskLocalPaths } from '@jini-ai/diagnostics';
+import { maskLocalPaths } from '@jini-ai/observability/support-bundle';
 import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';
@@ -80,6 +81,8 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import type { DurableRun, DurableRunHead, DurableRunPoll } from "@jini-ai/chat/server/durable-runs";
 import { RunSlotBusyError } from "@jini-ai/chat/store/runtime";
 import type { AdminAgUiApprovals } from "#src/assistant/admin-ag-ui-approvals";
+import { LOCAL_CLI_AGENT_SETTING } from "#src/assistant/execution-mode-settings";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 
 /** The one approval operation a Stop needs: settle what the stopped run parked. */
 type StopSettlesApprovals = Pick<AdminAgUiApprovals, "settleAdminApprovalsOnStop">;
@@ -148,12 +151,12 @@ async function proxyRunStart(req: Request, res: Response, daemon: DaemonCallOpti
   try {
     parsed = JSON.parse(redactAdminRunContextRef({ contextRef: typeof body.contextRef === "string" ? body.contextRef : "{}" }, {})) as Record<string, unknown>;
   } catch {
-    res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" }, { status: 400 });
     return;
   }
 
   if (!isNonArrayRecord({ value: parsed })) {
-    res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" }); return;
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" }, { status: 400 }); return;
   }
   // Recovery session choices and the routine marker are server decisions, never client-controlled
   // fields; stripped here so the non-durable proxy fallback below cannot forward them either.
@@ -178,7 +181,7 @@ async function proxyAcceptedRun(
   const run = await acceptance.acceptOwnerChatRun({ principalId: principal.id, workspaceId: deps.workspaceId,
     conversationId: decoded.conversationId, messageId: decoded.assistantMessageId, context: decoded },
     typeof body.agentId === "string" ? { agentId: body.agentId } : {});
-  if (!run) { res.status(404).json({ error: "not found" }); return true; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return true; }
   res.status(201).json({ run: { id: run.runId }, messageId: run.messageId, conversationId: run.conversationId });
   return true;
 }
@@ -244,24 +247,24 @@ async function readDurableCheckpoint({ req, res, deps }: { req: Request; res: Re
     const cursor = etag?.match(/^"([a-zA-Z0-9%:-]{1,256})"$/)?.[1];
     const result = await store.poll({ messageId, principalId: getAuthedPrincipal(res).id, workspaceId: deps.workspaceId },
       cursor === undefined ? {} : { cursor });
-    if (!result) { res.status(404).json({ error: 'not found' }); return; }
+    if (!result) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     sendDurableCheckpoint({ res, result });
     return;
   }
   const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   res.json({ message: run.message, conversationId: run.conversationId });
 }
 
 async function recoverDurableRun({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<void> {
   const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {});
   await finalizer.recover({ messageId: run.messageId, trigger: "browser" }, {});
   const store = deps.chatRunLedger.durable;
   if (!store) throw new Error("assistant recovery has no durable run store");
   const current = await (store.head ?? store.load)({ messageId: run.messageId }, {});
-  if (!current) { res.status(404).json({ error: "not found" }); return; }
+  if (!current) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
   res.json({ message: current.message, conversationId: current.conversationId });
 }
 
@@ -329,13 +332,24 @@ export async function respondWithEnrichedAgentList(
 ): Promise<void> {
   if (respondIfDaemonKnownFailed(res)) return;
   const inventory = routeDeps.assistantAgentInventory;
-  if (!inventory) { res.status(503).json({ error: "the agent inventory is not configured", code: "AGENT_DAEMON_UNAVAILABLE" }); return; }
-  const agents = await (req.method === "POST" ? inventory.rescanAssistantAgents({}, {}) : inventory.listAssistantAgents({}, {}));
-
+  if (!inventory) { respondToApiError({ res, code: "AGENT_DAEMON_UNAVAILABLE", message: "the agent inventory is not configured" }, { status: 503 }); return; }
   const principal = getAuthedPrincipal(res);
+  const selectedAgentId = await readSelectedLocalAgent({ deps: routeDeps, principalId: principal.id });
+  const readInventory = req.method === "POST" ? inventory.rescanAssistantAgents : inventory.listAssistantAgents;
+  const agents = await readInventory({ selectedAgentId });
   const enriched = await Promise.all(agents.map((agent) => enrichAgentWithLiveModels({ agent, liveModels, workspaceId: routeDeps.workspaceId, principalId: principal.id })));
 
   res.json({ agents: enriched });
+}
+
+/** Read the same per-person CLI choice as the picker. Inventory stays available if settings fail. */
+async function readSelectedLocalAgent({ deps, principalId }: { deps: RouteDeps; principalId: string }): Promise<string | undefined> {
+  return orFallback({ work: async () => {
+    await deps.executionSettingsReady;
+    const selected = await deps.getEffective({ deps: { repo: deps.settingsRepo }, ...LOCAL_CLI_AGENT_SETTING,
+      scopeContext: { workspaceId: deps.workspaceId, principalId } });
+    return typeof selected?.value === "string" && selected.value ? selected.value : undefined;
+  }, fallback: undefined, step: "Read selected Local CLI agent" });
 }
 
 /**
@@ -550,7 +564,7 @@ async function forwardAttachmentUpload(req: Request, res: Response, daemon: Daem
     } as RequestInit);
   } catch (error) {
     console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
-    res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
+    respondToApiError({ res, code: "BAD_GATEWAY", message: DAEMON_NOT_RESPONDING }, { status: 502 });
     return;
   }
   await relayResponse({ upstream, res });

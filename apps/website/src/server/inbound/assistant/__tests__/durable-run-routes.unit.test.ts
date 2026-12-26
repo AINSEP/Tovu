@@ -110,7 +110,7 @@ test("durable daemon starts use the accepted attempt id and never dispatch an un
     registerDurableRunStartRoute({ app: h.app, store, lifecycle: { start: async () => assert.fail("excluded binding spawned") } as never, onStarted: () => assert.fail("excluded binding started") }, {});
     h.routes.get("/api/runs")!({ body: { runId: "old" }, get: () => "admin" } as unknown as Request, out.res, (() => assert.fail("unexpected fallthrough")) as NextFunction);
     await out.done;
-    assert.deepEqual(out.sent, [{ status: 409, body: { error: "This execution attempt no longer owns the answer.", code: "STALE_RUN_ATTEMPT" } }]);
+    assert.deepEqual(out.sent, [{ status: 409, body: { error: { code: "STALE_RUN_ATTEMPT", message: "This execution attempt no longer owns the answer." } } }]);
   }
 });
 
@@ -166,7 +166,7 @@ test("credential intake rejects invalid JSON and non-object JSON with the exact 
     const h = router(); const out = response(); const nextCalls: unknown[][] = [];
     registerCredentialRunIntake({ app: h.app }, {});
     h.routes.get("/api/runs")!({ body: { contextRef } } as Request, out.res, ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
-    assert.deepEqual(out.sent, [{ status: 400, body: { error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" } }]);
+    assert.deepEqual(out.sent, [{ status: 400, body: { error: { code: "VALIDATION_ERROR", message: "The run context must be a JSON object." } } }]);
     assert.deepEqual(nextCalls, []);
   }
 });
@@ -192,7 +192,7 @@ test("durable starts reject terminal and missing run statuses before dispatch", 
     h.routes.get("/api/runs")!({ body: { runId: "old" }, get: () => "admin" } as unknown as Request, out.res,
       ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
     await out.done;
-    assert.deepEqual(out.sent, [{ status: 409, body: { error: "This execution attempt no longer owns the answer.", code: "STALE_RUN_ATTEMPT" } }]);
+    assert.deepEqual(out.sent, [{ status: 409, body: { error: { code: "STALE_RUN_ATTEMPT", message: "This execution attempt no longer owns the answer." } } }]);
     assert.deepEqual(nextCalls, []);
   }
 });

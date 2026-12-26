@@ -1,5 +1,6 @@
 /** @file t02: ranged reads preserve file text, merge search windows and retain read safety. */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,9 @@ import { buildThemesRegistrations } from "../tool-registrations.js";
 import { applyBatchInputs } from "../../../assistant/batch-tool-inputs.js";
 import { getThemesAgentToolCatalog } from "../agent-tools.js";
 import { executeRegisteredTool } from "../../../assistant/__tests__/fixtures/execute-registered-tool.js";
+
+/** The hash the read returns: a sha-256 of the whole file on disk, whatever window was asked for. */
+const sha256Hex = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 function fixture(t: test.TestContext, content: string | Buffer, allow = true, names: { themeId?: string; filePath?: string } = {}) {
   const themeId = names.themeId ?? "plain";
@@ -54,7 +58,7 @@ function fixture(t: test.TestContext, content: string | Buffer, allow = true, na
 test("t02: no params retains the pinned complete response and bytes", async (t) => {
   const content = "é first\r\nsecond\r\nlast";
   const result = await fixture(t, content).read();
-  const expected = { themeId: "plain", path: "sample.txt", content };
+  const expected = { themeId: "plain", path: "sample.txt", contentHash: sha256Hex(content), content };
   assert.deepEqual(result, expected);
   assert.equal(JSON.stringify(result), JSON.stringify(expected));
 });
@@ -120,6 +124,7 @@ test("t02: line window is one-based, preserves CRLF and reports UTF-8 bytes", as
   assert.deepEqual(await fixture(t, content).read({ startLine: 2, lineCount: 2 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "second\r\nthird\r\n",
     totalLines: 4,
     totalBytes: 29,
@@ -128,10 +133,12 @@ test("t02: line window is one-based, preserves CRLF and reports UTF-8 bytes", as
 });
 
 test("t02: lineCount alone starts at one and a window clamps at EOF", async (t) => {
-  const { read } = fixture(t, "one\ntwo\nthree\n");
+  const content = "one\ntwo\nthree\n";
+  const { read } = fixture(t, content);
   assert.deepEqual(await read({ lineCount: 1 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "one\n",
     totalLines: 3,
     totalBytes: 14,
@@ -140,6 +147,7 @@ test("t02: lineCount alone starts at one and a window clamps at EOF", async (t) 
   assert.deepEqual(await read({ startLine: 3, lineCount: 20 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "three\n",
     totalLines: 3,
     totalBytes: 14,
@@ -152,6 +160,7 @@ test("t02: startLine alone uses a bounded 2000-line default", async (t) => {
   assert.deepEqual(await fixture(t, content).read({ startLine: 2 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "x\n".repeat(2000),
     totalLines: 2005,
     totalBytes: 4010,
@@ -164,6 +173,7 @@ test("t02: find uses a literal case-sensitive substring and merges overlapping c
   assert.deepEqual(await fixture(t, content).read({ find: "[a.b]", context: 1 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "pre\n[a.b]\nbetween\n[a.b] again\npost\n",
     totalLines: 8,
     totalBytes: 49,
@@ -176,6 +186,7 @@ test("t02: find defaults to three context lines and returns disjoint windows in 
   assert.deepEqual(await fixture(t, content).read({ find: "needle" }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "pre\nneedle\n2\n3\n4\n8\n9\n10\nneedle",
     totalLines: 12,
     totalBytes: 36,
@@ -184,9 +195,11 @@ test("t02: find defaults to three context lines and returns disjoint windows in 
 });
 
 test("t02: find counts matching lines once and context zero includes only those lines", async (t) => {
-  assert.deepEqual(await fixture(t, "needle needle\nother\nneedle").read({ find: "needle", context: 0 }), {
+  const content = "needle needle\nother\nneedle";
+  assert.deepEqual(await fixture(t, content).read({ find: "needle", context: 0 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "needle needle\nneedle",
     totalLines: 3,
     totalBytes: 26,
@@ -200,6 +213,7 @@ test("t02: find caps at 50 matching lines and distinguishes exactly 50 from over
     assert.deepEqual(await fixture(t, content).read({ find: "hit", context: 0 }), {
       themeId: "plain",
       path: "sample.txt",
+      contentHash: sha256Hex(content),
       content: "hit\n".repeat(50),
       totalLines: count,
       totalBytes: count * 4,
@@ -275,9 +289,11 @@ test("theme file descriptions make find discoverable as the existing text search
 });
 
 test("t02: find without a match returns empty content and zero matches", async (t) => {
-  assert.deepEqual(await fixture(t, "Needle\nother").read({ find: "needle" }), {
+  const content = "Needle\nother";
+  assert.deepEqual(await fixture(t, content).read({ find: "needle" }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(content),
     content: "",
     totalLines: 2,
     totalBytes: 12,
@@ -290,6 +306,7 @@ test("t02: empty files and windows beyond EOF return no text with full-file tota
   assert.deepEqual(await read({ startLine: 1, lineCount: 1 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(""),
     content: "",
     totalLines: 0,
     totalBytes: 0,
@@ -298,6 +315,7 @@ test("t02: empty files and windows beyond EOF return no text with full-file tota
   assert.deepEqual(await read({ find: "anything" }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(""),
     content: "",
     totalLines: 0,
     totalBytes: 0,
@@ -306,6 +324,7 @@ test("t02: empty files and windows beyond EOF return no text with full-file tota
   assert.deepEqual(await fixture(t, "one\ntwo").read({ startLine: 9 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex("one\ntwo"),
     content: "",
     totalLines: 2,
     totalBytes: 7,
@@ -314,9 +333,11 @@ test("t02: empty files and windows beyond EOF return no text with full-file tota
 });
 
 test("t02: totalBytes counts on-disk bytes even when UTF-8 decoding replaces an invalid byte", async (t) => {
-  assert.deepEqual(await fixture(t, Buffer.from([0xff, 0x0a, 0x78])).read({ startLine: 1 }), {
+  const bytes = Buffer.from([0xff, 0x0a, 0x78]);
+  assert.deepEqual(await fixture(t, bytes).read({ startLine: 1 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex(bytes),
     content: "\ufffd\nx",
     totalLines: 2,
     totalBytes: 3,
@@ -329,6 +350,7 @@ test("t02: find and context accept their upper bounds and empty find is a plain 
   assert.deepEqual(await read({ find: "x".repeat(200), context: 20 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex("x".repeat(200)),
     content: "x".repeat(200),
     totalLines: 1,
     totalBytes: 200,
@@ -337,6 +359,7 @@ test("t02: find and context accept their upper bounds and empty find is a plain 
   assert.deepEqual(await read({ find: "", context: 0 }), {
     themeId: "plain",
     path: "sample.txt",
+    contentHash: sha256Hex("x".repeat(200)),
     content: "x".repeat(200),
     totalLines: 1,
     totalBytes: 200,

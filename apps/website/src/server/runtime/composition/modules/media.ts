@@ -1,3 +1,4 @@
+import { createApiError, createApiErrorResponse } from "@jini-ai/protocol";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
 import { adminRouteMountOptions, type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -167,7 +168,7 @@ export function registerAdminMediaTextRoute(required: { errors: RouteErrorPorts;
   });
   mountAdminJsonRoute({ errors: required.errors, app, spec: mediaTextRoute, deps: { ...mediaPortDeps({ deps }), readText } }, {
     authorization: "direct",
-    forbidden: () => ({ status: 403, body: { error: "media.read is required", code: "FORBIDDEN" } }),
+    forbidden: () => ({ status: 403, body: createApiErrorResponse({ error: createApiError({ code: "FORBIDDEN", message: "media.read is required" }) }) }),
   });
 }
 

@@ -1,5 +1,6 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -148,5 +149,5 @@ test("reset of a file already byte-identical to its original writes nothing: sam
   const after = fs.statSync(target);
   assert.equal(after.ino, before.ino, "a write renames a temp file over the target, which changes the inode");
   assert.equal(after.mtimeMs, before.mtimeMs, "an unmodified file must not be rewritten");
-  assert.deepEqual(body, { scope: "file", path: "pages/index.html", wasModified: false, bytes: 0, content: INDEX_HTML });
+  assert.deepEqual(body, { scope: "file", path: "pages/index.html", wasModified: false, bytes: 0, content: INDEX_HTML, hash: createHash("sha256").update(INDEX_HTML).digest("hex") });
 });

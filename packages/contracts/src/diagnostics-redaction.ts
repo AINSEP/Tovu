@@ -1,5 +1,5 @@
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
-import { redactedError } from "@jini-ai/diagnostics/observability/node";
+import { redactLocalText } from "@jini-ai/observability/local-text";
+import { redactedError } from "@jini-ai/observability/node";
 
 import { TOVU_ERROR_REDACTION_OPTIONS } from "./secret-redaction.js";
 

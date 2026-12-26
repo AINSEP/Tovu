@@ -9,6 +9,9 @@ import type { AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-
 import type { RunHandlers } from "@jini-ai/chat/core";
 import { projectAgUiLaunchFields } from "@jini-ai/chat/server/ag-ui/run-input";
 import { browserDurableSubscriptionPorts, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
+import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { decodeApiError } from "@jini-ai/protocol";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 /** Must match `apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`'s `AG_UI_RUN_PATH` exactly. */
 export const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
@@ -104,13 +107,31 @@ export function createAdminAgUiRunClient(
   }, {});
 }
 
+/** The server's own sentence for a refused Stop, or the status when it sent none. Reads at most 4 KiB.
+ * @complexity O(1). */
+async function stopRefusal({ response }: { response: Response }, _optional: Record<string, never> = {}): Promise<Error> {
+  const fallbackMessage = `Stopping the assistant failed (HTTP ${response.status}).`;
+  let body: unknown;
+  try {
+    const { text } = await readFetchResponseText({ response, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+    body = JSON.parse(text);
+  } catch { body = undefined; /* No readable reason: the status sentence stands. */ }
+  return new Error(redactSecretShapes({ text: decodeApiError({ body }, { fallbackMessage }).message }).text);
+}
+
 /** Explicit Stop of an accepted AG-UI run: the same owned `/api/runs/:runId/cancel` the Local CLI
  *  path posts to, with the message binding so a Stop racing acceptance still lands. */
-async function cancelAcceptedRunOverHttp({ runId, messageId, conversationId }: AcceptedAgUiRun, _optional: Record<string, never> = {}): Promise<void> {
+export async function cancelAcceptedRunOverHttp({ runId, messageId, conversationId }: AcceptedAgUiRun, _optional: Record<string, never> = {}): Promise<void> {
   const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId, messageId, conversationId }) });
   // 404: the run is already gone, so nothing is left running to stop.
-  if (!response.ok && response.status !== 404) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
+  if (!response.ok && response.status !== 404) throw await stopRefusal({ response });
+}
+
+/** Stop pressed before the server accepted the run: cancels by message, as no run id exists yet. */
+export async function cancelPendingRunOverHttp({ messageId, conversationId }: { messageId: string; conversationId: string }, _optional: Record<string, never> = {}): Promise<void> {
+  const response = await sendPendingRunCancellation({ messageId, conversationId });
+  if (!response.ok) throw await stopRefusal({ response });
 }
 
 const client = createAdminAgUiRunClient({ durable: {
@@ -118,10 +139,7 @@ const client = createAdminAgUiRunClient({ durable: {
     followDurableRun({ runId, handlers, signal, binding: { messageId, conversationId }, ports: browserDurableSubscriptionPorts({}, {}) }, {});
   },
   cancelRun: (required) => cancelAcceptedRunOverHttp(required, {}),
-  cancelPendingRun: async ({ messageId, conversationId }) => {
-    const response = await sendPendingRunCancellation({ messageId, conversationId });
-    if (!response.ok) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
-  },
+  cancelPendingRun: (required) => cancelPendingRunOverHttp(required, {}),
 } }, {});
 
 /** Share the same client with the main transport so stop reaches its in-flight run. */

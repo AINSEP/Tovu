@@ -1,27 +1,3 @@
-import { useWiredTimelineSection } from "@/features/database/hooks/timeline-section-dependencies.hooks";
-import { useWiredMigrateForwardSection } from "@/features/database/hooks/migrate-forward-section-dependencies.hooks";
-import { useWiredSchemaStateSection } from "@/features/database/hooks/schema-state-section-dependencies.hooks";
-import { useWiredAgentPluginDetailsModal } from "@/features/plugins/hooks/use-agent-plugin-details-modal.hooks";
-import { useAgentPluginDetailsView } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-details-modal.hooks";
-import { useWiredAgentPluginMemory } from "@/features/plugins/hooks/use-agent-plugin-memory.hooks";
-import { useAgentPluginSurfaces } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-surfaces.hooks";
-import { useAgentPluginUpdate } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-update.hooks";
-import { useWiredAgentPlugins } from "@/features/plugins/hooks/use-agent-plugins.hooks";
-import { useAgentPluginTab } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-tab.hooks";
-import { useAgentPluginInstall } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-install.hooks";
-import { useAgentPluginConfirmation } from "@jini-ai/admin/screens/plugins/AgentPlugins.hooks";
-import { useWiredCollectionEntryEditor } from "@/features/collections/hooks/use-collection-entry-editor.hooks";
-import { useJsonFieldControl } from "@jini-ai/admin/screens/collections/hooks/use-json-field-control.hooks";
-import { useWiredPageEditor } from "@/features/pages/hooks/use-page-editor.hooks";
-import { useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
-import { useThemePreviewFrame } from "@/features/themes/hooks/use-theme-preview-refresh.hooks";
-import { useAdminExecutionMode } from "@/features/ai-assistant/hooks/use-admin-execution-mode.hooks";
-import { useWiredAdminExecutionCredential } from "@/hooks/use-admin-execution-credential.hooks";
-import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
-import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
-import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
-import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { Suspense, type ReactNode } from "react";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
@@ -32,7 +8,6 @@ import { createPostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-
 import { Members } from "@jini-ai/user-management/react";
 import { membersScreenProps } from "./features/members";
 import { useRouteGuardedMenuEditor } from "./features/menus/hooks/use-menu-editor.hooks";
-import { renderMediaPanel } from "./media-panel";
 import {
   Skills,
   Themes,
@@ -72,6 +47,7 @@ import {
   WidgetsLibrary, WidgetInstanceEditor, WidgetRegions, WidgetRegionEditor,
   WorkspaceRedirect,
   AiAssistant,
+  Media,
   Routines,
   Playground,
   Sites,
@@ -80,7 +56,6 @@ import { commentsMount, formsMount, widgetsMount } from "./integrations/jini-adm
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { t as tApp } from "./app-i18n";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
-import { useLivePreviewEmbedIds } from "./features/pages/hooks/page-editor-dependencies.hooks";
 
 /**
  * @file The single declaration of every Tovu admin section — one `AdminPanel` per screen, in one
@@ -182,7 +157,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "sites",
-    description: "Manage sites and switch between connected workspaces.",
+    description: "Manage sites and switch between connected workspaces. Tabs: All sites, New site and Trash.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     // `?tab=<id>` picks the initially-active tab (All sites / New site) and stays in sync as the
@@ -210,7 +185,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "import-export",
-    description: "Import content and export a portable copy of your site.",
+    description: "Import content and export a portable copy of your site. Tabs: Export, Import and Other.",
     allowedQueryParams: {"tab": null},
     // Ungrouped, directly under Sites and above AI Assistant (owner, 2026-10-25 — supersedes the
     // earlier filing in "Operations" beside Database, Recovery, and Integrations as bulk data
@@ -226,17 +201,14 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "ai-assistant",
-    description: "Configure the assistant, agent runtimes and model access.",
+    description: "Configure the assistant, agent runtimes and model access. Tabs: Visitor's AI Assistant, Admin AI Assistant and Not built yet.",
     // `conversation` is the dock deep link (Routines' "Open conversation"): the dock applies it only
     // after checking the owner's own conversation list, so the panel itself ignores it.
     allowedQueryParams: {"tab": null, "conversation": null},
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `AiAssistant`'s `tabId` prop) — same `?tab=` deep-linking convention as `settings`'s and
     // `deployment`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => {
-      const useLocale = () => ctx.useAdminLocaleHook({}, {});
-      return <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />;
-    },
+    render: (ctx, _options = {}) => <AiAssistant useAdminLocaleHook={ctx.useAdminLocaleHook} tabId={ctx.query.get("tab")} />,
     nav: {
       // Fourth in the ungrouped top row (third on desktop, which hides Sites), below Overview,
       // Sites, and Import & Export (owner moved Sites above this entry 2026-09-05 — see Sites' own
@@ -262,7 +234,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Content ---
   {
     id: "pages",
-    description: "Create and edit site pages and their content.",
+    description: "Create and edit site pages and their content. Tabs: My Pages and Theme Pages.",
     agentEntities: [{"type": "page", "pattern": "/:slug"}],
     anyOfPermissions: ["content.read"],
     render: (ctx, _options = {}) => {
@@ -270,7 +242,7 @@ const PANELS: readonly TovuAdminPanel[] = [
         // Guaranteed present: this view only fires when `/:slug` matched. Despite the name, the
         // server-side lookup this feeds (`getAdminPostByIdOrSlug`) accepts either a slug or a
         // real id, so an old id-based bookmark still resolves — see that function's own doc.
-        return <PageEditor usePageEditorHook={useWiredPageEditor} useTabBarKeyboardHook={useTabBarKeyboard} useThemePreviewFrameHook={useThemePreviewFrame} usePreviewEmbedIds={useLivePreviewEmbedIds} key={ctx.params.slug} slug={ctx.params.slug} />;
+        return <PageEditor key={ctx.params.slug} slug={ctx.params.slug} />;
       }
       return <Pages />;
     },
@@ -319,9 +291,12 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "media",
-    description: "Upload and organize images, videos and other media.",
+    description: "Upload and organize images, videos and other media. Tabs: All, Images, Videos, External Providers and Trash.",
     anyOfPermissions: ["media.read"],
-    render: renderMediaPanel,
+    allowedQueryParams: {"id": null},
+    agentEntities: [{"type": "media-asset", "pattern": ""}],
+    // `?id=` names one item whose detail dialog opens (use-media-item-link.hooks.ts).
+    render: (ctx, _options = {}) => <Media tabId={ctx.query.get("tab")} itemId={ctx.query.get("id")} />,
     routes: [
       // TEMPORARY (2026-10-03): side-by-side visual parity with legacy; the Jini page takes over /admin/media after owner sign-off
       // PARKED 2026-10-03 (owner): Jini media at parity; re-enable to switch over
@@ -335,7 +310,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "library",
-    description: "Browse saved assets and reusable content.",
+    description: "Browse saved assets and reusable content. Tabs: Upload and Documents.",
     allowedQueryParams: {"tab": null},
     // Library documents are `media` rows of kind "document"; the list route checks `media.read`.
     anyOfPermissions: ["media.read"],
@@ -354,13 +329,14 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "collections",
     description: "Define content collections and edit their entries.",
     anyOfPermissions: ["admin.collections.read"],
+    agentEntities: [{"type": "collection-type", "pattern": "/:contentTypeKey"}, {"type": "collection-entry", "pattern": "/:contentTypeKey/:entryId"}],
     render: (ctx, _options = {}) => {
       // Guaranteed present on both routes below: both patterns start with `/:contentTypeKey`.
       const contentTypeKey = ctx.params.contentTypeKey;
       switch (ctx.view) {
         case "collection-entry-editor":
           return (
-            <CollectionEntryEditor useCollectionEntryEditorHook={useWiredCollectionEntryEditor} useJsonFieldControlHook={useJsonFieldControl}
+            <CollectionEntryEditor
               key={`${contentTypeKey}:${ctx.params.entryId}`}
               contentTypeKey={contentTypeKey}
               entryId={ctx.params.entryId === "new" ? null : ctx.params.entryId}
@@ -409,7 +385,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "widgets",
     description: "Create widgets and place them in site regions.",
     allowedQueryParams: {"type": null},
-    agentEntities: [{"type": "widget", "pattern": "/:widgetId"}],
+    agentEntities: [{"type": "widget", "pattern": "/:widgetId"}, {"type": "widget-region", "pattern": "/regions/:regionKey"}],
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "widget-regions":
@@ -467,6 +443,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "forms",
     description: "Create forms and review submissions.",
     anyOfPermissions: ["admin.forms.manage"],
+    agentEntities: [{"type": "form", "pattern": "/:formId"}, {"type": "form-submissions", "pattern": "/:formId/submissions"}],
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "form-editor":
@@ -550,7 +527,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "roles",
-    description: "Manage roles and the permissions they grant.",
+    description: "Manage roles and the permissions they grant. Tabs: Roles and Policies.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["role.manage"],
     // Two tabs (Roles, Policies) as of 2026-09-06 — same `?tab=` deep-linking convention
@@ -643,7 +620,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "admin-ui",
-    description: "Customize the admin interface and its appearance.",
+    description: "Customize the admin interface and its appearance. Tabs: Theme and Appearance.",
     allowedQueryParams: {"tab": null},
     render: (ctx, _options = {}) => <AdminUi tabId={ctx.query.get("tab")} />,
     nav: {
@@ -734,7 +711,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // explains what it is — an operator who doesn't know the acronym can still find the screen.
   {
     id: "plugins",
-    description: "Manage site plugins: install, inspect and turn them on or off.",
+    description: "Manage site plugins: install, inspect and turn them on or off. Tabs: Installed, Downloaded, Add a plugin and Marketplace.",
     allowedQueryParams: {"tab": null, "plugin": null},
     anyOfPermissions: ["plugin.read"],
     render: (ctx, _options = {}) => <Plugins tabId={ctx.query.get("tab")} focusPluginId={ctx.query.get("plugin")} />,
@@ -754,11 +731,11 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "agent-plugins",
-    description: "Manage agent plugins: install, view details, turn on/off.",
-    allowedQueryParams: {"tab": ["installed", "downloaded", "add", "marketplace"]},
+    description: "Manage agent plugins: install, view details, turn on/off. Tabs: Installed, Add a plugin and Marketplace.",
+    allowedQueryParams: {"tab": ["installed", "add", "marketplace"]},
     agentEntities: [{"type": "agent-plugin", "pattern": ""}],
     anyOfPermissions: ["plugin.read"],
-    render: (ctx, _options = {}) => <AgentPlugins useDetails={useWiredAgentPluginDetailsModal} useAgentPluginMemoryHook={useWiredAgentPluginMemory} useAgentPluginDetailsViewHook={useAgentPluginDetailsView} useAgentPluginSurfacesHook={useAgentPluginSurfaces} useAgentPluginUpdateHook={useAgentPluginUpdate} useAgentPluginsHook={useWiredAgentPlugins} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAgentPluginTabHook={useAgentPluginTab} useAgentPluginInstallHook={useAgentPluginInstall} useAgentPluginConfirmationHook={useAgentPluginConfirmation} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <AgentPlugins tabId={ctx.query.get("tab")} />,
     nav: {
       // Sibling row alongside Plugins: surfaces the Agent Plugins open standard
       // (agent-plugins.org, published 2026-08-06) — portable skills/MCP-server bundles, distinct
@@ -775,7 +752,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "skills",
-    description: "Manage the skills available to your agents.",
+    description: "Manage the skills available to your agents. Tabs: Skills and Add a skill.",
     anyOfPermissions: ["admin.assistant.use"],
     render: () => <Skills />,
     nav: { label: "Skills", group: "Add-Ons", icon: '<path d="M9 2.5l1.9 4 4.4.6-3.2 3.1.8 4.3L9 12.5l-3.9 2 .8-4.3L2.7 7.1l4.4-.6z"/>' },
@@ -789,8 +766,11 @@ const PANELS: readonly TovuAdminPanel[] = [
     // "route ids are independent of nav labels" rule this file applies everywhere else (`id:
     // "access-tokens"` labelled "Secrets" is the same call, made for the same reason).
     id: "providers",
-    description: "Connect integrations and configure provider access.",
-    allowedQueryParams: {"tab": null},
+    description: "Connect integrations and configure provider access. Tabs: External MCP, Always allow, MCP Server and Webhooks.",
+    // `server` is the id Tovu's own "reconnect this server" link carries (`externalMcpSettingsDeepLink`);
+    // the assistant's navigate tool refuses any query name not listed here, so leaving it out made
+    // that link unfollowable. The screen reads only `tab` today.
+    allowedQueryParams: {"tab": null, "server": null},
     // Every tab that reads anything — External MCP (the landing tab), Always allow, Webhooks — checks
     // `admin.integrations.manage` (`routes/external-mcp/guard.ts`, `routes/integrations/*.ts`); MCP
     // Server is a coming-soon placeholder. Without this an editor saw the row and landed on a 403.
@@ -846,6 +826,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Review webhook subscriptions and delivery results.",
     // The `/:subscriptionId` deliveries drill-down reads `routes/integrations/deliveries.ts`.
     anyOfPermissions: ["admin.integrations.manage"],
+    agentEntities: [{"type": "webhook-subscription", "pattern": "/:subscriptionId"}],
     render: (ctx, _options = {}) => {
       if (ctx.view === "integration-deliveries") {
         // Guaranteed present: this view only fires when `/:subscriptionId` matched. Unchanged by
@@ -949,13 +930,13 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Operations ---
   {
     id: "database",
-    description: "Inspect database status, migrations and maintenance actions.",
+    description: "Inspect database status, migrations and maintenance actions. Tabs: Timeline and Migrate forward.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["database.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `Database`'s `tabId` prop) — same `?tab=` deep-linking convention as `deployment`'s and
     // `settings`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <Database useAdminLocaleHook={() => ctx.useAdminLocaleHook({}, {})} useTimelineSectionHook={useWiredTimelineSection} useMigrateForwardSectionHook={useWiredMigrateForwardSection} useSchemaStateSectionHook={useWiredSchemaStateSection} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <Database useAdminLocaleHook={ctx.useAdminLocaleHook} tabId={ctx.query.get("tab")} />,
     nav: {
       // Renamed from "storage" to "database" (ADR-041 naming-correction note, 2026-07): "Storage"
       // read as ambiguous next to the Media/Assets subsystem's own file/blob storage — this
@@ -968,7 +949,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "recovery",
-    description: "Review restore points and recover site data.",
+    description: "Review restore points and recover site data. Tabs: Restore points and Restore.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["backup.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
@@ -1001,7 +982,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "deployment",
-    description: "Configure deployment targets and publish your site.",
+    description: "Configure deployment targets and publish your site. Tabs: Overview, Static Site, Dockerfile and History.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     // Five real tabs (Overview, Static Site, Full Site, Dockerfile, History) replaced the
@@ -1080,7 +1061,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // the route id are independent, same as every other panel here (e.g. `id: "themes"` labels
     // "Themes" while `id: "providers"` labels "Integrations").
     id: "access-tokens",
-    description: "Manage secrets, credentials and access tokens.",
+    description: "Manage secrets, credentials and access tokens. Tabs: Access Tokens and Site key.",
     allowedQueryParams: {"tab": null},
     render: (ctx, _options = {}) => <Security tabId={ctx.query.get("tab")} />,
     nav: {
@@ -1113,7 +1094,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // nobody can use yet" reasoning `deployment`'s own comment gives for its position relative to
     // Recovery.
     id: "observability",
-    description: "Inspect operational health, traces and errors.",
+    description: "Inspect operational health, traces and errors. Tabs: Overview, Recent errors, Providers, Tool gaps and Queries.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["system.read"],
     render: (ctx, _options = {}) => <Observability tabId={ctx.query.get("tab")} />,
@@ -1148,7 +1129,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Administration ---
   {
     id: "settings",
-    description: "Configure site preferences and platform settings.",
+    description: "Configure site preferences and platform settings. Tabs: AI agent, Instructions, Notifications, Privacy, Language, User Interface, Memory, Workspace and Info.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["settings.read"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
@@ -1166,7 +1147,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   },
   {
     id: "consent",
-    description: "Configure cookie consent and privacy preferences.",
+    description: "Configure cookie consent and privacy preferences. Tabs: Overview, Banner, Look & Position and Rules.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["settings.read"],
     // Administration, beside Settings (owner, 2026-10-21; the 2026-10-19 debate leaned Marketing, a
@@ -1218,9 +1199,10 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `GET …/system/mail-status`, which checks `admin.forms.manage`. Same `?tab=` deep-linking
     // convention as `admin-ui`'s and `consent`'s.
     id: "email",
-    description: "Manage email delivery and message templates.",
+    description: "Manage email delivery and message templates. Tabs: Overview, Provider, Sender, Templates and Activity.",
     allowedQueryParams: {"tab": null, "p": null},
     anyOfPermissions: ["admin.forms.manage"],
+    agentEntities: [{"type": "email-template", "pattern": "/templates/:templateId"}],
     // A template's editor is a full page like a Page's (owner, 2026-10-22): `/email/templates/:id`.
     render: (ctx, _options = {}) => (ctx.view === "email-template-editor"
       ? <EmailTemplateEditor key={ctx.params.templateId} id={ctx.params.templateId} />
@@ -1266,7 +1248,7 @@ const PANELS: readonly TovuAdminPanel[] = [
   // --- Marketing ---
   {
     id: "seo",
-    description: "Manage search metadata and site visibility.",
+    description: "Manage search metadata and site visibility. Tabs: Site defaults, Sitemap and Pages & posts.",
     allowedQueryParams: {"tab": null},
     anyOfPermissions: ["admin.seo.manage"],
     // Three tabs (Site defaults, Sitemap, Pages & posts) as of 2026-09-06 — same `?tab=`

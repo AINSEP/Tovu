@@ -2,14 +2,13 @@
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
 import { consentAgentToolCatalog } from '@jini-ai/cookie-consent/site/tool-registrations';
-import { createObservabilityAgentToolCatalog } from '@jini-ai/diagnostics/observability/tool-registrations';
-import { TELEMETRY_TEST_ERROR_MESSAGE } from '#src/features/observability/test-error-message';
+import { createObservabilityAgentToolCatalog } from '@jini-ai/observability/tool-registrations';
 import { projectKeysCatalog } from "#src/features/project-keys/host-bindings";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { buildRegistrations as buildIdentityPolicyPermissionRegistrations } from "@jini-ai/user-management/identity/permission-list-tool";
 import { localAccessAgentToolCatalog } from "../../features/settings/local-access-tools.js";
-import { serverLogsAgentToolCatalog } from "@jini-ai/diagnostics/server-logs/agent-tools";
+import { serverLogsAgentToolCatalog } from "@jini-ai/observability/server-logs/agent-tools";
 import { createMediaViewVideoCatalog } from "@jini-ai/cms/media/site/view-video-tool";
 const mediaVideoCatalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" });
 import { catalog as agentPluginsInstallCatalog } from "../../features/agent-plugins/install-tool.js";
@@ -31,6 +30,7 @@ import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/si
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
 import { catalog as themePagePublishedCatalog } from "../../features/theme/page-publish-tool.js";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import test from "node:test";
 
 import { assertRepairKeywords } from "@jini-ai/core/tool-input-repairs";
@@ -73,11 +73,13 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { adminStatusCatalog } from "../../server/runtime/composition/admin-status-tools.js";
 import { assistantDaemonRestartCatalog, externalMcpGrantsCatalog, SERVER_LOGS_STATUS_SUFFIX } from "../../server/runtime/composition/admin-operations.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
 import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
+import { mediaCaptionsCatalog } from "../../features/media/captions-tool.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../features/media/large-upload-routing-copy.js";
 import { assistantHistoryToolCatalog } from "@jini-ai/chat/store/runtime";
@@ -89,20 +91,27 @@ import { mailDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/mail-dns-tools
 import { getDeployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
 import { deploymentsAgentToolCatalog } from "@jini-ai/devops/deploy/site/agent-tools";
 import { staticPublishAgentToolCatalog } from "../../features/deployments/publish-agent-tools.js";
+import { publishHistoryCatalog } from "../../features/deployments/publish-history-read.js";
 import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { pluginAgentToolCatalog, pluginsInstallCatalog, pluginSourceAgentToolCatalog } from "../../features/plugin-runtime/plugin-host-copy.js";
 import { catalog as skillsInstallCatalog } from "@jini-ai/agentic/skills/site/install-tool";
+import { skillsManageCatalog } from "../../features/skills/manage-tools.js";
+import { fsCustomRootCatalog } from "../../features/fs-files/custom-root-tool.js";
+import { pluginPreviewCatalog } from "../../features/plugin-runtime/preview-tool.js";
+import { publishCredentialVerifyCatalog } from "../../features/deployments/publish-credential-verify-tool.js";
+import { themeSaveOriginalCatalog } from "../../features/theme/save-original-tool.js";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { recoveryAgentToolCatalog } from "../../features/recovery/tool-copy.js";
 import { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
+import { settingsResetCatalog } from "../../features/settings/reset-tool.js";
 import { uiLocalesAgentToolCatalog } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
 import { sitesAgentToolCatalog } from "../../features/sites/index.js";
 import { sitesAdminCatalog } from "../../features/sites/agent-tools.js";
 import { siteBackupAgentToolCatalog } from "../../features/site-backup/tool-registrations.js";
 import { sourceControlAgentToolCatalog } from "../../features/source-control/tool-registrations.js";
-import { siteEvidenceAgentToolCatalog } from "@jini-ai/diagnostics/web-evidence/agent-tools";
+import { siteEvidenceAgentToolCatalog } from "@jini-ai/observability/web-evidence/agent-tools";
 import { webAgentToolCatalog } from "../../features/web/agent-tools.js";
 import { webScreenshotAgentToolCatalog } from "../../features/web-screenshot/catalog-host.js";
 import { taxonomyAgentToolCatalog } from "../../features/taxonomy/tool-registrations.js";
@@ -141,6 +150,7 @@ import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/vie
 import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-tool";
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
+import { withSiteTitleFacts } from "../../features/settings/site-title-read-tools.js";
 import { withVisitorAssistantSettings } from "../../features/settings/visitor-assistant-settings-tools.js";
 import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-registrations";
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
@@ -150,6 +160,7 @@ import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
 import { newsletterDeliveryAgentToolCatalog } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
+import { newsletterImportCatalog } from "../../features/newsletter/import-tool.js";
 import { getRedirectsAgentToolCatalog } from "@jini-ai/cms/redirects";
 import { buildTrashAgentToolCatalog } from "@jini-ai/cms/trash";
 import { trashListDescription } from "../../features/trash/tool-registrations.js";
@@ -282,7 +293,7 @@ function wiredRegistration(toolId: string, existing?: ContentTypeRecord): ToolRe
  * and actorClassRule), so structural casts adapt them to this map's common catalog type.
  */
 const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
-  observability: createObservabilityAgentToolCatalog({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }),
+  observability: createObservabilityAgentToolCatalog({}),
   "project-keys": projectKeysCatalog,
   "local-access": localAccessAgentToolCatalog,
   consent: consentAgentToolCatalog,
@@ -303,6 +314,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
 
   "permanent-delete": permanentDeleteAgentToolCatalog,
   "media-usage": mediaUsageCatalog,
+  "media-captions": mediaCaptionsCatalog,
   "sites-admin": sitesAdminCatalog,
   "theme-held-back": heldBackCatalog,
   "media-provider-delete": mediaProviderDeleteCatalog,
@@ -315,6 +327,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   members: membersAgentToolCatalog,
   newsletter: newsletterAgentToolCatalog,
   "newsletter-delivery": newsletterDeliveryAgentToolCatalog,
+  "newsletter-import": newsletterImportCatalog as unknown as AgentToolDefinition[],
   // `media_convert_video` is Jini-owned and wired whenever the host injects a transcoder (the manifest does).
   media: [...mediaAgentToolCatalog, convertVideoToolDefinition],
   widgets: widgetsAgentToolCatalog,
@@ -325,8 +338,15 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "plugins-install": pluginsInstallCatalog,
   'plugin-source': pluginSourceAgentToolCatalog,
   "skills-install": skillsInstallCatalog,
+  "skills-manage": skillsManageCatalog as unknown as AgentToolDefinition[],
+  "fs-custom-root": fsCustomRootCatalog as unknown as AgentToolDefinition[],
+  "plugin-preview": pluginPreviewCatalog as unknown as AgentToolDefinition[],
+  "publish-credential-verify": publishCredentialVerifyCatalog as unknown as AgentToolDefinition[],
+  "theme-save-original": themeSaveOriginalCatalog as unknown as AgentToolDefinition[],
   workspace: getWorkspaceAgentToolCatalog() as unknown as AgentToolDefinition[],
-  settings: getSettingsAgentToolCatalog() as unknown as AgentToolDefinition[],
+  // The package still lists `settings_reset` as never wired, with no inputSchema. Tovu wires its own,
+  // so the host entry goes first: `catalogEntry` takes the first match.
+  settings: [...settingsResetCatalog, ...getSettingsAgentToolCatalog()] as unknown as AgentToolDefinition[],
   "settings-ui-locales": uiLocalesAgentToolCatalog as unknown as AgentToolDefinition[],
   entries: entriesAgentToolCatalog as unknown as AgentToolDefinition[],
   taxonomy: taxonomyAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -344,7 +364,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "image-transform": imageTransformAgentToolCatalog as unknown as AgentToolDefinition[],
   "change-sets": getChangeSetsAgentToolCatalog() as unknown as AgentToolDefinition[],
   "deploy-ops": getDeployOpsAgentToolCatalog() as unknown as AgentToolDefinition[],
-  deployments: deploymentsAgentToolCatalog as unknown as AgentToolDefinition[],
+  deployments: [...deploymentsAgentToolCatalog, ...publishHistoryCatalog] as unknown as AgentToolDefinition[],
   pages: pagesAgentToolCatalog as unknown as AgentToolDefinition[],
   "static-publish": staticPublishAgentToolCatalog as unknown as AgentToolDefinition[],
   "source-control": sourceControlAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -361,6 +381,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "site-guide": [...siteGuideCatalog.values()] as unknown as AgentToolDefinition[],
   // 9ab2fbb4f (H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
   "agent-pause": [...agentPauseCatalog.values()] as unknown as AgentToolDefinition[],
+  "admin-status": [...adminStatusCatalog.values()] as unknown as AgentToolDefinition[],
   // bf3cea774 (bt2-todos): site-update tools (the runtime is host-composed; the catalog is fixed).
   "site-update": siteUpdateCatalog,
   // eae21fbc5 (ST-15c): `site_storage_report`/`site_storage_cleanup` over the serving storage port.
@@ -483,14 +504,25 @@ const isPanelVersionTool = (id: string): id is PanelVersionToolId => (PANEL_VERS
 // 1. Published contracts
 // ---------------------------------------------------------------------------
 
+/** The two published fields as they go over the wire: Jini batch metadata uses Symbols (87a7e2e39). */
+function wireContract({ description, inputSchema }: ToolRegistration["descriptor"]) {
+  return { description, inputSchema: JSON.parse(JSON.stringify(inputSchema)) as unknown };
+}
+
 test("every wired registration publishes the inputSchema from its catalog entry — the descriptor no longer carries only {id, description}", () => {
   const registrations = registrationsById();
   const settingsDeps = toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() });
   // Retired read tool ids in the catalog's prose point at their content_read cards, using the same
   // rewrite the collapse applies. Trash also supplies its own display-kind guidance.
   const rewrite = createRetiredReadToolIdRewriter({ retiredIds: new Set([...RETIRED_READ_TOOL_TO_CARD.keys()].filter((retired) => !registrations.has(retired))) });
+  // Name every entry without a schema first: comparing one fails as `"undefined" is not valid JSON`, with no tool id.
+  const compared = [...registrations.keys()].filter((id) => !DERIVED_CONTENT_READ_IDS.has(id) && !CATALOG_SCHEMA_OVERRIDE_IDS.has(id));
+  assert.deepEqual(compared.filter((id) => !catalogEntry(id).inputSchema), [], "these tools' catalog entries declare no inputSchema");
+  assert.deepEqual([...registrations.keys()].filter((id) => !registrations.get(id)!.descriptor.inputSchema), [], "these tools publish no inputSchema");
+  // Gathered for every tool and compared once after the loop, so one run names every mismatch.
+  const published: Record<string, ReturnType<typeof wireContract>> = {};
+  const fromCatalog: Record<string, ReturnType<typeof wireContract>> = {};
   for (const [id, registration] of registrations) {
-    assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     if (DERIVED_CONTENT_READ_IDS.has(id)) continue; // union schema / concatenated description — see DERIVED_CONTENT_READ_IDS's own doc
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
@@ -503,16 +535,20 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.
     // d2a385c79 (A212): the media build appends the large-upload routing sentence to `media_upload_asset`
     // before the batch pass — the same real helper, applied in the same order.
-    // The settings build adds the visitor assistant's keys to its tools: again the same real helper.
-    const settings = withVisitorAssistantSettings({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    // The settings build adds the site-title notes first and the visitor assistant's keys second: the same
+    // two real helpers, in the order features/settings/tool-registrations.ts applies them.
+    const titled = withSiteTitleFacts({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    const settings = withVisitorAssistantSettings({ registration: titled, deps: settingsDeps });
     const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
-    const expected = rewrite(expectedRegistration!).descriptor;
-    // Jini batch metadata uses Symbols; the published contract is the JSON wire schema (87a7e2e39).
-    assert.deepEqual(JSON.parse(JSON.stringify(registration.descriptor.inputSchema)), JSON.parse(JSON.stringify(expected.inputSchema)), `${id}'s published schema must be its catalog entry's, not a second copy`);
-    assert.equal(registration.descriptor.description, expected.description);
+    published[id] = wireContract(registration.descriptor);
+    fromCatalog[id] = wireContract(rewrite(expectedRegistration!).descriptor);
   }
+  const mismatched = Object.keys(published).filter((id) => !isDeepStrictEqual(published[id], fromCatalog[id]));
+  const onlyMismatched = (contracts: typeof published) => Object.fromEntries(mismatched.map((id) => [id, contracts[id]]));
+  assert.deepEqual(onlyMismatched(published), onlyMismatched(fromCatalog),
+    `published description or schema must be the catalog entry's, not a second copy: ${mismatched.join(", ")}`);
 });
 
 test("every content_read card preserves member inputs through published properties or canonical selector aliases", async () => {
@@ -559,15 +595,13 @@ test("system_read_server_logs publishes Jini's entry plus the includeStatus flag
   assert.equal(registration.descriptor.description, expected.description);
 });
 
-test("observability_send_test_error publishes the host's own test-error message, byte-identical", () => {
-  // The wired descriptor appends the shared batch guidance; the catalog-owned prefix is what is pinned.
-  const expected = "Send the fixed diagnostic 'Tovu test error — safe to ignore', one test span, one test metric, and one telemetry_test analytics event through this site's telemetry tracker.";
-  const published = wiredRegistration("observability_send_test_error").descriptor.description;
-  assert.ok(published, "observability_send_test_error must publish a description");
-  assert.equal(published.slice(0, expected.length + 1), `${expected}\n`);
-  // The limits the model must repeat to the admin are still stated.
-  assert.match(published, /local acceptance is not proof of remote delivery, and analytics still requires telemetry consent/);
-  assert.match(published, /lacks admin system\.write permission/);
+test("observability_run_self_test publishes the local error-saving check", () => {
+  const registration = wiredRegistration("observability_run_self_test");
+  const expected = publishedCatalogDescriptor({ registration, entry: catalogEntry("observability_run_self_test") });
+  const published = registration.descriptor.description;
+  assert.equal(published, expected.description);
+  assert.match(published ?? "", /left out of error lists, counts, alerts and export/);
+  assert.match(published ?? "", /caller lacks admin system\.write permission/);
 });
 
 test("requiresConfirmation is still unset on every wired tool — setting it with no ExecutionDelegate would park the execution forever", () => {

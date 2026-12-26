@@ -1,6 +1,7 @@
 import type { TokenCheckOutcome } from "@jini-ai/agent-plugins/connect";
 
 import { readStreamText } from "@jini-ai/cli";
+import { redactedFailureText } from "../../platform/failure-text.js";
 import { bundledAgentPluginsDir } from "../../platform/site-dir/product-root.js";
 import { composePluginCredentials } from "../../server/runtime/composition/agent-plugin-service-ports.js";
 import { ValidationError } from "../../platform/site-dir/index.js";
@@ -75,8 +76,8 @@ export type SealNewSiteAgentPluginTokens = (input: { siteDir: string; siteKeyId:
  */
 export async function storeNewSiteAgentPluginTokens(
   { site, tokens }: { site: { dir: string; siteId: string }; tokens: Readonly<Record<string, string>> },
-  { seal = sealPendingAgentPluginTokensForNewSite, write = (line) => void process.stdout.write(line) }: {
-    seal?: SealNewSiteAgentPluginTokens; write?: (line: string) => void;
+  { seal = sealPendingAgentPluginTokensForNewSite, write = (line) => void process.stdout.write(line), warn = (line) => void process.stderr.write(line) }: {
+    seal?: SealNewSiteAgentPluginTokens; write?: (line: string) => void; warn?: (line: string) => void;
   } = {},
 ): Promise<void> {
   const pluginIds = Object.keys(tokens);
@@ -84,7 +85,8 @@ export async function storeNewSiteAgentPluginTokens(
   try {
     await seal({ siteDir: site.dir, siteKeyId: site.siteId, tokens });
     write(`agent-plugin-tokens: saved ${pluginIds.join(",")}\n`);
-  } catch {
+  } catch (error) {
+    warn(`agent-plugin tokens were not saved: ${redactedFailureText({ error }, { exactSecrets: Object.values(tokens) })}\n`);
     write(`agent-plugin-tokens: failed ${pluginIds.join(",")}\n`);
   }
 }

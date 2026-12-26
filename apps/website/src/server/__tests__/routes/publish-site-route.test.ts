@@ -1126,24 +1126,29 @@ test("publish-site: enabled consent returns 409 with explicit choices before sta
   assert.deepEqual(body.choices.map((choice: { id: string }) => choice.id), ['fix-now', 'publish-without-banner']);
 });
 
-test("publish-site: a fresh site's default-off banner does not block a static publish; an owner's explicit ON still refuses", async t => {
-  // Real consent preflight (no stub): consent is off by default (owner, 2026-11-02; it was on for live
-  // serving since 0e2090872), and only an owner's choice or a published policy refuses a static export (028a0b9b4).
+test("publish-site: consent never blocks a static publish, whether the banner is default-off or the owner turned it on", async t => {
+  // Real consent preflight (no stub). Since Jini 0.7.47 consent problems are warnings, not refusals.
   const deps = testRouteDeps();
   assert.ok(deps.siteConsent);
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   t.after(() => rmSync(publishOutputDir, { recursive: true, force: true }));
-  const trigger = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target: "github-pages", owner: "octo", repo: "demo-repo", projectName: "demo" }) });
-  assert.equal(trigger.status, 202, JSON.stringify(await trigger.clone().json()));
-  for (let attempt = 0, status = "running"; attempt < 200 && status === "running"; attempt++) {
-    await delay(20);
-    status = (await (await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { headers: { cookie } })).json()).status;
-  }
+  const publishOnce = async () => {
+    const trigger = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target: "github-pages", owner: "octo", repo: "demo-repo", projectName: "demo" }) });
+    assert.equal(trigger.status, 202, JSON.stringify(await trigger.clone().json()));
+    for (let attempt = 0, status = "running"; attempt < 200 && status === "running"; attempt++) {
+      await delay(20);
+      status = (await (await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`, { headers: { cookie } })).json()).status;
+    }
+  };
+  await publishOnce();
   const principalId = await deps.ownerPrincipalId;
   await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
     input: { namespace: SITE_CONSENT_NAMESPACE, key: "enabled", value: true, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
-  const refusal = await deps.siteConsent.deploymentCheck({ principalId, permission: "system.publish" });
-  assert.equal(refusal?.code, "CONSENT_REVIEW_REQUIRED");
+  assert.equal(await deps.siteConsent.deploymentCheck({ principalId, permission: "system.publish" }), null);
+  assert.deepEqual(await deps.siteConsent.deploymentWarnings({ principalId, permission: "system.publish" }),
+    [{ code: "PRIVACY_PAGE_MISSING", field: "privacyPolicyUrl", message: "Publish the linked privacy page before enabling consent." }]);
+  // The publish still starts with that warning outstanding.
+  await publishOnce();
 });
 
 

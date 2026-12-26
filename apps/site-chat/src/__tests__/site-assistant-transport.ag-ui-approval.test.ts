@@ -292,3 +292,46 @@ it("Stop aborts an in-flight answer without posting a second cancellation for th
   assert.deepEqual(errors, []);
   assert.deepEqual(completed, [[]]);
 });
+
+/** A turn parked on an approval card, on the default timers, with the resume response left silent. */
+async function parkOnSilentResume() {
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  let requests = 0;
+  const transport = createSiteAssistantTransport({}, {
+    onToolConfirmation: ({ directive }) => { if (directive) show(); },
+    fetch: async (_url, init = {}) => {
+      const body = JSON.parse(String(init.body)) as { threadId: string; runId: string };
+      if (++requests > 1) return new Response(new ReadableStream<Uint8Array>());
+      return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
+        + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
+    },
+  });
+  const errors: string[] = [];
+  await transport.startRun({ history: [{ id: "u1", role: "user", content: "open the docs" }], signal: new AbortController().signal }, {
+    onEvent: () => {}, onError: error => errors.push(error.message), onDone: () => {},
+  });
+  await visible;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  return { transport, errors };
+}
+
+it("an unanswered approval ends the turn when its card expires, not 30 seconds later", { timeout: 3_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { errors } = await parkOnSilentResume();
+  t.mock.timers.tick(59_999);
+  assert.deepEqual(errors, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(errors, ["Couldn't get an answer: the confirmation expired. Try again."]);
+});
+
+it("an answered approval gets the full reply wait back", { timeout: 3_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { transport, errors } = await parkOnSilentResume();
+  t.mock.timers.tick(59_000);
+  void transport.answerApproval({ challengeId: CHALLENGE, allow: true });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  t.mock.timers.tick(89_999);
+  assert.deepEqual(errors, []);
+});

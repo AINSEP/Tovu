@@ -7,12 +7,14 @@ import { requireToolPermission } from '@jini-ai/cms/core';
 import { readDockerfileSource, writeDockerfileSourceWithIfMatch } from '@jini-ai/devops/deploy/site/dockerfile';
 import { assertExportNotRunning, diagnoseStaticExport, getExportRunSnapshot, startExportRun } from './export-run-binding.js';
 import { disableServerForms } from '../site-export/server-forms.js';
+import { buildPublishHistoryRegistrations, publishHistoryRisk, type PublishHistoryToolDeps } from './publish-history-read.js';
 import type { ExportReport } from '@tovu/contracts/export-report';
 
 export type DeploymentsToolDeps = Omit<JiniDeploymentsToolDeps,
   'requireToolPermission' | 'readDockerfileSource' | 'writeDockerfileSourceWithIfMatch' |
   'assertExportNotRunning' | 'diagnoseStaticExport' | 'getExportRunSnapshot' | 'startExportRun'> & {
     exportErrors?: RouteErrorPorts;
+    publishHistoryStore?: PublishHistoryToolDeps['publishHistoryStore'];
     reporter?: ErrorReporter;
     observability?: Pick<ObservabilityPort, "trackOperation">;
   };
@@ -20,14 +22,14 @@ export type DeploymentsToolDeps = Omit<JiniDeploymentsToolDeps,
 export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, _optional = {}): ReturnType<typeof buildWithPorts> {
   const { reporter, observability } = routeDeps;
   const errors = routeDeps.exportErrors ?? (reporter && observability ? { reporter, observability } : undefined);
-  return buildWithPorts({ ...routeDeps, requireToolPermission, readDockerfileSource, writeDockerfileSourceWithIfMatch,
+  return [...buildPublishHistoryRegistrations(routeDeps), ...buildWithPorts({ ...routeDeps, requireToolPermission, readDockerfileSource, writeDockerfileSourceWithIfMatch,
     assertExportNotRunning, diagnoseStaticExport, getExportRunSnapshot,
     // These tools produce or check the folder export, never a publish, so server forms are disabled here too.
     exportSiteBound: async options => 
       // The port is typed to what the run summary reads; the bound engine returns the full report.
       disableServerForms({ report: await routeDeps.exportSiteBound(options) as ExportReport }),
-    startExportRun: (required, options) => startExportRun(required, { ...options, ...(errors ? { errors } : {}) }) });
+    startExportRun: (required, options) => startExportRun(required, { ...options, ...(errors ? { errors } : {}) }) })];
 }
 export function contributeDeploymentsTools() {
-  return { domain: 'deployments', build: buildDeploymentsRegistrations, risk: deploymentsDerivedRisk };
+  return { domain: 'deployments', build: buildDeploymentsRegistrations, risk: new Map([...deploymentsDerivedRisk, ...publishHistoryRisk]) };
 }

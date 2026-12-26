@@ -127,11 +127,14 @@ test("core RPC authenticates before parsing and refuses caller-selected workspac
   for (const body of [{ operation: "accept", input: {} }, { operation: "find", input: { runId: "daemon-test-run", workspaceId: "foreign" } }]) {
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     assert.equal(response.status, 400);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "BAD_REQUEST");
+    assert.equal(error.message, "invalid retained-state request");
   }
 });
 
 test("daemon diagnostics and every AI trace event use the site's configured provider ports without disposing them", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const errors: { message: string; process: unknown }[] = [];
   const captures: unknown[] = [];
   const events: import("@jini-ai/core/contracts/ai-trace").AiTraceEvent[] = [];
@@ -224,7 +227,7 @@ test("a daemon settings read naming another workspace is refused at the site bef
 });
 
 test("daemon diagnostic metadata is admitted on the sender and the authenticated receiver", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const { createDaemonCoreClient } = await import("#src/server/inbound/assistant/agent-daemon-core-client");
   const received: unknown[] = [], sent: string[] = [];
   const f = await fixture(t, { tracker: { ...createNoopTracker({}), error: (_input, options) => { received.push(options?.context); } } });

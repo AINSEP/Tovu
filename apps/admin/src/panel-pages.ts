@@ -9,6 +9,8 @@ import { lazy } from "react";
  * its API read escape saturated streams; adding a native import before that read would restore
  * the documented loading deadlock.
  * Jini already loads the Form Editor itself lazily beneath this bridge.
+ * A screen's live hooks are bound in the file loaded here, never in panels.tsx: panels.tsx loads with
+ * the admin, so a hook imported there is downloaded before the first page shows.
  * React owns promise caching and forwards failed imports to the existing root error handling.
  * Use these components only beneath the panel registry's Suspense boundary.
  */
@@ -57,7 +59,7 @@ export const Taxonomy = lazy(() => import("./features/taxonomy/TaxonomyScreen").
 export const Trash = lazy(() => import("./features/trash/Trash").then(module => ({ default: module.Trash })));
 export const Email = lazy(() => import("./features/email/email-panel").then(module => ({ default: module.EmailPanel })));
 export const EmailTemplateEditor = lazy(() => import("./features/email/email-panel").then(module => ({ default: module.EmailTemplateEditorPanel })));
-export const Database = lazy(() => import("./features/database/Database").then(module => ({ default: module.Database })));
+export const Database = lazy(() => import("./features/database/database-panel").then(module => ({ default: module.DatabasePanel })));
 export const Recovery = lazy(() => import("./features/recovery/recovery-panel").then(module => ({ default: module.Recovery })));
 export const Storage = lazy(() => import("./features/storage/Storage").then(module => ({ default: module.Storage })));
 export const Deployment = lazy(() => import("./features/deployment/deployment-panel").then(module => ({ default: module.Deployment })));
@@ -66,8 +68,8 @@ export const Security = lazy(() => import("./features/security/Security").then(m
 export const Observability = lazy(() => import("./features/observability").then(module => ({ default: module.Observability })));
 export { WidgetsLibrary, WidgetInstanceEditor, WidgetRegions, WidgetRegionEditor } from "@jini-ai/admin/screens/widgets";
 export { WorkspaceRedirect } from "./features/workspace/WorkspaceRedirect";
-export const AiAssistant = lazy(() => import("./features/ai-assistant").then(module => ({ default: module.AiAssistant })));
+export const AiAssistant = lazy(() => import("./features/ai-assistant/ai-assistant-panel").then(module => ({ default: module.AiAssistantPanel })));
 export const Playground = lazy(() => import("./features/playground").then(module => ({ default: module.Playground })));
 export const Sites = lazy(() => import("./features/sites").then(module => ({ default: module.Sites })));
-export const Media = lazy(() => import("@jini-ai/admin/screens/media/Media").then(module => ({ default: module.Media })));
+export const Media = lazy(() => import("./media-panel").then(module => ({ default: module.MediaPanel })));
 export const Routines = lazy(() => import("./features/routines").then(module => ({ default: module.Routines })));

@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createContributionRegistry, type ToolRegistration } from "@jini-ai/core";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSystemClock } from "@jini-ai/platform/system";
+import { createPublishContentPeer, saveConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
+import { AesGcmSecretSealer, fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
+import { set } from "@jini-ai/core/settings";
+import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
+
+import { setExecutionCredential } from "#src/assistant/execution-credential-store";
+import { setSiteAssistantCredential } from "#src/assistant/site-credential-store";
+import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
+import type { DerivedToolContributor, ToolContributor } from "#src/assistant/index";
+import { buildAssistantToolRegistrations } from "#src/assistant/tool-registrations";
+import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
+import { createRouteDeps } from "../app.js";
+import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
+
+/**
+ * @file The assistant's read-only status tools over the real composition and stores. Each test plants
+ * secrets first and then requires that no part of them is anywhere in the answer.
+ */
+
+const SITE_KEY_HEX = "c0ffee5eedfacade".repeat(4);
+const OWNER_KEY = "QZXJVKWPYHGRMNTLSUQZ";
+const VISITOR_KEY = "ZWQKXJPHVYTNGRMSLUWK";
+const PEER_KEY = "XKQZJWVGHYPRTMNSLQXV";
+const PATH_TOKEN = "JQXZKVWYGHPRNMTSLQZK";
+
+process.env.TOVU_SITE_KEY = SITE_KEY_HEX;
+
+/** Fails on any run of `length` characters of `secret`, so a masked tail counts as a leak too. */
+function assertNoPartOf(answer: unknown, secret: string, length = 4): void {
+  const text = JSON.stringify(answer).toLowerCase();
+  const needle = secret.toLowerCase();
+  for (let start = 0; start + length <= needle.length; start++) {
+    assert.ok(!text.includes(needle.slice(start, start + length)), `part of a secret is in the answer: ${text}`);
+  }
+}
+
+async function harness() {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  const principalId = await deps.ownerPrincipalId;
+  const contributions = {
+    contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
+    derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
+  };
+  installFirstPartyToolContributors({ contributions });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
+  const registrations: ToolRegistration[] = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
+    { surfaces: { surfaceExchanges }, options: { contributions } });
+  const call = async (toolId: string, as: string = principalId, input: Record<string, unknown> = {}): Promise<any> => {
+    const registration = registrations.find((candidate) => candidate.descriptor.id === toolId);
+    assert.ok(registration, `expected '${toolId}' to be wired`);
+    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input });
+  };
+  const keyring = new InMemoryKeyring();
+  const secrets = { sealer: new AesGcmSecretSealer({ keyring }), keyring, clock: deps.clock };
+  return { deps, principalId, call, secrets };
+}
+
+test("the deployment overview answers with the screen's fields and no secret", async (t) => {
+  process.env.TOVU_ADMIN_PASSWORD = OWNER_KEY;
+  t.after(() => { delete process.env.TOVU_ADMIN_PASSWORD; });
+  const { call } = await harness();
+  const answer = await call("system_get_deployment_overview");
+  assert.equal(typeof answer.defaultOwnerPasswordUnsafe, "boolean");
+  assert.ok(answer.envVars.some((row: { name: string; set: boolean }) => row.name === "TOVU_SITE_KEY" && row.set), "status indicates that the site key is configured");
+  assertNoPartOf(answer, OWNER_KEY);
+  assertNoPartOf(answer, SITE_KEY_HEX, 6);
+  await assert.rejects(() => call("system_get_deployment_overview", "nobody"));
+});
+
+test("the site key status names the source and health, never the key or its fingerprint", async () => {
+  const { call } = await harness();
+  const answer = await call("system_get_site_key_status");
+  assert.equal(answer.source, "env");
+  assert.equal(answer.healthy, answer.state === "active");
+  assertNoPartOf(answer, SITE_KEY_HEX, 6);
+  assertNoPartOf(answer, fingerprintSiteKeyHex({ hex: SITE_KEY_HEX }), 6);
+  await assert.rejects(() => call("system_get_site_key_status", "nobody"));
+});
+
+test("saved assistant and visitor chat keys are reported without any part of them", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, principalId, apiKey: OWNER_KEY, model: "own-model", baseUrl: `https://proxy.example.com/t/${PATH_TOKEN}` });
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, apiKey: VISITOR_KEY, model: "visitor-model" });
+  const answer = await call("assistant_get_key_status");
+  assert.equal(answer.assistantKey.saved, true);
+  assert.equal(answer.assistantKey.endpoint, "https://proxy.example.com");
+  assert.equal(answer.visitorChatKey.saved, true);
+  assert.equal(answer.visitorChatKey.model, "visitor-model");
+  for (const secret of [OWNER_KEY, VISITOR_KEY, PATH_TOKEN]) assertNoPartOf(answer, secret);
+  await assert.rejects(() => call("assistant_get_key_status", "nobody"));
+});
+
+test("publishing destinations are listed with their connection state and no key", async () => {
+  const { deps, call, secrets } = await harness();
+  const repo = deps.publishContentPeerRepo;
+  await createPublishContentPeer({ deps: { repo, ...secrets, idGen: deps.idGen },
+    input: { workspaceId: deps.workspaceId, label: "Staging", baseUrl: "https://staging.example.com", remoteWorkspaceId: "ws-staging", apiKey: PEER_KEY } });
+  await saveConnectedDestination({ deps: { repo, clock: deps.clock, idGen: deps.idGen },
+    input: { workspaceId: deps.workspaceId, label: "Live", baseUrl: "https://live.example.com", remoteWorkspaceId: "ws-live" } });
+  const answer = await call("publish_content_list_peers");
+  const state = Object.fromEntries(answer.peers.map((peer: { label: string; connected: boolean; hasSavedKey: boolean }) => [peer.label, [peer.connected, peer.hasSavedKey]]));
+  assert.deepEqual(state, { Staging: [false, true], Live: [true, false] });
+  assertNoPartOf(answer, PEER_KEY);
+  await assert.rejects(() => call("publish_content_list_peers", "nobody"));
+});
+
+test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
+  const { deps, principalId, call } = await harness();
+  await deps.settingsUiTabsReady;
+  await deps.siteTitleReady;
+  const prefer = (value: boolean) => call("settings_set_value", principalId, { namespace: "core.interface", key: "preferSubagents", scope: "user", value });
+  const read = () => call("assistant_get_subagents_status");
+  assert.deepEqual(await read(), { on: true, permissionAllowed: true, preferSubagents: true });
+  await prefer(false);
+  assert.deepEqual(await read(), { on: false, permissionAllowed: true, preferSubagents: false });
+  await prefer(true);
+  await set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
+    input: { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_CLI_PERMISSIONS_KEY, scope: "user", workspaceId: deps.workspaceId,
+      principalId, callerPrincipalId: principalId, authWorkspaceId: deps.workspaceId,
+      value: { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true, capabilities: { subagents: false } }).capabilities } } } });
+  assert.deepEqual(await read(), { on: false, permissionAllowed: false, preferSubagents: true });
+  await assert.rejects(() => call("assistant_get_subagents_status", "nobody"));
+});

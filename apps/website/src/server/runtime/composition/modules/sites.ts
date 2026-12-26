@@ -21,6 +21,7 @@ import { sealPendingAgentPluginTokensForNewSite as sealPendingAgentPluginTokensR
 import { localSiteSupervisorForHost, warmSiteServerForHost } from "#src/server/runtime/lifecycle/local-site-host";
 import { sitePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 import { activateSiteWithWarmServer, createSiteForOwner, resolveSiteSwitchBase, type SitePreviewService } from "#src/features/sites/index";
+import { TOOL_TRASH_LIMIT } from "#src/features/sites/tool-registrations";
 import { listNewSiteAgentPluginTokenSignInPlugins } from "#src/features/agent-plugins/new-site-agent-plugin-tokens";
 import type { checkAgentPluginAccessToken as checkAgentPluginAccessTokenReal } from "#src/features/agent-plugins/token-sign-in";
 import {
@@ -325,5 +326,5 @@ export function bindSitesAdminTools(
 export function listToolSiteTrash({ deps }: { deps: SitesToolHost }, _optional = {}): ReturnType<typeof listSiteTrash> | undefined {
   const gate = resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)() });
   if (!gate.ok) return undefined;
-  return listSiteTrash({ base: gate.switcherBase }, { limit: 50 });
+  return listSiteTrash({ base: gate.switcherBase }, { limit: TOOL_TRASH_LIMIT + 1 });
 }

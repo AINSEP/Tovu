@@ -1,4 +1,5 @@
 import type { RouteRegistrar } from "#src/server/routes/types";
+import { registerEntryRoute } from "./pages/handlers/entry.js";
 import { registerListingRewrites } from "./pages/handlers/listing.js";
 import { registerHomeRoute } from "./pages/handlers/home.js";
 import { registerNestedPathRoute, registerSlugRoute } from "./pages/handlers/slug-routes.js";
@@ -12,6 +13,7 @@ export const registerSiteRoutes: RouteRegistrar = (required, _options = {}) => {
   // The order is the route table: the rewrites first, then `/`, nested paths, `/:slug`.
   registerListingRewrites(required, {});
   registerHomeRoute(required, {});
+  registerEntryRoute(required, {});
   registerNestedPathRoute(required, {});
   registerSlugRoute(required, {});
 };

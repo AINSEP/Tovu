@@ -180,9 +180,9 @@ for (const dialect of SITE_DIALECTS) {
       [{ entityType: "post", title: "Unrun Doomed" }]
     );
     // The route's kind guard passes (`findById` returns trashed rows), so the 404 comes from
-    // `deletePost`'s own `isTrashed` check — hence "post", not "page", in the message.
+    // `deletePost`'s own `isTrashed` check, which now names the page as a "page".
     assert.deepEqual(await expectJson(await send(site, "DELETE", `${site.ws}/pages/${page.id}`), 404), {
-      error: `post '${page.id}' was not found`,
+      error: `page '${page.id}' was not found`,
       code: "ENTRY_NOT_FOUND",
     }, "a second delete of a trashed page reads as not found");
   });

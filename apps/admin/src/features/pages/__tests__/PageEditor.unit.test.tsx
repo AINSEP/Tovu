@@ -211,14 +211,24 @@ describe("View Template button and modal", () => {
     vi.unstubAllGlobals();
   });
 
-  it("disables the View Template button when no template is chosen", () => {
+  // Jini 0.7.48 shows the button only when the page uses a named template (a theme default that
+  // resolves to a real file counts), so there is nothing to disable for these two choices.
+  it("shows no View Template button when no template is chosen and the theme ships no page shell", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: null });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("Theme default");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
   });
 
-  it("disables the View Template button for the explicit bare 'No template' choice", () => {
+  it("shows no View Template button for the explicit bare 'No template' choice", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: "" });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("No template — HTML only");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an enabled View Template button when the theme default resolves to the theme's page shell", () => {
+    renderEditor({ availableTemplates: ["pages-default.html", "blog-post.html"], templateChoice: null });
+    expect(templateSelect()).toHaveValue("pages-default.html");
+    expect(screen.getByRole("button", { name: /view template/i })).toBeEnabled();
   });
 
   it("enables the button once a template is chosen, and clicking it calls onViewTemplateClick", async () => {
@@ -515,8 +525,9 @@ describe("title and slug fields", () => {
   // Flipped 2026-09-24 (was a characterisation test pinning the working-copy slug). The link opens
   // the PUBLIC site, which only knows the saved slug, so an unsaved slug edit made it a 404. Posts
   // already build theirs from `post.slug`.
+  // Jini 0.7.50 shows the link only for a live page (published, not scheduled), so these pages are published.
   it("the 'view live' link is built from the last-saved slug, not an unsaved slug edit", () => {
-    renderEditor({ slug: "draft-slug", page: { ...BASE_PAGE, slug: "saved-slug" } });
+    renderEditor({ slug: "draft-slug", page: { ...BASE_PAGE, status: "published", slug: "saved-slug" } });
     const link = screen.getByRole("link", { name: /view/i });
     expect(link.getAttribute("href")).toMatch(/\/saved-slug$/);
   });
@@ -526,10 +537,19 @@ describe("title and slug fields", () => {
   // router can never match ("Cannot GET //", confirmed live in a browser before this fix). Asserts
   // the href ends in a single trailing slash, not two.
   it("the 'view live' link renders a single '/' for the root-slug page, not '//'", () => {
-    renderEditor({ slug: "/", page: { ...BASE_PAGE, slug: "/" } });
+    renderEditor({ slug: "/", page: { ...BASE_PAGE, status: "published", slug: "/" } });
     const link = screen.getByRole("link", { name: /view/i });
     expect(link.getAttribute("href")).toMatch(/\/$/);
     expect(link.getAttribute("href")).not.toMatch(/\/\/$/);
+  });
+
+  // Jini 0.7.50: a draft or a not-yet-due scheduled page answers 404 on the public site, so no link is offered.
+  it("offers no 'view live' link for a draft page or a page scheduled for later", () => {
+    const { unmount } = renderEditor({ page: { ...BASE_PAGE, status: "draft" } });
+    expect(screen.queryByRole("link", { name: /view/i })).not.toBeInTheDocument();
+    unmount();
+    renderEditor({ page: { ...BASE_PAGE, status: "published", publishAt: "2999-01-01T00:00:00.000Z" } });
+    expect(screen.queryByRole("link", { name: /view/i })).not.toBeInTheDocument();
   });
 });
 

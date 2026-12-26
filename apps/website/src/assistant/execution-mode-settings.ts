@@ -3,7 +3,7 @@ import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/cata
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
 import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
-import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY } from "@tovu/contracts/assistant-live-chat-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_STOP_ON_EXIT_KEY } from "@tovu/contracts/assistant-live-chat-policy";
 import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
@@ -49,6 +49,7 @@ import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from ".
 
 /** SPEC-007 namespace holding the non-secret execution-mode keys. */
 const EXECUTION_NAMESPACE = "core.execution";
+export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "localCli.agentId" } as const;
 
 /**
  * Sentinel for `maxTokens: undefined` ("use the model's own default").
@@ -106,7 +107,7 @@ const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>
   // "none picked yet" — `@jini-ai/ui` models that as `agentId: null`, but a
   // non-null default is required (ADR-028 totality), and `""` is not a legal
   // agent id, so it cannot collide with a real selection.
-  { key: "localCli.agentId", schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
+  { key: LOCAL_CLI_AGENT_SETTING.key, schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
   // The model for the SELECTED agent only.
   //
   // `@jini-ai/ui`'s `LocalCliConfig.modelByAgentId` is a per-agent MAP, so
@@ -203,9 +204,11 @@ export async function ensureExecutionSettingDefinitions(
     systemPrincipalId: input.systemPrincipalId,
   });
   // "Always on" keeps a chat's agent process up between messages. Default ON.
+  // "Stop on exit" stops the running reply when the assistant dock closes. Default OFF.
   await deps.ensureSettingDefinitions(deps, {
     namespace: ASSISTANT_LIVE_CHATS_NAMESPACE,
-    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true }],
+    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true },
+      { key: ASSISTANT_STOP_ON_EXIT_KEY, schema: { type: "boolean" }, defaultValue: false }],
     systemPrincipalId: input.systemPrincipalId,
   });
   await deps.ensureSettingDefinitions(deps, {

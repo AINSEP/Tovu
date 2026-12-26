@@ -53,7 +53,7 @@ test('warm site control still replies with safe 503 copy if its failure reporter
     status(status: number) { return { json(body: unknown) { replies.push({ status, body }); } }; },
   };
   await handler({ originalUrl: prefix, method: 'GET', headers: {} }, res);
-  assert.deepEqual(replies, [{ status: 503, body: { error: 'The dev site manager is unavailable. Return to the original dev server.' } }]);
+  assert.deepEqual(replies, [{ status: 503, body: { error: { code: 'SERVICE_UNAVAILABLE', message: 'The dev site manager is unavailable. Return to the original dev server.' } } }]);
   assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [
     ['tovu dev: warm site management host is unavailable.', '[diagnostic unavailable]'],
   ]);

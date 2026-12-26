@@ -11,7 +11,7 @@ const STORAGE_TOOL_PERMISSION = "storage.manage";
 /** This domain's fixed catalog. @complexity O(1). */
 export const storageAgentToolCatalog = [{
   name: STORAGE_REPORT_TOOL_ID,
-  description: "Shows how much disk this site uses, by category (databases, uploads, themes, screenshots, shares, old copies, logs, temporary files) and by class (cleaned automatically, yours, shown only), plus the last cleanup pass. Never shows file paths. Read-only. Site owner only.",
+  description: "Shows how much disk this site uses, by category (databases, uploads, themes, screenshots, shares, old copies, logs, temporary files) and by class (cleaned automatically, yours, shown only), plus the last cleanup pass, and lowSpace with the free bytes when the disk is nearly full (tell the owner: publishing and backups can fail). Never shows file paths. Read-only. Site owner only.",
   sideEffects: "none" as const,
   authorization: { permission: STORAGE_TOOL_PERMISSION },
   inputSchema: { type: "object", additionalProperties: false, properties: {} },

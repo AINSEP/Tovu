@@ -1,4 +1,4 @@
-import { operationsMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata } from "./admin-parity.js";
+import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -52,7 +52,7 @@ import { toolMetadata as localAccess } from "./local-access.js";
 import { toolMetadata as routines } from "@jini-ai/core/tool-metadata/routines";
 import { toolMetadata as search } from '@jini-ai/core/tool-metadata/search';
 import { toolMetadata as seo } from '@jini-ai/core/tool-metadata/seo';
-import { toolMetadata as server_logs } from '@jini-ai/core/tool-metadata/server-logs';
+import { toolMetadata as server_logs } from './server-logs.js';
 import { toolMetadata as observability } from '@jini-ai/core/tool-metadata/observability';
 import { toolMetadata as settings } from '@jini-ai/core/tool-metadata/settings';
 import { toolMetadata as visitor_tools } from '@jini-ai/core/tool-metadata/visitor-tools';
@@ -84,6 +84,17 @@ export const siteBackupToolMetadata = createSiteBackupToolMetadata({ archiveLabe
 export const agentPluginsToolMetadata = createAgentPluginsToolMetadata({ bundledThemePluginId: 'tovu-theme' });
 export const pluginRuntimeToolMetadata = createPluginRuntimeToolMetadata({ pluginKeyword: 'tovu-plugin' });
 export const siteGuideToolMetadata = createSiteGuideToolMetadata({ productName: 'Tovu' });
+/** The host credential card accepts email API credentials alongside its other provider kinds. */
+export const customCredentialToolMetadata = {
+  ...custom_credentials,
+  credential_save: {
+    ...custom_credentials.credential_save,
+    search: {
+      ...custom_credentials.credential_save.search,
+      keywords: `${custom_credentials.credential_save.search.keywords} email API mail delivery provider key`,
+    },
+  },
+};
 
 /** Owner policy: classify the action rather than the input's write-shaped fields.
  * ONE reviewed declaration per owning domain. Reversible actions run directly: read, edit (which
@@ -136,11 +147,11 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     ...content_types,
     collection_type_set_availability: reversibleCmsAction({ id: 'collection_type_set_availability', catalog: contentTypesAgentToolCatalog }),
   } },
-  { domain: 'custom-credentials', tools: custom_credentials },
+  { domain: 'custom-credentials', tools: customCredentialToolMetadata },
   { domain: 'database', tools: database },
   { domain: 'database-transfer', tools: database_transfer },
   { domain: 'deploy-ops', tools: deployOpsToolMetadata },
-  { domain: 'deployments', tools: deployments },
+  { domain: 'deployments', tools: { ...deployments, ...publishCredentialVerifyMetadata, ...publishHistoryMetadata } },
   { domain: 'domain-dns', tools: domain_dns },
   { domain: 'email-templates', tools: { ...email_templates, ...emailTemplateRenameMetadata } },
   { domain: 'external-mcp', tools: external_mcp },
@@ -150,21 +161,21 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   } },
   { domain: 'forms', tools: forms },
   { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
-  { domain: 'fs-files', tools: fs_files },
+  { domain: 'fs-files', tools: { ...fs_files, ...fsCustomRootMetadata } },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
   { domain: 'mail-status', tools: mail_status },
-  { domain: 'media', tools: { ...media, ...mediaUsageMetadata } },
+  { domain: 'media', tools: { ...media, ...mediaUsageMetadata, ...mediaCaptionsMetadata } },
   { domain: 'media-generation', tools: media_generation },
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
   { domain: 'members', tools: members },
   { domain: 'navigation', tools: navigation },
-  { domain: 'newsletter', tools: newsletter },
+  { domain: 'newsletter', tools: { ...newsletter, ...newsletterImportMetadata } },
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
-  { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
+  { domain: 'plugin-runtime', tools: { ...pluginRuntimeToolMetadata, ...pluginPreviewMetadata } },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
   { domain: 'publish-content', tools: publish_content },
   { domain: 'recovery', tools: recovery },
@@ -175,8 +186,9 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'seo', tools: seo },
   { domain: 'server-logs', tools: server_logs },
   { domain: "admin-operations", tools: operationsMetadata },
+  { domain: "admin-status", tools: adminStatusMetadata },
   { domain: 'observability', tools: observability },
-  { domain: 'settings', tools: settings },
+  { domain: 'settings', tools: { ...settings, ...settingsResetMetadata } },
   { domain: 'visitor-tools', tools: visitor_tools },
   { domain: 'site-backup', tools: { ...siteBackupToolMetadata, ...staticOptionsMetadata } },
   { domain: 'site-evidence', tools: site_evidence },
@@ -186,14 +198,14 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },
-  { domain: 'skills', tools: skills },
+  { domain: 'skills', tools: { ...skills, ...skillsManageMetadata } },
   { domain: 'source-control', tools: source_control },
   { domain: 'system-storage', tools: storage },
   { domain: 'taxonomy', tools: {
     ...taxonomy,
     taxonomy_set_term_assignments: reversibleCmsAction({ id: 'taxonomy_set_term_assignments', catalog: taxonomyAgentToolCatalog }),
   } },
-  { domain: 'theme', tools: theme },
+  { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata } },
   { domain: 'trash', tools: trash },
   { domain: 'web', tools: web },
   { domain: 'web-screenshot', tools: web_screenshot },
@@ -201,3 +213,11 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'widgets', tools: widgets },
   { domain: 'workspace', tools: workspace },
 ] });
+
+export { publishCredentialVerifyMetadata };
+
+export { fsCustomRootMetadata };
+
+export { themeSaveOriginalMetadata };
+
+export { pluginPreviewMetadata };

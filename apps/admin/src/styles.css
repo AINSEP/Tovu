@@ -1919,6 +1919,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .notice.error, .sites-page .jini-notice.jini-notice-error, .jini-post-notice.jini-post-notice--error, .jini-notice.jini-notice-error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
 .notice.warning, .jini-post-notice.jini-post-notice--warning, .jini-notice.warning { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); margin: 0.6rem 0; }
 .notice.warning label, .jini-post-notice.jini-post-notice--warning label, .jini-notice.warning label { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.85rem; color: var(--fg-2); cursor: pointer; }
+/* The floating failure card sits over other text, and dark mode's `--danger-bg` is see-through. */
+.jini-admin-failure-notice > .notice.error { background: linear-gradient(var(--danger-bg), var(--danger-bg)) var(--bg); }
 /* Banner action pairs (2026-09-16) — the editors' notices put their buttons straight after the
    message (Load latest / Keep my edits, Restore / Discard, Save anyway / Keep editing), and JSX
    leaves no whitespace between them, so each pair rendered touching. Same `--space-2` step
@@ -1937,7 +1939,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    banner (amber warning / red error) still carries that tone as its text color: the owner asked for
    the box gone, not the visual weight a real, disclosed limitation like this one still needs. */
 .notice.recovery-plain-notice, .jini-notice.recovery-plain-notice { background: transparent; border: none; box-shadow: var(--jini-panel-shadow-flat); padding: 0; border-radius: 0; margin: 0; }
-.list-table, .jini-roles-list-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
+/* `separate`, not `collapse`: a browser ignores `border-radius` on a collapsed table's border, so the
+   square border showed as a notch at every rounded corner. Cells only draw their bottom line. */
+.list-table, .jini-roles-list-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
 .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 /* Title and slug cells are links in every list. Uncapped, one unbroken title set its column's width

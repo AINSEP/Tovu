@@ -11,6 +11,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { resolve as resolvePath } from "node:path";
 import { createRouteDeps } from "./server/runtime/composition/app.js";
+import { seedMemoryMediaTransform } from "./server/runtime/composition/memory-deps/media-transform.js";
 import { createServingApp } from "./server/runtime/composition/serving-app.js";
 import { bootLocalOwnerSignIn } from "./server/runtime/boot/local-owner-signin.js";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
@@ -273,6 +274,7 @@ async function openSiteDeps(_optional = {}) {
   const deps = useMemory
     ? createRouteDeps(memoryOptions)
     : await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(), overrides: { onStoreOpened: ({ store }, _optional = {}) => (opened.store = store) } });
+  if (useMemory) await seedMemoryMediaTransform({ deps });
   return { deps, opened };
 }
 

@@ -191,7 +191,7 @@ test("a listed trashItemId resolves the purge target while entityId still restor
   const plan = await purge.prepare(spec.name, id, "principal-1");
   assert.deepEqual(plan.details, [
     { label: "Count", value: "1" },
-    { label: "post", value: "title of content-1", description: "Trash ID: trash-row-1" },
+    { label: "post", value: "title of content-1", description: `Moved to Trash ${NOW.slice(0, 10)} at ${NOW.slice(11, 16)} UTC` },
   ]);
 
   await assert.rejects(purge.prepare(spec.name, listed.entityId, "principal-1"), {

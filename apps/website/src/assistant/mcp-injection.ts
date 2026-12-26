@@ -26,6 +26,9 @@ import * as httpMcp from "@jini-ai/mcp";
 
 const require = createRequire(import.meta.url);
 
+/** The site connector has its own entry in the CLI settings shared by desktop and other hosts. */
+export const SITE_MCP_SERVER_NAME = "tovu-site";
+
 /** Library-only HTTP surface; eligible runs prepare their own listener. */
 type HttpMcpModule = Pick<typeof import("@jini-ai/mcp"), "assembleRunToolHost" | "startMcpHttpToolServer"> & {
   readonly MCP_HTTP_SESSION_MODE_SUPPORTED?: boolean;

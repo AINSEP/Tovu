@@ -536,6 +536,34 @@ test("admin widgets embeds: insert -> remove -> reorder against a REAL post host
   assert.deepEqual((await deps.postRepo.findById({ workspaceId: WORKSPACE_ID, id: postId }))?.bodyJson, reordered.entry.bodyJson);
 });
 
+test("admin widgets routes: the where-used list names a post that embeds the widget", async (t) => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  await deps.identityReady;
+  const postId = "post-route-host-1";
+  await deps.postRepo.save(seedRouteHostPost() as never);
+  const createW = await fetch(`${baseUrl}${BASE}/widgets`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ widgetType: "text", title: "Named source widget", config: { body: "hi" } }),
+  });
+  const { widget } = (await createW.json()) as { widget: { id: string } };
+  const insertRes = await fetch(`${baseUrl}${BASE}/entries/${postId}/widget-embeds`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ baseVersion: 1, widgetEntryId: widget.id }),
+  });
+  assert.equal(insertRes.status, 201, await insertRes.clone().text());
+
+  type Used = { whereUsed: { references: Array<{ title?: string; entryKind?: string; slug?: string }> } };
+  for (const path of [`/widgets/${widget.id}`, `/widgets/tools/diagnose/${widget.id}`]) {
+    const res = await fetch(`${baseUrl}${BASE}${path}`, { headers: { cookie } });
+    assert.equal(res.status, 200);
+    const [source] = ((await res.json()) as Used).whereUsed.references;
+    assert.deepEqual([source?.title, source?.entryKind, source?.slug], ["Route Host Post", "post", "route-host-post"], path);
+  }
+});
+
 test("admin widgets embeds: failed change-set recording restores a mutated post forward", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);

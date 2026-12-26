@@ -24,11 +24,13 @@ test("site creation and import reject every Windows device name, mixed case and 
   }
 });
 
-test("site creation and import reject trailing dots/spaces instead of trimming them away", async () => {
+test("site creation rejects trailing dots/spaces; an import title may end in them because its folder name is the slug", async () => {
   for (const name of ["site.", "site ", "site. "]) {
     await assert.rejects(createSite({ name }), refusal);
-    assert.throws(() => importSiteSlug({ displayName: name }), refusal);
+    // Jini 0.7.48 ignores only the trailing characters of an import TITLE ("Acme Inc."); the folder name is the slug.
+    assert.equal(importSiteSlug({ displayName: name }), "site");
   }
+  assert.equal(importSiteSlug({ displayName: "Acme Inc." }), "acme-inc");
   assert.throws(() => importSiteSlug({ displayName: "CON!" }), refusal, "slugification must not manufacture a device name");
   for (const name of ["con-site", "com0", "com10", "lpt0", "lpt10", "auxiliary"]) {
     assert.equal(importSiteSlug({ displayName: name }), name);

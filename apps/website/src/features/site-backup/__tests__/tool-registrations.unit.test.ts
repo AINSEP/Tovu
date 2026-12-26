@@ -360,7 +360,11 @@ test("share tools use the site-bound backend and authorize before every effect",
   const tools = new Map(registrations.map(r => [r.descriptor.id, r]));
   assert.deepEqual(await call(tools.get("site_share_create")!, {}), row);
   assert.deepEqual(await call(tools.get("site_export_static")!, {}), staticRow);
-  assert.match(tools.get("site_export_static")!.descriptor.description ?? "", /extract the ZIP, then open index.html in a browser/i);
+  // Jini moved the "extract the ZIP, then open index.html" steps into the result message it returns
+  // after a finished export; the description now says the copy opens from disk with no server.
+  const staticDescription = tools.get("site_export_static")!.descriptor.description ?? "";
+  assert.match(staticDescription, /offline-browsable static copy of this site \(open index\.html from disk with no server required\)/);
+  assert.match(staticDescription, /private static ZIP \(with index\.html, README\.txt, sites\/<theme>\/, and media\/\)/);
   assert.deepEqual(await call(tools.get("site_share_list")!, {}), { shares: [row] });
   assert.equal((await call(tools.get("site_share_revoke")!, { shareId: row.shareId }) as Result).status, "revoked");
   const before = [...calls];
@@ -895,10 +899,11 @@ test("a credential that becomes unreadable between plan and confirm is CREDENTIA
   assert.deepEqual(h.github.writes(), []);
 });
 
-test("the site_backup_* tool copy names no host: the host's name, API origin and file limit come from its plugin via source_control_get_capabilities", () => {
+test("the site_backup_* tool copy names no host: the host's name, API origin and file limit come from its plugin via source_control_get_capabilities", t => {
   const copy = JSON.stringify(siteBackupAgentToolCatalog);
   assert.doesNotMatch(copy, /github|100 MiB/i);
   assert.match(copy, /source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes/);
+  assert.match(harness(t).planTool.descriptor.description ?? "", /source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes/);
 });
 
  test("n06: repository write runs without a confirmation channel", async (t) => {

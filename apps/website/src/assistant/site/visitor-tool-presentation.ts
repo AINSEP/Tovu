@@ -37,6 +37,7 @@ export const VISITOR_TOOL_PRESENTATION = {
   'page.click': { displayTitle: 'Use public page controls', displayDescription: 'Operates reviewed menus and disclosures. Submitting a form requires confirmation.' },
   'page.fill': { displayTitle: 'Fill public form fields', displayDescription: 'Fills a reviewed field after visitor confirmation.' },
   'page.select_option': { displayTitle: 'Choose public form options', displayDescription: 'Changes a reviewed selection after visitor confirmation.' },
+  'page.set_checked': { displayTitle: 'Tick public form boxes', displayDescription: 'Ticks or unticks a reviewed checkbox, radio or switch after visitor confirmation.' },
   site_guide: {
     displayTitle: "Site guide",
     displayDescription: "Shows visitors what the assistant can do.",

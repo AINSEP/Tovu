@@ -17,7 +17,7 @@ export interface CreateAppOptions {
   siteListener?: () => import("../boot/site-listener-origin.js").SiteListener;
   /** Serving process only. Uses the same listener/daemon/store stop as signals, with a sleep code. */
   stopForIdle?: (input: { exitCode: number }) => void;
-  /** Only createServingApp activates process-owned federation listeners and capability recovery. */
+  /** Only createServingApp activates process-owned federation listeners, plugin-change subscriptions and capability recovery. */
   activateAssistantFederation?: true;
   /** Hermetic integration seam; production uses the module's single default surface. */
   assistantToolSurface?: ReturnType<typeof createAssistantByokModule>["toolSurface"];

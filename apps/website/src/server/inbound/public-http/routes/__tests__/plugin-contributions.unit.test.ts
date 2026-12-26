@@ -157,13 +157,24 @@ test('a disabled activation row is 404 NOT_FOUND before auth and the handler run
   assert.equal(guarded, false); assert.equal(ran, false);
 });
 
+/** Jini answers an unreported route failure with fixed copy plus one ERR reference, in the message and as requestId. */
+async function assertPluginRouteFailed(response: Response): Promise<void> {
+  const body = await response.json() as { requestId?: string };
+  assert.match(body.requestId ?? '', /^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  assert.deepEqual(body, {
+    code: 'PLUGIN_ROUTE_FAILED',
+    message: `The plugin request could not be completed. Try again, or report this error ID. (error ${body.requestId})`,
+    requestId: body.requestId,
+  });
+}
+
 test('an activation lookup failure before auth is 500 PLUGIN_ROUTE_FAILED', async t => {
   const repo = new InMemoryPluginActivationRepo();
   const failing: PluginActivationRepoPort = { save: record => repo.save(record), deleteActivation: input => repo.deleteActivation(input), listAll: () => repo.listAll(), getActivation: async () => { throw new Error('db down'); } };
   const h = await harness(t, { activationRepo: failing });
   const response = await h.call('/echo');
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { code: 'PLUGIN_ROUTE_FAILED' });
+  await assertPluginRouteFailed(response);
 });
 
 /** Activation repo whose answers come from a scripted queue, to model a disable racing a request. */
@@ -247,7 +258,7 @@ test('malformed JSON is 400 INVALID_BODY', async t => {
   const h = await harness(t);
   const response = await h.call('/echo', jsonPost('{'));
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { code: 'INVALID_BODY' });
+  assert.deepEqual(await response.json(), { code: 'INVALID_BODY', message: 'Send a valid JSON request body.' });
 });
 
 test('a body over the public cap is 413 PAYLOAD_TOO_LARGE', async t => {
@@ -273,7 +284,7 @@ test('an auth port error that is not a parse failure is 500 PLUGIN_ROUTE_FAILED'
   const h = await harness(t, { auth, routes: [route({ access: 'member' })] });
   const response = await h.call('/echo');
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { code: 'PLUGIN_ROUTE_FAILED' });
+  await assertPluginRouteFailed(response);
 });
 
 test('an error raised after the response was sent is left to Express and the sent response stands', async t => {

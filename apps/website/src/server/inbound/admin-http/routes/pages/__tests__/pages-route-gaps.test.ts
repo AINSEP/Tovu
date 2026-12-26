@@ -21,6 +21,7 @@ import { registerAdminPageGetRoute } from "#src/server/runtime/composition/modul
 import { registerAdminPageListRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateHtmlRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/modules/pages";
+import { registerAdminPostUpdateRoute } from "#src/server/runtime/composition/modules/posts";
 
 /**
  * @file The admin Pages routes' error and fallback arms that the real-composition suites
@@ -29,9 +30,9 @@ import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/mo
  * permission lookup, an Idempotency-Key replay on update, a change-set persistence failure after
  * the write applied, and requests carrying no JSON body at all.
  *
- * Harness: the six registrars on a bare `express()` app over real `createRouteDeps()` repos, with
- * `res.locals.principal` stubbed (authentication is `requireAdminSession`'s job, not these routes')
- * and `authorize` allowing unless a test says otherwise. The `?? ""` param fallbacks follow this
+ * Harness: the six Pages registrars and the Posts update registrar on a bare `express()` app over
+ * real `createRouteDeps()` repos. `res.locals.principal` stands in for `requireAdminSession`,
+ * and `authorize` allows requests unless a test says otherwise. The `?? ""` param fallbacks follow this
  * repo's 2026-09-03 convention (`posts/__tests__/update.test.ts`): Express always populates a matched
  * `:param`, so those guards are exercised with a hand-built `req` that omits it.
  */
@@ -101,6 +102,7 @@ function buildApp(options: { jsonParser?: boolean } = {}) {
     registerAdminPageUpdateRoute,
     registerAdminPageUpdateHtmlRoute,
     registerAdminPageDeleteRoute,
+    registerAdminPostUpdateRoute,
   ]) {
     register({ errors: routeErrors, app, deps });
   }
@@ -343,6 +345,24 @@ test("pages update: replaying an Idempotency-Key is 409 DUPLICATE_COMMAND naming
   assert.equal(body.code, "DUPLICATE_COMMAND");
   assert.equal(typeof body.changeSetId, "string");
   assert.ok(body.changeSetId.length > 0);
+});
+
+test("page update routes let an automatic draft slug follow the new title", async (t) => {
+  const { app } = buildApp();
+  const baseUrl = await startTestServer(app, t);
+  for (const resource of ["pages", "posts"]) {
+    const page = await createPage(baseUrl, `Draft from ${resource}`);
+    const response = await fetch(`${baseUrl}${PAGES.replace(/pages$/, resource)}/${page.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: `Renamed from ${resource}`, slug: page.slug, bodyJson: VALID_BODY_JSON,
+        status: "draft", expectedVersion: page.version, pageSlugFromTitle: true,
+      }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).post.slug, `renamed-from-${resource}`);
+  }
 });
 
 test("pages update: a change-set record failure after the edit applied is rolled back to the exact prior page and surfaces as a 500", async (t) => {

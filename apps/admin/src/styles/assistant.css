@@ -69,8 +69,7 @@ operator may never open would leave the dropdown unstyled exactly when it is use
 :root {
   --admin-chat-fab-size: 56px;
   /* The FAB is the top in-page layer (owner, 2026-10-06: "the chatfab should always have the
-     highest z"). It sits above every non-blocking layer: the phone sheet (55), the phone nav drawer
-     and its backdrop (50/45), toasts (60), sticky bars, and portaled tooltips/row menus (70). Only
+     highest z"). It sits above every non-blocking layer: the phone sheet (55), toasts (60), sticky bars, and portaled tooltips/row menus (70). Only
      blocking modals with a backdrop sit above it, at 80 and up (`.settings-dialog-backdrop`, the
      package/template source modals, the Jini dialogs), plus the popovers those modals open
      (`.select-panel`, `.jini-ui-info-tip-bubble`). `chat-fab-z-order-css.unit.test.ts` enforces this, so a
@@ -149,6 +148,21 @@ operator may never open would leave the dropdown unstyled exactly when it is use
   flex: 0 0 auto;
   margin: 0;
   padding: 0.5rem 1rem;
+}
+
+/* The dock's own failure line (assistant could not start, chat could not be copied). As a direct child
+   it took the dock's `flex: 1` and half its height; the top margin clears the bar's 48px of buttons. */
+.admin-chat-dock > .jini-chat-pane__notice {
+  flex: 0 0 auto;
+  margin: 48px 12px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .admin-chat-dock > .chat-sheet-bar,
@@ -284,6 +298,9 @@ operator may never open would leave the dropdown unstyled exactly when it is use
    phone) had its "Delete theme…" item under the FAB (Chrome check, 2026-10-11). The menu is
    transient and the operator just opened it; the FAB is back on top the moment it closes. */
 body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-popup) .chat-fab { z-index: 69; }
+/* Same answer for the phone nav drawer (50) and its backdrop (45, styles.css): both show only while
+   the drawer is open, and a FAB dragged left covered a menu item in it (2026-12-22). */
+.jini-admin-layout:has(.sidebar-backdrop) .chat-fab { z-index: 44; }
 
 /* Desktop open state: the composer is pinned to the dock's bottom edge, which is exactly where the
    FAB rests, so the FAB covered Send. Reserving an 84px strip under the composer for it left the
@@ -1888,6 +1905,9 @@ button.jini-composer-leading,
 .admin-chat-dock .jini-message-assistant:has(.jini-agent-failure) > .jini-message-error {
   display: none;
 }
+/* The notice inside draws the box; the wrapper's own `.jini-message-error` fill drew a second one. */
+.admin-chat-dock .jini-agent-failure { padding: 0; background: none; }
+.admin-chat-dock .jini-agent-failure > button { margin-top: 8px; }
 .admin-chat-dock .jini-agent-failure p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 .admin-chat-dock .jini-agent-failure summary { cursor: pointer; }
 .admin-chat-dock .jini-agent-failure pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
@@ -1944,6 +1964,24 @@ button.jini-composer-leading,
   padding-left: 0;
   border-left: 0;
 }
+
+/* Jini gives "Retry turn" and "Copy details" no class, so they took the admin's filled primary button
+   and towered over the 24px icons beside them. */
+.admin-chat-dock .jini-message-actions > button:not([class]),
+.admin-chat-dock .jini-agent-failure details > button:not([class]) {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.admin-chat-dock .jini-message-actions > button:not([class]) { margin-left: 4px; }
+.admin-chat-dock .jini-message-actions > button:not([class]):hover,
+.admin-chat-dock .jini-agent-failure details > button:not([class]):hover { background: var(--surface-2); }
 
 /* #6 (spacing half): the stop/error line sat flush under the footer. */
 .jini-chat-pane .jini-message-usage + .jini-message-error { margin-top: 8px; }

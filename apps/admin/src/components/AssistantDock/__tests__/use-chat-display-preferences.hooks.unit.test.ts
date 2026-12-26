@@ -106,7 +106,8 @@ describe("useChatDisplayPreferences", () => {
 
     // Optimistic: the pane gets the new mode before the save settles.
     expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" });
-    expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" }, previous: DEFAULT_CHAT_DISPLAY }]);
+    // Jini 0.7.48 saves edits in order through a queue, so the write starts a tick after the change.
+    await waitFor(() => expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, toolCalls: "hidden" }, previous: DEFAULT_CHAT_DISPLAY }]));
     await waitFor(() => expect(result.current.preferences.toolCalls).toBe("hidden"));
     expect(result.current.saveFailed).toBe(false);
   });
@@ -135,11 +136,14 @@ describe("useChatDisplayPreferences", () => {
         result.current.update(patch);
         result.current.update(reversal);
       });
-      expect(port.saves).toEqual([
-        { next: { ...DEFAULT_CHAT_DISPLAY, ...patch }, previous: DEFAULT_CHAT_DISPLAY },
-        { next: DEFAULT_CHAT_DISPLAY, previous: { ...DEFAULT_CHAT_DISPLAY, ...patch } },
-      ]);
-      await act(async () => pending.forEach((resolve) => resolve()));
+      const flipSave = { next: { ...DEFAULT_CHAT_DISPLAY, ...patch }, previous: DEFAULT_CHAT_DISPLAY };
+      const reversalSave = { next: DEFAULT_CHAT_DISPLAY, previous: { ...DEFAULT_CHAT_DISPLAY, ...patch } };
+      // Jini 0.7.48 saves edits in order: the reversal waits for the flip's save to settle, and still
+      // diffs against the flip (the last requested value), not a copy the settings feed has not re-read.
+      await waitFor(() => expect(port.saves).toEqual([flipSave]));
+      await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+      await waitFor(() => expect(port.saves).toEqual([flipSave, reversalSave]));
+      await act(async () => pending.splice(0).forEach((resolve) => resolve()));
       expect(port.stored).toEqual(DEFAULT_CHAT_DISPLAY);
       expect(result.current.preferences).toEqual(DEFAULT_CHAT_DISPLAY);
     },
@@ -153,10 +157,12 @@ describe("useChatDisplayPreferences", () => {
     act(() => result.current.update({ showThinking: true }));
 
     expect(result.current.preferences).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: true });
-    expect(port.saves.at(-1)?.previous).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: false });
+    await waitFor(() => expect(port.saves.at(-1)?.previous).toEqual({ toolCalls: "show", showUsageLine: true, showThinking: false }));
   });
 
-  it("reports a failed save and still applies the choice for the session", async () => {
+  // Jini 0.7.49: a choice that could not be saved is not kept on screen as if it had been (the pane would
+  // disagree with what a reload shows); the last saved choice returns and the failure stays visible.
+  it("reports a failed save and shows the last saved choice again", async () => {
     const port = fakePort();
     port.failSaves = true;
     const { result } = renderHook(() => useChatDisplayPreferences(port));
@@ -164,13 +170,17 @@ describe("useChatDisplayPreferences", () => {
 
     await act(async () => result.current.update({ showUsageLine: false }));
 
-    expect(result.current.saveFailed).toBe(true);
-    expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, showUsageLine: false });
+    await waitFor(() => expect(result.current.saveFailed).toBe(true));
+    expect(result.current.preferences).toEqual(DEFAULT_CHAT_DISPLAY);
+    expect(port.saves).toEqual([{ next: { ...DEFAULT_CHAT_DISPLAY, showUsageLine: false }, previous: DEFAULT_CHAT_DISPLAY }]);
 
-    // The next save that works clears the error.
+    // The next save that works clears the error, builds on the last saved choice (the failed edit is not
+    // silently retried), and shows the new choice.
     port.failSaves = false;
-    await act(async () => result.current.update({ showThinking: true }));
+    await act(async () => result.current.update({ showThinking: false }));
     await waitFor(() => expect(result.current.saveFailed).toBe(false));
+    expect(port.saves.at(-1)).toEqual({ next: { ...DEFAULT_CHAT_DISPLAY, showThinking: false }, previous: DEFAULT_CHAT_DISPLAY });
+    await waitFor(() => expect(result.current.preferences).toEqual({ ...DEFAULT_CHAT_DISPLAY, showThinking: false }));
   });
 
   it("drops the optimistic copy once stored values agree, so a change made elsewhere shows up", async () => {

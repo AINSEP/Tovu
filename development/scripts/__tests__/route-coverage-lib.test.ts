@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { pct } from "@jini-ai/devops/checks/coverage";
-import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage } from "../route-coverage-lib.js";
+import {
+  isIntegrationTestFile,
+  isMeasurableRouteFile,
+  loadCompletedRouteCoverage,
+  loadLcov,
+  loadRouteCoverage,
+  mergeRouteTiers,
+  requireCompletedRouteTaps,
+} from "../route-coverage-lib.js";
 
 /**
  * @file Direct coverage for `isIntegrationTestFile` and `isMeasurableRouteFile` — the canonical
@@ -122,4 +130,66 @@ test("loadLcov normalizes records and counters; loadRouteCoverage filters source
 
 test("isIntegrationTestFile: a repo-relative path that starts at __tests__/integration/ is integration (shared classifier)", () => {
   assert.equal(isIntegrationTestFile("__tests__/integration/boot.test.ts"), true);
+});
+
+const MERGE_ROUTE = "apps/website/src/server/inbound/public-http/routes/merge-subject.ts";
+
+function record(body: string[], file = MERGE_ROUTE): string {
+  return ["TN:", `SF:${file}`, ...body, "end_of_record", ""].join("\n");
+}
+
+test("mergeRouteTiers: unions lines and takes branch and function figures from the better run", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "route-coverage-merge-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const load = (name: string, contents: string) => {
+    const lcovPath = path.join(dir, `${name}.info`);
+    writeFileSync(lcovPath, contents);
+    return loadCompletedRouteCoverage({ lcovPath });
+  };
+  // Each run executes a line the other missed, and lists a different number of branches/functions.
+  const unit = load("unit", record(["FNF:4", "FNH:1", "BRF:2", "BRH:2", "DA:1,3", "DA:2,0", "DA:3,0", "LF:3", "LH:1"]));
+  const integration = load(
+    "integration",
+    record(["FNF:2", "FNH:2", "BRF:6", "BRH:3", "DA:1,0", "DA:2,5", "DA:3,0", "LF:3", "LH:1"]) +
+      record(["FNF:1", "FNH:1", "BRF:1", "BRH:1", "DA:1,1", "LF:1", "LH:1"], MERGE_ROUTE.replace("subject", "only"))
+  );
+
+  const [both, only] = mergeRouteTiers({ tiers: [unit, integration] }).map(({ entries: _entries, ...row }) => row);
+  assert.deepEqual(both, { file: MERGE_ROUTE, lf: 3, lh: 2, brf: 2, brh: 2, fnf: 2, fnh: 2 });
+  assert.equal(only!.lh, 1);
+});
+
+test("loadCompletedRouteCoverage: rejects a missing, empty or unfinished report", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "route-coverage-lcov-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lcovPath = path.join(dir, "lcov.integration.info");
+  const read = () => loadCompletedRouteCoverage({ lcovPath });
+  assert.throws(read, /ENOENT/);
+  for (const contents of ["", "TN:\n", `TN:\nSF:${MERGE_ROUTE}\nDA:1,1\nLF:1\nLH:1\n`]) {
+    writeFileSync(lcovPath, contents);
+    assert.throws(read, /empty or unfinished/);
+  }
+  writeFileSync(lcovPath, record([]));
+  assert.throws(read, /no measurable route coverage/);
+  writeFileSync(lcovPath, record(["DA:1,1", "LF:1", "LH:1"]));
+  assert.equal(read().length, 1);
+});
+
+test("the route floor requires a completed TAP report from every expected shard", t => {
+  const directory = mkdtempSync(path.join(tmpdir(), "route-floor-tap-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const tier = { directory, tier: "unit" };
+  const options = { shardCount: "2" };
+  const complete = "# tests 1\n# duration_ms 2\n";
+  for (const i of [1, 2]) {
+    const folder = path.join(directory, "shards", `route-coverage-unit-${i}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "test-results.unit.tap"), i === 1 ? complete : "TAP version 13\n");
+  }
+  assert.throws(() => requireCompletedRouteTaps(tier, options), /empty or unfinished/);
+  const second = path.join(directory, "shards", "route-coverage-unit-2", "test-results.unit.tap");
+  writeFileSync(second, complete);
+  assert.doesNotThrow(() => requireCompletedRouteTaps(tier, options));
+  rmSync(second);
+  assert.throws(() => requireCompletedRouteTaps(tier, options), /ENOENT/);
 });

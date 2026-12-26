@@ -34,6 +34,7 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 
 interface SiteImportTabProps {
   t: Translate;
+  useLiveTransferHook?: typeof useLiveTransfer;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useImport?: typeof useWiredSiteImport;
   /** Same seam, for the live website's new site. */
@@ -46,9 +47,9 @@ interface SiteImportTabProps {
   canMakeSites?: boolean;
 }
 
-export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
+export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveTransferHook = useLiveTransfer, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
   const controller = useImport({ t });
-  const transferRoot = useLiveTransfer({ id: "import", controller });
+  const transferRoot = useLiveTransferHook({ id: "import", controller });
   const liveSite = useLiveSite({ t });
   const desktop = useDesktop({ t });
   const mode = liveImportMode({ arrivedForImport: controller.arrivedForImport, canMakeSites }, { desktopImport: desktop.available });
@@ -62,7 +63,7 @@ export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite =
       </div>
       <ImportProgress controller={controller} t={t} />
       <div className="onboarding-card">
-        <ArchiveSource controller={controller} t={t} />
+        {controller.unsupportedHere ? <ArchiveUnsupported t={t} /> : <ArchiveSource controller={controller} t={t} />}
         {mode === "desktop"
           ? <DesktopImportSource controller={controller} desktop={desktop} t={t} />
           : <LiveWebsiteSource controller={controller} liveSite={liveSite} mode={mode} t={t} />}
@@ -76,6 +77,20 @@ export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite =
 /** Opens the drop zone's own file picker, so the button and a click on the zone are one flow. */
 function openZonePicker({ zone }: { zone: HTMLElement | null }, _options = {}): void {
   zone?.querySelector<HTMLInputElement>('input[type="file"]')?.click();
+}
+
+/** "From a .tovu.zip or share link" on a host that can't make a site: no file or link controls, which
+ *  took input that could never be imported. How to get another site is said once, just below, by
+ *  {@link LiveWebsiteSource}. */
+function ArchiveUnsupported({ t }: { t: Translate }) {
+  return (
+    <div className="onboarding-section">
+      <div className="onboarding-section-head">
+        <h3 className="onboarding-section-title">{t("From a .tovu.zip or share link")}</h3>
+        <p className="onboarding-section-lead">{t("This host can't make new sites, so it can't import a .tovu.zip or share link here.")}</p>
+      </div>
+    </div>
+  );
 }
 
 /** "From a .tovu.zip or share link": a file OR a link, one Import button. */
@@ -131,9 +146,7 @@ function ArchiveSource({ controller, t }: { controller: SiteImportController; t:
           {...agentHandle({ handle: "sites-import-link" }, { role: "field", label: "Tovu share link to import" })}
         />
       </div>
-      {controller.unsupportedHere
-        ? <div className="notice" role="status">{t("This host can't make new sites, so it can't import a .tovu.zip or share link here.")}</div>
-        : controller.importError ? <div className="notice error" role="alert">{controller.importError}</div> : null}
+      {controller.importError ? <div className="notice error" role="alert">{controller.importError}</div> : null}
       <div className="site-transfer-actions">
         <button type="submit" className="btn-primary" disabled={!controller.canImport || controller.importing} aria-busy={controller.importing}
           {...agentHandle({ handle: "sites-import-start" }, { role: "button", label: "Import the link or zip as a new site" })}>

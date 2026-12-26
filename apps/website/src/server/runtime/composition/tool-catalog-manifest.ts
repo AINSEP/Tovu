@@ -22,7 +22,7 @@ import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { WEB_FETCH_PER_HOST } from "#src/features/web/policy";
 import { WEB_READ_PERMISSION, webAgentToolCatalog } from "#src/features/web/agent-tools";
 import { fetchWebPage } from "#src/features/web/web-page";
-import { readPageBodyOptions, shapePageBody } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { readPageBodyOptions, shapePageBody } from "@jini-ai/observability/web-evidence/page-body";
 import { webScreenshotAgentToolCatalog, WEB_SCREENSHOT_PERMISSION } from "#src/features/web-screenshot/catalog-host";
 import { createWebScreenshotService, readWebScreenshotInput } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { bundledAgentPluginsDir } from "./site-paths.js";
@@ -47,6 +47,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import { requireHumanConfirm as requireRoutineHumanConfirm } from "#src/contracts/core/human-confirm";
@@ -83,8 +84,7 @@ import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } from "./modules/storage-routes.js";
 import { accessRisk, buildAccessTools, buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
-import { contributeObservabilityTools } from "@jini-ai/diagnostics/observability/tool-registrations";
-import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
+import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { createDraftCaptureOpener } from "#src/server/runtime/composition/draft-capture";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
@@ -109,18 +109,18 @@ import { createDefaultHttpClient } from "#src/platform/http/client";
 import type { EgressPolicy } from "@jini-ai/core/contracts/runtime";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY, createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
-import { renderPublicPage, createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { renderPublicPage, createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/observability/web-evidence/playwright";
 import { contributeWebTools } from "@jini-ai/platform/web/tool-registrations";
 import type { WebFetchPorts } from "#src/features/web/web-page";
 import { htmlToMarkdown } from "@jini-ai/platform/web";
-import { contributeWebScreenshotTools } from "@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations";
+import { contributeWebScreenshotTools } from "@jini-ai/observability/web-evidence/web-screenshot/tool-registrations";
 import { importPlaywrightChromium, playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 import { createPageCaptureForHost } from "@jini-ai/integrations/web-screenshot/desktop-page-capture";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
 import { captureRootFor, createCaptureFileWriter } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { captureWriterFence } from "./modules/screenshot-storage.js";
 import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
-import { createPlaywrightPageCapture } from "@jini-ai/diagnostics/web-evidence/playwright-page-capture";
+import { createPlaywrightPageCapture } from "@jini-ai/observability/web-evidence/playwright-page-capture";
 import { CAPTURE_LIMITS, PageCaptureError } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { desktopRenderForHost } from "#src/platform/headless-browser/desktop-render";
 import { RenderServiceError } from "@jini-ai/desktop-host";
@@ -143,6 +143,11 @@ import { contributePluginsTools } from "#src/features/plugin-runtime/tool-regist
 import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
+import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
+import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
+import { contributeThemeSaveOriginalTools } from "#src/features/theme/save-original-tool";
+import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
+import { contributePublishCredentialVerifyTools } from "#src/features/deployments/publish-credential-verify-tool";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
@@ -168,6 +173,7 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "#src/features/media/captions-tool";
 import { buildMediaUsageRegistrations, contributeMediaTools, mediaUsageRisk, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -188,6 +194,7 @@ import { membersMailTransport } from "#src/features/members/mail-transport";
 import { contributeMenusTools } from "#src/features/navigation/tool-registrations";
 import { contributeNewsletterTools } from "#src/features/newsletter/tool-registrations";
 import { contributeNewsletterDeliveryTools } from "#src/features/newsletter/delivery/tool-registrations";
+import { contributeNewsletterImportTools } from "#src/features/newsletter/import-tool";
 import { contributeRedirectsTools } from "@jini-ai/cms/redirects/site/tool-registrations";
 import { toolMetadata as redirectsToolMetadata } from "@jini-ai/core/tool-metadata/redirects";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
@@ -491,6 +498,7 @@ function installAdminParityTools({ contributions }: { contributions: AssistantTo
   contributions.contributors.register({ contribution: { domain: "external-mcp-grants", risk: accessRisk, build: buildAccessTools } });
   contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
     build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
+  contributions.contributors.register({ contribution: { domain: "media-captions", risk: mediaCaptionsRisk, build: deps => buildMediaCaptionsRegistrations(deps) } });
   contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
     build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
   contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,
@@ -571,7 +579,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   /** Defaults to this process's captured console buffer. */
   // Now: the server-logs tool's log source is `ServerLogsToolDeps.serverLogs`, bound here to that buffer.
   contributions.contributors.register({ contribution: { domain: "system-server-logs", risk: diagnosticsRisk, build: deps => buildDiagnostics({ ...deps, serverLogs: processServerLogSource }) } });
-  contributions.contributors.register({ contribution: contributeObservabilityTools({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }) });
+  contributions.contributors.register({ contribution: contributeObservabilityTools({}) });
   // `search_agent_plugin_local` — a STATIC tool (id/schema known at module load); the DYNAMIC
   // `agent_plugin_<pluginId>` tools this same domain also owns are registered separately, directly
   // onto the `ToolRegistry`, by `agent-daemon-server.ts`'s own `registerInstalledAgentPluginTools`
@@ -586,7 +594,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   // this plugin's account" tool any OAuth-authenticated Agent Plugin uses. Its access-token
   // fallback now uses credential_save with kind agent-plugin-token below. Static, same seam as `search_agent_plugin_local` above.
   contributions.contributors.register({ contribution: { ...contributeAgentPluginConnectTools(), build: (deps, surfaces) => {
-    const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) });
+    const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: deps.originRegistry });
     return contributeAgentPluginConnectTools().build({ ...deps,
       ...composeAgentPluginConnectServices({ loadCards, httpClient: deps.customCredentialsHttpClient,
         externalMcpOAuth: deps.externalMcpOAuth, apiConnections: deps.apiConnections }),
@@ -663,6 +671,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
+  contributions.contributors.register({ contribution: contributeNewsletterImportTools() });
   contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
@@ -686,6 +695,11 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
+  contributions.contributors.register({ contribution: contributeSkillsManageTools() });
+  contributions.contributors.register({ contribution: contributePluginPreviewTools() });
+  contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });
+  contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
+  contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
@@ -725,6 +739,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSiteGuideTools({}) });
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
+  contributions.contributors.register({ contribution: contributeAdminStatusTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });
@@ -802,7 +817,7 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
   contributions.contributors.register({ contribution: {
     domain: "credential-save", risk: credentialSaveDerivedRisk,
     build: (originalDeps, surfaces) => {
-      const loadPluginCredentialCards = createPluginCredentialCardsLoader({ agentPluginLayout: originalDeps.agentPluginLayout, loadMailCards: originalDeps.loadPluginCredentialCards ?? (async () => []) });
+      const loadPluginCredentialCards = createPluginCredentialCardsLoader({ agentPluginLayout: originalDeps.agentPluginLayout, loadMailCards: originalDeps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: originalDeps.originRegistry });
       const adaptersFor = (loadCards: LoadPluginCredentialCards) => {
         const routeDeps = { ...originalDeps, loadPluginCredentialCards: loadCards };
         const tokenDeps = { ...routeDeps, ...composeAgentPluginConnectServices({ loadCards, httpClient: routeDeps.customCredentialsHttpClient, externalMcpOAuth: routeDeps.externalMcpOAuth, apiConnections: routeDeps.apiConnections }) };

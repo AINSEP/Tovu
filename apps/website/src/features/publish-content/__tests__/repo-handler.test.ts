@@ -411,7 +411,9 @@ test("apply maps a configured conflict error class to a conflict row outcome", a
       assert.equal(err.rowOutcome, "conflict");
       // Same sentence `apply-loop.ts` builds for post's conflict classes today, so M-POST can delete
       // that special case without changing the reason text.
-      assert.equal(err.message, changedSincePlan({ entityType: "item", id: "x", detail: "item write conflict" }));
+      // Jini answers a listed conflict with a fixed instruction and never echoes the thrown text, which can carry storage detail.
+      assert.equal(err.message, changedSincePlan({ entityType: "item", id: "x", detail: "refresh the plan before applying again" }));
+      assert.doesNotMatch(err.message, /item write conflict/);
       return true;
     }
   );

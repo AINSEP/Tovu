@@ -44,6 +44,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - name: Install root dependencies (website-only)
+        id: install
         run: node development/scripts/install-without-desktop.mjs ci
       - uses: actions/cache@v4
         id: sdk
@@ -51,23 +52,28 @@ jobs:
           path: packages/sdk/dist
           key: sdk-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('packages/sdk/src/**', 'packages/sdk/tsconfig.json', 'packages/sdk/package.json', 'package.json', 'package-lock.json') }}
       - name: Build packages/sdk
-        if: steps.sdk.outputs.cache-hit != 'true'
+        id: sdk-build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outputs.cache-hit != 'true' }}
         run: npm run build --workspace=packages/sdk
       - name: Install admin dependencies
+        id: admin
         run: npm ci --prefix apps/admin
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Headless Chromium
+        id: browser
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: OpenCode CLI
+        id: cli
         run: |
           npm i -g opencode-ai
           opencode --version
       # OpenCode reports its own crashes to the chat only as "Unexpected server error" + an err_ ref (12-17: 68 of
       # 70 runs). Wrap the binary so every spawn also writes its debug log to stderr, teed into an uploaded folder.
       - name: Log every OpenCode spawn
+        id: spawn-log
         run: |
           real="$(command -v opencode)"
           mkdir -p "$RUNNER_TEMP/oc-wrap" "$RUNNER_TEMP/opencode-stderr"
@@ -75,10 +81,13 @@ jobs:
           chmod +x "$RUNNER_TEMP/oc-wrap/opencode"
           echo "$RUNNER_TEMP/oc-wrap" >> "$GITHUB_PATH"
       - name: Check the model key is configured
+        id: key
+        if: ${{ !cancelled() }}
         run: test -n "$SUBQ_API_KEY" || { echo "::error::Repo secret SUBQ_API_KEY is not set"; exit 1; }
 
       - name: Run the 20 flows
         id: flows
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.admin.outcome == 'success' && steps.browser.outcome == 'success' && steps.cli.outcome == 'success' && steps.spawn-log.outcome == 'success' && steps.key.outcome == 'success' }}
         continue-on-error: true
         # Below the job's 60 so a slow battery still reaches the evidence uploads.
         timeout-minutes: 48
@@ -89,7 +98,7 @@ jobs:
           npx --no-install playwright test "${args[@]}"
 
       - name: Upload Playwright report
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: savant-playwright-report
@@ -97,7 +106,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - name: Upload transcripts, screenshots and traces
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: savant-evidence
@@ -106,7 +115,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload OpenCode spawn logs
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: savant-opencode-stderr
@@ -116,15 +125,15 @@ jobs:
 
       - name: Summary table
         id: summary
-        if: always()
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: node development/scripts/savant-summary.mjs development/test-results/savant/results.json
 
       - name: Set job result from the flows
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           FLOWS: ${{ steps.flows.outcome }}
           SUMMARY: ${{ steps.summary.outcome }}
         run: |
           echo "flows=$FLOWS summary=$SUMMARY"
-          test "$FLOWS" = success && test "$SUMMARY" = success
+          test "$FLOWS $SUMMARY" = "success success"

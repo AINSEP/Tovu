@@ -55,6 +55,7 @@ jobs:
             apps/admin/package-lock.json
 
       - name: Install root dependencies
+        id: root-install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
@@ -62,6 +63,7 @@ jobs:
         run: node development/scripts/install-without-desktop.mjs ci
 
       - name: Persisted-name comparison against the merge-base (blocking)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # dg-a 8C: compares development/scripts/persisted-names.json against the reviewed registry
         # at the merge-base (`SEMGREP_BASE`, the same convention semgrep.yml uses) and requires every
         # changed or removed name to carry a newly registered content migration or an approved
@@ -82,6 +84,8 @@ jobs:
           SEMGREP_BASE="$base" node --import tsx --test development/scripts/__tests__/persisted-names.test.ts
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: sdk-build
         run: npm run build --workspace=packages/sdk
 
       # ---------------------------------------------------------------------------------------
@@ -99,33 +103,31 @@ jobs:
       # against a broken tree and reporting six meaningless failures.
       # ---------------------------------------------------------------------------------------
       - name: Typecheck (root)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
         id: gate-typecheck
         continue-on-error: true
         run: npm run typecheck
 
       - name: Typecheck (scripts)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
         id: gate-scripts-typecheck
         continue-on-error: true
         run: npm run typecheck:scripts
 
       - name: Typecheck (site-chat)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-site-chat-typecheck
         continue-on-error: true
         run: npm run typecheck:site-chat
 
       - name: Typecheck (tests)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
         id: gate-tests-typecheck
         continue-on-error: true
         run: npm run typecheck:tests
 
-      # apps/desktop's own tsrs typecheck. desktop.yml runs it with the other desktop gates, but only
-      # on a schedule, and the pre-push hook can be skipped; this keeps it on every push and PR.
-      - name: Typecheck (desktop)
-        id: gate-desktop-typecheck
-        continue-on-error: true
-        run: npm --workspace apps/desktop run typecheck
-
       - name: Check shipped theme and reference-site drift
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # This is a dedicated gate: the broad Test step has a legacy failure baseline, so
         # stock/reference or stock/reset drift must also fail the summary directly.
         # Only the tracked repo reference is compared; user installations can diverge freely.
@@ -137,6 +139,7 @@ jobs:
           apps/website/src/features/theme/__tests__/shipped-theme-original-drift.canary.test.ts
 
       - name: Check architecture boundaries
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # .dependency-cruiser.mjs rules are deliberately severity:"warn" (see file header) —
         # this always exits 0 on ordinary violations by design, so no continue-on-error needed.
         # It only fails the step if the tool itself errors out.
@@ -145,6 +148,7 @@ jobs:
         run: npm run check:boundaries
 
       - name: Check architecture metrics
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # BLOCKING, unlike check:boundaries above — and a genuinely different check.
         #
         # dependency-cruiser's `no-circular` finds cycles between *files*; this repo has 2 of
@@ -160,6 +164,7 @@ jobs:
         run: npm run check:architecture
 
       - name: Check capability-inventory staleness
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Same report-only posture as check:boundaries (see development/scripts/check-capability-inventory.ts
         # header) — always exits 0 on findings, only fails on a genuine script error.
         id: gate-inventory
@@ -167,6 +172,7 @@ jobs:
         run: npm run check:inventory
 
       - name: Check production complexity ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Compare the baseline with the PR base or the previous push, so new violations cannot be
         # grandfathered in the same change. New branches fall back to the default branch.
         env:
@@ -176,6 +182,7 @@ jobs:
         run: npm run check:complexity
 
       - name: Check production size ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         env:
           SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-size
@@ -183,6 +190,7 @@ jobs:
         run: npm run check:size
 
       - name: Check hook-injection ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Owner HARD rule 2026-11-16: custom hooks are injected as props defaulted to the real hook.
         # Baseline development/hook-injection-debt.json is keyed Component::hook, so moves are not new debt.
         id: gate-hooks
@@ -190,6 +198,7 @@ jobs:
         run: npm run check:hooks
 
       - name: Check env-read ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Every env read in shipped website/desktop source is declared in the boot env schema
         # (apps/website/src/server/runtime/configuration/env-schema.ts). Older reads sit in the
         # shrink-only baseline development/env-read-debt.json (names and paths, never values).
@@ -198,6 +207,7 @@ jobs:
         run: npm run check:env
 
       - name: Check why-comments ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Owner HARD rule: refactors MOVE "why" comments with the code, never delete them. Fails when a
         # comment block deleted in this push/PR survives nowhere (this repo, or ../Jini when checked out)
         # and has no reasoned entry in development/why-comments-debt.json. Non-blocking like check:size.
@@ -208,6 +218,7 @@ jobs:
         run: npm run check:why-comments -- --merge-base
 
       - name: Check error-gate rule copies
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # The three error rules are owned by Jini; the copies in development/eslint-rules/ must stay
         # byte-identical (hash recorded in error-gate-rules.lock.json). Fails when a copy is edited here.
         id: gate-error-rule-copies
@@ -215,6 +226,7 @@ jobs:
         run: npm run check:error-rule-copies
 
       - name: Error gate (strict)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-errors
         continue-on-error: true
         env:
@@ -231,6 +243,7 @@ jobs:
           path: ${{ runner.temp }}/error-gate.json
 
       - name: Check seed-content drift
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Added 2026-08-21 (Sol audit finding, MEDIUM): development/scripts/ci-local.sh has run
         # this gate since 2026-08-21 but this workflow never did — 0 occurrences before this
         # commit. Same report-only-on-genuine-drift posture as the other `tsx`-run checks above:
@@ -253,17 +266,8 @@ jobs:
         continue-on-error: true
         run: npm run check:seed-content-drift
 
-      - name: Check coverage-integrity
-        # Added 2026-09-03 (CI gate wiring audit) — this script existed and passed locally the
-        # whole time but was never referenced by any workflow. Verified non-vacuous before
-        # wiring: `npm run check:coverage-integrity` evaluates 799 first-party test blocks (470
-        # non-first-party skipped) and reports 0 dual-instantiation contamination on this branch.
-        # Same blocking-via-summary posture as the other `tsx`-run gates above.
-        id: gate-coverage-integrity
-        continue-on-error: true
-        run: npm run check:coverage-integrity
-
       - name: Check seal-aad invariant
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Added 2026-09-03 (CI gate wiring audit) — same "written but never wired" state as
         # check:coverage-integrity above. Verified non-vacuous: independently grepped 36
         # `.seal(` call sites across 13 files under apps/website/src before wiring; the script
@@ -275,6 +279,7 @@ jobs:
         run: npm run check:seal-aad
 
       - name: Check default-credential exposure
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # Added 2026-09-03 (CI gate wiring audit) — same "written but never wired" state.
         # Scope is apps/admin/src (851 files, confirmed non-empty before wiring) per the
         # script's own header. Do not edit
@@ -285,6 +290,7 @@ jobs:
         run: npm run check:default-credential
 
       - name: Check test assertion messages (diff ratchet)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # A failing message-less assert.ok in a tsx-run test can pin a CPU for 20+ min and
         # --test-timeout cannot stop it (open-bugs 10-31). Changed test files may not gain such
         # assertions vs their merge-base copy; untouched historical ones never fail this step.
@@ -295,11 +301,13 @@ jobs:
         run: npm run check:test-safety
 
       - name: Lint (Oxlint)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-oxlint
         continue-on-error: true
         run: npm run lint -- --quiet
 
       - name: Architecture boundaries (ESLint)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         # BLOCKING: ESLint enforces ADR-051's import boundaries, which Oxlint does not.
         # Keep this separate step so stray imports fail the gate summary.
         # Complexity and size are checked by the ratchets above; disable their rules here
@@ -311,6 +319,7 @@ jobs:
           --rule 'max-lines: off' --rule 'max-lines-per-function: off'
 
       - name: Audit failure boundary source
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-boundary-source
         continue-on-error: true
         env:
@@ -318,42 +327,50 @@ jobs:
         run: npm run check:boundary-source
 
       - name: Require HTTP, process, provider and visitor scenarios
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-boundary-website
         continue-on-error: true
         run: |
-          npm run check:boundary-scenarios -- website
-          npm run check:boundary-scenarios -- gate-fixtures
+          node development/scripts/run-ci-checks.mjs \
+            "npm run check:boundary-scenarios -- website" \
+            "npm run check:boundary-scenarios -- gate-fixtures"
 
       - name: Require targeted failure mutations to be detected
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-boundary-mutations
         continue-on-error: true
         run: npm run check:boundary-mutations
 
       - name: Install admin dependencies
+        if: ${{ !cancelled() }}
+        id: admin-install
         run: npm ci --prefix apps/admin
 
       - name: Guard admin untranslated copy and dictionary parity
+        if: ${{ !cancelled() && steps.admin-install.outcome == 'success' }}
         id: gate-admin-copy
         continue-on-error: true
         working-directory: apps/admin
         run: npx --no-install vitest run --maxWorkers=2 src/lib/__tests__/admin-literal-copy.unit.test.ts src/lib/__tests__/untranslated-copy.unit.test.ts
 
       - name: Require mounted admin recovery scenarios
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.admin-install.outcome == 'success' }}
         id: gate-boundary-admin
         continue-on-error: true
         run: npm run check:boundary-scenarios -- admin
 
       - name: Typecheck (admin)
+        if: ${{ !cancelled() && steps.admin-install.outcome == 'success' }}
         id: gate-admin-typecheck
         continue-on-error: true
         run: npm --prefix apps/admin run typecheck
 
       # THIS is what makes this job blocking. Every gate above is `continue-on-error: true` so all
       # of them get to run; this step reads their recorded outcomes and fails the job if any of
-      # them failed. `if: always()` so it still runs after a gate failure -- without it, this step
+      # them failed. `if: !cancelled()` so it still runs after a gate failure -- without it, this step
       # would be skipped and a red job would report green.
       - name: Gate summary (build-and-test)
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           fail=0
           skipped=0
@@ -376,7 +393,6 @@ jobs:
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
-          check "${{ steps.gate-desktop-typecheck.outcome }}"  "typecheck (desktop)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
           check "${{ steps.gate-inventory.outcome }}"          "check:inventory"
@@ -389,7 +405,6 @@ jobs:
           check "${{ steps.gate-error-rule-copies.outcome }}"  "check:error-rule-copies"
           check "${{ steps.gate-seed-content-drift.outcome }}" "check:seed-content-drift"
           check "${{ steps.gate-shipped-theme-drift.outcome }}" "shipped theme/reference/reset drift"
-          check "${{ steps.gate-coverage-integrity.outcome }}" "check:coverage-integrity"
           check "${{ steps.gate-seal-aad.outcome }}"           "check:seal-aad"
           check "${{ steps.gate-default-credential.outcome }}" "check:default-credential"
           check "${{ steps.gate-test-safety.outcome }}"       "check:test-safety (assertion messages)"
@@ -426,12 +441,150 @@ jobs:
           node-version: 24
           check-latest: true
           cache: npm
-      - run: npm ci
+      - id: desktop-install
+        run: npm ci
+      # apps/desktop's own tsrs typecheck. desktop.yml runs it with the other desktop gates, but only
+      # on a schedule, and the pre-push hook can be skipped; this keeps it on every push and PR.
+      - name: Typecheck (desktop)
+        if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
+        run: npm --workspace apps/desktop run typecheck
+
       - name: Audit typed desktop task ownership
+        if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
         env:
           ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run check:boundary-source -- --desktop
       - name: Require desktop window load and renderer recovery scenarios
+        if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
         run: |
-          npm run check:boundary-scenarios -- desktop-main
-          npm run check:boundary-scenarios -- desktop-renderer
+          node development/scripts/run-ci-checks.mjs \
+            "npm run check:boundary-scenarios -- desktop-main" \
+            "npm run check:boundary-scenarios -- desktop-renderer"
+
+
+  integrity-inputs:
+    if: github.event.pull_request.draft != true
+    name: Coverage integrity inputs (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+    # Same Postgres fixture as test-branch.yml: pg-fixture.ts is fail-closed without a server.
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+
+      - name: Install root dependencies
+        id: install
+        # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
+        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
+
+      # The server loads the built SDK. Without it nearly every test file fails on import, and some of
+      # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
+      - name: Build packages/sdk
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: site-chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
+      # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
+      - name: Headless Chromium
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        id: database
+        if: ${{ !cancelled() }}
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
+
+      - name: Collect full-suite coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.database.outcome == 'success' }}
+        # This step produces input for the integrity gate. The test workflow owns test verdicts.
+        continue-on-error: true
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/32
+          TEST_CONCURRENCY: 2
+          NODE_V8_COVERAGE: ${{ runner.temp }}/integrity-raw
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+        shell: bash
+        run: |
+          node() {
+            command node --no-wasm-code-gc --test-timeout=900000 "$@"
+          }
+          export -f node
+          npm --script-shell=bash run test:cov
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: integrity-input-${{ matrix.shard }}
+          path: ${{ runner.temp }}/integrity-raw
+          if-no-files-found: error
+
+  coverage-integrity:
+    needs: integrity-inputs
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, check-latest: true, cache: npm }
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - uses: actions/download-artifact@v4
+        id: download
+        if: ${{ !cancelled() }}
+        with:
+          pattern: integrity-input-*
+          path: development/coverage/integrity-shards
+      - name: Merge full-suite coverage
+        id: merge
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        shell: bash
+        run: |
+          shards=()
+          for i in {1..32}; do
+            shards+=("development/coverage/integrity-shards/integrity-input-$i")
+          done
+          node --expose-internals development/scripts/merge-route-coverage.cjs \
+            development/coverage/lcov.info "${shards[@]}"
+      - name: Check coverage-integrity
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.merge.outcome == 'success' }}
+        # Added 2026-09-03 (CI gate wiring audit) — this script existed and passed locally the
+        # whole time but was never referenced by any workflow. Verified non-vacuous before
+        # wiring: `npm run check:coverage-integrity` evaluates 799 first-party test blocks (470
+        # non-first-party skipped) and reports 0 dual-instantiation contamination on this branch.
+        # Same blocking-via-summary posture as the other `tsx`-run gates above.
+        run: npm run check:coverage-integrity

@@ -61,7 +61,7 @@
 # SEE THE MEMORY WARNING BELOW before using this flag.
 #
 # `--route-coverage` additionally runs the `route-coverage` job's 5 gates, scoped to
-# `src/server/**` (test:cov:server, test:cov:server:tiered, then the 3 real gates:
+# `src/server/**` (test:cov:server:unit, test:cov:server:integration, then the 3 real gates:
 # check:route-coverage-floor, check:route-coverage-diff, check:route-test-baseline).
 # check:route-coverage-diff needs a diff base to compare against -- it reads
 # $ROUTE_COVERAGE_DIFF_BASE if set, else falls back to `origin/main` locally (there is
@@ -215,8 +215,8 @@ fi
 # --- optional: route-coverage job's 5 gates (src/server/** scoped) --------------
 if [[ "$ROUTE_COVERAGE" -eq 1 ]]; then
   export TEST_CONCURRENCY="${TEST_CONCURRENCY:-2}"
-  run_gate "test:cov:server"            npm run test:cov:server
-  run_gate "test:cov:server:tiered"     npm run test:cov:server:tiered
+  run_gate "test:cov:server:unit"        npm run test:cov:server:unit
+  run_gate "test:cov:server:integration" npm run test:cov:server:integration
   run_gate "check:route-coverage-floor" npm run check:route-coverage-floor
   run_gate "check:route-coverage-diff"  npm run check:route-coverage-diff
   run_gate "check:route-test-baseline"  npm run check:route-test-baseline

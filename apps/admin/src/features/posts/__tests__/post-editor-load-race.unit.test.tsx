@@ -118,11 +118,11 @@ describe("usePostEditor — load failures read as plain words", () => {
     expect(result.current.post).toBeNull();
   });
 
-  it("a server or network failure shows the same plain line (the shared notice carries the details)", async () => {
+  it("a server or network failure shows the plain line, then the server's own text and code (Jini 0.7.48)", async () => {
     const port = createFakePostEditorPort({ post: POST });
     vi.spyOn(port, "getPost").mockRejectedValue(new ApiError({ message: "Internal Server Error", status: 500 }));
     const { result } = mount(port);
-    await waitFor(() => expect(result.current.error).toBe(LOAD_FAILED));
+    await waitFor(() => expect(result.current.error).toBe(`${LOAD_FAILED} Internal Server Error (500)`));
   });
 
   it("a server refusal keeps the server's own plain reason", async () => {

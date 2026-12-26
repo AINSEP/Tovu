@@ -5,7 +5,7 @@ name: Test a branch
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
 # It only reads and tests: no deploy, no publish, no artifacts beyond the failure logs.
 on:
-  # A small change can use one test runner instead of eight root and two admin shards.
+  # A small change can use one test runner instead of all root and admin shards.
   # To preview without running tests use npm run test:affected:plan -- --base origin/main.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -27,6 +27,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  jini-ci-workflow:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+      - uses: actions/setup-node@v4
+        id: node
+        with: { node-version: 24, check-latest: true, cache: npm }
+      - uses: pnpm/action-setup@v4
+        id: pnpm
+        with:
+          version: 10
+      - name: Install dependencies for the workflow checker
+        id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' && steps.pnpm.outcome == 'success' }}
+        run: npm ci --ignore-scripts
+      - name: Check CI workflows
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm exec jini-host-checks ci-workflow
+
   plan:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
@@ -38,8 +59,10 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 24, check-latest: true, cache: npm }
-      - run: node development/scripts/install-without-desktop.mjs ci
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
       - name: Plan affected tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: tests
         env:
           FORCED: ${{ github.event.forced }}
@@ -52,6 +75,7 @@ jobs:
           fi
           npm run test:affected:plan -- --github
       - name: Check test selection and journey setup
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: >-
           node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
           development/e2e/__tests__/journey-site-cleanup-reporter.unit.test.ts
@@ -65,7 +89,8 @@ jobs:
           key: sdk-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('packages/sdk/src/**', 'packages/sdk/tsconfig.json', 'packages/sdk/package.json', 'package.json', 'package-lock.json') }}
       - &build-sdk
         name: Build packages/sdk
-        if: steps.sdk.outputs.cache-hit != 'true'
+        id: sdk-build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outputs.cache-hit != 'true' }}
         run: npm run build --workspace=packages/sdk
 
   # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
@@ -78,7 +103,7 @@ jobs:
 
   root-tests:
     needs: plan
-    if: github.event.pull_request.draft != true && fromJSON(needs.plan.outputs.plan).rootShards[0]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).rootShards[0] }}
     name: Root tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -89,7 +114,8 @@ jobs:
     # Same Postgres fixture as nightly.yml: pg-fixture.ts is fail-closed without a server.
     services:
       postgres:
-        image: postgres:16
+        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        image: postgres:18
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: >-
@@ -109,10 +135,13 @@ jobs:
             apps/site-chat/package-lock.json
             apps/admin/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
+        id: install
         run: node development/scripts/install-without-desktop.mjs ci
       - *sdk-cache
       - *build-sdk
       - name: Install site-chat dependencies
+        id: chat
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/site-chat
       - &browser-cache
         uses: actions/cache@v4
@@ -121,16 +150,27 @@ jobs:
           key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       # Always install OS libraries. Playwright reuses the cached browser if present.
       - name: Install admin dependencies for the editor schema contract
+        id: admin
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/admin
       - name: Headless Chromium for the layout tests
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
+        id: db
+        if: ${{ !cancelled() }}
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
       - name: Video preview binaries
+        id: video
+        if: ${{ !cancelled() }}
+        # A stalled download once held a shard until the job limit, so its tests never ran.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils ffmpeg
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Test (one shard)
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.db.outcome == 'success' && steps.video.outcome == 'success' }}
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -163,7 +203,7 @@ jobs:
 
   admin-tests:
     needs: plan
-    if: github.event.pull_request.draft != true && fromJSON(needs.plan.outputs.plan).adminShards[0]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).adminShards[0] }}
     name: Admin tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -181,11 +221,15 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
       - *sdk-cache
       - *build-sdk
-      - run: npm ci --prefix apps/admin
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Test admin (one shard)
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
         env:
           FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
           FILES: ${{ toJSON(fromJSON(needs.plan.outputs.plan).admin) }}
@@ -201,29 +245,39 @@ jobs:
   desktop-tests:
     needs: plan
     if: >-
-      github.event.pull_request.draft != true && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
       fromJSON(needs.plan.outputs.plan).desktop
-    name: Desktop tests
+    name: Desktop tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
-      - run: npm ci
+      - id: install
+        run: npm ci
       - *sdk-cache
       - *build-sdk
       - *browser-cache
       - name: Headless Chromium for desktop layout tests
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
         run: npm --workspace apps/desktop test
 
   redirects-tool-invoke-journey:
     needs: plan
     if: >-
-      github.event.pull_request.draft != true && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
       fromJSON(needs.plan.outputs.plan).journeys
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest
@@ -239,18 +293,26 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
       - *sdk-cache
       - *build-sdk
-      - run: npm ci --prefix apps/admin
-      - run: npm ci --prefix apps/site-chat
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
       - *browser-cache
-      - run: npx --no-install playwright install --with-deps --only-shell chromium
-      - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
       # Each browser step reports on its own: one red step must not hide the ones after it.
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run test:e2e:attachment-picker -- --project=chromium
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable'

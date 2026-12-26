@@ -90,6 +90,22 @@ test("forwards approval surfaces in order and preserves terminal denial", async 
   assert.equal(result.status, "confirmation-denied");
 });
 
+test("preserves validated record IDs from the authenticated site's execution stream", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  try {
+    h.respond(async ({ path }) => {
+      if (!path.endsWith("/executions")) return new Response(null, { status: 204 });
+      const result = { executionId: "e", status: "failed", errorKind: "validation", error: "Unknown record",
+        recordIds: ["page-1", "page-1", "invalid id"] };
+      return new Response(JSON.stringify({ type: "result", result }) + "\n");
+    });
+    const result = await view.executor.execute(call);
+    assert.equal(result.status, "failed");
+    assert.deepEqual(result.recordIds, ["page-1"]);
+  } finally { await view.release({}); }
+});
+
 test("rejects calls from another run and execution after release before dispatch", async () => {
   const h = harness();
   const view = (await h.prepare())!;

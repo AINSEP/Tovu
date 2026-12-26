@@ -351,16 +351,10 @@ test("dataModule: DATA-LOSS REPRODUCTION — writes accepted after a post-commit
   // Some time later, a NON-crash restart happens (a deploy, a routine restart — not a crash). Real
   // boot runs `recoverIncompleteDataModuleMigrations` on a fresh connection before migrating,
   // exactly like this (`openSiteContentDb`).
-  const { recoverIncompleteDataModuleMigrations, restoreSqliteSnapshots } = await import("@jini-ai/db/data-modules");
+  const { recoverIncompleteDataModuleMigrations } = await import("@jini-ai/db/data-modules");
   const scan = new Database(dbPath);
-  await recoverIncompleteDataModuleMigrations({
-    store: contentKernel({ store: scan }),
-    restoreSnapshots: (entries) => {
-      scan.close();
-      restoreSqliteSnapshots({ dbPath, entries });
-    },
-  });
-  if (scan.open) scan.close();
+  await recoverIncompleteDataModuleMigrations({ store: contentKernel({ store: scan }) });
+  scan.close();
 
   // Re-open the (possibly just-restored) file and check whether the write made after the failed
   // declare survived. Pre-fix, it does not: the journal was left at `VERIFYING` (non-terminal), so

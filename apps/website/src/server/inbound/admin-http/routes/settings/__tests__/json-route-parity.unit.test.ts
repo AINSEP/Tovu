@@ -204,10 +204,20 @@ test("all JSON successes retain their payloads and mutations retain the inner au
     statusCode: 200, jsonBody: { key: `${namespace}.theme`, scope: "workspace", value: null, revisionSeq: 3 },
   });
   assert.equal(clear.calls.length, 2);
+  // Jini 0.7.48 resets only keys that hold a saved value, so a reset right after the clear changes nothing.
+  const emptyReset = invoke("post", "/reset");
+  assert.deepEqual(await emptyReset.request({ body: { namespace, scope: "workspace" } }), {
+    statusCode: 200, jsonBody: { namespace, clearedCount: 0, revisionSeqs: [] },
+  });
+  assert.equal(emptyReset.calls.length, 2);
+  assert.equal(await repo.maxRevisionSeq(), 3);
+  assert.deepEqual(await invoke("put", "/value").request({ body: { namespace, key: "theme", scope: "workspace", valueJson: "override again" } }), {
+    statusCode: 200, jsonBody: { key: `${namespace}.theme`, scope: "workspace", value: "override again", revisionSeq: 4 },
+  });
   const reset = invoke("post", "/reset");
   assert.deepEqual(await reset.request({ body: { namespace, scope: "workspace" } }), {
-    statusCode: 200, jsonBody: { namespace, clearedCount: 1, revisionSeqs: [4] },
+    statusCode: 200, jsonBody: { namespace, clearedCount: 1, revisionSeqs: [5] },
   });
   assert.equal(reset.calls.length, 2);
-  assert.equal(await repo.maxRevisionSeq(), 4);
+  assert.equal(await repo.maxRevisionSeq(), 5);
 });

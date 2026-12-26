@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import { createNoopTracker } from '@jini-ai/observability';
 import { registerProductTelemetryIpc } from './product-telemetry-ipc.ts';
 import { PRODUCT_TELEMETRY_CHANNEL } from './contracts/product-telemetry.ts';
 

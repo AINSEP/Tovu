@@ -5,7 +5,7 @@ import { ServerLabel } from "@/components/status-labels";
  * @file Host binding for the `/admin/database` screen: the markup, tab handling and drift banner
  * live in `@jini-ai/admin/screens/database/Database`; this file only hands it this app's
  * collaborators — the wired section hooks (live ports, locale, error wording) and the admin locale
- * hook, all injected as REQUIRED props by `panels.tsx`, plus the `ServerLabel` status label.
+ * hook, all injected as REQUIRED props by `database-panel.tsx`, plus the `ServerLabel` status label.
  */
 
 type DatabaseProps = Omit<JiniDatabaseProps, "ServerLabel">;

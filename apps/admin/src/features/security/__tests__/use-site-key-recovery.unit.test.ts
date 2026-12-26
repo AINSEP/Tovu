@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminSiteKeyStatus } from "@jini-ai/core/contracts/site/site-key";
 import { ApiError, describeApiError } from "@/lib/admin-http/request";
+import { sitesApi } from "@/features/sites/api/sites-api";
 import { isSiteKeyLocked, useSiteKeyRecovery, type SiteKeyRecoveryPort } from "@jini-ai/integrations/react/site-key/hooks/use-site-key-recovery.hooks";
 
 /**
@@ -268,5 +269,28 @@ describe("useSiteKeyRecovery — Start fresh", () => {
 
     expect(result.current.startFreshStep).toBe("closed");
     expect(result.current.confirmText).toBe("");
+  });
+});
+
+describe("useWiredSiteKeyRecovery — what a paste left behind", () => {
+  it("says how many saved values neither key could open", async () => {
+    vi.spyOn(sitesApi, "importSiteKey").mockResolvedValue({ outcome: "unlocked", fingerprint: "fp", keyFilePath: "/k", resealed: 0, unreadable: 3, runtimeMode: "local" });
+    const { result } = renderHook(() => useWiredSiteKeyRecovery({ onRecovered: undefined }));
+
+    act(() => result.current.setSiteKey(HEX));
+    await act(async () => result.current.unlock());
+
+    expect(result.current.resultMessage).toBe("Unlocked. Your saved credentials work again. Saved values that neither key could open: 3. They were left as they were.");
+  });
+
+  it("shows the server's sentence when a file is left to rewrite", async () => {
+    const detail = "The database was updated, but these files could not be: made-up-file.json (EACCES).";
+    vi.spyOn(sitesApi, "importSiteKey").mockRejectedValue(new ApiError({ message: "RESEAL_UNFINISHED", status: 409 }, { code: "RESEAL_UNFINISHED", body: { error: "RESEAL_UNFINISHED", detail } }));
+    const { result } = renderHook(() => useWiredSiteKeyRecovery({ onRecovered: undefined }));
+
+    act(() => result.current.setSiteKey(HEX));
+    await act(async () => result.current.unlock());
+
+    expect(result.current.unlockError).toBe(detail);
   });
 });

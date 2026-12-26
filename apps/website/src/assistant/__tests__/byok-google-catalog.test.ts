@@ -159,17 +159,19 @@ test("EVERY wired tool's outbound Gemini schema is structurally valid — the wh
 
   // Required first-party inventory, independent of the installer's returned list.
   assert.deepEqual(contributions.contributors.list({}).map(({ domain }) => domain).sort(), [
-    "agent-plugin-connect", "agent-plugin-search", "agent-pause", "agent-plugins-install", "analytics", "assistant-history", "change-sets", "comments", "commerce", "consent",
+    "admin-status", "agent-plugin-connect", "agent-plugin-search", "agent-pause", "agent-plugins-install", "analytics", "assistant-history", "change-sets", "comments", "commerce", "consent",
     "content-duplication", "content-stats", "content-types", "credential-copy", "credential-save", "custom-credentials",
     "database", "database-transfer", "deploy-ops", "deployments", "domain-dns", "email-templates", "entries",
     "external-mcp", "external-mcp-grants", "external-mcp-operations", "files-copy", "forms", "fs-files", "identity",
     "identity-policy-list-permissions", "image-transform", "integrations", "media", "media-generation", "media-import",
-    "media-providers", "media-video-view", "media-view", "members", "local-access", "media-provider-delete", "media-usage", "menus", "newsletter", "newsletter-delivery",
+    "media-providers", "media-video-view", "media-view", "members", "local-access", "media-provider-delete", "media-captions", "media-usage", "menus", "newsletter", "newsletter-delivery", "newsletter-import",
     "observability", "pages", "permanent-delete", "plugin-source", "plugins", "plugins-install", "post", "post-preview", "project-keys", "provider-status", "publish-content",
     "publish-content-disconnect", "recovery", "redirects", "search", "seo", "settings", "settings-ui-locales", "visitor-tools",
     "site-backup", "site-evidence", "site-guide", "site-inspection", "site-update", "sites", "sites-admin", "sites-list", "skills-install", "source-control",
     "static-publish", "system-mail", "system-mail-delivery", "system-mail-providers", "system-server-logs", "system-storage", "taxonomy", "theme-duplicate", "theme-held-back", "theme-import-file", "theme-preview-switcher", "theme-set-active", "theme-set-page-published", "theme-trash",
     "themes", "trash", "web", "web-screenshot", "widgets", "workspace",
+    // Contributors added with their tools; every schema above already passed the Gemini validity check.
+    "fs-custom-root", "plugin-preview", "publish-credential-verify", "skills-manage", "theme-save-original",
   ].sort());
   assert.deepEqual(contributions.derivedContributors.list({}).map(({ domain }) => domain), ["trash-item"]);
   for (const id of ["search_query", "search_status", "search_reindex", "search_set_provider"]) assert.ok(descriptors.some(tool => tool.id === id), `${id}: built and validated`);

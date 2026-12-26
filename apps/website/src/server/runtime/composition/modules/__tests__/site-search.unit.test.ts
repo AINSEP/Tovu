@@ -19,7 +19,10 @@ import { SqlitePostRepo } from "#src/features/post/index";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
+import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
+import { sqlAgentPauseHoldStore } from "../../agent-pause-gate.js";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { HttpRequest, HttpResponse } from "#src/platform/http/index";
 import {
   bindSiteSearchPorts, createSearchContextResolver, createSiteSearchRuntime, SEARCH_CREDENTIAL_LABEL_PREFIX, SEARCH_PROVIDER_TIMEOUT_MS, searchCredentialLabel,
@@ -700,6 +703,39 @@ test("bound sources load one published post's text and one stored image by id; a
   assert.equal(brochure.document, null, "a non-image row is not a search document");
   const visible = await ports.access.visibleKeys({ siteId: WS, keys: [photo.key, brochure.key], audiences: [] });
   assert.deepEqual([...visible], [encodeSearchKey({ key: photo.key })]);
+});
+
+test("access hides an assistant-scheduled post while agent work is paused, and shows it again after the hold is released", async (t) => {
+  const kernel = freshSqliteContentKernel();
+  t.after(() => kernel.close());
+  const postRepo = new SqlitePostRepo({ store: kernel, mediaAccessEvidence: createMediaAccessEvidence() });
+  const heldSince = new Date(NOW - 3_600_000 * 3).toISOString();
+  const liveSince = new Date(NOW - 3_600_000).toISOString();
+  const saved = (id: string, createdByKind: "agent" | "person") =>
+    postRepo.save(buildPostRecord({ id, slug: id, workspaceId: WS, status: "published", kind: "post", publishAt: liveSince, createdByKind }));
+  await saved("by-assistant", "agent");
+  await saved("by-owner", "person");
+  const settingsRepo = new InMemorySettingsRepo();
+  const refuse = async () => assert.fail("access must not reach the vault, members, network or plugins");
+  const ports = bindSiteSearchPorts({
+    workspaceId: WS, kernel, now: () => NOW, settingsRepo,
+    settingsWriteDeps: {
+      repo: settingsRepo, clock: { nowMs: () => NOW }, ids: { newId: () => "setting-id" },
+      authorize: async () => ({ allowed: true, reason: "test" }), principals: createSettingsPrincipalLookup({ repo: new InMemoryPrincipalRepo({}) }),
+    },
+    keyring: { activeKey: refuse, deriveSigningSecret: refuse, derive: refuse },
+    resolveCredentialByLabel: refuse, resolveMemberContext: refuse, httpClient: { send: refuse }, loadContributions: refuse, isPluginActive: refuse,
+  });
+  const keyOf = (documentId: string) => ({ siteId: WS, workspaceId: WS, collection: "post", documentId });
+  const keys = [keyOf("by-assistant"), keyOf("by-owner")];
+  const visible = async () => [...await ports.access.visibleKeys({ siteId: WS, keys, audiences: [] })].sort();
+  const encoded = keys.map(key => encodeSearchKey({ key })).sort();
+  assert.deepEqual(await visible(), encoded, "with no hold both posts are public");
+  const hold = sqlAgentPauseHoldStore({ kernel: kernel as KyselyKernel<unknown> });
+  await hold.hold({ workspaceId: WS, sinceIso: heldSince });
+  assert.deepEqual(await visible(), [encodeSearchKey({ key: keyOf("by-owner") })], "the paused workspace shows only the owner's post");
+  await hold.release({ workspaceId: WS });
+  assert.deepEqual(await visible(), encoded, "resuming agent work shows it again");
 });
 
 test("a non-Error plugin-loader rejection settles readiness and keeps vendor queries unconfigured", async () => {

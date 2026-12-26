@@ -15,6 +15,109 @@ jobs:
     if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+
+      - name: Install root dependencies
+        id: install
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
+
+      - name: Build packages/sdk (workspace prerequisite for typecheck)
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+
+      - name: Install admin dependencies
+        id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+
+      # The public-site graph needs its own browser dependencies, not just root dependencies.
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
+
+      - name: Hardwiring audit guards (exact occurrence debt ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.chat.outcome == 'success' }}
+        id: gate-hardwiring
+        continue-on-error: true
+        run: node development/scripts/check-hardwiring.mjs
+
+      - name: Dependency audit (root)
+        if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only
+        continue-on-error: true
+
+      - name: Dependency audit (admin)
+        if: ${{ !cancelled() }}
+        working-directory: apps/admin
+        run: npm audit --package-lock-only
+        continue-on-error: true
+
+      - name: Dependency audit (site chat)
+        if: ${{ !cancelled() }}
+        working-directory: apps/site-chat
+        run: npm audit --package-lock-only
+        continue-on-error: true
+
+      - name: Biome lint (informational)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # No lint tool existed in this repo before this workflow. Added Biome (single
+        # dependency-light binary, off-the-shelf "recommended" preset — not a bespoke ruleset)
+        # covering src/**/*.ts and apps/admin/src/**/*.{ts,tsx}. A first-time lint pass over this
+        # previously-unlinted codebase surfaces ~130 pre-existing findings (mostly
+        # lint/style/noNonNullAssertion and lint/a11y/useButtonType) that are out of scope to
+        # mass-fix here, especially with other work concurrently in flight across the tree.
+        # Non-blocking for now, same posture as check:boundaries/check:inventory above, until a
+        # follow-up task triages the existing findings and this can flip to blocking.
+        run: npm run lint:biome
+        continue-on-error: true
+
+      - name: Build admin
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        id: gate-admin-build
+        continue-on-error: true
+        run: npm run admin:build
+
+      - name: Knip unused code report (informational)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # Report-only rollout: intentionally absent from the gate summary.
+        continue-on-error: true
+        run: npm run quality:knip
+
+      - name: SonarJS rule counts (informational, no Docker)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # Report-only: deliberately excluded from the blocking gate summary.
+        continue-on-error: true
+        run: npm run quality:sonar
+
+      - name: Gate summary (full suites)
+        if: ${{ !cancelled() }}
+        run: |
+          test "${{ steps.gate-admin-build.outcome }}" = success
+
+  root-tests:
+    if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
     # BLOCKER 1 fix (see ADS-memory/reports/external-audit/runs/2026-08-12-five-auditor-postgres-manifest-audit.md):
     # src/platform/db/__tests__/migration-manifest-postgres.test.ts proves Postgres semantics against a real
     # server via src/platform/db/migration/pg-fixture.ts (`psql` shell-out — see that file's header for why).
@@ -28,7 +131,8 @@ jobs:
     # each other's fixture database and this section needs revisiting.
     services:
       postgres:
-        image: postgres:16
+        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -59,68 +163,52 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        id: install
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
 
       - name: Install admin dependencies
+        id: admin
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/admin
 
-      - name: Hardwiring audit guards (exact occurrence debt ratchet)
-        id: gate-hardwiring
-        continue-on-error: true
-        # The public-site graph needs its own browser dependencies, not just root dependencies.
-        run: |
-          npm ci --prefix apps/site-chat
-          node development/scripts/check-hardwiring.mjs
-
-      - name: Dependency audit (root)
-        run: npm audit --package-lock-only
-        continue-on-error: true
-
-      - name: Dependency audit (admin)
-        working-directory: apps/admin
-        run: npm audit --package-lock-only
-        continue-on-error: true
-
-      - name: Dependency audit (site chat)
-        working-directory: apps/site-chat
-        run: npm audit --package-lock-only
-        continue-on-error: true
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
 
       - name: Install headless Chromium for the layout tests
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
 
       - name: Create commerce test database
+        id: db
+        if: ${{ !cancelled() }}
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Install video preview binaries
+        id: video
+        if: ${{ !cancelled() }}
+        # A stalled download once held a shard until the job limit, so its tests never ran.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils ffmpeg
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
 
       - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.chat.outcome == 'success' && steps.admin.outcome == 'success' && steps.browser.outcome == 'success' && steps.db.outcome == 'success' && steps.video.outcome == 'success' }}
         # PGHOST/PGPORT/PGUSER/PGPASSWORD are libpq's standard env var names; src/platform/db/migration/pg-fixture.ts
         # reads the first three (PGPASSWORD flows to `psql` automatically via inherited process env) and
         # falls back to the `/tmp` socket + role `la` used by local development when they're unset. Setting
         # them only on this step, pointed at the `postgres` service container above, is what turns BLOCKER 1
         # from "fails for the right reason with no way to pass" into an actual test run.
         #
-        # continue-on-error, DELIBERATELY and NOT quietly: measured 2026-08-16 at 82 pre-existing
-        # failures out of 4991 tests (`npm run test:cov`, full src/**+packages/*), independently
-        # corroborated by the session's Coordinator as pre-existing debt, not new regressions. This
-        # is the FIRST time this workflow has ever run against general-work (see this file's header),
-        # so there is no baseline yet to ratchet against for this repo-wide scope, and building one
-        # spans other agents' domains (Jini packages, apps/admin-adjacent server code) this task was
-        # not scoped to own -- see `route-coverage`'s own Test step below for the narrower scope
-        # (src/server/**) that DOES get a real ratchet, because that scope already belongs to this
-        # task. This step's own failures are therefore informational only; nothing after it is
-        # gated on it succeeding.
-        id: test
-        continue-on-error: true
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -140,78 +228,93 @@ jobs:
         # passed clean when re-run individually. Set here rather than in the scripts so local
         # runs keep full parallelism -- the npm scripts add the flag only when this var is set.
           TEST_CONCURRENCY: 2
+          TEST_SHARD: ${{ matrix.shard }}/32
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         # `test:ci`, not `test`: identical suite and globs, but adds a TAP reporter writing
         # development/coverage/test-results-all.tap alongside the usual stdout output. That file is
         # what the report step below reads. `npm test` is left untouched for local use.
-        run: npm run test:ci
-
-      # VISIBILITY STEP, not a gate (2026-08-19). The step above has been `continue-on-error` since
-      # this workflow was written, on a measured 82 pre-existing repo-wide failures with no baseline
-      # to ratchet against -- so for weeks it burned ~13 minutes per run producing a number nobody
-      # read and nothing depended on. This step turns that into an actual artifact: the exact list
-      # of failing tests, in the precise JSON shape `development/scripts/repo-test-failure-baseline.json`
-      # expects, ready to be copied into that file.
-      #
-      # It is deliberately NOT blocking yet, and neither is the step above. The plan, in order:
-      #   1. (this commit) print the real list from a real CI run -- the environment that actually
-      #      matters, and the one place the full suite can run without eating a laptop's RAM.
-      #   2. commit that list as repo-test-failure-baseline.json.
-      #   3. add `npm run check:test-baseline` as a REAL gate alongside the others. From then on any
-      #      NEW repo-wide failure fails the build, while the known debt is tolerated AND visible.
-      # Step 3 is what makes this a gate; until the baseline exists there is nothing to ratchet
-      # against, and a gate with no baseline is just a red build.
-      - name: Repo-wide test failure report (informational)
-        if: always()
-        continue-on-error: true
+        shell: bash
         run: |
-          if [ ! -f development/coverage/test-results-all.tap ]; then
-            echo "No TAP output — the Test step did not get far enough to produce one."
-            exit 0
-          fi
-          npx tsx development/scripts/check-test-baseline.ts \
-            --capture /tmp/repo-test-failure-baseline.json \
-            development/coverage/test-results-all.tap
-          echo ""
-          echo "===== COPY THE BLOCK BELOW INTO development/scripts/repo-test-failure-baseline.json ====="
-          cat /tmp/repo-test-failure-baseline.json
-          echo "===== END ====="
+          node() {
+            command node --no-wasm-code-gc --test-timeout=900000 "$@"
+          }
+          export -f node
+          npm --script-shell=bash run test:ci
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: nightly-tap-${{ matrix.shard }}
+          path: development/coverage/test-results-all.tap
+          if-no-files-found: error
+
+
+  admin-tests:
+    if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+
+      - name: Install root dependencies
+        id: install
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
+
+      - name: Build packages/sdk (workspace prerequisite for typecheck)
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+
+      - name: Install admin dependencies
+        id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
 
       - name: Test admin
-        id: gate-admin-test
-        continue-on-error: true
-        run: npm --prefix apps/admin test -- --maxWorkers=2
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
+        run: npm --prefix apps/admin test -- --maxWorkers=2 --shard=${{ matrix.shard }}/8
 
-      - name: Biome lint (informational)
-        # No lint tool existed in this repo before this workflow. Added Biome (single
-        # dependency-light binary, off-the-shelf "recommended" preset — not a bespoke ruleset)
-        # covering src/**/*.ts and apps/admin/src/**/*.{ts,tsx}. A first-time lint pass over this
-        # previously-unlinted codebase surfaces ~130 pre-existing findings (mostly
-        # lint/style/noNonNullAssertion and lint/a11y/useButtonType) that are out of scope to
-        # mass-fix here, especially with other work concurrently in flight across the tree.
-        # Non-blocking for now, same posture as check:boundaries/check:inventory above, until a
-        # follow-up task triages the existing findings and this can flip to blocking.
-        run: npm run lint:biome
+  root-test-report:
+    needs: root-tests
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, check-latest: true, cache: npm }
+      - id: install
+        run: node development/scripts/install-without-desktop.mjs ci
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          pattern: nightly-tap-*
+          path: nightly-test-results
+      - name: Repo-wide test failure report (informational)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         continue-on-error: true
-
-      - name: Build admin
-        id: gate-admin-build
-        continue-on-error: true
-        run: npm run admin:build
-
-      - name: Knip unused code report (informational)
-        # Report-only rollout: intentionally absent from the gate summary.
-        continue-on-error: true
-        run: npm run quality:knip
-
-      - name: SonarJS rule counts (informational, no Docker)
-        # Report-only: deliberately excluded from the blocking gate summary.
-        continue-on-error: true
-        run: npm run quality:sonar
-
-      - name: Gate summary (full suites)
-        if: always()
         run: |
-          test "${{ steps.test.outcome }}" = success
-          test "${{ steps.gate-admin-test.outcome }}" = success
-          test "${{ steps.gate-admin-build.outcome }}" = success
+          taps=()
+          for i in {1..32}; do
+            taps+=("nightly-test-results/nightly-tap-$i/test-results-all.tap")
+          done
+          npx tsx development/scripts/check-test-baseline.ts \
+            --capture "$RUNNER_TEMP/repo-test-failure-baseline.json" "${taps[@]}"
+          cat "$RUNNER_TEMP/repo-test-failure-baseline.json"
