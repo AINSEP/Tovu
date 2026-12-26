@@ -16,16 +16,13 @@ import { seedBundledAgentPlugins } from "../../lifecycle.js";
 import { composedBundledSourceRoot } from "../fixtures/bundled-source-root.js";
 
 /**
- * @file The `higgsfield-media` bundled plugin seeds like the other two AND its content actually
- * reaches the model when an operator enables it.
+ * @file The `higgsfield-media` bundled plugin seeds enabled, and its content actually reaches the
+ * model.
  *
- * Deliberately NOT a third copy of `bundled-inactive-gating.integration.test.ts`. That file already
- * proves the GATING MECHANISM — inactive-by-default, both consumption surfaces closed, idempotent
- * re-seed — against `site-compliance`, and the mechanism is plugin-agnostic; re-asserting it per
- * package would be the "bare digest count" mistake that file's own comment warns about, one level
- * up.
+ * Owner rule: bundled plugins ship ON and unrestricted; approval belongs to the individual action
+ * (spend, post, send, delete), not to having the plugin available.
  *
- * What is NOT covered there, and is the whole reason this file exists: that THIS package's specific,
+ * The reason this file exists: that THIS package's specific,
  * hard-won claims survive the trip from `@jini-ai/agent-plugins/higgsfield-media` (its SKILL.md) and
  * Tovu's overlay (`content/agent-plugin-overlays/higgsfield-media/GUIDANCE.md`, prepended by
  * `resolveHostPluginRefs`) through packing, content-addressed install, and run-start injection into
@@ -79,7 +76,7 @@ async function withSeededWorkspace<T>(fn: (context: { readonly workspaceRoot: st
   }
 }
 
-test("higgsfield-media seeds from the real bundled tree and is recorded INACTIVE, like every bundled plugin", async () => {
+test("higgsfield-media seeds from the real bundled tree and is recorded ENABLED, as a bundled plugin", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
     const installed = await listInstalledPlugins({ workspaceRoot: layout.root });
@@ -92,13 +89,13 @@ test("higgsfield-media seeds from the real bundled tree and is recorded INACTIVE
     );
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceRoot });
-    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, false, "a bundled plugin must ship OFF — enabling it is the operator's decision");
+    assert.equal(activations.plugins[PLUGIN_ID]?.enabled, true, "a bundled plugin ships ON; approval belongs to its spend, post, send and delete actions");
     assert.equal(activations.plugins[PLUGIN_ID]?.origin, "bundled");
     assert.equal(activations.plugins[PLUGIN_ID]?.updatedBy, "system:seed");
   });
 });
 
-test("enabling it injects the REAL SKILL.md, carrying every claim an agent cannot infer", async () => {
+test("when enabled it injects the REAL SKILL.md, carrying every claim an agent cannot infer", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
 
