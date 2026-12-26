@@ -109,15 +109,6 @@ jobs:
           export -f node
           npm --script-shell=bash run "$SCRIPT"
 
-      - name: Package raw route coverage (${{ matrix.part }})
-        env:
-          PART: ${{ matrix.part }}
-        shell: bash
-        run: |
-          compact=$(mktemp -d)
-          node --import tsx development/scripts/route-coverage-v8.mts compact "development/coverage/v8.$PART" "$compact"
-          tar -czf "development/coverage/route-v8.$PART.tgz" -C "$compact" .
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,7 +116,6 @@ jobs:
           path: |
             development/coverage/lcov.${{ matrix.part }}.info
             development/coverage/test-results.${{ matrix.part }}.tap
-            development/coverage/route-v8.${{ matrix.part }}.tgz
           if-no-files-found: error
 
   route-coverage:
@@ -165,17 +155,10 @@ jobs:
 
       - name: Check route coverage floor
         # Aggregate route coverage must clear the floor. See check-route-coverage-floor.ts for the
-        # thresholds and where they came from. Node renders the union from the two tiers' V8 profiles.
+        # thresholds and where they came from. It merges the two tiers' reports.
         id: gate-coverage-floor
         continue-on-error: true
-        shell: bash
-        run: |
-          for tier in unit integration; do
-            dir="development/coverage/v8.$tier"
-            mkdir -p "$dir"
-            tar -xzf "development/coverage/route-v8.$tier.tgz" -C "$dir"
-          done
-          npm run check:route-coverage-floor
+        run: npm run check:route-coverage-floor
 
       - name: Check route coverage diff
         # Every new/modified route file must individually clear BOTH: unit branch coverage >= 99%

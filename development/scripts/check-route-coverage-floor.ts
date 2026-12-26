@@ -5,9 +5,9 @@
  * were chosen). Job 2 is `check-route-coverage-diff.ts` — read that file's header for why the floor
  * alone is not enough.
  *
- * Verifies both tiers' LCOV and TAP, then asks Node to render one LCOV report from both tiers' raw
- * V8 profiles. Node combines the ranges before producing LCOV IDs. This script fails if aggregate
- * line/branch/function coverage across every measurable route file drops below the floor.
+ * Verifies that both tiers' TAP and LCOV are complete, merges the two reports (`mergeRouteTiers`),
+ * and fails if aggregate line/branch/function coverage across every measurable route file drops
+ * below the floor.
  * See `route-coverage-lib.ts`'s header for the Node test-file-name collision workaround.
  *
  * The original thresholds used the 2026-08-16 measured baseline — line 92.15%, branch 73.86%,
@@ -18,16 +18,13 @@
  *
  * Usage: npm run check:route-coverage-floor after running both `npm run test:cov:server:unit` and
  * `npm run test:cov:server:integration` to completion. The suite runs produce the inputs under
- * `development/coverage/` even when they report test failures. The gate itself only replays coverage.
+ * `development/coverage/` even when they report test failures. The gate itself only reads them.
  * Exit codes: 0 = at/above floor on all three axes. 1 = below floor or coverage inputs are invalid.
  */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { evaluateFloor } from "@jini-ai/devops/checks/coverage";
 import { readCompletedTap } from "./check-test-baseline.js";
-import { LCOV_INTEGRATION_PATH, LCOV_UNIT_PATH, loadCompletedRouteCoverage, REPO_ROOT } from "./route-coverage-lib.js";
-import { renderRouteCoverageUnion } from "./route-coverage-v8.mjs";
+import { LCOV_INTEGRATION_PATH, LCOV_UNIT_PATH, loadCompletedRouteCoverage, mergeRouteTiers } from "./route-coverage-lib.js";
 
 const FLOOR = { line: 99, branch: 68, funcs: 93 };
 const COVERAGE_DIR = path.dirname(LCOV_UNIT_PATH);
@@ -37,24 +34,12 @@ const TIERS = [
 ];
 
 function loadCoverageUnion() {
-  const tierFiles = TIERS.flatMap(({ name, lcovPath }) => {
+  const tiers = TIERS.map(({ name, lcovPath }) => {
     readCompletedTap({ tapPath: path.join(COVERAGE_DIR, `test-results.${name}.tap`) });
-    return loadCompletedRouteCoverage({ lcovPath }).map(({ file }) => file);
+    // Rejects an unfinished or empty report, which would otherwise read as 100%.
+    return loadCompletedRouteCoverage({ lcovPath });
   });
-  const temp = mkdtempSync(path.join(tmpdir(), "route-coverage-"));
-  try {
-    const report = path.join(temp, "lcov.info");
-    const inputs = TIERS.map(({ name }) => path.join(COVERAGE_DIR, `v8.${name}`));
-    renderRouteCoverageUnion({ inputs, report, repoRoot: REPO_ROOT });
-    // Zero measurable files could otherwise look like 100% under the 0-found convention.
-    const files = loadCompletedRouteCoverage({ lcovPath: report });
-    const measured = new Set(files.map(({ file }) => file));
-    const missing = [...new Set(tierFiles)].filter((file) => !measured.has(file));
-    if (missing.length > 0) throw new Error(`V8 coverage union is missing routes measured by a tier:\n${missing.join("\n")}`);
-    return files;
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  return mergeRouteTiers({ tiers });
 }
 
 function main(): void {

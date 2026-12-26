@@ -3,8 +3,7 @@
  * (`check-route-coverage-floor.ts`, `check-route-coverage-diff.ts`).
  *
  * The tiered server test runs write `development/coverage/lcov.unit.info` and `lcov.integration.info`
- * for the diff gate. The floor checks both reports and reads LCOV rendered from both tiers' raw
- * V8 profiles. Per the 2026-08-16 coverage audit's §3, node:test writes LCOV even when a test fails,
+ * for the diff gate. The floor merges the same two reports (`mergeRouteTiers`). Per the 2026-08-16 coverage audit's §3, node:test writes LCOV even when a test fails,
  * so the failure baseline can handle test results alongside the coverage gates.
  *
  * ## The trap this file works around
@@ -133,4 +132,46 @@ export function loadCompletedRouteCoverage({ lcovPath }: { lcovPath: string }, _
   const routes = files.filter(({ file }) => isMeasurableRouteFile(file));
   if (!routes.some(({ lf }) => lf > 0)) throw new Error(`${lcovPath} contains no measurable route coverage`);
   return routes;
+}
+
+type Axis = { found: "brf" | "fnf"; hit: "brh" | "fnh" };
+
+/** The row whose own counters show the larger share of this axis run; a tie takes the longer list. */
+function betterRun(a: FileCoverage, b: FileCoverage, { found, hit }: Axis): FileCoverage {
+  const share = (row: FileCoverage) => (row[found] === 0 ? 0 : row[hit] / row[found]);
+  return share(b) - share(a) > 0 || (share(b) === share(a) && b[found] > a[found]) ? b : a;
+}
+
+function mergeRouteRows(a: FileCoverage, b: FileCoverage): FileCoverage {
+  const lines = new Map(a.entries?.line);
+  for (const [line, count] of b.entries?.line ?? []) lines.set(line, Math.max(lines.get(line) ?? 0, count));
+  const branches = betterRun(a, b, { found: "brf", hit: "brh" });
+  const funcs = betterRun(a, b, { found: "fnf", hit: "fnh" });
+  return {
+    file: a.file,
+    lf: lines.size,
+    lh: [...lines.values()].filter((count) => count > 0).length,
+    brf: branches.brf,
+    brh: branches.brh,
+    fnf: funcs.fnf,
+    fnh: funcs.fnh,
+    entries: { line: lines, branch: new Map(), funcs: undefined },
+  };
+}
+
+/**
+ * One row per route file from the unit and integration reports, for the floor.
+ *
+ * Lines are unioned by number: a line either run executed is covered. Merging the runs inside Node
+ * instead loses covered ranges (one run of both tiers read 89% lines where the two reports together
+ * show 99%). Node lists a different set of branches and functions in each run, so those two cannot be
+ * unioned; each file takes the figures of whichever run covered more of it, never a sum of both.
+ */
+export function mergeRouteTiers({ tiers }: { tiers: readonly (readonly FileCoverage[])[] }, _options = {}): FileCoverage[] {
+  const byFile = new Map<string, FileCoverage>();
+  for (const row of tiers.flat()) {
+    const previous = byFile.get(row.file);
+    byFile.set(row.file, previous ? mergeRouteRows(previous, row) : row);
+  }
+  return [...byFile.values()];
 }
