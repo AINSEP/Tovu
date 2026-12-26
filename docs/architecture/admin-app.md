@@ -5,9 +5,9 @@ The admin is the React application for site operators. [`apps/admin/src/main.tsx
 ## From session to panel
 
 1. [`admin-root.tsx`](../../apps/admin/src/admin-root.tsx) mounts the React root with query, UI, admin, user management and chat providers. `SessionApp` reads the session once above `App` and passes the result through an injected hook. The same identity scopes the comments queue.
-2. [`App.hooks.ts`](../../apps/admin/src/App.hooks.ts) owns `useAdminSession`. [`App.session.ts`](../../apps/admin/src/App.session.ts) handles the initial session promise, boot token exchange and permission refresh. It checks the session epoch before applying an asynchronous refresh. A late reply from a previous session must not overwrite the current permissions.
+2. [`App.hooks.ts`](../../apps/admin/src/App.hooks.ts) owns [`useAdminSession`](../../apps/admin/src/App.hooks.ts#export-useAdminSession). [`App.session.ts`](../../apps/admin/src/App.session.ts) handles the initial session promise, boot token exchange and permission refresh. It checks the session epoch before applying an asynchronous refresh. A late reply from a previous session must not overwrite the current permissions.
 3. [`App.tsx`](../../apps/admin/src/App.tsx) defines the local `AdminShell` function. Jini supplies the sidebar, confirmation UI, router and shell hooks through `@jini-ai/admin`. Tovu composes those pieces with the login gate, site availability, content and assistant dock. Find the main pane, overlays and dock markup in [`App.chrome.tsx`](../../apps/admin/src/App.chrome.tsx).
-4. [`App.tsx`](../../apps/admin/src/App.tsx) uses Jini's `matchRoute` against `ADMIN_PANELS` in [`panels.tsx`](../../apps/admin/src/panels.tsx). It checks access and passes the view, parameters and query to the panel renderer. [`panel-pages.ts`](../../apps/admin/src/panel-pages.ts) defines lazy imports. [`nav.ts`](../../apps/admin/src/nav.ts) builds sidebar groups from the same panel list.
+4. [`App.tsx`](../../apps/admin/src/App.tsx) uses Jini's `matchRoute` against [`ADMIN_PANELS`](../../apps/admin/src/panels.tsx#export-ADMIN_PANELS) in [`panels.tsx`](../../apps/admin/src/panels.tsx). It checks access and passes the view, parameters and query to the panel renderer. [`panel-pages.ts`](../../apps/admin/src/panel-pages.ts) defines lazy imports. [`nav.ts`](../../apps/admin/src/nav.ts) builds sidebar groups from the same panel list.
 
 ## How hook injection works
 
@@ -15,7 +15,7 @@ Read a page editor route from the outside in.
 
 - [`panels.tsx`](../../apps/admin/src/panels.tsx) selects the editor and passes `useWiredPageEditor` as `usePageEditorHook`, alongside keyboard and preview hooks.
 - [`features/pages/PageEditor.tsx`](../../apps/admin/src/features/pages/PageEditor.tsx) calls Jini's `bindPageEditorHost` with hooks, components and dependencies. This is where Tovu chooses its editor, template modal, preview controls and URL helpers.
-- [`features/pages/hooks/use-page-editor.hooks.ts`](../../apps/admin/src/features/pages/hooks/use-page-editor.hooks.ts) binds loading, invalidation, save, draft and navigation behavior in `bindPageEditorHostHooks`. The wired hook takes the route slug and adds live content behavior to the returned controller.
+- [`features/pages/hooks/use-page-editor.hooks.ts`](../../apps/admin/src/features/pages/hooks/use-page-editor.hooks.ts) binds loading, invalidation, save, draft and navigation behavior through the shared hook binder and exports [`useBoundPageEditor`](../../apps/admin/src/features/pages/hooks/use-page-editor.hooks.ts#export-useBoundPageEditor). The wired hook takes the route slug and adds live content behavior to the returned controller.
 
 For a new screen, pass the hook through the component's input contract and bind the production implementation at the panel or host. Tests can pass a controlled implementation there. Run `npm run check:hooks` at the repository root. [`development/scripts/check-hook-injection.mjs`](../../development/scripts/check-hook-injection.mjs) compares component and hook pairs with [`development/hook-injection-debt.json`](../../development/hook-injection-debt.json).
 
