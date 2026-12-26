@@ -326,6 +326,33 @@ function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, 
       };
 }
 
+/** The chat adds usage events together. Share the span's turn total so cumulative provider
+ * snapshots cannot be counted again, and keep the elapsed time through the last usage frame. */
+function createByokUsageStream({ res, now }: { res: Response; now: () => number }, _optional = {}) {
+  const runUsage = createByokRunUsage();
+  const stamp = createByokUsageTimer({ startedAt: now() }, { now });
+  let durationMs: number | undefined;
+  let published = false;
+  return {
+    withUsage: runUsage.withUsage,
+    observe(event: ProviderTurnEvent): void {
+      runUsage.observe(event);
+      if (event.type === "usage") durationMs = (durationMs ?? 0) + (stamp(event).durationMs ?? 0);
+    },
+    flush(): void {
+      if (published || durationMs === undefined || res.destroyed || res.writableEnded) return;
+      published = true;
+      const usage = runUsage.total();
+      writeStreamEvent({ res, event: "agent", data: {
+        type: "usage",
+        usage: { input_tokens: usage?.inputTokens, output_tokens: usage?.outputTokens },
+        costUsd: usage?.costUsd,
+        durationMs,
+      } });
+    },
+  };
+}
+
 // The provider runs under the agent span. A caught failure sets its outcome before the tracker settles.
 function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface, executeTool, runProvider, failure }: {
   routeDeps: RouteDeps & AdminCommandSurfaceDeps; run: { id: string };
@@ -336,26 +363,31 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
   return routeDeps.tracker.trace({ name: "assistant.run", run: async span => {
     const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
     void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
-    const stampUsage = createByokUsageTimer({ startedAt: routeDeps.clock.nowMs() }, { now: () => routeDeps.clock.nowMs() });
-    const runUsage = createByokRunUsage();
+    const runUsage = createByokUsageStream({ res, now: () => routeDeps.clock.nowMs() });
     let reason = "error";
     try {
       const result = await runProvider(...byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort,
         onEvent: event => {
           if (liveToolRun.lowered) return;
           aiTrace?.observe(event as unknown as Record<string, unknown>);
-          if (event.type === "error") return failure.write({ error: new Error(event.message) });
+          if (event.type === "error") {
+            runUsage.flush();
+            return failure.write({ error: new Error(event.message) });
+          }
           runUsage.observe(event);
-          writeStreamEvent({ res, event: "agent", data: stampUsage(event) });
+          if (event.type === "end") runUsage.flush();
+          if (event.type !== "usage") writeStreamEvent({ res, event: "agent", data: event });
         },
       }));
       reason = result.stopReason ?? "stop";
     } catch (error) {
+      runUsage.flush();
       if (!failure.reported() && !abort.signal.aborted) {
         aiTrace?.observe({ type: "error", message: error instanceof Error ? error.message : String(error) });
         failure.write({ error });
       }
     }
+    runUsage.flush();
     const state = { aborted: abort.signal.aborted, reportedError: failure.reported() };
     span.setOutcome(runUsage.withUsage(byokTurnOutcome(state)));
     const outcome = byokTraceOutcome(state);
@@ -381,8 +413,8 @@ export function byokProviderTurnOptions({ credential, system, messages, toolSurf
             // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
             // daemon path's distinct `source.addEventListener("error", ...)` on the client
             // (`assistant-transport.ts`), which is what actually calls `handlers.onError` rather than
-            // rendering an unrecognized `ext` event. Everything else rides `agent` unchanged, reusing
-            // `translateRunAgentPayload`'s existing switch on the client with zero new cases.
+            // rendering an unrecognized `ext` event. Other events ride `agent`, with provider usage
+            // snapshots combined into the additive payload expected by `translateRunAgentPayload`.
             onEvent,
           }, {
             ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),

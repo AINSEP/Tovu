@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { turnUsage } from "@jini-ai/chat/core";
+import { parseUsageEvent } from "@jini-ai/chat/core/run-events";
 import { createRouteDeps } from "../../app.js";
 import { createAdminCommandSurface } from "#src/assistant/index";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
@@ -39,7 +41,7 @@ const TEXT_REQUEST = [
   event({ type: "message_stop" }), "",
 ].join("\n\n");
 
-test("the run span sums provider usage deltas and does not invent cost", async (t) => {
+test("the chat and run span count each provider request once without inventing cost", async (t) => {
   const routeErrors = createRouteIncidentReporter().errors;
   const outcomes: AgentRunTrackingOutcome[] = [];
   const base = createRouteDeps();
@@ -62,7 +64,17 @@ test("the run span sums provider usage deltas and does not invent cost", async (
     messages: [{ role: "user", content: "Hello" }], byok: { protocol: "anthropic", apiKey: ["fixture", "key"].join("-"), model: "fixture-model", baseUrl: providerUrl },
   }) });
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /event: end/);
+  const body = await response.text();
+  assert.match(body, /event: end/);
+  const wireUsage = [...body.matchAll(/^event: agent\ndata: (.+)$/gm)]
+    .map(([, data]) => JSON.parse(data!))
+    .filter((payload) => payload.type === "usage")
+    .map((payload) => parseUsageEvent({ payload }));
+  const chatUsage = turnUsage({ events: wireUsage });
+  assert.equal(chatUsage?.inputTokens, 10);
+  assert.equal(chatUsage?.outputTokens, 9);
+  assert.equal(chatUsage?.costUsd, undefined);
+  assert.ok((chatUsage?.durationMs ?? -1) >= 0);
   // Two requests: 3 + 7 input, 5 + 4 output. The adapters report tokens only, so no cost key at all.
   assert.deepEqual(outcomes.map((outcome) => outcome.usage), [{ inputTokens: 10, outputTokens: 9 }]);
 });
