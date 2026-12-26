@@ -43,7 +43,7 @@ export type TemplateRenderDeps = Pick<
   // C5 (collections plan, 2026-09-23) — `resolveCollectionListsForRender`'s content-type lookup for
   // a `{"type":"collection"}` marker's `typeKey`, threaded through `finishStaticTierDocument`.
   | "contentTypeRepo"
-> & Partial<Pick<RouteDeps, "taxonomyRepo" | "termRepo" | "commentsProviders" | "commentsCursor" | "documentAssets" | "declaredScripts" | "pluginExports" | "pluginExportRender">> & {
+> & Partial<Pick<RouteDeps, "taxonomyRepo" | "termRepo" | "commentsProviders" | "commentsCursor" | "documentAssets" | "declaredScripts" | "pluginExports" | "pluginExportRender" | "widgetBindingRepo">> & {
   /** A see-more batch request (`<page>/_more/<key>/<after>`): that one listing renders from `after`. */
   readonly listingBatch?: ListingBatchRequest;
   /** A numbered listing page request (`<page>/page/<n>`, Bug C): `paged` post-previews render page `n`. */

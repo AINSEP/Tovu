@@ -688,8 +688,10 @@ Create no CMS Page rows in this branch.
   Put any proposed move, replacement, theme switch and local publication on the existing choice card.
   Apply only the changes it names and the owner approves. Keep the current homepage and menu serving
   until that switch.
-- Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }` at
-  desktop/mobile sizes. Check `/` only after the named switch has been approved and applied.
+- Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }`.
+  Use `web_screenshot_page` on routes that render the intended page at desktop/mobile sizes and
+  report the returned viewport sizes. If the draft has no renderable screenshot route, report
+  that visual check as unverified. Check `/` only after the named switch has been approved and applied.
   The submitted card authorizes only its named changes;
   ask no plugin-enabling question, second scope question or second activation approval.
   Explicit draft/preview requests prevail. Deployment to external hosting is separate.
