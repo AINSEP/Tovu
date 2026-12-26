@@ -212,6 +212,7 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   const response = await fetchAgentDaemon({ req, res }, { ...daemon, path: "/api/active", method: "GET" });
   if (!response) return;
   if (!response.ok) {
+    // A non-JSON refusal still reports the upstream status to the browser.
     const body = await readActivationRefusal({ response });
     const { code, message } = decodeApiError({ body }, { fallbackMessage: "" });
     const refusal = code || message ? { code, message } : { status: response.status };

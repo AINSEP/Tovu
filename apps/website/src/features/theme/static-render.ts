@@ -21,6 +21,8 @@ import { injectCollectionEmbeds } from "@jini-ai/cms/listing";
  * local preview/iteration; this module is the one real counterpart `render.ts` calls when actually
  * serving a static theme as the live site.
  *
+ * The first renderer was limited to the home route. Posts/products routes were not handled here at all;
+ * callers fell back to the existing `fallbackBody()` for those.
  * The public renderer uses this for standalone pages and entry templates as well as the home page.
  */
 
@@ -52,7 +54,9 @@ function rewritePageLinks({ html }: { html: string }, _optional = {}): string {
 
 /**
  * {@link renderStaticPage}'s token step: insert the theme's design tokens as a `<style>` block just
- * before the stylesheet sentinel, or in the document head when a page omits that link.
+ * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`. A page
+ * without that sentinel is returned unchanged with a warning naming it if it also has no document head.
+ * A real document head can hold the tokens when a page omits the stylesheet link.
  * @complexity O(n) in the page length.
  */
 function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }, _optional: Record<string, never> = {}): string {

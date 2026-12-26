@@ -143,7 +143,10 @@ function loadThemeCss({ themeDir, manifest }: { themeDir: string; manifest: Them
 function loadThemeAssets(required: { themeDir: string; siteManifest: ThemeManifest; packageThemesDir: string | null }, _optional = {}) {
   const { themeDir, siteManifest, packageThemesDir } = required;
   const errors: string[] = [];
-  // All tiers can supply a light palette. Only the static tier supplies HTML pages and partials.
+  // The static tier's whole on-disk layout — light tokens, pages/, root partials — loaded in one
+  // call rather than as branches threaded through the tier-agnostic loading below. HTML assets
+  // remain empty for every other tier, so nothing here needs to re-test which tier this is.
+  // All tiers can supply a light palette.
   const { tokensLight, pages: sitePages, partials, errors: staticErrors } = loadStaticTierAssets({
     themeDir,
     tier: siteManifest.tier,

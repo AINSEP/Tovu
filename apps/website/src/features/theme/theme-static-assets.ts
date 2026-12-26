@@ -9,7 +9,8 @@ import { type ThemeTokens, type DiscoveredTheme } from "./theme.js";
 import { loadThemeTokens } from "./theme-manifest-fields.js";
 
 
-/** Optional light tokens and the files unique to a static theme. */
+/** Everything only a static theme ships. Returned by {@link loadStaticTierAssets}.
+ * The optional light token map is also returned for other tiers. */
 interface StaticTierAssets {
   tokensLight: ThemeTokens;
   pages: Record<string, string>;
@@ -19,7 +20,10 @@ interface StaticTierAssets {
 }
 
 /**
- * Read the optional light-mode overrides from the same directory as the base tokens.
+ * Read `tokens.light.json`, a static theme's optional light-mode override set. Other tiers can also supply it.
+ *
+ * Optional unlike `tokens.json`: absent is not an error, it just means the theme ships no light
+ * variant, which leaves the map empty so no `:root` override block is emitted at all.
  */
 function readLightTokens(
   required: { themeDir: string; errors: string[] },
@@ -153,6 +157,7 @@ export function loadStaticTierAssets(
   const { themeDir, tier, slots, apiVersion } = required;
   const errors: string[] = [];
   const tokensLight = readLightTokens({ themeDir, errors });
+  // No static assets, for every tier that ships none. The light palette is independent.
   if (tier !== "static") return { tokensLight, pages: {}, partials: {}, errors };
 
   // REQ-01's spirit, not its exact home+entry pair: a static theme's minimum is one page to

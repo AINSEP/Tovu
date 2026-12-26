@@ -17,7 +17,8 @@ import { defaultPagesPort } from "./pages-dependencies.hooks";
 /** Jini's usePages retains cached rows and revokes stale request ownership on invalidation.
  * Agent writes can overlap, so its ordering guard must remain in the shared controller.
  */
-/** Refresh after page writes and after an outage, since the cached list predates the recovery. */
+/** Refresh the list when an agent writes the Pages resource.
+ * An outage also invalidates the list because its cached contents predate the recovery. */
 export const pagesEvents: PagesEventsPort = {
   subscribe(listener) {
     const stopContentRefresh = subscribeToContentRefresh({
