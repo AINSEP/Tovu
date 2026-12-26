@@ -658,8 +658,8 @@ describe("createSiteAssistantTransport", () => {
     describe("B192: losing the page channel", () => {
       let harnessEvents: typeof nodeEvents;
       beforeEach(() => {
-        // The React harness installs jsdom's Event, but the bridge dispatches stream frames and
-        // errors on Node's EventTarget. Use its own constructors while the bridge is active.
+        // This file's React harness installs jsdom's `Event` globally, but the bridge dispatches it on
+        // Node's own `EventTarget` when a stream ends; a browser has one `Event`, so use Node's here.
         harnessEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
         Object.assign(globalThis, nodeEvents);
       });
