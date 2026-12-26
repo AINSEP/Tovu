@@ -61,7 +61,12 @@ export const PUBLISH_HISTORY_TOOL_ID = "deployment_get_publish_history";
 
 export const publishHistoryCatalog: readonly AgentToolDefinition[] = [{
   name: PUBLISH_HISTORY_TOOL_ID,
-  description: "List this site's recent publishes and app deploys, newest first. A deploy with status 'accepted' means the hosting platform took the request; it is not proof the app is live. Check it with deployment_ops_status. When the result has `more`, the list may be incomplete; `more` says why and whether a larger limit helps.",
+  description: [
+    "List this site's recent publishes and app deploys, newest first.",
+    "Returns: A deploy with status 'accepted' means the hosting platform took the request; it is not proof " +
+      "the app is live. Check it with deployment_ops_status. When the result has `more`, the list may be " +
+      "incomplete; `more` says why and whether a larger limit helps.",
+  ].join("\n"),
   sideEffects: "none",
   authorization: { permission: "system.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {
