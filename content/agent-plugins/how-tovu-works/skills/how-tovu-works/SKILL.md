@@ -5,7 +5,7 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 
 ## How Tovu works
 - Before planning or building, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` per relevant topic, including `how-tovu-works-*`. Never invent capabilities or read config for missing facts.
-- Prefer structured entries, native forms, widgets/regions and theme markers. Check schemas before writing. When asked to create a new form, use a unique slug and create a separate definition.
+- Prefer structured entries, native forms, widgets/regions and theme markers before custom code. Check schemas with search_tools/describe_tool before writing. When asked to create a new form, use a unique slug and create a separate definition.
 - For designs, screenshots and mockups, put the full layout in the page's HTML for the HTML and Interactive tabs. Embed reusable widgets with inline markers; never make widgets the page's main content.
 - A post is a dated article (blog, news, update). Landing, service and about pages, custom layouts and designs are pages. When unsure, use a page.
 - Before creating pages or themes, follow `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`.
