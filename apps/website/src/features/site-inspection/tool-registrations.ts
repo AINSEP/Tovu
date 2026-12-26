@@ -21,7 +21,7 @@ async function fetchLiveUrlForTool({ deps, input }: Parameters<typeof fetchLiveU
           const origins = await deps.listKnownOrigins();
           // Keep address discovery within the fetch deadline. An unpublished site can still
           // be inspected locally, so an empty result needs guidance instead of a failed call.
-          if (origins.length === 0 && input.origin === undefined) throw new NoLiveAddress();
+          if (origins.length === 0) throw new NoLiveAddress();
           return origins;
         },
       },

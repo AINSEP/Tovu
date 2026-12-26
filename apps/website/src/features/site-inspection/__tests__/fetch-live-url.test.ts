@@ -43,14 +43,16 @@ test("an unpublished site returns a local preview instruction without making a l
     .find(tool => tool.descriptor.id === "fetch_live_url");
   assert.ok(registration);
 
-  const result = await registration.handler({
-    executionId: "exec", run: { id: "run" }, principal: { id: "editor" },
-    input: { path: "/hours" }, signal: new AbortController().signal,
-  });
-  assert.deepEqual(result, {
-    ok: false, status: "no_live_address",
-    message: "This site has no known live address. Use fetch_published_page to check the local render.",
-  });
+  for (const input of [{ path: "/hours" }, { path: "/hours", origin }]) {
+    const result = await registration.handler({
+      executionId: "exec", run: { id: "run" }, principal: { id: "editor" },
+      input, signal: new AbortController().signal,
+    });
+    assert.deepEqual(result, {
+      ok: false, status: "no_live_address",
+      message: "This site has no known live address. Use fetch_published_page to check the local render.",
+    });
+  }
   assert.deepEqual(calls, []);
 });
 
