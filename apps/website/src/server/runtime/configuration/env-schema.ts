@@ -49,6 +49,8 @@ const TOVU_ENV_GROUPS = {
     TOVU_CHAT_DB: optionalText({ description: "is the legacy chat database path." }),
     TOVU_CONTENT_DB: optionalText({ description: "is the content database path." }),
     TOVU_PLUGINS_DIR: optionalText({ description: "is the plugin install directory for an in-memory store." }),
+    TOVU_PACKAGED_DESKTOP: optionalText({ description: "is the packaging fact supplied by the desktop launcher." }),
+    TOVU_DESKTOP_FAILURE_RECORDS: optionalText({ description: "is the installed failure-recording preference for this launch." }),
     TOVU_RUNNING_APP: optionalText({ description: "names the app that launched this server." }),
   } }),
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's

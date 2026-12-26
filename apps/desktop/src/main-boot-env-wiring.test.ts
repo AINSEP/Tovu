@@ -51,3 +51,10 @@ test("the entry reads the desktop scope once, before the profile, toolchain, and
   // The self-test switch comes from the validated read rather than a second raw lookup.
   assert.match(source, /const SELFTEST = DESKTOP_BOOT_ENV\.TOVU_DESKTOP_SELFTEST === "1";/);
 });
+
+test("the main process selects its automation port from the resolved profile before yielding", () => {
+  const profile = source.indexOf("const userDataProfile = applyUserDataDir(");
+  const automation = source.indexOf("configureDesktopAutomation({ commandLine: app.commandLine");
+  const startup = source.indexOf("await startupSecrets;");
+  assert.ok(profile >= 0 && automation > profile && startup > automation);
+});

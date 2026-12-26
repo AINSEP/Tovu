@@ -88,12 +88,21 @@ ${DESKTOP_HTTP_SMOKE_SCRIPT}
 `;
 }
 
-const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("node:fs");
+const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { existsSync, mkdtempSync, rmSync } = require("node:fs");
   const temporary = mkdtempSync(join(require("node:os").tmpdir(), "desktop-http-smoke-"));
   // The fixture also needs cleanup when startup or host shutdown fails.
   try {
+    const { bootInstalledDesktopFailureRecords } = await import(pathToFileURL(join(asar, "src/desktop-failure-records.ts")).href);
+    const failureRecords = await bootInstalledDesktopFailureRecords({ payloadRoot: tovu, dataDir: temporary, enabled: true });
+    if (!failureRecords) throw new Error("Packaged local failure recording could not start.");
+    try {
+      await failureRecords.port.reportError({ error: new Error("Packaged diagnostics smoke fixture"), context: { operation: "desktop.smoke" } });
+    } finally {
+      await failureRecords.close();
+    }
+    if (!existsSync(join(temporary, "failure-records", "errors.sqlite"))) throw new Error("Packaged local failure recording did not write its file.");
     const { startDesktopMcpHttp } = await import(pathToFileURL(join(asar, "src/desktop-mcp-http.ts")).href);
-    const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), revealPath: async () => {} } }, { readLocalAccess: () => "locked" });
+    const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), preferencePath: join(temporary, "desktop-preferences.json"), revealPath: async () => {} } }, { readLocalAccess: () => "locked" });
     try {
       const send = async (method, params = {}) => {
         const response = await fetch(host.url, { method: "POST", headers: { Authorization: "Bearer " + host.token,
@@ -110,9 +119,13 @@ const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("no
       const initialized = await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
       if (initialized.serverInfo?.name !== "tovu-desktop") throw new Error("desktop HTTP identity mismatch");
       const listed = await send("tools/list");
-      if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder,get_page_context,site_open,site_power") throw new Error("desktop HTTP roster mismatch");
+      if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder,get_page_context,site_open,site_power,get_desktop_setting,set_desktop_setting") throw new Error("desktop HTTP roster mismatch");
       const called = await send("tools/call", { name: "list_sites", arguments: {} });
       if (called.structuredContent?.count !== 0) throw new Error("desktop HTTP result mismatch");
+      const setting = "desktopAutomation";
+      const saved = await send("tools/call", { name: "set_desktop_setting", arguments: { setting, enabled: false } });
+      const read = await send("tools/call", { name: "get_desktop_setting", arguments: { setting } });
+      if (saved.structuredContent?.appliesOn !== "next-launch" || read.structuredContent?.enabled !== false) throw new Error("desktop HTTP setting was not saved");
     } finally {
       await host.close({});
     }

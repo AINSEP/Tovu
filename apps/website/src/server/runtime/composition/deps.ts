@@ -194,6 +194,7 @@ function siteProviderBootArgs({ overrides, runtime, config, workspaceId, binding
     settingsRepo: Parameters<typeof createTelemetryConsent>[0]["settingsRepo"];
   }): Parameters<ReturnType<typeof providerPluginBoot>>[0] {
   return {
+    localFailureDataDir: binding.dir,
     processRole: overrides.storeRole === 'client' ? 'daemon' : 'server',
     runtime,
     config,

@@ -24,6 +24,7 @@ import {
 import type { ProviderConfigSource, ProviderPluginConfig } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import { bootProductTelemetryFromEnv, type ProductTelemetry, type ProductTelemetryOptions } from './product-telemetry.js';
 import { resolveTovuObservabilityExport } from './observability-export.js';
+import { installedSiteFailureRecords } from './local-failure-records.js';
 import { initializeTrace, traceObservability, tracePath, TRACE_PROVIDER } from './sqlite-trace.js';
 import { processBuildRelease } from './build-release.js';
 import { PROVIDER_CONTRACTS } from "./provider-contracts.js";
@@ -152,6 +153,7 @@ export interface ProviderPluginPorts {
 export interface BootProviderPluginsRequired {
   /** Build identity supplied once by the host; defaults to this running product's manifest. */
   readonly release?: string;
+  readonly localFailureDataDir?: string;
   readonly processRole?: 'server' | 'daemon';
   readonly runtime: ProviderPluginRuntime;
   /** Saved settings per plugin. Read failures are treated as "not configured". */
@@ -416,17 +418,7 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
     leases.set(slot.contract, [...(leases.get(slot.contract) ?? []), gatedPort({ slot, contract: slot.contract, testProbe: state.testProbe })]);
   }
   await Promise.all([...new Set(state.slots.map(slot => slot.pluginId))].map(pluginId => reapply(state, { pluginId })));
-  const local = state.path ? tracePorts({
-    path: state.path, env: optional.env ?? process.env, registry: required.runtime.providerContributions,
-    host: state.host, warn: state.warn, secrets: [...state.secrets],
-  }, state.testProbe) : undefined;
-  state.secrets.clear();
-  const trace = await local?.ready;
-  if (local && trace) {
-    // Fan-out takes trace IDs from the first provider that has them.
-    leases.set("observability", [local.observability, ...(leases.get("observability") ?? [])]);
-    leases.set("ai_trace", [local.aiTraceSink, ...(leases.get("ai_trace") ?? [])]);
-  }
+  const { trace, failureRecords } = await bootHostTracePorts({ state, leases });
   // Declared collection choices remain visible even when their first initialization failed.
   state.formCollectionRegistry = formRegistryFor({ slots: state.slots, testProbe: state.testProbe });
   const product = await bootProductTelemetryFromEnv({ env: state.optional.env, processRole: state.required.processRole }, { warn: state.warn, ...state.optional.productTelemetry });
@@ -446,7 +438,7 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
     telemetryStatus: () => state.delivery.read({}).map(status => ({ ...status,
       ...(state.slots.some(slot => slot.contract === 'observability' && `${slot.pluginId}/${slot.id}` === status.providerId) ? { exportEnabled: state.exportEnabled } : {}),
     })),
-    observabilityEnabled: () => trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
+    observabilityEnabled: () => failureRecords?.enabled || trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
     sendTelemetryTest: ({ error }) => state.testProbe.send({ tracker: siteTracker ?? ports.tracker, error, userId: `site:${state.required.site.siteId}` }),
     reapply: input => reapply(state, input), appliesAt: ({ pluginId }) => state.applied.get(pluginId) ?? "now",
     async dispose() {
@@ -454,10 +446,34 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
       // A concurrent fatal flush must await the same drain already started by store teardown.
       disposal ??= Promise.all(state.queues.values()).then(async () => {
         await trace?.dispose();
-        await Promise.all([shutdownGenerations(), state.host.dispose({}), product?.dispose()]);
+        await Promise.all([shutdownGenerations(), state.host.dispose({}), product?.dispose(), failureRecords?.close()]);
       });
       await disposal;
     } };
+}
+
+/** Host-owned diagnostic destinations have separate admission and share the provider teardown. */
+async function bootHostTracePorts({ state, leases }: {
+  state: ReturnType<typeof createProviderPluginState>; leases: Map<ProviderContract, unknown[]>;
+}, _optional = {}) {
+  const { required, optional } = state;
+  const env = optional.env ?? process.env;
+  const secrets = [...state.secrets];
+  const local = state.path ? tracePorts({
+    path: state.path, env, registry: required.runtime.providerContributions,
+    host: state.host, warn: state.warn, secrets,
+  }, state.testProbe) : undefined;
+  const failureRecords = installedSiteFailureRecords({ dataDir: required.localFailureDataDir, env,
+    warn: state.warn }, { secrets });
+  state.secrets.clear();
+  const trace = await local?.ready;
+  if (failureRecords?.enabled) leases.set("observability", [...(leases.get("observability") ?? []), failureRecords.port]);
+  if (local && trace) {
+    // Fan-out takes trace IDs from the first provider that has them.
+    leases.set("observability", [local.observability, ...(leases.get("observability") ?? [])]);
+    leases.set("ai_trace", [local.aiTraceSink, ...(leases.get("ai_trace") ?? [])]);
+  }
+  return { trace, failureRecords };
 }
 
 function createProviderPluginPrelude(required: BootProviderPluginsRequired, optional: BootProviderPluginsOptional) {

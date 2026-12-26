@@ -5,11 +5,12 @@
  */
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
-import { refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
+import { persistedCheckbox, refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
 import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/preferences";
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
 import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
-import { desktopCopy } from "../../desktop-i18n.ts";
+import { readLocalPreference, writeLocalPreference, type LocalPreference } from "../../desktop-local-preferences.ts";
+import { desktopCopy, localPreferencesCopy } from "../../desktop-i18n.ts";
 import { pageWindowMenus } from "../windows/page-window-menu.ts";
 import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
@@ -70,7 +71,27 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
     setMaximum: setMaximumLiveSiteViews,
     onError: ({ error }) => showErrorBox({ title: 'Tovu', content: error instanceof Error ? error.message : String(error) }),
   }));
+  submenu.push(...localPreferencesMenu({ locale, preferencePath, showErrorBox }));
   return { label: settings.label, submenu };
+}
+
+const LOCAL_MENU_KEYS = ["desktopAutomation", "localFailureRecords"] as const;
+
+function localPreferencesMenu({ locale, preferencePath, showErrorBox }: {
+  locale: string; preferencePath: string; showErrorBox: (required: { title: string; content: string }) => void;
+}, _optional = {}): MenuItemConstructorOptions[] {
+  const copy = localPreferencesCopy({ locale });
+  return LOCAL_MENU_KEYS.map(key => persistedCheckbox({
+    label: copy[key], checked: readLocalPreference({ preferencePath, key }),
+    save: ({ checked }) => writeLocalPreference({ preferencePath, key, enabled: checked }),
+    onError: () => showErrorBox({ title: copy.saveError, content: copy.retry }),
+  }));
+}
+
+export function refreshLocalPreference({ menu, locale, key, enabled }: {
+  menu: ApplicationMenuPort; locale: string; key: LocalPreference; enabled: boolean;
+}, _optional = {}): void {
+  refreshCheckboxesByLabel({ menu, checked: { [localPreferencesCopy({ locale })[key]]: enabled } });
 }
 
 /** Refresh checkbox state after the dialog without rebuilding other menus. O(n) menu items. */

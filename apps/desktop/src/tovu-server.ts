@@ -314,7 +314,7 @@ function buildCliEnv({ baseEnv, siteDir }: { baseEnv?: NodeJS.ProcessEnv; siteDi
       STARTUP_SECRETS_ENV, DESKTOP_AGENT_SERVICE_ENV,
       // Packaging evidence is supplied afresh by main for serve, never inherited (including
       // differently-cased Windows copies) by serve or another CLI command.
-      'TOVU_PACKAGED_DESKTOP',
+      'TOVU_PACKAGED_DESKTOP', 'TOVU_DESKTOP_FAILURE_RECORDS',
       // Each site gets a fresh native-render capability from its launcher, never an inherited one.
       "JINI_DESKTOP_RENDER_URL", "JINI_DESKTOP_RENDER_TOKEN",
       // Only a main that spawned this server may supply its desktop capability.
@@ -359,6 +359,7 @@ interface DesktopCredential {
 interface BuildServeEnvInput {
   /** Electron main supplies app.isPackaged independently of product telemetry configuration. */
   isPackaged?: boolean;
+  localFailureRecords?: boolean;
   productTelemetry?: { configPath: string; preferencePath: string; release: string };
   repoRoot: string;
   siteDir?: string;
@@ -483,6 +484,7 @@ function buildServeEnv(input: BuildServeEnvInput, { warn = console.warn }: { war
   const env = buildCliEnv({ baseEnv: input.baseEnv, siteDir: input.siteDir }, { warn });
   // buildCliEnv cleared inherited copies; main now supplies the authoritative launch fact.
   if (input.isPackaged !== undefined) env.TOVU_PACKAGED_DESKTOP = input.isPackaged ? '1' : '0';
+  if (input.localFailureRecords !== undefined) env.TOVU_DESKTOP_FAILURE_RECORDS = input.localFailureRecords ? '1' : '0';
   applyProductTelemetryEnv({ env, productTelemetry: input.productTelemetry });
   delete env.TOVU_PUBLIC_URL;
   // Ownership comes from the host that registers this connection, never from its display name.
@@ -723,6 +725,7 @@ interface StartTovuServerInput {
   /** Main's instance-owned daemon. Attached servers keep their original owner's binding. */
   agentService?: Pick<DesktopAgentService, "bindServer">;
   isPackaged?: boolean;
+  localFailureRecords?: boolean;
   productTelemetry?: BuildServeEnvInput['productTelemetry'];
   repoRoot: string;
   siteDir: string;
@@ -922,7 +925,7 @@ function spawnServeChild({ input, port }: { input: StartTovuServerInput; port: n
     ],
   });
 
-  const serveEnv = buildServeEnv({ repoRoot: input.repoRoot, siteDir: input.siteDir, baseEnv: input.baseEnv, desktopCredential: input.desktopCredential, adminDevProxyUrl: input.adminDevProxyUrl, nodeToolchainEnv: input.nodeToolchainEnv, desktopMcpEnv: input.desktopMcpEnv, productTelemetry: input.productTelemetry, isPackaged: input.isPackaged });
+  const serveEnv = buildServeEnv({ repoRoot: input.repoRoot, siteDir: input.siteDir, baseEnv: input.baseEnv, desktopCredential: input.desktopCredential, adminDevProxyUrl: input.adminDevProxyUrl, nodeToolchainEnv: input.nodeToolchainEnv, desktopMcpEnv: input.desktopMcpEnv, productTelemetry: input.productTelemetry, isPackaged: input.isPackaged, localFailureRecords: input.localFailureRecords });
   if (input.agentService) {
     serveEnv.TOVU_DESKTOP_LAUNCH_COOKIE = randomBytes(32).toString("hex");
     delete serveEnv.TOVU_AGENT_DAEMON_TOKEN;
