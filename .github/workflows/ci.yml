@@ -504,7 +504,7 @@ jobs:
         run: node development/scripts/install-without-desktop.mjs ci
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
-      # those never exit (bug#1186). The admin and site-chat installs match test-branch.yml's root tests.
+      # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
       - name: Build packages/sdk
         id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
