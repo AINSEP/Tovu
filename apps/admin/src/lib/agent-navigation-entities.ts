@@ -46,8 +46,10 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
     return { params: {}, query: { tab: "installed" }, control: { query: plugin.pluginId, role: "button", intent: "details" } };
   },
   "media-asset": async ({ id }, _options = {}) => {
-    const { media } = await mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id });
-    const asset = media.find(row => row.id === id);
+    const grid = await unlessMissing({
+      read: mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id }),
+    });
+    const asset = grid?.media.find(row => row.id === id);
     return asset ? { params: {}, query: { id: asset.id } } : null;
   },
   page: async ({ id }, _options = {}) => {
