@@ -1,4 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { daemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { createAgentDaemonIdlePark } from "../agent-daemon-idle-park.js";
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
@@ -241,11 +243,20 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   const url = `http://127.0.0.1:${address.port}`;
   const token = "scope-behavior-token";
   const sessions = new Map<string, string>();
+  const audit = createInMemoryToolAttemptAuditSink({});
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
     const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string; conversationId?: string; agentId?: string; sessionId?: string } };
+    if (request.operation === "auditAppend") {
+      const auditCall = daemonStoreRequest.parse(request);
+      assert.equal(auditCall.operation, "auditAppend");
+      const { detail, ...event } = auditCall.input;
+      await audit.append(event, detail === undefined ? {} : { detail });
+      return Response.json({ value: null });
+    }
+    if (request.operation === "captureSession") return Response.json({ value: controls.retainedAttempt });
     const sessionKey = JSON.stringify([request.input?.conversationId, request.input?.agentId]);
     if (request.operation === "sessionSet") {
       const sessionId = request.input?.sessionId;
@@ -272,7 +283,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
     return ((await response.json()) as { run: { id: string } }).run.id;
   };
   const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-  return { scope, url, token, start, flush, dir,
+  return { scope, url, token, start, flush, dir, audit,
     close: async () => {
       controls.refresh?.release(); controls.write?.release(); controls.overlay?.release(); controls.execution?.release();
       for (const run of await scope.lifecycle.list({})) {
@@ -651,9 +662,8 @@ test("an opaque click with no admin tab reads the view through the scope's audit
     const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
     assert.deepEqual([result.status, result.status === "failed" ? result.error : undefined],
       ["failed", "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view."]);
-    // The memory-mode sink keeps its rows readable; the view read is the click's own nested, audited attempt.
-    const sink = controls.deps!.toolAttemptAuditSink as { events?: readonly { runId: string; toolId: string; principalId: string; phase: string; detail: string | null }[] };
-    assert.deepEqual(sink.events?.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
+    // Observe the site end of the audit transport, including the nested view read.
+    assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
       ["page.find_elements", "owner", "requested", "keys: query"],
       ["page.find_elements", "owner", "failed", "errorId"],
