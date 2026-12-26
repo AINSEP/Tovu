@@ -4,7 +4,7 @@ import { type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { AdminExecutionCredentialRecord, AdminExecutionCredentialRepoPort } from "./execution-credential-store.js";
 import { assistantVaultRepo, type AssistantVaultRepo } from "./assistant-vault.js";
 import {
-  commitExecutionCredential, executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
+  commitExecutionCredential, executionProviderRowId, executionVaultContext, readExecutionCredentialRows, selectExecutionCredentialRow,
   type ExecutionCredentialSelection,
 } from "./execution-credential-selection.js";
 import { assistantVaultKeyView, clearAssistantVaultKey, upsertAssistantVaultRow } from "./assistant-vault-compat.js";
@@ -30,10 +30,13 @@ export class InMemoryAdminExecutionCredentialRepo implements AdminExecutionCrede
     const context = executionVaultContext(record);
     const rows = await readExecutionCredentialRows({ repo: this.vault, scope: record });
     const active = selectExecutionCredentialRow({ rows });
+    const existing = selectExecutionCredentialRow({ rows, providerId: record.providerId });
+    // The first save uses the shared initial identity, just like the ordinary settings writer.
+    const newId = active ? executionProviderRowId(record) : undefined;
     await upsertAssistantVaultRow({ vault: this.vault, context, write: { provider: record.providerId,
       meta: { protocol: record.protocol, baseUrl: record.baseUrl, model: record.model, maxTokens: record.maxTokens },
       sealed: record.sealed, createdAt: record.createdAt, updatedAt: record.updatedAt } },
-      { target: { existing: active, put: commitExecutionCredential({ repo: this.vault, active }) } });
+      { target: { existing, newId, put: commitExecutionCredential({ repo: this.vault, active }) } });
   }
 
   /** Clearing is a nullable-envelope replacement, preserving settings and singleton identity. */

@@ -17,16 +17,16 @@ export function assistantVaultKeyView({ row }: { row: VaultRecord }, _options = 
     aadVersion: row.sealed === null ? 0 : 2, createdAt: row.createdAt, updatedAt: row.updatedAt };
 }
 
-/** Full-row compatibility write for one assistant singleton: create it, or CAS-replace the stored
+/** Full-row compatibility write for a singleton or a selected provider: create it, or CAS-replace the stored
  * row keeping its identity, label, default flag, createdAt and any unrelated metadata.
  * @throws VaultError from the repository on CAS or identity conflicts.
  * @complexity One singleton read and one CAS write. */
 export async function upsertAssistantVaultRow({ vault, context, write }: {
   vault: AssistantVaultRepo; context: VaultContext; write: AssistantVaultRowWrite;
-}, { target }: { target?: { existing: VaultRecord | null; put: AssistantVaultRepo["put"] } } = {}): Promise<void> {
+}, { target }: { target?: { existing: VaultRecord | null; newId?: string | undefined; put: AssistantVaultRepo["put"] } } = {}): Promise<void> {
   const existing = target ? target.existing : await vault.findOne(context);
   const put = target?.put ?? vault.put.bind(vault);
-  await put(existing ? replacedRow({ context, existing, write }) : createdRow({ context, write }));
+  await put(existing ? replacedRow({ context, existing, write }) : createdRow({ context, write, id: target?.newId ?? assistantVaultId({ context }) }));
 }
 
 /** Clearing is a nullable-envelope replacement, preserving settings and singleton identity.
@@ -40,9 +40,9 @@ export async function clearAssistantVaultKey({ vault, context, updatedAt }: {
     sealed: null, last4: null, tokenLength: null, revision: existing.revision + 1, updatedAt } });
 }
 
-/** First write of a singleton: fresh identity and no token hint (a raw envelope proves no suffix). */
-function createdRow({ context, write }: { context: VaultContext; write: AssistantVaultRowWrite }): { expectedRevision: null; record: VaultRecord } {
-  return { expectedRevision: null, record: { ...context, id: assistantVaultId({ context }), provider: write.provider, label: "",
+/** First write of a row: fresh identity and no token hint (a raw envelope proves no suffix). */
+function createdRow({ context, write, id }: { context: VaultContext; write: AssistantVaultRowWrite; id: string }): { expectedRevision: null; record: VaultRecord } {
+  return { expectedRevision: null, record: { ...context, id, provider: write.provider, label: "",
     isDefault: false, revision: 1, meta: { ...write.meta }, sealed: write.sealed, last4: null, tokenLength: null,
     createdAt: write.createdAt, updatedAt: write.updatedAt } };
 }

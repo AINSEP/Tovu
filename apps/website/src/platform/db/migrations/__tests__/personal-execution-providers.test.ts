@@ -54,5 +54,16 @@ for (const dialect of ["sqlite", "postgres"] as const) {
     assert.equal((await getExecutionCredential(deps, first)).isSet, false);
     assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
     assert.deepEqual((await runMigrations({ kernel, steps: CONTENT_MIGRATIONS })).applied, []);
+
+    // A full-row settings write must switch providers without replacing the previous row.
+    const saved = await repo.findByWorkspaceAndPrincipal(scope);
+    assert.ok(saved);
+    await repo.upsert({ ...saved, providerId: null, model: "custom", sealed: null, masked: null, aadVersion: 0 });
+    assert.equal((await getExecutionCredential(deps, scope)).model, "custom");
+    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
+    await repo.upsert({ ...saved, model: "revised" });
+    assert.equal((await getExecutionCredential(deps, scope)).model, "revised");
+    assert.equal((await getExecutionCredential(deps, { ...scope, providerId: null })).model, "custom");
+    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
   });
 }
