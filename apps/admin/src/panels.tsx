@@ -293,6 +293,8 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "media",
     description: "Upload and organize images, videos and other media. Tabs: All, Images, Videos, External Providers and Trash.",
     anyOfPermissions: ["media.read"],
+    allowedQueryParams: {"id": null},
+    agentEntities: [{"type": "media-asset", "pattern": ""}],
     // `?id=` names one item whose detail dialog opens (use-media-item-link.hooks.ts).
     render: (ctx, _options = {}) => <Media tabId={ctx.query.get("tab")} itemId={ctx.query.get("id")} />,
     routes: [

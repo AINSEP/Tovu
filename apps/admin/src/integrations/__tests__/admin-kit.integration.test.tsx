@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Icon as UiIcon, useT as useUiT, SETTINGS_DIALOG_DICTIONARIES, DEFAULT_NOTIFICATIONS_PREFERENCES } from "@jini-ai/ui";
 import { LoadFailureNotice, UNREACHABLE_RETRY_DELAYS_MS, LOCAL_BACKUP_PRINCIPAL_ID } from "@jini-ai/ui/panel-kit";
 import { defaultConversationListHooks, useT as useChatT } from "@jini-ai/chat/react";
-import { Icon, IconButton, SettingsDialogShell, useAdminKitValues, type SettingsDialogTab as KitSettingsDialogTab } from "@jini-ai/admin/react/kit";
+import { assertAdminKit, Icon, IconButton, SettingsDialogShell, useAdminKitValues, type SettingsDialogTab as KitSettingsDialogTab } from "@jini-ai/admin/react/kit";
 import { SettingsDialogShell as UiSettingsDialogShell, type SettingsDialogTab as UiSettingsDialogTab, type TabbedDialogTab } from "@jini-ai/ui";
 import { fireEvent, render, renderHook, screen } from "@/__tests__/render-with-jini-kits";
 import { adminKit } from "../jini-kits";
@@ -11,6 +11,10 @@ import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 /** The host half of A-K2-0a: Tovu supplies the kit's `Icon`, UI translator and plain values. These pin
  *  WHICH implementations it supplies, since `satisfies AdminKit` only checks their shapes. */
 describe("Tovu's admin kit: Icon, UI translator and values", () => {
+  it("passes runtime validation with the real host bindings", () => {
+    expect(() => assertAdminKit(adminKit)).not.toThrow();
+  });
+
   it("supplies ui's own Icon, and the kit facade renders it", () => {
     expect(adminKit.components.Icon).toBe(UiIcon);
     const { container } = render(<Icon name="settings" aria-label="Settings glyph" />);

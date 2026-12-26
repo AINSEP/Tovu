@@ -2,6 +2,7 @@ import type { PageEntityLookup, ResolvedPageEntity } from "@jini-ai/core/contrac
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { postsApi } from "../features/posts/posts-host-ports";
 import { pagesApi } from "../features/pages/api/pages-api";
+import { mediaApi } from "../features/media/api/media-api";
 import { menusApi } from "../features/menus/menus-host-ports";
 import { widgetsApi } from "../features/widgets/widgets-host-ports";
 import { collectionsApi } from "../features/collections/collections-host-ports";
@@ -43,6 +44,11 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
     const plugin = agentPlugins.find(row => row.pluginId === id);
     if (!plugin) return null;
     return { params: {}, query: { tab: "installed" }, control: { query: plugin.pluginId, role: "button", intent: "details" } };
+  },
+  "media-asset": async ({ id }, _options = {}) => {
+    const { media } = await mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id });
+    const asset = media.find(row => row.id === id);
+    return asset ? { params: {}, query: { id: asset.id } } : null;
   },
   page: async ({ id }, _options = {}) => {
     const { post } = await pagesApi.getPage({ id });
