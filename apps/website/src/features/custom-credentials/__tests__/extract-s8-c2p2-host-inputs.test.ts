@@ -27,12 +27,14 @@ import { captureCard, credentialToolDeps, ctx, fakeProjectKeys, fixedExchanges, 
  * copyDescriptors re-recorded again for @jini-ai/core 0.7.5: its credential_copy_from_project search
  * metadata gained two queries (0.7.3-next.3 had two); Tovu's own descriptor bytes are unchanged.
  * credentialDescriptors re-recorded for the 12-10/12-11 model-facing text edits in agent-tools.ts and
- * credential-save-tool.ts (8d4953e3b5, f444caf8cb, d4b1c936ca, 3a89b0b59d). */
+ * credential-save-tool.ts (8d4953e3b5, f444caf8cb, d4b1c936ca, 3a89b0b59d).
+ * copyDescriptors re-recorded after the copy tool's description was split into Arguments and Returns
+ * sections, so search ranks it by its purpose. */
 const OLD_ENTRY_HASHES = {
   copyCard: 'cb44d9f7877e4d5549f0fbbd94c7f4a8e4aeb8456145d518aee35634ffb2f3f3',
   createCard: '63acf4f1ca0d7ccbd35f7415f086baf8c1f4225ec49d85aa0dd355b187251a75',
   credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',
-  copyDescriptors: '8ef9249f6bb4415fcb1cd29a66674a4d946efc4fd5e6fbe084d3e0a022fc0c37',
+  copyDescriptors: '25c254a9da2f09b69d021ed2eedf7ecd6e36972ce9554941ae67a146c8c61c6d',
 };
 
 const ACME_IDENTITY: CredentialCardIdentity = {
