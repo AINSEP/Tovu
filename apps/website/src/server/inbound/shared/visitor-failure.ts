@@ -31,7 +31,12 @@ export function writeVisitorFailure(
   sendVisitorFailureHtml({ res, html: visitorFailureHtml({ errorId }, options) }, { errorId });
 }
 
-/** The pinned page owners call reportFault immediately before sendFault. */
+/**
+ * Page handlers record unexpected render errors before writing the visitor response.
+ * Rendering resolves each request independently, so a failed render can end with an
+ * opaque, retryable 500. Rethrowing from an asynchronous Express 4 handler can escape
+ * its error middleware and take down pages that would otherwise render successfully.
+ */
 export function visitorRenderFailure(
   { req, res, operation }: { req: Request; res: Response; operation: string },
   { message }: { message?: string } = {},
