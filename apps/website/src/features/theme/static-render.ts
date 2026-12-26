@@ -54,9 +54,9 @@ function rewritePageLinks({ html }: { html: string }, _optional = {}): string {
 
 /**
  * {@link renderStaticPage}'s token step: insert the theme's design tokens as a `<style>` block just
- * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`. A page
- * without that sentinel is returned unchanged with a warning naming it if it also has no document head.
- * A real document head can hold the tokens when a page omits the stylesheet link.
+ * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`.
+ * A real document head can hold the tokens when a page omits the stylesheet link. An explicit link
+ * for a different API version still warns and leaves the document unchanged.
  * @complexity O(n) in the page length.
  */
 function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }, _optional: Record<string, never> = {}): string {
@@ -68,7 +68,10 @@ function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme;
   const link = markup.indexOf(sentinel);
   if (link >= 0) return html.slice(0, link) + style + html.slice(link);
 
-  const end = markup.search(/<\/head\s*>/i);
+  const alternateSentinel = theme.manifest.apiVersion === 2
+    ? tokenStylesheetSentinel()
+    : tokenStylesheetSentinel({}, { apiVersion: 2 });
+  const end = markup.includes(alternateSentinel) ? -1 : markup.search(/<\/head\s*>/i);
   const rendered = end < 0 ? html : html.slice(0, end) + style + html.slice(end);
   const outcome = rendered === html ? "design tokens were not injected" : "design tokens were inserted in the document head";
   console.warn(`[theme] static page '${theme.manifest.id}/${pageId}' is missing the exact token stylesheet sentinel; ${outcome}`);
