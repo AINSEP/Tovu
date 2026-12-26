@@ -12,15 +12,9 @@
  * (`check-admin-complexity-drift.ts` — report-only exit-1-on-violation, no CI wired up yet to
  * consume it, same disclosed posture):
  *
- * 1. A retired attribute name in real HTML ATTRIBUTE POSITION (`\s<name>\s*=`) in any theme `.html`
- *    file. Deliberately narrow, mirroring `check-outbox-bridge.ts`'s own stated philosophy (a shape
- *    check, not a parser) and `marker.ts`'s own file header (regex over a real HTML parser, for the
- *    same server-side/no-DOM/source-offset reasons) — this is that same style of check, not a new
- *    one. HTML comments are stripped before matching: several theme files narrate their OWN
- *    pre-migration history in prose (`"data-embed-type only substitutes a…"`), and a plain substring
- *    grep would flag all of them — the exact trap `theme-pages-render.canary.test.ts`'s first draft
- *    hit and had to correct for. A drift check an author disables within a week because it cries
- *    wolf on prose is worse than no check.
+ * 1. A retired attribute name on an HTML element. The source-located HTML parser normalizes
+ *    attribute names and separates them from comments, script text and quoted attribute values.
+ *    The original line number lets authors go directly to the attribute that needs updating.
  * 2. Every `data-embed-config` value must parse as JSON and carry a `type` — asked of
  *    `scanEmbedMarkers`'s own `rejected` list (never a second parser; `marker.ts`'s file header is
  *    explicit that four independent regexes already drifted apart once) and reported through
@@ -44,8 +38,8 @@
  *    used to substitute a real id into this exact literal, no longer exists — the unified
  *    `{"type":"content"}` marker (no id → the entity the route resolved) replaced it — so this
  *    literal string, wherever it still appears, is permanently dead: nothing will ever fill it in
- *    again, and the marker it sits in resolves to nothing forever. Same literal-substring-match
- *    style as check 1 (`RETIRED_ATTR_PATTERN`), for the same reason: `{{post}}` has no OTHER
+ *    again, and the marker it sits in resolves to nothing forever. A literal match works here
+ *    because `{{post}}` has no other
  *    legitimate meaning as an `id` value now that the mechanism reading it is gone, so a plain
  *    substring match is precise enough without needing to also confirm the surrounding `"type"`.
  *
@@ -76,6 +70,7 @@ import path from "node:path";
 
 import Database from "better-sqlite3";
 
+import { Parser, type DefaultTreeAdapterMap, type Token } from "parse5";
 import { scanEmbedMarkers, describeRejection } from "@jini-ai/cms/widgets/markers";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -85,12 +80,7 @@ const dbFlagIndex = process.argv.indexOf("--db");
 const CONTENT_DB = dbFlagIndex === -1 ? path.join(REPO_ROOT, "infra", "content.db") : path.resolve(process.argv[dbFlagIndex + 1]);
 const SKIP_DB = process.argv.includes("--no-db");
 
-const RETIRED_ATTRS = ["data-embed-type", "data-embed-id", "data-embed-variant", "data-tovu-slot", "data-slot-variant", "data-nav-current"];
-
-/** One `\s<name>\s*=`-per-name alternation, built once — matches an attribute ASSIGNMENT, never a
- * bare mention, so prose like "`data-tovu-slot` only substitutes a…" (no trailing `=`) cannot trip
- * it. See this file's header for why that distinction is the whole point. */
-const RETIRED_ATTR_PATTERN = new RegExp(`\\s(${RETIRED_ATTRS.join("|")})\\s*=`, "g");
+const RETIRED_ATTRS = new Set(["data-embed-type", "data-embed-id", "data-embed-variant", "data-tovu-slot", "data-slot-variant", "data-nav-current"]);
 
 interface Finding {
   file: string;
@@ -142,15 +132,33 @@ function lineAt(content: string, index: number): number {
   return line;
 }
 
-/** Check 1 for one file: a retired attribute name in real assignment position, comments excluded. */
-function findRetiredAttrFindings(file: string, html: string): Finding[] {
-  const stripped = stripHtmlComments(html);
-  const findings: Finding[] = [];
-  for (const match of stripped.matchAll(RETIRED_ATTR_PATTERN)) {
-    const index = match.index ?? 0;
-    findings.push({ file, line: lineAt(html, index), message: `retired attribute "${match[1]}" is live in markup — the marker spine no longer reads it` });
+/** A document tree drops standalone table rows and cells used as partials. Inspect the
+ * start tags before tree construction, keeping the parser in charge of script and text modes. */
+class MarkerParser extends Parser<DefaultTreeAdapterMap> {
+  readonly findings: Finding[] = [];
+
+  private readonly file: string;
+
+  constructor(file: string) {
+    super({ sourceCodeLocationInfo: true });
+    this.file = file;
   }
-  return findings;
+
+  override onStartTag(token: Token.TagToken): void {
+    for (const { name } of token.attrs) {
+      if (!RETIRED_ATTRS.has(name)) continue;
+      const location = token.location?.attrs?.[name];
+      if (!location) continue;
+      this.findings.push({ file: this.file, line: location.startLine, message: `retired attribute "${name}" is live in markup — the marker spine no longer reads it` });
+    }
+    super.onStartTag(token);
+  }
+}
+
+function findRetiredAttrFindings(file: string, html: string): Finding[] {
+  const parser = new MarkerParser(file);
+  parser.tokenizer.write(html, true);
+  return parser.findings;
 }
 
 /** Check 2 for one file: every `data-embed-config` marker must parse and carry a `type`, asked of
@@ -164,8 +172,7 @@ function findRejectedMarkerFindings(file: string, html: string): Finding[] {
 const RETIRED_POST_PLACEHOLDER = '"id":"{{post}}"';
 
 /** Check 3b for one file: the retired `{"type":"post","id":"{{post}}"}` placeholder, comments
- * excluded (same `stripHtmlComments` pass check 1 already applies, for the same reason — a theme
- * file narrating its own migration history in prose must not trip this). */
+ * excluded so markup documenting the old placeholder in a comment does not trigger the gate. */
 function findRetiredPostPlaceholderFindings(file: string, html: string): Finding[] {
   const stripped = stripHtmlComments(html);
   const findings: Finding[] = [];
