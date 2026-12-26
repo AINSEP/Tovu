@@ -19,7 +19,7 @@
 import { requireHumanConfirm as daemonRequireHumanConfirm, HUMAN_CONFIRM_CHOICE_PARAM, type HumanConfirmOutcome, approvalToolHandler as daemonApprovalToolHandler } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { requireChatDeleteGrant } from "./chat-delete-grant.js";
-import { nativeToolMetadata } from './tool-metadata/index.js';
+import { MARKUP_REVIEW_RESPONSE_ID, nativeToolMetadata } from './tool-metadata/index.js';
 import { type HumanConfirmer } from "@jini-ai/core";
 import { type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "@jini-ai/core";
 import { accessApprovalDetails, buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
@@ -47,6 +47,23 @@ export async function requireHumanConfirm(
   // Shorthand `{ toolId }` on purpose: the allowlist completeness scan resolves the `toolId` of
   // each `requireHumanConfirm` CALL instead, and skips this parameterised open.
   return daemonRequireHumanConfirm({ ctx, surfaces, spec, requireDeleteGrant: requireChatDeleteGrant, render: renderHumanConfirmation }, options);
+}
+
+/** Uses an exchange-only response identifier so the originating writer cannot be called by a card. */
+export function confirmMarkupReview(
+  { ctx, surfaces, target, details }: {
+    ctx: ToolExecutionContext; surfaces: HumanConfirmSurfaceDeps; target: string; details: readonly SurfaceDetail[];
+  },
+  options: ToolExecutionOptions = {},
+): Promise<HumanConfirmOutcome> {
+  return requireHumanConfirm({ ctx, surfaces, spec: {
+    toolId: MARKUP_REVIEW_RESPONSE_ID,
+    errorCode: "MARKUP_REVIEW",
+    title: "Save these script or iframe changes?",
+    description: "Review the exact markup and source values before saving.",
+    details: [{ label: "Target", value: target }, ...details],
+    confirmLabel: "Approve and save",
+  } }, options);
 }
 
 /**

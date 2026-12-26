@@ -2,7 +2,7 @@ import { Authentication as AuthenticationScreen, type AuthenticationProps } from
 import { SecretInput } from "@jini-ai/admin/shell/components/SecretInput/SecretInput";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
-import { AuthenticationSettingsShell } from "./authentication-host-binding";
+import { AuthenticationLocaleProvider, AuthenticationSettingsShell, useAuthenticationLocale } from "./authentication-host-binding";
 import { AUTHENTICATION_PROVIDER_SCHEMAS } from "./model/provider-schemas";
 
 /**
@@ -16,6 +16,11 @@ const PRODUCT_NAME = "Tovu";
 /** The Authentication page with this host's collaborators bound in. The two hooks stay overridable
  *  so a test can drive the page with a fixed locale or theme. */
 export function Authentication({ useAdminThemeBoundaryHook = useAdminThemeBoundary, useAdminLocaleHook = useAdminLocale }: Partial<Pick<AuthenticationProps, "useAdminThemeBoundaryHook" | "useAdminLocaleHook">> = {}) {
-  return <AuthenticationScreen useAdminThemeBoundaryHook={useAdminThemeBoundaryHook} useAdminLocaleHook={useAdminLocaleHook}
-    productName={PRODUCT_NAME} providers={AUTHENTICATION_PROVIDER_SCHEMAS} SecretInput={SecretInput} SettingsShell={AuthenticationSettingsShell} />;
+  const locale = useAdminLocaleHook();
+  return (
+    <AuthenticationLocaleProvider locale={locale}>
+      <AuthenticationScreen useAdminThemeBoundaryHook={useAdminThemeBoundaryHook} useAdminLocaleHook={useAuthenticationLocale}
+        productName={PRODUCT_NAME} providers={AUTHENTICATION_PROVIDER_SCHEMAS} SecretInput={SecretInput} SettingsShell={AuthenticationSettingsShell} />
+    </AuthenticationLocaleProvider>
+  );
 }

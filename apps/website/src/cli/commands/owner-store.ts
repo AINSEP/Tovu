@@ -243,9 +243,11 @@ async function importRequest({ request, userDataDir }: { request: Record<string,
   // The legacy readers order every row, so the same source always serializes the same way.
   const sourceDigest = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
   if (request.apply && request.expectedDigest !== sourceDigest) throw new ImportSourceChangedError();
-  const entries = await Promise.all(snapshot.entries.map(async entry => entry.ownerKey === 'tovu'
-    ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry));
-  const report = await withProjectVault({ userDataDir, loadInventory: true, work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot: { ...snapshot, entries }, target }, { apply: request.apply as boolean }) }, optional);
+  const report = await withProjectVault({ userDataDir, loadInventory: true,
+    work: ({ target }, _optional = {}) => importLegacyKeys({ snapshot, target }, {
+      apply: request.apply as boolean,
+      mapEntry: async entry => entry.ownerKey === 'tovu' ? { ...entry, ...await mapOwnerApiKey({ row: entry, payload: entry.payload }) } : entry,
+    }) }, optional);
   return { ...report, sourceDigest };
 }
 
@@ -340,7 +342,7 @@ function safeError({ error }: { error: unknown }, _options = {}): { code: string
   if (error instanceof SharedKeyInUseError) return { code: "key-in-use", message: "This key is still granted to a site. Revoke its site grants before deleting it. Details: P25_KEY_IN_USE; secret values omitted." };
   if (error instanceof OwnerStoreInputError) return { code: "invalid-input", message: error.message };
   if (error instanceof OwnerStoreRecoveryError) return { code: "recovery-required", message: "The older shared-key store cannot be opened. Restore its original owner.key." };
-  if (error instanceof OwnerStoreBackupError) return { code: error.code, message: "Import requires a valid encrypted backup." };
+  if (error instanceof OwnerStoreBackupError) return { code: error.code, message: error.message };
   if (error instanceof ImportSourceChangedError) return { code: "source-changed", message: "The import source changed after it was reviewed. Run the import again." };
   if (error instanceof VaultError) return { code: error.code, message: `Shared Keys could not save or remove this entry. Refresh the key list and submit its secure form again. Details: OWNER_STORE_VAULT_${error.code.toUpperCase()}; secret values omitted.` };
   return { code: "operation-failed", message: "Shared Keys could not finish this request. Reopen Shared Keys and retry the selected action. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted." };

@@ -1,3 +1,6 @@
+import { createWebhookTrashAdapter } from "./site-deps/webhook-trash-adapter.js";
+import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
+import { createSkillTrashAdapter, SKILL_TRASH_TYPE } from "#src/features/skills/skill-trash";
 import { readFile } from "node:fs/promises";
 import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
@@ -142,6 +145,20 @@ function inMemoryPluginRuntimeOptions({ options }: { options: CreateRouteDepsOpt
   };
 }
 
+function attachMemoryServices({ routeDeps, pluginRuntime }: {
+  routeDeps: MemoryRouteDeps;
+  pluginRuntime: ReturnType<typeof createMemoryRuntime>["pluginRuntime"];
+}): void {
+  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
+  routeDeps.pluginRuntimeReady = pluginRuntime.attachEnabledPluginsAtBoot();
+  const trace = memoryTrace({ runtime: pluginRuntime, env: process.env });
+  if (trace) {
+    Object.assign(routeDeps, trace.ports);
+    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
+  }
+  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+}
+
 /** In-memory route deps seeded from `./seed`. Default for tests/dev. */
 export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & AdminCommandSurfaceDeps {
   const runtime = createMemoryRuntime(options, {
@@ -170,6 +187,8 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   const { externalMcpOAuthHttpPorts, guardedOutboundHttpClient } = composeOutboundHttp({  });
   const { seoDeps, sitemapService, transformDefinitionRepo } = composeMemorySeo({ postRepo, settingsRepo, mediaRepo, mediaContentTypeStore, originRegistry, clock });
   const { agentPluginLifecycle, agentPluginLayout, customCredentialSetRepo, siteBinding, federatedMcpPresetRegistry, skillLayout } = composeMemoryAgentPlugins({ routeDeps: () => routeDeps });
+  foundation.trashAdapters.set(WEBHOOK_TRASH_TYPE, createWebhookTrashAdapter({ kernel: foundation.sqliteTrashDb }));
+  foundation.trashAdapters.set(SKILL_TRASH_TYPE, createSkillTrashAdapter({ skillLayout, siteBinding }));
   // Hermetic readiness registers definitions without asynchronously publishing CMS default content.
   // Serialize ledger registration, but never gate consent on unrelated title preservation.
   const siteConsentReady = createSiteConsentReadiness({ ...siteTitleSettingsDeps,
@@ -201,14 +220,7 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
     siteConsentReady, pluginExports,
   };
   const routeDeps: MemoryRouteDeps = assembleMemoryRouteDeps(context);
-  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
-  routeDeps.pluginRuntimeReady = runtime.pluginRuntime.attachEnabledPluginsAtBoot();
-  const trace = memoryTrace({ runtime: runtime.pluginRuntime, env: process.env });
-  if (trace) {
-    Object.assign(routeDeps, trace.ports);
-    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
-  }
-  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+  attachMemoryServices({ routeDeps, pluginRuntime: runtime.pluginRuntime });
   return routeDeps;
 }
 

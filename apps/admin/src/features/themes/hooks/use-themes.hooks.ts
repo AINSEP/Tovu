@@ -1,5 +1,5 @@
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PresentationSettings, ThemeTier } from "@/features/themes/api/themes-api.types";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -116,7 +116,10 @@ function useThemesPresentation({ port, t }: { port: ThemesDependencies["port"]; 
   const key = useMemo(() => ["themes", "presentation"] as const, []);
   const fetchPresentation = useCallback(async () => {
     try { return await port.getPresentation(); }
-    catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load themes")); }
+    catch (error) {
+      if (error instanceof Error) throw error;
+      throw new Error(t("failed to load themes"));
+    }
   }, [port, t]);
   const query = useFetchQuery({ key, fetch: fetchPresentation }, { staleTime: 0 });
   const loader = useCachedLoader({ key, fetch: fetchPresentation }, { staleTime: 0 });
@@ -165,6 +168,7 @@ function useThemeRescan({ port, t, write, loader, setError }: ThemeWriteContext)
 }
 
 function useThemeDuplicate({ port, t, write, loader, setError, themeNames }: ThemeWriteContext & { themeNames: Record<string, string> }) {
+  const duplicatingRef = useRef(false);
   const [duplicatingTheme, setDuplicatingTheme] = useState<string | null>(null);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
 
@@ -174,6 +178,8 @@ function useThemeDuplicate({ port, t, write, loader, setError, themeNames }: The
    * `getPresentation` the one source of truth, same as {@link rescan}.
    */
   async function duplicate({ themeId }: { themeId: string }, _options = {}) {
+    if (duplicatingRef.current) return;
+    duplicatingRef.current = true;
     setDuplicatingTheme(themeId);
     setError(null);
     setDuplicateNotice(null);
@@ -185,6 +191,7 @@ function useThemeDuplicate({ port, t, write, loader, setError, themeNames }: The
     } catch (e) {
       setError(e instanceof Error ? e.message : t("failed to duplicate theme"));
     } finally {
+      duplicatingRef.current = false;
       setDuplicatingTheme(null);
     }
   }

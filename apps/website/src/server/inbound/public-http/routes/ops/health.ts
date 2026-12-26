@@ -1,4 +1,6 @@
 import type { Express } from "express";
+import { resolveProductRoot } from "#src/platform/site-dir/product-root";
+import { readBuildCommit } from "#src/server/runtime/composition/build-release";
 
 import type { BootModuleResult, ModuleLifecycleStatus } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
 import { getReadinessSnapshot, isAssistantDaemonKnownFailed } from "#src/server/runtime/lifecycle/readiness-state";
@@ -9,7 +11,7 @@ import { getReadinessSnapshot, isAssistantDaemonKnownFailed } from "#src/server/
  * mounted by `modules/core.ts`; `/readyz` stays hand-written here because `tovu deploy config`
  * (`features/deployments/deploy-config.ts`) derives the platform health-check path from the path literal in
  * this file's `registerReadyzRoute` `app.get` call. */
-type NoDepsRouteRegistrar = (required: { app: Express }, optional?: Record<string, never>) => void;
+type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoot?: string }) => void;
 
 /**
  * ADR-046 Phase 2 (SPEC-030 REQ-09) — 200 when every CRITICAL module in the current readiness
@@ -26,8 +28,11 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: Record<strin
  * connect to the daemon's own port cannot make that distinction, since a leaked port can still be
  * squatted by an unrelated, healthy-looking orphaned process from a previous run.
  */
-export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, _options = {}) => {
+export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot = resolveProductRoot({}) } = {}) => {
+  // Read the packaged commit at registration so both readiness outcomes identify the same build.
+  const buildCommit = readBuildCommit({ productRoot });
   app.get("/readyz", (_req, res) => {
+    if (buildCommit) res.set("X-Build-Commit", buildCommit);
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
 

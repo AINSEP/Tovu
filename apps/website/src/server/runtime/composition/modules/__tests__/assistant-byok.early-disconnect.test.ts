@@ -6,6 +6,7 @@ import express from "express";
 import { createRouteDeps } from "../../app.js";
 import { createAdminCommandSurface, type AdminCommandSurface } from "#src/assistant/index";
 import { setExecutionCredential } from "#src/assistant/execution-credential-store";
+import { assistantVaultRepo } from "#src/assistant/assistant-vault";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
@@ -68,19 +69,30 @@ for (const held of ["federation", "credential"] as const) {
       await setExecutionCredential({ repo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
         { workspaceId: deps.workspaceId, principalId: me.user.id, ...byok });
       // The module captured this repo object when it was built, so hold its vault read in place.
-      const vault = (repo as unknown as { vault: { findOne: (...args: unknown[]) => Promise<unknown> } }).vault;
-      const findOne = vault.findOne.bind(vault);
-      vault.findOne = async (...args: unknown[]) => { reached.resolve(); await gate.promise; return findOne(...args); };
+      const vault = assistantVaultRepo({ repo });
+      const list = vault.list.bind(vault);
+      t.mock.method(vault, "list", async (...args: Parameters<typeof list>) => {
+        reached.resolve();
+        await gate.promise;
+        return list(...args);
+      });
     }
     const listsBefore = counts.list;
     const browser = new AbortController();
     const response = fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", signal: browser.signal, headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }], ...(held === "federation" ? { byok } : {}) }) });
     response.catch(() => undefined);
-    await reached.promise;
-    browser.abort();
-    await serverClosed.promise;
-    gate.resolve();
+    try {
+      await Promise.race([
+        reached.promise,
+        response.then(({ status }) => assert.fail(`the route returned HTTP ${status} before reaching the held step`)),
+      ]);
+      browser.abort();
+      await serverClosed.promise;
+    } finally {
+      browser.abort();
+      gate.resolve();
+    }
     // The unfixed route reaches the local stub provider within a few event-loop turns of release.
     await Promise.race([providerHit.promise, new Promise(resolve => setTimeout(resolve, 750))]);
     assert.equal(providerCalls, 0, "a closed turn must not call the paid provider");

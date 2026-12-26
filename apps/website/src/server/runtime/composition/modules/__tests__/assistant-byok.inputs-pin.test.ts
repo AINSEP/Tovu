@@ -19,6 +19,7 @@ import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-serve
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
 import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { assistantVaultRepo } from "#src/assistant/assistant-vault";
 
 /** TW2 L136: old validation order, attachment failures and fail-soft plugin preflight. */
 test("BYOK pins history, credential and attachment validation before opening SSE", async t => {
@@ -223,19 +224,24 @@ test("closing during credential resolution never starts a BYOK stream", async t 
   const storedRepo = deps.adminExecutionCredentialRepo;
   const lookupEntered = deferred<{ workspaceId: string; principalId: string }>();
   const lookupGate = deferred();
-  // The credential read goes through the repo's vault singleton lookup; hold exactly that call.
-  const storedVault = (storedRepo as unknown as { vault: { findOne: (input: { workspaceId: string; principalId: string }, options?: unknown) => Promise<unknown> } }).vault;
-  const heldVault = Object.create(storedVault, { findOne: { value: async (input: { workspaceId: string; principalId: string }, options?: unknown) => {
-    lookupEntered.resolve(input);
+  // Hold the vault read so the client disconnects during provider credential selection.
+  const storedVault = assistantVaultRepo({ repo: storedRepo });
+  const heldVault = Object.create(storedVault, { list: { value: async (...args: Parameters<typeof storedVault.list>) => {
+    const [{ workspaceId, principalId }] = args;
+    assert.ok(principalId, "the credential lookup must be scoped to the signed-in principal");
+    lookupEntered.resolve({ workspaceId, principalId });
     await lookupGate.promise;
-    return storedVault.findOne(input, options);
+    return storedVault.list(...args);
   } } });
   deps.adminExecutionCredentialRepo = Object.create(storedRepo, { vault: { value: heldVault } });
   const probe = await bootClosableTurn(deps, createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t);
   const client = new AbortController();
   const response = fetch(`${probe.baseUrl}${BYOK_TURN_PATH}`, { method: "POST", signal: client.signal, headers: { cookie: probe.cookie, "content-type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }] }) });
-  const scope = await lookupEntered.promise;
+  const scope = await Promise.race([
+    lookupEntered.promise,
+    response.then(({ status }) => assert.fail(`the route returned HTTP ${status} before entering credential lookup`)),
+  ]);
   // The saved key becomes usable only now, so the turn would have a provider to call once released.
   await setExecutionCredential({ repo: storedRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     { workspaceId: scope.workspaceId, principalId: scope.principalId, apiKey: "fixture-key", protocol: "anthropic", model: "fixture", baseUrl: probe.providerUrl });

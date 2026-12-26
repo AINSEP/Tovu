@@ -1563,6 +1563,7 @@ webview { display: flex; }
   cursor: pointer;
 }
 .card__menuitem:hover { background: var(--surface-2); }
+.card__menuitem[aria-disabled="true"] { cursor: default; opacity: 0.55; }
 /* Delete's own entry, when it actually erases the site — `project.deleteErasesFiles` in
    `SiteCardMenu`. The same `--danger`/`--danger-dim` tokens the card's old standalone trash icon
    used to reach for on hover, reused rather than a new hand-picked colour, so "destructive" still
@@ -1866,7 +1867,7 @@ webview { display: flex; }
   border-top: 1px solid var(--border);
 }
 .onboarding__actions > footer { min-width: 0; }
-.onboarding__actions > footer > p { max-width: 32rem; margin: 0; color: var(--faint); font-size: 0.75rem; }
+.onboarding__actions > footer > p { overflow-wrap: anywhere; max-width: 32rem; margin: 0; color: var(--faint); font-size: 0.75rem; }
 .onboarding__actions > footer > .onboarding__error { color: var(--warning); font-weight: 500; }
 .onboarding__actions > div { display: flex; flex: none; gap: 0.625rem; margin-left: auto; }
 /* Import page: the button group sits right under its own input or heading, left-aligned and only
@@ -2236,7 +2237,7 @@ webview { display: flex; }
   font-weight: 600;
 }
 
-.empty__body { margin: 0; color: var(--muted); }
+.empty__body { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 
 /* A selected tab remains reachable when the window narrows; arrows also expose overflow. */
 .tabstrip-frame { grid-column: 1 / -1; display: flex; align-items: stretch; min-width: 0; margin: 0.875rem 1.25rem 0; }
@@ -2245,6 +2246,18 @@ webview { display: flex; }
 .tabstrip-frame .tabstrip::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 3px; }
 .tabstrip-arrow { flex: none; width: 24px; border: 0; border-bottom: 2px solid var(--fg); background: var(--surface); color: var(--fg); font-size: 1.25rem; cursor: pointer; }
 .tabstrip-arrow:disabled { opacity: 0.3; cursor: default; }
+
+/* Keep adjacent tab and close actions independently tappable on touch displays. */
+@media (pointer: coarse) {
+  .main__tools > .button,
+  .tab,
+  .tab__select,
+  .tab__close,
+  .tabstrip-arrow {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .jini-site-card__actions { flex-wrap: wrap; }
 .card__confirm { z-index: 5; overflow-y: auto; }
 .card__confirmtitle, .card__confirmbody, .card__confirmerror { overflow-wrap: anywhere; }

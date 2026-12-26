@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useDesktopSiteScreen } from "./use-desktop-site-screen.hooks.js";
 import { reportShellTelemetry } from './product-telemetry.js';
 import { useProductScreen } from './use-product-screen.hooks.js';
@@ -366,14 +367,25 @@ function AppImportPage({ state, imports, navigation }: Parameters<typeof AppView
   const { liveImport } = imports;
   const { adding, addSite, addDroppedFolder, addError, addDetails } = imports.added;
   const { showImportPage } = navigation.view;
+  const importPending = useRef(false);
+  const runImport = async (action: () => Promise<void>) => {
+    // A drop, picker or form submit may arrive before the busy state reaches the controls.
+    if (importPending.current) return;
+    importPending.current = true;
+    try {
+      await action();
+    } finally {
+      importPending.current = false;
+    }
+  };
   return (
         <ImportWebsite
           shown={showImportPage}
           onBack={stopImporting}
           adding={adding}
-          onChooseFolder={() => { liveImport.clearFailure(); return addSite(); }}
-          onDropFolder={(folder) => { liveImport.clearFailure(); return addDroppedFolder({ folder }); }}
-          onImportArchive={liveImport.importArchive}
+          onChooseFolder={() => runImport(() => { liveImport.clearFailure(); return addSite(); })}
+          onDropFolder={(folder) => runImport(() => { liveImport.clearFailure(); return addDroppedFolder({ folder }); })}
+          onImportArchive={(source) => runImport(() => liveImport.importArchive(source))}
           onRefuse={liveImport.refuse}
           address={liveImport.address}
           onAddressChange={liveImport.setAddress}
@@ -381,7 +393,7 @@ function AppImportPage({ state, imports, navigation }: Parameters<typeof AppView
           archiveRun={liveImport.archiveRun}
           onCancelImport={() => void liveImport.cancelArchive()}
           onPageOpen={liveImport.pageOpened}
-          onImportAddress={liveImport.importLive}
+          onImportAddress={() => runImport(liveImport.importLive)}
           failure={liveImport.failure}
           addError={addError}
           addDetails={addDetails}

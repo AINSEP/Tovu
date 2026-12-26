@@ -98,3 +98,23 @@ test("CMS fallbacks without a standalone dangling introducer are preserved verba
     assert.deepEqual(calls, [{ prompt: "edit the page" }]);
   }
 });
+
+test("a fallback that retains a dangling title colon keeps only the action", () => {
+  for (const prompt of ["Edit the page named:", "Edit the page called:\t", "Edit the page titled:\n"]) {
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => prompt }), "Edit the page");
+  }
+});
+
+test("later examples cannot change the action for a long subject", () => {
+  for (const separator of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
+    const prompt = 'Edit the page named "' + "x".repeat(75) + '"' + separator + "Example: publish a post";
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => assert.fail() }), "Edit page");
+  }
+});
+
+test("compound words and multilingual identifiers do not introduce names", () => {
+  for (const phrase of ["named-anchor links", "so-called hero", "namedrop", "namedÉquipe", "éCalled"]) {
+    const prompt = 'Edit the page with the ' + phrase + ' named "Help"';
+    assert.equal(deriveContentConversationTitle({ prompt, deriveFallback: () => assert.fail() }), "Page: Help");
+  }
+});

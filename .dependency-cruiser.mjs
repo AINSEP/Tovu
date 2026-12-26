@@ -627,9 +627,8 @@ const EXTRA_TO_EXEMPT = {
 // Modules whose `no-deep-imports:<mod>` rule has had its full per-file Category 1/2/3 triage done
 // (every violation resolved to a mechanical redirect, a barrel export, or a named config exemption —
 // no open design question) and re-verified at 0 violations are promoted from `warn` to `error` here.
-// Promotion is per-module and applies only to the primary `no-deep-imports` rule; the two companion
-// rule families (`no-deep-value-imports-from-db-sqlite`, `no-non-seam-deep-imports-from-tool-
-// registration-caller`) stay `warn` until they get the same triage.
+// Promotion here is per-module and applies only to the primary `no-deep-imports` rule. Companion
+// rules use separate enforcement because their callers have different boundary requirements.
 const PROMOTED_NO_DEEP_IMPORTS = new Set([
   // 2026-08-13-features-post-deep-import-trace.md — 25 violations (20 wrong-door redirects, 2
   // barrel additions, 3 tool-registration-seam exemptions), re-verified at 0 after the fix.
@@ -668,12 +667,14 @@ const PROMOTED_NO_DEEP_IMPORTS = new Set([
   //    seam), not a barrel change.
   //  - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
   //    architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
-  //    no-deep-value-imports-from-db-sqlite:site-dir companion warning (1, schema-guard.ts) is
-  //    untouched by this promotion — companion rules stay warn until their own triage.
+  //    SQLite adapter companion is governed by the separate production-value rule.
   "features/widgets/resolvers",
   "features/media",
   "features/comments",
+  "features/settings",
   "platform/site-dir",
+  "features/newsletter",
+  "features/pages",
 ]);
 
 // Curated entries from r26's multi-entry plan; implementations and registration wiring stay private.
@@ -692,6 +693,10 @@ const PUBLIC_ENTRIES = {
   "features/media": ["contracts", "public-urls", "attachment-tools", "bootstrap", "guard-rendition-repo", "access-evidence"],
   "features/members": ["access-resolver"],
   "features/navigation": ["render-entry"],
+  // Inbound route adapters share newsletter port builders with the tools. The page permission
+  // seam lets other authoring tools use the same grant without reaching the editor internals.
+  "features/newsletter": ["deps-builders"],
+  "features/pages": ["permissions"],
   "features/post": ["contracts", "rendering", "read-model", "post", "post-read", "post-update", "post-trash", "search-host-config"],
   "features/presentation": ["active-theme-id"],
   "features/seo": ["page-head-contributor"],
@@ -733,7 +738,94 @@ const REVIEWED_IMPORT_PAIRS = [
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/read-applied-schema-identity.ts"],
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/schema-guard.ts"],
   ["server/runtime/lifecycle/local-site-process.ts", "platform/site-dir/read-site-dir.ts"],
+  // Credentials composition and the call route each need the narrow settings tool binding they use.
+  ["server/routes/route-deps/credentials-deps.ts", "features/settings/tool-registrations.ts"],
+  ["server/inbound/admin-http/routes/tools/call.ts", "features/settings/local-access-tools.ts"],
+  // Settings HTTP writes apply the domain's write policy at the route boundary.
+  ["server/inbound/admin-http/routes/settings/shared.ts", "features/settings/settings-write-policies.ts"],
+  // Renderers read narrow settings projections without loading the settings write service.
+  ["server/inbound/public-http/routes/site/pages/render-context/widgets.ts", "features/settings/public-assistant-settings.ts"],
+  ["server/inbound/public-http/routes/site/pages/render-context/site-title.ts", "features/settings/site-title-legacy.ts"],
+  ["assistant/index.ts", "features/settings/public-assistant-settings.ts"],
 ].map((pair) => pair.map((file) => `^apps/website/src/${file.replaceAll(".", "\\.")}$`));
+
+// These leaves form the existing host bindings for catalog registration and dispatch. Keep each
+// exception on its actual caller so an additional private import still fails the boundary check.
+const REVIEWED_TOOL_REGISTRATION_IMPORTS = {
+  "server/runtime/composition/tool-catalog-manifest.ts": [
+    // The host constructs guarded transports and binds its approval and discovery policies.
+    "platform/http/client.ts",
+    "platform/http/egress-policies.ts",
+    "assistant/tool-approval-policy.ts",
+    "assistant/tool-search-keywords.ts",
+    // These feature-owned bindings supply the catalog's concrete handlers and collaborator ports.
+    "features/theme/trash-theme-tool.ts",
+    "features/theme/set-active-theme-tool.ts",
+    "features/theme/preview-switcher-tools.ts",
+    "features/theme/import-theme-file-tool.ts",
+    "features/theme/duplicate-theme-tool.ts",
+    "features/settings/visitor-tools-agent-tools.ts",
+    "features/settings/local-access-tools.ts",
+    "features/post/preview-tool.ts",
+    "features/post/post-tool-policy.ts",
+    "features/pages/tool-host.ts",
+    "features/members/mail-transport.ts",
+    "features/media/import-video-conversion.ts",
+  ],
+  "assistant/tool-registrations.ts": [
+    // Dispatch assembles these handler ports, including the host-side deployment operation.
+    "features/theme/trash-theme-tool.ts",
+    "features/theme/set-active-theme-tool.ts",
+    "features/theme/preview-switcher-tools.ts",
+    "features/pages/tool-host.ts",
+    "features/deployments/publish-tool-deps.ts",
+    "features/deployments/deploy-ops/run-ops.ts",
+  ],
+};
+
+function sourceFilePattern(file) {
+  return `^apps/website/src/${file.replaceAll(".", "\\.")}$`;
+}
+
+function toolRegistrationRules({ mod, modPath, internals, extraToExempt }) {
+  // The tool-registration-seam caller is excluded from the main rule above (so it isn't
+  // double-flagged), but that exclusion must not become a blanket pass into the rest of the
+  // module — this rule re-polices it, allowing ONLY tool-registrations.ts/agent-tools.ts.
+  //
+  // `from.pathNot: modPath` (2026-08-18, never-investigated-rule triage): when mod is
+  // "assistant" itself, `TOOL_REGISTRATION_SEAM_FROM` matches `assistant/tool-registrations.ts`
+  // — a file that LIVES INSIDE the module this instantiation is policing. Without the
+  // exclusion, the rule flagged that file's own ordinary intra-module imports (its sibling
+  // `tool-contribution-registry.ts`'s `listToolContributors`, and the two env-gated
+  // `demo-{a2ui,choices}-tool.ts` stubs) as if they were an external seam-caller reaching in —
+  // there is no such caller/callee boundary when both files are the same module's own
+  // internals; every other generated rule already exempts a module's own path from checks
+  // against itself (see `noDeepImportRules`'s primary rule's `pathNot: [modPath, ...]` above),
+  // this one just missed it because its `from` is a fixed pattern instead of derived from
+  // `mod`. Verified: `assistant`'s `EXTRA_TO_EXEMPT` entry (mcp-federation) and every other
+  // guarded module are unaffected — `modPath` for any mod other than "assistant" cannot match
+  // `apps/website/src/assistant/tool-registrations.ts` or `apps/website/src/server/runtime/composition/tool-catalog-manifest.ts`.
+  const rule = {
+    name: `no-non-seam-deep-imports-from-tool-registration-caller:${mod}`,
+    severity: "error",
+    comment: `Tool registration callers may import ${mod}'s registration seams and reviewed bindings.`,
+    from: { path: TOOL_REGISTRATION_SEAM_FROM, pathNot: [modPath] },
+    to: { path: internals, pathNot: [TOOL_REGISTRATION_SEAM_TO, ...extraToExempt] },
+  };
+  const reviewed = Object.entries(REVIEWED_TOOL_REGISTRATION_IMPORTS).map(([caller, targets]) => ({
+    caller: sourceFilePattern(caller),
+    targets: targets.filter(target => target.startsWith(`${mod}/`)).map(sourceFilePattern),
+  })).filter(({ targets }) => targets.length > 0);
+  return [
+    { ...rule, from: { ...rule.from, pathNot: [modPath, ...reviewed.map(({ caller }) => caller)] } },
+    ...reviewed.map(({ caller, targets }) => ({
+      ...rule,
+      name: `${rule.name}:${caller}`,
+      from: { ...rule.from, path: caller },
+      to: { ...rule.to, pathNot: [...rule.to.pathNot, ...targets] },
+    })),
+  ];
+}
 
 function noDeepImportRules(mod) {
   const modPath = `^apps/website/src/${mod}`;
@@ -796,35 +888,12 @@ function noDeepImportRules(mod) {
       // production adapter code; a test exercising two implementations against one contract suite
       // was never the concern it was written to police.
       name: `no-deep-value-imports-from-db-sqlite:${mod}`,
-      severity: "warn",
+      severity: "error",
       comment: `db/sqlite adapters may deep-import ${mod}'s port TYPES (the contract they implement) but never a runtime value.`,
       from: { path: DB_SQLITE, pathNot: TEST_FILES },
       to: { path: internals, pathNot: extraToExempt, dependencyTypesNot: ["type-only"] },
     },
-    {
-      // The tool-registration-seam caller is excluded from the main rule above (so it isn't
-      // double-flagged), but that exclusion must not become a blanket pass into the rest of the
-      // module — this rule re-polices it, allowing ONLY tool-registrations.ts/agent-tools.ts.
-      //
-      // `from.pathNot: modPath` (2026-08-18, never-investigated-rule triage): when mod is
-      // "assistant" itself, `TOOL_REGISTRATION_SEAM_FROM` matches `assistant/tool-registrations.ts`
-      // — a file that LIVES INSIDE the module this instantiation is policing. Without the
-      // exclusion, the rule flagged that file's own ordinary intra-module imports (its sibling
-      // `tool-contribution-registry.ts`'s `listToolContributors`, and the two env-gated
-      // `demo-{a2ui,choices}-tool.ts` stubs) as if they were an external seam-caller reaching in —
-      // there is no such caller/callee boundary when both files are the same module's own
-      // internals; every other generated rule already exempts a module's own path from checks
-      // against itself (see `noDeepImportRules`'s primary rule's `pathNot: [modPath, ...]` above),
-      // this one just missed it because its `from` is a fixed pattern instead of derived from
-      // `mod`. Verified: `assistant`'s `EXTRA_TO_EXEMPT` entry (mcp-federation) and every other
-      // guarded module are unaffected — `modPath` for any mod other than "assistant" cannot match
-      // `apps/website/src/assistant/tool-registrations.ts` or `apps/website/src/server/runtime/composition/tool-catalog-manifest.ts`.
-      name: `no-non-seam-deep-imports-from-tool-registration-caller:${mod}`,
-      severity: "warn",
-      comment: `assistant/tool-registrations.ts (and its own tests) may reach ${mod}'s tool-registrations.ts/agent-tools.ts seam, but nothing else in ${mod}.`,
-      from: { path: TOOL_REGISTRATION_SEAM_FROM, pathNot: modPath },
-      to: { path: internals, pathNot: [TOOL_REGISTRATION_SEAM_TO, ...extraToExempt] },
-    },
+    ...toolRegistrationRules({ mod, modPath, internals, extraToExempt }),
   ];
 }
 

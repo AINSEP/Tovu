@@ -11,7 +11,7 @@
     "dev": "electron .",
     "attach": "electron .",
     "build": "npm run build:preload && npm run build:renderer",
-    "build:preload": "node scripts/clean-preload.ts && tsc -p tsconfig.preload.json && esbuild src/speech/preload-speech.cts --bundle --platform=node --format=cjs --external:electron --outfile=dist/speech/preload-speech.cjs",
+    "build:preload": "node scripts/clean-preload.ts && tsc -p tsconfig.preload.json --noEmit && esbuild src/preload/preload.mts --bundle --platform=node --format=cjs --external:electron --sourcemap --outfile=dist/preload/preload.cjs && esbuild src/speech/preload-speech.cts --bundle --platform=node --format=cjs --external:electron --outfile=dist/speech/preload-speech.cjs",
     "build:renderer": "vite build",
     "watch:renderer": "vite build --watch",
     "lint": "oxlint -c ../../.oxlintrc.json --quiet .",
@@ -27,7 +27,7 @@
     "prepackage": "npm run release:inputs",
     "stage": "node scripts/stage-payload.ts && node scripts/stage-website-shared.ts",
     "dist": "electron-builder",
-    "package": "npm run gates && npm run build && npm run stage && electron-builder --mac && node scripts/verify-package.ts && node scripts/smoke-native.ts --platform-dir release && node scripts/smoke-bridge.ts --platform-dir release"
+    "package": "npm run gates && node --test scripts/smoke-speech-helper.ts && npm run build && npm run stage && electron-builder --mac && node scripts/verify-package.ts && node scripts/smoke-native.ts --platform-dir release && node scripts/smoke-bridge.ts --platform-dir release"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
@@ -57,6 +57,7 @@
     "@radix-ui/react-select": "^2.3.7",
     "@radix-ui/react-slot": "^1.3.3",
     "@tovu/contracts": "*",
+    "better-sqlite3": "^13.0.0",
     "electron-updater": "^6.8.9",
     "eventsource": "^3.0.7",
     "express": "^5.2.1",

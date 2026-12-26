@@ -432,6 +432,14 @@ function isSameOpenFile(a: OpenFileSnapshot, b: OpenFileSnapshot): boolean {
   return a.themeId === b.themeId && a.selected === b.selected;
 }
 
+function hasSameLoadedBuffer(current: OpenFileSnapshot, selected: string, loadedFile: OpenFileSnapshot["loadedFile"]): boolean {
+  return current.selected === selected && current.loadedFile === loadedFile;
+}
+
+function isUnchangedOpenSource(current: OpenFileSnapshot, started: OpenFileSnapshot): boolean {
+  return isSameOpenFile(current, started) && current.source === started.source;
+}
+
 /**
  * The open file's path when a content refresh may re-read its text: the file is loaded and has no
  * unsaved edits. `null` otherwise, so unsaved edits are never read over, and a file that is not loaded
@@ -864,6 +872,7 @@ export function useThemeExplore(
   // returned no text.
   const [fileReadNonce, setFileReadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -1143,6 +1152,10 @@ export function useThemeExplore(
   useContentRefreshSubscription({ resource: THEME_FILES_RESOURCE, onRefresh: refreshFromContentBus });
   useEffect(() => subscribeThemePreviewRefresh({ listener: refreshFromContentBus }), [refreshFromContentBus]);
 
+  const reportCurrentThemeWriteError = useCallback((themeId: string, message: () => string) => {
+    if (openFileRef.current.themeId === themeId) setError(message());
+  }, []);
+
   const save = useCallback(async () => {
     // Nothing is written unless `source` is the open file's own text. A read that is in flight or
     // failed, or a reset that returned no text, leaves some other buffer there (see `sourceLoaded`).
@@ -1151,21 +1164,43 @@ export function useThemeExplore(
     // effect's `loadedFile` clear being the only thing standing between a stale buffer and the server.
     // An externally deleted file may deliberately still have an unsaved buffer open.
     if (selected === null || !sourceLoaded || selectedReadable !== true) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     const selectedPath = selected;
     setSaving(true);
     setError(null);
     try {
       await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
-      setSavedSource(source);
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      // Reopening the same path or resetting it creates a different buffer.
+      if (hasSameLoadedBuffer(current, selectedPath, loadedFile)) setSavedSource(source);
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
+      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save file"));
       return;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, sourceLoaded, selectedReadable, source, port, refreshModifiedState]);
+  }, [themeId, selected, loadedFile, sourceLoaded, selectedReadable, source, port, refreshModifiedState, reportCurrentThemeWriteError]);
+
+  const adoptResetContent = useCallback(({
+    content, current, started, themeId, path,
+  }: { content: string | null; current: OpenFileSnapshot; started: OpenFileSnapshot; themeId: string; path: string }) => {
+    if (!hasSameLoadedBuffer(current, path, started.loadedFile)) return;
+    if (content === null) {
+      setSource("");
+      setSavedSource("");
+      setLoadedFile(null);
+      setFileReadNonce((n) => n + 1);
+      return;
+    }
+    if (current.source === started.source) setSource(content);
+    setSavedSource(content);
+    setLoadedFile({ themeId, path });
+  }, []);
 
   /**
    * Restore the open file to its catalog original.
@@ -1177,6 +1212,7 @@ export function useThemeExplore(
   const reset = useCallback(async () => {
     if (selected === null) return;
     const selectedPath = selected;
+    const started = openFileRef.current;
     setResetting(true);
     setError(null);
     try {
@@ -1186,26 +1222,19 @@ export function useThemeExplore(
       // past the server's text-read limit. Its bytes are restored, but there is no text to edit, so
       // the editor is emptied and left unloaded, and the file is read again: GET `/file` refuses it,
       // which lands on the same error and the same unsaveable state as opening that file directly.
-      if (r.content === null) {
-        setSource("");
-        setSavedSource("");
-        setLoadedFile(null);
-        setFileReadNonce((n) => n + 1);
-      } else {
-        setSource(r.content);
-        setSavedSource(r.content);
-        setLoadedFile({ themeId, path: selected });
-      }
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      adoptResetContent({ content: r.content, current, started, themeId, path: selectedPath });
       setNotice(translateWith({ t: tRef.current, key: "Reset {file} to the original", token: "file", value: selected }));
       setResetConfirmOpen(false);
     } catch (e) {
-      setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
+      reportCurrentThemeWriteError(themeId, () => resetErrorMessage({ e, path: selected, t: tRef.current }));
       return;
     } finally {
       setResetting(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, port, refreshModifiedState]);
+  }, [themeId, selected, port, refreshModifiedState, reportCurrentThemeWriteError, adoptResetContent]);
 
   // A successful write can outlive a failed reread; report that read separately.
   const adoptRefetchedState = useCallback(({ refetched }: { refetched: Awaited<ReturnType<typeof refetchAfterMutation>> }, _optional = {}) => {
@@ -1372,6 +1401,17 @@ export function useThemeExplore(
   // was no warning at all for leaving the TAB with unsaved theme-file edits.
   const { isDirty: dirty, confirmLeave } = useDirtyGuard({ current: source, original: sourceLoaded ? savedSource : null }, { host: window, translate: (key) => key });
 
+  const selectCopiedFile = useCallback((files: ThemeExploreFile[], path: string) => {
+    const copied = files.find((file) => file.path === path);
+    if (!copied) {
+      setError(tRef.current("failed to refresh file list"));
+      return;
+    }
+    writeThemeExploreSelectionToUrl(copied);
+    setSelected(path);
+    setPendingSelection(null);
+  }, []);
+
   /**
    * Duplicate a file. No confirmation step by design ("it'll just copy it right in the sidebar" —
    * the owner's own framing) — offered for every group, including read-only-to-edit ones, since
@@ -1384,31 +1424,34 @@ export function useThemeExplore(
       if (copyingRef.current) return;
       if (!confirmLeave()) return;
       copyingRef.current = true;
+      const started = openFileRef.current;
+      const generation = selectionGeneration.next();
       setCopyingPath(path);
       setError(null);
       try {
         const r = await write.mutate({ input: () => port.copyThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.copyThemeFile>>;
+        if (openFileRef.current.themeId !== themeId) return;
         modifiedRefreshSettlement.next();
         // The copy is done whatever the re-read says — see `refetchAfterMutation`. Selecting the new
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
+        const current = openFileRef.current;
+        if (current.themeId !== themeId) return;
         const adopted = adoptRefetchedState({ refetched });
         if (!adopted) return;
+        if (!selectionGeneration.isCurrent({ generation }) || !isUnchangedOpenSource(current, started)) return;
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
-        const copied = adopted.files.find((f) => f.path === r.path);
-        if (copied) writeThemeExploreSelectionToUrl(copied);
-        setSelected(r.path);
-        setPendingSelection(null);
+        selectCopiedFile(adopted.files, r.path);
       } catch (e) {
-        setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
+        reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to copy file"));
       } finally {
         setCopyingPath(null);
         copyingRef.current = false;
       }
     },
-    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState]
+    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState, selectionGeneration, reportCurrentThemeWriteError, selectCopiedFile]
   );
 
   /**

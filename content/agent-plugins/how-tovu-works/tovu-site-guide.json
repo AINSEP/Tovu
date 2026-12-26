@@ -76,7 +76,7 @@
           "title": "Add a planner inquiry form",
           "steps": [
             "Read the live fieldTypes and describe forms_create_definition.",
-            "Reuse or create a definition with supported fields.",
+            "Create a separate definition with supported fields and a unique slug when asked for a new form. Reuse an existing definition when the request is to place an existing form.",
             "Explain widgets; reference the form id in a contact-form widget or a form marker.",
             "Preview the rendered form and verify its public submit path."
           ],

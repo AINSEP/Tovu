@@ -226,7 +226,7 @@ test("a file present in the archive but deleted from source is reported as missi
 // comment for why they belong in the same "shell's own code" scope rather than the staged Tovu payload. ------
 
 /** Same file shape as {@link buildFixture} plus a `dist/` tree mirroring apps/desktop's real
- *  compiled-preload layout: `dist/preload/preload.mjs`, `dist/speech/preload-speech.cjs`, and
+ *  compiled-preload layout: `dist/preload/preload.cjs`, `dist/speech/preload-speech.cjs`, and
  *  `dist/contracts/x.js` (a shared module the compiled preload imports at runtime — the main process loads
  *  dist/renderer too, but one representative nested dist/ file per real shipped subdirectory is enough
  *  to prove the tree-walk, which is already covered generically by the "nested directory prefix" test
@@ -255,7 +255,7 @@ async function buildFixtureWithDist() {
     "src/sub/b.js": "// fixture file B ".repeat(20) + "UNIQUE-MARKER-BBBB\n",
     "bin/c.mjs": "// fixture bin C ".repeat(20) + "UNIQUE-MARKER-CCCC\n",
     "src/main/index.ts": "// fixture main ".repeat(20) + "UNIQUE-MARKER-MMMM\n",
-    "dist/preload/preload.mjs": "// fixture compiled preload ".repeat(20) + "UNIQUE-MARKER-PPPP\n",
+    "dist/preload/preload.cjs": "// fixture compiled preload ".repeat(20) + "UNIQUE-MARKER-PPPP\n",
     "dist/speech/preload-speech.cjs": "// fixture compiled speech preload ".repeat(20) + "UNIQUE-MARKER-SSSS\n",
     "dist/contracts/x.js": "// fixture compiled contract ".repeat(20) + "UNIQUE-MARKER-CCCC2\n",
   };
@@ -275,7 +275,7 @@ test("VERIFIED_PREFIXES includes dist — the compiled preloads and the contract
 test("a corrupted compiled preload under dist/ IS caught, using the real production prefix list", async () => {
   const { root, asarPath, files, teardown } = await buildFixtureWithDist();
   try {
-    const target = "dist/preload/preload.mjs";
+    const target = "dist/preload/preload.cjs";
     const originalContent = Buffer.from(files[target]);
 
     const archiveBuf = readFileSync(asarPath);
@@ -298,7 +298,7 @@ test("a corrupted compiled preload under dist/ IS caught, using the real product
 test("REGRESSION DOCUMENTATION: the pre-fix prefix list (src, bin and the entry only, no dist) misses the same corruption", async () => {
   const { root, asarPath, files, teardown } = await buildFixtureWithDist();
   try {
-    const target = "dist/preload/preload.mjs";
+    const target = "dist/preload/preload.cjs";
     const originalContent = Buffer.from(files[target]);
     const archiveBuf = readFileSync(asarPath);
     const at = archiveBuf.indexOf(originalContent);
@@ -322,10 +322,10 @@ test("a .map file present in dist/ on disk but excluded from packing is never ch
   try {
     // electron-builder.yml's `!**/*.map` means a .map never enters the packed tree, even though `tsc`'s
     // `sourceMap: true` always emits one next to its .mjs/.cjs/.js sibling on disk (the real repo has
-    // dist/preload/preload.mjs.map right now). Written AFTER buildFixtureWithDist already packed
+    // dist/preload/preload.cjs.map right now). Written AFTER buildFixtureWithDist already packed
     // asarPath, so it exists under `root` (what this test's sourceRoot inspects) but was never part of
     // what got packed — the exact shape electron-builder's own exclusion leaves behind.
-    writeFileSync(path.join(root, "dist", "preload", "preload.mjs.map"), '{"version":3,"fixture":true}\n');
+    writeFileSync(path.join(root, "dist", "preload", "preload.cjs.map"), '{"version":3,"fixture":true}\n');
 
     const { checkedCount, mismatches } = verifyAsarAgainstSource({ asarPath, sourceRoot: root, prefixes: VERIFIED_PREFIXES });
     // filesUnderPrefixes walks the ARCHIVE header only (never scans the source directory), so a file

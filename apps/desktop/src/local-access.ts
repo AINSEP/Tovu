@@ -13,6 +13,52 @@ interface OwnedPartition {
   provision(): Promise<void>;
 }
 
+async function acknowledge({ server, mode, acknowledgementMs }: {
+  server: OwnedPartition["server"]; mode: LocalAccess; acknowledgementMs: number;
+}) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      server.applyLocalAccess({ localAccess: mode }),
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), acknowledgementMs); }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function stopOwnedPartition({ live, partition }: {
+  live: Map<OwnedPartition, LocalAccess | undefined>;
+  partition: OwnedPartition;
+}) {
+  if (live.has(partition)) await partition.server.stop().catch(() => {});
+  if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.");
+}
+
+function applyToOwnedPartition({ live, readMode, acknowledgementMs }: {
+  live: Map<OwnedPartition, LocalAccess | undefined>;
+  readMode: () => LocalAccess;
+  acknowledgementMs: number;
+}) {
+  return async (partition: OwnedPartition) => {
+    if (!live.has(partition)) return;
+    const mode = readMode();
+    const { server } = partition;
+    if (!server.connected()) return stopOwnedPartition({ live, partition });
+    if (live.get(partition) === mode) return;
+    // A lost reply leaves even a previously confirmed mode uncertain.
+    live.set(partition, undefined);
+    const reply = await acknowledge({ server, mode, acknowledgementMs });
+    if (reply?.localAccess === mode && server.connected()) {
+      if (live.has(partition)) live.set(partition, mode);
+      return;
+    }
+    await stopOwnedPartition({ live, partition });
+  };
+}
+
 /** Admission and mode changes share the same queue so an arriving child cannot miss a switch.
  * Reserve time for the owned stop and exit observation inside the caller’s 30s IPC deadline.
  */
@@ -29,39 +75,7 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
     return result;
   }
 
-  async function stop(partition: OwnedPartition) {
-    if (live.has(partition)) await partition.server.stop().catch(() => {});
-    if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.");
-  }
-
-  async function acknowledge(server: OwnedPartition["server"]) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        server.applyLocalAccess({ localAccess: mode }),
-        new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), acknowledgementMs); }),
-      ]);
-    } catch {
-      return undefined;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function apply(partition: OwnedPartition) {
-    if (!live.has(partition)) return;
-    const { server } = partition;
-    if (!server.connected()) return stop(partition);
-    if (live.get(partition) === mode) return;
-    // A lost reply leaves even a previously confirmed mode uncertain.
-    live.set(partition, undefined);
-    const reply = await acknowledge(server);
-    if (reply?.localAccess === mode && server.connected()) {
-      if (live.has(partition)) live.set(partition, mode);
-      return;
-    }
-    await stop(partition);
-  }
+  const apply = applyToOwnedPartition({ live, readMode: () => mode, acknowledgementMs });
 
   return {
     read: () => mode,
@@ -71,7 +85,7 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       try {
         await partition.provision();
       } catch {
-        await stop(partition);
+        await stopOwnedPartition({ live, partition });
         throw new Error("Could not provision the Desktop launch cookie.");
       }
       await apply(partition);

@@ -16,7 +16,7 @@ C=$(wc -l < "$HITS" | tr -d ' '); echo "old-name hits: $C"; [ "$C" -eq 0 ] || { 
 # A no-match grep is a valid zero count; normalize only that status (rc 1) so pipefail does not
 # exit silently before the count diagnostics. Actual grep errors (rc 2) still fail the pipeline.
 grep_ok() { xargs -0 sh -c 'grep "$@"; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]' sh "$@" < "$LIST"; }
-count_marker() { grep_ok -hIc "$1" | paste -sd+ - | bc; }
+count_marker() { grep_ok -hIc "$1" | awk '{ total += $1 } END { print total + 0 }'; }
 # Frozen: 3 lines whose bytes are the HKDF extraction salt (keyring.env.ts, the
 # keyring.env.test.ts known-answer doc line, and the sealing-wire-format pinned test's independent
 # derivation). The plan said 3; the pinned test needs the literal to stay an independent check.

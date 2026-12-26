@@ -75,4 +75,5 @@ export const MIGRATION_CHECKSUMS: Readonly<Record<string, string>> = {
   "0048_blob_gc_journal": "384f2a2a45628fdb04a6479c49b910f5b576fd74c73d607475f01eab6aac0293",
   "0050_ledger_actor_kind": "8451263a8850109e6257deb1e29bd681aceacbacd55e3413c5c75fae0522dda9",
   "0051_postgres_bigint_counters": "27b00e9c618d22af173fdc6c9b31ec744eb5b8d861ddfc8b1d388379c94c548e",
+  "0052_personal_execution_providers": "bdd6f9ddb44f605206dbfd1d67363cc5a49a4cb4eae3368ae60919c1c581f6c2",
 };

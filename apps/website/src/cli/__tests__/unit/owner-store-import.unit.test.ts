@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ToolInputError } from "@jini-ai/core";
+import { VaultError } from "@jini-ai/core/contracts/vault";
 import type { LegacyOwnerSnapshot } from "@jini-ai/platform/secrets/legacy-owner";
 import type { VaultArchiveEntry, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import type { VaultSummary } from "@jini-ai/core/contracts/vault";
@@ -19,7 +21,7 @@ const row = (entry: VaultArchiveEntry, overrides: Partial<VaultSummary> = {}) =>
 const snapshot = (entries: VaultArchiveEntry[], destinations: Partial<Omit<LegacyOwnerSnapshot, "entries">> = {}): LegacyOwnerSnapshot =>
   ({ entries, grants: [], revocations: [], ...destinations });
 
-function target({ rows = [], stored = {}, failPut }: { rows?: VaultSummary[]; stored?: Record<string, unknown>; failPut?: string } = {}) {
+function target({ rows = [], stored = {}, failPut, refusedPut }: { rows?: VaultSummary[]; stored?: Record<string, unknown>; failPut?: string; refusedPut?: string } = {}) {
   const events: string[] = [];
   const puts: Record<string, unknown>[] = [];
   const gets: Record<string, unknown>[] = [];
@@ -28,6 +30,7 @@ function target({ rows = [], stored = {}, failPut }: { rows?: VaultSummary[]; st
     put: async (input: Record<string, unknown>) => {
       assert.equal(inside, true, "every write runs inside the project transaction");
       if (input.id === failPut) throw new Error("refused");
+      if (input.id === refusedPut) throw new VaultError({ code: "invalid-meta" });
       puts.push(input);
       return {};
     },
@@ -70,6 +73,33 @@ test("a vault refusal mid-apply rejects the whole import; the transaction owns t
   await assert.rejects(importLegacyKeys({ snapshot: snapshot([legacy(), legacy({ id: "mail", label: "Mail key", provider: "resend" })]), target: f.target }, { apply: true }),
     { message: "refused" });
   assert.deepEqual(f.events, ["begin", "end"]);
+});
+
+test("an invalid source row, a label collision after mapping and an invalid write leave valid keys importable", async () => {
+  const good = legacy();
+  const invalid = legacy({ id: "invalid", label: "Old key" });
+  const collision = legacy({ id: "duplicate", label: "Former label" });
+  const unsuccessful = legacy({ id: "refusal", label: "Invalid saved settings" });
+  const later = legacy({ id: "later", label: "Later key" });
+  const f = target({ refusedPut: unsuccessful.id });
+  const input = { snapshot: snapshot([good, invalid, collision, unsuccessful, later]), target: f.target };
+  const mapEntry = async (entry: VaultArchiveEntry) => {
+    if (entry.id === invalid.id) throw new ToolInputError({ message: "sensitive fixture" });
+    return entry.id === collision.id ? { ...entry, label: good.label } : entry;
+  };
+  const plan = await importLegacyKeys(input, { mapEntry });
+  assert.equal(plan.applied, false);
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(plan.items.map(row => row.reason), [undefined, "source-control-unavailable", "label-taken", undefined, undefined]);
+
+  const result = await importLegacyKeys(input, { apply: true, mapEntry });
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.items, [
+    item(good, "imported"), item(invalid, "rejected", "source-control-unavailable"),
+    item({ ...collision, label: good.label }, "conflict", "label-taken"),
+    item(unsuccessful, "rejected", "invalid-meta"), item(later, "imported"),
+  ]);
+  assert.deepEqual(f.puts.map(put => put.id), [good.id, later.id]);
 });
 
 test("the same id with the same metadata and decrypted payload is already imported; apply writes nothing", async () => {

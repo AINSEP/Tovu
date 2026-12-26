@@ -1,7 +1,10 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
-import { redactSecrets } from "@jini-ai/core";
+import { maskLocalPaths } from "@jini-ai/diagnostics";
+import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
@@ -76,8 +79,8 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       } });
     };
-    return await Promise.race([aborted, send().then(response => {
-      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+    return await Promise.race([aborted, send().then(async response => {
+      if (!response.ok && path !== ANSWERS) return rejectSiteToolRequest({ response, signal: controller.signal });
       return read(response, controller.signal);
     })]);
   } finally {
@@ -110,16 +113,37 @@ function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { err
  * @complexity O(n) in the reply text. */
 function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
   const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
-  return redactSecrets({ input: text });
+  const redacted = redactSecretShapes({ text }).text;
+  const urlPathsMasked = maskDiagnosticPaths({ text: redacted });
+  return maskLocalPaths({ text: urlPathsMasked });
 }
 
-async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
+/** Refusals may include arbitrary bytes. Read only the diagnostic prefix and never echo parser input. */
+async function readSiteFailure({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<ReturnType<typeof decodeApprovalFailure>> {
+  try {
+    const { text, truncated } = await readFetchResponseText({ response, signal, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+    if (truncated || !text.trim()) return undefined;
+    return decodeApprovalFailure({ value: JSON.parse(text) });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const cause = error instanceof SyntaxError ? "The site returned invalid JSON." : "The site response could not be read.";
+    return { errorId: undefined, code: undefined, reason: `${cause} Try again from the site's admin screen.` };
+  }
+}
+
+async function rejectSiteToolRequest({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<never> {
+  const failure = await readSiteFailure({ response, signal });
+  const detail = failure?.reason || "Open the website and try again.";
+  throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status}). ${detail}` });
+}
+
+async function readApprovalReply({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<unknown> {
   if (response.ok) return response.json();
   if (response.status === 401 || response.status === 403) {
     void response.body?.cancel().catch(() => {});
     throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
   }
-  const body = decodeApprovalFailure({ value: await response.json().catch(() => undefined) });
+  const body = await readSiteFailure({ response, signal });
   return rejectApprovalReply({ status: response.status, body });
 }
 
@@ -215,7 +239,7 @@ function grantExecutor({ runId, principal, descriptors, request, assertLive, exc
       const owned = new Set<string>();
       let terminalKnown = false;
       active.set(executionId, controller);
-      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, response => readApprovalReply({ response }), signal); };
+      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, (response, replySignal) => readApprovalReply({ response, signal: replySignal }), signal); };
       try {
         return await request("executions", "POST", { executionId, toolId: call.toolId, input: call.input }, (response, requestSignal) => executionStream({ response, signal: requestSignal, onTerminal: () => { terminalKnown = true; },
           emitSurface: async emission => {

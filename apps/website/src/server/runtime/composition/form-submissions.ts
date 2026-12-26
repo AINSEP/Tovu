@@ -106,10 +106,15 @@ async function pullAll(
   const registry = await deps.loadFormDestinations({ workspaceId });
   const kit = optional.kit ?? createDeployHostKit({ observability: optional.observability });
   const receivers: ReceiverPull[] = [];
-  for (const { scope, destination } of saved) {
-    receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError }));
+  let imported = false;
+  const onImported = () => { imported = true; };
+  try {
+    for (const { scope, destination } of saved) {
+      receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError, onImported }));
+    }
+  } finally {
+    if (imported) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   }
-  if (receivers.some(({ report }) => report.imported > 0)) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   return pullResult({ deps, workspaceId, receivers });
 }
 
@@ -133,7 +138,7 @@ type PullOneInput = { deps: FormSubmissionsCompositionDeps; workspaceId: string;
  * @complexity O(pull cap * rows) plus one lease claim and release. */
 async function pullLeased(
   required: PullOneInput & { trigger: "manual" | "automatic" },
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, trigger } = required;
   const leased = await withFormPullLease({ leases: deps.pullLeases, workspaceId, receiverKey: formDestinationKey({ scope, url: destination.url }),
@@ -153,7 +158,7 @@ function emptyReport({ scope, destination }: { scope: string; destination: FormD
  * @complexity O(pull cap * rows). */
 async function pullOne(
   required: PullOneInput,
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, module, kit } = required;
   const base = { targetId: scope, url: new URL(destination.url).origin };
@@ -170,6 +175,9 @@ async function pullOne(
     const message = error instanceof Error ? error.message : String(error);
     return { report: { ...emptyReport({ scope, destination }), ...sumPages({ pages: committed }),
       error: `${message} If it fails again, report reference ${reference}: the site's server log has the details.` }, forms: [...forms.values()] };
+  } finally {
+    // A failure while logging or constructing the report cannot undo committed pages.
+    if (committed.some(page => page.imported > 0)) optional.onImported?.();
   }
 }
 

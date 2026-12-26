@@ -176,6 +176,7 @@ it("visitor cancel uses a fresh request and wins once against a late click", { t
 });
 
 it("idle expiry cancels a parked approval and reports one timeout while disposing the resume response", { timeout: 3_000 }, async t => {
+  const warn = t.mock.method(console, "warn", () => {});
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const requests: { url: string; init: RequestInit; body: { threadId: string; runId: string } }[] = [];
   let dispose!: () => void;
@@ -189,7 +190,7 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
     frontend: {
       headers: async () => {
         if (++headersReads === 1) return { "x-frontend-tab": "binding-before-idle" };
-        throw new Error("lost the page binding");
+        throw Object.assign(new Error("private page binding"), { code: "ECONNRESET" });
       },
       acceptBrowserInvocation: () => {},
       finish: () => {},
@@ -204,7 +205,7 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
             outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
       }
       if (requests.length !== 2) throw new Error("unexpected extra approval request");
-      return new Response(new ReadableStream<Uint8Array>({ cancel: dispose }));
+      return new Response(new ReadableStream<Uint8Array>({ cancel: dispose }), { status: 403 });
     },
   });
   const errors: string[] = [];
@@ -239,6 +240,10 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
     credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true,
   });
   assert.equal(headersReads, 2);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+    ["[site-chat] Approval cancellation could not refresh page credentials", "Error(ECONNRESET)"],
+    ["[site-chat] Approval cancellation was refused (HTTP 403)"],
+  ]);
   assert.deepEqual(errors, ["Couldn't get an answer: the site took too long to respond. Try again."]);
   assert.deepEqual(seenEvents, []);
   assert.deepEqual(completed, [[]]);

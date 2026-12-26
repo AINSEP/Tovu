@@ -39,15 +39,15 @@ export interface HookPointDescriptor {
 export const HOOK_CONTENT_ENTRY_BEFORE_SAVE = "content.entry.beforeSave" as const;
 
 /** SPEC-005's v1 hook, unchanged since 0.1.0 — still the only entry (S1 adds no new wired hook). */
-export const HOOK_POINTS = [
-  {
+export const HOOK_POINTS = Object.freeze([
+  Object.freeze({
     name: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
     kind: "filter",
     capability: "hooks.attach",
     since: "0.1.0",
     description: "Runs before a content entry is saved; may write into the plugin's own ext.{pluginId} namespace.",
-  },
-] as const satisfies readonly HookPointDescriptor[];
+  } as const),
+] as const satisfies readonly HookPointDescriptor[]);
 
 /** Every valid hook-point name string, derived from `HOOK_POINTS` — never hand-typed. */
 export type HookPointName = (typeof HOOK_POINTS)[number]["name"];

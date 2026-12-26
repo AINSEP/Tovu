@@ -5,6 +5,8 @@ import { createTempSiteLayoutFixture, testSiteLayoutContext, type TestSiteLayout
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
+import { createTrashService, InMemoryTrashRepo } from "@jini-ai/cms/trash";
+import { createSkillTrashAdapter, SKILL_TRASH_TYPE } from "#src/features/skills/skill-trash";
 import { registerSkillsManagementRoutes } from "#src/server/runtime/composition/modules/skills";
 import { listManagedSkills } from "@jini-ai/agentic/skills/site/install-service";
 
@@ -21,7 +23,14 @@ async function harness(fn: (call: (method: string, suffix: string, body?: unknow
     const app = express();
     const handlers = new Map<string, Function>();
     for (const method of ["get", "post", "patch", "delete"] as const) app[method] = ((route: string, handler: Function) => { handlers.set(`${method} ${route}`, handler); return app; }) as typeof app[typeof method];
-    registerSkillsManagementRoutes({ errors: routeErrors, app, deps: testSiteLayoutContext({ withExtensionApprovalPolicy, ...siteLayouts.deps, workspaceId: "workspace-local", authorize: async params => { assert.equal(params.principalId, "owner"); assert.equal(params.permission, "admin.assistant.use"); return { allowed, reason: "test" }; } }) });
+    const adapter = createSkillTrashAdapter(siteLayouts.deps);
+    const trash = createTrashService({
+      repo: new InMemoryTrashRepo({}), adapters: new Map([[SKILL_TRASH_TYPE, adapter]]),
+      idGen: { newId: () => "trash-item" }, transaction: ({ work }) => work(),
+      entityPolicy: ({ entityType }) => entityType === SKILL_TRASH_TYPE,
+    }, { retentionDays: 30 });
+    const clock = { nowIso: () => "2026-12-02T12:00:00.000Z", nowMs: () => Date.parse("2026-12-02T12:00:00.000Z") };
+    registerSkillsManagementRoutes({ errors: routeErrors, app, deps: testSiteLayoutContext({ trash, clock, withExtensionApprovalPolicy, ...siteLayouts.deps, workspaceId: "workspace-local", authorize: async params => { assert.equal(params.principalId, "owner"); assert.equal(params.permission, "admin.assistant.use"); return { allowed, reason: "test" }; } }) });
     await fn(async (method, suffix, body, workspace: string | null = "workspace-local") => {
       const handler = handlers.get(`${method} ${base}${suffix}`);
       assert.equal(typeof handler, "function");

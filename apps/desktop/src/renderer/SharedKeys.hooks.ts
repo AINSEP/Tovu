@@ -1,6 +1,6 @@
 /** Metadata-only Shared Keys state. Secrets are passed through once and never enter React state. */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { LegacyImportReport, OwnerStoreBridge, OwnerStoreEntry, OwnerStoreReply, SharedOAuthDisconnectReport } from '../contracts/owner-store.js';
+import { legacyImportRefusalLines, type LegacyImportReport, type OwnerStoreBridge, type OwnerStoreEntry, type OwnerStoreReply, type SharedOAuthDisconnectReport } from '../contracts/owner-store.js';
 
 const FAILED = 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.';
 
@@ -27,9 +27,11 @@ function failureText({ code, errorId }: { code: string; errorId?: string }, _opt
  */
 function importText({ report }: { report: LegacyImportReport }, _options = {}): string {
   const imported = report.items.filter(item => item.status === 'imported').length;
-  if (!report.applied || imported === 0) return 'Nothing new to import.';
-  const keys = `Imported ${imported} key${imported === 1 ? '' : 's'}.`;
-  return report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
+  const importedAny = report.applied && imported > 0;
+  const keys = importedAny ? `Imported ${imported} key${imported === 1 ? '' : 's'}.` : 'Nothing new to import.';
+  const summary = importedAny && report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
+  const refusals = legacyImportRefusalLines({ report });
+  return refusals.length ? `${summary} Not imported: ${refusals.join(' ')}` : summary;
 }
 
 /** Fixed copy per action; a save never claims any site uses or received the key.

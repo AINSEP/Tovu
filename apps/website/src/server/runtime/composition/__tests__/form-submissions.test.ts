@@ -559,3 +559,19 @@ test("a failure whose Error has no stack is logged by its message, with the key 
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /failed, reference \S+: refused \[redacted\]$/);
 });
+
+test("committed pages still notify when reporting a later page failure throws", async () => {
+  const s = setup({ hosts: { h: { pages: [{ ...page(["ok-1"]), hasMore: true }, page(["bad-1"])] } } });
+  await s.save("h", "https://h.example");
+  let claims = 0;
+  s.deps = { ...s.deps, receipts: { claim: async () => {
+    if (++claims === 2) throw new Error("store offline");
+    return true;
+  } } };
+  let notified = 0;
+  await s.deps.bus.subscribe({ eventName: "form.submission.received", handler: async () => { notified += 1; } });
+  const composed = composeFormSubmissions(s.deps, { kit: {} as DeployHostKit, logError: () => { throw new Error("log unavailable"); } });
+  await assert.rejects(composed.pull.pull({ workspaceId: W }), /log unavailable/);
+  await composed.autoPull.drained();
+  assert.equal(notified, 1);
+});

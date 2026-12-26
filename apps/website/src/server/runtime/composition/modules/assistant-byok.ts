@@ -1,3 +1,4 @@
+import { readSeparateProviderKeys } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
@@ -146,6 +147,15 @@ function createByokContributions(_required: Record<string, never>, _optional = {
   };
 }
 
+function withByokApprovalMemory({ routeDeps }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps }, _optional = {}) {
+  const store = routeDeps.conversationToolApprovals;
+  if (!store || routeDeps.nativeApprovalMemory) return routeDeps;
+  return {
+    ...routeDeps,
+    nativeApprovalMemory: createDaemonApprovalMemory({ store, workspaceId: routeDeps.workspaceId, clock: routeDeps.clock }),
+  };
+}
+
 /**
  * @param toolSurface - Defaults to a fresh `createAdminCommandSurface(routeDeps)`, built once right here
  * when the caller doesn't supply one — the production path (`app.ts`) always takes this default, so
@@ -187,8 +197,7 @@ export function createAssistantByokModule(
     createHttpClient: createTestOriginHttpClientFactory({ allowedOrigins: routeDeps.outboundTestOrigins ?? [] }),
     readInstallAttachment: createDaemonAwareInstallAttachmentReader({ uploadDirectory: routeDeps.siteStoragePaths.chatAttachmentsDir }),
     ...(localAccess ? { localAccess } : {}), ...(routines ? { routines } : {}) });
-  const surfaceDeps = routeDeps.conversationToolApprovals ? { ...routeDeps, nativeApprovalMemory: routeDeps.nativeApprovalMemory ?? createDaemonApprovalMemory({
-    store: routeDeps.conversationToolApprovals, workspaceId: routeDeps.workspaceId, clock: routeDeps.clock }) } : routeDeps;
+  const surfaceDeps = withByokApprovalMemory({ routeDeps });
   // The public contract and both roots require complete BYOK dependencies;
   // no cast may conceal a missing runtime port.
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
@@ -212,6 +221,7 @@ export function createAssistantByokModule(
   const credentialPort = createStoredExecutionCredentialPort({
     repo: routeDeps.adminExecutionCredentialRepo,
     sealer: routeDeps.siteAssistantSecretSealer,
+    separateProviderKeys: ({ principalId }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
   });
 
   return byokModuleHandle({ localAccess, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });

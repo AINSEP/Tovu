@@ -1,3 +1,7 @@
+import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
+import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "@tovu/contracts/agent-behavior";
+import { EXECUTION_PROVIDER_KEYS_KEY, EXECUTION_PROVIDER_KEYS_NAMESPACE } from "@tovu/contracts/execution-provider-keys";
+import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import { withVisitorAssistantSettings } from "./visitor-assistant-settings-tools.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
@@ -73,10 +77,15 @@ const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
 export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   ...AGENT_WRITE_CONFIRMATION_SETTINGS,
   ...ASSISTANT_EXECUTION_APPROVAL_SETTINGS.filter(rule => rule.key !== "localCli.agentId"),
+  { namespace: EXECUTION_PROVIDER_KEYS_NAMESPACE, key: EXECUTION_PROVIDER_KEYS_KEY, reason: "Changes whether your saved provider keys are selected automatically" },
   ...CHAT_EXECUTION_KEYS.map(key => ({ namespace: "core.execution", key, reason: "Changes your chat agent, model or thinking effort for the next turn" })),
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: CHAT_AGENT_PLUGINS_KEY, reason: "Changes your Agent plugins mode (Auto / Ask first / Off)" },
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, reason: "Lets the assistant control your own Chrome browser, including sites you are logged into (Claude in Chrome)" },
+  // Clearing an override can also shorten retention, so require a fresh confirmation for any change.
+  { ...DISPOSABLE_RETENTION, reason: "Changes when automatic cleanup removes old diagnostic logs and temporary export files (0 turns cleanup off)" },
   ...FORM_ROUTING_SETTINGS,
+  ...AGENT_BEHAVIOR_SWITCHES.map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
+  { ...CREDENTIAL_MESSAGE_POLICY, reason: "Disables the rule that blocks chat messages containing credentials" },
 ];
 
 /** The settings card's wording (`settingsConfirmWrite` builds the card; the words are the host's). */
@@ -97,6 +106,7 @@ const SETTINGS_CONFIRM_COPY: SettingsConfirmWriteCopy = {
  * Card parameters carry only a decision, never replacement setting coordinates or values.
  * @complexity O(t) registration construction; one bounded card exchange per protected write. */
 export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
+  const confirm = settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY });
   // The chat-selection how-to lives in this tool's search metadata: descriptions stay the catalog's verbatim.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
@@ -105,7 +115,10 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
       ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))],
     setValue: routeDeps.set ?? set,
     confirmationSettings: TOVU_CONFIRMATION_SETTINGS,
-    confirmWrite: settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY }),
+    confirmWrite: (request, options) =>
+      request.namespace === CREDENTIAL_MESSAGE_POLICY.namespace && request.key === CREDENTIAL_MESSAGE_POLICY.key && request.value === true
+        ? Promise.resolve(true)
+        : confirm(request, options),
   }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
 }
 

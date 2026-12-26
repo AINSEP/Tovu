@@ -4,6 +4,7 @@ import { mediaDescription } from './0046_media_description.js';
 import { changeSetActorKind } from './0047_change_set_actor_kind.js';
 import { blobGcJournal } from './0048_blob_gc_journal.js';
 import { ledgerActorKind } from './0050_ledger_actor_kind.js';
+import { personalExecutionProviders } from './0052_personal_execution_providers.js';
 import { postgresBigintCounters } from './0051_postgres_bigint_counters.js';
 import { webhookSubscriptionCreatorKind } from './0043_webhook_subscription_creator_kind.js';
 import { optimisticConcurrencyVersions } from './0042_optimistic_concurrency_versions.js';
@@ -138,6 +139,7 @@ export const CONTENT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[]
   blobGcJournal({ checksum: pinned('0048_blob_gc_journal') }, {}),
   ledgerActorKind({ checksum: pinned('0050_ledger_actor_kind') }, {}),
   postgresBigintCounters({ checksum: pinned('0051_postgres_bigint_counters') }, {}),
+  personalExecutionProviders({ checksum: pinned('0052_personal_execution_providers') }),
 ];
 
 export const CHAT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[] = [

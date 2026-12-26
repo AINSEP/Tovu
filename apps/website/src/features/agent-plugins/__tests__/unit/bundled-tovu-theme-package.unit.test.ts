@@ -70,7 +70,7 @@ const themeSkill = () => readFile(path.join(THEME_SKILL_DIR, "SKILL.md"), "utf8"
 
 test("tovu-theme and site-import load ui-ux-design before designing themes or writing page layouts", async () => {
   const skill = await themeSkill();
-  const instruction = '**Load design first.** Before designing a theme or writing page layouts, call `agent_plugin_ui_ux_design({"skill":"ui-ux-design"})`';
+  const instruction = '**Load design first.** Before designing a theme or writing page layouts, call `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`';
   const position = skill.indexOf(instruction);
   assert.ok(position >= 0 && position < skill.indexOf("\n## "), "tovu-theme: load design before the procedure");
   // site-import's skill says "the plugin that provides `ui-design`"; Tovu's overlay names it.
@@ -297,7 +297,7 @@ test("Tovuize reuses local Media and shared Page mapping with matching family sh
   const partB = skill.slice(skill.indexOf("# Part B"), skill.indexOf("# Part C"));
   const editable = partB.slice(partB.indexOf("## B2"), partB.indexOf("## B3"));
   const staticBranch = partB.slice(partB.indexOf("## B3"), partB.indexOf("## B4"));
-  for (const contract of ["media_import_local_file", "content_post_create", "pages_write_html", "data-agent-element", "data-agent-role", "content_post_update", "expectedVersion", '"type":"content"', "`agent_plugin_site_import`", '`file: "host/content-mapping.md"`']) {
+  for (const contract of ["media_import_local_file", "content_post_create", "pages_write_html", "data-agent-element", "data-agent-role", "content_post_update", "expectedVersion", '"type":"content"', '`load_agent_plugin({"pluginId":"site-import","file":"host/content-mapping.md"})`']) {
     assert.ok(editable.includes(contract), "editable branch must reuse " + contract);
   }
   assert.match(editable, /Only after the approved theme switch, assign/, "custom templates wait for the approved switch");

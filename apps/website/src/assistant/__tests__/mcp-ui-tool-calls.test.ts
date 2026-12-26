@@ -216,6 +216,7 @@ const EXPECTED_ALLOWLIST = [
 
   // 2026-10-04 (852d711e6, Layout B) — the confirmed plugin-note save (`requireHumanConfirm`).
   "assistant_ask_choice",
+  "markup_review_response",
   "assistant_demo_choices",
   "assistant_tool_failure_recovery",
   "assistant_tool_access",
@@ -292,6 +293,17 @@ test("direct theme replacements cannot execute through surface callbacks", () =>
     assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), false, id);
+  }
+});
+
+test("markup review can only receive a click for a parked exchange", () => {
+  const toolName = "markup_review_response";
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: false }), false);
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: true }), true);
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: true }, { typedAnswer: true }), false);
+  for (const writer of ["pages_write_html", "pages_write_region", "pages_move_region"]) {
+    assert.equal(isMcpUiToolCallPermitted({ toolName: writer, answersAnExchange: false }), false, writer);
+    assert.equal(isMcpUiToolCallPermitted({ toolName: writer, answersAnExchange: true }), false, writer);
   }
 });
 

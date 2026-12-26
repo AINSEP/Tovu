@@ -1,3 +1,5 @@
+import { clearCollectionEntryTerms } from "../../site-deps/entry-trash-adapter.js";
+import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/entries/entry-trash";
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
@@ -72,6 +74,18 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
     term: { entry: termTrashEntry, db: sqliteTrashDb, followUps: taxonomyFollowUps },
     taxonomy: { entry: taxonomyTrashEntry, db: sqliteTrashDb, followUps: taxonomyFollowUps },
   });
+  const collectionEntry = trashAdapters.get(ENTRY_TRASH_TYPE);
+  if (collectionEntry) {
+    trashAdapters.set(ENTRY_TRASH_TYPE, { ...collectionEntry, purge: async input => {
+      const row = await entryRepo.findAnyById({ workspaceId: input.workspaceId, id: input.entityId });
+      if (row?.deletedAt === null) return "version-changed";
+      const outcome = await collectionEntry.purge(input);
+      if (outcome === "purged" && row && isCollectionEntry(row)) {
+        await clearCollectionEntryTerms({ ...input, kernel: sqliteTrashDb, type: row.type });
+      }
+      return outcome;
+    } });
+  }
   attachFormAttachmentPurge({ adapters: trashAdapters, formSubmissionRepo, mediaRepo, postRepo, clock, idGen, outbox, entryRefsRepo, routeDeps });
   const trash = createTrashService({
     repo: trashRepo,

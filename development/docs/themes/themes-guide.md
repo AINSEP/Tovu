@@ -14,7 +14,7 @@ built from this file. If you change one, change the other.
 
 - **Switch themes:** Admin → **Themes** → **Activate** on the one you want.
 - **Change a theme:** open it in **Themes**, edit a file, save. **Reset** puts a file back to how it shipped.
-- **Make your own:** copy a theme folder, rename it, change its `id`, click **Rescan**, then **Activate**. Section 4 walks through it.
+- **Make your own:** use **Copy theme** in **Themes**, then **Activate** the copy. Section 4 walks through it.
 
 You don't need to learn anything else to restyle a site. The rest of this guide is reference.
 
@@ -64,7 +64,7 @@ themes/static/my-theme/          folder name must equal "id" in theme.json
 
 Three kinds of file under `render/`:
 
-- **Page:** a complete HTML document for one URL. `render/pages/pricing.html` is served at `/pricing`.
+- **Page:** a complete HTML document for one URL. Enable **Publish** on `render/pages/pricing.html` to serve it at `/pricing`.
 - **Partial:** a shared fragment, like the header, pulled into every page with one marker line.
 - **Template:** a page file that your own pages and posts can pick to render through. It has a
   `content` marker where the page or post body goes. You list templates in `theme.json`.
@@ -73,19 +73,17 @@ Three kinds of file under `render/`:
 
 ## 4. Create a theme, step by step
 
-1. **Copy a theme.** Copy `themes/static/basic` to `themes/static/my-theme`. Starting from a
-   working theme is much faster than starting from nothing.
-2. **Rename it.** In `my-theme/theme.json`, set `"id": "my-theme"` and a new `"name"`. The id
-   must equal the folder name or the theme won't load.
-3. **Fix the asset paths.** Search the copy for `/theme-assets/basic/` and replace it with
-   `/theme-assets/my-theme/`. Otherwise your copy keeps loading the original's logo and icons.
-4. **Load it.** Admin → **Themes** → **Rescan**, then **Activate** on your theme.
-5. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
-6. **Edit the header and footer** in `render/partials/nav.html` and `footer.html`. Every page
-   picks up the change.
-7. **Add a page.** Copy `render/pages/about.html` to `render/pages/team.html` and edit it. It is
-   served at `/team`.
-8. **Check it.** If you run Tovu from source: `tovu theme validate themes/static/my-theme`.
+1. **Copy a theme.** Open **Themes** and choose **Copy theme** from the menu on an
+   installed static theme. The copy gets its own folder and ID, and links to the
+   original theme's assets are updated to point to the copy.
+2. **Load it.** Choose **Activate** on the copy.
+3. **Restyle it.** Change colors in `tokens.json` first (section 7). Then edit `css/theme.css`.
+4. **Edit the header and footer** in `render/partials/nav.html` and `footer.html` if your
+   theme uses those partials.
+5. **Add a page.** In the copied theme, open the menu for `render/pages/index.html` and
+   choose **Copy**. Use **Rename** on the new file to name it `team.html`. Replace its
+   contents with the example below and save.
+6. **Check it.** Turn on **Publish** for `team.html`, then open `/team` on your site.
 
 Every page file must keep this exact stylesheet line in its `<head>`. Tovu injects your tokens
 right before it, and matches it character for character:
@@ -94,28 +92,30 @@ right before it, and matches it character for character:
 <link rel="stylesheet" href="../css/theme.css" />
 ```
 
-A minimal page:
+This page uses the theme stylesheet and works without optional partials or scripts.
 
 ```html
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>{{title}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Our team</title>
 <link rel="stylesheet" href="../css/theme.css" />
 </head>
 <body>
-<div data-embed-config='{"type":"partial","id":"nav","current":"team"}'></div>
 <main>
   <h1>Our team</h1>
 </main>
-<div data-embed-config='{"type":"partial","id":"footer"}'></div>
-<script src="../scripts/main.js"></script>
 </body>
 </html>
 ```
 
-`{{title}}` is replaced with the page's own title. It is the only placeholder of its kind.
+Give a standalone page its own title. In a template for a post or page, use
+`<title>{{title}}</title>` to insert the title from the content record.
+
+To add the shared navigation and footer, follow section 5 and keep the scripts that your
+theme's home page uses for its mobile menu and appearance controls.
 
 ---
 
@@ -314,7 +314,7 @@ The fields that do something:
 `pages` appears in the built-in themes but does nothing. Tovu finds pages by scanning
 `render/pages/`.
 
-**Templates vs pages.** A page file not listed in `templates` is served at its own URL
+**Templates vs pages.** Turn on **Publish** for a standalone file to serve it at its own URL
 (`pricing.html` → `/pricing`). A file listed in `templates` is a layout your content picks. In the
 page editor, the template picker lists them, and **View Template** opens the file.
 
@@ -380,7 +380,7 @@ libraries in `NOTICE.md`.
 | Copied theme shows the old logo | Hardcoded `/theme-assets/<old-id>/` paths | Replace with your id |
 | A template doesn't show in the picker | Not in `templates`, or no `content` marker | Add both |
 | Theme fails to load after setting a mode | `defaultMode` not in `modes` | Add it to `modes` |
-| Page title shows the literal placeholder | `{{title}}` used somewhere other than `<title>` | Only use it in `<title>` |
+| Page title shows the literal placeholder | The file is a standalone page or the placeholder is outside `<title>` | Write a literal title on standalone pages. Use `<title>{{title}}</title>` in content templates. |
 
 ---
 

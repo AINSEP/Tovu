@@ -14,11 +14,11 @@ export const DEFAULT_PUBLISH_HISTORY_LIST_LIMIT = 50;
 export const MAX_PUBLISH_HISTORY_LIST_LIMIT = 200;
 
 /** Clamps a caller-requested `list` limit into `[1, MAX_PUBLISH_HISTORY_LIST_LIMIT]`, defaulting to
- *  {@link DEFAULT_PUBLISH_HISTORY_LIST_LIMIT} when omitted — the one place both {@link
+ *  {@link DEFAULT_PUBLISH_HISTORY_LIST_LIMIT} when omitted or NaN — the one place both {@link
  *  InMemoryPublishHistoryStore} and `SqlitePublishHistoryStore` apply the same bound, so the two
  *  implementations can never silently disagree on what "too many" means.
  *  @complexity O(1). */
 export function resolvePublishHistoryListLimit({ requested }: { requested: number | undefined }, _optional = {}): number {
-  if (requested === undefined) return DEFAULT_PUBLISH_HISTORY_LIST_LIMIT;
+  if (requested === undefined || Number.isNaN(requested)) return DEFAULT_PUBLISH_HISTORY_LIST_LIMIT;
   return Math.max(1, Math.min(Math.trunc(requested), MAX_PUBLISH_HISTORY_LIST_LIMIT));
 }

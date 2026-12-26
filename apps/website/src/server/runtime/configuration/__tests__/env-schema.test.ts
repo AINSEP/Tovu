@@ -34,12 +34,30 @@ describe("readTovuBootEnv", () => {
 it("the boot inventory exposes distinct website, desktop and daemon listener variables", () => {
   const names = declaredTovuEnvNames();
   assert.deepEqual(Object.fromEntries(Object.entries(names).map(([scope, vars]) => [scope, [...vars].sort()])), {
-    website: ["PORT", "TOVU_CHAT_DB", "TOVU_CONTENT_DB", "TOVU_DB", "TOVU_HOST", "TOVU_PLUGINS_DIR", "TOVU_RUNNING_APP", "TOVU_START_AUTO_PORT"],
-    desktop: ["TOVU_DESKTOP_CLI_MODE", "TOVU_DESKTOP_EMBEDDED_CHAT", "TOVU_DESKTOP_PORT", "TOVU_DESKTOP_SELFTEST", "TOVU_DESKTOP_SITE_DIR", "TOVU_DESKTOP_SITE_DIRS", "TOVU_DESKTOP_UI", "TOVU_DESKTOP_URL", "TOVU_DESKTOP_USER_DATA_DIR"],
-    daemon: ["JINI_AGENT_DAEMON_PORT", "JINI_ALLOWED_ORIGINS", "JINI_BIND_HOST", "JINI_WEB_PORT", "TOVU_AGENT_DAEMON_REGISTRY_PATH", "TOVU_AGENT_DAEMON_STANDALONE", "TOVU_SITE_LISTENER_ORIGIN"],
+    website: ["ANALYTICS_ROOT_KEY_SEED", "GEMINI_API_KEY", "NODE_ENV", "PORT", "TOVU_ADMIN_DEV_PROXY_URL", "TOVU_AI_TRACE_PATH", "TOVU_AI_TRACE_SCENARIO", "TOVU_CHAT_DB", "TOVU_CONTENT_DB", "TOVU_DB", "TOVU_DESKTOP_CLI_PARENT_PID", "TOVU_DEV_SUPERVISOR_PID", "TOVU_HOST", "TOVU_IMAGE_TAG", "TOVU_LOCAL_SITE_OWNER_PID", "TOVU_MEMORY_SITE_DIR", "TOVU_PACKAGED_DESKTOP", "TOVU_PLUGINS_DIR", "TOVU_PUBLIC_URL", "TOVU_PUBLISH_CONTENT_DEV_HOSTS", "TOVU_RUNNING_APP", "TOVU_SHARE_PUBLIC_ORIGIN", "TOVU_SITE_ASSISTANT_BASE_URL", "TOVU_SITE_DIR", "TOVU_SITE_KEY", "TOVU_START_AUTO_PORT", "TOVU_TEST_AGENT_OWNER_SIGNIN", "TOVU_UPDATE_FEED_URL", "TOVU_VERSION", "TOVU_VISITOR_TOOLS_POLICY"],
+    desktop: ["TOVU_DESKTOP_CLI_MODE", "TOVU_DESKTOP_CLI_PARENT_PID", "TOVU_DESKTOP_EMBEDDED_CHAT", "TOVU_DESKTOP_PORT", "TOVU_DESKTOP_SELFTEST", "TOVU_DESKTOP_SITE_DIR", "TOVU_DESKTOP_SITE_DIRS", "TOVU_DESKTOP_UI", "TOVU_DESKTOP_URL", "TOVU_DESKTOP_USER_DATA_DIR", "TOVU_TARGET_ARCH", "TOVU_TARGET_PLATFORM"],
+    daemon: ["ELECTRON_RUN_AS_NODE", "JINI_AGENT_DAEMON_PORT", "JINI_ALLOWED_ORIGINS", "JINI_BIND_HOST", "JINI_WEB_PORT", "SystemRoot", "TOVU_AGENT_DAEMON_REGISTRY_PATH", "TOVU_AGENT_DAEMON_STANDALONE", "TOVU_SITE_LISTENER_ORIGIN", "TOVU_WARM_CLAUDE"],
   });
   const env = { PORT: "invalid for website", TOVU_DESKTOP_PORT: " 4302 ", JINI_AGENT_DAEMON_PORT: "0" };
   assert.equal(readTovuBootEnv({ env, scope: "desktop" }).TOVU_DESKTOP_PORT, 4302);
   assert.throws(() => readTovuBootEnv({ env: { ...env, TOVU_DESKTOP_PORT: "0" }, scope: "desktop" }),
     { name: "EnvConfigError", message: "TOVU_DESKTOP_PORT: must be a whole number from 1 to 65535 when set (the first desktop site's port)." });
+});
+
+it("documents runtime-owned switches without adding a boot-time default or rejection", () => {
+  const env = {
+    TOVU_DEV_SUPERVISOR_PID: "invalid", TOVU_ADMIN_DEV_PROXY_URL: "",
+    TOVU_DESKTOP_CLI_PARENT_PID: "still checked by the lifetime monitor",
+    TOVU_WARM_CLAUDE: "unchecked", TOVU_TARGET_ARCH: "custom",
+  };
+  const website = readTovuBootEnv({ env, scope: "website" });
+  const desktop = readTovuBootEnv({ env, scope: "desktop" });
+  const daemon = readTovuBootEnv({ env, scope: "daemon" });
+  assert.equal(website.TOVU_DEV_SUPERVISOR_PID, env.TOVU_DEV_SUPERVISOR_PID);
+  assert.equal(website.TOVU_ADMIN_DEV_PROXY_URL, "");
+  assert.equal(website.TOVU_DESKTOP_CLI_PARENT_PID, env.TOVU_DESKTOP_CLI_PARENT_PID);
+  assert.equal(desktop.TOVU_DESKTOP_CLI_PARENT_PID, env.TOVU_DESKTOP_CLI_PARENT_PID);
+  assert.equal(desktop.TOVU_TARGET_ARCH, env.TOVU_TARGET_ARCH);
+  assert.equal(daemon.TOVU_WARM_CLAUDE, env.TOVU_WARM_CLAUDE);
+  assert.equal(website.TOVU_PUBLIC_URL, undefined);
 });

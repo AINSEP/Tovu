@@ -137,6 +137,24 @@ async function createPage(baseUrl: string, title: string): Promise<{ id: string;
   return ((await res.json()) as { post: { id: string; slug: string; version: number } }).post;
 }
 
+test("a page update captures extension metadata for undo", async () => {
+  const { app, deps } = buildApp();
+  const id = "metadata-page";
+  const ext = { layout: { style: "wide" } };
+  await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock },
+    input: { workspaceId: WS, id, title: "Before", kind: "page" } });
+  const prior = await deps.postRepo.findById({ workspaceId: WS, id });
+  assert.ok(prior);
+  await deps.postRepo.saveIfVersion({ record: { ...prior, ext, version: prior.version + 1 }, ifVersion: prior.version });
+  const capture = await callDirect(app, "put", "/api/admin/v1/workspaces/:workspaceId/pages/:pageId",
+    { params: { workspaceId: WS, pageId: id }, body: { title: "After", slug: prior.slug, bodyJson: VALID_BODY_JSON, status: "draft", expectedVersion: prior.version + 1 } });
+  assert.equal(capture.statusCode, 200, JSON.stringify(capture.jsonBody));
+  const [change] = await deps.changeSets.listByWorkspace({ workspaceId: WS });
+  assert.ok(change);
+  const saved = await deps.changeSets.findById({ workspaceId: WS, id: change.id });
+  assert.deepEqual(saved?.items[0]?.inversePayload?.ext, ext);
+});
+
 const ROUTE_PATTERNS = [
   { name: "list", method: "get", path: "/api/admin/v1/workspaces/:workspaceId/pages" },
   { name: "create", method: "post", path: "/api/admin/v1/workspaces/:workspaceId/pages" },

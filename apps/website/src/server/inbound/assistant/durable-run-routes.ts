@@ -1,6 +1,8 @@
+import { redactUserText } from "@jini-ai/chat/core";
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import type { DaemonDurableRunStore } from "#src/assistant/daemon-core-protocol";
-import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
+import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { UNKNOWN_MUTATION_ERROR } from "@jini-ai/chat/server/durable-runs";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import type { Express } from "express";
@@ -9,13 +11,35 @@ import type { RunStartHandler } from "@jini-ai/daemon/http";
 type Lifecycle = Parameters<RunStartHandler>[0]["lifecycle"];
 
 /** Always precedes run routes, including starts that have no durable chat binding. */
-export function registerCredentialRunIntake({ app }: { app: Express }, _optional = {}): void {
-  app.post("/api/runs", (req, res, next) => {
+export function registerCredentialRunIntake(
+  { app, deps }: { app: Express; deps?: Parameters<typeof shouldBlockCredentialMessage>[0]["deps"] },
+  _optional = {},
+): void {
+  app.post("/api/runs", async (req, res, next) => {
     const body = (req.body ?? {}) as { contextRef?: unknown };
     // This route precedes the ordinary daemon route too, so headless starts use the same guard.
-    if (typeof body.contextRef === "string") {
-      try { body.contextRef = redactAdminRunContextRef({ contextRef: body.contextRef }, {}); }
-      catch { res.status(400).json({ error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" }); return; }
+    if (typeof body.contextRef !== "string") { next(); return; }
+    let detected: unknown;
+    try {
+      const sanitized = redactAdminRunContextRef({ contextRef: body.contextRef }, {});
+      detected = (JSON.parse(sanitized) as { secretRedacted?: unknown }).secretRedacted;
+      body.contextRef = sanitized;
+    } catch {
+      res.status(400).json({ error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" });
+      return;
+    }
+    if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
+      res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+      return;
+    }
+    next();
+  });
+  app.post("/api/runs/:runId/messages", async (req, res, next) => {
+    const { text } = (req.body ?? {}) as { text?: unknown };
+    const detected = typeof text === "string" && redactUserText({ text }).secretRedacted;
+    if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
+      res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+      return;
     }
     next();
   });

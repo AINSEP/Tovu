@@ -11,6 +11,7 @@ import test from "node:test";
 
 import express from "express";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 
 import { AGENT_DAEMON_TOKEN_ENV_VAR } from "../../assistant/index.js";
@@ -18,6 +19,12 @@ import { resetAssistantDaemonSingletonForTests, startAssistantDaemon } from "../
 import type { RouteDeps } from "../routes/types.js";
 import { startTestServer, loginAsOwner } from "./helpers/http-test-server.js";
 import { parseRunStartContextRef } from "../../assistant/run-start-context.js";
+
+// Load the composition before the cases start so their timeouts measure the requests.
+import { registerAuthRoutes } from "../inbound/admin-http/dev-auth.js";
+import { createRouteDeps } from "../runtime/composition/app.js";
+import { createAssistantAgUiModule } from "../runtime/composition/modules/assistant-ag-ui.js";
+import { createAssistantModule } from "../runtime/composition/modules/assistant.js";
 
 /**
  * @file The AG-UI durable start against the REAL acceptance and the in-memory root's real SQLite
@@ -122,17 +129,12 @@ async function boot(t: import("node:test").TestContext) {
   });
   t.after(resetAssistantDaemonSingletonForTests);
   t.after(() => { for (const { runId, res } of [...openStreams]) res.end(frame(runId, "end", { reason: "stop", status: "canceled" })); });
-  const { createRouteDeps } = await import("../runtime/composition/app.js");
-  const { createAssistantAgUiModule } = await import("../runtime/composition/modules/assistant-ag-ui.js");
-  const { registerAuthRoutes } = await import("../inbound/admin-http/dev-auth.js");
   const deps: RouteDeps = createRouteDeps();
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ errors: routeErrors, app, deps });
   createAssistantAgUiModule(deps, { reporter: { record: () => ({ errorId: "ERR-TEST" }) } }).registerRoutes?.({ app });
   // The real owned Stop route the admin dock posts to, so Stop is proven against the same ledger.
-  const { createAssistantModule } = await import("../runtime/composition/modules/assistant.js");
-  const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
   createAssistantModule({ routeDeps: Object.assign(deps, { assistantDaemonDemand: { ensureReady: async () => {}, isReady: () => true } }),
     byokSurfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }).registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);

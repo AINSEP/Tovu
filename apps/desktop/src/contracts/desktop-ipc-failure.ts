@@ -49,9 +49,9 @@ export function readDesktopIpcFailure({ value }: { value: unknown }, _optional =
   return { kind, code, errorId, ...(typeof runId === "string" && runId.length <= 128 ? { runId } : {}) };
 }
 
-export function desktopIpcFailureError({ failure }: { failure: DesktopIpcFailure }, _optional = {}): Error {
+export function desktopIpcFailureError({ failure }: { failure: DesktopIpcFailure }, _optional = {}): Error & { code: DesktopIpcFailureCode } {
   const reference = failure.errorId === UNAVAILABLE_ERROR_ID ? "" : ` Reference ${failure.errorId}.`;
-  return new Error(`${COPY[failure.code]}${reference}`);
+  return Object.assign(new Error(`${COPY[failure.code]}${reference}`), { code: failure.code });
 }
 
 export function unwrapDesktopIpcReply<T>({ value }: { value: T }, _optional = {}): Exclude<T, DesktopIpcFailure> {

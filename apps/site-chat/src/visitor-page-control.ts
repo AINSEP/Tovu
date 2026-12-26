@@ -75,14 +75,6 @@ function flushTerminalNavigation(
   else void submit?.().catch((error: unknown) => console.error("[site-chat] Could not submit the page form", describeErrorForLog({ err: error })));
 }
 
-/** Rejects once the first attachment has not completed within 10 s, closing the half-open bridge. */
-function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; close: () => void } }, _options = {}) {
-  return Promise.race([bridge.ready, new Promise((_, reject) => {
-    const timer = setTimeout(() => { bridge.close(); reject(new Error('Page attachment expired')); }, 10_000);
-    void bridge.ready.then(() => clearTimeout(timer), () => clearTimeout(timer));
-  })]);
-}
-
 /** One live attachment of this document: its credentials, its claim request and its bridge. */
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
@@ -113,8 +105,7 @@ async function beginInvocation(
 
 type AttachArgs = { document: Document; send: typeof fetch; signal: AbortSignal; state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void };
 
-/** Attaches this document once; `undefined` when the page publishes nothing or the server declines. */
-async function attachPage({ document, send, signal, state, beforeNavigate, navigateWhenReady }: AttachArgs, _options = {}): Promise<PageBinding | undefined> {
+async function readPageAttachment({ document, send, signal }: Pick<AttachArgs, "document" | "send" | "signal">) {
   const config = document.getElementById('tovu-visitor-publication');
   const root = document.querySelector<HTMLElement>('[data-visitor-page-root]');
   if (!config || !root || signal.aborted) return undefined;
@@ -122,7 +113,15 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const response = await send('/api/site-assistant/frontend-sessions/credentials', { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   if (!response.ok || signal.aborted) return undefined;
   const { tabCredential } = await response.json();
-  if (typeof tabCredential !== 'string') return undefined;
+  if (signal.aborted || typeof tabCredential !== 'string') return undefined;
+  return { root, publication, tabCredential };
+}
+
+/** Attaches this document once; `undefined` when the page publishes nothing or the server declines. */
+async function attachPage({ document, send, signal, state, beforeNavigate, navigateWhenReady }: AttachArgs, _options = {}): Promise<PageBinding | undefined> {
+  const attachment = await readPageAttachment({ document, send, signal });
+  if (!attachment || signal.aborted) return undefined;
+  const { root, publication, tabCredential } = attachment;
   const credentials = () => ({ 'x-frontend-tab': tabCredential, 'x-visitor-publication': publication.revision });
   const pages: Record<string, DomPageDriverPage> = {};
   let sessionId: string | undefined;
@@ -145,8 +144,17 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
     accept: ({ runId, action }) => bridge.acceptRunInvocation?.({ runId, action }),
     close: () => bridge.close(),
   };
-  await bridgeReadyWithin10s({ bridge });
-  return binding;
+  // The initial rebind rejects once the first attachment has not completed within 10 s, closing the half-open bridge.
+  // The abortable rebind also waits for the initial attachment. Observe the parallel ready
+  // promise so an explicit refusal is handled even though the waiter reports it.
+  void bridge.ready.catch(() => {});
+  try {
+    await binding.rebind();
+    return binding;
+  } catch (error) {
+    binding.close();
+    throw error;
+  }
 }
 
 function resetTurn({ state }: { state: ControlState }, _options = {}) {
@@ -161,27 +169,41 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
   let attaching: Promise<PageBinding | undefined> | undefined;
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
+  let generation = 0;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close() });
+  // A closed binding must be forgotten so the next turn can attach again on this document.
   // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
   // again and the next turn starts a fresh attachment instead of waiting on a dead one.
-  const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
+  const invalidate = () => { generation++; attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: invalidate });
   const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })
     .then(attached => {
       // A page closed mid-attach must not keep the bridge that finished attaching after it.
       if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
+      // A temporary credential refusal must not disable all later turns.
+      if (!attached) attaching = undefined;
       binding = attached; return attached;
-    }, (error: unknown) => { invalidate(); throw error; });
+    }, (error: unknown) => { attaching = undefined; throw error; });
   return {
-    async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+    async headers({ signal }: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+      if ([signal, attachAbort.signal].some(candidate => candidate?.aborted)) return {};
+      const current = ++generation;
+      const stale = () => current !== generation || signal?.aborted;
       turnBound = false;
       resetTurn({ state });
+      const attached = await ensureAttached();
+      if (!attached || stale()) return {};
       try {
-        const attached = await ensureAttached();
-        await attached?.rebind();
-      } catch (error) { invalidate(); throw error; }
+        await attached.rebind();
+      } catch (error) {
+        // A stopped turn may time out while a newer turn is awaiting the same bridge.
+        if (stale()) return {};
+        invalidate();
+        throw error;
+      }
+      if (stale()) return {};
       turnBound = true;
-      return binding?.headers() ?? {};
+      return attached.headers();
     },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this

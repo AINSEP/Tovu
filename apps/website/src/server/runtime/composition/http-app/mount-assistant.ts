@@ -22,6 +22,7 @@ import type { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
 import { siteLocalAccess } from "../../boot/local-access.js";
 import { acceptsDesktopOwnerCapability, bootLocalOwnerSignIn } from "../../boot/local-owner-signin.js";
+import { readSeparateProviderKeys } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 
 /** Builds the BYOK assistant module once, tracks its boot pass, and mounts the admin/BYOK assistant surfaces and the daemon-facing router, in registration order. */
@@ -80,7 +81,9 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // The same admin section's "Execution mode" tab — Local CLI detection + BYOK connection
   // test/model discovery. Separate module from the settings pair above for the reason
   // `modules/assistant-execution.ts`'s header gives (stateless egress probes, not settings CRUD).
-  mountRoutes({ app, errors, mod: createAssistantExecutionModule(routeDeps) });
+  mountRoutes({ app, errors, mod: createAssistantExecutionModule({
+    ...routeDeps, separateProviderKeys: ({ principalId }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
+  }) });
   // 2026-08-04: the admin dock's "API · BYOK" execution mode — a second, provider-direct run path
   // alongside `createAssistantModule`'s daemon proxy above. Composes its own registry/executor over
   // the SAME `buildAssistantToolRegistrations` catalog the daemon uses (see `modules/assistant-byok.ts`'s

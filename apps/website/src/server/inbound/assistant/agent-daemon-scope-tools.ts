@@ -147,10 +147,8 @@ export function createScopeToolExecutor({ routeDeps, registry, surfaceExchanges,
 // appends a `requested` row before delegating, which is the only ordering under which those cases
 // are recorded. Audit is observation — a sink failure can never change a tool call's outcome.
 // See `Jini packages/daemon/src/core/tool-audit.ts`.
-// The retained root chooses this same site's content-kernel sink once (or the bounded local
-// memory sink). Reuse that connection: a second openContentDb here used to open/migrate a second
-// content.db solely for audit. Site tool audit runs at the server owner; this sink observes local
-// frontend calls and discovery without constructing site handlers or a second site composition.
+// The same site-owned sink receives observations from local frontend calls, discovery and site
+// tools. The daemon calls it without opening or migrating the site's content database.
 const auditSink = routeDeps.toolAttemptAuditSink;
 // Local UI effects retain their approved gating/audit stack. Site effects use the server's
 // complete stack; the outer descriptor gate verifies read-only authority before either route.

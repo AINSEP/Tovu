@@ -4,6 +4,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * already failed checksum checks; their document-specific errors are message-only.
  */
 import assert from "node:assert/strict";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -96,6 +97,12 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const doc = addDocument(h, "document", bytes);
   addDocument(h, "second-document", bytes);
   const downloads = await downloadDocuments({});
+  if (storage === "local") {
+    const pdf = Buffer.alloc(SHARE_LIMITS.maxFileBytes);
+    pdf.write("%PDF-1.7\n");
+    await validateDocumentIngress({ filename: "download.pdf", bytes: pdf }, { archiveReader: createDocumentArchiveReader(documentArchiveDeps) });
+    downloads.pdf = pdf;
+  }
   for (const [ext, content] of Object.entries(downloads)) {
     addDocument(h, 'download-' + ext, content);
     h.db.$client.prepare("UPDATE media SET original_filename=? WHERE id=?").run('download.' + ext, 'download-' + ext);
@@ -143,7 +150,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   assert.equal((await assetBlobRepo.findByHash({ workspaceId, sha256: doc.sha256 }))?.storageKey, importedKey);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", importedKey)), bytes);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", computeBlobStorageKey({ workspaceId, sha256: HASH }))), MEDIA);
-  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, 10, "imported documents can be shared again");
+  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, storage === "local" ? 11 : 10, "imported documents can be shared again");
   for (const [ext, content] of Object.entries(downloads)) {
     const download = await mediaRepo.findById({ workspaceId, id: 'download-' + ext });
     assert.equal(download?.kind, 'document');
@@ -165,7 +172,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const listed = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media`)).json();
   assert.equal(listed.media.some((item: { kind: string }) => item.kind === "document"), false);
   const library = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media?kind=document`)).json();
-  assert.equal(library.media.length, 10);
+  assert.equal(library.media.length, storage === "local" ? 11 : 10);
   assert.ok(library.media.every((item: { publicUrl: string | null }) => item.publicUrl === null));
   assert.equal(library.media.find((item: { id: string }) => item.id === "document").byteSize, bytes.length);
   for (const suffix of ["original", "public.v1/document.png"]) {

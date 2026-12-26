@@ -1,3 +1,4 @@
+import { htmlConsentWarning, isThemeMarkup } from "@tovu/contracts/html-consent-warning";
 import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
 import { WiredThemePreviewReloadButton } from "./ThemePreviewReloadButton";
@@ -138,6 +139,11 @@ function canSaveSelectedFile({ file }: { file: ThemeExploreFile | undefined }, _
   return file === undefined || file.editable;
 }
 
+function ThemeSourceConsentNotice({ file, source, t }: { file?: ThemeExploreFile; source: string; t: Translate }) {
+  const warning = file && isThemeMarkup({ path: file.path }) && htmlConsentWarning({ html: source });
+  return warning ? <div className="notice warning" role="status">{t(warning)}</div> : null;
+}
+
 /**
  * The HTML tab's body for the selected file — binary (no source, Preview tab instead), unloaded (the
  * file's text is not in the buffer), read-only (script/`other`, visible but not saveable), or a normal
@@ -161,32 +167,33 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
     );
   }
 
-  if (mode === "unloaded" || mode === "readonly") {
-    // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
-    return (
-      <>
-        {mode === "readonly" ? <div className="notice">{t(file?.inherited
-          ? "This template is inherited from the bundled theme and is read-only."
-          : "This file type is read-only in Explore.")}</div> : null}
+  // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
+  const value = mode === "unloaded" ? "" : source;
+
+  return (
+    <>
+      {mode === "readonly" ? <div className="notice">{t(file?.inherited
+        ? "This template is inherited from the bundled theme and is read-only."
+        : "This file type is read-only in Explore.")}</div> : null}
+      <ThemeSourceConsentNotice file={file} source={value} t={t} />
+      {mode === "editable" ? (
         <textarea
           className="page-html-source"
-          value={mode === "unloaded" ? "" : source}
+          value={source}
+          spellCheck={false}
+          onChange={(e) => setSource(e.target.value)}
+          aria-label={t("Theme file source")}
+        />
+      ) : (
+        <textarea
+          className="page-html-source"
+          value={value}
           readOnly
           spellCheck={false}
           aria-label={t("Theme file source (read-only)")}
         />
-      </>
-    );
-  }
-
-  return (
-    <textarea
-      className="page-html-source"
-      value={source}
-      spellCheck={false}
-      onChange={(e) => setSource(e.target.value)}
-      aria-label={t("Theme file source")}
-    />
+      )}
+    </>
   );
 }
 

@@ -6,6 +6,8 @@ import {
   type SecretRedaction,
 } from "@jini-ai/diagnostics/redaction/secrets-only";
 
+export { redactPageMessage } from "@jini-ai/diagnostics/redaction/secrets-only";
+
 /** Host policy shared by browser copy blocks and server diagnostics; keep public key IDs visible. */
 export const TOVU_ERROR_REDACTION_OPTIONS = {
   extraPatterns: [{ name: "tovu_api_key", regex: /(?<=tovu_ak_[0-9a-f]{12}\.)[A-Za-z0-9_-]{20,}/g }],

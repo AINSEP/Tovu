@@ -1,3 +1,6 @@
+import { getEffective } from "@jini-ai/core/settings";
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
+import { gateRawExternalResources } from "./raw-resource-consent.js";
 /** Product binding for Jini's public response pipeline and markup collaborators. */
 import { renderPluginWidgetPartials } from "@jini-ai/plugins/runtime/widget-partials";
 import { createPublicPageWidgetRenderer, finishPublicPageFormResult } from "@jini-ai/cms/public-http/routes/site/pages/response-markup";
@@ -16,6 +19,7 @@ import { decodeFormFlashCookieValue } from "@jini-ai/cms/forms/result-flash";
 import { FORM_FLASH_COOKIE_NAME, FORM_RESULT_QUERY_KEYS, MEMBER_AUTH_NAMES, MEMBER_AUTH_SCRIPT_MARKER } from "../../../http/site/form-wire-policy.js";
 import { injectMemberAuthScript } from "@jini-ai/cms/public-http/http/site/member-auth-script";
 import { isHttpsRequest } from "../../../../../../platform/express/public-origin.js";
+import { servingOriginFor } from "#src/server/inbound/shared/serving-origin";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
 import type { RouteDeps } from "#src/server/routes/types";
 import { listingState } from "@jini-ai/cms/public-http/routes/site/pages/listing/listing-state";
@@ -65,24 +69,41 @@ export const resolvePerVisitorResponse = ({ req, res }: { req: Request; res: Res
 
 /** Sends a finished public page: this request's `Cache-Control`, the HTML type, and the finalized
  *  body (a see-more batch request gets just its batch). */
-export const sendPublicPage = ({ req, res, deps, html, perVisitor }: {
+export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
   req: Request; res: Response; deps: RouteDeps; html: string; perVisitor: PerVisitorResponse;
-}): Promise<void> => sendPage({
-  html, perVisitor,
-  preConsentCacheControl: ({ html, cacheControl }) => preConsentCacheControl({ html, request: req, cacheControl }),
-  hasConsentGatedScripts: ({ html }) => hasConsentGatedScripts({ html, configId: CONFIG_ID }),
-  writer: { vary: name => void res.vary(name), set: (name, value) => void res.set(name, value), type: value => void res.type(value), send: html => void res.send(html) },
-  ports: {
-    injectFormAttemptTokens,
-    listingBatchBody: ({ html }) => listingState.listingBatchBody({ req, html }),
-    assertListingPageServed: ({ html }) => listingState.assertListingPageServed({ req, html }),
-    pluginHead: () => deps.pluginExportRender?.headHtml({}),
-    addPluginHosts: () => addPluginExportHostsToResponse({ response: req.res, hosts: deps.pluginExportRender?.declaredHosts({}) }),
-    hasWidgetPartials: () => Boolean(deps.pluginContributions),
-    widgetPartials: ({ html }) => renderPluginWidgetPartials({ html, workspaceId: deps.workspaceId, contributions: deps.pluginContributions!, activationRepo: deps.pluginActivationRepo, render: widgetRenderer }),
-    finishFormResult: ({ html, formResult }) => finishPublicPageFormResult({ html, siteHost: req.hostname, formResult, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK }),
-    staticExport: () => isStaticExportRequest(req),
-    workspaceId: deps.workspaceId, randomUUID, nowMs: () => deps.clock.nowMs(), formSubmissionAttempts: () => deps.formSubmissionAttempts,
-    memberAuthScript: ({ html }) => injectMemberAuthScript({ html, workspaceId: deps.workspaceId, marker: MEMBER_AUTH_SCRIPT_MARKER, names: MEMBER_AUTH_NAMES }),
-  },
-});
+}): Promise<void> => {
+  const page = await gateRawExternalResources({
+    html,
+    origin: () => servingOriginFor({ req }),
+    readPolicy: async () => {
+      const setting = await getEffective({ deps: { repo: deps.settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+        key: "holdUnknownScripts", scopeContext: { workspaceId: deps.workspaceId } });
+      return agentBehaviorValue({ value: setting?.value, defaultValue: true });
+    },
+    readConsent: async () => {
+      if (isStaticExportRequest(req)) return null;
+      // Resolve visitor consent only for pages whose remote resources need a decision.
+      const { readSiteVisitorConsent } = await import("../../../middleware/site-cookie-consent.js");
+      return readSiteVisitorConsent({ deps, req });
+    },
+  });
+  return sendPage({
+    html: page.html, perVisitor: page.varies ? { ...perVisitor, cacheControl: "private, no-store" } : perVisitor,
+    preConsentCacheControl: ({ html, cacheControl }) => preConsentCacheControl({ html, request: req, cacheControl }),
+    hasConsentGatedScripts: ({ html }) => hasConsentGatedScripts({ html, configId: CONFIG_ID }),
+    writer: { vary: name => void res.vary(name), set: (name, value) => void res.set(name, value), type: value => void res.type(value), send: html => void res.send(html) },
+    ports: {
+      injectFormAttemptTokens,
+      listingBatchBody: ({ html }) => listingState.listingBatchBody({ req, html }),
+      assertListingPageServed: ({ html }) => listingState.assertListingPageServed({ req, html }),
+      pluginHead: () => deps.pluginExportRender?.headHtml({}),
+      addPluginHosts: () => addPluginExportHostsToResponse({ response: req.res, hosts: deps.pluginExportRender?.declaredHosts({}) }),
+      hasWidgetPartials: () => Boolean(deps.pluginContributions),
+      widgetPartials: ({ html }) => renderPluginWidgetPartials({ html, workspaceId: deps.workspaceId, contributions: deps.pluginContributions!, activationRepo: deps.pluginActivationRepo, render: widgetRenderer }),
+      finishFormResult: ({ html, formResult }) => finishPublicPageFormResult({ html, siteHost: req.hostname, formResult, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK }),
+      staticExport: () => isStaticExportRequest(req),
+      workspaceId: deps.workspaceId, randomUUID, nowMs: () => deps.clock.nowMs(), formSubmissionAttempts: () => deps.formSubmissionAttempts,
+      memberAuthScript: ({ html }) => injectMemberAuthScript({ html, workspaceId: deps.workspaceId, marker: MEMBER_AUTH_SCRIPT_MARKER, names: MEMBER_AUTH_NAMES }),
+    },
+  });
+};

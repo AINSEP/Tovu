@@ -1,28 +1,17 @@
 import { readDesktopIpcFailure, unwrapDesktopIpcReply, type DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/storage-sheet.js';
 /**
- * Deliberately narrow renderer bridge for the SITES HOME window. This is a native ESM Electron preload:
- * its `.mjs` output and unsandboxed, context-isolated renderer configuration are required by
- * Electron's ESM loader. The page remains isolated from Node and receives only the fixed,
- * explicit allowlists below.
+ * The Websites window has one sandboxed preload for the desktop and microphone bridges.
+ * The build bundles local contracts and shared bridge code into CommonJS so the sandbox
+ * only needs to resolve Electron. Keep main-process modules out of this entry point.
+ * Electron accepts one preload per window, so sites home combines its desktop bridge with
+ * the microphone bridge. Site-admin windows use the separate speech bundle and keep their
+ * existing sandbox. The renderer receives only the explicitly listed channels below.
  *
- * Ported from `Tovu-Runner/src/preload/preload.mts`. The `tovuRunner` half is that file unchanged;
- * `tovuVoice` is this shell's own addition, and the reason for it is that Electron takes exactly
- * ONE `preload` per window. Site-admin windows keep `sandbox: true` and
- * their separate `src/speech/preload-speech.cts` — the wiring fixed in `4b89cd09` still keeps
- * the sandboxed admin and unsandboxed sites-home surfaces separate. The sites home window cannot use that preload (it needs `tovuRunner` too), so rather than
- * dropping one bridge it re-exposes both, and the mic keeps working inside the ported UI.
- *
- * **Never import speech-ipc.ts into a preload.** That main-process module pulls in
- * mac-on-device-transcriber.ts and therefore child_process, which must not be resolved here.
- * Both preloads now use Jini's narrow bridge with Tovu's channel namespace; the sandboxed admin
- * preload bundles it so Electron's restricted require needs only electron. The host uses an
- * object-shaped renderer API, and preload tests guard channel/payload parity with speech-ipc.ts.
- * Shared keys use `tovuOwnerStore`, with fixed channels and all filesystem/CLI work kept in main.
- *
- * The `tovuRunner` channel names, by contrast, are imported from `../contracts/*.js` — this
- * preload is unsandboxed, so a relative import resolves, and the contracts are pure constant/type
- * modules with no Node surface of their own.
+ * The speech IPC handler owns native processes and stays in the main process. The preloads
+ * share the bundled speech bridge, and their tests verify the channel names and payloads.
+ * Filesystem and CLI operations stay in main. The bundled contracts provide only constants
+ * and types, so their channel names are available without additional runtime dependencies.
  */
 // Narrow speech bridge: Jini/packages/voice/src/desktop/preload/speech-bridge.ts.
 import { createSiteThemePreviewBridge } from '../contracts/site-theme-preview-bridge.js';
@@ -144,7 +133,8 @@ contextBridge.exposeInMainWorld(
     listAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.list }),
     rescanAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.rescan }),
     daemonOnline: () => ipcRenderer.invoke(RUNNER_AGENT_INVENTORY_CHANNELS.daemonOnline),
-    listSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.list }),
+    // Keep the catalog failure envelope across the context bridge; Error properties would be lost.
+    listSites: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.list),
     rescanSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.rescan }),
     listSiteFolders: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.listFolders }),
     saveSiteSettings: (input: import("../contracts/project.js").SiteSettingsPatch) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.saveSettings, args: [input] }),

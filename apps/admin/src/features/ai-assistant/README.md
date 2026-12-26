@@ -17,10 +17,8 @@ The site-visitor-assistant settings screen — the ungrouped, top-row **AI Assis
 
 ## Notes for anyone editing here
 
-`AiAssistant.unit.test.tsx` is **9 passing / 4 failing**, and has been since the roadmap became its
-own tab — the four failures are in the "not-yet-built roadmap accordion" block and query roadmap
-content without activating the "Not built yet" tab first. This is pre-existing, known breakage, not
-introduced by this feature move — do not "fix" it as a side effect of an unrelated change.
+The Visitor tab discloses planned controls above the credential form. Older roadmap links
+open this tab. The screen tests check both navigation and the disclosure contents.
 
 ## What moved to the engine
 

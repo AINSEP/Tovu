@@ -1,3 +1,4 @@
+import { createContext, useContext, type ComponentProps } from "react";
 import { bindSettingsAboutPanel, createSettingsUiKitAdapters } from "@jini-ai/admin/screens/settings/settings-ui-bindings";
 import { bindSettingsUi, type SettingsUiProps } from "@jini-ai/admin/screens/settings/SettingsUi";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -9,7 +10,8 @@ import { tSettingsCapabilities as tCapability } from "../../lib/i18n-common";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useTovuSettingsExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "../../hooks/use-tovu-execution-policy.hooks";
-import { ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { useI18n, ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { useSettingsSlice } from "@jini-ai/ui/panel-kit";
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
@@ -20,6 +22,11 @@ import { Workspace } from "../workspace/Workspace";
 import { t as tWorkspace } from "../workspace/workspace-i18n";
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settings-locale-sync.hooks";
+import { DisposableRetentionPanel } from "./DisposableRetentionPanel";
+import { AgentBehaviorPanel } from "./AgentBehaviorPanel";
+import { t as tHostSettings } from "./host-settings-i18n";
+import { ProviderKeysSetting } from "./ProviderKeysSetting";
+import { CredentialMessageSettings } from "./CredentialMessageSettings";
 import { LocalAccessSettingsPanel } from "./LocalAccessSettingsPanel";
 import { useSettingsUi } from "./hooks/use-settings-ui.hooks";
 import { useSettingsActiveTabScroll } from "@jini-ai/admin/screens/settings/hooks/use-settings-active-tab-scroll.hooks";
@@ -54,14 +61,18 @@ export const hooks: SettingsUiProps["hooks"] = {
 export const kit: SettingsUiProps["kit"] = {
   BrowserAgentSettingsPanel,
   I18nProvider,
-  ...createSettingsUiKitAdapters({ SettingsDialogShell, ExecutionTab }),
+  ...createSettingsUiKitAdapters({
+    SettingsDialogShell: props => <SettingsShellWithHostTabs {...props} useI18nHook={useI18n} />,
+    ExecutionTab,
+  }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
-  PrivacyTab: (props) => <><PrivacyTab {...props} /><LocalAccessSettingsPanel /></>,
+  PrivacyTab: (props) => <><PrivacyTab {...props} /><CredentialMessageSettings useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /><LocalAccessSettingsPanel /></>,
   AboutPanel: bindSettingsAboutPanel({
     version: `Tovu Admin ${TOVU_ADMIN_VERSION}`,
     explanationKey: "Tovu is a server CMS — new versions ship with a deployment, not an in-app updater.",
   }),
-  AdminByokMigrationPrompt, AdminByokKeyFooter, AdminByokSettingsFooter,
+  AdminByokMigrationPrompt, AdminByokKeyFooter,
+  AdminByokSettingsFooter: (props) => <><AdminByokSettingsFooter {...props} /><ProviderKeysSetting t={props.t} /></>,
 };
 
 export const deps: SettingsUiProps["deps"] = {
@@ -78,4 +89,31 @@ export const deps: SettingsUiProps["deps"] = {
   now: () => Date.now(),
 };
 
-export const SettingsUi = bindSettingsUi({ hooks, kit, deps });
+const HOST_SETTINGS_TABS = [
+  { id: "storage", label: "Storage", panel: <DisposableRetentionPanel useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /> },
+  { id: "agent-behavior", label: "Agent behavior", panel: <AgentBehaviorPanel useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /> },
+];
+const RequestedHostTab = createContext<string | undefined>(undefined);
+
+/** The shared settings screen filters requested IDs against its built-in tabs. Preserve a
+ * host tab's deep link when augmenting the shared shell through its existing kit seam.
+ */
+function SettingsShellWithHostTabs({ tabs, activeTabId, useI18nHook, ...props }: ComponentProps<typeof SettingsDialogShell> & {
+  useI18nHook: typeof useI18n;
+}) {
+  const selected = useContext(RequestedHostTab) ?? activeTabId;
+  const { locale } = useI18nHook();
+  const hostTabs = HOST_SETTINGS_TABS.map(tab => ({ ...tab, label: tHostSettings({ locale, key: tab.label }) }));
+  return <SettingsDialogShell {...props} tabs={[...tabs, ...hostTabs]} {...(selected === undefined ? {} : { activeTabId: selected })} />;
+}
+
+const BoundSettingsUi = bindSettingsUi({ hooks, kit, deps });
+
+export function SettingsUi(props: Pick<SettingsUiProps, "tabId">) {
+  const hostTab = HOST_SETTINGS_TABS.find(({ id }) => id === props.tabId);
+  return (
+    <RequestedHostTab.Provider value={hostTab?.id}>
+      <BoundSettingsUi {...props} />
+    </RequestedHostTab.Provider>
+  );
+}

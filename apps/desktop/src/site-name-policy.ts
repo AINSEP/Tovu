@@ -20,7 +20,11 @@ export function uniqueSiteName(
 function withSuffix({ base, number }: { base: string; number: number }, _optional = {}): string {
   const suffix = ` ${number}`;
   // The automatic suffix must not turn an otherwise valid Create into a CLI validation failure.
-  return base.slice(0, SITE_NAME_MAX_LENGTH - suffix.length).trimEnd() + suffix;
+  const limit = SITE_NAME_MAX_LENGTH - suffix.length;
+  const last = base.charCodeAt(limit - 1);
+  const next = base.charCodeAt(limit);
+  const splitsSurrogatePair = last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF;
+  return base.slice(0, splitsSurrogatePair ? limit - 1 : limit).trimEnd() + suffix;
 }
 
 /** Rename is an explicit choice, so silently substituting a different name would be misleading. */

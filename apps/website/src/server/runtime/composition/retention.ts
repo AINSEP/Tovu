@@ -142,11 +142,41 @@ function trackRetentionPolicies(
   };
 }
 
+/** Run the narrow site-owned sweep on the runner's existing boot and interval ticks. Manual
+ * previews still only measure, while the scheduled tick can leave the other policies in dry-run mode.
+ */
+function bindScheduledSweep({ scheduler, signal, sweep, reportError }: {
+  scheduler: RetentionScheduler;
+  signal: AbortSignal;
+  sweep: (() => Promise<void>) | undefined;
+  reportError: ReportErrorHook;
+}, _optional = {}) {
+  let pending: Promise<void> | undefined;
+  const before = (callback: () => void) => () => {
+    if (signal.aborted || pending) return;
+    if (!sweep) { callback(); return; }
+    pending = sweep().catch((cause: unknown) => {
+      reportError({ error: new Error("Automatic storage cleanup settings could not be read.", { cause }) }, {});
+    }).then(() => {
+      if (!signal.aborted) callback();
+    }).finally(() => { pending = undefined; });
+  };
+  return {
+    before,
+    scheduler: {
+      setInterval: (callback: () => void, ms: number) => scheduler.setInterval(before(callback), ms),
+      clearInterval: (handle: unknown) => scheduler.clearInterval(handle),
+    },
+    drain: () => pending,
+  };
+}
+
 export function startSiteRetention(
-  { createRunner, policiesForSignal, reportOnlyForSignal, freePagesForSignal, clock, scheduler, reportError, log }: {
+  { createRunner, policiesForSignal, reportOnlyForSignal, scheduledSweepForSignal, freePagesForSignal, clock, scheduler, reportError, log }: {
     createRunner: typeof createRetentionRunner;
     policiesForSignal: (signal: AbortSignal) => Parameters<typeof createRetentionRunner>[0]["policies"];
     reportOnlyForSignal?: (signal: AbortSignal) => readonly ReportOnlyRetentionPolicy[];
+    scheduledSweepForSignal?: (signal: AbortSignal) => () => Promise<void>;
     /** Off unless supplied: the free-page reclaim, on its own schedule and never through the general runner. */
     freePagesForSignal?: (signal: AbortSignal) => FreePagesWork | undefined;
     clock: Parameters<typeof createRetentionRunner>[0]["clock"];
@@ -158,20 +188,21 @@ export function startSiteRetention(
 ) {
   const controller = new AbortController();
   let timer: unknown;
+  const scheduled = bindScheduledSweep({ scheduler, signal: controller.signal, sweep: scheduledSweepForSignal?.(controller.signal), reportError });
   const tracked = trackRetentionPolicies({ policies: policiesForSignal(controller.signal), observability });
   const reports = createRetentionReports({ signal: controller.signal, reportOnlyForSignal, reportError, log }, tracked);
   const freePagesWork = freePagesForSignal?.(controller.signal);
   const freePages = freePagesWork && startFreePageSchedule({ work: freePagesWork, scheduler, signal: controller.signal, reportError }, { delayMs: freePagesDelayMs, intervalMs: freePagesIntervalMs });
   let ready = false;
   const runner = createRunner({
-    policies: tracked.policies, clock, scheduler,
+    policies: tracked.policies, clock, scheduler: scheduled.scheduler,
     reportError: (error, { policyId }) => reportError({ error, policyId }, {}),
   }, { intervalMs, scheduledDryRun, onReport: reports.onReport });
   return {
     listenerReady() {
       if (ready || controller.signal.aborted) return;
       ready = true;
-      timer = scheduler.setTimeout(() => runner.start(), bootDelayMs);
+      timer = scheduler.setTimeout(scheduled.before(() => runner.start()), bootDelayMs);
       freePages?.start();
     },
     async runOnce(input: Parameters<typeof runner.runOnce>[0]): Promise<RetentionReport> {
@@ -185,6 +216,7 @@ export function startSiteRetention(
       scheduler.clearTimeout(timer);
       controller.abort();
       await runner.stop();
+      await scheduled.drain();
       await reports.pending();
       // Last before the caller closes the store: no free-page pragma may run on a closing connection.
       await freePages?.stop();

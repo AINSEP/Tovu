@@ -150,8 +150,8 @@ export function clearLegacyLocalCredential(): void {
  * @complexity O(1) — one GET.
  * @overallScore 100
  */
-export async function loadAdminExecutionCredential(): Promise<AdminExecutionCredential> {
-  return requireExecutionResponseData({ response: await aiAssistantApi.getAdminExecutionCredential(), callSite: "getAdminExecutionCredential" });
+export async function loadAdminExecutionCredential({ providerId }: { providerId?: string | null } = {}, _optional = {}): Promise<AdminExecutionCredential> {
+  return requireExecutionResponseData({ response: await (providerId === undefined ? aiAssistantApi.getAdminExecutionCredential() : aiAssistantApi.getAdminExecutionCredential({ providerId })), callSite: "getAdminExecutionCredential" });
 }
 
 /**
@@ -168,8 +168,12 @@ export async function loadAdminExecutionCredential(): Promise<AdminExecutionCred
  */
 export async function saveAdminExecutionCredential(
   patch: AdminExecutionCredentialPatch,
+  options: { providerId?: string | null } = {},
 ): Promise<AdminExecutionCredential> {
-  return requireExecutionResponseData({ response: await aiAssistantApi.setAdminExecutionCredential(patch), callSite: "setAdminExecutionCredential" });
+  const response = options.providerId === undefined
+    ? await aiAssistantApi.setAdminExecutionCredential(patch)
+    : await aiAssistantApi.setAdminExecutionCredential(patch, options);
+  return requireExecutionResponseData({ response, callSite: "setAdminExecutionCredential" });
 }
 
 export const DEFAULT_EXECUTION_CONFIG: ExecutionConfig = {

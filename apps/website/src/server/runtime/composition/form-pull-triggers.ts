@@ -61,7 +61,10 @@ export function createServingFormPullTrigger(
 async function withinGrace(required: { work: Promise<void> }): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), FORM_PULL_STOP_GRACE_MS); });
-  const outcome = await Promise.race([required.work, late]);
-  clearTimeout(timer);
-  if (outcome === "late") console.warn(FORM_PULL_STOP_LATE_LINE);
+  try {
+    const outcome = await Promise.race([required.work, late]);
+    if (outcome === "late") console.warn(FORM_PULL_STOP_LATE_LINE);
+  } finally {
+    clearTimeout(timer);
+  }
 }

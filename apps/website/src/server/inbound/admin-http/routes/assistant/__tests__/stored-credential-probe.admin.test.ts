@@ -43,7 +43,7 @@ function buildDeps(rows: StoredRows) {
   const now = new Date().toISOString();
   function vaultFor(personal: boolean) {
     const vault = new InMemoryVaultRepo({});
-    vault.findOne = async input => {
+    const read: NonNullable<typeof vault.findOne> = async input => {
       if (personal) counters.adminReads += 1;
       else counters.siteReads += 1;
       assert.equal(input.workspaceId, WORKSPACE);
@@ -57,6 +57,11 @@ function buildDeps(rows: StoredRows) {
         meta: { baseUrl: row.baseUrl, model: null, ...(personal ? { protocol: "google", maxTokens: null } : {}) },
         sealed: { keyId: "v1", ciphertext: JSON.stringify({ apiKey: row.apiKey }), nonce: "fixture", alg: "aes-256-gcm" },
         last4: null, tokenLength: null, createdAt: now, updatedAt: now };
+    };
+    vault.findOne = read;
+    vault.list = async input => {
+      const row = await read(input);
+      return row ? [row] : [];
     };
     return vault;
   }

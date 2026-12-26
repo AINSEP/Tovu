@@ -16,7 +16,7 @@ import { createSiteVanillaArgs } from "../vanilla-host";
  */
 
 const TIMEOUT_MESSAGE = "Couldn't get an answer: the site took too long to respond. Try again.";
-const RECOVERY_MESSAGE = "Couldn't get an answer from this site. Reload the page and try again.";
+const RECOVERY_MESSAGE = "Couldn't get an answer: the reply ended before it was complete. Try again.";
 
 const frame = (event: Record<string, unknown>) => `data: ${JSON.stringify(event)}\n\n`;
 
@@ -30,7 +30,11 @@ function readSent(init: RequestInit | undefined): SentRun {
 /** A response whose bytes the test writes by hand, and a fetch that answers only when told to. */
 function controlledServer() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) { controller = c; },
+    cancel() { cancelled = true; },
+  });
   let answer!: (response: Response) => void;
   let sent: SentRun | undefined;
   const fetch = (async (_url: string, init: RequestInit) => {
@@ -44,8 +48,13 @@ function controlledServer() {
     fetch,
     sent: () => sent!,
     answer: () => answer(new Response(stream, { headers: { "content-type": "text/event-stream" } })),
-    send: (text: string) => controller.enqueue(new TextEncoder().encode(text)),
-    close: () => controller.close(),
+    cancelled: () => cancelled,
+    send: (chunk: string) => {
+      const write = () => controller.enqueue(new TextEncoder().encode(chunk));
+      if (cancelled) assert.throws(write, TypeError, "a released stream must reject late writes");
+      else write();
+    },
+    close: () => { if (!cancelled) controller.close(); },
     started: () => frame({ type: "RUN_STARTED", threadId: sent!.threadId, runId: sent!.runId }),
     finished: (reason = "stop") => frame({ type: "RUN_FINISHED", threadId: sent!.threadId, runId: sent!.runId, result: { reason } }),
   };
@@ -89,6 +98,38 @@ function makeHandlers() {
 }
 
 describe("visitor AG-UI transport", () => {
+  it("releases the response when the terminal frame arrives before EOF", async () => {
+    const server = controlledServer();
+    const run = makeHandlers();
+    await createSiteAssistantTransport({}, { fetch: server.fetch }).startRun(baseInput([userMessage("hi")]), run.handlers);
+    await flush();
+    server.answer();
+    server.send(server.started() + text("hello") + server.finished());
+    await run.donePromise;
+    await flush();
+    assert.equal(server.sent().init.signal?.aborted, true);
+    assert.equal(server.cancelled(), true, "the response body must be cancelled");
+    server.send(": late heartbeat\n\n");
+    assert.equal(run.doneCount(), 1);
+    assert.deepEqual(run.errors, []);
+  });
+
+  it("settles and releases a response that exceeds the turn byte budget", async () => {
+    const server = controlledServer();
+    const run = makeHandlers();
+    await createSiteAssistantTransport({}, { fetch: server.fetch }).startRun(baseInput([userMessage("hi")]), run.handlers);
+    await flush();
+    server.answer();
+    server.send(server.started());
+    server.send(":" + " ".repeat(4 * 1024 * 1024));
+    await run.donePromise;
+    await flush();
+    assert.equal(server.sent().init.signal?.aborted, true);
+    assert.equal(run.doneCount(), 1);
+    assert.deepEqual(run.errors.map(error => error.message), ["Couldn't get an answer: the reply was too large. Try again."]);
+    assert.equal((run.errors[0] as { code?: string }).code, "REPLY_TOO_LARGE");
+  });
+
   it("idle timeout aborts once after the last byte", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     // Pre-header silence: a server that never answers times out from the moment the turn starts.
@@ -187,6 +228,7 @@ describe("visitor AG-UI transport", () => {
     await doneRun.donePromise;
     done.send(text("late") + frame({ type: "RUN_ERROR", message: "late" }));
     await flush();
+    assert.equal(done.cancelled(), true, "release the completed response");
     done.close();
     await flush();
     assert.deepEqual(doneRun.events, [{ kind: "text", text: "Full answer" }]);

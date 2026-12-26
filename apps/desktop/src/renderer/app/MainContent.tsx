@@ -108,13 +108,13 @@ function ProjectsBody({
   if (emptyMessage) {
     return (
       <div className="empty">
-        <p className="empty__body">{emptyMessage}</p>
+        <p className="empty__body" role={projectsLoading ? "status" : "alert"}>{emptyMessage}</p>
       </div>
     );
   }
   return (
     <>
-      {rescanError && <p className="empty__body">{rescanError}</p>}
+      {rescanError && <p className="empty__body" role="alert">{rescanError}</p>}
       {projects.length === 0 ? <NoWebsitesYet /> : <SiteGrid projects={projects} onOpen={onOpen} onDelete={onDelete} onSiteUpdated={onSiteUpdated} />}
     </>
   );

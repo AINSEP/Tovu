@@ -148,6 +148,31 @@ describe("drop/paste uploads that finish after the editor is gone", () => {
   const MEDIA = { id: "asset-99", title: "photo.png", contentType: "image/png" } as AdminMedia;
 
   it.each([
+    ["drop", handleFileDrop, false],
+    ["paste", handleFilePaste, false],
+    ["drop", handleFileDrop, true],
+    ["paste", handleFilePaste, true],
+  ] as const)("reports a failed %s insertion once (throws = %s)", async (_name, handle, throws) => {
+    const port = createFakePostEditorPort({ post: POST, uploadMediaResult: MEDIA });
+    const file = new File(["bytes"], "photo.png", { type: "image/png" });
+    const onError = vi.fn();
+    const failure = new Error("Insertion failed");
+    const insert = vi.fn(() => {
+      if (throws) throw failure;
+      return false;
+    });
+    const editor = {
+      schema: {},
+      commands: { insertMediaEmbed: insert },
+      chain: () => ({ insertContentAt: () => ({ focus: () => ({ run: insert }) }) }),
+    } as unknown as Parameters<typeof handleFilePaste>[0]["editor"];
+    handle({ port, editor, files: [file], pos: 1, onError });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith({ file, error: throws ? failure : expect.any(Error) });
+  });
+
+  it.each([
     ["drop", handleFileDrop],
     ["paste", handleFilePaste],
   ] as const)("a %s upload settling into a destroyed editor inserts nothing and does not throw", async (_name, handle) => {

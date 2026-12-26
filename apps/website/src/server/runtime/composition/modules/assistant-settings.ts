@@ -1,3 +1,5 @@
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { readSeparateProviderKeys, type ProviderKeyPreferenceDeps } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -95,6 +97,7 @@ export type AssistantSettingsRouteDeps = Pick<
   | "set"
   | "principalRepo"
   | "assistantSettingsReady"
+  | "executionSettingsReady"
   | "visitorToolsManagement"
   | "siteAssistantCredentialRepo"
   | "siteAssistantSecretSealer"
@@ -224,13 +227,30 @@ export const registerAdminAssistantDeleteSiteCredentialRoute: AssistantSettingsR
   );
 };
 
+function readProviderQuery({ value }: { value: unknown }, _optional = {}): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") rejectRoute({ status: 400, error: "Choose one provider.", code: EXECUTION_CREDENTIAL_VALIDATION_CODE });
+  return value === "" ? null : value;
+}
+
+function executionCredentialReader({ deps, provider }: { deps: ProviderKeyPreferenceDeps & AssistantSettingsRouteDeps; provider?: unknown }, _optional = {}) {
+  return async (input: { workspaceId: string; principalId: string }) => {
+    const requested = readProviderQuery({ value: provider });
+    const providerId = requested !== undefined && await readSeparateProviderKeys({ deps, principalId: input.principalId }) ? requested : undefined;
+    return getExecutionCredential({ repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer }, { ...input, providerId });
+  };
+}
+
 export const registerAdminAssistantGetExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const readExecutionCredential = (input: { workspaceId: string; principalId: string }) => getExecutionCredential(
-    { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer }, input,
-  );
+  const readExecutionCredential = executionCredentialReader({ deps });
   mountAdminJsonRoute(
     { errors, app, spec: assistantGetExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), readExecutionCredential } },
-    adminRouteMountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
+    {
+      ...adminRouteMountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
+      requestDeps: ({ req, deps: mounted }) => ({
+        ...mounted, readExecutionCredential: executionCredentialReader({ deps, provider: req.query?.providerId }),
+      }),
+    },
   );
 };
 
@@ -242,16 +262,31 @@ export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSetting
     input.maxTokens === 0 ? { ...input, maxTokens: null } : input,
   );
   const putDeps = { ...adminRoutePortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, {
+    ...adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }),
+    requestDeps: ({ req, deps: mounted }) => ({
+      ...mounted, writeExecutionCredential: input => writeExecutionCredential(
+        input.providerId === undefined ? { ...input, providerId: readProviderQuery({ value: req.query?.providerId }) } : input,
+      ),
+    }),
+  });
 };
 
 export const registerAdminAssistantDeleteExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const clearExecutionCredential = (input: { workspaceId: string; principalId: string }) => deleteExecutionCredential({
+  const clearExecutionCredential = (input: { workspaceId: string; principalId: string; providerId?: string | null }) => deleteExecutionCredential({
     deps: { repo: deps.adminExecutionCredentialRepo, clock: deps.clock }, ...input,
   });
   mountAdminJsonRoute(
     { errors, app, spec: assistantDeleteExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), clearExecutionCredential } },
-    adminRouteMountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
+    {
+      ...adminRouteMountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
+      requestDeps: ({ req, deps: mounted }) => ({
+        ...mounted, clearExecutionCredential: input => {
+          const providerId = readProviderQuery({ value: req.query?.providerId });
+          return clearExecutionCredential(providerId === undefined ? input : { ...input, providerId });
+        },
+      }),
+    },
   );
 };
 

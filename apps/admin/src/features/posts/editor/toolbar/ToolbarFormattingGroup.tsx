@@ -11,14 +11,14 @@ export function ToolbarMarksGroup({ editor, state: s, t, overflow, urlDialog }: 
   const chain = createFocusedEditorChain({ editor });
   return (
     <div className="grp">
-      <button className={toolbarBtnClass({ active: s.bold })} {...overflow.slot({ rank: 0 })} title={t("Bold (⌘B)")} aria-pressed={s.bold} onClick={() => chain().toggleBold().run()}><b>B</b></button>
-      <button className={toolbarBtnClass({ active: s.italic })} {...overflow.slot({ rank: 1 })} title={t("Italic (⌘I)")} aria-pressed={s.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></button>
-      <button className={toolbarBtnClass({ active: s.strike })} title={t("Strikethrough")} aria-pressed={s.strike} onClick={() => chain().toggleStrike().run()}><s>S</s></button>
-      <button className={toolbarBtnClass({ active: s.underline })} {...overflow.slot({ rank: 2 })} title={t("Underline (⌘U)")} aria-pressed={s.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></button>
-      <button className={toolbarBtnClass({ active: s.highlight })} title={t("Highlight")} aria-pressed={s.highlight} onClick={() => chain().toggleHighlight().run()}><mark>H</mark></button>
-      <button className={toolbarBtnClass({ active: s.subscript })} title={t("Subscript")} aria-pressed={s.subscript} onClick={() => chain().toggleSubscript().run()}>X₂</button>
-      <button className={toolbarBtnClass({ active: s.superscript })} title={t("Superscript")} aria-pressed={s.superscript} onClick={() => chain().toggleSuperscript().run()}>X²</button>
-      <button className={toolbarBtnClass({ active: s.code })} title={t("Inline code")} aria-pressed={s.code} onClick={() => chain().toggleCode().run()}>&lt;/&gt;</button>
+      <button className={toolbarBtnClass({ active: s.bold })} {...overflow.slot({ rank: 0 })} title={t("Bold (⌘B)")} aria-label={t("Bold")} aria-pressed={s.bold} onClick={() => chain().toggleBold().run()}><b>B</b></button>
+      <button className={toolbarBtnClass({ active: s.italic })} {...overflow.slot({ rank: 1 })} title={t("Italic (⌘I)")} aria-label={t("Italic")} aria-pressed={s.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></button>
+      <button className={toolbarBtnClass({ active: s.strike })} title={t("Strikethrough")} aria-label={t("Strikethrough")} aria-pressed={s.strike} onClick={() => chain().toggleStrike().run()}><s>S</s></button>
+      <button className={toolbarBtnClass({ active: s.underline })} {...overflow.slot({ rank: 2 })} title={t("Underline (⌘U)")} aria-label={t("Underline")} aria-pressed={s.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></button>
+      <button className={toolbarBtnClass({ active: s.highlight })} title={t("Highlight")} aria-label={t("Highlight")} aria-pressed={s.highlight} onClick={() => chain().toggleHighlight().run()}><mark>H</mark></button>
+      <button className={toolbarBtnClass({ active: s.subscript })} title={t("Subscript")} aria-label={t("Subscript")} aria-pressed={s.subscript} onClick={() => chain().toggleSubscript().run()}>X₂</button>
+      <button className={toolbarBtnClass({ active: s.superscript })} title={t("Superscript")} aria-label={t("Superscript")} aria-pressed={s.superscript} onClick={() => chain().toggleSuperscript().run()}>X²</button>
+      <button className={toolbarBtnClass({ active: s.code })} title={t("Inline code")} aria-label={t("Inline code")} aria-pressed={s.code} onClick={() => chain().toggleCode().run()}>&lt;/&gt;</button>
       {/* Link (2026-08-11) — a click while the selection already sits inside a link removes it;
           otherwise the shared URL dialog applies a URL to the current selection.
           The toggle and commands live in the dialog hook (2026-10-11). `extendMarkRange("link")`
@@ -43,9 +43,9 @@ export function ToolbarHeadingGroup({ editor, state: s, t, overflow }: SlottedGr
   const chain = createFocusedEditorChain({ editor });
   return (
     <div className="grp">
-      <button className={toolbarBtnClass({ active: s.h1 })} title={t("Heading 1")} aria-pressed={s.h1} onClick={() => chain().toggleHeading({ level: 1 }).run()}>H1</button>
-      <button className={toolbarBtnClass({ active: s.h2 })} {...overflow.slot({ rank: 4 })} title={t("Heading 2")} aria-pressed={s.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</button>
-      <button className={toolbarBtnClass({ active: s.h3 })} title={t("Heading 3")} aria-pressed={s.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</button>
+      <button className={toolbarBtnClass({ active: s.h1 })} title={t("Heading 1")} aria-label={t("Heading 1")} aria-pressed={s.h1} onClick={() => chain().toggleHeading({ level: 1 }).run()}>H1</button>
+      <button className={toolbarBtnClass({ active: s.h2 })} {...overflow.slot({ rank: 4 })} title={t("Heading 2")} aria-label={t("Heading 2")} aria-pressed={s.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>H2</button>
+      <button className={toolbarBtnClass({ active: s.h3 })} title={t("Heading 3")} aria-label={t("Heading 3")} aria-pressed={s.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()}>H3</button>
     </div>
   );
 }
@@ -54,11 +54,11 @@ export function ToolbarBlockGroup({ editor, state: s, t, overflow }: SlottedGrou
   const chain = createFocusedEditorChain({ editor });
   return (
     <div className="grp">
-      <button className={toolbarBtnClass({ active: s.bullet })} {...overflow.slot({ rank: 5 })} title={t("Bullet list")} aria-pressed={s.bullet} onClick={() => chain().toggleBulletList().run()}>• {t("List")}</button>
-      <button className={toolbarBtnClass({ active: s.ordered })} title={t("Numbered list")} aria-pressed={s.ordered} onClick={() => chain().toggleOrderedList().run()}>1. {t("List")}</button>
-      <button className={toolbarBtnClass({ active: s.taskList })} title={t("Task list")} aria-pressed={s.taskList} onClick={() => chain().toggleTaskList().run()}>☐ {t("List")}</button>
-      <button className={toolbarBtnClass({ active: s.quote })} title={t("Quote")} aria-pressed={s.quote} onClick={() => chain().toggleBlockquote().run()}>&ldquo; {t("Quote")}</button>
-      <button className={toolbarBtnClass({ active: s.codeBlock })} title={t("Code block")} aria-pressed={s.codeBlock} onClick={() => chain().toggleCodeBlock().run()}>{"{ }"}</button>
+      <button className={toolbarBtnClass({ active: s.bullet })} {...overflow.slot({ rank: 5 })} title={t("Bullet list")} aria-label={t("Bullet list")} aria-pressed={s.bullet} onClick={() => chain().toggleBulletList().run()}>• {t("List")}</button>
+      <button className={toolbarBtnClass({ active: s.ordered })} title={t("Numbered list")} aria-label={t("Numbered list")} aria-pressed={s.ordered} onClick={() => chain().toggleOrderedList().run()}>1. {t("List")}</button>
+      <button className={toolbarBtnClass({ active: s.taskList })} title={t("Task list")} aria-label={t("Task list")} aria-pressed={s.taskList} onClick={() => chain().toggleTaskList().run()}>☐ {t("List")}</button>
+      <button className={toolbarBtnClass({ active: s.quote })} title={t("Quote")} aria-label={t("Quote")} aria-pressed={s.quote} onClick={() => chain().toggleBlockquote().run()}>&ldquo; {t("Quote")}</button>
+      <button className={toolbarBtnClass({ active: s.codeBlock })} title={t("Code block")} aria-label={t("Code block")} aria-pressed={s.codeBlock} onClick={() => chain().toggleCodeBlock().run()}>{"{ }"}</button>
       {/* Code block language (coordinator MSG #1, 2026-08-11) — every option is one of lowlight's
           own registered `common` grammar keys (`rules.ts`'s `CODE_LANGUAGE_OPTIONS`), so picking
           one always produces real in-editor highlighting. `setCodeBlock` both converts the
@@ -76,7 +76,7 @@ export function ToolbarBlockGroup({ editor, state: s, t, overflow }: SlottedGrou
           <option key={opt.label} value={opt.value}>{opt.label}</option>
         ))}
       </select>
-      <button className="tb-btn" title={t("Divider")} onClick={() => chain().setHorizontalRule().run()}>―</button>
+      <button className="tb-btn" title={t("Divider")} aria-label={t("Divider")} onClick={() => chain().setHorizontalRule().run()}>―</button>
       {/* Table (owner, 2026-08-11: "anything and everything") — same "quickest thing that
           works" idiom as "Img by URL"/"Divider" just above: a fixed 3x3-with-header-row insert,
           no rows/cols prompt. `insertTable`'s own defaults (`rows: 3, cols: 3,
@@ -127,10 +127,13 @@ export function ToolbarAlignGroup({ editor, state: s, t }: ToolbarGroupProps) {
 
 export function ToolbarHistoryGroup({ editor, state: s, t }: ToolbarGroupProps) {
   const chain = createFocusedEditorChain({ editor });
+  // The localized dictionary keys include shortcuts, which belong only in the tooltip.
+  const undo = t("Undo (⌘Z)");
+  const redo = t("Redo (⌘⇧Z)");
   return (
     <div className="grp">
-      <button className="tb-btn" title={t("Undo (⌘Z)")} disabled={!s.canUndo} onClick={() => chain().undo().run()}>↺</button>
-      <button className="tb-btn" title={t("Redo (⌘⇧Z)")} disabled={!s.canRedo} onClick={() => chain().redo().run()}>↻</button>
+      <button className="tb-btn" title={undo} aria-label={undo.replace(" (⌘Z)", "")} disabled={!s.canUndo} onClick={() => chain().undo().run()}>↺</button>
+      <button className="tb-btn" title={redo} aria-label={redo.replace(" (⌘⇧Z)", "")} disabled={!s.canRedo} onClick={() => chain().redo().run()}>↻</button>
     </div>
   );
 }

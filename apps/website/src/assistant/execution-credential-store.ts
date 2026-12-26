@@ -4,7 +4,11 @@ import type { SealedSecret } from "@jini-ai/platform/secrets";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
-import { assistantVaultContext, assistantVaultRepo, createAssistantVault, readAssistantVault, writeAssistantVault } from "./assistant-vault.js";
+import { assistantVaultId, assistantVaultRepo, createAssistantVault, readAssistantVault, writeAssistantVault } from "./assistant-vault.js";
+import {
+  commitExecutionCredential, executionProviderRowId, executionVaultContext, readExecutionCredentialRows,
+  selectExecutionCredentialRow, type ExecutionCredentialSelection,
+} from "./execution-credential-selection.js";
 import { credentialViewFields } from './credential-store-fields.js';
 
 /** The admin session principal owns this feature contract. Jini owns vault persistence and
@@ -36,7 +40,7 @@ export interface AdminExecutionCredentialRepoPort {
   upsert(record: AdminExecutionCredentialRecord): Promise<void>;
   /** No-op if no row exists for `(workspaceId, principalId)` — idempotent, not an error to delete an
    *  already-unset key. */
-  clearKey(input: { workspaceId: UUID; principalId: UUID; updatedAt: ISODateTime }): Promise<void>;
+  clearKey(input: ExecutionCredentialSelection & { updatedAt: ISODateTime }): Promise<void>;
 }
 
 /** The read model every route in this feature returns — never contains key material, only whether
@@ -69,8 +73,12 @@ function executionMetadata({ input, meta }: { input: Pick<SetExecutionCredential
 interface ExecutionCredentialReadDeps { repo: AdminExecutionCredentialRepoPort; sealer?: SecretSealerPort; }
 
 /** Metadata survives an unavailable key; hints open the same snapshot at most once. */
-export async function getExecutionCredential(deps: ExecutionCredentialReadDeps, input: { workspaceId: UUID; principalId: UUID }): Promise<AdminExecutionCredentialView> {
-  return toView(await readAssistantVault({ repo: assistantVaultRepo({ repo: deps.repo }), context: assistantVaultContext({ ...input, kind: "personal-execution" }), sealer: deps.sealer }));
+export async function getExecutionCredential(deps: ExecutionCredentialReadDeps, input: ExecutionCredentialSelection): Promise<AdminExecutionCredentialView> {
+  const repo = assistantVaultRepo({ repo: deps.repo });
+  const rows = await readExecutionCredentialRows({ repo, scope: input });
+  const record = selectExecutionCredentialRow({ rows, providerId: input.providerId });
+  if (!record) return toView({ record: null });
+  return toView(await readAssistantVault({ repo, context: executionVaultContext(input), sealer: deps.sealer }, { record }));
 }
 
 export class ExecutionCredentialValidationError extends Error {}
@@ -148,24 +156,38 @@ function assertValidSetExecutionCredentialInput(input: SetExecutionCredentialInp
   assertValidExecutionCredentialMaxTokens({ maxTokens: input.maxTokens });
 }
 
-/** Validate in the feature, then delegate sealing and CAS to Jini. A settings-only provider move
- * preserves identity, envelope and hints without deriving a key or resealing. The response may open its snapshot for a safe hint.
- * @complexity Constant singleton/identity reads and one CAS write, O(payload size) sealing. */
+/** A provider switch keeps the old envelope under its original identity. An omitted provider
+ * edits the active credential, while an omitted key preserves only the selected provider's key. */
 export async function setExecutionCredential(deps: ExecutionCredentialWriteDeps, input: SetExecutionCredentialInput): Promise<AdminExecutionCredentialView> {
   assertValidSetExecutionCredentialInput(input);
+  const repo = assistantVaultRepo({ repo: deps.repo });
+  const context = executionVaultContext(input);
+  const rows = await readExecutionCredentialRows({ repo, scope: input });
+  const active = selectExecutionCredentialRow({ rows });
+  const existing = selectExecutionCredentialRow({ rows, providerId: input.providerId });
+  const providerId = input.providerId === undefined ? active?.provider ?? null : input.providerId;
   const { record, tokenHint } = await writeAssistantVault({
-    deps, context: assistantVaultContext({ ...input, kind: "personal-execution" }), apiKey: input.apiKey,
-    unconfigured: ({ detail }) => new ExecutionCredentialSecretStoreUnconfiguredError(`admin execution credential secret store is unconfigured: ${detail}`),
+    deps, context, apiKey: input.apiKey,
+    unconfigured: ({ detail }) => new ExecutionCredentialSecretStoreUnconfiguredError(
+      input.apiKey && detail.includes(input.apiKey) ? "Admin execution credential storage is unavailable" : detail,
+    ),
     settings: ({ existing }) => ({
-      provider: input.providerId !== undefined ? input.providerId : existing?.provider ?? null,
+      provider: providerId,
       meta: { ...existing?.meta, ...executionMetadata({ input, meta: existing?.meta ?? {} }) },
     }),
+  }, {
+    target: {
+      existing,
+      // Concurrent first saves contend on the same identity, even for different providers.
+      newId: () => active ? executionProviderRowId({ principalId: input.principalId, providerId }) : assistantVaultId({ context }),
+      commit: commitExecutionCredential({ repo, active }),
+    },
   });
   return toView({ record, tokenHint });
 }
 
-/** Clears the envelope through the compatibility port; settings and scope remain intact. */
-export async function deleteExecutionCredential({ deps, ...input }: { deps: ExecutionCredentialReadDeps & { clock: ClockPort } } & { workspaceId: UUID; principalId: UUID }, _optional: Record<string, never> = {}): Promise<AdminExecutionCredentialView> {
+/** Explicitly clear only the selected envelope, leaving all provider settings in place. */
+export async function deleteExecutionCredential({ deps, ...input }: { deps: ExecutionCredentialReadDeps & { clock: ClockPort } } & ExecutionCredentialSelection, _optional: Record<string, never> = {}): Promise<AdminExecutionCredentialView> {
   await deps.repo.clearKey({ ...input, updatedAt: readNowIso({ clock: deps.clock }) });
   return getExecutionCredential(deps, input);
 }
@@ -181,15 +203,37 @@ interface ResolvedAdminExecutionCredential {
 
 /** Runtime fail-closed read: one indexed singleton lookup and at most one Jini open. Metadata and
  * payload come from one snapshot, so rotation cannot return a half-replaced credential. */
-export async function resolveExecutionCredential({ deps, input }: { deps: { repo: AdminExecutionCredentialRepoPort; sealer: SecretSealerPort }; input: { workspaceId: UUID; principalId: UUID } }, { onDecryptFailure = () => {} }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {},
+export async function resolveExecutionCredential({ deps, input, endpoint }: { deps: { repo: AdminExecutionCredentialRepoPort; sealer: SecretSealerPort }; input: ExecutionCredentialSelection; endpoint?: string }, { onDecryptFailure = () => {} }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {},
 ): Promise<ResolvedAdminExecutionCredential | null> {
+  if (!input.principalId) return null;
   try {
-    const context = assistantVaultContext({ ...input, kind: "personal-execution" });
-    const opened = await createAssistantVault({ ...deps, repo: assistantVaultRepo({ repo: deps.repo }), context }).findOne(context);
+    const context = executionVaultContext(input);
+    const repo = assistantVaultRepo({ repo: deps.repo });
+    const rows = await readExecutionCredentialRows({ repo, scope: input });
+    const selected = selectExecutionCredentialRow({ rows, providerId: input.providerId });
+    const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
+    if (!row) return null;
+    // Open the selected snapshot, so rotation cannot change the endpoint after selection.
+    const snapshot = Object.create(repo) as typeof repo;
+    snapshot.find = async () => row;
+    const opened = await createAssistantVault({ ...deps, repo: snapshot, context }).get({ ...context, id: row.id });
     if (typeof opened?.payload?.apiKey !== "string") return null;
     const { summary, payload } = opened;
     return { apiKey: payload!.apiKey as string, protocol: summary.meta.protocol as string, providerId: summary.provider,
       baseUrl: summary.meta.baseUrl as string | null, model: summary.meta.model as string | null,
       maxTokens: summary.meta.maxTokens as number | null, };
   } catch (error) { onDecryptFailure({ error }); return null; }
+}
+
+/** Use the active credential on its own endpoint. An inactive credential is eligible only when
+ * the requested endpoint identifies exactly one saved key. The probe still checks the endpoint
+ * against the snapshot that was actually opened. */
+function findExecutionCredentialForEndpoint(
+  { rows, selected, endpoint }: { rows: VaultRecord[]; selected: VaultRecord | null; endpoint: string }, _optional = {},
+): VaultRecord | null {
+  const normalize = (url: unknown) => typeof url === "string" ? url.trim().replace(/\/+$/, "") : null;
+  const requested = normalize(endpoint);
+  if (normalize(selected?.meta.baseUrl) === requested) return selected;
+  const matches = rows.filter(row => row.sealed !== null && normalize(row.meta.baseUrl) === requested);
+  return matches.length === 1 ? matches[0]! : selected;
 }

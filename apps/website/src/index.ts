@@ -157,12 +157,6 @@ async function prepareSiteBoot(
   // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
   // right after the rejection guard so boot-time failures are captured too.
   installServerLogCapture({ release: processBuildRelease({}), environment: telemetryEnvironment({ env: process.env }) });
-  // Persist it to `<site>/ops/logs/server.log` (L2) so errors survive a restart, and read the agent
-  // daemon's `daemon.log` alongside it. A memory-DB run has no site of its own to write into.
-  if (!useMemory) {
-    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
-    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
-  }
 
   // SPEC-005 (ADR-005-ARCH, CIC U-002, ESCALATE_SECURITY): must run synchronously, before any
   // other boot step, and unconditionally before `createApp(deps)` wires any route or before any
@@ -186,6 +180,11 @@ async function prepareSiteBoot(
   const runningLease = useMemory ? undefined : await claimServingSite({ dir: siteDir(), app: "Web", scheme: devTls.active ? "https" : "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease?.attached) return runningLease;
   if (!useMemory) {
+    // Only the serving owner can rotate this log. Persist buffered boot lines on attachment so
+    // failures survive a restart. Readers also see the daemon's separate log. Memory boots keep
+    // their logs in memory because they do not own a site directory.
+    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
+    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
     reportSitesSyncWarning({});
     await guardContentDbSchemaOrExit({ dbPath: defaultContentDbPath() });
     // site-key plan §A3a: gated identically to the schema guard right above — a `:memory:` boot has
@@ -288,13 +287,21 @@ async function runBootModulesOrExit(deps: Awaited<ReturnType<typeof openSiteDeps
   await warnOnStoredDefaultOwnerPassword({ deps });
 }
 
-async function main(): Promise<void> {
-  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
-  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
-  bindProcessIncidentReporter({ reporter: incidents.reporter });
-  const runningLease = await prepareSiteBoot({ useMemory }, {});
-  if (runningLease?.attached) return;
+async function prepareSiteApp({ deps }: Pick<Awaited<ReturnType<typeof openSiteDeps>>, "deps">): Promise<void> {
+  // ADR-046 Phase 3 (SPEC-031): the boot-module composition itself now lives in
+  // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
+  // boot-only enforcement stays here while the composable logic does not).
+  await runBootModulesOrExit(deps);
+  await prepareSiteHttpServing({ deps }, {});
 
+  // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
+  // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the
+  // assistant proxy's routes, so no inbound request can ever reach `getAgentDaemonUrl()` before it
+  // has something to return. See `agent-daemon-port.ts`'s own header for the full contract.
+  await ensureAgentDaemonPortResolved();
+}
+
+async function startBootListener({ runningLease }: { runningLease: Awaited<ReturnType<typeof prepareSiteBoot>> }) {
   // Reserve the actual HTTP(S) listener before composition derives origins or spawns daemons.
   // During boot it answers 503; attaching the app later keeps this SAME socket bound throughout.
   const startingHandler = createSwappableRequestHandler();
@@ -302,6 +309,18 @@ async function main(): Promise<void> {
   await reserveSiteBootListener({ server, runningLease }, {});
 
   server.on("error", (error: Error) => { throw error; });
+
+  return { startingHandler, server };
+}
+
+async function main(): Promise<void> {
+  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
+  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
+  bindProcessIncidentReporter({ reporter: incidents.reporter });
+  const runningLease = await prepareSiteBoot({ useMemory }, {});
+  if (runningLease?.attached) return;
+
+  const { startingHandler, server } = await startBootListener({ runningLease });
 
   const { deps, opened } = await openSiteDeps();
   incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
@@ -322,17 +341,7 @@ async function main(): Promise<void> {
       { bootWork: () => bootWork, registerStop: ({ stop }, _optional = {}) => { requestStop = stop; }, stopServing: () => stopServing() }
     );
 
-  // ADR-046 Phase 3 (SPEC-031): the boot-module composition itself now lives in
-  // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
-  // boot-only enforcement stays here while the composable logic does not).
-  await runBootModulesOrExit(deps);
-  await prepareSiteHttpServing({ deps }, {});
-
-  // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
-  // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the
-  // assistant proxy's routes, so no inbound request can ever reach `getAgentDaemonUrl()` before it
-  // has something to return. See `agent-daemon-port.ts`'s own header for the full contract.
-  await ensureAgentDaemonPortResolved();
+  await prepareSiteApp({ deps });
 
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer, after
   // `createApp` has attached every subscriber. The drainer's timer is unref'd, so it never holds this

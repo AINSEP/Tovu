@@ -10,7 +10,7 @@ The in-app assistant uses Tovu tools first; never substitute Bash or curl for a 
 Framework shell/build examples apply only to an authorized coding-agent checkout
 or the operator's terminal. If a compiled build needs that environment, hand it off.
 
-**Load design first.** Before designing a theme or writing page layouts, call `agent_plugin_ui_ux_design({"skill":"ui-ux-design"})` and follow its guidance, including the reference files and companion skills it directs you to load.
+**Load design first.** Before designing a theme or writing page layouts, call `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})` and follow its guidance, including the reference files and companion skills it directs you to load.
 
 ## Cookie preferences in static documents
 
@@ -377,9 +377,9 @@ for CSS. We only use it for the structure. Choose the design direction before wr
    automatically (Rule 5). `valid` means it loads; `unstyled` means it still needs presentation.
    Replace the marked `css/theme.css` with fresh CSS to make it eligible for activation. Inspect
    every page through inactive previews and complete screenshot QA before presenting it.
-4. **Show it to the owner** and wait for an explicit yes. Only then switch the live site with
-   `theme_set_active { themeId }` (or Admin → Themes). Report the previous theme id it returns so
-   the switch can be undone.
+4. **Show it to the owner**. For a requested switch, call `theme_set_active { themeId }`.
+   The tool checks **Ask before switching the site theme** (on by default) and displays a confirmation
+   card when enabled. Report the previous theme id it returns so the switch can be undone.
 
 ## A3 — Or scaffold the folder tree from scratch
 
@@ -484,8 +484,7 @@ fails — a theme that isn't in the list or shows errors is not done. From a Tov
 
 Always close with a plain-language recap, not just "done": where the theme is (and, for a
 duplicate, which theme it was copied from), whether it loaded clean, which pages are published
-(Rule 4), and what's left for them — approve it so it can be activated (never activate it
-yourself without that approval), copy any binary assets the copy doesn't already have (Assets
+(Rule 4), and what's left for them — choose whether to activate it under the activation rule above, copy any binary assets the copy doesn't already have (Assets
 section), and Publish to send the theme to the live site.
 
 # Part B — Convert an existing static site
@@ -582,7 +581,7 @@ B2/B4 under the submitted card's authorization.
 
 ## B2 — Editable default
 
-Call `agent_plugin_site_import` with `file: "host/content-mapping.md"` and read its
+Call `load_agent_plugin({"pluginId":"site-import","file":"host/content-mapping.md"})` and read its
 § Local-folder sources. It owns slug/idempotency rules, Media mapping, Page writes, menus and links.
 Use its local-folder conventions; do not invoke the public-site crawl or scope questions.
 
@@ -688,8 +687,10 @@ Create no CMS Page rows in this branch.
   Put any proposed move, replacement, theme switch and local publication on the existing choice card.
   Apply only the changes it names and the owner approves. Keep the current homepage and menu serving
   until that switch.
-- Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }` at
-  desktop/mobile sizes. Check `/` only after the named switch has been approved and applied.
+- Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }`.
+  Use `web_screenshot_page` on routes that render the intended page at desktop/mobile sizes and
+  report the returned viewport sizes. If the draft has no renderable screenshot route, report
+  that visual check as unverified. Check `/` only after the named switch has been approved and applied.
   The submitted card authorizes only its named changes;
   ask no plugin-enabling question, second scope question or second activation approval.
   Explicit draft/preview requests prevail. Deployment to external hosting is separate.
@@ -750,7 +751,7 @@ missing.
    stylesheet is replaced; screenshot QA and owner approval still establish design completion.
 2. The compare loop (C4) sees the copy with `web_screenshot_page { sitePath, themeId: <copy id> }`,
    which renders this site's page through the copy WITHOUT activating it. Do not activate the copy
-   to compare; visitors keep the live theme until the owner approves the switch.
+   to compare. The activation rule in Part A governs a requested switch.
 
 ## C2 — Extract the design system (read only)
 
@@ -857,7 +858,7 @@ unverified.
 ## C5 — Report
 
 - Theme id, copied from, and that it is NOT active yet (visitors still see the current theme;
-  one `theme_set_active` call switches after the owner approves).
+  one `theme_set_active` call switches under the activation rule in Part A).
 - Rounds run, and the captures behind the verdict: the `savedFiles` paths of each
   `web_screenshot_page` call (source and copy, per viewport, last round at least). Every capture is
   saved under the site folder's `.captures/<date>/`.
@@ -865,7 +866,7 @@ unverified.
   Tovu has no equivalent for).
 - What the owner decides: activate the new theme (`theme_set_active`), or keep the current one.
 
-**After activating** (the owner approved, or asked for the switch up front): the C4 captures used
+**After a requested activation:** the C4 captures used
 `themeId`, which bypasses the live site, so they prove nothing about what visitors get. Check the
 live site:
 1. `theme_set_active { themeId: <copy id> }`. It refuses, and restores the previous theme, when the

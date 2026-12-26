@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { trimRetiredSiteCacheIn } from "./site-cache-trim.ts";
 import { sitePartition } from "./desktop-auth.ts";
 import { UNKNOWN_EVIDENCE } from "./main/boot/desktop-cache-policy.ts";
@@ -68,4 +69,14 @@ test("trimRetiredSiteCacheIn never calls a sign-in-state member (cookies, storag
   const recorder = recordingSessions();
   await trimRetiredSiteCacheIn({ siteDir: "/sites/retired", heldSession: recorder.heldSession, evidence: GO });
   assert.equal(recorder.calls.some((call) => call === "clearStorageData" || call === "clearData"), false);
+});
+
+test("the project deletion wiring only looks up a held partition when trimming caches", () => {
+  // Loading the main entry would start the shell. Pin the injected port here and exercise its
+  // behavior above so an accidental direct session open cannot bypass the partition interlock.
+  const source = readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
+  const binding = source.match(/trimRetiredSiteCache:\s*[^\n]+=>\s*trimRetiredSiteCacheIn\(\{([^}]+\}[^}]+)\}\)/)?.[1];
+  assert.ok(binding, "project deletion must call the cache trim helper");
+  assert.match(binding, /heldSession:\s*\(partition\)\s*=>\s*desktopPartitions\.heldSiteSession\(\{\s*partition\s*\}\)/);
+  assert.match(binding, /evidence:\s*cacheEvidence/);
 });

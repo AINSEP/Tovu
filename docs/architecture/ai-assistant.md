@@ -28,9 +28,44 @@ There are two directions. To expose site tools to an agent CLI, [`assistant/mcp-
 
 For a changed allowlist, trace the roster listener and reload in [`server/runtime/composition/modules/assistant-server-federation.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-server-federation.ts). Check the call-time connection policy in [`assistant/mcp-federation/registrations.ts`](../../apps/website/src/assistant/mcp-federation/registrations.ts). Discovery can outlive permission to execute.
 
+## Paged tool results
+
+Read a saved result promptly with `read_tool_result` in the same run. It returns a `nextOffset` until there is no more text. If the result is unavailable, use a narrower read-only request. Keep the original write's outcome and avoid repeating the write to retrieve its output.
+
+Saved result pages are temporary. For results held in memory, a command surface keeps up to 32 caller or run scopes, with up to 32 pages and 2 million UTF-16 code units per scope and 8 million code units per surface. A shared HTTP surface shares this capacity across callers. Read access to a result stays bound to its scope.
+
+Oversized catalog results use separate storage with the same access rules. Each expires after 30 minutes without a read. The store keeps up to 32 results and targets 32 million UTF-16 code units in total. It retains the newest result even if that result alone exceeds the target.
+
 ## Trace an incident
 
 - [`assistant/tool-audit-preset.ts`](../../apps/website/src/assistant/tool-audit-preset.ts) records catalog attempts for `search_tools` and `describe_tool`. [`assistant/tool-recovery-preset.ts`](../../apps/website/src/assistant/tool-recovery-preset.ts) binds redacted failures and recovery UI to Jini's executor. A failed audit sink does not undo tool execution.
 - [`server/runtime/composition/modules/assistant-byok-turn.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-byok-turn.ts) records a failed reply once as `assistant.run`. It supplies the key as a redaction input, marks the terminal response and sends the error ID in the stream. For daemon startup failures, [`server/runtime/composition/modules/assistant-daemon-client.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts) reuses the incident ID across passive polls of the same failure.
 - For visitor chat, [`assistant/site/public-errors.ts`](../../apps/website/src/assistant/site/public-errors.ts) logs a redacted diagnostic and returns fixed wording with the error ID. [`server/runtime/composition/modules/site-assistant.ts`](../../apps/website/src/server/runtime/composition/modules/site-assistant.ts) forwards entries classified as incidents to the tracker with that same ID.
 - [`server/runtime/composition/error-reporter.ts`](../../apps/website/src/server/runtime/composition/error-reporter.ts) gives Jini's reporter a logger, ID generator and tracker adapter. The adapter removes exact secrets, bounds diagnostic attributes and forwards the sanitized error to `tracker.error`. A tracker failure leaves the local incident intact. Use the reference ID to correlate the user message with that record.
+
+## Site agent capability catalog
+
+WordPress demonstrates the reach of a shared content and extension ecosystem. An agent-facing site can build on that model by giving agents a stable way to discover and invoke site operations through the same authorization and approval controls that govern execution. Start with the command surface's principal-filtered discovery view and use tool execution results to confirm what happened.
+
+| Area | What agents can discover | Execution boundary |
+| --- | --- | --- |
+| Content | Pages, posts, entries, media, and publication | Scope reads and edits to the site and principal. Apply the registered publication policy before changing public content. |
+| Administration | Users, permissions, and site settings | Use the registered permissions and approvals for administrative mutations. |
+| Extensions | Installed plugin tools and connected services | Discover tools attached to the current site and enforce the policy for each invocation. |
+| Jobs | Routines and deployment operations | Use the operation's confirmation and report its recorded result or status. |
+| Diagnostics | Server logs, observability, and site checks | Scope diagnostic data to authorized principals and use redacted results. |
+| Site state | Site inventory, connected destinations, and storage | Use site-scoped reads. Apply the destination and approval policy to transfers. |
+
+Use the catalog to find candidate tools. Discovery filters some tools by principal, including owner-only routines. A visible tool can still require a permission or approval. Report an action as complete only when the executor or the resulting job confirms success. Search by task and pass each operation through the existing executor so that the same enforcement applies regardless of how the agent discovered it. Keep the visitor widget on its separate visitor policy.
+
+## Feature cost telemetry and budgets
+
+The current [BYOK usage accumulator](../../apps/website/src/server/runtime/composition/modules/assistant-byok-run-usage.ts) keeps the latest reported value for each counter per request and sums those values across the run. It accepts explicit `costUsd` values. A run total can include requests with known costs alongside requests with missing costs, so the total alone cannot establish billing coverage.
+
+### Proposed feature budgets and alerts
+
+Attribute usage at the provider call boundary where the caller knows the feature. Use stable features such as admin chat, visitor chat, and automation. Record the provider, model, outcome, input and output token counts, and currency and amount when reported. Keep workspace attribution in the usage store and use bounded feature, provider, and outcome labels for aggregate metrics.
+
+Count each billed provider attempt once using its stable invocation identity. A retry that spends money is a separate attempt. Where a provider supplies cumulative stream usage, persist the terminal total once. Record missing cost as unknown and report coverage alongside spend. Use provider-reported cost where possible. Label any estimate and retain its pricing version when an approved rate table is available.
+
+Let operators configure a monetary budget per workspace and feature for a defined period. Alert once per configured threshold and period, with the feature, spend, period, budget, and cost coverage. Reconcile late entries before closing the period. Keep alerts informational until an explicit enforcement policy is configured.

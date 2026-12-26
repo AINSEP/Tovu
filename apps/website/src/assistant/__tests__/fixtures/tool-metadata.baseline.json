@@ -4231,7 +4231,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "markup_review_response"
   ],
   "exchangeOnlyIds": [
     "assistant_tool_access",

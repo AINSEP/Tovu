@@ -11,7 +11,7 @@ import { renderSite } from "../../http/site/render-site.js";
 import type { Request, Response } from "express";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { sendNoThemesInstalled } from "./pages/handlers/virtual-page.js";
-import { resolveSiteAssistantWidgetForRequest } from "./pages/render-context/widgets.js";
+import { resolveSiteAssistantWidgetForRequest, resolveWidgetsForRender } from "./pages/render-context/widgets.js";
 import { resolvePerVisitorResponse, sendPublicPage } from "./pages/response.js";
 import { resolveSiteTitleForRender } from "./pages/render-context/site-title.js";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -59,7 +59,10 @@ function storefrontPagePorts({ deps, req, res }: { deps: RouteDeps; req: Request
       resolveActiveTheme: required => resolveActiveTheme({ deps, ...required }), noThemeId: NO_THEME_ID,
       missingTheme: () => sendNoThemesInstalled(res),
     },
-    renderSite: required => renderSite({ renderAssets: res.locals.siteConsentAssets, ...required }),
+    renderSite: async required => renderSite({
+      renderAssets: res.locals.siteConsentAssets, ...required,
+      widgets: await resolveWidgetsForRender({ deps, theme: required.theme }),
+    }),
     perVisitor: () => resolvePerVisitorResponse({ req, res }), send: required => sendPublicPage({ req, res, deps, ...required }),
     reportFault: ({ error, operation }) => {
       incident = recordHttpFailure({ req, res, error, operation });

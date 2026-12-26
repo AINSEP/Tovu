@@ -6,7 +6,11 @@
  * (`approvalToolHandler`, `notConfirmedResult`), the search vocabulary and approval policy
  * (`toolMetadata`), and the injected confirmation surfaces.
  */
-import { withToolMetadata, type ToolContributor, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { isDeepStrictEqual } from "node:util";
+import type { TrashPort } from "@jini-ai/cms/trash";
+import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
+import { trashWebhookSubscription, WEBHOOK_TRASH_ENTRY } from "./webhook-trash.js";
+import { ToolInputError, adaptLegacyAuthorize, requireToolPermission, withToolMetadata, type ToolContributor, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
@@ -37,6 +41,7 @@ export interface IntegrationsToolDeps {
   webhookSubscriptionRepo: WebhookSubscriptionRepoPort;
   webhookDeliveryRepo: WebhookDeliveryRepoPort;
   originRegistry: OriginRegistryPort;
+  trash?: TrashPort;
 }
 
 const WEBHOOKS_DELETE_TOOL_ID = "webhooks_delete_subscription";
@@ -46,7 +51,7 @@ const WEBHOOKS_DELETE_TOOL_ID = "webhooks_delete_subscription";
  * wording. The package supplies what is prepared, what runs after a confirm and what the model
  * is told when nothing was confirmed.
  */
-function confirmWebhookDelete(steps: WebhooksDeleteSteps, _optional = {}): ToolHandler {
+function confirmWebhookDelete({ steps, deps }: { steps: WebhooksDeleteSteps; deps: IntegrationsToolDeps }, _optional = {}): ToolHandler {
   return approvalToolHandler({ surfaces: steps.surfaces,
     prepare: steps.prepare,
     /**
@@ -62,11 +67,48 @@ function confirmWebhookDelete(steps: WebhooksDeleteSteps, _optional = {}): ToolH
       toolId: WEBHOOKS_DELETE_TOOL_ID, errorCode: "WEBHOOKS",
       title: "Delete this webhook subscription?", description: "The subscription will stop receiving deliveries.",
       details: [{ label: "Count", value: "1" }, { label: "Webhook", value: `${existing.label} (${existing.id})` }, { label: "Target origin", value: new URL(existing.targetUrl).origin }, { label: "Topics", value: existing.topics.join(", ") }, { label: "Current status", value: existing.status }],
-      warning: "There is no un-delete for a webhook subscription — reconnecting it means creating a new one, with a new signing secret.",
+      warning: deps.trash
+        ? "You can restore the subscription from Trash until it is permanently deleted."
+        : "There is no un-delete for a webhook subscription — reconnecting it means creating a new one, with a new signing secret.",
       danger: true, confirmLabel: "Delete subscription",
     }),
-    run: steps.run,
+    run: (call, options) => deps.trash
+      ? runWebhookTrash({ call, deps, trash: deps.trash })
+      : steps.run(call, options),
   }, { flag: "deleted", batch: true, declined: steps.declined });
+}
+
+async function runWebhookTrash(
+  { call, deps, trash }: { call: Parameters<WebhooksDeleteSteps["run"]>[0]; deps: IntegrationsToolDeps; trash: TrashPort },
+  _optional = {},
+) {
+  const { ctx, prepared: { subscriptionId, existing } } = call;
+  const { workspaceId } = deps;
+  const entityType = WEBHOOK_TRASH_ENTRY.entityType;
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId,
+    principalId: ctx.principal.id, permission: WEBHOOK_TRASH_ENTRY.permission }, { entityType, entityId: subscriptionId });
+  if (ctx.signal.aborted) return { deleted: false, ...notConfirmedResult({ confirmed: false, reason: "abandoned" }) };
+  const current = await deps.webhookSubscriptionRepo.findById({ workspaceId, id: subscriptionId });
+  if (!isDeepStrictEqual(current, existing)) throw webhookTrashConflict();
+  ctx.signal.throwIfAborted();
+  try {
+    const { subscription } = await trashWebhookSubscription({
+      deps: { trash, webhookSubscriptionRepo: deps.webhookSubscriptionRepo, clock: deps.clock },
+      workspaceId, subscriptionId, actor: { principalId: ctx.principal.id, pluginId: "assistant" },
+    }, { expectedVersion: existing.version });
+    const { id, label, targetUrl, topics, status, secretVersion, previousSecretVersion, createdAt, updatedAt, disabledAt, version } = subscription;
+    return { deleted: true, cancelled: false, subscription: {
+      id, label, targetUrl, topics: [...topics], status, secretVersion, previousSecretVersion,
+      createdAt, updatedAt, disabledAt, version, lastDelivery: null,
+    } };
+  } catch (error) {
+    if (error instanceof RecordVersionConflictError) throw webhookTrashConflict();
+    throw error;
+  }
+}
+
+function webhookTrashConflict() {
+  return new ToolInputError({ message: "The webhook changed while confirmation was open. Confirm the updated subscription to move it to Trash." });
 }
 
 /** The package-side deps for one set of route deps: the clock is converted to epoch milliseconds,
@@ -82,7 +124,7 @@ function toPackageDeps({ routeDeps }: { routeDeps: IntegrationsToolDeps }, _opti
     get webhookSubscriptionRepo() { return routeDeps.webhookSubscriptionRepo; },
     get webhookDeliveryRepo() { return routeDeps.webhookDeliveryRepo; },
     get originRegistry() { return routeDeps.originRegistry; },
-    confirmDelete: confirmWebhookDelete,
+    confirmDelete: steps => confirmWebhookDelete({ steps, deps: routeDeps }),
     notConfirmedResult,
   };
 }

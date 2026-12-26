@@ -42,8 +42,8 @@ export function assistantVaultId({ context }: { context: VaultContext }, _option
 /** Bind Jini's lifecycle to one already-authorized feature scope. Routes remain permission owners.
  * Crypto failures alone map to the feature's unconfigured error; persistence/CAS errors retain
  * their own contract. Read-only calls cannot accidentally derive a key or seal a payload. */
-export function createAssistantVault({ repo, context, sealer, keyring, clock }: {
-  repo: VaultRepoPort; context: VaultContext; sealer?: SecretSealerPort; keyring?: KeyringPort; clock?: Clock;
+export function createAssistantVault({ repo, context, sealer, keyring, clock, newId }: {
+  repo: VaultRepoPort; context: VaultContext; sealer?: SecretSealerPort; keyring?: KeyringPort; clock?: Clock; newId?: () => string;
 }, { onSealFailure }: { onSealFailure?: (required: { error: unknown }, optional?: Record<string, never>) => never } = {}): SecretsVaultService {
   const unavailable = (): Promise<never> => Promise.reject(new VaultError({ code: INVALID_RECORD }));
   if (context.kind !== "site-assistant" && context.kind !== "personal-execution") throw new VaultError({ code: "context" });
@@ -53,7 +53,7 @@ export function createAssistantVault({ repo, context, sealer, keyring, clock }: 
       if (onSealFailure) onSealFailure({ error });
       return error instanceof Error ? error : new VaultError({ code: INVALID_RECORD });
     },
-    newId: () => assistantVaultId({ context }),
+    newId: newId ?? (() => assistantVaultId({ context })),
   });
 }
 
@@ -83,15 +83,22 @@ export async function writeAssistantVault(
     unconfigured: (required: { detail: string }) => Error;
     settings: (required: { existing: VaultRecord | null }) => Pick<Parameters<SecretsVaultService["prepare"]>[0], "provider" | "meta">;
   },
-  _optional: Record<string, never> = {},
+  { target }: {
+    target?: {
+      existing: VaultRecord | null;
+      newId: () => string;
+      commit: VaultRepoPort["put"];
+    };
+  } = {},
 ): Promise<{ record: VaultRecord; tokenHint: CredentialTokenHint | null }> {
   const repo = assistantVaultRepo({ repo: deps.repo });
-  const existing = await repo.findOne(context);
-  const vault = createAssistantVault({ ...deps, repo, context }, { onSealFailure: ({ error }, _optional = {}) => {
+  const existing = target ? target.existing : await repo.findOne(context);
+  const vault = createAssistantVault({ ...deps, repo, context, newId: target?.newId }, { onSealFailure: ({ error }, _optional = {}) => {
     throw unconfigured({ detail: error instanceof Error ? error.message : String(error) });
   } });
   const prepared = await vault.prepare({ ...context, ...credentialWriteFields({ existing, apiKey }), ...settings({ existing }) });
-  const record = await repo.put({ record: prepared, expectedRevision: existing?.revision ?? null });
+  const commit = target?.commit ?? repo.put.bind(repo);
+  const record = await commit({ record: prepared, expectedRevision: existing?.revision ?? null });
   const tokenHint = apiKey !== undefined
     ? credentialTokenHint({ token: apiKey })
     : (await readAssistantVault({ repo, context, sealer: deps.sealer }, { record })).tokenHint;

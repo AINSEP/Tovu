@@ -73,3 +73,55 @@ test("real keys in the current prompt are still caught and still get the card no
     assert.ok(parseRunStartContextRef({ contextRef: contextRef }).prompt.includes(note));
   }
 });
+
+test("the durable envelope sanitizes nested text and preserves validated folder references", () => {
+  const fixtureToken = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const folders = [process.cwd()];
+  const userMessage = {
+    id: "m1", role: "user", content: "Review this", folders,
+    attachments: [{ id: "attachment-1", name: `Notes about ${fixtureToken}` }],
+  };
+  const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({
+    prompt: "Review this", userMessage, pageContext: { selectedText: [`Check ${fixtureToken}`] },
+  }) });
+  assert.equal(contextRef.includes(fixtureToken), false);
+  const safe = JSON.parse(contextRef);
+  assert.deepEqual(safe.userMessage.attachments, [{ id: "attachment-1", name: "Notes about [token removed]" }]);
+  assert.deepEqual(safe.pageContext.selectedText, ["Check [token removed]"]);
+  assert.deepEqual(safe.userMessage.folders, folders);
+  assert.equal(safe.secretRedacted, undefined);
+  assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
+});
+
+test("site key tails are removed from metadata and only current text signals a paste", () => {
+  const tail = "aB0_-".repeat(6);
+  const key = "tovu_ak_0123456789ab." + tail;
+  for (const prompt of ["continue", key]) {
+    const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({
+      prompt, pageContext: { entry: { title: key } },
+    }) });
+    assert.equal(contextRef.includes(tail), false);
+    assert.equal(JSON.parse(contextRef).secretRedacted, prompt === key ? true : undefined);
+    assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
+  }
+});
+
+test("strict intake blocks a current credential paste while the default still warns", async () => {
+  const { shouldBlockCredentialMessage } = await import("../credential-chat-intake.js");
+  const { InMemorySettingsRepo } = await import("@jini-ai/core/settings");
+  const current = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: "Connect api_key=x please" }) });
+  const history = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: "Continue", coldStartContext: "Connect api_key=x please" }) });
+  let enabled = false;
+  let reads = 0;
+  const deps = {
+    workspaceId: "site",
+    settingsRepo: new InMemorySettingsRepo(),
+    getEffective: async () => { reads++; return { value: enabled } as Awaited<ReturnType<typeof import("@jini-ai/core/settings").getEffective>>; },
+  };
+  const block = (contextRef: string) => shouldBlockCredentialMessage({ detected: JSON.parse(contextRef).secretRedacted, deps });
+  assert.equal(await block(current), false);
+  enabled = true;
+  assert.equal(await block(current), true);
+  assert.equal(await block(history), false);
+  assert.equal(reads, 2);
+});

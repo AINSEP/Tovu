@@ -1,3 +1,4 @@
+import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/entries/entry-trash";
 import { createRecordStoreTrashAdapter, type InMemoryTrashRepo, type TrashAdapter } from "@jini-ai/cms/trash";
 import type { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, StoredFormSubmission } from "@jini-ai/cms/forms";
 import type { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";
@@ -57,13 +58,28 @@ export function memoryFormSubmissionTrashAdapter(required: { formSubmissionRepo:
   });
 }
 
-export function memoryWidgetTrashAdapter(required: { entryRepo: TrashAwareInMemoryEntryRepo; entryRefsRepo: () => InMemoryEntryRefsRepo }, _optional = {}): TrashAdapter {
-  const { entryRepo, entryRefsRepo } = required;
+type MemoryEntryTrashInput = { entryRepo: TrashAwareInMemoryEntryRepo; entryRefsRepo: () => InMemoryEntryRefsRepo };
+
+export function memoryWidgetTrashAdapter(required: MemoryEntryTrashInput, _optional = {}): TrashAdapter {
+  return memoryEntryTrashAdapter({ ...required, entityType: "widget" }, { accepts: () => true });
+}
+
+export function memoryCollectionEntryTrashAdapter(required: MemoryEntryTrashInput, _optional = {}): TrashAdapter {
+  return memoryEntryTrashAdapter({ ...required, entityType: ENTRY_TRASH_TYPE }, { accepts: isCollectionEntry });
+}
+
+function memoryEntryTrashAdapter(
+  { entryRepo, entryRefsRepo, entityType }: MemoryEntryTrashInput & { entityType: string },
+  { accepts }: { accepts: (row: TrashableEntryRecord) => boolean },
+): TrashAdapter {
   return createRecordStoreTrashAdapter<TrashableEntryRecord>({
-    entityType: "widget",
+    entityType,
     // The repo's trash-blind seam — its port reads hide a trashed entry.
     store: {
-      findById: (required) => entryRepo.findAnyById(required),
+      findById: async (required) => {
+        const row = await entryRepo.findAnyById(required);
+        return row && accepts(row) ? row : null;
+      },
       save: ({ record }) => entryRepo.saveAny(record)
     },
     isHidden: ({ record }) => record.deletedAt !== null,

@@ -328,13 +328,14 @@ test("GET destination: an unexpected failure reading the peer list is a generic 
 test("POST connect: when recording the peer fails after the grant was written, the grant is reversed and the failure is a generic 500", async (t) => {
   withContributors(t, ["post"]);
   const h = await boot(t);
-  h.repo.insert = async () => {
+  t.mock.method(h.repo.vault, "put", async () => {
     throw new Error("disk full");
-  };
+  });
   const res = await post(`${h.url}${BASE}/connect`, { siteUrl: "https://live.example" });
   assert.equal(res.status, 500);
   assertAdminResponse({ actual: res.body, expected: { error: "internal error", code: "INTERNAL_ERROR" } }, { failure: {"message":"The publishing operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"publishing operation"} });
   assert.deepEqual(h.provisioningCalls, ["connect remote-workspace", "disconnect"], "the written grant must be compensated");
+  assert.deepEqual(await h.repo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
 });
 
 /** Express guarantees a matched `:workspaceId` and body-parser always assigns `req.body`, so these

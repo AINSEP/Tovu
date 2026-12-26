@@ -12,7 +12,7 @@ export type PageSkeletonRegion = (typeof PAGE_SKELETON_REGIONS)[number];
  */
 const EMBED_TYPE_NOTES: Readonly<Record<string, string>> = {
   widget: "a saved widget",
-  form: "a live form from the site's forms system, listed by forms_list_definitions — reuse or create a native form with supported fields",
+  form: "a live form from the site's forms system. Find its id with content_read.form_definition or create a native form with forms_create_definition",
   taxonomy: "a taxonomy's term list; `id` is the taxonomy id or its unique name",
   media: "an uploaded image or video",
   gallery: "ordered images rendered as accessible figures; configure images and layout as documented below",
@@ -120,7 +120,7 @@ export const PAGE_HTML_CONTRACT =
   "Report notification setup separately from the ability to collect submissions. Use the form marker below.\n" +
   // The owner paste path stores authorized page HTML unchanged, so this is guidance for raw HTML only.
   // A vendor widget goes through its plugin, which owns its files, external hosts and consent.
-  "- EXTERNAL RESOURCES: no <script src> and no <iframe> to another site. Use the plugin's embed. " +
+  "- EXTERNAL RESOURCES: When consent is required, use the plugin's embed. Add no <script src> or <iframe> directly for consent-managed resources. Hand-written script and iframe tags load without asking visitors for cookie consent. Changes that introduce these tags need explicit approval in chat. " +
   "Use the YouTube block in rich text. For page HTML, discover an enabled embed that supports the exact provider, " +
   "and use the owner’s real link and a labeled fallback. If only a link is supported, say so. " +
   "Check playback or interaction where possible and keep the site’s consent settings. " +
@@ -130,7 +130,7 @@ export const PAGE_HTML_CONTRACT =
   "existing HTML file read via fs_read_file) references an image, font, video, or audio file no tool " +
   "here can upload, do not invent a placeholder and do not silently drop it — say exactly which files " +
   "still need to be added as media or copied by hand, by name.\n" +
-  "- PLUGIN EMBEDS: plugins_list shows each enabled plugin's `exports` with their props. Place one as " +
+  "- PLUGIN EMBEDS: content_read.plugin shows each enabled plugin's `exports` with their props. Place one as " +
   "`<div data-embed-config='{\"type\":\"plugin\",\"plugin\":\"<plugin id>\",\"component\":\"<export name>\",\"version\":1,\"props\":{...}}'><a href=\"...\">fallback link</a></div>`. " +
   "The inner HTML is what visitors see if it cannot load, so always include a useful fallback. Ask the person for any prop value you do not have, such as their booking link; never invent one.\n" +
   "- EMBEDS: any tag can carry `data-embed-config='{...}'` — single-quoted, so a literal apostrophe " +

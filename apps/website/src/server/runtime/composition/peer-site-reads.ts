@@ -228,6 +228,16 @@ async function peerBlobSize({ source, uploadsDir, blobs, storageKey }: { source:
   return blobs.sizeOf({ storageKey });
 }
 
+// Only read capabilities are exposed; neither a stray blob write nor an escaping stored key can reach disk.
+function peerBlobStore({ source, uploadsDir, blobs }: { source: RegisteredSiteSource; uploadsDir: string; blobs: LocalFsBlobStore }) {
+  return {
+    get: async ({ storageKey }: { storageKey: string }) => readPeerBlob({ source, uploadsDir, blobs, storageKey }),
+    exists: async ({ storageKey }: { storageKey: string }) => peerBlobExists({ source, uploadsDir, blobs, storageKey }),
+    sizeOf: async ({ storageKey }: { storageKey: string }) => peerBlobSize({ source, uploadsDir, blobs, storageKey }),
+    put: unavailable({ field: 'blobStore.put' }), putIfAbsent: unavailable({ field: 'blobStore.putIfAbsent' }), delete: unavailable({ field: 'blobStore.delete' }),
+  };
+}
+
 function buildPeerDependencyBag({ source, kernel, chat, journal, introspection, workspaceId, clock, idGen, identity, postRepo, settingsRepo, presentationRepo, entryRefsRepo, mediaRepo, mediaContentTypeStore, transformDefinitionRepo, originRegistry, themesDir, uploadsDir, themes, blobs, dbOps, trashRepo, formDeliveryRepo, seoDeps }: Pick<Parameters<typeof composePeer>[0], "source" | "kernel" | "chat" | "journal" | "introspection" | "workspaceId"> & {
   clock: ReturnType<typeof createSystemClock> & { nowIso: () => ReturnType<typeof nowIso> }; idGen: ReturnType<typeof createRandomUuidGenerator>; identity: ReturnType<typeof createSqliteIdentityRouteDeps>; postRepo: SqlitePostRepo; settingsRepo: SqliteSettingsRepo; presentationRepo: SqlitePresentationSettingsRepo;
   entryRefsRepo: SqliteEntryRefsRepo; mediaRepo: SqliteMediaRepo; mediaContentTypeStore: SqliteMediaContentTypeStore; transformDefinitionRepo: SqliteTransformDefinitionRepo; originRegistry: OriginRegistry;
@@ -246,13 +256,7 @@ function buildPeerDependencyBag({ source, kernel, chat, journal, introspection, 
     pagesHtmlStore: (scope: Parameters<AssistantToolRegistryDeps['pagesHtmlStore']>[0], options: Parameters<AssistantToolRegistryDeps['pagesHtmlStore']>[1] = {}) => new PagesHtmlDocumentStore(scope, { ...options, db: kernel, clock, entryRefsRepo, revisions: postRepo }),
     mediaRepo, assetBlobRepo: new SqliteAssetBlobRepo({ store: kernel }), assetRenditionRepo: new SqliteAssetRenditionRepo({ store: kernel }), mediaContentTypeStore, transformDefinitionRepo,
     imageCodec: new SharpImageTransformer(),
-    // Only read capabilities are exposed; neither a stray blob write nor an escaping stored key can reach disk.
-    blobStore: {
-      get: async ({ storageKey }: { storageKey: string }) => readPeerBlob({ source, uploadsDir, blobs, storageKey }),
-      exists: async ({ storageKey }: { storageKey: string }) => peerBlobExists({ source, uploadsDir, blobs, storageKey }),
-      sizeOf: async ({ storageKey }: { storageKey: string }) => peerBlobSize({ source, uploadsDir, blobs, storageKey }),
-      put: unavailable({ field: 'blobStore.put' }), putIfAbsent: unavailable({ field: 'blobStore.putIfAbsent' }), delete: unavailable({ field: 'blobStore.delete' }),
-    },
+    blobStore: peerBlobStore({ source, uploadsDir, blobs }),
     // The existing factories borrow their connection; construction/get/history reads never write.
     workspaceRepo: new SqliteWorkspaceRepo({ store: kernel, kernelFor: schemaErasedKernel }), chatHistory: createChatStoreFactory({ store: chat }),
     formDefinitionRepo: formDefinitionRepoFor({ kernel: schemaErasedKernel({ store: kernel }), tables: FORMS_TABLES }), formSubmissionRepo: formSubmissionRepoFor({ kernel: schemaErasedKernel({ store: kernel }), tables: FORMS_TABLES }),

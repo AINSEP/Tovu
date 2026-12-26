@@ -71,6 +71,25 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     expect(result.current.htmlAttributesError).toMatch(/onerror/i);
   });
 
+  it.each([
+    { slug: ITEM.slug, target: { slug: ITEM.slug } },
+    { slug: "", target: { id: ITEM.id } },
+    { slug: "  ", target: { id: ITEM.id } },
+  ])("copies a resolvable media marker for slug '$slug'", async ({ slug, target }) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...window.navigator, clipboard: { writeText } });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [] })));
+    const { result } = renderHook(() => useWiredEditMediaPanel({
+      item: { ...ITEM, slug }, onSaved: vi.fn(), onCancel: vi.fn(),
+    }), { wrapper });
+
+    const snippet = `<div data-embed-config='${JSON.stringify({ type: "media", ...target })}'></div>`;
+    expect(result.current.draft.slug).toBe(slug);
+    expect(result.current.embedSnippet).toBe(snippet);
+    await act(async () => { await result.current.copyEmbedCode(); });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(snippet);
+  });
+
   it("closes an unchanged panel without writing metadata or announcing a save", async () => {
     const port = createFakeMediaPort({ media: [ITEM] });
     const update = vi.spyOn(port, "updateMedia");

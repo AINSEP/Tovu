@@ -801,6 +801,19 @@ export interface TovuServerHandle {
   sendRoutineReconcile?(message: { reason: "wake" }, optional?: {}): void;
 }
 
+// serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
+function createServeStopper({ child, stopGraceMs, platform, killTree }: {
+  child: SpawnedChild; stopGraceMs: number;
+} & Pick<StartTovuServerInput, "platform" | "killTree">): () => Promise<void> {
+  return () => {
+    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
+      describeFailure: (failure) => failure.type === "timeout"
+        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
+        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
+    }, { platform });
+  };
+}
+
 /**
  * Spawn `tovu serve <siteDir> --port <port>` and resolve once it reports the port it bound.
  *
@@ -845,15 +858,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
   const exitSignal = createChildExitSignal({ child });
   const state: BootState = { outputTail: "", bootToken: null };
   const redactOutput = createBootRedactor({ startup, serveEnv, state });
-  // serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
-  const stop = () => {
-    const { platform, killTree } = input;
-    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
-      describeFailure: (failure) => failure.type === "timeout"
-        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
-        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
-    }, { platform });
-  };
+  const stop = createServeStopper({ child, stopGraceMs, platform: input.platform, killTree: input.killTree });
   const mirror = input.mirror ?? { stdout: process.stdout, stderr: process.stderr };
   return await waitForChildReady({ child, readyTimeoutMs, parseReady: parseBootLine,
     onReady: ({ ready, text }) => {
@@ -887,7 +892,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
         await agentBinding?.stopIfIdle({ inspectOnly: true }, { onActiveRuns: value => { count = value; } });
         return count;
       },
-      stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
+      stopIfIdle: createStopIfIdle({ agentBinding, child, stopGraceMs }),
       ...ownedServerCapabilities({ state, child, routinesReleaseEnabled: input.routinesReleaseEnabled }),
     };
   }).catch(async (error) => {
@@ -962,17 +967,25 @@ function createBootRedactor(
  * @complexity O(1) plus one private IPC request; at most one exit wait per accepted sleep.
  */
 function createStopIfIdle(
-  { agentBinding, exitSignal, stopGraceMs }: {
-    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; exitSignal: ReturnType<typeof createChildExitSignal>; stopGraceMs: number;
+  { agentBinding, child, stopGraceMs }: {
+    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; child: SpawnedChild; stopGraceMs: number;
   },
   _optional = {},
 ): NonNullable<TovuServerHandle["stopIfIdle"]> {
   return async (request = {}, options = {}) => orFallback({ work: async () => {
       if (!agentBinding || !(await agentBinding.stopIfIdle(request, {}))) return false;
       options.onAccepted?.();
+      if (child.exitCode !== null || child.signalCode !== null) return child.exitCode === SITE_SLEEP_EXIT_CODE;
       return await new Promise<boolean>(resolve => {
-        const timer = setTimeout(() => resolve(false), stopGraceMs * 2);
-        exitSignal.onExit({ listener: exit => { clearTimeout(timer); resolve(exit.code === SITE_SLEEP_EXIT_CODE); } });
+        const onExit = (code: number | null): void => {
+          clearTimeout(timer);
+          resolve(code === SITE_SLEEP_EXIT_CODE);
+        };
+        const timer = setTimeout(() => {
+          child.removeListener("exit", onExit);
+          resolve(false);
+        }, stopGraceMs * 2);
+        child.once("exit", onExit);
       });
     }, fallback: false, step: "desktop-stop-if-idle" });
 }

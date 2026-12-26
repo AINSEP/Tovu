@@ -1,4 +1,6 @@
 import { ToolInputError } from "@jini-ai/core";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
+import { ExternalMcpReauthRequiredError } from "../../features/external-mcp/external-mcp-oauth.js";
 import { federatedApprovalClassFor } from "../tool-approval-policy.js";
 import { approvalClassAsks } from "../assistant-tool-approval-policy.js";
 import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
@@ -253,9 +255,18 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
     // The package still owns admission, frozen transport arguments, liveness and authorization.
     // This host adapter adds the owner's CMS publication/trash policy until Jini has a policy port.
     const args = federatedArguments({ input: ctx.input });
-    const stop = await askHostPolicy({ ...required, ctx, options, args });
-    if (stop) return stop.result;
-    return registration.handler({ ...ctx, input: args }, options);
+    try {
+      const stop = await askHostPolicy({ ...required, ctx, options, args });
+      if (stop) return stop.result;
+      return await registration.handler({ ...ctx, input: args }, options);
+    } catch (error) {
+      if (!(error instanceof ExternalMcpReauthRequiredError)) throw error;
+      // A caller can act on this refusal across the tool boundary. Use fixed copy so the
+      // connection label and the provider error cannot become part of the model-facing message.
+      throw new ToolInputError({
+        message: `The connection needs authorization. Ask the operator to reconnect it in ${EXTERNAL_MCP_SCREEN}. Do not retry this tool.`,
+      });
+    }
   } };
 }
 

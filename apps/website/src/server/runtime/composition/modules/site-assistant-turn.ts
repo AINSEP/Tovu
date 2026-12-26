@@ -35,6 +35,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 // import, which is what let `post` convert to the tool-contribution registry without closing a
 // `[assistant, features/post]` module cycle. See
 // `ADS-memory/reports/architecture/2026-08-17-post-listpublishedposts-design-options.md`.
+import { MAX_POST_SEARCH_LIMIT, toSearchTerms } from "@jini-ai/cms/posts/search";
 import { listPublishedPosts } from "#src/features/post/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import { EventEncoder } from "@ag-ui/encoder";
@@ -42,6 +43,7 @@ import { createAgUiSseWriter, createAgUiTextSegment } from "@jini-ai/chat/server
 import { VISITOR_DIRECTIVE_EVENT, type VisitorAgUiWriter, type VisitorChatWire, type VisitorTurnWriter } from "./site-assistant-ag-ui.js";
 import type { SiteAssistantTurnContext } from "./site-assistant.js";
 import type { SiteAssistantProviderConfig } from "./site-assistant-preflight.js";
+import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 
 /** Per provider request, including continuations; aggregate site spend remains a separate budget. */
 const VISITOR_MAX_OUTPUT_TOKENS = 1024;
@@ -274,6 +276,32 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
+function visitorTextSearch({ deps, reportError }: { deps: Pick<RouteDeps, "postSearch" | "workspaceId">; reportError: SiteAssistantErrorReporter }, _optional = {}) {
+  return async ({ query }: { query: string }) => {
+    const terms = toSearchTerms({ query });
+    if (!terms.length) return null;
+    try {
+      const hits = await deps.postSearch.search({ workspaceId: deps.workspaceId, status: "published", terms, limit: MAX_POST_SEARCH_LIMIT });
+      return hits.map(hit => hit.id);
+    } catch (error) {
+      reportError({ code: "visitor_text_search", diagnostic: error });
+      return null;
+    }
+  };
+}
+
+function currentVisitorPage({ req }: { req: Request }, _optional = {}): string {
+  const raw = req.get("x-visitor-page");
+  if (!raw || raw.length > 1024) return "";
+  try {
+    const path = decodeURIComponent(raw);
+    if (path === "/") return path;
+    return /^\/[\p{L}\p{N}_-]+\/?$/u.test(path) ? path.slice(1).replace(/\/$/, "") : "";
+  } catch {
+    return "";
+  }
+}
+
 async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver, secrets }: {
   req: Request; confirmationChannel: Awaited<ReturnType<typeof turnConfirmationChannel>>; reportError: SiteAssistantErrorReporter; abort: AbortController;
   binding: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>;
@@ -307,6 +335,7 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
+          searchPublishedText: visitorTextSearch({ deps, reportError }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },
         }, { visitorExecution, ...visitorPageOptions({ binding, frontend, pageTargets }), siteGuide: { inputSchema: VISITOR_SITE_GUIDE_SCHEMA,
@@ -326,16 +355,25 @@ async function runVisitorProviderTurn({ req, res, segments, writer, provider, pr
   await capture({ name: "assistant_run_started", properties: { logicalRunId, eventId: `assistant-start:${logicalRunId}` } });
   // The provider call owns the logical run even while its current HTTP segment is parked.
   await tracker.trace({ name: "assistant.visitor-run", run: async span => {
+    const startedAt = performance.now();
     const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
+    const runUsage = createByokRunUsage();
     try {
       providerStarted();
-      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, currentPage: currentVisitorPage({ req }), capabilities, executeTool, abort,
+        onEvent: event => {
+          runUsage.observe(event);
+          terminal.observe(event);
+        },
+      }));
     } catch (error) {
       terminal.fail({ error });
     } finally {
       const outcome = visitorRunOutcome({ terminalNavigation: navigation.terminalNavigation, aborted: abort.signal.aborted, runOutcome: terminal.failed() ? "failed" : "completed" });
       const status: AgentRunStatus = outcome === "cancelled" ? "canceled" : outcome === "failed" ? "failed" : "succeeded";
-      span.setOutcome({ status });
+      span.setOutcome(runUsage.withUsage({ status }));
+      tracker.metric({ name: "agent.run.duration", value: performance.now() - startedAt },
+        { kind: "histogram", unit: "ms", attributes: { surface: "visitor", outcome } });
       releaseFrontend();
       await capture({ name: "assistant_run_finished", properties: { logicalRunId, outcome, eventId: `assistant-finish:${logicalRunId}` } });
     }
@@ -370,8 +408,8 @@ function createVisitorProviderEvents({ abort, writer, reportError, navigation }:
   };
 }
 
-function visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, onEvent, abort }: {
-  provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
+function visitorProviderTurnOptions({ provider, priorTurns, message, currentPage, capabilities, executeTool, onEvent, abort }: {
+  provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string; currentPage: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   onEvent: Parameters<typeof runProviderToolTurn>[0]["onEvent"]; abort: AbortController;
 }, _optional = {}): Parameters<typeof runProviderToolTurn> {
@@ -380,7 +418,9 @@ function visitorProviderTurnOptions({ provider, priorTurns, message, capabilitie
           adapters: providerTurnAdapters,
           apiKey: provider.apiKey,
           model: provider.model,
-          system: SYSTEM_PREAMBLE,
+          system: currentPage && capabilities.schemas.some(schema => schema.name === "get_published_entry")
+            ? `${SYSTEM_PREAMBLE} The visitor’s current page slug is ${JSON.stringify(currentPage)}. For questions about this page, call get_published_entry with that slug first. If the entry is unavailable, say so.`
+            : SYSTEM_PREAMBLE,
           // SPEC-046 REQ-3: bounded prior turns (if any) precede the live message as real multi-turn
           // entries, each keeping its own `role` — not a flattened transcript string the way a
           // coding-agent host's `buildTranscript` would build one. Every provider adapter takes an

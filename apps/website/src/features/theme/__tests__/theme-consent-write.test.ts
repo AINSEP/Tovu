@@ -1,3 +1,4 @@
+import { getThemesAgentToolCatalog } from '../agent-tools.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -99,8 +100,10 @@ test('local assets, inline code, inert examples and non-markup files survive byt
   const content = `<!--${frame}--><template>${frame}</template><script>const example = '${frame}'</script>` +
     '<script src="../js/menu.js"></script><script src="data:text/javascript,void(0)"></script><iframe src="/preview"></iframe>';
   for (const [path, text] of [['nav.html', content], ['main.js', `const example = '${frame}'`]]) {
-    await f.run('theme_write_file', { themeId: 'copy', path, content: text });
+    const result = await f.run('theme_write_file', { themeId: 'copy', path, content: text }) as { warning?: string };
     assert.equal(f.read(path), text);
+    if (path.endsWith('.html')) assert.match(result.warning ?? '', /load without asking visitors for cookie consent/);
+    else assert.equal(result.warning, undefined);
   }
 });
 
@@ -111,4 +114,27 @@ test('a raw embed in a later full write fails batch validation before the first 
     { themeId: 'copy', path: 'footer.html', content: '<iframe src="//video.example/watch"></iframe>' },
   ] }), /<iframe>.*embed/i);
   assert.equal(f.read('nav.html'), 'original');
+});
+
+test('a batch attaches the consent notice to the item with allowed inline code', async t => {
+  const f = themeBatchFixture(t, { files: { 'nav.html': 'original' } });
+  const content = '<script>const ready = true;</script>';
+  const result = await f.run('theme_write_file', { items: [
+    { themeId: 'copy', path: 'nav.html', content: 'changed' },
+    { themeId: 'copy', path: 'footer.html', content },
+  ] }) as { results: Array<{ ok: boolean; result: { warning?: string } }> };
+  assert.equal(f.read('nav.html'), 'changed');
+  assert.equal(f.read('footer.html'), content);
+  assert.deepEqual(result.results.map(item => item.ok), [true, true]);
+  assert.equal(result.results[0]?.result.warning, undefined);
+  assert.match(result.results[1]?.result.warning ?? '', /load without asking visitors for cookie consent/);
+});
+
+test('both authoring tools explain when the server supplies the consent loader', () => {
+  const tools = getThemesAgentToolCatalog();
+  for (const name of ['theme_write_file', 'theme_edit_file']) {
+    const tool = tools.find(candidate => candidate.name === name);
+    assert.ok(tool);
+    assert.match(tool.description, /when consent is enabled, the server adds the consent loader/i);
+  }
 });

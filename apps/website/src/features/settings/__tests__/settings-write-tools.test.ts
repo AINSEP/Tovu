@@ -31,11 +31,11 @@ const pickerAgents: DetectedAgent[] = [{
 }];
 
 
-function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }) {
+function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }, { secret = false } = {}) {
   const definition: SettingDefinitionRecord = {
     settingId: "setting-1", version: 1, workspaceId: namespace.startsWith("site.") ? "ws-1" : null,
     namespace, key, ownerKind: namespace.startsWith("site.") ? "site" : "core", ownerId: null,
-    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret: false,
+    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret,
     status: "active", aliasOfNamespace: null, aliasOfKey: null, coercionTag: null,
     createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
   };
@@ -72,6 +72,16 @@ for (const toolId of ["settings_set_value", "settings_clear_value"]) {
     assert.equal(listed.data[0]!.agentWritable, false);
   });
 }
+
+test("the tool lists a secret setting without offering to write it", async () => {
+  const f = fixture("core.presentation", "fixtureSecret", { type: "string" }, { secret: true });
+  const { data } = await f.call("settings_list_definitions", {}) as {
+    data: Array<{ namespace: string; key: string; agentWritable: boolean }>;
+  };
+  const listed = data.find(({ namespace, key }) => namespace === "core.presentation" && key === "fixtureSecret");
+  assert.ok(listed);
+  assert.equal(listed.agentWritable, false);
+});
 
 test("normal setting runs directly and both writes are durable, not readOnly", async () => {
   const f = fixture("core.presentation", "timezone");
@@ -838,4 +848,34 @@ test("visitor settings keep the revision guard inside the write when readiness r
   const current = await f.settingsRepo.getWorkspaceValue({ workspaceId: input.workspaceId, settingId: "setting-1" });
   assert.equal(current?.valueJson, false);
   assert.equal(current?.seq, 1);
+});
+
+test("automatic cleanup settings require confirmation on write and reset", async () => {
+  const f = fixture("core.storage", "disposableRetentionDays", { type: "number" });
+  const coordinate = { namespace: "core.storage", key: "disposableRetentionDays" };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: 60 }));
+  await assert.rejects(f.call("settings_clear_value", coordinate));
+  assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
+  const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async () => {
+    f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
+  };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: -1 }, { emitSurface }), /whole number of days/);
+  await f.call("settings_set_value", { ...coordinate, value: 60 }, { emitSurface });
+  assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
+});
+
+test("the assistant can enable credential blocking directly, and needs an answer to disable or clear it", async () => {
+  const { CREDENTIAL_MESSAGE_POLICY: input } = await import("@tovu/contracts/credential-message-policy");
+  const f = fixture(input.namespace, input.key, { type: "boolean" });
+  const read = () => f.settingsRepo.getWorkspaceValue({ workspaceId: "ws-1", settingId: "setting-1" });
+  await f.call("settings_set_value", { ...input, value: true });
+  assert.equal((await read())?.valueJson, true);
+  await assert.rejects(f.call("settings_set_value", { ...input, value: false }), /NO_CONFIRMATION_CHANNEL/);
+  await assert.rejects(f.call("settings_clear_value", input), /NO_CONFIRMATION_CHANNEL/);
+  assert.equal((await read())?.valueJson, true);
+  await f.call("settings_set_value", { ...input, value: false }, { emitSurface: async () => {
+    assert.deepEqual(f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } },
+      { toolId: "settings_set_value" }), { ok: true });
+  } });
+  assert.equal((await read())?.valueJson, false);
 });

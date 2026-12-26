@@ -438,6 +438,29 @@ const tabNamed = (app: Awaited<ReturnType<typeof renderApp>>, name: string) => a
 const inImportPage = (app: Awaited<ReturnType<typeof renderApp>>, label: string) =>
   [...app.container.querySelectorAll('section[aria-label="Import a website"] button')].find((el) => el.textContent?.trim() === label);
 
+test('App: import sources share one pending operation, including before controls render disabled', async (t) => {
+  let finish!: (value: null) => void;
+  let archives = 0;
+  let folders = 0;
+  const app = await renderApp(t, {
+    importSiteArchive: () => {
+      archives++;
+      return new Promise((resolve) => { finish = resolve; });
+    },
+    addSite: async () => { folders++; return null; },
+  });
+  await app.click({ el: app.byText({ text: 'Import' }) });
+  const file = inImportPage(app, 'Choose file…') as HTMLButtonElement;
+  const folder = inImportPage(app, 'Choose folder…') as HTMLButtonElement;
+  act(() => { file.click(); file.click(); folder.click(); });
+  assert.equal(archives, 1);
+  assert.equal(folders, 0);
+  assert.equal(app.container.querySelector('.jini-file-dropzone input')?.hasAttribute('disabled'), true);
+  await act(async () => { finish(null); });
+  await app.click({ el: folder });
+  assert.equal(folders, 1, 'the next import can start once the active one settles');
+});
+
 test('App: Cancel during an archive import stops it, opens nothing and stays on the page', async (t) => {
   let finish!: (value: unknown) => void;
   let cancels = 0;

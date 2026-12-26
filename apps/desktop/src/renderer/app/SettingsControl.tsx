@@ -2,6 +2,7 @@ import { reportShellTelemetry } from '../product-telemetry.js';
 import { GearIcon, MenuIcon } from '../icons.js';
 import type { ColorSchemePreference as ThemePreference } from '@jini-ai/ui/theme';
 import { settingsControlHandlers, useDismissibleDropdown, useMenuKeyboard } from '@jini-ai/ui/browser';
+import { KeyboardMenuSurface } from '../KeyboardMenuSurface.js';
 import { useUpdateCheck } from '../use-update-check.hooks.js';
 import { SitesFoldersDialog } from '../SitesFolders.js';
 import { useSiteStorageSettings } from '../use-site-storage-settings.hooks.js';
@@ -34,7 +35,8 @@ export function SettingsControl({
   useIdleSiteSleepHook?: typeof useIdleSiteSleep;
 }) {
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
-  const { menuRef, triggerRef, onMenuKeyDown } = useMenuKeyboardHook<HTMLDivElement, HTMLButtonElement>({ open });
+  const keyboard = useMenuKeyboardHook<HTMLDivElement, HTMLButtonElement>({ open });
+  const { triggerRef } = keyboard;
   const sitesSettings = useSiteSettings({});
   const updateCheck = useUpdateCheckHook({ onDone: () => setOpen(false) });
   // Read while the menu is closed too, so the row opens on the saved number, never a flash of the default.
@@ -63,7 +65,7 @@ export function SettingsControl({
         <GearIcon />
       </button>
       {open && (
-        <div className="settings__dropdown" role="menu" aria-label="Settings" ref={menuRef} onKeyDown={onMenuKeyDown}>
+        <KeyboardMenuSurface className="settings__dropdown" label="Settings" keyboard={keyboard}>
           <button type="button" role="menuitem" className="settings__item" onClick={() => { setOpen(false); sitesSettings.show(); }}>
             <MenuIcon kind="folder" />
             <span className="settings__label">Sites settings…</span>
@@ -86,7 +88,7 @@ export function SettingsControl({
           </div>
           <LoadedSitesRow setting={loadedSites} />
           <IdleSiteSleepRow setting={idleSiteSleep} />
-        </div>
+        </KeyboardMenuSurface>
       )}
     </div>
     <SitesFoldersDialog settings={sitesSettings} showTrigger={false} />

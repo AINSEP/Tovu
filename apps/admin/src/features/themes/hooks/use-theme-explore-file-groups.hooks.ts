@@ -124,6 +124,7 @@ export interface ThemeExploreFileGroupsController {
  *
  * Expansion is remembered per group (`expandedGroup`), so opening Assets and switching to Pages and
  * back keeps Assets open, while every other long group still starts collapsed.
+ * The current set remembers each open group independently.
  *
  * @complexity O(n) per render over the theme's files (tab counts, active-group filter).
  */
@@ -135,12 +136,12 @@ export function useThemeExploreFileGroups({
   highlightedPath: string | null;
 }): ThemeExploreFileGroupsController {
   const [choice, setChoice] = useState<ThemeExploreGroupChoice | null>(null);
-  const [expandedGroup, setExpandedGroup] = useState<ThemeFileGroup | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<ThemeFileGroup>>(() => new Set());
 
   const tabs = themeExploreFileGroupTabs({ files });
   const activeGroup = themeExploreActiveGroup({ tabs, files, highlightedPath, choice });
   const groupFiles = files.filter((file) => file.kind === activeGroup);
-  const expanded = activeGroup !== null && expandedGroup === activeGroup;
+  const expanded = activeGroup !== null && expandedGroups.has(activeGroup);
   const { visible, collapsible } = themeExploreVisibleGroupFiles({ files: groupFiles, highlightedPath, expanded });
 
   return {
@@ -151,6 +152,14 @@ export function useThemeExploreFileGroups({
     groupCount: groupFiles.length,
     collapsible,
     expanded,
-    toggleExpanded: () => setExpandedGroup(expanded ? null : activeGroup),
+    toggleExpanded: () => {
+      if (activeGroup === null) return;
+      setExpandedGroups((previous) => {
+        const next = new Set(previous);
+        if (next.has(activeGroup)) next.delete(activeGroup);
+        else next.add(activeGroup);
+        return next;
+      });
+    },
   };
 }

@@ -198,6 +198,15 @@ function sweepOrphanedPreviews({ userDataDir, trackedSiteDirs }: { userDataDir: 
   }
 }
 
+/** Use the host's current profile for every operation so isolated runs stay isolated. */
+export function bindPreviewStore({ userDataDir }: { userDataDir: () => string }, _optional = {}) {
+  return {
+    readPreviewVersion: ({ siteDir }: { siteDir: string }) => readPreviewVersion({ userDataDir: userDataDir(), siteDir }),
+    readPreviewDataUrl: ({ id }: { id: string }) => readPreviewDataUrl({ userDataDir: userDataDir(), siteDir: id }),
+    deletePreview: ({ id }: { id: string }) => deletePreview({ userDataDir: userDataDir(), siteDir: id }),
+  };
+}
+
 export {
   siteDigest,
   previewPath,

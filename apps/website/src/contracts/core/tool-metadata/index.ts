@@ -108,6 +108,9 @@ export const postUpdateSearch = {
   ],
 } as const;
 
+/** Callback identifier for an already parked markup review. It is never registered as a callable tool. */
+export const MARKUP_REVIEW_RESPONSE_ID = 'markup_review_response';
+
 function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly AgentToolDefinition[] }, _optional = {}) {
   const definition = catalog.find(tool => tool.name === id);
   return { ...definition?.metadata, approval: { class: 'edit', confirmation: 'direct' } as const };
