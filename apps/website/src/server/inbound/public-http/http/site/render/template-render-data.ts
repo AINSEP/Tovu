@@ -3,7 +3,7 @@ import { buildTemplateRenderData as buildTemplateRenderDataWithPorts } from "@ji
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderPostBody } from "./post-body.js";
 
-/** Structured-cloneable data supplied to both template workers. */
+/** Both theme workers accept the same envelope and report errors for their own engine. */
 export interface SandboxRenderInput {
   source: string;
   ctx: SiteRenderContext;

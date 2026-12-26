@@ -229,9 +229,9 @@ function openSitesHomeWindow<W extends SitesHomeWindow>(
 
   installGuestAttachPolicy({ window, ports });
 
-  // Only the renderer's own file may load in this window. It exposes a desktop bridge,
-  // and the page's CSP does not follow a navigation to
-  // another page. See Jini `desktop-host/electron/navigation-policy`.
+  // Only the renderer's own file may load in this window: it holds the desktop bridge even
+  // inside the sandbox, and the page's CSP does not follow a navigation (a dropped link, say) to
+  // another page. See the desktop host's navigation policy.
   installRendererNavigationPolicy({
     contents: window.webContents,
     rendererFileUrl: pathToFileURL(ports.rendererPath).href,

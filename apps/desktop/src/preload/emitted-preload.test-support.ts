@@ -7,6 +7,7 @@ type SitesRunner = Pick<RunnerInventoryBridge, "addSite" | "planNewDir" | "resca
 
 export function runEmittedPreload(electron: Record<string, unknown>): void {
   const preload = new URL("../../dist/preload/preload.cjs", import.meta.url);
+  // Each test owns its Electron mock, so re-evaluate the preload for that test's bridge.
   runInNewContext(readFileSync(preload, "utf8"), {
     require(specifier: string) {
       assert.equal(specifier, "electron");
