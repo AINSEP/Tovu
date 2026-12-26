@@ -211,14 +211,106 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
   };
 }
 
+type PanelOffer = { revision: string; binding: string | undefined } & (
+  | { kind: "move"; version: number }
+  | { kind: "transfer"; mount: object; snapshot: string }
+);
+
+function applyTransferChange({ active, basis, input, id, stale, consumeOffer }: {
+  active: AdminContentTarget;
+  basis: PanelOffer;
+  input: Record<string, unknown>;
+  id: unknown;
+  stale: ToolResult;
+  consumeOffer: () => void;
+}): ToolResult {
+  if (basis.kind !== "transfer" || !("commands" in active) || active.commands.kind !== "transfer" ||
+      active.mount !== basis.mount) return stale;
+  const state = active.commands.read();
+  if (state.id !== id || JSON.stringify(state) !== basis.snapshot) return stale;
+  const result = active.commands.update(input);
+  if (result.status === "updated") consumeOffer();
+  return result;
+}
+
+function isCurrentMovePanel({ active, basis, id, expectedSavedVersion }: {
+  active: AdminContentTarget;
+  basis: PanelOffer;
+  id: unknown;
+  expectedSavedVersion: unknown;
+}): active is ActivePanel & { move: NonNullable<ActivePanel["move"]> } {
+  return basis.kind === "move" && "panel" in active && active.draftRevision === basis.revision &&
+    active.panel.id === id && basis.version === expectedSavedVersion && active.panel.version === basis.version && Boolean(active.move);
+}
+
+function applyMoveChange({ active, basis, itemId, direction, id, expectedSavedVersion, stale, consumeOffer }: {
+  active: AdminContentTarget;
+  basis: PanelOffer;
+  itemId: unknown;
+  direction: unknown;
+  id: unknown;
+  expectedSavedVersion: unknown;
+  stale: ToolResult;
+  consumeOffer: () => void;
+}): ToolResult {
+  if (!isCurrentMovePanel({ active, basis, id, expectedSavedVersion })) return stale;
+  if (typeof itemId !== "string" || (direction !== "up" && direction !== "down") ||
+      !active.move({ itemId, direction: direction === "up" ? -1 : 1 })) {
+    return { status: "unavailable", guidance: "That item cannot move in this direction. Check its ID and order with get_page_context." };
+  }
+  consumeOffer();
+  return { status: "moved", guidance: "The draft changed. Read get_page_context again for the new order before continuing." };
+}
+
 /** A move edits only the mounted working copy. Revalidate at the bridge's commit point,
  * after cancellation and even if another edit landed since preparation. */
+function preparePanelChange({ ports, capability, input, readOffer, consumeOffer }: {
+  ports: ContentPorts;
+  capability: string;
+  input: Record<string, unknown>;
+  readOffer: () => PanelOffer | undefined;
+  consumeOffer: () => void;
+}): PreparedContentAction {
+  const transfer = capability === "site_transfer_update";
+  const expected = transfer ? input.expectedRevision : input.expectedDraftRevision;
+  const { itemId, direction, id, expectedSavedVersion } = input;
+  const binding = ports.readBinding?.();
+  const basis = readOffer();
+  const stale = transfer
+    ? { status: "stale", message: "The transfer view changed. Read site_transfer_context again before updating it." }
+    : { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
+  const apply = transfer ? applyTransferChange : applyMoveChange;
+  const bindingStillMatches = (offer: PanelOffer) => offer.binding === binding && binding === ports.readBinding?.();
+  return () => {
+    const active = currentScreen(ports)?.target;
+    if (!basis || readOffer() !== basis || !ports.isAttached() || !bindingStillMatches(basis) ||
+        basis.revision !== expected || !active) return stale;
+    return apply({ active, basis, input, itemId, direction, id, expectedSavedVersion, stale, consumeOffer });
+  };
+}
+
+function readTransferPanel({ panel, ports, offer }: {
+  panel: CommandPanel | undefined;
+  ports: ContentPorts;
+  offer: (basis: PanelOffer) => void;
+}): ToolResult {
+  if (panel?.commands.kind !== "transfer") {
+    return { status: "unavailable", message: "Open Import or Export in the attached admin tab." };
+  }
+  const state = panel.commands.read();
+  if (state.status !== "ok") return state;
+  const revision = mintEditorRevision({});
+  offer({ kind: "transfer", revision, binding: ports.readBinding?.(), mount: panel.mount, snapshot: JSON.stringify(state) });
+  return { ...state, revision };
+}
+
+function offerMove({ target, ports }: { target: AdminContentTarget | undefined; ports: ContentPorts }): PanelOffer | undefined {
+  if (!target || !("panel" in target) || !target.draftRevision) return undefined;
+  return { kind: "move", revision: target.draftRevision, version: target.panel.version, binding: ports.readBinding?.() };
+}
+
 function createPanelExecutor(ports: ContentPorts) {
-  type Offer = { revision: string; binding: string | undefined } & (
-    | { kind: "move"; version: number }
-    | { kind: "transfer"; mount: object; snapshot: string }
-  );
-  let offered: Offer | undefined;
+  let offered: PanelOffer | undefined;
   return (capability: string, input: Record<string, unknown>): ToolResult | PreparedContentAction => {
     const screen = currentScreen(ports);
     const target = screen?.target;
@@ -229,51 +321,17 @@ function createPanelExecutor(ports: ContentPorts) {
     }
     if (capability === "site_transfer_context") {
       offered = undefined;
-      if (panel?.commands.kind !== "transfer") {
-        return { status: "unavailable", message: "Open Import or Export in the attached admin tab." };
-      }
-      const state = panel.commands.read();
-      if (state.status !== "ok") return state;
-      const revision = mintEditorRevision({});
-      offered = { kind: "transfer", revision, binding: ports.readBinding?.(), mount: panel.mount, snapshot: JSON.stringify(state) };
-      return { ...state, revision };
+      return readTransferPanel({ panel, ports, offer: basis => { offered = basis; } });
     }
     if (capability === "get_page_context") {
-      offered = target && "panel" in target && target.draftRevision
-        ? { kind: "move", revision: target.draftRevision, version: target.panel.version, binding: ports.readBinding?.() }
-        : undefined;
+      offered = offerMove({ target, ports });
       return readPageContext(screen);
     }
-    const transfer = capability === "site_transfer_update";
-    const expected = transfer ? input.expectedRevision : input.expectedDraftRevision;
-    const { itemId, direction, id, expectedSavedVersion } = input;
-    const binding = ports.readBinding?.();
-    const basis = offered;
-    const stale = transfer
-      ? { status: "stale", message: "The transfer view changed. Read site_transfer_context again before updating it." }
-      : { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
-    return () => {
-      const active = currentScreen(ports)?.target;
-      if (!basis || offered !== basis || !ports.isAttached() || basis.binding !== binding || binding !== ports.readBinding?.() ||
-          basis.revision !== expected || !active) return stale;
-      if (transfer) {
-        if (basis.kind !== "transfer" || !("commands" in active) || active.commands.kind !== "transfer" ||
-            active.mount !== basis.mount) return stale;
-        const state = active.commands.read();
-        if (state.id !== id || JSON.stringify(state) !== basis.snapshot) return stale;
-        const result = active.commands.update(input);
-        if (result.status === "updated") offered = undefined;
-        return result;
-      }
-      if (basis.kind !== "move" || !("panel" in active) || active.draftRevision !== basis.revision ||
-          active.panel.id !== id || basis.version !== expectedSavedVersion || active.panel.version !== basis.version || !active.move) return stale;
-      if (typeof itemId !== "string" || (direction !== "up" && direction !== "down") ||
-          !active.move({ itemId, direction: direction === "up" ? -1 : 1 })) {
-        return { status: "unavailable", guidance: "That item cannot move in this direction. Check its ID and order with get_page_context." };
-      }
-      offered = undefined;
-      return { status: "moved", guidance: "The draft changed. Read get_page_context again for the new order before continuing." };
-    };
+    return preparePanelChange({
+      ports, capability, input,
+      readOffer: () => offered,
+      consumeOffer: () => { offered = undefined; },
+    });
   };
 }
 

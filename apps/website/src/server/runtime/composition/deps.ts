@@ -85,6 +85,20 @@ export async function createSiteRouteDeps(
 }
 
 
+function composeMediaProviders({ workspaceId, loadContributions }: {
+  workspaceId: string;
+  loadContributions: ReturnType<typeof composeStoragePhase>["agentPluginLifecycle"]["loadPluginContributions"];
+}) {
+  // Media-generation vendors (built-in + Agent Plugin contributed), built ONCE here — see
+  // `@jini-ai/cms/media/site-generation/media-provider-registry`. A refused plugin vendor is logged, never fatal.
+  // Awaited in the prelude, before the first fire-and-forget boot promise below (boot-order rule
+  // pinned by composition-boot-order.unit.test.ts); it needs only the workspace and plugin layout.
+  return loadMediaProviderRegistry({ workspaceId, loadContributions: loadContributions,
+    filename: "tovu-media-providers.json", contract: MEDIA_PROVIDER_CONTRACT, createRegistry: createHostMediaProviderRegistry,
+    registryId: hostMediaProviderRegistryId, contributeProviders,
+    defineProviderContribution: defineProviderContribution<ProviderContributionDescriptor, MediaProviderContribution> });
+}
+
 /**
  * {@link createSiteRouteDeps}'s body, over the store it opened. Every `await` sits in the prelude
  * (workspace → deny store → orphaned-chat check), before the body starts any fire-and-forget boot
@@ -132,14 +146,7 @@ async function composeSiteRouteDeps(
   const chat = store.chat;
   await warnCompositionChatOrphans({ dbPath, store, kernel, chatDbPath });
 
-  // Media-generation vendors (built-in + Agent Plugin contributed), built ONCE here — see
-  // `@jini-ai/cms/media/site-generation/media-provider-registry`. A refused plugin vendor is logged, never fatal.
-  // Awaited in the prelude, before the first fire-and-forget boot promise below (boot-order rule
-  // pinned by composition-boot-order.unit.test.ts); it needs only the workspace and plugin layout.
-  const mediaProviders = await loadMediaProviderRegistry({ workspaceId, loadContributions: agentPluginLifecycle.loadPluginContributions,
-    filename: "tovu-media-providers.json", contract: MEDIA_PROVIDER_CONTRACT, createRegistry: createHostMediaProviderRegistry,
-    registryId: hostMediaProviderRegistryId, contributeProviders,
-    defineProviderContribution: defineProviderContribution<ProviderContributionDescriptor, MediaProviderContribution> });
+  const mediaProviders = await composeMediaProviders({ workspaceId, loadContributions: agentPluginLifecycle.loadPluginContributions });
   const mediaStorage = deferred<void>();
   const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo, pluginRuntime, identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady, menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady, outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo, trashRegistry, trashRepo, formDeliveryRepo, trashAdapters, trashTransaction, trash, removePlugin, removeUser, isInTrash, redirectsWriteDeps, databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection, entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo, formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability, runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, siteAssistantSecretKeyring, siteAssistantSecretSealer } = composeSiteServicesPhase({ observability: () => observability, mediaAccessEvidence, dbPath, overrides, onStoreClose, lifecycleTracker: () => lifecycleTracker, routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost, formCollectionProviders: () => formCollectionProviders, agentPluginLayout, resolvedSiteBinding, kernel, blobStore, storeBound, workspaceId, mediaProviders, assetBlobRepo: () => assetBlobRepo, mediaRepo: () => mediaRepo, postRepo: () => postRepo, mediaContentTypeStore: () => mediaContentTypeStore, routeDeps: () => routeDeps, consoleLogger }, { mediaStorageReady: mediaStorage.promise, ...(opened.backgroundReporter ? { reporter: opened.backgroundReporter } : {}) });
   // 0012 retains legacy AAD until this fenced pass; no credential consumer may start first.
@@ -175,16 +182,32 @@ async function composeSiteRouteDeps(
   // (including vault normalization) must never race this pass. Boot awaits this before serving.
   finishRouteDepsPhase({ dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThemesDir, skillLayout, blobStore, mediaStorePorts, provideMediaCredentials, resolvedUploadsDir, workspaceId, postSearchBackfillReady, pluginRuntime, adminPasswordResetReady, identity, settingsRepo, blobHydrationReady, originReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, observability, tracker, publishContentPeerHttpClient, guardedOutboundHttpClient, adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady }, { reporter: opened.backgroundReporter });
   mediaStorage.resolve();
+  registerChatHistoryCompaction({ chat, settingsRepo, executionSettingsReady, workspaceId, storeRole: overrides.storeRole });
+  await registerSitePostBoot({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose, onStoreClose: opened.onStoreClose }, analytics: { bus, tracker, workspaceId } });
+  return routeDeps;
+}
+
+function registerSitePostBoot({ routeDeps, hooks, analytics }: Parameters<typeof registerSiteStoreHooks>[0] & {
+  analytics: Parameters<typeof registerContentAnalytics>[0]["deps"];
+}) {
+  registerSiteStoreHooks({ routeDeps, hooks });
+  return registerContentAnalytics({ deps: analytics });
+}
+
+function registerChatHistoryCompaction({ chat, settingsRepo, executionSettingsReady, workspaceId, storeRole = "owner" }: {
+  chat: Parameters<typeof admitChatHistoryCompaction>[0]["kernel"];
+  settingsRepo: Parameters<typeof readChatHistoryCompactionEnabled>[0]["settingsRepo"];
+  executionSettingsReady: Parameters<typeof readChatHistoryCompactionEnabled>[0]["settingsReady"];
+  workspaceId: string;
+  storeRole?: CreateSiteRouteDepsOverrides["storeRole"];
+}): void {
   // The serving routine host (P3-T1a.T) closes its sidecar through these hooks, after this store drains.
   // Owner only, the one place the web server and the desktop app share: the sweep waits for this setting
   // reader before Jini compacts finished chats (once per boot).
-  if ((overrides.storeRole ?? "owner") === "owner") {
+  if (storeRole === "owner") {
     admitChatHistoryCompaction({ kernel: chat,
       enabled: () => readChatHistoryCompactionEnabled({ settingsRepo, getEffective, settingsReady: executionSettingsReady, workspaceId, warn: (message) => consoleLogger.warn({ message }) }) });
   }
-  registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose, onStoreClose: opened.onStoreClose } });
-  await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });
-  return routeDeps;
 }
 
 /** Bind this site's provider runtime, identity and telemetry consent before booting providers. */

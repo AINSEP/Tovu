@@ -20,6 +20,38 @@ type PreparedThemeFile = {
   target: string; version: string | null; index: number;
 };
 
+async function prepareThemeReplacement({ ctx, descriptor, deps, catalog, nextIndex }: {
+  ctx: Parameters<ToolRegistration["handler"]>[0];
+  descriptor: ToolRegistration["descriptor"];
+  deps: ThemeToolDeps;
+  catalog: ReadonlyMap<string, AgentToolDefinition>;
+  nextIndex: () => number;
+}): Promise<PreparedThemeFile> {
+  const toolId = descriptor.id;
+  const input = requireInputRecord({ input: ctx.input });
+  // These five catalog contracts require string fields. Reuse their declared requirements
+  // so an invalid payload cannot reach authorization or any replacement effect.
+  const schema = descriptor.inputSchema as { required: readonly string[] };
+  for (const key of schema.required) requireString({ input, key }, { allowEmpty: key === 'newString' });
+  const themeId = requireString({ input, key: 'themeId' });
+  const relativePath = requireString({ input, key: 'path' });
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+    principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: 'theme', entityId: themeId });
+  return withSchemaOnRejection({ toolId, catalog, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+    syncThemeRoster({ ...themeRosterPorts, themes: deps.themes, themesDir: deps.themesDir });
+    const theme = findThemeOrThrow({ routeDeps: deps, themeId });
+    assertThemeFileWritable({ theme, relativePath });
+    const file = { themeDir: theme.dir, themesRoot: deps.themesDir, relativePath };
+    if (toolId === 'theme_write_file') {
+      const content = requireString({ input, key: 'content' });
+      validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
+      // Check every complete replacement before the batch writes its first file.
+      assertNoRawExternalEmbeds({ relativePath, content });
+    }
+    return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }), index: nextIndex() };
+  } });
+}
+
 /** Theme replacements reuse Jini's prepare/run lifecycle for single calls and complete batches; items of one batch that
  * write the same file apply in order, each pinned to the version the previous item's own write committed.
  * Paths and permission are checked before effects; the original handler rechecks its domain rules.
@@ -41,30 +73,9 @@ export function protectThemeFileTools(
       let nextIndex = 0;
       const staleItems = new Set<number>();
       const handle = createChainedBatchHandler<PreparedThemeFile, string>({
-        prepare: async ({ ctx }) => {
-          const input = requireInputRecord({ input: ctx.input });
-          // These five catalog contracts require string fields. Reuse their declared requirements
-          // so an invalid payload cannot reach authorization or any replacement effect.
-          const schema = registration.descriptor.inputSchema as { required: readonly string[] };
-          for (const key of schema.required) requireString({ input, key }, { allowEmpty: key === 'newString' });
-          const themeId = requireString({ input, key: 'themeId' });
-          const relativePath = requireString({ input, key: 'path' });
-          await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
-            principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: 'theme', entityId: themeId });
-          return withSchemaOnRejection({ toolId, catalog, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
-            syncThemeRoster({ ...themeRosterPorts, themes: deps.themes, themesDir: deps.themesDir });
-            const theme = findThemeOrThrow({ routeDeps: deps, themeId });
-            assertThemeFileWritable({ theme, relativePath });
-            const file = { themeDir: theme.dir, themesRoot: deps.themesDir, relativePath };
-            if (toolId === 'theme_write_file') {
-              const content = requireString({ input, key: 'content' });
-              validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
-              // Check every complete replacement before the batch writes its first file.
-              assertNoRawExternalEmbeds({ relativePath, content });
-            }
-            return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }), index: nextIndex++ };
-          } });
-        },
+        prepare: ({ ctx }) => prepareThemeReplacement({
+          ctx, descriptor: registration.descriptor, deps, catalog, nextIndex: () => nextIndex++,
+        }),
         // Revisions keep the old bytes; owner rule: only permanent deletes confirm.
         // The version pin still matters without a review gap: batch preparation and asynchronous
         // import downloads can yield before persistence. Never overwrite an intervening change.

@@ -62,12 +62,15 @@ function exceptionFor(violation: Violation): SizeException | undefined {
 function isReactSizeWarning(violation: Violation): boolean {
   if (violation.rule !== "max-lines-per-function") return false;
   const name = violation.function.split(".").at(-1)?.replace(/#\d+$/, "") ?? "";
-  const isHook = /^use[A-Z0-9]/.test(name);
+  const isHookSource = /\.hooks\.[jt]sx?$|\.[jt]sx$/.test(violation.file)
+    || /^apps\/(?:admin\/src|site-chat\/src|desktop\/src\/renderer)\//.test(violation.file);
+  const isHook = isHookSource && /^use[A-Z0-9]/.test(name);
   const isComponent = /\.tsx$/.test(violation.file) && /^[A-Z]/.test(name);
   return isHook || isComponent;
 }
 
-/** Keep accepted exceptions and React warnings out of the shrink-only error baseline. */
+/** Keep owner-accepted exceptions separate from the shrink-only debt list.
+ * Record overlong React views and hooks as warnings, outside that error baseline. */
 export function partitionExceptions(
   { violations }: { violations: readonly Violation[] }, _options: Record<string, never> = {},
 ): { debt: Violation[]; warnings: Violation[]; accepted: { violation: Violation; reason: string }[] } {
@@ -156,7 +159,10 @@ export function main(_input: Record<string, never> = {}, _options: Record<string
   const baseline = readDebt(readFileSync(path.join(REPO_ROOT, DEBT_FILE), "utf8"));
   const all = findSizeViolations();
   const { debt, warnings, accepted } = partitionExceptions({ violations: all });
-  for (const warning of warnings) console.warn(`Size warning: ${printViolation(warning)}`);
+  for (const warning of warnings) {
+    const reason = sizeExceptions.reactReview[warning.file]?.[warning.function];
+    console.warn(`Size warning: ${printViolation(warning)}${reason ? ` — ${reason}` : ""}`);
+  }
   const historyOk = checkDebtHistory(baseline, debt);
   const { added, removed, worsened } = diffAgainstBaseline(baseline, debt);
   for (const { violation, reason } of accepted) console.log(`Accepted exception: ${printViolation(violation)} — ${reason}`);

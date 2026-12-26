@@ -615,6 +615,57 @@ function explicitEmptyObject(req: Request): boolean {
     && Object.keys(req.body).length === 0;
 }
 
+function ownerSignInPolicy({ req, res, options }: {
+  req: Request;
+  res: Response;
+  options: OwnerAuthMountOptions;
+}) {
+  const { localOwnerSignIn, localAccess } = options;
+  const openDesktop = () => localOwnerSignIn.enabled && !!localOwnerSignIn.acceptsCapability
+    && localAccess.owned() && localAccess.mode() === "open";
+  const trustedBrowser = () => acceptsDesktopOwnerCapability({ req }, { localOwnerSignIn });
+  const installLaunchCookie = () => {
+    if (localAccess.owned() && localAccess.mode() === "locked") localAccess.appendCookie({ req, res });
+  };
+  return { openDesktop, trustedBrowser, installLaunchCookie,
+    capability: {
+      enabled: localOwnerSignIn.enabled,
+      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || openDesktop()
+        || localOwnerSignIn.acceptsCapability({ capability: req.get("x-tovu-desktop-owner-signin") }),
+      allowsRequest: () => allowsLocalOwnerSignInRequest({
+        host: req.headers.host, origin: req.get("origin"), fetchSite: req.get("sec-fetch-site"),
+        fetchMode: req.get("sec-fetch-mode"), headers: req.headers,
+      }),
+    },
+  };
+}
+
+function authResponseCookies({ res }: { res: Response }): AuthRequest["cookies"] {
+  return {
+    replaceSession: ({ rawToken, expiresAtIso }, { name } = {}) => { setSessionCookie({ res, rawToken, expiresAtIso }, name ? { name } : {}); return setCookieValues(res); },
+    clearSessions: () => { clearSessionCookie(res); return setCookieValues(res); },
+  };
+}
+
+async function redeemOpenDesktopSession({ deps, res, options, retainSession }: {
+  deps: RouteDeps;
+  res: Response;
+  options: OwnerAuthMountOptions;
+  retainSession: () => void;
+}): Promise<OwnerBootRedemption> {
+  const req = res.req;
+  const { localOwnerSignIn } = options;
+  res.setHeader("Cache-Control", "no-store");
+  if (readSessionToken({ req, localOwnerSignIn }) !== null) {
+    const current = await currentCredential({ deps, req }, { localOwnerSignIn });
+    if (current?.kind !== "session") return { kind: "refused" };
+    // The installed native route calls signedIn for every session answer, including this reuse.
+    retainSession();
+    return { kind: "session", principal: current.principal, setCookies: [] };
+  }
+  return redeemLocalSession({ deps, res, cookieName: SESSION_COOKIE }, options);
+}
+
 /** The K1 `AuthRequest` for one request: Tovu's cookie, cache-header, limiter, revocation and
  * sign-in policy, bound to the original Express request through `res.req`. Request facts are read
  * lazily, when a route asks for them, exactly where the pre-K1 handlers read them. */
@@ -623,13 +674,8 @@ function authRequestFor(
   { browserBoot = false } = {},
 ): AuthRequest {
   const req = res.req;
-  const { localOwnerSignIn, localAccess } = options;
-  const openDesktop = () => localOwnerSignIn.enabled && !!localOwnerSignIn.acceptsCapability
-    && localAccess.owned() && localAccess.mode() === "open";
-  const trustedBrowser = () => acceptsDesktopOwnerCapability({ req }, { localOwnerSignIn });
-  const installLaunchCookie = () => {
-    if (localAccess.owned() && localAccess.mode() === "locked") localAccess.appendCookie({ req, res });
-  };
+  const { localOwnerSignIn } = options;
+  const { openDesktop, trustedBrowser, installLaunchCookie, capability } = ownerSignInPolicy({ req, res, options });
   let retainedSession = false;
   return {
     // Client-IP resolution (api.spec §3): no explicit trusted-proxy list is supplied here.
@@ -647,36 +693,17 @@ function authRequestFor(
       return current?.principal ?? null;
     },
     revokeSessions: () => signOutRequestSessions({ deps, req, port: options.onAdminSignOut }),
-    cookies: {
-      replaceSession: ({ rawToken, expiresAtIso }, { name } = {}) => { setSessionCookie({ res, rawToken, expiresAtIso }, name ? { name } : {}); return setCookieValues(res); },
-      clearSessions: () => { clearSessionCookie(res); return setCookieValues(res); },
-    },
+    cookies: authResponseCookies({ res }),
     noStore: () => { res.setHeader("Cache-Control", "no-store"); },
     retryAfter: (seconds) => { res.setHeader("Retry-After", String(seconds)); },
     signedIn: ({ principalId }) => {
       if (!retainedSession) signalAdminSignIn({ deps, principalId, port: options.onAdminSignIn });
     },
     get loopback() { return isLoopbackAddress({ address: req.socket.remoteAddress }) && !hasProxyMarkerHeaders({ headers: req.headers }); },
-    localOwnerSignIn: {
-      enabled: localOwnerSignIn.enabled,
-      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || openDesktop()
-        || localOwnerSignIn.acceptsCapability({ capability: req.get("x-tovu-desktop-owner-signin") }),
-      allowsRequest: () => allowsLocalOwnerSignInRequest({
-        host: req.headers.host, origin: req.get("origin"), fetchSite: req.get("sec-fetch-site"),
-        fetchMode: req.get("sec-fetch-mode"), headers: req.headers,
-      }),
-    },
+    localOwnerSignIn: capability,
     redeemBootSession: async ({ token }, { mintLocal } = {}) => {
       if (!mintLocal && token === undefined && openDesktop() && explicitEmptyObject(req)) {
-        res.setHeader("Cache-Control", "no-store");
-        if (readSessionToken({ req, localOwnerSignIn }) !== null) {
-          const current = await currentCredential({ deps, req }, { localOwnerSignIn });
-          if (current?.kind !== "session") return { kind: "refused" };
-          // The installed native route calls signedIn for every session answer, including this reuse.
-          retainedSession = true;
-          return { kind: "session", principal: current.principal, setCookies: [] };
-        }
-        return redeemLocalSession({ deps, res, cookieName: SESSION_COOKIE }, options);
+        return redeemOpenDesktopSession({ deps, res, options, retainSession: () => { retainedSession = true; } });
       }
       const result = mintLocal
         ? await redeemLocalSession({ deps, res, cookieName: localSessionCookieName(req) }, options)
