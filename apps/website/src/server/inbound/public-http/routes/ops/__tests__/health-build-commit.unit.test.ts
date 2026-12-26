@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+
+import { startTestServer } from "../../../../../__tests__/helpers/http-test-server.js";
+import { registerReadyzRoute } from "../health.js";
+
+test("readiness reports the full packaged commit when one is available", async (t) => {
+  const productRoot = mkdtempSync(path.join(tmpdir(), "ready-build-"));
+  t.after(() => rmSync(productRoot, { recursive: true, force: true }));
+  const commit = "0abcdef1".repeat(5);
+  const manifest = path.join(productRoot, "runtime-manifest.json");
+
+  for (const [value, expected] of [[null, null], ["invalid", null], [commit, commit]]) {
+    writeFileSync(manifest, JSON.stringify({ tovuSha: value }));
+    const app = express();
+    registerReadyzRoute({ app }, { productRoot });
+    const response = await fetch(`${await startTestServer(app, t)}/readyz`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("X-Build-Commit"), expected);
+    assert.deepEqual(await response.json(), { ready: true });
+  }
+});
