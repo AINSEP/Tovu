@@ -235,6 +235,7 @@ import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/deskto
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./updates/update-history.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
+import { keepCrashDumpsLocally } from "../local-crash-dumps.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
 import { createDesktopLocalAccess } from "../local-access.ts";
@@ -243,7 +244,7 @@ import { createDesktopAgentService } from "../desktop-agent-service.ts";
 import { installDesktopLogFile } from "../desktop-log-file.ts";
 import { createSitePreviewCapture, createPreviewTargetResolver, sweepSitePreviewsOnBoot as sweepSitePreviewsOnBootIn, PREVIEW_CAPTURE_DEBOUNCE_MS, type PreviewTarget } from "./boot/site-preview.ts";
 import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as buildSelftestTrackerIn } from "./boot/boot-failure.ts";
-import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn } from "./boot/own-server-boot.ts";
+import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn, describeActivation } from "./boot/own-server-boot.ts";
 import { applyUserDataDir, chooseBootMode, prepareNodeToolchainEnv, settleDevFallbackRows, settleLegacyOwnerStoreOnStart as settleLegacyOwnerStoreOnStartIn } from "./boot/boot-steps.ts";
 import { createSiteDiscoveryLanes } from "@jini-ai/desktop-host/node-toolchain";
 import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runDesktopBoot, runSitesHomeBoot, type SingleWindowPorts } from "./boot/boot-sequence.ts";
@@ -577,7 +578,7 @@ const desktopResources = createDesktopResources({ desktopPid: process.pid, platf
 /** Bind the approved product ports before a window or child can send a signal. */
 async function initializeDesktopProductTelemetry(): Promise<void> {
   const preferencePath = desktopPreferencesPath();
-  await initializeProductTelemetryIn({ app, processInfo: process, crashReporter, ipcMain, webContents, windows: BrowserWindow,
+  await keepCrashDumpsLocally({ crashReporter, boot: ({ crashReporter }) => initializeProductTelemetryIn({ app, processInfo: process, crashReporter, ipcMain, webContents, windows: BrowserWindow,
     preferencePath, isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
     reporter: desktopReporter,
     recoverRenderer: ({ contents, failure, attributes }) => {
@@ -586,7 +587,7 @@ async function initializeDesktopProductTelemetry(): Promise<void> {
       recoverDesktopWindow({ ...failure, window, retry: () => window.reload() }, { attributes });
       return true;
     },
-    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) });
+    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) }) });
 }
 
 const fetchThemePreview = bindDesktopSiteFetch({
@@ -1551,6 +1552,10 @@ app.on("before-quit", (event) => {
 app.on("will-quit", () => {
   desktopUpdater.willQuit();
 });
+
+// Registered at load, ahead of every boot mode's own `activate`, so it also reports a boot that
+// never got as far as registering one, and reads the windows before a reopen adds one.
+app.on("activate", () => console.log(describeActivation({ windowCount: appWindowCount(), quitPhase })));
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   bootOwnServerMode, createOwnServerActivate, ENV_SITE_DIR_ON_MISSING, reconcileOrphansOnBoot, resolveStartupSiteDirs,
-  shouldReopenOnActivate, type OwnServerBootPorts, type OwnServerCtx, type StartupSiteDirPorts,
+  describeActivation, shouldReopenOnActivate, type OwnServerBootPorts, type OwnServerCtx, type StartupSiteDirPorts,
 } from "./own-server-boot.ts";
 
 const baseCtx = (): OwnServerCtx => ({ cliMode: "source", statePath: "/ud/desktop-state.json", registryPath: "/ud/registry" });
@@ -89,6 +89,10 @@ test("a Dock click reopens only with no window left and no quit draining", () =>
   assert.equal(shouldReopenOnActivate({ windowCount: 1, quitPhase: "idle" }), false);
   assert.equal(shouldReopenOnActivate({ windowCount: 0, quitPhase: "draining" }), false);
   assert.equal(shouldReopenOnActivate({ windowCount: 0, quitPhase: "drained" }), false);
+});
+
+test("the local log line for a Dock click names the window count and the quit state", () => {
+  assert.equal(describeActivation({ windowCount: 0, quitPhase: "drained" }), "[tovu-desktop] activate: 0 window(s), quit drained");
 });
 
 function bootHarness(overrides: Partial<OwnServerBootPorts> = {}) {
