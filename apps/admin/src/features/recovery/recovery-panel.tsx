@@ -20,12 +20,31 @@ const recoveryKit: RecoveryProps["kit"] = { DataTable, I18nProvider: RecoveryI18
 /** Module-level so `useRecoveryNavigation`'s memoized handlers stay stable across renders. */
 const recoveryNavigationPort = { navigate };
 
+// Display times have minute precision. Keep ordinary labels stable and number only collisions.
+function restoreLabels({ points, locale }: ReturnType<RecoveryProps["useRecoveryHook"]>): RecoveryProps["copy"]["restoreButtonAccessibleName"] {
+  const counts = new Map<string, number>();
+  const positions = new Map<object, number>();
+  for (const point of points ?? []) {
+    if (point.costClass === "unavailable") continue;
+    const label = restoreButtonAccessibleName({ point, locale, viewerTimeZone: VIEWER_TIME_ZONE });
+    const position = (counts.get(label) ?? 0) + 1;
+    counts.set(label, position);
+    positions.set(point, position);
+  }
+  return args => {
+    const label = restoreButtonAccessibleName(args);
+    const position = positions.get(args.point);
+    return position && (counts.get(label) ?? 0) > 1 ? `${label} (${position})` : label;
+  };
+}
+
 export function Recovery({ useRecoveryHook = useWiredRecovery, useRestoreFlowHook = useWiredRestoreFlow,
   useRecoveryNavigationHook = useRecoveryNavigation, ...props }: Pick<RecoveryProps, "tabId"> & Partial<Pick<RecoveryProps, "useRecoveryHook" | "useRestoreFlowHook" | "useRecoveryNavigationHook">>) {
-  return <JiniRecovery {...props} useRecoveryHook={useRecoveryHook} useRestoreFlowHook={useRestoreFlowHook}
+  const controller = useRecoveryHook();
+  return <JiniRecovery {...props} useRecoveryHook={() => controller} useRestoreFlowHook={useRestoreFlowHook}
     useRecoveryNavigationHook={useRecoveryNavigationHook} navigationPort={recoveryNavigationPort}
     kit={recoveryKit} ServerLabel={ServerLabel}
     dictionaries={SETTINGS_DIALOG_DICTIONARIES} viewerTimeZone={VIEWER_TIME_ZONE}
     copy={{ t, sinceDiscardMessage, discardCountLine, baselineUnavailableMessage, restorePlanReadyMessage, restoreDoneMessage,
-      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone, restoreButtonAccessibleName }} />;
+      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone, restoreButtonAccessibleName: restoreLabels(controller) }} />;
 }
