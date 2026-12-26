@@ -62,6 +62,28 @@ test('visitor page actions recover after a dropped stream before the next messag
 });
 
 const PAGE_HTML = '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"menu","action":"menu"}]}</script><main data-visitor-page-root data-agent-publication="reviewed"><button data-agent-element="menu">Menu</button></main>';
+test('closing during the initial attachment aborts the pending stream', async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  t.after(() => dom.window.close());
+  let opened!: (signal: AbortSignal) => void;
+  const streamOpened = new Promise<AbortSignal>(resolve => { opened = resolve; });
+  const send: typeof fetch = async (url, init) => {
+    if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
+    const signal = init!.signal!;
+    opened(signal);
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  };
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send });
+  t.after(() => control.close());
+  const attaching = control.headers();
+  const streamSignal = await streamOpened;
+  control.close();
+  await assert.rejects(attaching, { name: 'AbortError' });
+  assert.equal(streamSignal.aborted, true);
+});
+
 const CLICK_INPUT = { handle: 'menu', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } };
 const NAVIGATE_INPUT = { page: 'about', __visitorPage: { revision: 'reviewed', approved: true, path: '/about', pages: [{ id: 'about', label: 'About' }] } };
 

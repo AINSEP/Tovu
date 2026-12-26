@@ -410,8 +410,13 @@ describe("createSiteAssistantTransport", () => {
       assert.deepEqual(events, []);
       assert.equal(doneCount(), 1);
       assert.deepEqual(doneEvents(), []);
+      await flushStream();
+      assert.equal(signal.aborted, true, "the failed response was released");
+      const abortReason = signal.reason;
       await transport.stopRun(runId);
-      assert.equal(signal.aborted, false, "a finished run must no longer be cancellable");
+      assert.equal(signal.reason, abortReason, "a finished run must no longer be cancellable");
+      assert.equal(errors.length, 1);
+      assert.equal(doneCount(), 1);
     });
 
     it("skips a keep-alive comment frame (no data: line) without crashing or forwarding it", async () => {
@@ -785,12 +790,15 @@ describe("createSiteAssistantTransport", () => {
         await stream.ready;
         stream.send(stream.wire().started() + stream.wire().text("answer") + stream.wire().finished());
         await donePromise;
+        await flushStream();
+        assert.equal(requestSignal.aborted, true, "the terminal frame releases the response immediately");
+        const abortReason = requestSignal.reason;
         const schedulesAtEnd = schedule.mock.callCount();
         stream.send(": late keep-alive\n\n");
         await flushStream();
         t.mock.timers.tick(200);
         await flushStream();
-        assert.equal(requestSignal.aborted, false, "no idle timer may fire after end");
+        assert.equal(requestSignal.reason, abortReason, "no idle timer may fire after end");
         assert.equal(schedule.mock.callCount(), schedulesAtEnd, "late bytes must not schedule a timer");
         assert.deepEqual(errors, []);
         assert.equal(doneCount(), 1);

@@ -98,6 +98,38 @@ function makeHandlers() {
 }
 
 describe("visitor AG-UI transport", () => {
+  it("releases the response when the terminal frame arrives before EOF", async () => {
+    const server = controlledServer();
+    const run = makeHandlers();
+    await createSiteAssistantTransport({}, { fetch: server.fetch }).startRun(baseInput([userMessage("hi")]), run.handlers);
+    await flush();
+    server.answer();
+    server.send(server.started() + text("hello") + server.finished());
+    await run.donePromise;
+    await flush();
+    assert.equal(server.sent().init.signal?.aborted, true);
+    assert.equal(server.cancelled(), true, "the response body must be cancelled");
+    server.send(": late heartbeat\n\n");
+    assert.equal(run.doneCount(), 1);
+    assert.deepEqual(run.errors, []);
+  });
+
+  it("settles and releases a response that exceeds the turn byte budget", async () => {
+    const server = controlledServer();
+    const run = makeHandlers();
+    await createSiteAssistantTransport({}, { fetch: server.fetch }).startRun(baseInput([userMessage("hi")]), run.handlers);
+    await flush();
+    server.answer();
+    server.send(server.started());
+    server.send(":" + " ".repeat(4 * 1024 * 1024));
+    await run.donePromise;
+    await flush();
+    assert.equal(server.sent().init.signal?.aborted, true);
+    assert.equal(run.doneCount(), 1);
+    assert.deepEqual(run.errors.map(error => error.message), ["Couldn't get an answer: the reply was too large. Try again."]);
+    assert.equal((run.errors[0] as { code?: string }).code, "REPLY_TOO_LARGE");
+  });
+
   it("idle timeout aborts once after the last byte", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     // Pre-header silence: a server that never answers times out from the moment the turn starts.

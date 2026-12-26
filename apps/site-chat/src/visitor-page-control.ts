@@ -75,14 +75,6 @@ function flushTerminalNavigation(
   else void submit?.().catch((error: unknown) => console.error("[site-chat] Could not submit the page form", describeErrorForLog({ err: error })));
 }
 
-/** Rejects once the first attachment has not completed within 10 s, closing the half-open bridge. */
-function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; close: () => void } }, _options = {}) {
-  return Promise.race([bridge.ready, new Promise((_, reject) => {
-    const timer = setTimeout(() => { bridge.close(); reject(new Error('Page attachment expired')); }, 10_000);
-    void bridge.ready.then(() => clearTimeout(timer), () => clearTimeout(timer));
-  })]);
-}
-
 /** One live attachment of this document: its credentials, its claim request and its bridge. */
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
@@ -122,7 +114,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const response = await send('/api/site-assistant/frontend-sessions/credentials', { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   if (!response.ok || signal.aborted) return undefined;
   const { tabCredential } = await response.json();
-  if (typeof tabCredential !== 'string') return undefined;
+  if (signal.aborted || typeof tabCredential !== 'string') return undefined;
   const credentials = () => ({ 'x-frontend-tab': tabCredential, 'x-visitor-publication': publication.revision });
   const pages: Record<string, DomPageDriverPage> = {};
   let sessionId: string | undefined;
@@ -145,8 +137,16 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
     accept: ({ runId, action }) => bridge.acceptRunInvocation?.({ runId, action }),
     close: () => bridge.close(),
   };
-  await bridgeReadyWithin10s({ bridge });
-  return binding;
+  // The abortable rebind also waits for the initial attachment. Observe the parallel ready
+  // promise so an explicit refusal is handled even though the waiter reports it.
+  void bridge.ready.catch(() => {});
+  try {
+    await binding.rebind();
+    return binding;
+  } catch (error) {
+    binding.close();
+    throw error;
+  }
 }
 
 function resetTurn({ state }: { state: ControlState }, _options = {}) {

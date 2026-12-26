@@ -56,6 +56,8 @@ const UNCONSULTED_CUSTOM_EVENT_NAMES = { usage: "usage", status: "status", exten
  *  "Replying…". The server sends no keep-alive frames, and a reply can pause while it searches
  *  content, so this is generous; any received chunk restarts it. */
 const IDLE_TIMEOUT_MS = 90_000;
+// Includes framing, heartbeats, tool calls and approval resumes for the same turn.
+const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
 /** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
  *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
@@ -225,6 +227,13 @@ function createRunApprovalSlot({ approvals }: { approvals: Approvals }, _optiona
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
+  let responseBytes = 0;
+  const recordResponseBytes = ({ byteLength }: { byteLength: number }): void => {
+    responseBytes += byteLength;
+    if (responseBytes > MAX_TURN_RESPONSE_BYTES) {
+      throw new VisitorRunError({ message: "the reply was too large", code: "REPLY_TOO_LARGE" });
+    }
+  };
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
@@ -263,7 +272,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
+  return { collected, flags, recordResponseBytes, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -478,8 +487,7 @@ async function settleRefusal({ response, ctx }: { response: Response; ctx: Event
 /** The fetch agent's injected HTTP: a refusal is settled here, before any stream is read. */
 function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
   const { args, life, wire } = ctx;
-  return async ({ input }: { input: RunAgentInput; signal: AbortSignal }): Promise<Response> => {
-    const { signal } = args.controller;
+  return async ({ input, signal }: { input: RunAgentInput; signal: AbortSignal }): Promise<Response> => {
     const frontendHeaders = await resolvePageHeadersForTurn({ frontend: args.options.frontend, signal });
     // A Stop that raced the page attachment ends the turn; it must never become a page-less chat.
     signal.throwIfAborted();
@@ -547,15 +555,20 @@ async function performRun(
     }),
   };
   const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
-  // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
+  // A pause ends this response but the logical turn still needs its controller for resuming.
   // End each response independently. Only Stop and timeout abort the logical request.
   const segment = new AbortController();
-  const release = () => segment.abort();
-  args.controller.signal.addEventListener("abort", release, { once: true });
+  const abortSegment = () => segment.abort();
+  args.controller.signal.addEventListener("abort", abortSegment, { once: true, signal: segment.signal });
   let deliveryFailure: VisitorRunError | undefined;
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
     abortController: segment,
-    onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
+    // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
+    onBytes: ({ byteLength }) => {
+      if (wire.interrupted || life.flags.settled) return;
+      life.recordResponseBytes({ byteLength });
+      life.armIdleTimer();
+    },
     // Classify the original failure before the shared agent replaces it with generic public copy.
     reporter: {
       record({ error }) {
@@ -564,24 +577,27 @@ async function performRun(
       },
     },
   });
-  await agent.run(runInput).subscribe({
-    next: (event) => {
-      handleAgUiEvent({ event, ctx });
-      if (life.flags.settled || wire.interrupted) release();
-    },
-    error: (error) => handleStreamFailure({ error: deliveryFailure ?? error, ctx }),
-    // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
-    // successful reply, so it is never saved as one.
-    complete: () => {
-      if (wire.interrupted) return;
-      ctx.accepted?.(false);
-      life.fail({ error: new VisitorRunError({ message: "the reply ended before it was complete", code: "INCOMPLETE_REPLY" }) });
-      life.finish();
-    },
-  }).finally(() => {
-    args.controller.signal.removeEventListener("abort", release);
-    release();
-  });
+  try {
+    await agent.run(runInput).subscribe({
+      next: (event) => {
+        handleAgUiEvent({ event, ctx });
+        if (life.flags.settled || wire.interrupted) abortSegment();
+      },
+      error: (error) => handleStreamFailure({ error: deliveryFailure ?? error, ctx }),
+      // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
+      // successful reply, so it is never saved as one.
+      complete: () => {
+        if (wire.interrupted) return;
+        ctx.accepted?.(false);
+        life.fail({ error: new VisitorRunError({ message: "the reply ended before it was complete", code: "INCOMPLETE_REPLY" }) });
+        life.finish();
+      },
+    });
+  } finally {
+    args.controller.signal.removeEventListener("abort", abortSegment);
+    // A refusal has already consumed its body, and a failed request never opened a stream.
+    if (wire.streaming) abortSegment();
+  }
 }
 
 /**
