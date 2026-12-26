@@ -90,6 +90,7 @@ const WS = "/workspaces/workspace-local";
 const contentTypes = { "/content-types": { items: [{ key: "events" }] } };
 
 it.each([
+  ["media", "media-asset", "image-17", { [`${WS}/media/grid?tab=all&orderBy=created&itemId=image-17`]: { media: [{ id: "image-17" }] } }, "/media?id=image-17"],
   ["forms", "form", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1"],
   ["forms", "form-submissions", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1/submissions"],
   ["collections", "collection-type", "events", contentTypes, "/collections/events"],
