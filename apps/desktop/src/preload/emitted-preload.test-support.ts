@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import type { RunnerInventoryBridge } from "../renderer/runner-api.ts";
 
 type SitesRunner = Pick<RunnerInventoryBridge, "addSite" | "planNewDir" | "rescanSites">;
 
+export const EMITTED_PRELOAD_PATH = fileURLToPath(new URL("../../dist/preload/preload.cjs", import.meta.url));
+
+/** Evaluate a fresh copy for each Electron mock, with only Electron available to the sandbox. */
 export function runEmittedPreload(electron: Record<string, unknown>): void {
-  const preload = new URL("../../dist/preload/preload.cjs", import.meta.url);
   // Each test owns its Electron mock, so re-evaluate the preload for that test's bridge.
-  runInNewContext(readFileSync(preload, "utf8"), {
+  const module = { exports: {} };
+  runInNewContext(readFileSync(EMITTED_PRELOAD_PATH, "utf8"), {
+    module, exports: module.exports,
     require(specifier: string) {
-      assert.equal(specifier, "electron");
+      assert.equal(specifier, "electron", "a sandboxed preload can require only electron");
       return electron;
     },
-  }, { filename: preload.pathname });
+  }, { filename: EMITTED_PRELOAD_PATH });
 }
 
 export function loadEmittedPreload({ invoke }: {

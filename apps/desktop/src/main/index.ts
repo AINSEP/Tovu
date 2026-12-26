@@ -291,7 +291,7 @@ interface SiteOpenOptions {
  *  bridge's calls in the main process.
  *
  *  The COMPILED file, not `src/speech/preload-speech.cts` itself: Electron's sandboxed preload loader
- *  runs neither TypeScript nor ESM, so `npm run build:preload` (`tsconfig.preload.json`) emits it
+ *  runs neither TypeScript nor ESM, so `npm run build:preload` typechecks the source and bundles it
  *  here, the same way {@link SITES_PRELOAD_PATH} is built. `npm run desktop` and `npm run package`
  *  both run that build first. */
 const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-speech.cjs");
@@ -300,8 +300,12 @@ const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-s
  *  absence rather than opening a blank window on a source-only checkout. */
 const SITES_RENDERER_PATH = path.join(DESKTOP_ROOT, "dist", "renderer", "index.html");
 
-/** Electron's ESM loader requires an unsandboxed renderer and a .mjs preload.
- *  Only Projects needs it. Admin windows and guests keep the sandboxed speech bundle. */
+/**
+ * Previous preload arrangement:
+ * Electron's ESM loader requires an unsandboxed renderer and a .mjs preload.
+ *  Only Projects needs it. Admin windows and guests keep the sandboxed speech bundle.
+ * The sandboxed sites home window now loads one CommonJS bundle.
+ */
 const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.cjs");
 
 /** The Tovu mark for the macOS dock tile — see {@link applyDockIcon}. Copied into this directory

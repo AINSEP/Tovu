@@ -46,7 +46,8 @@ interface SitesHomeWindowOptions extends Partial<WindowBounds> {
 interface SitesHomePorts<W extends SitesHomeWindow> {
   /** The built renderer, `dist/renderer/index.html`. */
   rendererPath: string;
-  /** The sites home window's own native-ESM preload. */
+  /** The sites home window's own bundled CommonJS preload.
+   * Previous packaging: The sites home window's own native-ESM preload. */
   sitesPreloadPath: string;
   /** The speech preload every supervised guest is given. */
   guestPreloadPath: string;

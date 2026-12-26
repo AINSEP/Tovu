@@ -46,16 +46,16 @@ import type { AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/sit
  * What the packaging backstop verifies, matched as `app.asar` entries (a top-level directory, or a file path
  * inside one): the shell's own code — `src/` (main process + the unsandboxed and sandboxed preload sources),
  * `src/main/index.ts` (the Electron entry, `package.json`'s `main`), and `dist/` (that same
- * preload code, but the COMPILED artifacts electron actually loads: `dist/preload/preload.cjs`,
- * `dist/speech/preload-speech.cjs`, and `dist/contracts/*.js` — shared modules the compiled preload imports
- * at runtime, see `src/preload/preload.mts`'s `../contracts/*.js` imports — plus `dist/renderer/**`, the
+ * preload code, but the compiled artifacts Electron actually loads: `dist/preload/preload.cjs` and
+ * `dist/speech/preload-speech.cjs`. Shared contract modules now live inside those bundles.
+ * Archive verification also covers `dist/renderer/**`, the
  * sites-home window's UI that the main process loads via `loadFile`). `electron-builder.yml`'s `files:` ships both
  * `src/**` and `dist/**` into the same archive, so both are equally exposed to the length-correct/
  * content-wrong packaging race this module exists to catch (see the file header above) — there is no reason
  * to verify one and not the other.
  *
  * A single top-level `"dist"` entry is deliberately used instead of enumerating `dist/preload`,
- * `dist/speech`, `dist/contracts` individually: {@link filesUnderPrefixes} already walks every nested file
+ * `dist/speech`, `dist/renderer` individually: {@link filesUnderPrefixes} already walks every nested file
  * under ONE top-level prefix (see its "nested files under a directory prefix" test), so `"dist"` alone
  * covers the whole subtree today AND any subdirectory added under it later, with no enumeration to keep in
  * sync.

@@ -4,6 +4,14 @@ import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/st
  * The Websites window has one sandboxed preload for the desktop and microphone bridges.
  * The build bundles local contracts and shared bridge code into CommonJS so the sandbox
  * only needs to resolve Electron. Keep main-process modules out of this entry point.
+ * Electron accepts one preload per window, so sites home combines its desktop bridge with
+ * the microphone bridge. Site-admin windows use the separate speech bundle and keep their
+ * existing sandbox. The renderer receives only the explicitly listed channels below.
+ *
+ * The speech IPC handler owns native processes and stays in the main process. The preloads
+ * share the bundled speech bridge, and their tests verify the channel names and payloads.
+ * Filesystem and CLI operations stay in main. The bundled contracts provide only constants
+ * and types, so their channel names are available without additional runtime dependencies.
  */
 // Narrow speech bridge: Jini/packages/voice/src/desktop/preload/speech-bridge.ts.
 import { createSiteThemePreviewBridge } from '../contracts/site-theme-preview-bridge.js';

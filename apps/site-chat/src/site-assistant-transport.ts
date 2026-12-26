@@ -511,10 +511,16 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
     const frontendHeaders = await resolvePageHeadersForTurn({ frontend: args.options.frontend, signal });
     // A Stop that raced the page attachment ends the turn; it must never become a page-less chat.
     signal.throwIfAborted();
+    const currentPath = globalThis.location?.pathname;
     const response = await args.fetchChat(CHAT_URL, {
       method: "POST",
       // The exact range is what selects AG-UI; no frontend header may replace it.
-      headers: { "Content-Type": "application/json", ...frontendHeaders, Accept: VISITOR_AG_UI_ACCEPT },
+      headers: {
+        "Content-Type": "application/json",
+        ...frontendHeaders,
+        ...(currentPath && currentPath.length <= 1024 ? { "X-Visitor-Page": currentPath } : {}),
+        Accept: VISITOR_AG_UI_ACCEPT,
+      },
       credentials: "same-origin", mode: "same-origin", redirect: "error",
       // ADR-054 Decision 3: only visitor cookie/tab credentials travel here. The provider
       // key stays server-side, and this route requires no admin session.

@@ -5,7 +5,7 @@
  * site a renderer-reported `activeSiteDir` resolves to, where the agent's cwd and transcript live) is
  * testable without Electron: every Electron-owned effect arrives as a port.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -22,7 +22,6 @@ import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
 import { createAssistantHost, type AssistantHost, type AssistantHostRequired } from "@jini-ai/daemon/host";
 import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { agentCarriesOwnMemory } from "@jini-ai/daemon/session-coordination";
-import { createJsonConversationStore } from "@jini-ai/daemon/host/store/json";
 import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
@@ -38,7 +37,7 @@ import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tool
 import { createDesktopSiteToolGateway, type DesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
 import { bindDesktopTurnPolicy, type DesktopTurnScope } from "./desktop-agent-turn-policy.ts";
 import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
-import { desktopJsonFile } from "./durable-json-file.ts";
+import { openDesktopChatStore } from "./desktop-chat-store.ts";
 import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import { desktopVerbForAgentToolName } from "./contracts/sections.ts";
 import type { SiteIdentityOptions } from "./site-directory-identity.ts";
@@ -160,19 +159,28 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const reporter = optional.reporter ?? createTovuErrorReporter({
     logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
   }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
-  const conversations = createJsonConversationStore<ChatMessage>({
-    file: desktopJsonFile({ filePath: path.join(deps.userDataDir, "desktop-chat-conversations.json") }),
-    now: clock.nowMs,
-    newId: (_required, _optional = {}) => randomUUID(),
-  });
+  const storage = openDesktopChatStore({ userDataDir: deps.userDataDir, now: clock.nowMs });
   const workDir = path.resolve(deps.userDataDir, "desktop-agent");
   const turn = bindDesktopTurnPolicy({ hostEnv: deps.agentRuntime.hostEnv, readFullCliAccess: deps.readFullCliAccess,
     readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals });
   const createHost = optional.createHost ?? createAssistantHost;
-  const runtime = Promise.resolve().then(() => createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter, turn, workDir }, optional)));
+  const runtime = storage.then(async ({ store: conversations, close }) => {
+    try {
+      const host = await createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter, turn, workDir }, optional));
+      // Drain the host before closing the connection its run and IPC stores borrow.
+      let closing: Promise<void> | undefined;
+      return { ...host, close: (required: Record<string, never>, options = {}) => closing ??= host.close(required, options).finally(close) };
+    } catch (error) {
+      close();
+      throw error;
+    }
+  });
   void runtime.catch((error: unknown) => {
     reporter.record({ error, step: "Start desktop chat", operation: "desktop-chat.boot" });
   });
+  const conversations = storage.then(({ store }) => store);
+  // Boot failures are reported by runtime and returned to IPC callers that need the store.
+  void conversations.catch(() => undefined);
   bindChatIpc({ deps, runtime, reporter, conversations, turn, workDir }, optional);
   return runtime;
 }
@@ -180,7 +188,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
 function bindChatIpc(
   { deps, runtime, reporter, conversations, turn, workDir }: {
     deps: DesktopChatMainDeps; runtime: Promise<DesktopHost>; reporter: ReturnType<typeof createTovuErrorReporter>;
-    conversations: DesktopHostRequired["conversations"]; turn: ReturnType<typeof bindDesktopTurnPolicy>; workDir: string;
+    conversations: WorkspaceChatIpcDeps["conversations"]; turn: ReturnType<typeof bindDesktopTurnPolicy>; workDir: string;
   },
   optional: DesktopChatMainOptions = {},
 ): void {
