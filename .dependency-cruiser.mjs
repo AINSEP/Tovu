@@ -674,6 +674,8 @@ const PROMOTED_NO_DEEP_IMPORTS = new Set([
   "features/media",
   "features/comments",
   "platform/site-dir",
+  "features/newsletter",
+  "features/pages",
 ]);
 
 // Curated entries from r26's multi-entry plan; implementations and registration wiring stay private.
@@ -692,6 +694,10 @@ const PUBLIC_ENTRIES = {
   "features/media": ["contracts", "public-urls", "attachment-tools", "bootstrap", "guard-rendition-repo", "access-evidence"],
   "features/members": ["access-resolver"],
   "features/navigation": ["render-entry"],
+  // Inbound route adapters share newsletter port builders with the tools. The page permission
+  // seam lets other authoring tools use the same grant without reaching the editor internals.
+  "features/newsletter": ["deps-builders"],
+  "features/pages": ["permissions"],
   "features/post": ["contracts", "rendering", "read-model", "post", "post-read", "post-update", "post-trash", "search-host-config"],
   "features/presentation": ["active-theme-id"],
   "features/seo": ["page-head-contributor"],

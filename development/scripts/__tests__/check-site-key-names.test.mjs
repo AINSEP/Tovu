@@ -10,8 +10,8 @@ const script = fileURLToPath(new URL("../check-site-key-names.sh", import.meta.u
 const repo = path.resolve(path.dirname(script), "../..");
 const marker = kind => `site-key-${kind}:`;
 const oldName = "root" + "-key";
-function run(cwd, expected = "4") {
-  return spawnSync("bash", [script], { cwd, encoding: "utf8", env: { ...process.env, SITE_KEY_LEGACY_EXPECTED: expected } });
+function run(cwd, expected = "4", env = process.env) {
+  return spawnSync("bash", [script], { cwd, encoding: "utf8", env: { ...env, SITE_KEY_LEGACY_EXPECTED: expected } });
 }
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), "site-key-name-guard-"));
@@ -93,4 +93,18 @@ test("refuses a scan set too small to cover the repository", t => {
   const result = run(root);
   assert.equal(result.status, 2);
   assert.match(result.stdout, /scan set too small/);
+});
+
+test("counts markers across files without relying on bc", t => {
+  const f = fixture(t);
+  f.write("apps/frozen.txt", `${marker("frozen")} first\n${marker("frozen")} second\n`);
+  f.write("apps/second-frozen.txt", `${marker("frozen")} third\n`);
+  const bin = path.join(f.root, "bin");
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, "bc"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter) };
+
+  const result = run(f.root, "4", env);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /frozen: 3\nlegacy: 4\n/);
 });
