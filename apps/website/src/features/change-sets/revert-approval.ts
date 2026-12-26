@@ -3,7 +3,7 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { CHANGE_SET_REVERT_PERMISSION } from "@jini-ai/cms/change-sets/agent-tools";
 import { PAGE_HTML_ENTITY_TYPE, parsePageHtmlInverse } from "@jini-ai/cms/pages/html-inverse";
 import { markupResources, markupReviewDetails } from "../../contracts/core/review-authored-markup.js";
-import { PAGES_EDIT_HTML_PERMISSION } from "../pages/permissions.js";
+import { PAGES_EDIT_HTML_PERMISSION } from "../../contracts/core/page-html-permission.js";
 import type { ChangeSetToolDeps } from "@jini-ai/cms/change-sets/tool-registrations";
 
 /** Bind a revert to the workspace's recorded change. The domain handler also compares

@@ -84,3 +84,5 @@ export { themeRosterPorts } from "./theme-roster-ports.js";
 export { trashThemeFile, ThemeFileReadOnlyError } from "./asset-operations.js";
 
 export { refreshWatchedThemes, reportThemeWatchError } from "./theme-watch-bindings.js";
+
+export { originalSourceFor } from "./theme-original-source.js";

@@ -5,7 +5,7 @@ import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import { memoryCommentTrashAdapter, memoryMediaTrashAdapter, memoryPostTrashAdapter, memoryRedirectTrashAdapter } from "./trash-adapters-content.js";
-import { ENTRY_TRASH_TYPE } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_TYPE } from "#src/features/trash/entry-trash";
 import { memoryCollectionEntryTrashAdapter, memoryFormSubmissionTrashAdapter, memoryFormTrashAdapter, memoryMenuTrashAdapter, memoryWidgetTrashAdapter } from "./trash-adapters-forms-widgets.js";
 import { memoryTaxonomyTrashAdapter, memoryTermTrashAdapter, type MemoryTaxonomyTrashInput } from "./trash-adapters-taxonomy.js";
 

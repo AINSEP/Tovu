@@ -1,5 +1,5 @@
 import { createCollectionEntryTrashAdapter } from "./entry-trash-adapter.js";
-import { ENTRY_TRASH_TYPE } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_TYPE } from "#src/features/trash/entry-trash";
 import { createWebhookTrashAdapter } from "./webhook-trash-adapter.js";
 import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
 import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";

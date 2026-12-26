@@ -19,7 +19,7 @@
  * `hierarchical`/`status`/`updatedAt`/`version`) — verified by reading the table, not assumed from
  * the plan. `TrashDisplaySpec.subtitle` is optional for exactly this reason.
  */
-import { ENTRY_TRASH_REGISTRATION } from "../entries/entry-trash.js";
+import { ENTRY_TRASH_REGISTRATION } from "./entry-trash.js";
 import { WEBHOOK_TRASH_ENTRY } from "../webhooks/webhook-trash.js";
 import type { TrashEntityType, TrashEntry, TrashRegistry } from "@jini-ai/cms/trash";
 

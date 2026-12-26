@@ -1,6 +1,6 @@
 import { withFollowUps, type TrashAdapter } from "@jini-ai/cms/trash";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
-import { ENTRY_TRASH_REGISTRATION, ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_REGISTRATION, ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/trash/entry-trash";
 import type { TrashDb } from "#src/features/trash/db-port";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
 

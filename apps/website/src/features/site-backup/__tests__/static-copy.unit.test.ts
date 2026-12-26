@@ -1,5 +1,5 @@
 import { prepareStaticReport } from "@jini-ai/devops/backup/site/static-copy";
-import { downloadHtmlSourceEdits } from "../download-html-source-edits.js";
+import { downloadHtmlSourceEdits } from "../../site-export/download-html-source-edits.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

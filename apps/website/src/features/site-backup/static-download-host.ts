@@ -2,7 +2,7 @@ import { extractPlainTextFromHtml } from "@jini-ai/cms/seo";
 import { exportUrlLocations, extractHtmlReferences, outputFileForUrl } from "@jini-ai/devops/static-export";
 import { captureStaticSite as captureJiniStaticSite, type StaticCopyHost, type StaticSitePorts } from "@jini-ai/devops/backup/site/static-copy";
 import { staticDownloadLayout as jiniStaticDownloadLayout, type StaticDownloadHost } from "@jini-ai/devops/backup/site/static-download-layout";
-import { downloadHtmlSourceEdits } from "./download-html-source-edits.js";
+import { downloadHtmlSourceEdits } from "../site-export/download-html-source-edits.js";
 import { sharePathAlias } from "@jini-ai/devops/backup/site/share-file-policy";
 import { validateSharePath } from "./share-file-policy.js";
 import { checkShareLimits } from "./share-policy.js";

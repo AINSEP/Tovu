@@ -1,5 +1,5 @@
 import { clearCollectionEntryTerms } from "../../site-deps/entry-trash-adapter.js";
-import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/trash/entry-trash";
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";

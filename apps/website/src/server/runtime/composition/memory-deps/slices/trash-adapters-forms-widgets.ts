@@ -1,4 +1,4 @@
-import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/trash/entry-trash";
 import { createRecordStoreTrashAdapter, type InMemoryTrashRepo, type TrashAdapter } from "@jini-ai/cms/trash";
 import type { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, StoredFormSubmission } from "@jini-ai/cms/forms";
 import type { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";

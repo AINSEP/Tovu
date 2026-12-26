@@ -9,7 +9,7 @@ import { requireChatDeleteGrant } from "../../contracts/core/chat-delete-grant.j
 import type { MediaProviderDeletePorts } from "../media-generation/provider-card-host.js";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import type { ForgetRemovedEntity } from "@jini-ai/cms/trash";
-import type { StaticPublishToolDeps } from "#src/features/deployments/publish-tool-deps";
+import type { StaticPublishToolDeps } from "#src/features/deployments/index";
 
 /** Host binding (K3): the custom-credential guidance names this host's own read tool, which the engine catalog cannot know. */
 export const PERMANENT_DELETE_SPECS = createPermanentDeleteSpecs({ customCredentialIdSource: "content_read.custom_credential" });

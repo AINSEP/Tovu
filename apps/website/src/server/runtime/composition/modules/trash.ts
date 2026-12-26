@@ -1,4 +1,4 @@
-import { ENTRY_TRASH_TYPE, readCollectionTrashSnapshot } from "#src/features/entries/entry-trash";
+import { ENTRY_TRASH_TYPE, readCollectionTrashSnapshot } from "#src/features/trash/entry-trash";
 import { readLiveSnapshot } from "@jini-ai/cms/trash/sql";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";

@@ -1,4 +1,4 @@
-import { readOwnerChatAttachment as readChatAttachmentForOwner } from "#src/features/media/chat-attachment-reader-host";
+import { readOwnerChatAttachment as readChatAttachmentForOwner } from "#src/features/media/index";
 import { isNativeMessageImage, prepareMessageAttachments } from "@jini-ai/daemon";
 import type { ChatAttachmentReadResult } from "@jini-ai/core/contracts/headless/chat-attachment";
 import { sniffContentType } from "@jini-ai/cms/media";

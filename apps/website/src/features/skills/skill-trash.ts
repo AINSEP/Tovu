@@ -6,7 +6,7 @@ import { loadInstalledSkillToolSources } from "@jini-ai/agentic/skills/site/tool
 import { SkillInputError } from "@jini-ai/agentic/skills/install";
 import { bindRemoveEntity, type TrashActor, type TrashPort } from "@jini-ai/cms/trash";
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
-import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
+import { reportDirectoryRollbackFailure } from "#src/platform/observability/directory-rollback-reporter";
 
 export const SKILL_TRASH_TYPE = "skill";
 
