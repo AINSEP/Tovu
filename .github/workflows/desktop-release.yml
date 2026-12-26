@@ -239,6 +239,10 @@ jobs:
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
       - if: runner.os == 'macOS'
+        name: Native speech helper contract
+        working-directory: apps/desktop
+        run: node --test scripts/smoke-speech-helper.ts
+      - if: runner.os == 'macOS'
         name: Prepare shared macOS assessment checks
         # Assess both shipped copies with the same policy; diagnostics never dump the environment/key.
         # Apple recommends syspolicy_check distribution for apps on macOS 14+:
