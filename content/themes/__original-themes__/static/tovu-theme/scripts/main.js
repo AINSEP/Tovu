@@ -302,12 +302,14 @@
   dialog.addEventListener('close', () => open.focus());
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    query = input.value.trim();
-    if (!query) {
+    const submitted = input.value.trim();
+    if (!submitted) {
       input.value = '';
       input.reportValidity();
       return;
     }
+    // A rejected submission must leave the displayed results and their cursor bound to the same query.
+    query = submitted;
     results.replaceChildren();
     cursor = null;
     more.hidden = true;
