@@ -146,6 +146,27 @@ describe("PushToTalkMicButton", () => {
     }
   });
 
+  it("starts a pointer hold with the primary button and ends it with the same pointer", async () => {
+    const capture = fakeCapture();
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
+    const button = await screen.findByRole("button", { name: "Hold to talk" });
+
+    fireEvent.pointerDown(button, { pointerId: 1, button: 2 });
+    expect(capture.start).not.toHaveBeenCalled();
+
+    await act(async () => { fireEvent.pointerDown(button, { pointerId: 1, button: 0 }); });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.pointerDown(button, { pointerId: 2, button: 0 });
+    fireEvent.pointerUp(button, { pointerId: 2, button: 0 });
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute("aria-pressed", "true");
+
+    await act(async () => { fireEvent.pointerUp(button, { pointerId: 1, button: 0 }); });
+    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("pointercancel stops a recording too — a cancelled pointer (touch scroll, system gesture) never leaves the mic live", async () => {
     const capture = fakeCapture();
     render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
