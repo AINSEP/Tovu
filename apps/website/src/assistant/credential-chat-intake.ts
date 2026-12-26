@@ -1,17 +1,25 @@
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+
+function redactChatText({ text }: { text: string }, _optional = {}) {
+  const masked = text.replace(TOVU_ERROR_REDACTION_OPTIONS.extraPatterns[0].regex, "[token removed]");
+  const result = redactUserText({ text: masked }, {});
+  return { text: result.text, secretRedacted: masked !== text || result.secretRedacted };
+}
 
 /** The chat client sends the whole message object beside the prompt, with its text as typed. */
-function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unknown> }, _options = {}): void {
+function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unknown> }, _options = {}): unknown {
   const message = envelope.userMessage;
   if (!message || typeof message !== "object") return;
   const { content, folders } = message as { content?: unknown; folders?: unknown };
   readPickedFolders({ value: folders }, {});
-  if (typeof content !== "string") return;
-  const redaction = redactUserText({ text: content }, {});
+  if (typeof content !== "string") return folders;
+  const redaction = redactChatText({ text: content }, {});
   envelope.userMessage = { ...message, content: redaction.text };
   // This message is the current turn, so its redaction is a paste signal like the prompt's.
   if (redaction.secretRedacted) envelope.secretRedacted = true;
+  return folders;
 }
 
 /** Parse Tovu's durable envelope without echoing malformed input. @complexity O(contextRef length). */
@@ -24,7 +32,7 @@ function parseAdminRunEnvelope({ contextRef }: { contextRef: string }, _options 
 
 /** Tovu's prompt envelope is durable before daemon parsing; sanitize it before lifecycle acceptance.
  * Only the current user text contributes a new paste signal; prior ingress signals survive retries.
- * The verbatim `userMessage` object is redacted too.
+ * Nested text is redacted during serialization so client metadata cannot bypass intake.
  * @returns A sanitized JSON envelope without mutating the input.
  * @throws When contextRef is not a JSON object.
  * @complexity Redaction cost across the text fields; no I/O.
@@ -33,13 +41,13 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
   const safe = parseAdminRunEnvelope({ contextRef }, {});
   // Validate before durable acceptance; preserve the supplied spelling for chips and model data.
   readPickedFolders({ value: safe.folders }, {});
-  redactEnvelopeUserMessage({ envelope: safe }, {});
+  const messageFolders = redactEnvelopeUserMessage({ envelope: safe }, {});
   // Stateless CLI prompts include history; userPrompt identifies what the human sent THIS turn.
   const currentField = typeof safe.userPrompt === "string" ? "userPrompt" : "prompt";
   for (const field of ['prompt', 'coldStartContext', 'userPrompt'] as const) {
     const text = safe[field];
     if (typeof text !== "string") continue;
-    const redaction = redactUserText({ text }, {});
+    const redaction = redactChatText({ text }, {});
     safe[field] = redaction.text;
     if (field === currentField && redaction.secretRedacted) safe.secretRedacted = true;
   }
@@ -48,5 +56,11 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
   // is a paste signal: history (e.g. a DKIM record from an earlier turn) is still sanitized above,
   // but flagging it put "The user tried to share a credential" on an unrelated message like
   // "https://example.com/ I really like it".
-  return JSON.stringify(safe);
+  return JSON.stringify(safe, function redactNestedText(this: unknown, key: string, value: unknown) {
+    if (typeof value !== "string" || this === safe) return value;
+    // The folder references passed directory validation and must keep their exact spelling.
+    if (this === safe.folders || this === messageFolders) return value;
+    if (this === safe.userMessage && key === "content") return value;
+    return redactChatText({ text: value }, {}).text;
+  });
 }

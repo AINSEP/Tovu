@@ -4,7 +4,7 @@ import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { promptWithSelectedSkills } from "@jini-ai/admin/screens/plugins/selected-skills";
 import { browserQueuedStartPorts, startQueuedDaemonRun } from "@jini-ai/admin/shell/lib/queued-daemon-start";
 import { withAcceptanceCancellation } from "@jini-ai/admin/shell/lib/acceptance-cancellation";
-import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
+import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, pendingStopError, sendPendingRunCancellation } from "./durable-run-subscription";
 import { agUiRunClient } from "./assistant-transport-ag-ui";
 import { RUN_NOTICES } from "@tovu/assistant-run-events";
 import { adminStreamActivity, trackTransportActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
@@ -32,7 +32,7 @@ const client = createAssistantTransportClient({ ports: {
    if (typeof messageId !== "string") return;
    const response = await sendPendingRunCancellation({ messageId, conversationId });
    // A refused cancel still resolves; without this the run keeps going and nothing records why.
-   if (!response.ok) throw new Error(`Stopping the assistant failed (HTTP ${response.status}).`);
+   if (!response.ok) throw await pendingStopError({ response });
   },
   logger: adminLogger,
  }, {}),

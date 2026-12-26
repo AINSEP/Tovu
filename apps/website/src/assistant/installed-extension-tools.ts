@@ -21,6 +21,7 @@
 import { createToolRegistrationScope, toolRegistryRevision, type ToolRegistration, type ToolRegistry } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toolApprovalPolicyFor } from "./assistant-tool-approval-policy.js";
+import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 
 import type { PluginCapabilityToolDeps } from "../features/plugin-runtime/capability-tool-registrations.js";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
@@ -127,11 +128,11 @@ export function attachAssistantToolExtensions(
       for (const registration of registrations) toolApprovalPolicyFor({ registration });
       if (!agentPluginScope && registrations.length === 0) return;
       agentPluginScope ??= createToolRegistrationScope({ registry });
-      agentPluginScope.replace({ registrations });
+      agentPluginScope.replace({ registrations: registrations.map(withSurfaceToolRefusals) });
     },
     register(registration: ToolRegistration) {
       toolApprovalPolicyFor({ registration });
-      registry.register(registration);
+      registry.register(withSurfaceToolRefusals(registration));
     },
   };
   const installed = deps.registerInstalled({ registry: installedRegistry, deps: { ...deps, executablePluginToolRegistry: registry }, log });
