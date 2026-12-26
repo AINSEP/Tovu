@@ -1,4 +1,6 @@
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
+import { toEntryOutbox } from "@jini-ai/cms/entries";
+import { randomUUID } from "node:crypto";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -339,11 +341,11 @@ test("admin widgets embeds: insert -> reorder -> remove against a real generic e
 
   await deps.identityReady;
   await registerContentType({
-    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: deps.outbox },
+    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: "system", workspaceId: deps.workspaceId, key: "article", label: "Article", fields: [] },
   });
   const hostCreated = await createEntry({
-    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: deps.outbox },
+    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: "system", actor: { id: "system", kind: "system" }, workspaceId: deps.workspaceId, type: "article", slug: "route-test-host", title: "Host", fieldsJson: { ext: { site: {} } }, bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this paragraph" }] }] } },
   });
   if (!hostCreated.ok) throw hostCreated.error;
@@ -1063,11 +1065,11 @@ test("admin widgets agent tools: widgets.remove removes a region placement (regi
   const { createEntry } = await import("@jini-ai/cms/entries");
   const { PRE_AUTHORIZED } = await import("@jini-ai/cms/widgets");
   await registerContentType({
-    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: deps.outbox },
+    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: "system", workspaceId: deps.workspaceId, key: "article", label: "Article", fields: [] },
   });
   const hostCreated = await createEntry({
-    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: deps.outbox },
+    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: "system",
       actor: { id: "system", kind: "system" },
@@ -1365,11 +1367,11 @@ test("admin widgets embed-remove route: rejects wrong workspace and a missing ba
   const { createEntry } = await import("@jini-ai/cms/entries");
   const { PRE_AUTHORIZED } = await import("@jini-ai/cms/widgets");
   await registerContentType({
-    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: deps.outbox },
+    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: "system", workspaceId: deps.workspaceId, key: "article", label: "Article", fields: [] },
   });
   const hostCreated = await createEntry({
-    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: deps.outbox },
+    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: "system",
       actor: { id: "system", kind: "system" },
@@ -1481,11 +1483,11 @@ test("admin widgets regions-list/region-get: reject wrong workspace and no-permi
   const { createEntry } = await import("@jini-ai/cms/entries");
   const { PRE_AUTHORIZED } = await import("@jini-ai/cms/widgets");
   await registerContentType({
-    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: deps.outbox },
+    deps: { repo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: "system", workspaceId: deps.workspaceId, key: "article", label: "Article", fields: [] },
   });
   const wrongTypeEntry = await createEntry({
-    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: deps.outbox },
+    deps: { entryRepo: deps.entryRepo, contentTypeRepo: deps.contentTypeRepo, clock: deps.clock, ids: deps.idGen, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: "system",
       actor: { id: "system", kind: "system" },
