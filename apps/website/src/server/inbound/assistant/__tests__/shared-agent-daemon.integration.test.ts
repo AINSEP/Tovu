@@ -35,7 +35,7 @@ async function harness() {
   async function site(instance: number, siteLabel: string, db: "memory" | "sqlite" = "memory", options: {
     prepare?: { entered(): void; resume: Promise<void> };
     probeBridge?: SiteScopeOptions["probeBridge"];
-    onStoreOpened?: NonNullable<SiteScopeOptions["coreOptions"]>["onStoreOpened"];
+    onResourceOpened?: NonNullable<SiteScopeOptions["coreOptions"]>["onResourceOpened"];
   } = {}) {
     const dir = join(root, `${instance}-${siteLabel}`);
     await mkdir(dir, { recursive: true });
@@ -56,8 +56,7 @@ async function harness() {
       JINI_AGENT_DAEMON_URL: `${url}/s/${instance}-${siteLabel}` };
     const scope = await createSiteScope({ siteId: "workspace-local", env, token: `rpc-${instance}-${siteLabel}`, idlePark }, {
       probeBridge: options.probeBridge ?? (async () => {}), coreOptions: {
-        onStoreOpened: options.onStoreOpened,
-        storage: { kind: "sqlite" },
+        onResourceOpened: options.onResourceOpened,
         fetch: async (_input, init) => {
           assert.equal(new Headers(init?.headers).get("authorization"), `Bearer rpc-${instance}-${siteLabel}`);
           const request = JSON.parse(String(init?.body)) as { operation: string; input?: { namespace?: string } };
@@ -304,7 +303,7 @@ test("a supplied probe failure closes the opened resource before rejecting with 
   try {
     await assert.rejects(h.site(0, "probe", "memory", {
       probeBridge: async () => { throw sentinel; },
-      onStoreOpened: ({ resource }) => {
+      onResourceOpened: ({ resource }) => {
         const close = resource.close.bind(resource);
         resource.close = async () => { await close(); closed = true; };
       },

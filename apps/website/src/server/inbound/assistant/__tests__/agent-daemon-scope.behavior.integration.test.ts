@@ -149,7 +149,7 @@ mock.module("@jini-ai/agent-runtime/custom-instructions", { namedExports: { ...i
 } });
 mock.module("../../../runtime/composition/agent-daemon-core-deps.js", { namedExports: { ...core,
   createAgentDaemonCoreDeps: async (required: Parameters<typeof core.createAgentDaemonCoreDeps>[0], optional: core.AgentDaemonCoreOptions = {}) => {
-    const actual = await core.createAgentDaemonCoreDeps(required, { ...optional, onStoreOpened: ({ resource }) => optional.onStoreOpened?.({ resource: {
+    const actual = await core.createAgentDaemonCoreDeps(required, { ...optional, onResourceOpened: ({ resource }) => optional.onResourceOpened?.({ resource: {
       close: async () => { await resource.close(); if (controls.storeCloseError) throw controls.storeCloseError; },
     } }) });
     const store = actual.agentSessions;
@@ -240,11 +240,20 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   const address = server.address(); assert.ok(address && typeof address !== "string", "the harness listens on a TCP address");
   const url = `http://127.0.0.1:${address.port}`;
   const token = "scope-behavior-token";
+  const sessions = new Map<string, string>();
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string } };
+    const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string; conversationId?: string; agentId?: string; sessionId?: string } };
+    const sessionKey = JSON.stringify([request.input?.conversationId, request.input?.agentId]);
+    if (request.operation === "sessionSet") {
+      const sessionId = request.input?.sessionId;
+      assert.ok(typeof sessionId === "string");
+      sessions.set(sessionKey, sessionId);
+    }
+    if (request.operation === "sessionClear") sessions.delete(sessionKey);
+    if (request.operation === "sessionGet") return Response.json({ value: sessions.get(sessionKey) ?? null });
     return Response.json({ value: request.operation === "bootstrap" ? {
       workspaceId: "behavior", ownerPrincipalId: "owner", siteBinding: { dir, name: "behavior" },
       siteStoragePaths: { contentDbPath: join(dir, "content.db"), mediaUploadsDir: join(dir, "uploads"), chatAttachmentsDir: join(dir, "attachments") },
