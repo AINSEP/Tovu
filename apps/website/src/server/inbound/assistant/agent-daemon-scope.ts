@@ -144,7 +144,7 @@ function scopeConfiguration({ siteId, env: suppliedEnv, token }: { siteId: strin
  * @param optional Retained-client test seams and browser lease.
  * @returns An authenticated app, scoped lifecycle and idempotent site-only drain.
  * @throws On authenticated bootstrap/binding mismatch or retained-resource initialization failure.
- * @complexity One configured leaf client and bounded lifecycle/catalog/attachment owners per site.
+ * @complexity One site client and bounded lifecycle/catalog/attachment owners per site.
  */
 export async function createSiteScope({ siteId, env: suppliedEnv, token, idlePark: processActivity }: { siteId: string; env: NodeJS.ProcessEnv; token: string; idlePark: ReturnType<typeof createAgentDaemonIdlePark> }, optional: SiteScopeOptions = {}): Promise<SiteScope> {
   const { env, authEnv, daemonUrl, port, siteDir } = scopeConfiguration({ siteId, env: suppliedEnv, token });
@@ -170,7 +170,7 @@ const bashProhibitionEnabled = resolveBashProhibitionEnabled(env);
 // Site writes now execute in the server: its bus/drainer delivers their outbox events. There is
 // no enqueue-only outbox or disconnected durable ledger in this process, including memory mode.
 const routeDeps = await createAgentDaemonCoreDeps({ env, token: siteToolToken }, { ...optional.coreOptions,
-  onStoreOpened: ({ resource }, _optional = {}) => { daemonStore = resource; optional.coreOptions?.onStoreOpened?.({ resource }); } });
+  onResourceOpened: ({ resource }, _optional = {}) => { daemonStore = resource; optional.coreOptions?.onResourceOpened?.({ resource }); } });
 // Provider plugins stay at the site owner (including project settings/migrations). Forward process
 // diagnostics with their daemon attribution; a fatal drain never disposes the server's providers.
 // Process error handlers belong to the entry; this scope retains its own tracker and trace sink.

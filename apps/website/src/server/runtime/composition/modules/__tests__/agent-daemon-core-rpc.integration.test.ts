@@ -94,9 +94,12 @@ test("an accepted memory-mode answer reaches CLI launch through the site's attem
   const saved = await f.server.chatRunLedger.durable!.find({ runId: "daemon-test-run" }, {});
   assert.equal(await f.core.getSessionForAttempt({ runId: "daemon-test-run" }), "cli-session");
   assert.equal(saved?.sessionId, "cli-session"); assert.equal(saved?.child?.startedAt, "child-start");
-  // Re-evaluate the actual launch assembly after early capture. This fixture captures executor
-  // input; it never launches a second CLI. The daemon-local memory map intentionally has no locator.
-  assert.equal(await f.core.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), null);
+  // Re-evaluate the actual launch assembly after early capture without launching a second CLI.
+  // Both the legacy session lookup and the accepted-attempt lookup read the site's saved locator.
+  const later = await createAgentDaemonCoreDeps({ env: { TOVU_SITE_LISTENER_ORIGIN: f.baseUrl }, token: f.token });
+  t.after(() => later.close().catch(() => {}));
+  assert.equal(await f.core.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), "cli-session");
+  assert.equal(await later.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), "cli-session");
   const resumed = await captureDaemonRun(f.context, { request: { agentId: "codex" }, bindings: {
     routeDeps: f.core, liveRunTracker: createLiveRunTracker({}, {}), waitForStoppingRuns, STOPPING_RUN_WAIT_MS, CONCURRENT_RUN_REFUSAL_MESSAGE,
   } });

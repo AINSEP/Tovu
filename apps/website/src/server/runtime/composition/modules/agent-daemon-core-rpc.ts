@@ -4,7 +4,7 @@ import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
-import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, daemonStoreRequest, type DaemonStoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
 import { appendPeerMessage } from "./assistant-run-acceptance.js";
 import { readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -18,7 +18,7 @@ import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" | "chatHistory" |
-  "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
+  "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
   "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
@@ -30,17 +30,56 @@ type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBindin
  */
 export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: InternalRouteTarget; deps: CoreDeps; env: NodeJS.ProcessEnv }, _options = {}): void {
   const handler: RequestHandler = (req, res, next) => {
-    const parsed = daemonCoreRequest.safeParse(req.body);
-    const playbook = parsed.success ? false : daemonPlaybookRequest.safeParse(req.body).success;
-    const peer = daemonPeerRequest.safeParse(req.body);
-    if (!parsed.success && !playbook && !peer.success) { res.status(400).json({ error: "invalid retained-state request" }); return; }
-    const work: Promise<unknown> = parsed.success ? dispatch({ deps, request: parsed.data })
-      : peer.success ? appendPeerMessage({ deps, input: peer.data.input }) : sitePlaybook({ deps });
+    const work = parseCoreCall({ deps, body: req.body });
+    if (!work) {
+      res.status(400).json({ error: "invalid retained-state request" });
+      return;
+    }
     void work.then(value => {
       res.status(200).set("cache-control", "no-store").json({ value: value ?? null, traceCapture: deps.aiTraceSink?.capture ?? "metadata" });
     }).catch(next);
   };
   router.post("/internal/agent-daemon-core", requireToolExecutionCallerExpress({ env }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }), json({ limit: "16mb" }), handler);
+}
+
+function parseCoreCall({ deps, body }: { deps: CoreDeps; body: unknown }, _optional = {}): Promise<unknown> | undefined {
+  const core = daemonCoreRequest.safeParse(body);
+  if (core.success) return dispatch({ deps, request: core.data });
+  const stores = daemonStoreRequest.safeParse(body);
+  if (stores.success) return dispatchStore({ deps, request: stores.data });
+  const peer = daemonPeerRequest.safeParse(body);
+  if (peer.success) return appendPeerMessage({ deps, input: peer.data.input });
+  if (daemonPlaybookRequest.safeParse(body).success) return sitePlaybook({ deps });
+  return undefined;
+}
+
+async function dispatchStore({ deps, request }: { deps: CoreDeps; request: DaemonStoreRequest }, _optional = {}): Promise<unknown> {
+  switch (request.operation) {
+    case "sessionGet": return deps.agentSessions.getSessionId(request.input);
+    case "sessionSet": return deps.agentSessions.setSessionId(request.input);
+    case "sessionClear": return deps.agentSessions.clearSessionId(request.input);
+    case "auditAppend": return appendAudit({ deps, input: request.input });
+    default: return dispatchApproval({ deps, request });
+  }
+}
+
+async function dispatchApproval({ deps, request }: {
+  deps: CoreDeps;
+  request: Extract<DaemonStoreRequest, { operation: "approvalHas" | "approvalHasIdentity" | "approvalGrant" }>;
+}, _optional = {}): Promise<unknown> {
+  const approvals = deps.conversationToolApprovals;
+  if (!approvals) throw new DaemonCoreError({ reason: "site approval store is unavailable" });
+  switch (request.operation) {
+    case "approvalHas": return approvals.has(request.input);
+    case "approvalHasIdentity": return approvals.hasIdentity?.(request.input) ?? false;
+    case "approvalGrant": return approvals.grant(request.input);
+  }
+}
+
+async function appendAudit({ deps, input }: { deps: CoreDeps; input: Extract<DaemonStoreRequest, { operation: "auditAppend" }>["input"] }, _optional = {}): Promise<void> {
+  const { detail, workspaceId, ...event } = input;
+  if (workspaceId !== deps.workspaceId) throw new DaemonCoreError({ reason: "foreign audit workspace" });
+  await deps.toolAttemptAuditSink.append({ ...event, workspaceId }, detail === undefined ? {} : { detail });
 }
 
 /** Indexed owner operations. Never accept a workspace override or create an accepted attempt.
