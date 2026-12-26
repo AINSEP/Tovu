@@ -1,3 +1,5 @@
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
+import { shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import type { TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 /**
@@ -188,7 +190,7 @@ function agUiContextRef({ run, principalId }: { run: AgUiRunInput; principalId: 
     ...(run.secretRedacted ? { secretRedacted: true } : {}) });
 }
 
-type AgUiRouteDeps = Pick<RouteDeps, "tracker" | "observability" | "chatRunLedger" | "workspaceId">
+type AgUiRouteDeps = Pick<RouteDeps, "tracker" | "observability" | "chatRunLedger" | "workspaceId" | "getEffective" | "settingsRepo" | "assistantSettingsReady">
   & Pick<Parameters<typeof assistantRunAcceptancePorts>[0]["deps"], "assistantDaemonDemand">;
 
 /** The durable start: accept (or replay) the owned run through the same acceptance `/api/runs`
@@ -462,6 +464,10 @@ async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, {
   if (!run) {
     res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
     return undefined;
+  }
+  if (await shouldBlockCredentialMessage({ detected: run.secretRedacted, deps })) {
+    res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+    return;
   }
   const durable = resolveDurableStart({ body, res, deps }, {});
   if (durable) return handleDurableAgUiRun({ req, res, run, identity: durable.identity, ports: durable.ports, deps }, approvals ? { approvals } : {});

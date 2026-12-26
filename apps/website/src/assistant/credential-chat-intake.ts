@@ -1,3 +1,5 @@
+import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
+import type { getEffective, SettingsRepoPort } from "@jini-ai/core/settings";
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
 
@@ -49,4 +51,21 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
   // but flagging it put "The user tried to share a credential" on an unrelated message like
   // "https://example.com/ I really like it".
   return JSON.stringify(safe);
+}
+
+/** Read policy only when the current message matched the existing detector. Older history can
+ * still be redacted independently without preventing a new message. */
+export async function shouldBlockCredentialMessage(
+  { detected, deps }: {
+    detected: unknown;
+    deps: { getEffective: typeof getEffective; settingsRepo: SettingsRepoPort; workspaceId: string; assistantSettingsReady?: Promise<unknown> };
+  },
+  _optional = {},
+): Promise<boolean> {
+  if (detected !== true) return false;
+  await deps.assistantSettingsReady;
+  const setting = await deps.getEffective({
+    deps: { repo: deps.settingsRepo }, ...CREDENTIAL_MESSAGE_POLICY, scopeContext: { workspaceId: deps.workspaceId },
+  });
+  return setting?.value === true;
 }
