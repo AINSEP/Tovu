@@ -25,6 +25,9 @@ function sourceWith(capture: PushToTalkCapture = fakeCapture()) {
   return (bridge: VoiceInputPort): VoiceInputSource => ({ isAvailable: () => bridge.isAvailable(), createCapture: () => capture });
 }
 
+/** A real mouse, pen or touch press. Synthetic events default to a non-primary pointer, which is ignored. */
+const PRIMARY = { bubbles: true, isPrimary: true, button: 0 };
+
 describe("PushToTalkMicButton", () => {
   it("renders nothing while the availability probe is in flight", () => {
     const port = fakePort({ isAvailable: () => new Promise(() => {}) });
@@ -66,7 +69,7 @@ describe("PushToTalkMicButton", () => {
     const button = await screen.findByRole("button");
 
     await act(async () => {
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", PRIMARY));
     });
 
     expect(capture.start).not.toHaveBeenCalled();
@@ -86,14 +89,14 @@ describe("PushToTalkMicButton", () => {
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByRole("button").className).toContain("jini-push-to-talk--recording");
     expect(screen.getByRole("button", { name: "Recording — release to insert" })).toBeInTheDocument();
 
     await act(async () => {
-      screen.getByRole("button").dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      screen.getByRole("button").dispatchEvent(new PointerEvent("pointerup", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false"));
     expect(onTranscript).toHaveBeenCalledWith("publish the homepage");
@@ -105,7 +108,7 @@ describe("PushToTalkMicButton", () => {
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true"));
 
@@ -113,7 +116,7 @@ describe("PushToTalkMicButton", () => {
       // React synthesizes its non-bubbling `onPointerLeave` from the native, bubbling `pointerout`
       // event (the same "over/out pair" delegation it uses for `onMouseLeave`) — dispatching a raw
       // `pointerleave` here would never reach the delegated listener at all.
-      screen.getByRole("button").dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+      screen.getByRole("button").dispatchEvent(new PointerEvent("pointerout", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false"));
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
@@ -137,8 +140,8 @@ describe("PushToTalkMicButton", () => {
         vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS);
       });
       expect(button).toHaveAttribute("aria-pressed", "true");
-      fireEvent.pointerDown(button);
-      fireEvent.pointerOut(button);
+      fireEvent.pointerDown(button, PRIMARY);
+      fireEvent.pointerOut(button, PRIMARY);
       expect(button).toHaveAttribute("aria-pressed", "true");
       expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
 
@@ -155,12 +158,12 @@ describe("PushToTalkMicButton", () => {
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {
-      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      button.dispatchEvent(new PointerEvent("pointerdown", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true"));
 
     await act(async () => {
-      screen.getByRole("button").dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+      screen.getByRole("button").dispatchEvent(new PointerEvent("pointercancel", PRIMARY));
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false"));
     expect(capture.cancel).toHaveBeenCalledTimes(1);

@@ -111,15 +111,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** A real press. Synthetic events default to a non-primary pointer, which the button ignores. */
+const PRIMARY = { isPrimary: true, button: 0 };
+
 describe("a released voice hold, against the real ChatPane composer", () => {
   it("puts the exact transcript into the draft and does not send it", async () => {
     const transport = createRecordingTransport();
     render(<VoiceComposerHarness transport={transport} transcript="the future of local-first software" />);
     const mic = await findMicButton();
 
-    fireEvent.pointerDown(mic);
+    fireEvent.pointerDown(mic, PRIMARY);
     await flush();
-    fireEvent.pointerUp(mic);
+    fireEvent.pointerUp(mic, PRIMARY);
     await flush();
 
     expect(composerTextarea()).toHaveValue("the future of local-first software");
@@ -135,9 +138,9 @@ describe("a released voice hold, against the real ChatPane composer", () => {
 
     fireEvent.change(composerTextarea(), { target: { value: draft } });
 
-    fireEvent.pointerDown(mic);
+    fireEvent.pointerDown(mic, PRIMARY);
     await flush();
-    fireEvent.pointerUp(mic);
+    fireEvent.pointerUp(mic, PRIMARY);
     await flush();
 
     expect(composerTextarea()).toHaveValue("summarise the release notes and check the deploy log");
