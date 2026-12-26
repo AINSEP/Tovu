@@ -152,6 +152,12 @@ describe("restore points list", () => {
     expect(screen.getByText("No restore points yet.")).toBeInTheDocument();
   });
 
+  it("distinguishes two restore buttons whose timestamps display the same minute", () => {
+    renderRecovery({ points: [POINT, { ...POINT, id: "same-minute", createdAt: "2026-08-01T12:34:45.000Z" }] });
+    expect(screen.getByRole("button", { name: "Restore… 2026-08-01 12:34 (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore… 2026-08-01 12:34 (2)" })).toBeInTheDocument();
+  });
+
   it("renders timestamp, trigger, and cost-class columns", () => {
     renderRecovery({ points: [POINT] });
     const pointRow = screen.getByRole("button", { name: "Restore… 2026-08-01 12:34" }).closest("tr")!;

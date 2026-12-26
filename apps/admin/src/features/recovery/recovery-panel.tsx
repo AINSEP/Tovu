@@ -20,12 +20,33 @@ const recoveryKit: RecoveryProps["kit"] = { DataTable, I18nProvider: RecoveryI18
 /** Module-level so `useRecoveryNavigation`'s memoized handlers stay stable across renders. */
 const recoveryNavigationPort = { navigate };
 
+type RecoveryController = ReturnType<typeof useWiredRecovery>;
+
+function restoreRowNames({ points, locale }: Pick<RecoveryController, "points" | "locale">) {
+  const byName = new Map<string, string[]>();
+  for (const point of points ?? []) {
+    const name = restoreButtonAccessibleName({ locale, point, viewerTimeZone: VIEWER_TIME_ZONE });
+    const rows = byName.get(name) ?? [];
+    rows.push(point.id);
+    byName.set(name, rows);
+  }
+  const byId = new Map<string, string>();
+  for (const [name, rows] of byName) {
+    // Multiple points may share the displayed minute. Keep the visible label and number only ties.
+    rows.forEach((id, index) => byId.set(id, rows.length === 1 ? name : `${name} (${index + 1})`));
+  }
+  return byId;
+}
+
 export function Recovery({ useRecoveryHook = useWiredRecovery, useRestoreFlowHook = useWiredRestoreFlow,
   useRecoveryNavigationHook = useRecoveryNavigation, ...props }: Pick<RecoveryProps, "tabId"> & Partial<Pick<RecoveryProps, "useRecoveryHook" | "useRestoreFlowHook" | "useRecoveryNavigationHook">>) {
-  return <JiniRecovery {...props} useRecoveryHook={useRecoveryHook} useRestoreFlowHook={useRestoreFlowHook}
+  const recovery = useRecoveryHook();
+  const names = restoreRowNames(recovery);
+  return <JiniRecovery {...props} useRecoveryHook={() => recovery} useRestoreFlowHook={useRestoreFlowHook}
     useRecoveryNavigationHook={useRecoveryNavigationHook} navigationPort={recoveryNavigationPort}
     kit={recoveryKit} ServerLabel={ServerLabel}
     dictionaries={SETTINGS_DIALOG_DICTIONARIES} viewerTimeZone={VIEWER_TIME_ZONE}
     copy={{ t, sinceDiscardMessage, discardCountLine, baselineUnavailableMessage, restorePlanReadyMessage, restoreDoneMessage,
-      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone, restoreButtonAccessibleName }} />;
+      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone,
+      restoreButtonAccessibleName: input => names.get(input.point.id) ?? restoreButtonAccessibleName(input) }} />;
 }
