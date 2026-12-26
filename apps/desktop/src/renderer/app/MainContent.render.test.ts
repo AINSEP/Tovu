@@ -68,16 +68,16 @@ test('MainContent: a created site is announced as ready, with its token outcome 
 
 test('ProjectsBody: loading, then a failed list, each replace the body with their own message', async (t) => {
   const loading = await renderContent(t, { projectsLoading: true, loadError: 'ignored while loading', projects: [site({ id: 'a' })] });
-  assert.equal(loading.container.querySelector('.empty__body')?.textContent, 'Loading projects…');
+  assert.equal(loading.container.querySelector('.empty__body[role="status"]')?.textContent, 'Loading projects…');
   assert.equal(loading.grid(), null);
   const failed = await renderContent(t, { loadError: 'Couldn\'t load projects.', projects: [site({ id: 'a' })] });
-  assert.equal(failed.container.querySelector('.empty__body')?.textContent, 'Couldn\'t load projects.');
+  assert.equal(failed.container.querySelector('.empty__body[role="alert"]')?.textContent, 'Couldn\'t load projects.');
   assert.equal(failed.grid(), null);
 });
 
 test('ProjectsBody: a failed rescan is reported alongside the grid, never in place of it', async (t) => {
   const view = await renderContent(t, { rescanError: 'scan root unreadable', projects: [site({ id: 'a' })] });
-  assert.equal(view.container.querySelector('p.empty__body')?.textContent, 'scan root unreadable');
+  assert.equal(view.container.querySelector('p.empty__body[role="alert"]')?.textContent, 'scan root unreadable');
   assert.ok(view.grid(), 'the websites already on screen stay');
   await view.click({ el: view.grid() });
   assert.deepEqual(view.opened, ['a'], 'and stay openable');

@@ -38,7 +38,7 @@ describe("Admin UI tabs", () => {
   });
 
   it.each(Object.keys(ADMIN_THEMES_DICT))("supplies Admin UI copy in the existing %s dictionary", (locale) => {
-    for (const key of ["Admin UI", "Studio", "Theme", "Appearance"]) {
+    for (const key of ["Admin UI", "Studio", "Theme", "Appearance", "Loading…", "Try again", "Couldn't load theme settings."]) {
       expect(ADMIN_THEMES_DICT[locale]?.[key]).toEqual(expect.any(String));
       expect(ADMIN_THEMES_DICT[locale]?.[key]?.length).toBeGreaterThan(0);
     }

@@ -45,7 +45,7 @@ import { namePasteHandler } from '../contracts/site-name.js';
  */
 import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, closeMenuThen, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
 import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
-import { useDismissibleDropdown } from '@jini-ai/ui/browser';
+import { useDismissibleDropdown, useMenuKeyboard } from '@jini-ai/ui/browser';
 import { useWiredSiteListPrefs } from './use-site-list-prefs.hooks.js';
 import { useSiteRename, renameInputKeyDown, showsInvalidNameHint } from './use-site-rename.hooks.js';
 import { useSiteActions } from './use-site-actions.hooks.js';
@@ -595,18 +595,13 @@ function CardActions({
  * has not caught up yet, and a menu offering "Open in browser" for a site that is mid-stop would
  * hand the browser a port about to close. See `use-site-power.hooks.ts`.
  *
- * @complexity O(1) — one hook, three fixed entries (Rename, Hide, Delete/Remove) plus one conditional
+ * @complexity O(1) — three fixed entries (Rename, Hide, Delete/Remove) plus one conditional
  *   (Open in browser).
  */
 function SiteCardMenu({
-  project,
-  status,
-  copy,
-  hidden,
-  onToggleHidden,
-  onRename,
-  onRequestDelete,
-  actions, useDismissibleDropdownHook = useDismissibleDropdown,
+  project, status, copy, hidden, actions,
+  onToggleHidden, onRename, onRequestDelete,
+  useDismissibleDropdownHook = useDismissibleDropdown,
 }: {
   project: SiteRecord;
   status: SiteRecord['status'];
@@ -618,15 +613,16 @@ function SiteCardMenu({
   actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
 }) {
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
+  const { menuRef, triggerRef, onMenuKeyDown } = useMenuKeyboard<HTMLDivElement, HTMLButtonElement>({ open });
   const running = status === 'running';
+  const menuLabel = `More actions for ${project.displayName}`;
 
   // Every entry closes the menu first, then acts. See `closeMenuThen`.
   const choose = closeMenuThen({ setOpen });
 
   return (
     <div
-      className="card__menu"
-      ref={containerRef}
+      className="card__menu" ref={containerRef}
       // The card is the open target for BOTH clicks and keys, so every event that starts in here
       // must stop here. See `CardConfirmOverlay` below, which carries the identical pair.
       onClick={(event) => event.stopPropagation()}
@@ -634,12 +630,12 @@ function SiteCardMenu({
     >
       <button
         type="button"
-        className="card__menubutton"
+        className="card__menubutton" ref={triggerRef}
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-haspopup="true"
-        title={`More actions for ${project.displayName}`}
-        aria-label={`More actions for ${project.displayName}`}
+        title={menuLabel}
+        aria-label={menuLabel}
       >
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <circle cx="8" cy="3.25" r="1.35" />
@@ -648,7 +644,7 @@ function SiteCardMenu({
         </svg>
       </button>
       {open && (
-        <div className="card__menulist" role="menu">
+        <div className="card__menulist" role="menu" aria-label={menuLabel} ref={menuRef} onKeyDown={onMenuKeyDown}>
           <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onRename })}>
             Rename…
           </button>
