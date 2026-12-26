@@ -90,6 +90,18 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
   }
 
   if (!mode) return null;
+  return <LocalAccessControls {...{ t, mode, busy, notice, reason, change, copy }} />;
+}
+
+function LocalAccessControls({ t, mode, busy, notice, reason, change, copy }: {
+  t: (key: string) => string;
+  mode: Mode;
+  busy: boolean;
+  notice: string;
+  reason: string;
+  change: (input: Settings) => Promise<void>;
+  copy: () => Promise<void>;
+}) {
   return (
     <section className="jini-settings-section" aria-label={t("Local access")}>
       <div className="jini-settings-subsection">
