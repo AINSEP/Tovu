@@ -30,9 +30,9 @@ import { indexedDescriptionFor, KEYWORD_MARKER } from "./tool-search-keywords.js
  * domain ships a single-item reader names it as `get`. A card whose domain ships only a list reader
  * that returns the WHOLE set names `listLookup` instead, and an id is served by that same list
  * handler's result filtered to the matching item — so its permission check, visibility rules and
- * view shape are the list's own, with no second per-resource reader to drift from it. A paginated
- * or status-filtered list (comment moderation queue) cannot answer "does id X exist" from one
- * page, so those cards get no lookup. A card never carries both: a hand-written get always wins.
+ * view shape are the list's own, with no second per-resource reader to drift from it. A paged list
+ * is walked by its `nextCursor`; a status-filtered one (comment moderation queue) cannot answer
+ * "does id X exist", so it gets no lookup. A card never carries both: a hand-written get always wins.
  */
 
 /**
@@ -182,7 +182,7 @@ function sourceRegistration({ byId, toolId }: { byId: ReadonlyMap<string, ToolRe
  *         message names how to list valid ids, or that a truncated list makes the miss inconclusive).
  * @throws {Error} when the list result lacks a declared source array — a shape drift in the list
  *         reader, which must not read as "not found".
- * @complexity O(n) in the listed items; one list call, no per-item I/O of its own.
+ * @complexity O(n) in the listed items; one list call per page, no per-item I/O of its own.
  */
 function lookupInList(required: { resource: string; listToolId: string; lookup: ListLookup; list: ToolHandler }, _options = {}): ToolHandler {
   const { resource, listToolId, lookup, list } = required;
@@ -191,33 +191,50 @@ function lookupInList(required: { resource: string; listToolId: string; lookup: 
     const input = requireInputRecord({ input: ctx.input });
     const id = requireString({ input, key: lookup.idProperty });
     const listInput = Object.fromEntries(Object.entries(input).filter(([key]) => key !== lookup.idProperty));
-    const listed = { value: await list({ ...ctx, input: listInput }) };
-    if (!isRecord(listed)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
 
-    const filtered: Record<string, unknown[]> = {};
-    let matches = 0;
-    for (const source of lookup.sources) {
-      const items = listed.value[source.itemsKey];
-      if (!Array.isArray(items)) {
-        throw new Error(`content-read-tool.ts: '${listToolId}' result has no '${source.itemsKey}' array — the ${cardId} lookup is out of date`);
-      }
-      const matchingItems = items.filter((item) => valueAtPath({ item: item, path: source.idPath }) === id);
-      filtered[source.itemsKey] = matchingItems;
-      matches += matchingItems.length;
-    }
-    if (matches > 0) {
-      const context = Object.fromEntries((lookup.contextKeys ?? [])
-        .filter(key => Object.hasOwn(listed.value, key)).map(key => [key, listed.value[key]]));
-      return { ...context, ...filtered };
-    }
+    // A paged list (media) holds most items past its first page, so a miss is only a miss once
+    // `nextCursor` runs out. A repeated cursor ends the walk rather than looping forever.
+    const seen = new Set<unknown>();
+    let cursor: unknown;
+    let page: Record<string, unknown>;
+    do {
+      seen.add(cursor);
+      const listed = { value: await list({ ...ctx, input: cursor === undefined ? listInput : { ...listInput, cursor } }) };
+      if (!isRecord(listed)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
+      page = listed.value;
+      const match = matchInPage({ page, lookup, id, listToolId, cardId });
+      if (match) return match;
+      cursor = typeof page.nextCursor === "string" ? page.nextCursor : undefined;
+    } while (!seen.has(cursor));
 
     throw new ToolInputError({
       message:
-        listed.value.truncated === true
+        page.truncated === true
           ? `${resource} '${id}' was not found among the listed items, but ${cardId}'s list is truncated, so it may still exist`
           : `${resource} '${id}' was not found — call ${cardId} without id to list valid ids`,
     });
   };
+}
+
+/** One list page narrowed to the items carrying `id`, in the list's own shape, or `undefined` when
+ *  this page holds none. */
+function matchInPage(required: { page: Record<string, unknown>; lookup: ListLookup; id: string; listToolId: string; cardId: string }, _optional = {}): Record<string, unknown> | undefined {
+  const { page, lookup, id, listToolId, cardId } = required;
+  const filtered: Record<string, unknown[]> = {};
+  let matches = 0;
+  for (const source of lookup.sources) {
+    const items = page[source.itemsKey];
+    if (!Array.isArray(items)) {
+      throw new Error(`content-read-tool.ts: '${listToolId}' result has no '${source.itemsKey}' array — the ${cardId} lookup is out of date`);
+    }
+    const matchingItems = items.filter((item) => valueAtPath({ item: item, path: source.idPath }) === id);
+    filtered[source.itemsKey] = matchingItems;
+    matches += matchingItems.length;
+  }
+  if (matches === 0) return undefined;
+  const context = Object.fromEntries((lookup.contextKeys ?? [])
+    .filter(key => Object.hasOwn(page, key)).map(key => [key, page[key]]));
+  return { ...context, ...filtered };
 }
 
 /** The synthetic get-side schema a {@link ListLookup} card feeds {@link unionInputSchema}. */

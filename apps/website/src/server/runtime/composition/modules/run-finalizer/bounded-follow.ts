@@ -7,6 +7,8 @@ import type { RunTimerPort, RunWatchOutcome } from "@jini-ai/chat/core/durable-r
 import type { StreamReader, StreamResult } from "./stream.js";
 import { interruptionEvents, stopWatch, type Watch } from "./watch-state.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { reportSafely } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 
 /**
  * @file Follows one watched run to a terminal outcome or to a bounded resolution. A dropped or
@@ -75,6 +77,25 @@ export function delay({ timers, ms }: { timers: RunTimerPort; ms: number }, _opt
   return new Promise<void>((resolve) => {
     timers.schedule({ delayMs: ms, run: resolve });
   });
+}
+
+/** A write that ends or hands off a watch is tried three times: one storage fault must not leave
+ * the row `running` with nothing watching it. The last failure propagates to the watch's log.
+ * @complexity At most three writes and two timers. */
+export async function writeWithRetry(
+  { timers, delayMs, runId, write }: { timers: RunTimerPort; delayMs: number; runId: string; write: () => Promise<unknown> },
+  _optional = {},
+): Promise<void> {
+  for (let retries = 2; retries > 0; retries--) {
+    try {
+      await write();
+      return;
+    } catch (error) {
+      reportSafely({ report: () => console.warn(`[assistant-run-finalizer] write for run ${runId} failed; trying again`, describeErrorForLog({ err: error })) });
+      await delay({ timers, ms: delayMs });
+    }
+  }
+  await write();
 }
 
 function probeOwner({ ports, watch }: { ports: FollowerPorts; watch: Watch }, _optional = {}): Promise<number | null> {

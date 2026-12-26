@@ -18,7 +18,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { verifyAttemptChildDead } from "#src/server/inbound/assistant/attempt-process-identity";
 
 import { createHttpRunDaemonClient, type RunDaemonClient } from "../run-daemon-http-client.js";
-import { createFollower, delay, probeRun, type Follower } from "./bounded-follow.js";
+import { createFollower, delay, probeRun, writeWithRetry, type Follower } from "./bounded-follow.js";
 import { createCheckpointer, type CheckpointerPorts } from "./checkpointer.js";
 import { createRecoveryBinding, type RecoveryBinding } from "./recovery-binding.js";
 import { reportSafely, type RunLogPort, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
@@ -143,12 +143,16 @@ const consoleRunLog: RunLogPort = {
 };
 
 /** What a terminal write needs. `ledger` is the host's own object, called as `ledger.settle(...)`. */
-interface SettlePorts { readonly ledger: Pick<ChatRunLedger, "settle">; readonly now: () => number }
+interface SettlePorts {
+  readonly ledger: Pick<ChatRunLedger, "settle">;
+  readonly now: () => number;
+  /** A rejected write is tried again after `reconnectDelayMs`, waited through `timers`. */
+  readonly timers: RunTimerPort;
+  readonly reconnectDelayMs: number;
+}
 /** What the hand-off of a watch to recovery needs on top of a terminal write. */
 interface HandOffPorts extends SettlePorts {
   readonly ledger: Pick<ChatRunLedger, "settle" | "checkpoint">;
-  readonly timers: RunTimerPort;
-  readonly reconnectDelayMs: number;
   readonly recovery: DurableRecovery | undefined;
 }
 /** The watches in progress and what the start and the end of one need. */
@@ -169,7 +173,7 @@ async function settle(
   _optional = {},
 ): Promise<void> {
   stopWatch({ watch });
-  await ports.ledger.settle({
+  const settlement: RunSettlement = {
     conversationId: watch.conversationId,
     messageId: watch.messageId,
     runId: watch.runId,
@@ -177,13 +181,15 @@ async function settle(
     content: runContentFromEvents({ events }),
     events: runEventsForSave({ events }),
     endedAt: ports.now(),
-  });
+  };
+  await writeWithRetry({ timers: ports.timers, delayMs: ports.reconnectDelayMs, runId: watch.runId, write: () => ports.ledger.settle(settlement) });
 }
 
 async function recoverWatch({ ports, watch, trigger }: { ports: HandOffPorts; watch: Watch; trigger: RecoveryTrigger }, _optional = {}): Promise<void> {
   const events = interruptionEvents({ watch });
   stopWatch({ watch });
-  await ports.ledger.checkpoint({ ...watch, content: runContentFromEvents({ events }), events: runEventsForSave({ events }) });
+  await writeWithRetry({ timers: ports.timers, delayMs: ports.reconnectDelayMs, runId: watch.runId,
+    write: () => ports.ledger.checkpoint({ ...watch, content: runContentFromEvents({ events }), events: runEventsForSave({ events }) }) });
   if (!ports.recovery) {
     // Only a fresh status 404 selects "stream". Reconnect/deadline exhaustion is uncertain;
     // without durable recovery's budget and session quarantine, retain this run's saved row.
@@ -221,11 +227,13 @@ async function recoverAtBoot({ recovery, message }: { recovery: DurableRecovery 
 async function endAttempt({ registry, watch }: { registry: Registry; watch: Watch }, _optional = {}): Promise<void> {
   const { runId } = watch;
   stopWatch({ watch });
-  registry.attemptEnded({ runId });
+  const successor = registry.active.get(runId)?.watch;
+  // A live successor still needs the memory that this engine launched the attempt, so that its
+  // probe and cancel reach the daemon that holds it, not the previous one.
+  if (!successor || successor === watch) registry.attemptEnded({ runId });
   try {
     // Preserve a successor's pin on the same client, but release an old client's
     // credentials when a replacement watch uses a different daemon client.
-    const successor = registry.active.get(runId)?.watch;
     if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
     await registry.onAttemptEnded({ runId });
   }

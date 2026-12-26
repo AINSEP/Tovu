@@ -7,6 +7,7 @@ import { claimSharePath, requireShareSecretFree } from "./share-file-policy.js";
 import type { SiteSharePlanContent } from "./plan-content.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { checkShareLimits } from "./share-policy.js";
+import { omitSecretStaticFiles } from "./share-secret-omission.js";
 import { readPlannedFile } from "./sources.js";
 import { staticDownloadLayout } from "./static-download-host.js";
 
@@ -39,6 +40,10 @@ export function buildShareZip(required: { plan: SiteSharePlanContent; zip: typeo
 }
 
 /** The static-only ZIP with Tovu's host values bound; see Jini's `buildStaticSiteZip`. */
-export function buildStaticSiteZip(required: Omit<Parameters<typeof buildJiniStaticSiteZip>[0], "host" | "zip"> & { zip: typeof zipFolderFiles }, optional: Optional<typeof buildJiniStaticSiteZip> = {}): ReturnType<typeof buildJiniStaticSiteZip> {
-  return buildJiniStaticSiteZip({ ...required, zip: required.zip as ZipFolderFiles, host: SHARE_ZIP_HOST }, optional);
+export function buildStaticSiteZip(required: Omit<Parameters<typeof buildJiniStaticSiteZip>[0], "host" | "zip"> & { zip: typeof zipFolderFiles }, optional: Optional<typeof buildJiniStaticSiteZip> & { leaveOutSecretFiles?: boolean } = {}): ReturnType<typeof buildJiniStaticSiteZip> {
+  const { leaveOutSecretFiles, ...engine } = optional;
+  const staticDownloadLayoutWithoutSecrets: ShareZipHost["staticDownloadLayout"] = layout =>
+    omitSecretStaticFiles({ files: SHARE_ZIP_HOST.staticDownloadLayout(layout) }, { notices: engine.notices });
+  const host = leaveOutSecretFiles ? { ...SHARE_ZIP_HOST, staticDownloadLayout: staticDownloadLayoutWithoutSecrets } : SHARE_ZIP_HOST;
+  return buildJiniStaticSiteZip({ ...required, zip: required.zip as ZipFolderFiles, host }, engine);
 }

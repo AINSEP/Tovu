@@ -1,7 +1,7 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -9,6 +9,9 @@ import * as yauzl from "yauzl";
 import Database from "better-sqlite3";
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { createSiteShareBackend } from "../share-backend.js";
+import { omitSecretStaticFiles } from "../share-secret-omission.js";
+import { collectSiteBackupFiles } from "../sources.js";
+import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { SiteShareRegistry } from "../share-registry.js";
 import { requireShareSecretFree, excludedSharePath, validateSharePath } from "../share-file-policy.js";
 import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
@@ -58,16 +61,16 @@ test("credential-looking files stay included and warnings contain only locations
   assert.throws(() => validateSharePath({ path: "themes/../escape" }), { code: "UNSAFE_PATH" });
 });
 
-async function prepareWarnedShareFixture({ t }: { t: TestContext }) {
+async function prepareWarnedShareFixture({ t, databaseText = key }: { t: TestContext; databaseText?: string }) {
   const directory = await mkdtemp(path.join(tmpdir(), "credential-warning-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const db = openContentDb({ filePath: ":memory:" }); t.after(() => closeSqliteConnection({ source: db }));
   db.$client.prepare("INSERT INTO workspaces(id,name,slug,created_at) VALUES ('ws','Site','site',?)").run(stamp);
-  db.$client.prepare("INSERT INTO posts(id,workspace_id,title,slug,body_json,status,kind,updated_at,version) VALUES (?,'ws','Title',?,?,'draft','post',?,1)").run("one", key, JSON.stringify({ text: key }), stamp);
+  db.$client.prepare("INSERT INTO posts(id,workspace_id,title,slug,body_json,status,kind,updated_at,version) VALUES (?,'ws','Title',?,?,'draft','post',?,1)").run("one", databaseText, JSON.stringify({ text: databaseText }), stamp);
   const projected = await sanitizeShareDatabase({ snapshot: db.$client.serialize() });
   const fresh = new Database(projected.bytes); t.after(() => fresh.close());
-  assert.equal(fresh.prepare("SELECT body_json FROM posts").get() && projected.bytes.includes(Buffer.from(key)), true);
-  assert.ok(projected.credentialWarnings?.some(warning => warning.path === "content.db:posts.body_json"));
+  assert.equal(fresh.prepare("SELECT body_json FROM posts").get() && projected.bytes.includes(Buffer.from(databaseText)), true);
+  assert.equal(Boolean(projected.credentialWarnings?.some(warning => warning.path === "content.db:posts.body_json")), databaseText === key);
   const plan: SiteSharePlanContent = { target: { kind: "zip" }, profile: "share", database: { bytes: projected.bytes, watermarkAtCapture: 1 },
     credentialWarnings: projected.credentialWarnings, files: [], bufferedFiles: [
       { path: "settings.json", content: Buffer.from('{"name":"Site"}') },
@@ -87,6 +90,41 @@ test("a warned export is blocked by default before an artifact is recorded", asy
   await assert.rejects(backend.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 }),
     { code: "UNSAFE_FILE" });
   assert.deepEqual(await backend.list({}), []);
+});
+
+test("by default an export leaves out extension files that seem to hold a password or key, and says which", async t => {
+  const { directory, plan } = await prepareWarnedShareFixture({ t, databaseText: "plain words" });
+  const site = path.join(directory, "source"), theme = path.join(site, "themes", "static", "site");
+  await mkdir(theme, { recursive: true });
+  await writeFile(path.join(theme, "theme.json"), JSON.stringify({ tier: "static" }));
+  await writeFile(path.join(theme, "keys.js"), `export const token = "${key}";`);
+  const { files } = await collectSiteBackupFiles({ sources: { siteDir: site, mediaUploadsDir: path.join(site, "uploads"), themesDir: path.join(site, "themes"),
+    agentPlugins: resolveAgentPluginLayout({ siteDir: site }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(site, "agent-plugins") } }),
+    skillsDir: path.join(site, "skills"), tovuVersion: "test" } as Parameters<typeof collectSiteBackupFiles>[0]["sources"],
+    include: { database: false, media: false, themes: true, plugins: false, settings: false } });
+  const registry = new SiteShareRegistry({ directory: path.join(directory, "shares"), now: () => Date.now() });
+  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, registry, site: "ws",
+    prepare: async () => ({ ...plan, files }), zip: zipFolderFiles, delivery: async () => undefined });
+  const created = await backend.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 }) as { shareId: string; credentialWarnings: CredentialWarning[]; needsAcknowledgement: boolean; notices?: string[] };
+  assert.deepEqual(created.credentialWarnings, []);
+  assert.equal(created.needsAcknowledgement, false);
+  const notice = created.notices?.find(text => text.startsWith("Left out")) ?? "";
+  assert.match(notice, /agent-plugins\/custom\/package\/SKILL\.md/);
+  assert.match(notice, /themes\/site\/keys\.js/);
+  assert.equal(notice.includes(key), false);
+  const imported = await verifySiteImport({ archive: await readFile(registry.artifactPath(created)), reader: createShareArchiveReader({ yauzl }), sanitize: rebuildImportDatabase, schema: runtimeSchemaVersion() });
+  assert.equal([...imported.files.values()].some(bytes => bytes.includes(Buffer.from(key))), false);
+  assert.ok(imported.files.has("themes/site/theme.json"), "clean files still travel");
+  assert.equal(plan.bufferedFiles?.length, 3, "the prepared plan is not mutated");
+});
+
+test("a static download leaves out built files that seem to hold a password or key", () => {
+  const notices: string[] = [];
+  const kept = omitSecretStaticFiles({ files: [{ path: "index.html", content: Buffer.from("<html></html>") },
+    { path: "assets/app.js", content: Buffer.from(`const token = "${key}";`) }] }, { notices });
+  assert.deepEqual(kept.map(file => file.path), ["index.html"]);
+  assert.match(notices.join(" "), /assets\/app\.js/);
+  assert.equal(notices.join(" ").includes(key), false);
 });
 
 test("export keeps database values and complete plugin packages; download requires a durable acknowledgement", async t => {
