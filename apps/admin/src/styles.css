@@ -1937,7 +1937,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    banner (amber warning / red error) still carries that tone as its text color: the owner asked for
    the box gone, not the visual weight a real, disclosed limitation like this one still needs. */
 .notice.recovery-plain-notice, .jini-notice.recovery-plain-notice { background: transparent; border: none; box-shadow: var(--jini-panel-shadow-flat); padding: 0; border-radius: 0; margin: 0; }
-.list-table, .jini-roles-list-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
+/* The separate border model lets overflow clip cell backgrounds to the rounded frame.
+   Zero spacing keeps row dividers continuous, and portaled controls can open outside the frame. */
+.list-table, .jini-roles-list-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
 .list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 /* Title and slug cells are links in every list. Uncapped, one unbroken title set its column's width
