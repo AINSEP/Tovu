@@ -133,6 +133,7 @@ test("templated route: 'entry' renders as the post route, no-store", async (t) =
 
   assert.equal(res.status, 200, await res.clone().text());
   assert.equal(res.headers.get("cache-control"), APP_PREVIEW_CACHE_CONTROL);
+  assert.equal(res.headers.get("content-security-policy"), "sandbox allow-scripts allow-forms");
   assert.match(res.headers.get("content-type") ?? "", /^text\/html/);
 });
 
