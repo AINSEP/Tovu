@@ -183,8 +183,9 @@ test("share import and export keep the approved independent resource budgets", (
   });
 });
 
-test("publish history defaults only on omission, truncates fractional sizes and clamps out-of-range limits", () => {
+test("publish history defaults for missing or NaN limits, truncates fractions and clamps out-of-range limits", () => {
   const cases: ReadonlyArray<readonly [number | undefined, number]> =
-    [[undefined, 50], [-7, 1], [0, 1], [1, 1], [32.9, 32], [199, 199], [200, 200], [201, 200]];
+    [[undefined, 50], [NaN, 50], [-Infinity, 1], [-7, 1], [0, 1], [1, 1],
+      [32.9, 32], [199, 199], [200, 200], [201, 200], [Infinity, 200]];
   for (const [requested, expected] of cases) assert.equal(resolvePublishHistoryListLimit({ requested }), expected, String(requested));
 });
