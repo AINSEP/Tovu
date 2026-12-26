@@ -65,7 +65,7 @@ export const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     // identity_user_list caps at 200 and reports `truncated`; a miss past the cap says so.
     listLookup: lookupIn({ idProperty: "principalId", itemsKey: "users" }, { idField: "principalId" }),
   },
-  // MOVE: media_list_assets returns the complete workspace media set, including trashed assets.
+  // media_list_assets is paged (trashed assets included); the lookup follows its nextCursor.
   { resource: "media_asset", approval: DIRECT_READ, permission: "media.read", list: { toolId: "media_list_assets" }, listLookup: lookupIn({ idProperty: "mediaId", itemsKey: "media" }) },
   { resource: "member", approval: DIRECT_READ, permission: "member.manage", get: { toolId: "members_get_by_id", idProperty: "memberId" }, list: { toolId: "members_list" } },
   { resource: "menu", approval: DIRECT_READ, permission: "admin.menus.read", get: { toolId: "menus_get_menu", idProperty: "menuId" }, list: { toolId: "menus_list_menus" } },
