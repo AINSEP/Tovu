@@ -47,6 +47,8 @@ export async function createAgentDaemonCoreDeps(required: { env: NodeJS.ProcessE
   const snapshot = await site.bootstrap();
   assertSnapshotMatchesEnv({ env, snapshot });
   let closing: Promise<void> | undefined;
+  // Shutdown and failed composition share one telemetry drain. The site retains its database
+  // connections, so the daemon can close without owning a storage teardown.
   const close = (): Promise<void> => closing ??= site.close();
   try {
     const deps = {

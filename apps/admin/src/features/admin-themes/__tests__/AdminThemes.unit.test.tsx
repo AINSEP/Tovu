@@ -12,7 +12,8 @@ vi.mock("../../../hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => 
 
 /**
  * @file Studio → Admin Themes: one card per registered manifest, a click repaints <html> and saves
- * the choice. The Appearance and top-bar controls share that settings port.
+ * the choice. The theme cards stay separate from scheme selection. The Appearance and top-bar
+ * controls share the same scheme settings port.
  */
 
 function setup({ adminTheme = "classic", theme = "light" as AppearanceConfig["theme"] } = {}) {

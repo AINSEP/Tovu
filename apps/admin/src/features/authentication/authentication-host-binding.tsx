@@ -13,6 +13,8 @@ function SyncAuthenticationLocale({ locale }: { locale: string }) {
   return null;
 }
 
+// Give the inline settings shell its own chrome dictionary and styles. It can translate its
+// controls without taking ownership of the document locale.
 export function AuthenticationLocaleProvider({ children, locale }: { children: ReactNode; locale: string }) {
   return (
     <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES}
@@ -27,7 +29,7 @@ export function useAuthenticationLocale(): string {
   return useI18n().locale;
 }
 
-/** Bind the inline shell and its styles at the host boundary. */
+/** `@jini-ai/ui`'s settings shell as the Authentication page's `SettingsShell` slot. */
 export function AuthenticationSettingsShell(props: AuthenticationSettingsShellProps) {
   return <SettingsDialogShell {...props} tabs={[...props.tabs]} />;
 }

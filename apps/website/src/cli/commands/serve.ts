@@ -193,7 +193,8 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   pinPlainHttpIntoEnv();
   const runningLease = await claimServingSite({ dir: target, app: bootEnv.TOVU_RUNNING_APP === "Desktop" ? "Desktop" : "Web", scheme: "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease.attached) return;
-  // The serving owner alone rotates the log. Flush its buffered boot lines after acquiring the lease.
+  // The serving owner alone rotates the log. Persist its buffered boot lines after acquiring the
+  // lease so failures survive a restart. Readers also see the daemon's separate log.
   const logFiles = serverLogFilePaths({ siteDir: target });
   attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   let bootResult: BootSiteDirResult;

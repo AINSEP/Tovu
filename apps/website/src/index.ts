@@ -180,8 +180,9 @@ async function prepareSiteBoot(
   const runningLease = useMemory ? undefined : await claimServingSite({ dir: siteDir(), app: "Web", scheme: devTls.active ? "https" : "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease?.attached) return runningLease;
   if (!useMemory) {
-    // Only the serving owner can rotate this log. Buffered boot lines are flushed on attachment,
-    // and readers also see the daemon's separate log. Memory boots keep their logs in memory.
+    // Only the serving owner can rotate this log. Persist buffered boot lines on attachment so
+    // failures survive a restart. Readers also see the daemon's separate log. Memory boots keep
+    // their logs in memory because they do not own a site directory.
     const logFiles = serverLogFilePaths({ siteDir: siteDir() });
     attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
     reportSitesSyncWarning({});

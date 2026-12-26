@@ -147,7 +147,7 @@ export function ChatDockAside(props: {
   );
 }
 
-/** The top bar shares its mobile drawer state with the sidebar and backdrop. */
+/** Mobile shell chrome follows the same drawer state as the sidebar and backdrop. */
 function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
   sidebarOpen: boolean; setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void; navLocale: string;
 }) {
@@ -185,6 +185,8 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
 }) {
   return (
     <div className="admin-main-col">
+      {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
+          `.admin-topbar` in styles.css. */}
       <AdminTopbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} />
       {/* `data-agent-page` is how the page driver reports where it is: `page.find_elements` tags
           every handle with its nearest `[data-agent-page]` ancestor, and `page.navigate` reads it

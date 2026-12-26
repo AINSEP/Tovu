@@ -118,6 +118,7 @@ export const registerAdminIntegrationsPauseRoute: IntegrationsRouteRegistrar = (
 export const registerAdminIntegrationsDeleteRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const deleteDeps = {
     ...adminRoutePortDeps({ deps }),
+    // The shared egress policy is not exercised here: delete never re-validates targetUrl.
     deleteSubscription: async (_input: { workspaceId: string; subscriptionId: string }): ReturnType<typeof trashWebhookSubscription> => {
       throw new Error("Missing webhook removal actor");
     },

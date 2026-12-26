@@ -19,7 +19,8 @@ export type MediaRouteRegistrar = (required: { errors: RouteErrorPorts; app: Exp
 
 /**
  * Dependencies for the public rendition and original-video routes. Direct media requests need
- * the same member-access checks as the content that references the asset.
+ * the same member-access checks as the content that references the asset. Otherwise a direct
+ * media URL could still serve an asset after its members-only page becomes unavailable.
  *
  * The public media binding checks references using the published post repository and the media
  * access evidence port. The route adapter can also supply widget references from the entry

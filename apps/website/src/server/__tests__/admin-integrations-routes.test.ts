@@ -364,7 +364,8 @@ test("integrations routes: delete surfaces an unexpected repo failure as 500 (ge
   });
   const { subscription } = (await created.json()) as { subscription: { id: string } };
 
-  // Fail the removal's write while keeping the real subscription lookup and route error mapping.
+  // Fail the removal write after creating the real row. The lookup still succeeds, so this
+  // exercises the generic 500 mapping rather than the separate missing-subscription branch.
   t.mock.method(deps.trash, "trash", async () => { throw new Error("boom"); });
 
   const res = await fetch(
