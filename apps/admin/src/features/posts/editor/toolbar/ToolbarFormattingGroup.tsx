@@ -127,10 +127,13 @@ export function ToolbarAlignGroup({ editor, state: s, t }: ToolbarGroupProps) {
 
 export function ToolbarHistoryGroup({ editor, state: s, t }: ToolbarGroupProps) {
   const chain = createFocusedEditorChain({ editor });
+  // The localized dictionary keys include shortcuts, which belong only in the tooltip.
+  const undo = t("Undo (⌘Z)");
+  const redo = t("Redo (⌘⇧Z)");
   return (
     <div className="grp">
-      <button className="tb-btn" title={t("Undo (⌘Z)")} aria-label={t("Undo")} disabled={!s.canUndo} onClick={() => chain().undo().run()}>↺</button>
-      <button className="tb-btn" title={t("Redo (⌘⇧Z)")} aria-label={t("Redo")} disabled={!s.canRedo} onClick={() => chain().redo().run()}>↻</button>
+      <button className="tb-btn" title={undo} aria-label={undo.replace(" (⌘Z)", "")} disabled={!s.canUndo} onClick={() => chain().undo().run()}>↺</button>
+      <button className="tb-btn" title={redo} aria-label={redo.replace(" (⌘⇧Z)", "")} disabled={!s.canRedo} onClick={() => chain().redo().run()}>↻</button>
     </div>
   );
 }

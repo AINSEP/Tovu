@@ -88,6 +88,9 @@ export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, u
   const locale = hooks.useAdminLocale();
   const picker = hooks.useAdminThemePicker({}, { port, env });
   const activeTheme = findAdminTheme({ id: picker.themeId ?? "" });
+  // A theme change can leave the saved scheme disabled. Keep Tab on an available option.
+  const tabStop = picker.preference && schemeOptionAvailable({ theme: activeTheme, value: picker.preference }, {})
+    ? picker.preference : activeTheme.schemes[0];
   return (
     <div className="jini-field">
       <span className="jini-field-label">{t({ locale, key: "Color scheme" })}</span>
@@ -101,7 +104,7 @@ export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, u
               type="button"
               role="radio"
               aria-checked={checked}
-              tabIndex={checked ? 0 : -1}
+              tabIndex={option.value === tabStop ? 0 : -1}
               className={checked ? "is-active" : undefined}
               disabled={!picker.ready || !schemeOptionAvailable({ theme: activeTheme, value: option.value }, {})}
               onClick={() => picker.selectPreference({ preference: option.value })}

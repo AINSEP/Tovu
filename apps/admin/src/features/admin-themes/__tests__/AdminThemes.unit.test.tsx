@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE } from "../../../lib/admin-settings-defaults";
 import { type AppearanceConfig, type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 import type { AdminThemeDocumentEnv, AdminThemePort } from "../../../admin-themes/use-admin-theme.hooks";
+import * as registry from "../../../admin-themes/registry";
 import { ADMIN_THEMES, type AdminThemeManifest } from "../../../admin-themes/registry";
 import { AdminThemes, AdminThemeSchemeControl } from "../AdminThemes";
 
@@ -199,4 +200,21 @@ describe("Theme settings feedback", () => {
     expect(light).toHaveAttribute("tabindex", "-1");
     expect(port.saveAppearance).toHaveBeenCalledTimes(1);
   });
+});
+
+it("keeps an enabled radio reachable for an unsupported saved scheme", async () => {
+  const theme = vi.spyOn(registry, "findAdminTheme").mockReturnValue(manifest({ schemes: ["light"] }));
+  try {
+    const port = previewPort("dark");
+    const user = userEvent.setup();
+    render(<AdminThemeSchemeControl port={port} env={{ root: document.createElement("html") }} />);
+    const light = screen.getByRole("radio", { name: "Light" });
+    await waitFor(() => expect(light).toBeEnabled());
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeDisabled();
+    await user.tab();
+    expect(light).toHaveFocus();
+    expect(port.saveAppearance).not.toHaveBeenCalled();
+  } finally {
+    theme.mockRestore();
+  }
 });

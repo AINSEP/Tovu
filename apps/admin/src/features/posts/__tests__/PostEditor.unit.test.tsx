@@ -1905,3 +1905,15 @@ it("discarding an unsaved post describes local loss rather than moving a server 
   expect(within(dialog).getByRole("button", { name: "Discard" })).toBeInTheDocument();
   expect(within(dialog).queryByText(/trash/i)).not.toBeInTheDocument();
 });
+
+it("uses localized history command names without shortcut glyphs", async () => {
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("namespace=core.language")
+      ? Promise.resolve(jsonResponse({ data: [{ key: "locale", value: "es" }] }))
+      : original(input, init));
+  fetchMock.mockResolvedValueOnce(jsonResponse({ post: DRAFT_POST_WITH_BODY_TEXT }));
+  render(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p1" />);
+  expect(await screen.findByTitle("Deshacer (⌘Z)")).toHaveAccessibleName("Deshacer");
+  expect(screen.getByTitle("Rehacer (⌘⇧Z)")).toHaveAccessibleName("Rehacer");
+});
