@@ -94,6 +94,12 @@ export function shouldReopenOnActivate({ windowCount, quitPhase }: { windowCount
   return windowCount === 0 && quitPhase === "idle";
 }
 
+/** The local-log line for each `activate`. A line with no window and a quit past `idle` means a quit
+ *  that never exited; with `idle`, a launch that has no window to give back. @complexity O(1). */
+export function describeActivation({ windowCount, quitPhase }: { windowCount: number; quitPhase: QuitPhase }, _optional = {}): string {
+  return `[tovu-desktop] activate: ${windowCount} window(s), quit ${quitPhase}`;
+}
+
 /** The Electron, serializer and `openSites` effects own-server mode drives. */
 export interface OwnServerBootPorts {
   /** `sharedSites.config({}).warning`. */
