@@ -32,7 +32,9 @@ For a changed allowlist, trace the roster listener and reload in [`server/runtim
 
 Read a saved result promptly with `read_tool_result` in the same run. It returns a `nextOffset` until there is no more text. If the result is unavailable, use a narrower read-only request. Keep the original write's outcome and avoid repeating the write to retrieve its output.
 
-Saved result pages are temporary. A command surface keeps up to 32 caller or run scopes, with up to 32 pages and 2 million UTF-16 code units per scope and 8 million code units per surface. A shared HTTP surface shares this capacity across callers. Read access to a result stays bound to its scope.
+Saved result pages are temporary. For results held in memory, a command surface keeps up to 32 caller or run scopes, with up to 32 pages and 2 million UTF-16 code units per scope and 8 million code units per surface. A shared HTTP surface shares this capacity across callers. Read access to a result stays bound to its scope.
+
+Oversized catalog results use separate storage with the same access rules. Each expires after 30 minutes without a read. The store keeps up to 32 results and targets 32 million UTF-16 code units in total. It retains the newest result even if that result alone exceeds the target.
 
 ## Trace an incident
 
