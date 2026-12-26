@@ -1,4 +1,5 @@
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
+import assert from "node:assert/strict";
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
 import { JOURNEY_ADMIN_PASSWORD as PIN_PASSWORD } from "../support/bug-pin-fixtures.js";
@@ -569,6 +570,7 @@ function registerLiquidSourceTest() {
 test.describe("Bug pin: theme-visual", () => {
 registerThemeScreenshotSuite();
 registerDrawerAndGutterTests();
+registerTemplatedEntryColumnTests();
 registerReplacedElementSizingTests();
 });
 
@@ -679,19 +681,7 @@ test.describe("AW-4 — wide-screen content-page layout (basic theme)", () => {
         await page.goto(pagePath);
         await waitForFonts(page);
 
-        const article = page.locator("article.post-detail");
-        const box = await article.boundingBox();
-        expect(box).not.toBeNull();
-
-        const leftGutter = box!.x;
-        const rightGutter = width - (box!.x + box!.width);
-        // Balanced gutters is the acceptance criterion itself: todos.md's bug is the article
-        // anchored to the left with all the slack pushed into the right gutter. A small tolerance
-        // absorbs the scrollbar's own width reducing the effective right-hand viewport.
-        expect(Math.abs(leftGutter - rightGutter)).toBeLessThanOrEqual(20);
-        // And the column must not have collapsed to (or near) the full viewport width — that
-        // would hide a starved-gutter bug behind "both gutters are ~0".
-        expect(box!.width).toBeLessThan(width * 0.9);
+        await expectCenteredEntry({ page, selector: "article.post-detail", width });
       });
     }
   }
@@ -724,6 +714,44 @@ test.describe("AW-4 — wide-screen content-page layout (basic theme)", () => {
     expect(padding.right).toBeLessThanOrEqual(28);
   });
 });
+}
+
+async function expectCenteredEntry({ page, selector, width }: { page: Page; selector: string; width: number }) {
+  const box = await page.locator(selector).boundingBox();
+  assert.ok(box, "The entry must have a rendered reading column");
+
+  const leftGutter = box.x;
+  const rightGutter = width - (box.x + box.width);
+  // Allow for the scrollbar. Symmetric zero-width gutters would also pass the balance check.
+  expect(Math.abs(leftGutter - rightGutter)).toBeLessThanOrEqual(20);
+  expect(box.width).toBeLessThan(width * 0.9);
+}
+
+function registerTemplatedEntryColumnTests() {
+  test.describe("Templated entry column", () => {
+    for (const theme of ["fashion-modern", "storefront"]) {
+      test(`${theme} centers the About page at each desktop width`, async ({ page }) => {
+        await loginAsAdmin(page);
+        const active = await pinSessionRequest({
+          page, url: "/api/admin/v1/workspaces/workspace-local/presentation",
+          method: "PATCH", data: { activeThemeId: theme },
+        });
+        expect(active.status).toBe(200);
+        expect((await active.json()).settings.activeThemeId).toBe(theme);
+
+        for (const width of [1280, 1920, 2560]) {
+          await test.step(`${width}px`, async () => {
+            await page.setViewportSize({ width, height: 1000 });
+            await prepareForScreenshot(page);
+            const response = await page.goto(`${PIN_PUBLIC_URL}/about`);
+            expect(response?.ok()).toBe(true);
+            await page.evaluate(async () => { await document.fonts.ready; });
+            await expectCenteredEntry({ page, selector: "article.journal-entry", width });
+          });
+        }
+      });
+    }
+  });
 }
 
 function registerMobileDrawerTest() {
