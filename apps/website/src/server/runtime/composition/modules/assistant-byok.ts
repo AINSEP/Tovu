@@ -1,3 +1,4 @@
+import { readSeparateProviderKeys } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
@@ -212,6 +213,7 @@ export function createAssistantByokModule(
   const credentialPort = createStoredExecutionCredentialPort({
     repo: routeDeps.adminExecutionCredentialRepo,
     sealer: routeDeps.siteAssistantSecretSealer,
+    separateProviderKeys: ({ principalId }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
   });
 
   return byokModuleHandle({ localAccess, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });

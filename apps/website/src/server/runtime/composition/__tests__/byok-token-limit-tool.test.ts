@@ -7,6 +7,9 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock } from "@jini-ai/platform/system";
 
+import { EXECUTION_PROVIDER_KEYS_KEY, EXECUTION_PROVIDER_KEYS_NAMESPACE } from "@tovu/contracts/execution-provider-keys";
+import { createStoredExecutionCredentialPort } from "#src/assistant/byok-credential";
+import { readSeparateProviderKeys } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import { getExecutionCredential, setExecutionCredential } from "#src/assistant/execution-credential-store";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import type { DerivedToolContributor, ToolContributor } from "#src/assistant/index";
@@ -60,4 +63,23 @@ test("the assistant's settings tools carry a token limit change to the saved key
   await setExecutionCredential(writeDeps, { ...scope, maxTokens: 4096 });
   await call("settings_clear_value", {});
   assert.equal(await limit(), null);
+
+  const first = { ...scope, providerId: "first", protocol: "openai", baseUrl: "https://first.example.test", model: "first" };
+  const second = { ...scope, providerId: "second", protocol: "anthropic", baseUrl: "https://second.example.test", model: "second" };
+  await setExecutionCredential(writeDeps, { ...first, apiKey: "first-fixture-key" });
+  await setExecutionCredential(writeDeps, { ...second, apiKey: "second-fixture-key" });
+  const separateProviderKeys = () => readSeparateProviderKeys({ deps, principalId });
+  const port = createStoredExecutionCredentialPort({ ...writeDeps, separateProviderKeys });
+  const runForFirstEndpoint = () => port.resolve({ ...scope, requestBody: { baseUrl: first.baseUrl } });
+  assert.equal(await separateProviderKeys(), true);
+  assert.equal((await runForFirstEndpoint())?.model, first.model);
+
+  const setting = { namespace: EXECUTION_PROVIDER_KEYS_NAMESPACE, key: EXECUTION_PROVIDER_KEYS_KEY, scope: "user" };
+  await call("settings_set_value", { ...setting, value: false });
+  assert.equal(await separateProviderKeys(), false);
+  assert.equal((await runForFirstEndpoint())?.model, second.model);
+  await call("settings_set_value", { ...setting, value: true });
+  assert.equal(await separateProviderKeys(), true);
+  assert.equal((await runForFirstEndpoint())?.model, first.model);
+  assert.equal((await getExecutionCredential(writeDeps, second)).isSet, true);
 });
