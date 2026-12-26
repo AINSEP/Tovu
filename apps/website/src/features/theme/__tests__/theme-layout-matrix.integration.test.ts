@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { createRouteDeps } from "#src/server/runtime/composition/app";
+import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
+import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { exportSite } from "../../site-export/site-exporter.js";
 import { renderStaticPage } from "../static-render.js";
 import { generateStaticPortabilityIndex } from "../static-portability-index.js";
@@ -32,7 +33,7 @@ function themeFixture(t: TestContext, layout: typeof layouts[number]) {
   const hidden = `${layout.pages}/hidden.html`;
   const script = `${layout.scripts}/fixture.js`;
   const source = `<!doctype html><html><head><title>Layout fixture</title>
-    <link rel="stylesheet" href="../${layout.css}">
+    <link rel="stylesheet" href="../${layout.css}" />
     <script src="../${script}"></script></head><body>
     <div data-embed-config='{"type":"partial","id":"nav"}'></div><h1>Fixture home</h1></body></html>`;
   const manifest = {
@@ -52,6 +53,24 @@ function themeFixture(t: TestContext, layout: typeof layouts[number]) {
     writeFileSync(target, bytes);
   }
   return { outputDir: path.join(root, "export"), themeDir, themesRoot, source, index, hidden, script, files };
+}
+
+async function assertExplore({ t, deps, fixture }: {
+  t: TestContext; deps: ReturnType<typeof createRouteDeps>; fixture: ReturnType<typeof themeFixture>;
+}) {
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const base = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/themes/${THEME_ID}`;
+  const detail = await fetch(base, { headers: { cookie } });
+  assert.equal(detail.status, 200);
+  const { files } = await detail.json() as { files: Array<{ path: string; group: string; readable: boolean }> };
+  const index = files.find(({ path }) => path === fixture.index);
+  assert.equal(index?.group, "page");
+  assert.equal(index?.readable, true);
+
+  const source = await fetch(`${base}/file?path=${encodeURIComponent(fixture.index)}`, { headers: { cookie } });
+  assert.equal(source.status, 200);
+  const { content } = await source.json() as { content: string };
+  assert.equal(content, fixture.source);
 }
 
 for (const layout of layouts) {
@@ -78,6 +97,7 @@ for (const layout of layouts) {
     const presentation = await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId });
     assert.ok(presentation);
     await deps.presentationRepo.save({ ...presentation, activeThemeId: THEME_ID });
+    await assertExplore({ t, deps, fixture });
     const report = await exportSite({ routeDeps: deps, outputDir: fixture.outputDir, includeThemePreviews: false });
     const home = report.routes.succeeded.find((route) => route.path === "/");
     assert.ok(home, JSON.stringify(report.routes.failed));
