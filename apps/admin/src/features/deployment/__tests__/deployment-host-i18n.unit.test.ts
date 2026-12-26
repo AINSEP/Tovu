@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { t } from "../deployment-host-i18n";
 
 /**
- * @file The strings this admin layers over `@jini-ai/admin/deployment/deployment-i18n`: the ones that
- * name Tovu, its server or `TOVU_ADMIN_PASSWORD`. Every locale must still translate them after the
+ * @file The Tovu-specific copy and registrar instructions this admin layers over
+ * `@jini-ai/admin/deployment/deployment-i18n`. Every locale must still translate them after the
  * package split, and the package's own entries must still reach the same bound `t`.
  */
 
@@ -19,12 +19,35 @@ const HOST_KEYS = [
   "Save your {credential} so Tovu can publish on your behalf.",
 ];
 
+const REGISTRAR_KEYS = [
+  "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.",
+  "Remove record",
+  "Add record",
+  "Custom domain setup",
+  "At your registrar, open Nameservers for {domain} and replace the current nameservers with these values.",
+  "Open DNS Records where your domain’s DNS is hosted. If your registrar hosts DNS, open that section in your registrar account.",
+  "At your website host, serve this exact response",
+  "In your hosting dashboard, attach {hostname} to {project} before changing DNS.",
+  "Save the changes, wait for DNS to update, then run Preview again.",
+  "Could not inspect the custom domain. Check your domain setup and read permissions, then run Preview again.",
+];
+
 describe("deployment host dictionary", () => {
   it.each(ADMIN_LOCALES)("%s translates every Tovu-naming Deployment string", (locale) => {
     for (const key of HOST_KEYS) {
       const value = t({ locale, key });
       expect(value, `${locale}: ${key}`).not.toBe(key);
       expect(value.trim(), `${locale}: ${key}`).not.toBe("");
+    }
+  });
+
+  it.each(ADMIN_LOCALES)("%s translates all registrar instructions and preserves their placeholders", (locale) => {
+    for (const key of REGISTRAR_KEYS) {
+      const value = t({ locale, key });
+      const context = `${locale}: ${key}`;
+      expect(value.trim(), context).not.toBe(key);
+      expect(value.trim(), context).not.toBe("");
+      expect(value.match(/\{[^{}]+\}/g)?.sort() ?? [], context).toEqual(key.match(/\{[^{}]+\}/g)?.sort() ?? []);
     }
   });
 

@@ -47,6 +47,10 @@ test("a members-only post's featured image is a 404 private no-store for an anon
   assert.equal(response.status, 404);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await response.json(), { error: "rendition not found" });
+  const legacy = await fetch(`${baseUrl}/m/${media.slug}/original.png`);
+  assert.equal(legacy.status, 404);
+  assert.equal(legacy.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await legacy.json(), { error: "video rendition not found" });
 });
 
 test("a public post's featured image keeps the asset ungated with bare-id revalidation", async t => {

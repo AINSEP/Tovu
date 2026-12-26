@@ -5,7 +5,7 @@ which one it may not. Companion to `INFO.md` (the media subsystem overview).
 
 ## The public URL of a picture
 
-A raster image (JPEG, PNG, WebP, GIF) has exactly one public URL: its **public rendition**.
+The canonical public URL for a raster image points to its **public rendition**.
 
 ```
 /m/<id-or-slug>/public.v<version>/image.webp?v=<first-12-of-sha256>
@@ -24,25 +24,18 @@ Callers never build this string by hand. `resolveMediaPublicUrls`
 (`features/media/tool-registrations.ts`) and `mediaPublicPath` produce it; the assistant tools
 `media_*` return it as the asset's `url`.
 
-## Why `/m/<slug>/original` returns 404 for a picture
+## Older photo links
 
-`GET /m/<id-or-slug>/original` is deliberately **404 for raster images** (owner decision,
-A010; pinned by "an IMAGE asset 404s here" in `server/__tests__/media-original-video-route.test.ts`).
-
-- The raw upload can carry EXIF, GPS position and camera serials. Raw originals stay private.
-- The public rendition above is the sanitized copy. Pointing an `<img>` at `/original` would
-  bypass that sanitizing, so the route refuses instead of serving it.
-- A 404 here is not a missing asset and not a bug. Use the public rendition URL.
-
-`/original` (and `/original.<ext>`) is public only for byte-passthrough kinds that have no
-re-encode step: video, audio and sanitized SVG. The admin-only original preview lives under
-the authenticated admin API, not under `/m/`.
+Older links using `/original`, `/original.<ext>` or the `original.vN` variant serve the public
+rendition for a photo after the normal media access check. Static export writes recognized
+photo links with the rendition’s extension so the host serves the correct media type.
+The authenticated admin original endpoint remains available to operators with media access.
 
 ## Quick reference
 
 | Asset kind | Public URL | `/original` |
 |---|---|---|
-| Raster image | `/m/<key>/public.v<n>/image.<ext>` | 404 |
+| Raster image | `/m/<key>/public.v<n>/image.<ext>` | processed copy |
 | Video, audio | `/m/<key>/original.<ext>` | served (Range supported) |
 | SVG | `/m/<key>/original.svg` (sanitized) | served |
 | Document | none (not public) | 404 |

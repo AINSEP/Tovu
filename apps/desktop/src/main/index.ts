@@ -83,6 +83,9 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  * `TOVU_DESKTOP_SELFTEST=1` makes the shell prove itself and exit instead of staying open: it
  * reports every opened window's URL and title, then quits 0 once all have loaded (1 on any failure).
  *
+ * `--remote-debugging-port=<port>` overrides the loopback automation port for this launch.
+ * Settings controls the default for the next launch.
+ *
  * Environment:
  * - `TOVU_DESKTOP_UI`        — `"runner"` opens the ported sites home renderer explicitly (redundant
  *   with the default now, kept for anyone who has it set); any other non-empty value forces the
@@ -157,6 +160,7 @@ import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createSystemClock } from "@jini-ai/platform/system";
+import { createTracker } from "@jini-ai/observability";
 import { createTovuErrorReporter } from "../../../website/src/server/runtime/composition/error-reporter.ts";
 import { resolveJiniVersion } from "../../../website/src/server/runtime/composition/build-constants.ts";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
@@ -235,7 +239,9 @@ import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/deskto
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./updates/update-history.ts";
 import { attachMenuTemplate } from "./windows/page-window-menu.ts";
-import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
+import { bootInstalledDesktopFailureRecords } from "../desktop-failure-records.ts";
+import { configureDesktopAutomation, readLocalPreference, type LocalPreference } from "../desktop-local-preferences.ts";
+import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate, refreshLocalPreference } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
 import { createDesktopLocalAccess } from "../local-access.ts";
@@ -253,7 +259,7 @@ import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runD
  *  `src/main/`; every bundled path below — preloads, renderer, icon, MCP bridge — is resolved from here. */
 // Consume operator-supplied capabilities before runtime probes, git helpers or site children
 // can inherit them. Per-site serve/render capabilities are delivered privately at each launch.
-await initializeStartupSecrets({}, {});
+const startupSecrets = initializeStartupSecrets({}, {});
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 
@@ -340,6 +346,12 @@ const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop" })
 // Must run before `app.whenReady()`; see `applyUserDataDir`'s doc (src/main/boot/boot-steps.ts) for why.
 const userDataProfile = applyUserDataDir({ env: process.env, defaultUserDataDir: DESKTOP_ROOTS.userDataDir, resolvePath: ({ dir }) => path.resolve(dir),
   setUserDataDir: ({ dir }) => app.setPath("userData", dir), getUserDataDir: () => app.getPath("userData") });
+const localPreferencesPath = desktopPreferencesPath();
+configureDesktopAutomation({ commandLine: app.commandLine,
+  enabled: readLocalPreference({ preferencePath: localPreferencesPath, key: "desktopAutomation" }) });
+const localFailureRecords = readLocalPreference({ preferencePath: localPreferencesPath, key: "localFailureRecords" });
+// Set the debugging switch before yielding to the main process event loop.
+await startupSecrets;
 // Installed once the profile folder is settled, so every later line has somewhere durable to go.
 const desktopLog = installDesktopLogFile({ filePath: path.join(app.getPath("userData"), "logs", "main.log") });
 desktopLog.watchWindows({ app });
@@ -468,9 +480,16 @@ const desktopVersions = {
   jini: resolveJiniVersion({ coreEntry: fileURLToPath(import.meta.resolve("@jini-ai/core/errors/reporter")) }, { read: fs.readFileSync }),
 };
 // Keep one incident owner before readiness and across the switch to consent-aware destinations.
+const desktopFailureRecords = app.isPackaged ? await bootInstalledDesktopFailureRecords({
+  payloadRoot: PAYLOAD_ROOT, dataDir: app.getPath("userData"), enabled: localFailureRecords,
+}) : undefined;
+const localFailureTracker = createTracker({ observability: desktopFailureRecords?.port });
 const desktopReporter = createTovuErrorReporter({
   logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: desktopVersions,
-  tracker: { error: (required, optional) => productState.product.tracker.error(required, optional) },
+  tracker: { error: (required, optional) => {
+    localFailureTracker.error(required, optional);
+    productState.product.tracker.error(required, optional);
+  } },
 }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
 armDesktopProcessReporting({ state: productState, reporter: desktopReporter });
 
@@ -785,6 +804,8 @@ const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreference
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: desktopProjectsPath(),
+  preferencePath: localPreferencesPath,
+  preferenceChanged: refreshLocalPreferenceMenu,
   siteRef: desktopSiteUi.siteRef,
   readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
   readScreen: desktopSiteUi.readScreen,
@@ -821,7 +842,7 @@ const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   desktopMcpEnv: () => desktopMcpHttp.environment({}),
   connectDesktopMcp: ({ server }) => desktopMcpHttp.connectSite({ adminUrl: server.adminUrl, onExit: ({ listener }) => server.onExit({ listener }) }),
   startServer: (input) => startTovuServer({ ...input, mirror: desktopLog.mirror({ source: "site" }),
-    isPackaged: app.isPackaged, productTelemetry: productState.product.launch, repoRoot: PAYLOAD_ROOT }),
+    isPackaged: app.isPackaged, localFailureRecords, productTelemetry: productState.product.launch, repoRoot: PAYLOAD_ROOT }),
   baseToolchainEnv: NODE_TOOLCHAIN_ENV,
   recordSiteOpened: ({ registryPath, row }) => siteChildRegistry.recordOpened({ registryDir: registryPath, row }),
   now: Date.now,
@@ -1069,6 +1090,10 @@ function saveMaximumLiveSiteViews({ maximumLiveSiteViews }: { maximumLiveSiteVie
   }
   refreshMaximumLiveSiteViewsMenu({ menu: Menu, maximumLiveSiteViews: saved });
   return saved;
+}
+
+function refreshLocalPreferenceMenu({ key, enabled }: { key: LocalPreference; enabled: boolean }): void {
+  refreshLocalPreference({ menu: Menu, locale: app.getLocale(), key, enabled });
 }
 
 /** Settings: Automatic updates, plus the sharing checkboxes once product telemetry booted. */
@@ -1382,7 +1407,7 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools });
+    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu });
   });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,
@@ -1504,6 +1529,7 @@ app.on("before-quit", (event) => {
   if (quitPhase === "idle") {
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
+    if (desktopFailureRecords) pendingTeardowns.track({ promise: desktopFailureRecords.close() });
     pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
     pendingTeardowns.track({ promise: desktopMcpHttp.close({}) });
     // An import in progress would otherwise finish creating its site after the app is gone.

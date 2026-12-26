@@ -5,9 +5,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
+import sharp from "sharp";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
-import { trashMedia, uploadMedia } from "@jini-ai/cms/media";
+import { registerTransform, trashMedia, uploadMedia } from "@jini-ai/cms/media";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import type { MemberSessionRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
@@ -21,8 +23,8 @@ import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo
  * Proves the two properties this route exists for: (1) a video asset serves byte-identical to how
  * it was uploaded, with a sniffed (not client-declared) `Content-Type` and `Range` support for
  * seeking — the SAME machinery `routes/admin/media/original.ts`'s authenticated route already
- * proved, reused rather than reimplemented; (2) a non-video asset never serves through this route —
- * it stays 404, so an image's only public URL remains the sanitizing transform route.
+ * proved, reused rather than reimplemented; (2) legacy photo links serve the same processed
+ * copy as the public transform, with the raw upload confined to the authorized admin API.
  */
 async function withServer(run: (baseUrl: string, deps: ReturnType<typeof createRouteDeps>) => Promise<void>) {
   const deps = createRouteDeps();
@@ -195,13 +197,29 @@ test("media original video route: Range requests are honored — a <video> tag c
   });
 });
 
-test("media original video route: an IMAGE asset 404s here — a picture's only public URL stays the sanitizing transform route, never this bypass", async () => {
+test("legacy photo URLs return a decodable copy without the upload or its EXIF", async () => {
   await withServer(async (baseUrl, deps) => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-    const { media } = await uploadOne(deps, pngBytes, "hero.png", "image/png");
-
-    const res = await fetch(`${baseUrl}/m/${media.id}/original`);
-    assert.equal(res.status, 404);
+    const source = await sharp({ create: { width: 12, height: 8, channels: 3, background: "red" } })
+      .jpeg().withExif({ IFD0: { Make: "Private camera" } }).toBuffer();
+    assert.ok((await sharp(source).metadata()).exif);
+    const { media } = await uploadOne(deps, source, "hero.jpg", "image/jpeg");
+    const transformDeps = { transformRepo: deps.transformDefinitionRepo, clock: deps.clock, idGen: deps.idGen };
+    await registerTransform({ deps: transformDeps, input: { workspaceId: deps.workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+    // A legacy registry can contain a definition that makes the upload's passthrough row addressable.
+    await registerTransform({ deps: transformDeps, input: { workspaceId: deps.workspaceId, name: "original", params: { format: "jpeg" }, owner: "core" } });
+    deps.imageTransformer = new SharpImageTransformer();
+    const urls = [`/m/${media.id}/original`, `/m/${media.slug}/original.jpg`, `/m/${media.id}/original.v1/hero.jpg`];
+    for (const alias of urls) {
+      const response = await fetch(baseUrl + alias);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "image/webp");
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.notDeepEqual(bytes, source);
+      const { width, height, exif } = await sharp(bytes).metadata();
+      assert.deepEqual({ width, height, exif }, { width: 12, height: 8, exif: undefined });
+    }
+    const denied = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/media/${media.id}/original`);
+    assert.equal(denied.status, 401);
   });
 });
 

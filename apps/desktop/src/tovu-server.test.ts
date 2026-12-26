@@ -249,6 +249,16 @@ test("buildServeEnv states the packaged-desktop fact only when main supplied it,
   } finally { fs.rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test("buildServeEnv passes the installed recording preference selected for this launch", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const baseEnv = { TOVU_DESKTOP_FAILURE_RECORDS: "0" };
+    assert.equal(buildServeEnv({ repoRoot, baseEnv, localFailureRecords: true }).TOVU_DESKTOP_FAILURE_RECORDS, "1");
+    assert.equal(buildServeEnv({ repoRoot, baseEnv, localFailureRecords: false }).TOVU_DESKTOP_FAILURE_RECORDS, "0");
+    assert.equal(buildServeEnv({ repoRoot, baseEnv }).TOVU_DESKTOP_FAILURE_RECORDS, undefined);
+  } finally { fs.rmSync(repoRoot, { recursive: true, force: true }); }
+});
+
 test("buildServeEnv mints a daemon token, because `tovu serve` never does and the gate is fail-closed", () => {
   const env = buildServeEnv({ repoRoot: makeTempRepo(), baseEnv: {} });
   assert.match(env.TOVU_AGENT_DAEMON_TOKEN!, /^[0-9a-f]{64}$/);

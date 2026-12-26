@@ -10,6 +10,7 @@ import { withoutNativeFormTools } from "#src/platform/html/published-webmcp-stri
 import { buildPreviewExportManifest } from "./theme-preview-manifest.js";
 import { themePreviewExportSize } from "./theme-preview-report.js";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
+import { rewriteExportPhotoResponse } from "./photo-url-rewrite.js";
 import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "./media-url-bindings.js";
 import { exportHtml } from "@jini-ai/cms/html/site/export-html-policy";
 import { EXPORT_PREFLIGHT_COPY } from "./export-preflight-copy.js";
@@ -18,10 +19,23 @@ import { addConsentWarnings, type ConsentWarningDeps } from "./consent-export-wa
 
 /** Shared render ports retain consent assets and outbound tracing; composition injects the real app. */
 export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHostDeps,
+  Pick<Parameters<typeof rewriteExportPhotoResponse>[0]["deps"], "transformDefinitionRepo">,
   Pick<EngineRouteDeps, "clock" | "cookieConsent" | "createSiteApp" | "observability">,
   Pick<ConsentWarningDeps, "siteConsent" | "ownerPrincipalId"> {
   readonly settingsRepo?: SettingsRepoPort;
   readonly siteTitleReady?: Promise<void>;
+}
+
+function photoSafeExportFetch({ deps }: { deps: ExportSiteRouteDeps }, _optional = {}): typeof fetch {
+  let origin: Promise<string> | undefined;
+  return async (input, init) => {
+    const response = await globalThis.fetch(input, init);
+    origin ??= deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }).then(
+      ({ scheme, host, port }) => new URL(`${scheme}://${host}${port === undefined ? "" : `:${port}`}`).origin,
+      () => "https://unconfigured.invalid",
+    );
+    return rewriteExportPhotoResponse({ response, deps, origin: await origin });
+  };
 }
 
 /** Export option policy and its why-comments live with Jini's exporter; only the host deps differ. */
@@ -32,7 +46,7 @@ export function exportSite(
   /** Absent in the CLI, where Jini reports through `observability` instead. */
   { reporter }: { reporter?: Parameters<typeof runExport>[0]["routeDeps"]["reporter"] } = {},
 ): Promise<ExportReport> {
-  return runExport({ ...options, routeDeps: { ...routeDeps, fetch: globalThis.fetch, trackFetch, ...(reporter ? { reporter } : {}), preflightCopy: EXPORT_PREFLIGHT_COPY,
+  return runExport({ ...options, routeDeps: { ...routeDeps, fetch: photoSafeExportFetch({ deps: routeDeps }), trackFetch, ...(reporter ? { reporter } : {}), preflightCopy: EXPORT_PREFLIGHT_COPY,
     buildPreviewExportManifest: ({ routeDeps: supplied }, optional) => buildPreviewExportManifest({ routeDeps: supplied as EngineRouteDeps & ExportSiteRouteDeps }, optional),
     bindExportMediaUrls: () => bindExportMediaUrls({ deps: routeDeps }),
     themeLayout: { resolve: ({ theme }) => ({ pagesDir: resolveThemeLayout({}, { apiVersion: theme.apiVersion as 2 | undefined }).pagesDir, assetUrlPrefix: `/theme-assets/${theme.id}/` }) },

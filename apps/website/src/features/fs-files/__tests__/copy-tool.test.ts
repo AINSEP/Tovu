@@ -6,6 +6,7 @@ import { buildFilesCopyAgentToolCatalog } from '@jini-ai/cms/asset-transfer/copy
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import test, { type TestContext } from "node:test";
 import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { EgressRefusedError } from "#src/platform/http/index";
@@ -147,13 +148,26 @@ test("site destinations share fs_write_files batch approval; picked destinations
   await assert.rejects(() => h.call({ sources: [source], destination: { kind: "picked" } }), /fs_write_files/);
 });
 
-test("media destination uses the importer and media sources read original bytes", async t => {
+test("media destination preserves the upload and a theme destination receives a processed copy", async t => {
   const h = await harness(t);
+  const original = await sharp(h.png).withExif({ IFD0: { Make: "Private camera" } }).png().toBuffer();
+  assert.ok((await sharp(original).metadata()).exif);
+  fs.writeFileSync(path.join(h.picked, "logo.png"), original);
   const imported = await h.call({ sources: [source], destination: { kind: "media" } }) as Result;
-  assert.equal(imported.media[0]!.slug, "logo");
-  const copied = await h.call({ sources: [{ root: "media", path: imported.media[0]!.id }], destination: theme }) as Result;
+  const [photo] = imported.media;
+  assert.ok(photo);
+  assert.equal(photo.slug, "logo");
+  const copied = await h.call({ sources: [{ root: "media", path: photo.id }], destination: theme }) as Result;
   assert.deepEqual(copied.written, ["assets/logo.png"]);
-  assert.deepEqual(fs.readFileSync(path.join(h.theme, "assets/logo.png")), h.png);
+  const processed = fs.readFileSync(path.join(h.theme, "assets/logo.png"));
+  assert.notDeepEqual(processed, original);
+  const { width, height, exif } = await sharp(processed).metadata();
+  assert.deepEqual({ width, height, exif }, { width: 200, height: 100, exif: undefined });
+  const asset = await h.deps.mediaRepo.findById({ workspaceId: h.deps.workspaceId, id: photo.id });
+  assert.ok(asset);
+  const blob = await h.deps.assetBlobRepo.findByHash({ workspaceId: h.deps.workspaceId, sha256: asset.source.sha256 });
+  assert.ok(blob);
+  assert.deepEqual(Buffer.from(await h.deps.blobStore.get({ storageKey: blob.storageKey })), original);
   assert.ok(h.permissions.includes("media.upload")); assert.ok(h.permissions.includes("media.read"));
   await assert.rejects(() => h.call({ sources: [source], destination: { kind: "media", path: "nested" } }), /do not have folders/);
 });

@@ -83,3 +83,21 @@ describe("StaticSiteTab host controllers", () => {
     expect(result.current.publishError).toBeNull();
   });
 });
+
+it("sends the current project name for a custom-domain preview and invalidates it when the name changes", async () => {
+  api.getPublishPreview.mockClear();
+  api.getPublishTargets.mockResolvedValue([{ ...NETLIFY_TARGET, configFields: [{ name: "customDomain", label: "Custom domain", required: false }] }]);
+  const { result } = renderHook(() => STATIC_SITE_TAB_PROPS.hooks.useStaticPublishHook(), { wrapper: FetchQueryProvider });
+  await waitFor(() => expect(result.current.selectedTarget?.id).toBe(NETLIFY_TARGET.id));
+  act(() => result.current.setConfigField({ name: "customDomain", value: "www.example.com" }));
+  expect(result.current.canPreview).toBe(false);
+  act(() => result.current.setProjectName("fixture"));
+  expect(result.current.canPreview).toBe(true);
+  await act(async () => { await result.current.checkPreview(); });
+  expect(api.getPublishPreview).toHaveBeenCalledWith({
+    target: NETLIFY_TARGET.id, fields: { customDomain: "www.example.com", projectName: "fixture" },
+  });
+  expect(result.current.preview).toEqual(PREVIEW);
+  act(() => result.current.setProjectName("another-fixture"));
+  expect(result.current.preview).toBeUndefined();
+});

@@ -34,6 +34,8 @@ import { daemonRouteHost, mountJiniRoutes } from "../../website/src/platform/exp
 import { createTovuErrorReporter, type TovuErrorReporterPorts } from "../../website/src/server/runtime/composition/error-reporter.ts";
 import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
 import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
+import { desktopPreferencesPath } from "./main/updates/settings-menu.ts";
+import type { ToolContext } from "./sites-mcp-tools.ts";
 import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tools.ts";
 import { createDesktopSiteToolGateway, type DesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
 import { bindDesktopTurnPolicy, type DesktopTurnScope } from "./desktop-agent-turn-policy.ts";
@@ -89,6 +91,7 @@ interface DesktopChatMainOptions {
   reporter?: ReturnType<typeof createTovuErrorReporter>;
   versions?: TovuErrorReporterPorts["versions"];
   identityOperations?: SiteIdentityOptions["operations"];
+  preferenceChanged?: ToolContext["preferenceChanged"];
   siteTools?: Pick<DesktopSiteToolGateway, "prepareRun"> & Partial<Pick<DesktopSiteToolGateway, "answerSurface">>;
   createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
   mcpServeScript?: string;
@@ -97,12 +100,12 @@ interface DesktopChatMainOptions {
 
 function bindDesktopTools(
   { deps, siteTools, clock, reporter }: { deps: DesktopChatMainDeps; siteTools: Pick<DesktopSiteToolGateway, "prepareRun">; clock: Clock; reporter: ReturnType<typeof createTovuErrorReporter> },
-  { identityOperations }: Pick<DesktopChatMainOptions, "identityOperations"> = {},
+  { identityOperations, preferenceChanged }: Pick<DesktopChatMainOptions, "identityOperations" | "preferenceChanged"> = {},
 ): DesktopHostRequired["tools"] {
   return {
     prepareRun: ({ scope, ...required }, optional = {}) => siteTools.prepareRun({ ...required, scope: scope?.addressee ?? null }, optional),
     build: (_required, _optional = {}) => buildDesktopAgentTools({
-      sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath, reporter, identityOperations },
+      sitesToolContext: { projectsPath: deps.projectsPath, preferencePath: desktopPreferencesPath({ userData: deps.userDataDir }), preferenceChanged, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath, reporter, identityOperations },
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),
     }),
     catalog: ({ registry }, _optional = {}) => buildToolCatalogQuery({
@@ -124,7 +127,7 @@ function desktopHostBindings(
     versions: DesktopHostRequired["diagnostics"]["versions"];
     reporter: ReturnType<typeof createTovuErrorReporter>;
   },
-  { mcpServeScript, identityOperations, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
+  { mcpServeScript, identityOperations, preferenceChanged, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
 ): DesktopHostRequired {
   const { agentRuntime } = deps;
   const { hostEnv } = agentRuntime;
@@ -137,7 +140,7 @@ function desktopHostBindings(
       execPath: process.execPath, platform: process.platform, homeDirectory: homedir, installConnector,
       resolveMcpEntry: () => import.meta.resolve("@jini-ai/mcp"),
     }, { mcpServeScript }),
-    tools: bindDesktopTools({ deps, siteTools, clock, reporter }, { identityOperations }),
+    tools: bindDesktopTools({ deps, siteTools, clock, reporter }, { identityOperations, preferenceChanged }),
     conversations,
     credentials: createNodeCredentialCrypto({}),
     turn,
