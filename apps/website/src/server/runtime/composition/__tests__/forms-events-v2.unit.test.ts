@@ -96,6 +96,8 @@ test('a notify failure with no error value is logged as its fixed line alone', a
       capabilities: () => ({ driver: 'memory', supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }),
       send: async () => { throw new Error('unused'); }, sendBatch: async () => { throw new Error('unused'); },
     } }).start!();
+  // start() registers the notify subscribers asynchronously, one after the other.
+  await new Promise((resolve) => setImmediate(resolve));
   const warnings: unknown[][] = [];
   t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args); });
   await bus.publish({ id: 'event-3', name: 'form.submission.received', aggregateId: 'submission-3', workspaceId: 'workspace-1',
