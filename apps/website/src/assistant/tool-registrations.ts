@@ -86,7 +86,7 @@ import type { WorkspaceToolDeps } from "@jini-ai/cms/workspace";
 import type { FormsToolDeps } from "../features/forms/tool-registrations.js";
 import type { IdentityToolDeps } from "@jini-ai/user-management/server";
 import type { IntegrationsToolDeps } from "../features/webhooks/tool-registrations.js";
-import type { MediaToolDeps } from "@jini-ai/cms/media";
+import type { ImageTransformerPort, MediaToolDeps } from "@jini-ai/cms/media";
 import type { MediaTrashToolDeps } from "../features/media/tool-registrations.js";
 import type { TrashToolDeps } from "../features/trash/tool-registrations.js";
 import type { TrashItemToolDeps } from "../features/trash/trash-item-tool.js";
@@ -193,6 +193,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   IdentityToolDeps &
   IntegrationsToolDeps &
   MediaToolDeps &
+  { imageTransformer: ImageTransformerPort } &
   Pick<import("@jini-ai/cms/media/site-transform/tool").ImageTransformToolDeps<import("@jini-ai/core/contracts/site/asset-transfer-tool-ports").AssetTheme>, "imageCodec"> &
   MediaTrashToolDeps &
   MediaGenerationToolDeps &

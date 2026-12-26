@@ -5,7 +5,10 @@ import { relative } from "node:path";
 import { ToolInputError, requireInputRecord, requireString, type ToolExecutionContext } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
-import { findMediaByIdOrSlug } from "@jini-ai/cms/media";
+import { findMediaByIdOrSlug, sniffContentType } from "@jini-ai/cms/media";
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import type { MediaDeps } from "#src/server/routes/types";
 import { readStoredBytes } from "@jini-ai/cms/media/site/original-bytes";
 import { FS_FILES_READ_PERMISSION } from "@jini-ai/cms/fs-files/agent-tools";
 import { inspectWriteTarget } from "@jini-ai/cms/fs-files/write-files";
@@ -37,7 +40,7 @@ export interface AssetHostPort<T extends AssetTheme = AssetTheme> {
   saveLibraryDocument(required: { bytes: Uint8Array; name: string; principalId: string }, optional: { archiveReader?: DocumentArchiveReaderPort }): Promise<{ document: unknown }>;
 }
 /** The media tools edit metadata compare-and-set, so the shared repo also carries `saveIfVersion`. */
-export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<typeof persistImportedMedia>[0]["resolvePublicUrls"] };
+export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & Pick<MediaDeps, "imageTransformer"> & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<typeof persistImportedMedia>[0]["resolvePublicUrls"] };
 
 export const ASSET_SOURCE_SCHEMA = { type: "object", additionalProperties: false, required: ["root", "path"], properties: {
   root: { type: "string", enum: ["site", "picked", "theme", "media"] },
@@ -71,10 +74,34 @@ export async function readLocalFile({ rootPath, relativePath, maxBytes }: { root
   return Buffer.from(await openFsFileForRead({ rootPath, relativePath, maxBytes }));
 }
 
+/** A theme asset can be served directly, so its copy must already have been re-encoded. */
+async function mediaFileForTheme({ bytes, transformer, maxBytes }: {
+  bytes: Buffer; transformer: MediaDeps["imageTransformer"]; maxBytes: number;
+}, _optional = {}) {
+  const format = THEME_PHOTO_FORMAT.get(sniffContentType({ bytes }));
+  if (!format) return { bytes };
+  let processed: Uint8Array;
+  try {
+    processed = (await transformer.transform({ bytes, params: { format } })).bytes;
+  } catch (err) {
+    throw new ToolInputError({ message: `Could not process the photo for the theme. Check that the photo opens and try again. ${describeErrorForLog({ err })}` });
+  }
+  if (processed.byteLength > maxBytes) throw new ToolInputError({ message: "The processed photo is too large to copy to the theme." });
+  return { bytes: Buffer.from(processed), type: `image/${format}` };
+}
+
+const THEME_PHOTO_FORMAT = new Map<string, "jpeg" | "png" | "webp" | "gif">([
+  ["image/jpeg", "jpeg"], ["image/png", "png"], ["image/webp", "webp"], ["image/gif", "gif"], ["image/avif", "webp"],
+]);
+
+function isThemeDestination(value: unknown): boolean {
+  return isNonArrayRecord(value) && isNonArrayRecord(value.destination) && value.destination.kind === "theme";
+}
+
 /** Read a bounded original image/file. Media reads reuse library identity and storage owners.
  * @returns Bytes and a display filename. @throws ToolInputError and existing guarded I/O errors.
  * @complexity O(bytes), capped before reads. @example await readAssetSource({ deps, ctx, input, maxBytes: 1000000 }); */
-export async function readAssetSource({ deps, ctx, input, maxBytes }: { deps: AssetToolDeps; ctx: ToolExecutionContext; input: unknown; maxBytes: number }, _options = {}) {
+export async function readAssetSource({ deps, ctx, input, maxBytes }: { deps: AssetToolDeps; ctx: ToolExecutionContext; input: unknown; maxBytes: number }, { prepareThemePhoto = false } = {}) {
   const source = requireInputRecord({ input });
   refuseUnexpectedKeys({ input: source, allowed: ["root", "path", "themeId"] });
   const path = requireString({ input: source, key: "path" });
@@ -83,7 +110,9 @@ export async function readAssetSource({ deps, ctx, input, maxBytes }: { deps: As
   const media = await findMediaByIdOrSlug({ deps, input: { workspaceId: deps.workspaceId, idOrSlug: path } });
   if (!media || media.status !== "active") throw new ToolInputError({ message: "Restore this media item from Trash before using its file" });
   const bytes = Buffer.from(await readStoredBytes({ deps, asset: media, errorPrefix: "media_view_image" }, { maxBytes }));
-  const type = deps.assetHost.sniffThemeImportType({ bytes });
+  const file: { bytes: Buffer; type?: string } = prepareThemePhoto && isThemeDestination(ctx.input)
+    ? await mediaFileForTheme({ bytes, transformer: deps.imageTransformer, maxBytes }) : { bytes };
+  const type = file.type ?? deps.assetHost.sniffThemeImportType({ bytes: file.bytes });
   const extension = ({ "image/jpeg": "jpg", "image/svg+xml": "svg", "image/x-icon": "ico" } as Record<string, string>)[type] ?? type.split("/")[1];
-  return { path: `${media.slug}.${extension}`, bytes };
+  return { path: `${media.slug}.${extension}`, bytes: file.bytes };
 }

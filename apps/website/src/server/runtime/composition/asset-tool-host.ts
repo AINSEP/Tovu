@@ -78,7 +78,7 @@ export function bindFilesCopyToolDeps(required: { deps: AssetToolDeps; videoImpo
     destination: bindAssetDestinationDeps({ deps }, { videoImport: required.videoImport }), refuseUnexpectedKeys,
     mediaVideoMaxBytes: VIDEO_UPLOAD_LIMIT_BYTES,
     source: {
-      readAsset: input => readAssetSource({ deps, ...input }), resolveFolder: input => resolveAssetSource({ deps, ...input }),
+      readAsset: input => readAssetSource({ deps, ...input }, { prepareThemePhoto: true }), resolveFolder: input => resolveAssetSource({ deps, ...input }),
       list: input => listFsFiles(input), readFile: input => readLocalFile(input),
       fetchUrl: ({ url, media, maxBytes }) => withCallerSafeEgressRefusal({ log: deps.mediaImportEgressRefusalLog ?? console.warn,
         work: () => fetchImage({ deps: { httpClient: deps.mediaImportHttpClient, plainHttpTestOrigins: deps.outboundTestOrigins }, url },
