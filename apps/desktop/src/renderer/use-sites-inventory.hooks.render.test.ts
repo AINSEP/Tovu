@@ -51,6 +51,13 @@ test('useSitesPolling: loads, re-polls on each tick, reports a failed poll, and 
   assert.equal(hook.current().loadError, 'Could not read the websites list. Open Projects and try again. Reference ERR-1234-5678-ABCD-0001. (PROJECT_CATALOG_FAILED)');
   assert.deepEqual(hook.current().projects.map((p) => p.id), ['a']);
 
+  // A malformed reply must not replace the last good list.
+  responses.push(Promise.resolve({} as DesktopIpcFailure));
+  ticks[0]!();
+  await settle();
+  assert.equal(hook.current().loadError, "Couldn't load projects.");
+  assert.deepEqual(hook.current().projects.map((p) => p.id), ['a']);
+
   responses.push(Promise.resolve([site('a'), site('b')]));
   ticks[0]!();
   await settle();

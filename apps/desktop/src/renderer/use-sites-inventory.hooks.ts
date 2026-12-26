@@ -57,7 +57,7 @@ export function useSitesPolling(
         .listSites()
         .then((result) => {
           if (cancelled || startedAt !== mutationEpoch.current) return;
-          if ("kind" in result) {
+          if (!Array.isArray(result)) {
             const failure = readDesktopIpcFailure({ value: result });
             setLoadError(failure ? `${desktopIpcFailureError({ failure }).message} (${failure.code})` : CATALOG_LOAD_FALLBACK);
             return;
