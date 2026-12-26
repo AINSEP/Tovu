@@ -1036,7 +1036,8 @@ describe("useLocalCliSelection", () => {
     );
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "claude-sonnet-5" }));
-    // Show the pending choice immediately while the persistence result is still outstanding.
+    // The optimistic UI pick itself stays visible while the save is pending, the same posture as
+    // `useByokRuntime`'s equivalent test. On failure, the queued picker restores the saved choice.
     expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
 
     await waitFor(() => {

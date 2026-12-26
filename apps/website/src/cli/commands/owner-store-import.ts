@@ -36,8 +36,16 @@ interface ProjectTarget { vault: SecretsVaultService; workspaceId: string; trans
 type EntryMapper = (entry: VaultArchiveEntry) => Promise<VaultArchiveEntry>;
 type PlannedEntry = { entry: VaultArchiveEntry; item: LegacyImportItem };
 
-/** Plan each row before applying the import. The first eligible row reserves its id and label.
- * Unexpected storage failures roll back the transaction. Known row refusals are reported safely.
+/** Plan every entry (always a dry run first), then, only with `apply`, write the `new` ones in one
+ * project transaction. An existing id counts as already imported only when kind, binding, provider,
+ * label, metadata and the decrypted payload all match; otherwise it is a conflict and stays as it is.
+ * The first eligible row reserves its id and label. Known row refusals are reported safely.
+ * @param required The validated legacy snapshot and the opened project vault with its current rows.
+ * @param optional apply: write the plan; default false (dry run). mapEntry maps a source row before planning.
+ * @returns Per-entry outcomes plus every recorded site destination, reported pending (sites keep copies).
+ * @throws Unexpected errors from the write; the transaction rolls back every row.
+ * @complexity O(n * r) for n entries against r project rows, plus one decrypt per id match.
+ * @example const report = await importLegacyKeys({ snapshot, target }, { apply: false });
  */
 export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyOwnerSnapshot; target: ProjectTarget },
   { apply = false, mapEntry }: { apply?: boolean; mapEntry?: EntryMapper } = {}): Promise<LegacyImportReport> {

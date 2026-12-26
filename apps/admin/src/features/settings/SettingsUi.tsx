@@ -87,8 +87,8 @@ const HOST_SETTINGS_TABS = [
 ];
 const RequestedHostTab = createContext<string | undefined>(undefined);
 
-/** The shared settings screen filters requested IDs against its built-in tabs. Preserve
- * host deep links when adding tabs through the existing shell kit seam.
+/** The shared settings screen filters requested IDs against its built-in tabs. Preserve a
+ * host tab's deep link when augmenting the shared shell through its existing kit seam.
  */
 function SettingsShellWithHostTabs({ tabs, activeTabId, ...props }: ComponentProps<typeof SettingsDialogShell>) {
   const selected = useContext(RequestedHostTab) ?? activeTabId;
