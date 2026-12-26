@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-import { ApiError, requestOnce } from "../../lib/admin-http/request";
+import { ApiError, describeApiError, requestOnce } from "../../lib/admin-http/request";
 import { createAdminToolInvoke } from "../../lib/admin-http/tool-invoke";
 
 type Mode = "open" | "locked";
@@ -24,6 +24,10 @@ const translate = createDictionaryTranslator({ featureDictionary: {
   },
 } });
 
+function isAccessRefused({ error }: { error: unknown }): boolean {
+  return error instanceof ApiError && [401, 403].includes(error.status);
+}
+
 export function LocalAccessSettingsPanel() {
   const locale = useAdminLocale();
   const t = (key: string) => translate({ locale, key });
@@ -39,8 +43,13 @@ export function LocalAccessSettingsPanel() {
       try {
         const result = await invoke<Settings>({ toolId: "settings.local_access.get", input: {} });
         if (active) setMode(result.localAccess);
-      } catch {
-        if (active) setMode(undefined);
+      } catch (error) {
+        if (!active) return;
+        setMode(undefined);
+        // A shell without access keeps this section hidden. Unexpected failures need diagnostics.
+        if (!isAccessRefused({ error })) console.warn(describeApiError({
+          e: error, fallback: "Could not read the local access mode.",
+        }, { includeCode: true }));
       }
     }
     if (!mode) void refresh();
@@ -58,8 +67,14 @@ export function LocalAccessSettingsPanel() {
       const result = await invoke<Settings>({ toolId: "settings.local_access.set", input: { localAccess } });
       setMode(result.localAccess);
     } catch (error) {
-      if (error instanceof ApiError && [401, 403].includes(error.status)) setMode(undefined);
-      setNotice("Could not confirm the change. Reopen Privacy to check the current mode.");
+      const detail = describeApiError({
+        e: error, fallback: "Could not confirm the change. Reopen Privacy to check the current mode.",
+      }, { includeCode: true });
+      if (isAccessRefused({ error })) {
+        setMode(undefined);
+        console.warn(detail);
+      }
+      setNotice(detail);
     } finally {
       setBusy(false);
     }
@@ -74,8 +89,10 @@ export function LocalAccessSettingsPanel() {
       }, { requireJson: true });
       await navigator.clipboard.writeText(JSON.stringify({ url, token }));
       setNotice("Copied the MCP URL and bearer. Keep them private.");
-    } catch {
-      setNotice("Could not copy the connection. Check the current mode and clipboard permissions.");
+    } catch (error) {
+      setNotice(describeApiError({
+        e: error, fallback: "Could not copy the connection. Check the current mode and clipboard permissions.",
+      }, { includeCode: true }));
     } finally {
       setBusy(false);
     }
