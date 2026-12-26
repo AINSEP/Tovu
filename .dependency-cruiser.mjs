@@ -667,11 +667,11 @@ const PROMOTED_NO_DEEP_IMPORTS = new Set([
   //    seam), not a barrel change.
   //  - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
   //    architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
-  //    no-deep-value-imports-from-db-sqlite:site-dir companion warning (1, schema-guard.ts) is
-  //    untouched by this promotion — companion rules stay warn until their own triage.
+  //    SQLite adapter companion is governed by the separate production-value rule.
   "features/widgets/resolvers",
   "features/media",
   "features/comments",
+  "features/settings",
   "platform/site-dir",
 ]);
 
@@ -732,6 +732,15 @@ const REVIEWED_IMPORT_PAIRS = [
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/read-applied-schema-identity.ts"],
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/schema-guard.ts"],
   ["server/runtime/lifecycle/local-site-process.ts", "platform/site-dir/read-site-dir.ts"],
+  // Credentials composition and the call route each need the narrow settings tool binding they use.
+  ["server/routes/route-deps/credentials-deps.ts", "features/settings/tool-registrations.ts"],
+  ["server/inbound/admin-http/routes/tools/call.ts", "features/settings/local-access-tools.ts"],
+  // Settings HTTP writes apply the domain's write policy at the route boundary.
+  ["server/inbound/admin-http/routes/settings/shared.ts", "features/settings/settings-write-policies.ts"],
+  // Renderers read narrow settings projections without loading the settings write service.
+  ["server/inbound/public-http/routes/site/pages/render-context/widgets.ts", "features/settings/public-assistant-settings.ts"],
+  ["server/inbound/public-http/routes/site/pages/render-context/site-title.ts", "features/settings/site-title-legacy.ts"],
+  ["assistant/index.ts", "features/settings/public-assistant-settings.ts"],
 ].map((pair) => pair.map((file) => `^apps/website/src/${file.replaceAll(".", "\\.")}$`));
 
 // These leaves form the existing host bindings for catalog registration and dispatch. Keep each
@@ -873,7 +882,7 @@ function noDeepImportRules(mod) {
       // production adapter code; a test exercising two implementations against one contract suite
       // was never the concern it was written to police.
       name: `no-deep-value-imports-from-db-sqlite:${mod}`,
-      severity: "warn",
+      severity: "error",
       comment: `db/sqlite adapters may deep-import ${mod}'s port TYPES (the contract they implement) but never a runtime value.`,
       from: { path: DB_SQLITE, pathNot: TEST_FILES },
       to: { path: internals, pathNot: extraToExempt, dependencyTypesNot: ["type-only"] },
