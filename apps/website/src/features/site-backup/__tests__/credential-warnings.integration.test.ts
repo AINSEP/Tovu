@@ -114,7 +114,8 @@ test("by default an export leaves out extension files that seem to hold a passwo
   assert.equal(notice.includes(key), false);
   const imported = await verifySiteImport({ archive: await readFile(registry.artifactPath(created)), reader: createShareArchiveReader({ yauzl }), sanitize: rebuildImportDatabase, schema: runtimeSchemaVersion() });
   assert.equal([...imported.files.values()].some(bytes => bytes.includes(Buffer.from(key))), false);
-  assert.ok(imported.files.has("themes/site/theme.json"), "clean files still travel");
+  // Import maps archive paths back to runtime theme folders, so match the file rather than one layout.
+  assert.ok([...imported.files.keys()].some(file => file.startsWith("themes/") && file.endsWith("site/theme.json")), "clean files still travel");
   assert.equal(plan.bufferedFiles?.length, 3, "the prepared plan is not mutated");
 });
 
