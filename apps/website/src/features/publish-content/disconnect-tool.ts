@@ -26,7 +26,14 @@ const { buildRegistrations: buildTools, contributePublishContentDisconnectTools:
 
 
 export function buildRegistrations(deps: Deps) {
-  return buildTools({ ...deps, publishContentPeerRepo: connectedPeerRepo({ repo: deps.publishContentPeerRepo }) });
+  let connectedRepo: Deps["publishContentPeerRepo"] | undefined;
+  return buildTools({
+    ...deps,
+    // Discovery only reads descriptors. The authorized handler resolves the guarded store.
+    get publishContentPeerRepo() {
+      return connectedRepo ??= connectedPeerRepo({ repo: deps.publishContentPeerRepo });
+    },
+  });
 }
 
 export function contributePublishContentDisconnectTools(): ReturnType<typeof contributeTools> {
