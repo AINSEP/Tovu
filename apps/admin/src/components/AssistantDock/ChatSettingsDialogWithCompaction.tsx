@@ -68,9 +68,9 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
 }
 
 /** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction and Always on. */
-export function ChatSettingsDialogWithCompaction(props: Parameters<typeof ChatSettingsDialog>[0]) {
-  const historyCompaction = useSiteSwitchPort({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY });
-  const alwaysOn = useSiteSwitchPort({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY });
-  const locked = useLiveChatsHostLock({ open: props.open });
+export function ChatSettingsDialogWithCompaction({ useLiveChatsHostLockHook = useLiveChatsHostLock, useSiteSwitchPortHook = useSiteSwitchPort, ...props }: Parameters<typeof ChatSettingsDialog>[0] & { useLiveChatsHostLockHook?: typeof useLiveChatsHostLock; useSiteSwitchPortHook?: typeof useSiteSwitchPort }) {
+  const historyCompaction = useSiteSwitchPortHook({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY });
+  const alwaysOn = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY });
+  const locked = useLiveChatsHostLockHook({ open: props.open });
   return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} />;
 }

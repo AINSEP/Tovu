@@ -46,9 +46,9 @@ interface SiteImportTabProps {
   canMakeSites?: boolean;
 }
 
-export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
+export function SiteImportTab({ useLiveTransferHook = useLiveTransfer, t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps & { useLiveTransferHook?: typeof useLiveTransfer }) {
   const controller = useImport({ t });
-  const transferRoot = useLiveTransfer({ id: "import", controller });
+  const transferRoot = useLiveTransferHook({ id: "import", controller });
   const liveSite = useLiveSite({ t });
   const desktop = useDesktop({ t });
   const mode = liveImportMode({ arrivedForImport: controller.arrivedForImport, canMakeSites }, { desktopImport: desktop.available });

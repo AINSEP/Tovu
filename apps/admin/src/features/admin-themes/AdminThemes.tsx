@@ -125,10 +125,10 @@ export function AdminThemeSchemeControl({ port, env, hooks = { useAdminLocale, u
 }
 
 /** Flip the painted scheme, including when Appearance is following the system setting. */
-export function AdminThemeSchemeToggle({ port, env }: { port?: AdminThemePort; env?: AdminThemeDocumentEnv } = {}) {
-  const locale = useAdminLocale();
-  const picker = useAdminThemePicker({}, { port, env });
-  const { scheme } = useAdminThemeState({}, { root: env?.root });
+export function AdminThemeSchemeToggle({ useAdminLocaleHook = useAdminLocale, useAdminThemePickerHook = useAdminThemePicker, useAdminThemeStateHook = useAdminThemeState, port, env }: { port?: AdminThemePort; env?: AdminThemeDocumentEnv } & { useAdminLocaleHook?: typeof useAdminLocale; useAdminThemePickerHook?: typeof useAdminThemePicker; useAdminThemeStateHook?: typeof useAdminThemeState } = {}) {
+  const locale = useAdminLocaleHook();
+  const picker = useAdminThemePickerHook({}, { port, env });
+  const { scheme } = useAdminThemeStateHook({}, { root: env?.root });
   const dark = scheme === "dark";
   const next = dark ? "light" : "dark";
   const theme = findAdminTheme({ id: picker.themeId ?? "" });

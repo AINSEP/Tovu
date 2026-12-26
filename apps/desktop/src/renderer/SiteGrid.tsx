@@ -600,7 +600,7 @@ function CardActions({
  * @complexity O(1) — three fixed entries (Rename, Hide, Delete/Remove) plus one conditional
  *   (Open in browser).
  */
-function SiteCardMenu({
+function SiteCardMenu({ useMenuKeyboardHook = useMenuKeyboard,
   project,
   status,
   copy,
@@ -620,9 +620,9 @@ function SiteCardMenu({
   onRename: () => void;
   onRequestDelete: (id: string) => void;
   actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
-}) {
+} & { useMenuKeyboardHook?: typeof useMenuKeyboard }) {
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
-  const keyboard = useMenuKeyboard<HTMLDivElement, HTMLButtonElement>({ open });
+  const keyboard = useMenuKeyboardHook<HTMLDivElement, HTMLButtonElement>({ open });
   const { triggerRef } = keyboard;
   const running = status === 'running';
   const menuLabel = `More actions for ${project.displayName}`;

@@ -5,8 +5,8 @@ import "@jini-ai/ui/settings-dialog.css";
 import "@jini-ai/admin/screens/authentication/authentication.css";
 
 /** Keep the provider mounted on locale changes so the inline shell retains its selected tab. */
-function SyncAuthenticationLocale({ locale }: { locale: string }) {
-  const { locale: activeLocale, setLocale } = useI18n();
+function SyncAuthenticationLocale({ useI18nHook = useI18n, locale }: { locale: string } & { useI18nHook?: typeof useI18n }) {
+  const { locale: activeLocale, setLocale } = useI18nHook();
   useEffect(() => {
     if (activeLocale !== locale) setLocale(locale);
   }, [activeLocale, locale, setLocale]);

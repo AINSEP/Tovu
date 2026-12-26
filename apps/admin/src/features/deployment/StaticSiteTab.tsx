@@ -94,7 +94,7 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
   };
 }
 
-export function StaticSiteTab() {
+export function StaticSiteTab({ useStaticPublishHook = useStaticPublish }: { useStaticPublishHook?: typeof useStaticPublish } = {}) {
   const [review, setReview] = useState<ReturnType<typeof readPublishConsentReview>>();
   const [Tab] = useState(() => {
     const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
@@ -114,7 +114,7 @@ export function StaticSiteTab() {
     return bindStaticSiteTabWithFormWarning({ props: {
       ...STATIC_SITE_TAB_PROPS,
       kit: { ...STATIC_SITE_TAB_PROPS.kit, ErrorNotice: PublishConsentNotice },
-      hooks: { ...STATIC_SITE_TAB_PROPS.hooks, useStaticPublishHook: () => useStaticPublish({}) },
+      hooks: { ...STATIC_SITE_TAB_PROPS.hooks, useStaticPublishHook: () => useStaticPublishHook({}) },
     } });
   });
   return <PublishConsentReview.Provider value={review}><Tab /></PublishConsentReview.Provider>;

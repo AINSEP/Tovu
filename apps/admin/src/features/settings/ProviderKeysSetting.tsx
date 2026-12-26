@@ -14,8 +14,8 @@ function savePreference({ next, previous }: { next: boolean; previous: boolean }
   return saveChangedEntries({ namespace, scope: "user", candidates: [{ key, valueJson: next, changed: next !== previous }] });
 }
 
-export function ProviderKeysSetting({ t = (key: string) => key }: { t?: (key: string) => string }) {
-  const preference = useSettingsSlice({
+export function ProviderKeysSetting({ useSettingsSliceHook = useSettingsSlice, t = (key: string) => key }: { t?: (key: string) => string } & { useSettingsSliceHook?: typeof useSettingsSlice }) {
+  const preference = useSettingsSliceHook({
     refreshPort: settingsRefreshPort, load: loadPreference, save: savePreference,
     namespaces: [namespace], defaultValue: true,
   });

@@ -29,9 +29,9 @@ interface SiteExportTabProps {
   useExport?: typeof useWiredSiteExport;
 }
 
-export function SiteExportTab({ t, useExport = useWiredSiteExport }: SiteExportTabProps) {
+export function SiteExportTab({ useLiveTransferHook = useLiveTransfer, t, useExport = useWiredSiteExport }: SiteExportTabProps & { useLiveTransferHook?: typeof useLiveTransfer }) {
   const controller = useExport({ t });
-  const transferRoot = useLiveTransfer({ id: "export", controller });
+  const transferRoot = useLiveTransferHook({ id: "export", controller });
   const exporting = controller.exporting || controller.exportingStatic;
   return (
     <section ref={transferRoot} className="site-transfer" aria-label={t("Export Site")}>

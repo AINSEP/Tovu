@@ -12,9 +12,9 @@ import { useWiredTrash } from "./hooks/use-trash.hooks";
  * The Trash screen. `useTrashHook` is the DI seam every screen in this app carries — a test mounts
  * this with a controller built over `createFakeTrashPort` instead of stubbing global `fetch`.
  */
-export function Trash(props: { useTrashHook?: typeof useWiredTrash } = {}) {
+export function Trash({ useTrashDisplayHook = useTrashDisplay, ...props }: { useTrashHook?: typeof useWiredTrash } & { useTrashDisplayHook?: typeof useTrashDisplay } = {}) {
   const useTrashHook = props.useTrashHook ?? useWiredTrash;
-  return <TrashView useTrashHook={() => useTrashDisplay({ useTrashHook })} translateAdminNavLabel={translateAdminNavLabel} />;
+  return <TrashView useTrashHook={() => useTrashDisplayHook({ useTrashHook })} translateAdminNavLabel={translateAdminNavLabel} />;
 }
 
 // The shared table falls back to displaying unknown kinds verbatim. Only the table receives labels;

@@ -127,7 +127,7 @@ export function App({
   return <AppProjects {...props} state={{ theme, projectState, rescanState, applySiteRecord, tabs, nav, sitesSettings }} />;
 }
 
-function AppProjects({ state,
+function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
   useProjectMutationsHook = useProjectMutations,
   useSiteToastHook = useSiteToast,
   useStartImportedHook = useStartImported,
@@ -138,12 +138,12 @@ function AppProjects({ state,
   theme: ReturnType<typeof useTheme>; projectState: ReturnType<typeof useSitesPolling>;
   rescanState: ReturnType<typeof useSiteRescan>; applySiteRecord: ReturnType<typeof useApplySiteRecord>;
   tabs: ReturnType<typeof useProjectTabs>; nav: ReturnType<typeof useSectionNav>; sitesSettings: SitesSettingsHooks;
-} }) {
+} } & { useDesktopOpenSiteHook?: typeof useDesktopOpenSite }) {
   const { projects, setProjects } = state.projectState;
   const { applySiteRecord } = state;
   const { openProjectTab, closeProjectTab } = state.tabs;
   const { startCreating, stopCreating, startImporting, stopImporting, setActiveId, closeAppearance } = state.nav;
-  useDesktopOpenSite({ openProjectTab, showProjects: () => { setActiveId('projects'); closeAppearance(); } });
+  useDesktopOpenSiteHook({ openProjectTab, showProjects: () => { setActiveId('projects'); closeAppearance(); } });
   const mutations = useProjectMutationsHook({
       projects,
       setProjects,
@@ -171,7 +171,7 @@ function AppProjects({ state,
   return <AppNavigation {...props} state={state} imports={{ mutations, siteToast, added, liveImport, openImportPage }} />;
 }
 
-function AppNavigation({ state, imports, useExpanded = useExpandedMode,
+function AppNavigation({ useDesktopSiteScreenHook = useDesktopSiteScreen, state, imports, useExpanded = useExpandedMode,
   useFindInPageHook = useFindInPage,
   useZoomHook = useZoom,
   useRunnerNavigationHook = useRunnerNavigation,
@@ -180,7 +180,7 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
 }: Parameters<typeof AppProjects>[0] & { imports: {
   mutations: ReturnType<typeof useProjectMutations>; siteToast: ReturnType<typeof useSiteToast>; added: ReturnType<typeof useAddSite>;
   liveImport: ReturnType<typeof useImportWebsite>; openImportPage: ReturnType<typeof createOpenImportPage>;
-} }) {
+} } & { useDesktopSiteScreenHook?: typeof useDesktopSiteScreen }) {
   const { projects } = state.projectState;
   const { activeTab, setActiveTab, openTabs, closeProjectTab } = state.tabs;
   const { activeId, setActiveId, appearanceOpen, isCreating, isImporting } = state.nav;
@@ -189,7 +189,7 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   const view = deriveSitesHomeView({ activeId, appearanceOpen, activeTab, openTabs, projects, isCreating, isImporting });
   const { showSiteTab, showSitesHome, visibleWorkspaceId, inSites } = view;
   const screen = appScreen({ appearanceOpen, showSitesHome, isCreating, isImporting, activeId });
-  useDesktopSiteScreen({ id: visibleWorkspaceId, surface: screen ?? "site-tab" });
+  useDesktopSiteScreenHook({ id: visibleWorkspaceId, surface: screen ?? "site-tab" });
   const expansion = useExpanded({ showSiteTab });
   const { expanded } = expansion;
   const presentation = appPresentation({
