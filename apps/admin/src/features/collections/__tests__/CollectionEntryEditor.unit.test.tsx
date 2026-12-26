@@ -92,6 +92,18 @@ describe("new entry — title and slug fields", () => {
     expect(slugInput).toHaveAttribute("placeholder", "entry-slug");
   });
 
+  it("explains where an entry can appear after publishing", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
+
+    render(<FetchQueryProvider>
+      <CollectionEntryEditor contentTypeKey="articles" entryId={null} />
+    </FetchQueryProvider>);
+
+    expect(await screen.findByText(
+      "Published entries can appear in collection lists. Publishing does not create a separate page.",
+    )).toBeInTheDocument();
+  });
+
   it("passes the supplied locale to the rich-text toolbar", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
     render(<FetchQueryProvider>

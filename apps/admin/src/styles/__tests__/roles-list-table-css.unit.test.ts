@@ -24,6 +24,15 @@ describe("moved policies table keeps the list-table states", () => {
     expect(tableClass).toBe("jini-roles-list-table");
   });
 
+  it("gives both table variants a rounded frame with continuous row dividers", () => {
+    // Collapsed borders ignore the table radius. Zero spacing keeps the cell dividers connected.
+    const frame = css.match(/\.list-table, \.jini-roles-list-table\s*\{([^}]+)\}/)?.[1];
+    expect(frame).toMatch(/border-collapse:\s*separate\s*;/);
+    expect(frame).toMatch(/border-spacing:\s*0\s*;/);
+    expect(frame).toMatch(/border-radius:\s*var\(--r-lg\)\s*;/);
+    expect(frame).toMatch(/overflow:\s*hidden\s*;/);
+  });
+
   it.each([
     `.${tableClass} tbody tr:hover`,
     `.${tableClass} tbody tr:has(+ .list-table-detail) td`,
