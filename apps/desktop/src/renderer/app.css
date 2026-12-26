@@ -2245,6 +2245,18 @@ webview { display: flex; }
 .tabstrip-frame .tabstrip::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 3px; }
 .tabstrip-arrow { flex: none; width: 24px; border: 0; border-bottom: 2px solid var(--fg); background: var(--surface); color: var(--fg); font-size: 1.25rem; cursor: pointer; }
 .tabstrip-arrow:disabled { opacity: 0.3; cursor: default; }
+
+/* Keep adjacent tab and close actions independently tappable on touch displays. */
+@media (pointer: coarse) {
+  .main__tools > .button,
+  .tab,
+  .tab__select,
+  .tab__close,
+  .tabstrip-arrow {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .jini-site-card__actions { flex-wrap: wrap; }
 .card__confirm { z-index: 5; overflow-y: auto; }
 .card__confirmtitle, .card__confirmbody, .card__confirmerror { overflow-wrap: anywhere; }
