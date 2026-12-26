@@ -61,6 +61,7 @@ function rewritePageLinks({ html }: { html: string }, _optional = {}): string {
  */
 function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }, _optional: Record<string, never> = {}): string {
   const { html, theme, pageId } = required;
+  if (Object.keys(theme.tokens).length === 0 && Object.keys(theme.tokensLight).length === 0) return html;
   const sentinel = tokenStylesheetSentinel({}, { apiVersion: theme.manifest.apiVersion });
   const style = `<style>\n${formatThemeTokenCss(theme)}\n</style>\n`;
   // Masking preserves offsets so examples in comments and scripts stay untouched.
