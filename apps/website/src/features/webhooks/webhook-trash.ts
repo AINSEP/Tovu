@@ -42,8 +42,10 @@ export async function trashWebhookSubscription(
     display: { title: subscription.label }, at, expectedVersion: version,
   });
   if (!result.ok) {
+    // The refusal carries no version, so read the current basis for the caller's retry.
+    const current = await deps.webhookSubscriptionRepo.findById(identity);
     throw new RecordVersionConflictError({ recordKind: "webhook subscription", recordId: subscriptionId,
-      expectedVersion: version, currentVersion: null });
+      expectedVersion: version, currentVersion: current?.version ?? null });
   }
   if (result.noop) return { subscription };
   return {
