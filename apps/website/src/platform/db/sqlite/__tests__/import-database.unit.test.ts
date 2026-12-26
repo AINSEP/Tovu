@@ -45,8 +45,8 @@ test("worker stderr sanitizes complete lines across writes and flushes a bounded
   assert.doesNotMatch(stderr, /sk-proj-a|[\u202e\u0000]/);
   // Why: Jini hands every helper line to the incident record, whose reporter caps a record's text at 8192 characters.
   // The unterminated final line is flushed, and what reaches stderr is that capped record entry ("Archive " + 8184 marks), not the 9000 written.
-  assert.ok(stderr.includes("Archive " + "!".repeat(8184)));
-  assert.ok(!stderr.includes("!".repeat(8185)));
+  assert.ok(stderr.includes("Archive " + "!".repeat(8184)), "the import diagnostic retains the expected excerpt");
+  assert.ok(!stderr.includes("!".repeat(8185)), "the import diagnostic truncates oversized output");
 });
 
 /** A forked helper stand-in: runs `behave` with the disposable root, then reports `exit`. */

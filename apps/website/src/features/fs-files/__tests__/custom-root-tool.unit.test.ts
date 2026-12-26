@@ -21,5 +21,5 @@ test("reports the owner's extra folder without changing it", async (t) => {
 
   assert.equal((await call() as { path?: string }).path, undefined);
   setCustomFsRoot({ workspaceId: WORKSPACE, path: dir, optional: storeOptional });
-  assert.ok((await call() as { path?: string }).path);
+  assert.ok((await call() as { path?: string }).path, "the custom root tool returns the selected path");
 });

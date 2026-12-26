@@ -16,7 +16,7 @@ async function loadGoogleCard({ origin }: { origin: OriginRegistryPort }, _optio
     onRefusal: () => {},
     loadContributions: async ({ definition }) => {
       const parsed = definition.parse({ raw: await readFile(path.join(packageRoot, 'plugin.json'), 'utf8') });
-      assert.ok(parsed.ok);
+      assert.ok(parsed.ok, "the login callback accepts the plugin credential input");
       const items = [];
       for (const descriptor of parsed.descriptors) {
         const loaded = await definition.load({ plugin: { pluginId: 'google-login', packageRoot }, descriptor, importModule: async () => assert.fail('data only') });
@@ -28,7 +28,7 @@ async function loadGoogleCard({ origin }: { origin: OriginRegistryPort }, _optio
   });
   const cards = await load('ws-1');
   const card = cards.find(entry => entry.providerId === 'google-login-oauth-client');
-  assert.ok(card);
+  assert.ok(card, "the callback produces the expected credential card");
   return card;
 }
 

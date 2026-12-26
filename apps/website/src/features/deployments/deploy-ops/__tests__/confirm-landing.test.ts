@@ -15,7 +15,7 @@ const observed = (extra: Partial<DeployOpsStatus>): DeployOpsStatus => ({ platfo
 async function acceptedDeploy() {
   const f = await fixture();
   const platform = f.registry.get("example-host");
-  assert.ok(platform);
+  assert.ok(platform, "the deployment fixture supplies a platform");
   platform.module.deploy = async () => ({ platform: "example-host", target: "shop", started: true, summary: "accepted", runId: "42" });
   const historyStore = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
   const deps = { ...f.deps, publishHistoryStore: historyStore };

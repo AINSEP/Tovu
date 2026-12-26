@@ -195,8 +195,8 @@ test("canonical selector guidance covers get-only and list-lookup cards without 
 test("the widget region card says its id is the region key, not the listed area id", () => {
   const registrations = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined, options: { contributions } });
   const region = registrations.find((entry) => entry.descriptor.id === "content_read.widget_region");
-  assert.ok(region);
-  assert.ok(region.descriptor.description?.split(KEYWORD_MARKER)[0]?.includes("Pass the listed regionKey, not areaEntryId"));
+  assert.ok(region, "the content read tool exposes a region lookup");
+  assert.ok(region.descriptor.description?.split(KEYWORD_MARKER)[0]?.includes("Pass the listed regionKey, not areaEntryId"), "the region lookup description tells the caller which key to pass");
 });
 
 test("not one of the 41 retired Tier-1 read ids survives into the collapsed catalog", () => {

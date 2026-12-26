@@ -26,7 +26,7 @@ async function harness() {
   }
   const [registration] = buildMediaCaptionsRegistrations({ authorize: async () => ({ allowed: true, reason: "" }), workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse("2026-12-22T00:00:00.000Z") }, mediaRepo, mediaContentTypeStore });
-  assert.ok(registration);
+  assert.ok(registration, "the captions tool is registered");
   const call = async (input: Record<string, unknown>) => registration.handler({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "run-1" }, signal: new AbortController().signal, input });
   const stored = async (id = "video") => mediaRepo.findById({ workspaceId: WORKSPACE_ID, id });
   return { call, stored };

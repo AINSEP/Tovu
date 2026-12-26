@@ -30,7 +30,7 @@ test("sitemap build failure returns a correlated incident and the next request c
   assert.equal(incidents.reports.length, 1);
   const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
   const failureBody = await failed.text();
-  assert.ok(failureBody.endsWith(`Error ID: ${errorId}`));
+  assert.ok(failureBody.endsWith(`Error ID: ${errorId}`), "the SEO document error ends with its recorded incident ID");
   assert.doesNotMatch(failureBody, /sitemap storage unavailable/);
 
   deps.sitemapService = portFake<SeoRouteDeps["sitemapService"]>({
@@ -39,5 +39,5 @@ test("sitemap build failure returns a correlated incident and the next request c
   const recovered = await fetch(url);
   assert.equal(recovered.status, 200);
   assert.match(recovered.headers.get("content-type") ?? "", /^text\/xml\b/);
-  assert.ok((await recovered.text()).includes(`<loc>${baseUrl}/overview</loc>`));
+  assert.ok((await recovered.text()).includes(`<loc>${baseUrl}/overview</loc>`), "the recovered sitemap restores the overview entry");
 });

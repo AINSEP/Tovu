@@ -353,12 +353,12 @@ test('deployment warnings follow the policy in force while publication still val
   const codes = async () => (await f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' })).map(problem => problem.code);
   f.ports.readLegacy = async () => ({ ...f.config, privacyPolicyUrl: '' });
   f.ports.defaultOnly = async () => true;
-  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'));
+  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'), "consent validation requires a usable privacy link");
   const saved = await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null });
   await f.service.publish({ principalId: 'owner', draftId: saved.revision.id, expectedPublishedId: null });
   assert.deepEqual(await codes(), []);
   await contentKernel({ store: f.db }).execute(sql`UPDATE site_consent_revisions SET config_json = ${JSON.stringify({ ...f.config, privacyPolicyUrl: '' })} WHERE id = ${saved.revision.id}`);
-  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'));
+  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'), "consent validation requires a usable privacy link");
   assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
 });
 

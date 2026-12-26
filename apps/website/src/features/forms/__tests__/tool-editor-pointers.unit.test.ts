@@ -18,7 +18,7 @@ test("form writes return the editor address and the button that changes status n
   const call = async (toolId: string, input: unknown) => {
     const context: ToolExecutionContext = { executionId: "exec", principal: { id: "owner" }, run: { id: "run" }, input, signal: new AbortController().signal };
     const tool = tools.find(item => item.descriptor.id === toolId);
-    assert.ok(tool);
+    assert.ok(tool, "the editor pointer tool is registered");
     return await tool.handler(context) as { definition: { id: string }; adminUrl?: string; statusButtonLabel?: string };
   };
   const created = await call("forms_create_definition", { name: "Contact", slug: "contact",

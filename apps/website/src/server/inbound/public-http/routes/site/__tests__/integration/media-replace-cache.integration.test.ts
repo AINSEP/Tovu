@@ -166,7 +166,7 @@ test("standalone media routes serve rendition validators and original byte range
   assert.equal(rendition.status, 200);
   assert.equal(rendition.headers.get("content-type"), "image/svg+xml");
   const etag = rendition.headers.get("etag");
-  assert.ok(etag);
+  assert.ok(etag, "the media response supplies an ETag before replacement");
   assert.match(await rendition.text(), /<path d="M0 0h10v10z"/);
   const unchanged = await fetch(renditionUrl, { cache: "no-cache", headers: { "If-None-Match": etag } });
   assert.equal(unchanged.status, 304);

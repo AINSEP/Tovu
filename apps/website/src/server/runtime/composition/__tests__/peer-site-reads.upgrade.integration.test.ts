@@ -32,7 +32,7 @@ async function hasDescription(filePath: string): Promise<boolean> {
   } finally { await kernel.close(); }
 }
 const rejectsWith = (work: Promise<unknown>, pattern: RegExp) => assert.rejects(work, error => {
-  assert.ok(error instanceof ToolInputError);
+  assert.ok(error instanceof ToolInputError, "the invalid peer read is rejected as tool input");
   assert.match(error.message, pattern);
   return true;
 });

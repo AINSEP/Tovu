@@ -94,6 +94,6 @@ test('a failed lowering keeps the status and reason as the cause and logs it onc
     await assert.rejects(lowerAssistantToolAccess({ agentIds: ['claude'] }, { isReady: () => true, token: () => 'tok-a', daemonUrl: () => 'http://d', send: async () => reply() }),
       error => error instanceof ToolAccessLoweringError && error.cause instanceof Error && error.cause.message === reason);
     assert.equal(warn.mock.callCount(), 1);
-    assert.ok(String(warn.mock.calls[0]!.arguments[1]).startsWith(reason));
+    assert.ok(String(warn.mock.calls[0]!.arguments[1]).startsWith(reason), "the warning retains the original access refusal reason");
   }
 });

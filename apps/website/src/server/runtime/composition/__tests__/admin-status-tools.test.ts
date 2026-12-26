@@ -71,7 +71,7 @@ test("the deployment overview answers with the screen's fields and no secret", a
   const { call } = await harness();
   const answer = await call("system_get_deployment_overview");
   assert.equal(typeof answer.defaultOwnerPasswordUnsafe, "boolean");
-  assert.ok(answer.envVars.some((row: { name: string; set: boolean }) => row.name === "TOVU_SITE_KEY" && row.set));
+  assert.ok(answer.envVars.some((row: { name: string; set: boolean }) => row.name === "TOVU_SITE_KEY" && row.set), "status indicates that the site key is configured");
   assertNoPartOf(answer, OWNER_KEY);
   assertNoPartOf(answer, SITE_KEY_HEX, 6);
   await assert.rejects(() => call("system_get_deployment_overview", "nobody"));

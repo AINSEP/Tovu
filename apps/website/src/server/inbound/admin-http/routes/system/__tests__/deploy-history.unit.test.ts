@@ -50,7 +50,7 @@ test("the assistant reads deploys and static publishes from the same history", a
     workspaceId: WS, publishHistoryStore: await seeded(), clock: { nowMs: () => 0 }, exportOutputRootDir: "unused",
     authorize: async () => ({ allowed: true, reason: "test-grant" }), exportSiteBound: async () => assert.fail("must not export"),
   }).find(registration => registration.descriptor.id === "deployment_get_publish_history");
-  assert.ok(tool);
+  assert.ok(tool, "the deploy history tool is registered");
   const result = await tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input: {} } as never) as { entries: Array<Record<string, unknown>> };
   assert.deepEqual(result.entries.map(row => [row.kind, row.status]), [["deploy", "accepted"], ["static", "ready"], ["deploy", "accepted"]]);
 });
@@ -60,7 +60,7 @@ function historyTool(store: InMemoryPublishHistoryStore) {
     workspaceId: WS, publishHistoryStore: store, clock: { nowMs: () => 0 }, exportOutputRootDir: "unused",
     authorize: async () => ({ allowed: true, reason: "test-grant" }), exportSiteBound: async () => assert.fail("must not export"),
   }).find(registration => registration.descriptor.id === "deployment_get_publish_history");
-  assert.ok(tool);
+  assert.ok(tool, "the deploy history tool is registered");
   return (input: object) => tool.handler({ principal: { id: "owner", kind: "user" }, signal: new AbortController().signal, input } as never) as Promise<{ entries: unknown[]; more?: string }>;
 }
 

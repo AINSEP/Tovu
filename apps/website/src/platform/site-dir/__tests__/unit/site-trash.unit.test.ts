@@ -40,7 +40,7 @@ test("a Trash entry that cannot be read is left out of the list and the log says
   const warn = t.mock.method(console, "warn", () => {});
   assert.deepEqual(listSiteTrash({ base }), []);
   assert.equal(warn.mock.callCount(), 1);
-  assert.ok(String(warn.mock.calls[0]!.arguments[0]).startsWith(`[site-trash] entry ${row.id} is not listed: `));
+  assert.ok(String(warn.mock.calls[0]!.arguments[0]).startsWith(`[site-trash] entry ${row.id} is not listed: `), "the warning identifies the unlisted trash entry");
 });
 test("only confirmed checked Trash entries may be permanently removed; paths and symlinks refuse", (t) => {
   const { base } = fixture(t);

@@ -34,8 +34,8 @@ test('a Tovu form publishes its fields, without any theme markup, and nothing th
 test('the same form placed twice keeps both copies addressable', () => {
   const handles = elementsOf(publishVisitorPage({ html: page(form + form) })).map(entry => entry.handle);
   assert.equal(handles.length, 8);
-  assert.ok(handles.includes('visitor-form_contact-name'));
-  assert.ok(handles.includes('visitor-form_contact-2-name'));
+  assert.ok(handles.includes('visitor-form_contact-name'), "the first form exposes its name field");
+  assert.ok(handles.includes('visitor-form_contact-2-name'), "the second form exposes a distinct name field");
 });
 
 test('a theme cannot publish the Send button of a Tovu form', () => {

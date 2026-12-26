@@ -47,7 +47,7 @@ test("an owner routine after an owner chat keeps the same principal and its own 
   const chat = liveChatIdentity(ownerChat);
   for (const other of [{ routine: {} }, { durableMessageId: undefined }, { conversationId: undefined }]) {
     const run = liveChatIdentity({ ...ownerChat, runId: "r2", ...other });
-    assert.ok(run && chat);
+    assert.ok(run && chat, "the response supplies both run and chat identifiers");
     assert.equal(run.principalId, chat.principalId);
     assert.equal(run.chatId, "run:r2");
     assert.equal(run.alwaysOn, false);

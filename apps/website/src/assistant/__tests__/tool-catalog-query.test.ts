@@ -159,7 +159,7 @@ test("a content_read card is found by a search word placed after its sectioned d
 
 test("native example queries remain phrase matches when the registration omits search metadata", () => {
   const query = nativeToolMetadata.queries["page.navigate"]?.at(0);
-  assert.ok(query);
+  assert.ok(query, "the tool catalog registers a query handler");
   const competingTool = "open_this_page";
   const registry = { list: () => [
     { id: competingTool, purpose: query, description: query, keywords: query },

@@ -10,5 +10,5 @@ test("a module that fails to stop during boot unwinding is named in the log", as
     { name: "broken", owner: "test", criticality: "critical", prepare: async () => {}, start: async () => { throw new Error("no start"); }, stop: async () => {} },
   ];
   await runBootLifecycle({ modules });
-  assert.ok(error.mock.calls.some((call) => String(call.arguments[0]).startsWith('[boot] module "sticky" did not stop cleanly: ')));
+  assert.ok(error.mock.calls.some((call) => String(call.arguments[0]).startsWith('[boot] module "sticky" did not stop cleanly: ')), "shutdown logs the module that could not stop cleanly");
 });

@@ -47,7 +47,7 @@ test("the daemon's runtime stages a resumed Codex turn from the site's private s
   const store = codexSessionStoreDirectory({ contentDbPath: join(root, "site", "data.nosync", "content.db") });
   const { bindings, hostEnv } = daemonBindings({ nativeHome, store });
   const def = bindings.defs.get({ id: "codex" });
-  assert.ok(def);
+  assert.ok(def, "the daemon exposes the requested tool definition");
   const writes = new Map<string, string>();
   const { mcpHome } = bindings.strategies.for({ def });
   assert.ok(mcpHome, "Codex declares a staged home");
