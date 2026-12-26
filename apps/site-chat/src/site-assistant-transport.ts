@@ -27,6 +27,7 @@
  * which the server still serves to any request without the AG-UI range.
  */
 import { EventType } from "@ag-ui/core";
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
@@ -551,16 +552,24 @@ async function performRun(
   const segment = new AbortController();
   const release = () => segment.abort();
   args.controller.signal.addEventListener("abort", release, { once: true });
+  let deliveryFailure: VisitorRunError | undefined;
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
     abortController: segment,
     onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
+    // Classify the original failure before the shared agent replaces it with generic public copy.
+    reporter: {
+      record({ error }) {
+        deliveryFailure = classifyDeliveryFailure({ error, streaming: wire.streaming });
+        return { errorId: UNAVAILABLE_ERROR_ID };
+      },
+    },
   });
   await agent.run(runInput).subscribe({
     next: (event) => {
       handleAgUiEvent({ event, ctx });
       if (life.flags.settled || wire.interrupted) release();
     },
-    error: (error) => handleStreamFailure({ error, ctx }),
+    error: (error) => handleStreamFailure({ error: deliveryFailure ?? error, ctx }),
     // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
     // successful reply, so it is never saved as one.
     complete: () => {
