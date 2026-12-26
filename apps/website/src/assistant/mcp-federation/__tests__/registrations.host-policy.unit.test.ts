@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ToolExecutionContext, ToolExecutionOptions, ToolRegistration } from "@jini-ai/core";
+import { createToolRegistry, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
+import { createExternalMcpReauthRequiredError } from "../../../features/external-mcp/external-mcp-oauth.js";
 import {
   McpAuthFailedError,
   type FederatedCallConfirmationOutcome,
@@ -121,6 +123,33 @@ test("registrations rethrow a live auth failure unchanged when the host wires no
   const { registrations } = await federateSession({ session, config: config(["x"]), nativeToolIds: new Set(),
     deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
   await assert.rejects(registrations[0]!.handler(context({})), (thrown: unknown) => thrown === error);
+});
+
+test("the executor returns safe reconnect instructions for an expired federated connection", async () => {
+  const session = new InMemoryMcpSession({ tools: [{ name: "read_item", inputSchema: schema }] });
+  const { registrations } = await federateSession({
+    session, config: config(["read_item"]), nativeToolIds: new Set(),
+    deps: {
+      workspaceId: "ws",
+      authorize: async () => ({ allowed: true, reason: "matched" }),
+      assertConnectionUsable: () => {
+        throw createExternalMcpReauthRequiredError({ serverId: "conn", label: "private connection label" });
+      },
+    },
+  });
+  const registry = createToolRegistry({});
+  const [registration] = registrations;
+  assert.ok(registration);
+  registry.register(registration);
+  const executor = createToolExecutor({ registry });
+
+  const result = await executor.execute({
+    principal: { id: "owner" }, run: { id: "run" }, toolId: registration.descriptor.id, input: {},
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorKind, "validation");
+  assert.equal(result.error, "The connection needs authorization. Ask the operator to reconnect it in Integrations → External MCP. Do not retry this tool.");
+  assert.deepEqual(session.calls, []);
 });
 
 test("toJiniFederationDeps hands a live auth failure to onAuthFailed, whose error replaces it", async () => {

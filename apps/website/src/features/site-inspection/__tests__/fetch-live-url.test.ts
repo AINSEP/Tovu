@@ -35,6 +35,25 @@ test("registration is readOnly and permission denial prevents origin reads and f
   assert.equal(registration.descriptor.readOnly, true);
   await assert.rejects(registration.handler({ principal: { id: 'p' }, input: { path: '/' }, signal: new AbortController().signal } as never), { message: "principal 'p' is not authorized for 'content.read' (denied)" }); assert.equal(reads, 0);
 });
+test("an unpublished site returns a local preview instruction without making a live request", async () => {
+  const { deps, calls } = fake([]);
+  const registration = buildSiteInspectionRegistrations({
+    workspaceId: "w", authorize: async () => ({ allowed: true, reason: "matched" }),
+  } as unknown as Parameters<typeof buildSiteInspectionRegistrations>[0], deps)
+    .find(tool => tool.descriptor.id === "fetch_live_url");
+  assert.ok(registration);
+
+  const result = await registration.handler({
+    executionId: "exec", run: { id: "run" }, principal: { id: "editor" },
+    input: { path: "/hours" }, signal: new AbortController().signal,
+  });
+  assert.deepEqual(result, {
+    ok: false, status: "no_live_address",
+    message: "This site has no known live address. Use fetch_published_page to check the local render.",
+  });
+  assert.deepEqual(calls, []);
+});
+
 test("the REAL guarded client refuses non-public DNS answers and a rebound redirect before connect", async t => {
   let addresses = ['8.8.8.8'];
   // The query string loads a fresh `client.js` instance; a computed specifier keeps TS from resolving

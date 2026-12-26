@@ -12,6 +12,7 @@ import { installFirstPartyToolContributors } from "../../server/runtime/composit
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { deriveContentReadRegistrations } from "../content-read-tool.js";
+import { KEYWORD_MARKER } from "../tool-search-keywords.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -98,7 +99,6 @@ test("t02: present id still selects get rather than list with the new optional f
   ]);
 });
 
-
 test("a large post read preserves metadata and only returns the full document on request", async () => {
   const { card, postRepo } = fixture();
   const bodyJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Excerpt text. ".repeat(12_000) }] }] };
@@ -115,4 +115,10 @@ test("a large post read preserves metadata and only returns the full document on
   assert.ok(Buffer.byteLength(JSON.stringify(compact)) < 10_000);
   const full = await card.handler(context({ ...input, includeBody: true })) as { post: { bodyJson: unknown } };
   assert.deepEqual(full.post.bodyJson, bodyJson);
+});
+
+test("the generic content reader directs saved HTML reads to the page reader", () => {
+  const { card } = fixture();
+  const [description] = (card.descriptor.description ?? "").split(KEYWORD_MARKER);
+  assert.match(description, /saved HTML page content, call pages_read_html with the page ID, including for drafts/);
 });

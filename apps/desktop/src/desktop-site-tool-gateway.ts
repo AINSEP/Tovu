@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
 import { maskLocalPaths } from "@jini-ai/diagnostics";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
@@ -112,7 +113,9 @@ function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { err
  * @complexity O(n) in the reply text. */
 function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
   const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
-  return maskLocalPaths({ text: redactSecretShapes({ text }).text });
+  const redacted = redactSecretShapes({ text }).text;
+  const urlPathsMasked = maskDiagnosticPaths({ text: redacted });
+  return maskLocalPaths({ text: urlPathsMasked });
 }
 
 /** Refusals may include arbitrary bytes. Read only the diagnostic prefix and never echo parser input. */
