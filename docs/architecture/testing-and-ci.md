@@ -45,13 +45,13 @@ Keep most coverage at the unit level. Use integration tests for the seams where 
 | Layer | Module expectation |
 | --- | --- |
 | Spec | Record the entry points, invariants, permissions, and supported failure outcomes in the module spec. Update it when a behavior changes. |
-| Unit | Cover domain rules and edge cases with injected dependencies. Assert observable outcomes. |
-| Port contract | Run the same behavioral cases against each supported adapter. Include missing records, failure mapping, and atomicity or ordering where the port promises them. |
-| Integration | Exercise the normal entry point with production wiring. Check principal and site scope, persistence, and rollback or retry behavior where applicable. |
-| Journey | Cover a small number of workflows that cross browser, desktop, or process boundaries. Check outcomes a user can observe. |
+| Unit | Cover domain rules, validation, and error mapping with injected dependencies. Assert observable outcomes. |
+| Port contract | Run the same behavioral cases against each supported adapter. Include missing records, invalid input, failure mapping, and atomicity, ordering, or retries where the port promises them. Keep adapter-specific behavior in the adapter suite. |
+| Integration | Exercise the normal entry point with production wiring, including transactions and composition. Check principal and site scope, persistence, and rollback or retry behavior where applicable. |
+| Journey | Cover a small number of workflows that cross browser, desktop, or background-worker boundaries. Check outcomes a user can observe. |
 | Performance smoke | For a latency- or resource-sensitive path, use a fixed workload and record the environment and measurement. Assert bounded query count or work where possible. Use a documented timing budget for a controlled runner. |
 
-For high-risk fixes, add a regression at the closest layer that exercises the failing boundary. For access control and destructive operations, cover a permitted call and a denied call, and check that the denied call leaves state intact. For retries, verify the resulting state after a repeated call.
+For high-risk fixes, add a regression at the closest layer that exercises the failing boundary. For authorization, isolation, and data-loss risks, reproduce the failure at the affected boundary. For access control and destructive operations, cover a permitted call and a denied call, and check that the denied call leaves state intact. For retries, verify the resulting state after a repeated call.
 
 ## Performance attribution and budgets
 

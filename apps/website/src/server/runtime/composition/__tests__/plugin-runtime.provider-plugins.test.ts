@@ -35,7 +35,7 @@ function fixture({ enabled = true, setupThrows = false, setupGate, reporter }: {
       markSetupStarted();
       if (setupThrows) throw new Error("setup failed");
       if (setupGate) await setupGate;
-      sdk.providers.register({ contract: "observability", id: "fake", contractVersion: 1, factory: (required) => {
+      sdk.providers.register({ contract: "observability", id: "fake", contractVersion: 1, factory: (required: Readonly<Record<string, unknown>>) => {
         events.push(`factory:${String(required.endpoint)}`);
         return { port: { ...createNoopObservabilityPort({}) }, dispose: () => { events.push("dispose"); } };
       } });
