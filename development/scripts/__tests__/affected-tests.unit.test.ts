@@ -68,7 +68,7 @@ test("the coverage reporting cap never drops importing tests from CI", () => {
   for (let i = 0; i < 251; i++) tree[feature + "/more/" + i + ".test.ts"] = 'import "../model.js";';
   const result = plan([source], tree);
   assert.equal(result.root.length, 253);
-  assert.deepEqual(result.rootShards, ["1/2", "2/2"]);
+  assert.deepEqual(result.rootShards, Array.from({ length: 6 }, (_, i) => `${i + 1}/6`));
 });
 
 test("documentation alone needs no suites and desktop retains both loader passes", () => {
@@ -81,4 +81,11 @@ test("documentation alone needs no suites and desktop retains both loader passes
   assert.equal(result.desktop, true);
   assert.equal(result.full, false);
   assert.deepEqual(result.rootShards, []);
+});
+
+test("larger affected admin plans shard without dropping test files", () => {
+  const tree = Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`apps/admin/src/test-${i}.test.ts`, ""]));
+  const result = plan(Object.keys(tree), tree);
+  assert.equal(result.admin.length, 130);
+  assert.deepEqual(result.adminShards, ["1/3", "2/3", "3/3"]);
 });

@@ -15,12 +15,15 @@ const docs = /^(?:README\.md|development\/(?:docs|plans|reports)\/.+\.md)$/;
 const source = /^apps\/(?:website\/src\/features|admin\/src|site-chat\/src|desktop\/src)\/.+\.tsx?$/;
 const shared = /(?:^|\/)(?:__tests__|test-support|__fixtures__|shared|core)\/|(?:^|[./-])(?:config|setup|globalSetup|globalTeardown|test-setup|jini-version|bundled-catalog|d)\.tsx?$/i;
 
+const ROOT_SHARDS = 32;
+const ADMIN_SHARDS = 8;
+
 function shards(count: number) {
   return Array.from({ length: count }, (_, index) => `${index + 1}/${count}`);
 }
 
 function full(reason: string) {
-  return { full: true, reason, root: [], admin: [], rootShards: shards(32), adminShards: shards(8), desktop: true, journeys: true };
+  return { full: true, reason, root: [], admin: [], rootShards: shards(ROOT_SHARDS), adminShards: shards(ADMIN_SHARDS), desktop: true, journeys: true };
 }
 
 function empty() {
@@ -66,8 +69,9 @@ export function buildPlan(changed: string[], inventory: string[], read: (file: s
   }
   // Leave room for JSON indentation under Linux's per-environment-variable limit.
   if (Buffer.byteLength(JSON.stringify(plan, null, 2)) > 100_000) return full("Large test selection");
-  plan.rootShards = shards(Math.min(8, Math.ceil(plan.root.length / 250)));
-  plan.adminShards = shards(Math.min(2, Math.ceil(plan.admin.length / 300)));
+  // Keep larger targeted plans close to the file counts of the full-suite shards.
+  plan.rootShards = shards(Math.min(ROOT_SHARDS, Math.ceil(plan.root.length / 48)));
+  plan.adminShards = shards(Math.min(ADMIN_SHARDS, Math.ceil(plan.admin.length / 64)));
   // Browser smoke tests exercise the live app across HTTP, outside the import graph.
   plan.journeys = sources.some((file) => !file.startsWith("apps/desktop/"));
   return plan;
