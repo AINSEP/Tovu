@@ -1,3 +1,4 @@
+import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
@@ -73,14 +74,23 @@ type ShareBackendRequired = {
   staticSite?: StaticSitePorts;
   /** A fresh export-local bundled-file policy per archive (it caches resolved package roots for one export only). */
   createBundledFilePolicy: () => BundledExportFilePolicy;
+  blockSecretLookingExports?: () => Promise<boolean>;
 };
 
 /** Binds the engine share backend to this host's collaborators; see `SITE_SHARE_HOST`. Each backup
  * archive gets a fresh bundled-file policy from the injected `createBundledFilePolicy`. */
 export function createSiteShareBackend(required: ShareBackendRequired, optional: SiteShareBackendOptional = {}): HostSiteShareBackend {
-  const { createBundledFilePolicy, ...engineRequired } = required;
+  const { createBundledFilePolicy, blockSecretLookingExports, ...engineRequired } = required;
   const host: SiteShareHost = {
     ...SITE_SHARE_HOST,
+    // Both archive builders record warnings before this step. Refuse before storing or delivering
+    // bytes so a warned artifact cannot be created while this protection is enabled.
+    createSiteShare: async (input, options) => {
+      if (options?.credentialWarnings?.length && (await blockSecretLookingExports?.()) !== false) {
+        throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." });
+      }
+      return SITE_SHARE_HOST.createSiteShare(input, options);
+    },
     buildShareZip: (zipRequired, zipOptional) => buildShareZip(zipRequired as Parameters<typeof buildShareZip>[0], { ...zipOptional, bundledFilePolicy: createBundledFilePolicy() }),
   };
   return createEngineSiteShareBackend({ ...(engineRequired as unknown as Omit<SiteShareBackendRequired, "host">), host }, optional) as HostSiteShareBackend;
