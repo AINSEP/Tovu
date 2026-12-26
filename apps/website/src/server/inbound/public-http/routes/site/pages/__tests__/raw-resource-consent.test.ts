@@ -17,6 +17,9 @@ test("raw external scripts and frames need explicit effective consent while the 
   assert.deepEqual(await gate(true, "set", true), { html, varies: true });
   assert.deepEqual(await gate(false, "pending", false), { html, varies: true });
   assert.deepEqual(await gateRawExternalResources({
+    html, origin: () => undefined, readPolicy: async () => true, readConsent: async () => null,
+  }), { html: `<!doctype html>${local}`, varies: true });
+  assert.deepEqual(await gateRawExternalResources({
     html: '<base href="//remote.example/">\n<script src="relative.js"></script>',
     origin, readPolicy: async () => true, readConsent: async () => null,
   }), { html: '<base href="//remote.example/">\n', varies: true });

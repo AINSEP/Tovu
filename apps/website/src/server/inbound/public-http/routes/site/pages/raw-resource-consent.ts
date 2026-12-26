@@ -23,12 +23,21 @@ function resourceAttribute({ element }: { element: Element }): string | undefine
   return attr({ element, name: "href" }) ?? element.attrs.find(attribute => attribute.name === "href" && attribute.prefix === "xlink")?.value;
 }
 
-function externalResources({ html, origin }: { html: string; origin: string }) {
+function assetReference({ raw, base }: { raw: string | undefined; base: string | undefined }): string | undefined {
+  if (base) return absolute({ raw, base, protocols: ASSET_PROTOCOLS });
+  // Without a serving origin, relative assets stay local and explicit remote references still need consent.
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const url = URL.parse(value.startsWith("//") ? `https:${value}` : value);
+  return url && ASSET_PROTOCOLS.has(url.protocol) ? url.href : undefined;
+}
+
+function externalResources({ html, origin }: { html: string; origin: string | undefined }) {
   const elements = documentElements({ html });
   const baseElement = elements.find(element => element.tagName === "base" && attr({ element, name: "href" }) !== undefined);
-  const base = absolute({ raw: baseElement && attr({ element: baseElement, name: "href" }), base: origin, protocols: ASSET_PROTOCOLS }) ?? origin;
+  const base = assetReference({ raw: baseElement && attr({ element: baseElement, name: "href" }), base: origin }) ?? origin;
   return elements.flatMap(element => {
-    const url = absolute({ raw: resourceAttribute({ element }), base, protocols: ASSET_PROTOCOLS });
+    const url = assetReference({ raw: resourceAttribute({ element }), base });
     const location = element.sourceCodeLocation;
     if (!url || !location || new URL(url).origin === origin) return [];
     return [{ start: location.startOffset, end: location.endOffset }];
@@ -52,12 +61,12 @@ function omitResources({ html, ranges }: { html: string; ranges: readonly { star
  */
 export async function gateRawExternalResources({ html, origin, readPolicy, readConsent }: {
   html: string;
-  origin: () => string;
+  origin: () => string | undefined;
   readPolicy: () => Promise<boolean>;
   readConsent: () => Promise<Pick<ConsentState, "status" | "allowed"> | null>;
 }, _options = {}): Promise<{ html: string; varies: boolean }> {
   if (!/<(?:script|iframe)\b/i.test(html)) return { html, varies: false };
-  const ranges = externalResources({ html, origin: new URL(origin()).origin });
+  const ranges = externalResources({ html, origin: URL.parse(origin() ?? "")?.origin });
   if (!ranges.length) return { html, varies: false };
   if (!await readPolicy()) return { html, varies: true };
   const consent = await readConsent();

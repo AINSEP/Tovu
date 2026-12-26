@@ -18,7 +18,8 @@ import { FORM_FEEDBACK, FORM_RESULT_MARKUP } from "../../../http/site/form-feedb
 import { decodeFormFlashCookieValue } from "@jini-ai/cms/forms/result-flash";
 import { FORM_FLASH_COOKIE_NAME, FORM_RESULT_QUERY_KEYS, MEMBER_AUTH_NAMES, MEMBER_AUTH_SCRIPT_MARKER } from "../../../http/site/form-wire-policy.js";
 import { injectMemberAuthScript } from "@jini-ai/cms/public-http/http/site/member-auth-script";
-import { isHttpsRequest, resolvePublicOrigin } from "../../../../../../platform/express/public-origin.js";
+import { isHttpsRequest } from "../../../../../../platform/express/public-origin.js";
+import { servingOriginFor } from "#src/server/inbound/shared/serving-origin";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
 import type { RouteDeps } from "#src/server/routes/types";
 import { listingState } from "@jini-ai/cms/public-http/routes/site/pages/listing/listing-state";
@@ -73,7 +74,7 @@ export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
 }): Promise<void> => {
   const page = await gateRawExternalResources({
     html,
-    origin: () => resolvePublicOrigin(req),
+    origin: () => servingOriginFor({ req }),
     readPolicy: async () => {
       const setting = await getEffective({ deps: { repo: deps.settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
         key: "holdUnknownScripts", scopeContext: { workspaceId: deps.workspaceId } });
