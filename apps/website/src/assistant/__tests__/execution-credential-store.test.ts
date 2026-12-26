@@ -414,25 +414,32 @@ test("BYOK hints use the shared server policy on writes and reads, including sho
   assert.equal(metadata.masked, null);
 });
 
-test("providerId moves and explicit null preserve the personal envelope and identity", async () => {
+test("editing another provider keeps the original identity and never reseals or borrows its key", async () => {
   const { deps, repo } = makeDeps();
   const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
   const context = assistantVaultContext({ ...scope, kind: "personal-execution" });
-  await setExecutionCredential(deps, { ...scope, apiKey: "personal-provider-key", providerId: "first", protocol: "openai", maxTokens: 4096 });
-  const before = await repo.vault.findOne!(context);
-  const sealedOnly = { ...deps, keyring: new BrokenKeyring(), sealer: {
-    open: deps.sealer.open.bind(deps.sealer), seal: async () => { throw new Error("provider edit must never reseal"); },
+  await setExecutionCredential(deps, { ...scope, apiKey: "fixture-key-first", providerId: "first", protocol: "openai", maxTokens: 4096 });
+  const before = (await repo.vault.list(context)).find(row => row.provider === "first");
+  assert.ok(before);
+  const metadataOnly = { ...deps, keyring: new BrokenKeyring(), sealer: {
+    open: deps.sealer.open.bind(deps.sealer), seal: async () => { throw new Error("settings must not reseal"); },
   } };
-  await setExecutionCredential(sealedOnly, { ...scope, providerId: "second", model: "next-model" });
-  await setExecutionCredential(sealedOnly, { ...scope, providerId: null });
-  const after = await repo.vault.findOne!(context);
-  assert.equal(after?.id, before?.id);
-  assert.equal(after?.createdAt, before?.createdAt);
-  assert.deepEqual(after?.sealed, before?.sealed);
-  assert.equal(after?.last4, before?.last4);
-  assert.equal(after?.tokenLength, before?.tokenLength);
-  assert.equal(after?.provider, null);
-  assert.deepEqual(await resolveExecutionCredential({ deps: deps, input: scope }), { apiKey: "personal-provider-key", protocol: "openai", providerId: null, model: "next-model", baseUrl: null, maxTokens: 4096 });
+  await setExecutionCredential(metadataOnly, { ...scope, providerId: "second", model: "next-model" });
+  await setExecutionCredential(metadataOnly, { ...scope, providerId: null });
+  const after = (await repo.vault.list(context)).find(row => row.provider === "first");
+  assert.ok(after);
+  assert.equal(after.id, before.id);
+  assert.equal(after.createdAt, before.createdAt);
+  assert.deepEqual(after.sealed, before.sealed);
+  assert.equal(after.last4, before.last4);
+  assert.equal(after.tokenLength, before.tokenLength);
+  assert.equal(after.isDefault, false);
+  assert.equal((await getExecutionCredential(deps, { ...scope, providerId: "second" })).model, "next-model");
+  assert.equal(await resolveExecutionCredential({ deps, input: scope }), null);
+  assert.equal(await resolveExecutionCredential({ deps, input: { ...scope, providerId: "second" } }), null);
+  assert.deepEqual(await resolveExecutionCredential({ deps, input: { ...scope, providerId: "first" } }), {
+    apiKey: "fixture-key-first", protocol: "openai", providerId: "first", model: null, baseUrl: null, maxTokens: 4096,
+  });
 });
 
 test("gated personal rotation never exposes mixed settings/key and never changes a sibling", async () => {
@@ -484,13 +491,14 @@ test("personal runtime rejects a row from another principal before opening it", 
   const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
   await setExecutionCredential(deps, { ...scope, apiKey: "admin-a-private-key" });
   const row = await repo.vault.findOne!(assistantVaultContext({ ...scope, kind: "personal-execution" }));
-  t.mock.method(repo.vault, "findOne", async () => row);
+  assert.ok(row);
+  t.mock.method(repo.vault, "list", async () => [row]);
   const opens = t.mock.method(deps.sealer, "open");
   assert.equal(await resolveExecutionCredential({ deps: deps, input: { ...scope, principalId: ADMIN_B } }), null);
   assert.equal(opens.mock.callCount(), 0);
 });
 
-test('TW3 execution settings-only creation, partial update and explicit provider clearing retain their defaults and key', async () => {
+test('settings-only creation and partial update keep defaults and preserve the other provider key', async () => {
   const { deps, repo } = makeDeps();
   const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
   const first = await setExecutionCredential(deps, { ...scope, model: 'first' });
@@ -499,12 +507,20 @@ test('TW3 execution settings-only creation, partial update and explicit provider
   const stored = await repo.findByWorkspaceAndPrincipal(scope);
   const changed = await setExecutionCredential(deps, { ...scope, providerId: null, model: 'second' });
   assert.equal(changed.providerId, null);
-  assert.equal(changed.protocol, 'openai');
-  assert.equal(changed.baseUrl, 'https://example.test');
-  assert.equal(changed.maxTokens, 42);
+  assert.equal(changed.protocol, 'anthropic');
+  assert.equal(changed.baseUrl, null);
+  assert.equal(changed.maxTokens, null);
   assert.equal(changed.model, 'second');
-  assert.equal(changed.masked, '••••1234');
-  assert.deepEqual((await repo.findByWorkspaceAndPrincipal(scope))?.sealed, stored?.sealed);
+  assert.equal(changed.masked, null);
+  assert.equal(changed.isSet, false);
+  const original = await getExecutionCredential(deps, { ...scope, providerId: 'custom' });
+  assert.equal(original.protocol, 'openai');
+  assert.equal(original.baseUrl, 'https://example.test');
+  assert.equal(original.maxTokens, 42);
+  assert.equal(original.masked, '••••1234');
+  const { workspaceId, principalId } = scope;
+  assert.deepEqual((await repo.vault.list(assistantVaultContext({ kind: 'personal-execution', workspaceId, principalId })))
+    .find(row => row.provider === 'custom')?.sealed, stored?.sealed);
 });
 
 /** A keyring whose failure is a bare (non-Error) rejection value, as some native bindings produce. */

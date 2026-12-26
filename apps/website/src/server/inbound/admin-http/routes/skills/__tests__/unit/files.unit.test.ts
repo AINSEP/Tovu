@@ -1,3 +1,5 @@
+import type { TrashPort } from "@jini-ai/cms/trash";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { SKILL_STATE_FILE_NAME } from "@jini-ai/agentic/skills/install";
@@ -29,7 +31,9 @@ async function harness(work: (call: (toolId?: string, workspaceId?: string, over
     const handlers = new Map<string, Function>();
     for (const method of ["get", "post", "patch", "delete"] as const) app[method] = ((url: string, handler: Function) => { handlers.set(`${method} ${url}`, handler); return app; }) as typeof app[typeof method];
     let authorizations = 0;
-    const skillsModule = createSkillsModule(testSiteLayoutContext({ ...siteLayouts.deps, workspaceId: "workspace-local", authorize: async input => {
+    const trash = portFake<TrashPort>({});
+    const clock = { nowMs: () => 0, nowIso: () => new Date(0).toISOString() };
+    const skillsModule = createSkillsModule(testSiteLayoutContext({ trash, clock, ...siteLayouts.deps, workspaceId: "workspace-local", authorize: async input => {
       authorizations++;
       assert.equal(input.principalId, "owner");
       assert.equal(input.permission, "admin.assistant.use");

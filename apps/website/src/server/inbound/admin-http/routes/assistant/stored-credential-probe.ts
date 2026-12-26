@@ -28,9 +28,10 @@ export async function resolveProbeCredential(
     // One sealing capability app-wide — `siteAssistantSecretSealer` is the same sealer
     // `assistant-byok.ts` and the live model discovery binding in `modules/assistant.ts` open this row with. See
     // `routes/types.ts`'s `adminExecutionCredentialRepo` doc.
-    openAdmin: ({ principalId }) => resolveExecutionCredential(
+    openAdmin: async ({ principalId }) => resolveExecutionCredential(
       { deps: { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer },
-        input: { workspaceId: deps.workspaceId, principalId } },
+        input: { workspaceId: deps.workspaceId, principalId },
+        endpoint: await deps.separateProviderKeys?.({ principalId }) ? input.requestedBaseUrl : undefined },
     ),
     openSite: () => resolveSiteAssistantApiKey(
       { deps: { repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer },

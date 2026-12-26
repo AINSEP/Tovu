@@ -5,7 +5,8 @@ import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import { memoryCommentTrashAdapter, memoryMediaTrashAdapter, memoryPostTrashAdapter, memoryRedirectTrashAdapter } from "./trash-adapters-content.js";
-import { memoryFormSubmissionTrashAdapter, memoryFormTrashAdapter, memoryMenuTrashAdapter, memoryWidgetTrashAdapter } from "./trash-adapters-forms-widgets.js";
+import { ENTRY_TRASH_TYPE } from "#src/features/entries/entry-trash";
+import { memoryCollectionEntryTrashAdapter, memoryFormSubmissionTrashAdapter, memoryFormTrashAdapter, memoryMenuTrashAdapter, memoryWidgetTrashAdapter } from "./trash-adapters-forms-widgets.js";
 import { memoryTaxonomyTrashAdapter, memoryTermTrashAdapter, type MemoryTaxonomyTrashInput } from "./trash-adapters-taxonomy.js";
 
 type Content = Parameters<typeof memoryPostTrashAdapter>[0] & Parameters<typeof memoryRedirectTrashAdapter>[0]
@@ -34,6 +35,7 @@ export function composeMemoryTrashAdapters(required: MemoryTrashAdaptersInput, _
     ["form", memoryFormTrashAdapter(required)],
     ["form_submission", memoryFormSubmissionTrashAdapter(required)],
     ["widget", memoryWidgetTrashAdapter(required)],
+    [ENTRY_TRASH_TYPE, memoryCollectionEntryTrashAdapter(required)],
     ["menu", memoryMenuTrashAdapter(required)],
     ["term", memoryTermTrashAdapter(required.term)],
     ["taxonomy", memoryTaxonomyTrashAdapter(required.taxonomy)],

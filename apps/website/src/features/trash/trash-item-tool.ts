@@ -1,3 +1,4 @@
+import { ENTRY_TRASH_TYPE, readCollectionTrashSnapshot } from "../entries/entry-trash.js";
 import { withPanelVersion } from "../admin-parity/panel-version.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/trash';
 /** Host tool IDs, permissions, presentation and SQL ports for Jini's trash delegate binder. */
@@ -41,6 +42,7 @@ export interface TrashItemToolDeps extends TrashItemHostDeps<TrashDb> {
   postRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ kind: string } | null> };
   commentRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ version: number } | null> };
   commentsReady: Promise<unknown>;
+  entryRepo?: Parameters<typeof readCollectionTrashSnapshot>[0]["entryRepo"];
 }
 
 /**
@@ -103,12 +105,17 @@ const TRASH_ITEM_PRESENTATION = {
   aliases: new Map([["page", POST_ENTITY_TYPE]]),
 };
 
-function trashBinding(check?: (version: number | null | undefined) => void) {
+function trashBinding(
+  check?: (version: number | null | undefined) => void,
+  entryRepo?: TrashItemToolDeps["entryRepo"],
+) {
   return bindTrashItemTool<TrashItemToolDeps>({
     userKind: USER_ENTITY_TYPE,
     delegates: TRASH_ITEM_HOST_DELEGATES,
     actorPluginId: ASSISTANT_ACTOR_PLUGIN_ID, presentation: TRASH_ITEM_PRESENTATION, metadata: toolMetadata,
-    readLiveSnapshot,
+    readLiveSnapshot: (input, deps) => input.entry.entityType === ENTRY_TRASH_TYPE && entryRepo
+      ? readCollectionTrashSnapshot({ ...input, entryRepo })
+      : readLiveSnapshot(input, { ...deps, kernel: deps.kernel as TrashDb }),
     moveToTrash(input, deps) {
       check?.(input.expectedVersion);
       return moveToTrash(input, deps);
@@ -120,4 +127,4 @@ const binding = trashBinding();
 export const { TRASH_ITEM_DELEGATES, getTrashItemAgentToolCatalog } = binding;
 export const deriveTrashItemRegistrations: typeof binding.deriveTrashItemRegistrations = (input, options = {}) =>
   withPanelVersion({ toolId: "trash_item", build: check =>
-    (check ? trashBinding(check) : binding).deriveTrashItemRegistrations(input, options) });
+    trashBinding(check, input.routeDeps.entryRepo).deriveTrashItemRegistrations(input, options) });

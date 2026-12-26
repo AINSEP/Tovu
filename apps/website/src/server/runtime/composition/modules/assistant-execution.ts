@@ -83,6 +83,7 @@ export type AssistantExecutionRouteDeps = Pick<
   | "siteAssistantSecretSealer"
   | "adminExecutionCredentialRepo"
 > & {
+  readonly separateProviderKeys?: (required: { principalId: string }) => Promise<boolean>;
   /** Host detection boundary; defaults to Jini's PATH/process probe. */
   readonly detectAgents?: typeof detectAgents;
   /** Forward Jini's existing DNS seam so the real SSRF guard can be exercised without DNS I/O. */

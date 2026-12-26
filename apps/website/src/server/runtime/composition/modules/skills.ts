@@ -12,7 +12,9 @@ import { skillUninstallRoute } from "@jini-ai/cms/admin-http/routes/skills/unins
 import { PLUGIN_PACKAGE_FILE_LIMITS, readPluginPackageFiles } from "@jini-ai/plugins/host/node";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
 import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/assistant-tool-approval-policy";
-import { installSkill, listManagedSkills, setSkillEnabled, uninstallSkill } from "@jini-ai/agentic/skills/site/install-service";
+import { installSkill, listManagedSkills, setSkillEnabled } from "@jini-ai/agentic/skills/site/install-service";
+import { bindSkillTrash } from "#src/features/skills/skill-trash";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { SkillInputError } from "@jini-ai/agentic/skills/install";
 import { SKILL_STATE_FILE_NAME } from "@jini-ai/agentic/skills/install";
 import { buildSkillToolRegistrations, loadInstalledSkillToolSources } from "@jini-ai/agentic/skills/site/tool-registrations";
@@ -48,7 +50,7 @@ export type SkillsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "ski
 type SkillsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: SkillsRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The management registrar also needs the approval policy the guidance preview's tool carries. */
-type SkillsManagementDeps = SkillsRouteDeps & { withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy };
+type SkillsManagementDeps = SkillsRouteDeps & Pick<RouteDeps, "trash" | "clock"> & { withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy };
 
 /** The booted layout and binding, read per call (not captured at mount) as the routes read `deps`. */
 function siteContext({ deps }: { deps: SkillsRouteDeps }, _optional: Record<string, never> = {}) {
@@ -101,8 +103,15 @@ export const registerSkillsManagementRoutes = ({ errors, app, deps }: { errors: 
     installSkill: (input) => installSkill({ ...input, ...siteContext({ deps }) }) } }, options);
   mountAdminJsonRoute({ errors, app, spec: skillSetEnabledRoute, deps: { ...port, isSkillInputError,
     setSkillEnabled: (input) => setSkillEnabled({ ...input, ...siteContext({ deps }) }) } }, options);
+  const trashSkill = bindSkillTrash({ layout: siteContext({ deps }), trash: deps.trash, clock: deps.clock });
   mountAdminJsonRoute({ errors, app, spec: skillUninstallRoute, deps: { ...port, isSkillInputError,
-    uninstallSkill: (input) => uninstallSkill({ ...input, ...siteContext({ deps }) }) } }, options);
+    uninstallSkill: async (_input: { workspaceId: string; toolId: string }) => { throw new Error("Missing skill removal actor"); },
+  } }, {
+    ...options,
+    requestDeps: ({ res, deps: mounted }) => ({
+      ...mounted, uninstallSkill: input => trashSkill({ ...input, actor: { principalId: getAuthedPrincipal(res).id } }),
+    }),
+  });
   mountAdminJsonRoute({ errors, app, spec: skillGuidanceRoute, deps: { ...port, isSkillInputError, loadSkillSources: skillSourcesLoader({ deps }),
     // Typed on the host's own source: the spec passes back the exact objects the loader returned.
     skillRegistrations: { build: ({ source }: { source: InstalledSkillToolSource }) =>
@@ -111,7 +120,7 @@ export const registerSkillsManagementRoutes = ({ errors, app, deps }: { errors: 
 };
 
 /** Composes skill listings, file inspection, guidance, installation, enablement and removal behind admin sessions. */
-export function createSkillsModule(deps: SkillsRouteDeps): ServerModuleHandle<RouteRegistration> {
+export function createSkillsModule(deps: SkillsRouteDeps & Pick<RouteDeps, "trash" | "clock">): ServerModuleHandle<RouteRegistration> {
   return {
     name: "skills",
     registerRoutes: ({ errors, app }, _options = {}) => {

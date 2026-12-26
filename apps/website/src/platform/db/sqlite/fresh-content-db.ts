@@ -1,3 +1,4 @@
+import { PERSONAL_EXECUTION_PROVIDERS_STATEMENTS } from "../migrations/0052_personal_execution_providers.js";
 import { AGENT_PAUSE_CREATOR_KIND_STATEMENTS } from '../migrations/0044_agent_pause_creator_kind.js';
 import { MEDIA_CAPTIONS_STATEMENTS } from '../migrations/0045_media_captions.js';
 import { MEDIA_DESCRIPTION_STATEMENTS } from '../migrations/0046_media_description.js';
@@ -82,6 +83,7 @@ export function bootstrapFreshContentDb(
     ...freshSiteOperations({ client }),
     // Owner decision 2026-11-30: 0051 widens Postgres only; record it without changing SQLite DDL.
     "0051_postgres_bigint_counters": () => {},
+    "0052_personal_execution_providers": PERSONAL_EXECUTION_PROVIDERS_STATEMENTS,
   };
   if (migrations.length !== Object.keys(operations).length ||
       migrations.some(step => !Object.hasOwn(operations, step.id))) {

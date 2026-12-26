@@ -1,3 +1,5 @@
+import { trashWebhookSubscription } from "#src/features/webhooks/webhook-trash";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -9,7 +11,6 @@ import { integrationsListRoute } from "@jini-ai/cms/admin-http/routes/integratio
 import { integrationsPauseRoute } from "@jini-ai/cms/admin-http/routes/integrations/pause";
 import {
   createSubscription,
-  deleteSubscription,
   pauseSubscription,
   WebhookSubscriptionNotFoundError,
   WebhookSubscriptionValidationError,
@@ -48,7 +49,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * This admin HTTP surface is distinct from the internal Forms-to-webhook subscriber.
  * The type is a local composition alias, not a port (ADR-006).
  */
-export type IntegrationsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "idGen" | "originRegistry"> & WebhooksDeps;
+export type IntegrationsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "idGen" | "originRegistry" | "trash"> & WebhooksDeps;
 
 type IntegrationsRouteRegistrar = (required: { app: Express; deps: IntegrationsRouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
 
@@ -117,12 +118,19 @@ export const registerAdminIntegrationsPauseRoute: IntegrationsRouteRegistrar = (
 export const registerAdminIntegrationsDeleteRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const deleteDeps = {
     ...adminRoutePortDeps({ deps }),
-    // The shared egress policy is not exercised here: delete never re-validates targetUrl.
-    deleteSubscription: ({ workspaceId, subscriptionId }: { workspaceId: string; subscriptionId: string }) =>
-      deleteSubscription({ deps: toWebhookSubscriptionDeps(deps), input: { workspaceId, id: subscriptionId } }),
+    deleteSubscription: async (_input: { workspaceId: string; subscriptionId: string }): ReturnType<typeof trashWebhookSubscription> => {
+      throw new Error("Missing webhook removal actor");
+    },
     isNotFoundError,
   };
-  mountAdminJsonRoute({ app, errors, spec: integrationsDeleteRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/integrations/delete", authorization: "direct" }));
+  mountAdminJsonRoute({ app, errors, spec: integrationsDeleteRoute, deps: deleteDeps }, {
+    ...adminRouteMountOptions({ operation: "routes/integrations/delete", authorization: "direct" }),
+    requestDeps: ({ res, deps: mounted }) => ({
+      ...mounted, deleteSubscription: input => trashWebhookSubscription({
+        deps, ...input, actor: { principalId: getAuthedPrincipal(res).id },
+      }),
+    }),
+  });
 };
 
 export const registerAdminIntegrationsDeliveriesRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {

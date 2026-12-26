@@ -155,8 +155,10 @@ test("fresh vault head enforces metadata, singleton and MCP pointer contracts be
       VALUES ('ws','remote','streamable_http',1,?,?,?)`);
     assert.throws(() => server.run(NOW, NOW, "site"), /invalid vault MCP pointer/);
     assert.throws(() => server.run(NOW, NOW, "absent"), /invalid vault MCP pointer/);
-    const indexes = db.$client.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='secrets_vault' AND sql IS NOT NULL").all();
-    assert.equal(indexes.length, 8);
+    const indexes = db.$client.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='secrets_vault' AND sql IS NOT NULL").all() as { name: string }[];
+    assert.equal(indexes.length, 9);
+    assert.ok(indexes.some(({ name }) => name === "secrets_vault_personal_provider"));
+    assert.ok(indexes.some(({ name }) => name === "secrets_vault_personal_active"));
     const triggers = db.$client.prepare("SELECT name FROM sqlite_schema WHERE type='trigger' AND name LIKE 'secrets_vault_%'").all();
     assert.equal(triggers.length, 3);
     const ledger = db.$client.prepare("SELECT id FROM tovu_migrations ORDER BY rowid DESC LIMIT 1").get() as { id: string };

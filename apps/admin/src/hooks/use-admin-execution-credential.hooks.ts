@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { loadAdminExecutionCredential, saveAdminExecutionCredential } from "../lib/execution-settings";
 import { resolveByokFooterStatusLine, type AdminByokSaveState } from "@jini-ai/integrations/react/admin-credentials/byok-footer-status";
 import { useExecutionCredential, type UseExecutionCredentialInput, type ExecutionCredentialController, type ExecutionCredentialEffects } from "@jini-ai/ui";
 
@@ -71,7 +73,16 @@ export function useWiredAdminExecutionCredential(
   _optional: Record<string, never> = {},
 ): AdminExecutionCredentialController {
   const locale = useAdminLocale();
-  return useAdminExecutionCredential({ input: { ...input, locale }, port: defaultAdminExecutionCredentialPort, useExecutionCredentialHook: useExecutionCredential }, {});
+  const { providerId } = input.byok;
+  const port = useMemo<AdminExecutionCredentialPort>(() => ({
+    ...defaultAdminExecutionCredentialPort,
+    loadAdminExecutionCredential: () => loadAdminExecutionCredential({ providerId }),
+    // The key-only button has no provider in its patch, so address that row in the request.
+    saveAdminExecutionCredential: ({ patch }) => patch.apiKey !== undefined && patch.providerId === undefined
+      ? saveAdminExecutionCredential(patch, { providerId })
+      : defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch }),
+  }), [providerId]);
+  return useAdminExecutionCredential({ input: { ...input, locale }, port, useExecutionCredentialHook: useExecutionCredential }, {});
 }
 
 /**

@@ -1,3 +1,6 @@
+import { createWebhookTrashAdapter } from "./site-deps/webhook-trash-adapter.js";
+import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
+import { createSkillTrashAdapter, SKILL_TRASH_TYPE } from "#src/features/skills/skill-trash";
 import { readFile } from "node:fs/promises";
 import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
@@ -170,6 +173,8 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   const { externalMcpOAuthHttpPorts, guardedOutboundHttpClient } = composeOutboundHttp({  });
   const { seoDeps, sitemapService, transformDefinitionRepo } = composeMemorySeo({ postRepo, settingsRepo, mediaRepo, mediaContentTypeStore, originRegistry, clock });
   const { agentPluginLifecycle, agentPluginLayout, customCredentialSetRepo, siteBinding, federatedMcpPresetRegistry, skillLayout } = composeMemoryAgentPlugins({ routeDeps: () => routeDeps });
+  foundation.trashAdapters.set(WEBHOOK_TRASH_TYPE, createWebhookTrashAdapter({ kernel: foundation.sqliteTrashDb }));
+  foundation.trashAdapters.set(SKILL_TRASH_TYPE, createSkillTrashAdapter({ skillLayout, siteBinding }));
   // Hermetic readiness registers definitions without asynchronously publishing CMS default content.
   // Serialize ledger registration, but never gate consent on unrelated title preservation.
   const siteConsentReady = createSiteConsentReadiness({ ...siteTitleSettingsDeps,

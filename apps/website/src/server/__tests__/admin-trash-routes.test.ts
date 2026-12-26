@@ -675,3 +675,49 @@ test("purge and restore refuse a selection that is not a usable one", async (t) 
     assert.equal(((await res.json()) as { code: string }).code, "INVALID_INPUT");
   }
 });
+
+test("collection entries move through the shared routes and cannot use the entry kind to trash a widget", async t => {
+  const deps = createRouteDeps();
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const root = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/trash`;
+  const request = (path: string, body: object) => fetch(`${root}${path}`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const entry = {
+    id: "collection-record", workspaceId: deps.workspaceId, type: "recipe", slug: "soup", title: "Soup",
+    status: "draft" as const, bodyJson: null, fieldsJson: {}, publishedAt: null,
+    createdAt: AT, updatedAt: AT, version: 1,
+  };
+  const widget = { ...entry, id: "widget-record", type: "widget" };
+  await deps.entryRepo.save(entry);
+  await deps.entryRepo.save(widget);
+  const read = (id: string) => deps.entryRepo.findById({ workspaceId: deps.workspaceId, id });
+  assert.equal((await request("/items", { type: "entry", id: widget.id })).status, 404);
+  assert.ok(await read(widget.id));
+
+  assert.equal((await request("/items", { type: "entry", id: entry.id })).status, 200);
+  assert.equal(await read(entry.id), null);
+  const list = async () => {
+    const response = await fetch(root, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    return (await response.json() as { items: { id: string; entityType: string; title: string }[] }).items;
+  };
+  const [moved] = await list();
+  assert.equal(moved?.entityType, "entry");
+  assert.equal(moved?.title, entry.title);
+  const restored = await request("/restore", { items: [{ entityType: "entry", entityId: entry.id }] });
+  assert.deepEqual(await restored.json(), {
+    restored: 1, results: [{ entityType: "entry", entityId: entry.id, outcome: "restored" }],
+  });
+  assert.equal((await read(entry.id))?.status, entry.status);
+  assert.deepEqual((await read(entry.id))?.fieldsJson, entry.fieldsJson);
+
+  assert.equal((await request("/items", { type: "entry", id: entry.id })).status, 200);
+  const [trashed] = await list();
+  assert.ok(trashed);
+  assert.deepEqual(await (await request("/purge", { ids: [trashed.id] })).json(), {
+    purged: 1, results: [{ id: trashed.id, outcome: "purged" }],
+  });
+  assert.deepEqual(await list(), []);
+  assert.ok(await read(widget.id));
+});
