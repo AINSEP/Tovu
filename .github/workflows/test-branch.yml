@@ -226,9 +226,13 @@ jobs:
     if: >-
       !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
       fromJSON(needs.plan.outputs.plan).desktop
-    name: Desktop tests
+    name: Desktop tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -245,6 +249,8 @@ jobs:
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
         if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
         run: npm --workspace apps/desktop test
 
   redirects-tool-invoke-journey:
