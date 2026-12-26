@@ -156,6 +156,11 @@ jobs:
         continue-on-error: true
         run: npm run check:boundaries
 
+      - name: Check architecture citations
+        id: gate-architecture-citations
+        continue-on-error: true
+        run: node --import tsx development/scripts/check-architecture-citations.ts
+
       - name: Check architecture metrics
         # BLOCKING, unlike check:boundaries above — and a genuinely different check.
         #
@@ -392,6 +397,7 @@ jobs:
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
           check "${{ steps.gate-desktop-typecheck.outcome }}"  "typecheck (desktop)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
+          check "${{ steps.gate-architecture-citations.outcome }}" "architecture citations"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
           check "${{ steps.gate-inventory.outcome }}"          "check:inventory"
           check "${{ steps.gate-src-complexity.outcome }}"     "check:complexity"

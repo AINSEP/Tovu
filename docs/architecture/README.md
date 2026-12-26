@@ -9,6 +9,10 @@ Start with the app that receives the action. Paths on this page start at the rep
 | [Site chat](ai-assistant.md) | [`apps/site-chat/src/loader-entry.ts`](../../apps/site-chat/src/loader-entry.ts) starts Jini's lazy loader. [`apps/site-chat/src/main.tsx`](../../apps/site-chat/src/main.tsx) mounts the React widget. [`apps/site-chat/src/site-assistant-transport.ts`](../../apps/site-chat/src/site-assistant-transport.ts) sends visitor turns to `/api/site-assistant/chat`. |
 | [Desktop](desktop-app.md) | [`apps/desktop/src/main/index.ts`](../../apps/desktop/src/main/index.ts) binds Electron windows and site processes. [`apps/desktop/src/preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) exposes operations to the shell mounted by [`apps/desktop/src/renderer/main.tsx`](../../apps/desktop/src/renderer/main.tsx). |
 
+Use relative Markdown links for repository paths. To cite a named source export, append
+`#export-NAME` to the source link. The citation check resolves these fragments as
+exports. For example, the sidebar groups come from [`getNav`](../../apps/admin/src/nav.ts#export-getNav).
+
 ## Follow a request
 
 - **Visitor page.** [`apps/website/src/server/runtime/composition/http-app/public-middleware.ts`](../../apps/website/src/server/runtime/composition/http-app/public-middleware.ts) applies the serving gate, redirects and [consent](security-and-auth.md). [`apps/website/src/server/inbound/public-http/routes/site/pages.ts`](../../apps/website/src/server/inbound/public-http/routes/site/pages.ts) dispatches to the [theme handlers](themes-and-rendering.md). [`apps/website/src/server/inbound/public-http/routes/site/pages/response.ts`](../../apps/website/src/server/inbound/public-http/routes/site/pages/response.ts) finishes the response with Jini CMS.
