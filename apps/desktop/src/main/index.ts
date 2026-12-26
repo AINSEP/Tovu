@@ -972,10 +972,13 @@ async function promptAndOpenNewSite(ctx: SiteOpenCtx): Promise<void> { await pro
  * @complexity O(n) in the MRU length (bounded, see `site-dir-store.ts`'s `MAX_RECENT_SITE_DIRS`).
  */
 function buildAppMenu(ctx: SiteOpenCtx): Menu {
+  const reportOpenFailure = (error: unknown): void => {
+    desktopReporter.record({ error, operation: "desktop.site.open-menu", step: "Open a site from the application menu" });
+  };
   return Menu.buildFromTemplate(ownServerMenuTemplate({ platform: process.platform,
     recents: existingRecentSiteDirs({ statePath: ctx.statePath }, { workspace: sharedSites }), settings: desktopUpdateSettingsMenu(),
-    openNewSite: () => void serializer.run({ key: "__open_new__", fn: () => promptAndOpenNewSite(ctx) }),
-    openRecent: ({ dir }) => void serializer.run({ key: dir, fn: () => adoptAndOpenSite({ dir, ctx }) }) }));
+    openNewSite: () => void serializer.run({ key: "__open_new__", fn: () => promptAndOpenNewSite(ctx) }).catch(reportOpenFailure),
+    openRecent: ({ dir }) => void serializer.run({ key: dir, fn: () => adoptAndOpenSite({ dir, ctx }) }).catch(reportOpenFailure) }));
 }
 
 function refreshAppMenu(ctx: SiteOpenCtx): void {
