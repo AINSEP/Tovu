@@ -7,7 +7,7 @@ import test from "node:test";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
-test("declared theme leaves retain private-file and upward value-import boundaries", (t) => {
+test("declared public entries retain private-file and upward value-import boundaries", (t) => {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "boundary-entries-")));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   fs.writeFileSync(path.join(scratch, "package.json"), '{"type":"module"}');
@@ -19,6 +19,9 @@ test("declared theme leaves retain private-file and upward value-import boundari
   for (const [file, source] of Object.entries({
     "features/theme/theme-page-eligibility.ts": "export const value = 1;\n",
     "features/theme/private.ts": "export const value = 2;\n",
+    "features/settings/private.ts": "export const value = 3;\n",
+    "platform/db/sqlite/adapter.ts": 'import { value } from "../../../features/theme/private.js";\nexport const result = value;\n',
+    "server/settings-consumer.ts": 'import { value } from "../features/settings/private.js";\nexport const result = value;\n',
     "features/media/upward.ts": 'import { value } from "../theme/theme-page-eligibility.js";\nexport const result = value;\n',
     "server/consumer.ts": 'import { value as approved } from "../features/theme/theme-page-eligibility.js";\nimport { value as privateValue } from "../features/theme/private.js";\nexport const values = [approved, privateValue];\n',
   })) {
@@ -39,9 +42,11 @@ test("declared theme leaves retain private-file and upward value-import boundari
       [violation.rule.name, violation.rule.severity, violation.from, violation.to]).sort(),
     [
       ["feature-rank:2", "error", "apps/website/src/features/media/upward.ts", "apps/website/src/features/theme/theme-page-eligibility.ts"],
+      ["no-deep-imports:features/settings", "error", "apps/website/src/server/settings-consumer.ts", "apps/website/src/features/settings/private.ts"],
       ["no-deep-imports:features/theme", "error", "apps/website/src/server/consumer.ts", "apps/website/src/features/theme/private.ts"],
+      ["no-deep-value-imports-from-db-sqlite:features/theme", "error", "apps/website/src/platform/db/sqlite/adapter.ts", "apps/website/src/features/theme/private.ts"],
     ],
-    "the declared leaf must be public while private files and upward value imports remain errors",
+    "declared public entries remain reachable and private value imports fail the relevant boundaries",
   );
 });
 
@@ -92,6 +97,15 @@ test("deep-import rules exempt tests and current composition, retaining other pr
     fs.writeFileSync(callerPath, imports.join("\n"));
   }
 
+  const registrationCaller = "server/runtime/composition/tool-catalog-manifest.ts";
+  fs.writeFileSync(path.join(src, "features/theme/tool-registrations.ts"), "export {};\n");
+  fs.writeFileSync(path.join(src, "features/theme/trash-theme-tool.ts"), "export {};\n");
+  fs.writeFileSync(path.join(src, registrationCaller), [
+    'import "../../../features/theme/tool-registrations.js";',
+    'import "../../../features/theme/trash-theme-tool.js";',
+    'import "../../../features/theme/internal.js";',
+  ].join("\n"));
+
   const result = spawnSync(process.execPath, [
     path.join(REPO_ROOT, "node_modules/dependency-cruiser/bin/dependency-cruise.mjs"),
     "--config", ".dependency-cruiser.mjs", "--output-type", "json", "apps/website/src",
@@ -115,4 +129,10 @@ test("deep-import rules exempt tests and current composition, retaining other pr
     (violation: { rule: { name: string }; from: string }) =>
       violation.rule.name.startsWith("no-deep-value-imports-from-db-sqlite:") && violation.from.endsWith("consumer.test.ts"),
   ), false, "colocated adapter tests must also be exempt from the companion rules");
+  assert.deepEqual(report.summary.violations.filter(
+    (violation: { rule: { name: string } }) => violation.rule.name.startsWith("no-non-seam-deep-imports-from-tool-registration-caller:"),
+  ).map((violation: { from: string; to: string; rule: { severity: string } }) =>
+    [violation.from, violation.to, violation.rule.severity]), [
+    [`apps/website/src/${registrationCaller}`, "apps/website/src/features/theme/internal.ts", "error"],
+  ], "registration and reviewed bindings are allowed while private imports fail");
 });
