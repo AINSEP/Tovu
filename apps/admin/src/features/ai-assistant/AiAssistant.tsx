@@ -693,13 +693,15 @@ export function AiAssistant(props: AiAssistantProps) {
       panel: (
         <VisitorAssistantTabs t={t} {...visitorAssistantTabsBindings} toolsPanel={<VisitorToolsPanel t={t} {...visitorToolsPanelBindings} />} providerPanel={
           <>
-            <VisitorAssistantPanel t={t} CredentialForm={BoundVisitorCredentialForm} InfoTip={InfoTip}
-              useVisitorCredentialFormHook={useWiredVisitorCredentialForm} useVisitorAssistantPanelHook={useVisitorAssistantPanel}
-              controller={{ settings, saving, saveError, setPublicEnabled, setWidget }} />
+            {/* Keep the limits visible before the credential form. Below it, the missing
+                cost controls were easy to miss while enabling the visitor assistant. */}
             <details>
               <summary>{t("Operator controls that are planned but not implemented.")}</summary>
               <RoadmapChecklist t={t} />
             </details>
+            <VisitorAssistantPanel t={t} CredentialForm={BoundVisitorCredentialForm} InfoTip={InfoTip}
+              useVisitorCredentialFormHook={useWiredVisitorCredentialForm} useVisitorAssistantPanelHook={useVisitorAssistantPanel}
+              controller={{ settings, saving, saveError, setPublicEnabled, setWidget }} />
           </>
         } />
       ),

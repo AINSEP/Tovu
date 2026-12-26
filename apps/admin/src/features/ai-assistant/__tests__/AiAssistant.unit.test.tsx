@@ -328,7 +328,10 @@ describe("the not-yet-built roadmap accordion", () => {
     render(<AiAssistant {...requiredAiAssistantHooks} />);
     await openRoadmapDisclosure();
 
-    expect(screen.getByText(/without a cost ceiling/i)).toBeInTheDocument();
+    const warning = screen.getByText(/without a cost ceiling/i);
+    expect(warning).toBeInTheDocument();
+    expect(warning.compareDocumentPosition(theSwitch()) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByText(/without per-visitor rate limiting/i)).not.toBeInTheDocument();
   });
 });
