@@ -17,6 +17,7 @@ export function registerCredentialRunIntake(
 ): void {
   app.post("/api/runs", async (req, res, next) => {
     const body = (req.body ?? {}) as { contextRef?: unknown };
+    // This route precedes the ordinary daemon route too, so headless starts use the same guard.
     if (typeof body.contextRef !== "string") { next(); return; }
     let detected: unknown;
     try {

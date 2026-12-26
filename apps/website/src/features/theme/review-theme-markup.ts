@@ -21,6 +21,10 @@ export function assertThemeMarkupReviewCurrent(location: ThemeLocation, reviewed
   if (current.target !== reviewed.target || current.version !== reviewed.version) throw new ThemeFileChangedError();
 }
 
+function canReviewThemeMarkup(ctx: ToolExecutionContext, surfaces: HumanConfirmSurfaceDeps | undefined, options: ToolExecutionOptions | undefined): boolean {
+  return Boolean(surfaces && options?.emitSurface && !ctx.run.scheduled);
+}
+
 /** A review can cover an introduced resource, while a manifest-managed resource still uses its consent gate. */
 export async function reviewThemeMarkup(
   { ctx, surfaces, toolId, location, theme, relativePath, content, previousContent }: {
@@ -35,7 +39,7 @@ export async function reviewThemeMarkup(
   },
   options?: ToolExecutionOptions,
 ): Promise<ThemeManifestRevision | undefined> {
-  const interactive = Boolean(surfaces && options?.emitSurface && !ctx.run.scheduled);
+  const interactive = canReviewThemeMarkup(ctx, surfaces, options);
   const managed = interactive ? (theme.manifest.scripts ?? []).map(({ src }) => src) : undefined;
   assertNoRawExternalEmbeds({ relativePath, content }, { reviewedManagedSources: managed });
   if (!isThemeMarkup({ path: relativePath }) || (!interactive && !ctx.run.scheduled)) return undefined;

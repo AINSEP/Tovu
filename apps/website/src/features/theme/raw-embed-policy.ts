@@ -14,6 +14,12 @@ function externalEmbed(element: DefaultTreeAdapterTypes.Element, base: string): 
   return src && !src.startsWith(SITE) ? { tag, src } : undefined;
 }
 
+function themeDocumentBase(element: DefaultTreeAdapterTypes.Element, current: string | undefined): string | undefined {
+  if (current !== undefined || element.tagName !== 'base') return current;
+  const href = attr({ element, name: 'href' });
+  return href === undefined ? undefined : absolute({ raw: href, base: SITE, protocols: ASSET_PROTOCOLS }) ?? SITE;
+}
+
 function externalThemeEmbeds(content: string): ExternalEmbed[] {
   // Parse real tags only. Comments, script strings and inert template contents stay untouched.
   const pending = parseFragment(content).childNodes.reverse();
@@ -23,10 +29,7 @@ function externalThemeEmbeds(content: string): ExternalEmbed[] {
     const element = pending.pop();
     if (!element || !('tagName' in element)) continue;
     for (let i = element.childNodes.length - 1; i >= 0; i--) pending.push(element.childNodes[i]);
-    if (element.tagName === 'base' && base === undefined) {
-      const href = attr({ element, name: 'href' });
-      if (href !== undefined) base = absolute({ raw: href, base: SITE, protocols: ASSET_PROTOCOLS }) ?? SITE;
-    }
+    base = themeDocumentBase(element, base);
     const embed = externalEmbed(element, base ?? SITE);
     if (embed) external.push(embed);
   }
