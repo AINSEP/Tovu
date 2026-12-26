@@ -10,7 +10,7 @@ The in-app assistant uses Tovu tools first; never substitute Bash or curl for a 
 Framework shell/build examples apply only to an authorized coding-agent checkout
 or the operator's terminal. If a compiled build needs that environment, hand it off.
 
-**Load design first.** Before designing a theme or writing page layouts, call `agent_plugin_ui_ux_design({"skill":"ui-ux-design"})` and follow its guidance, including the reference files and companion skills it directs you to load.
+**Load design first.** Before designing a theme or writing page layouts, call `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})` and follow its guidance, including the reference files and companion skills it directs you to load.
 
 ## Cookie preferences in static documents
 
@@ -581,7 +581,7 @@ B2/B4 under the submitted card's authorization.
 
 ## B2 — Editable default
 
-Call `agent_plugin_site_import` with `file: "host/content-mapping.md"` and read its
+Call `load_agent_plugin({"pluginId":"site-import","file":"host/content-mapping.md"})` and read its
 § Local-folder sources. It owns slug/idempotency rules, Media mapping, Page writes, menus and links.
 Use its local-folder conventions; do not invoke the public-site crawl or scope questions.
 
