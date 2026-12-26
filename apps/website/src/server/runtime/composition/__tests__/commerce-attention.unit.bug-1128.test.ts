@@ -37,7 +37,7 @@ test('BUG T-B05: shutdown lets in-flight payment reconciliation finish without a
     // The checkout sees pending. A later retrieval will return the fake's settled charge.
     return { ...outcome, value: { ...outcome.value, evidence: { ...outcome.value.evidence, status: 'pending' as const } } };
   } };
-  const paymentProviders: ComposeCommerceRequired['providers']['paymentProviders'] = () => [{ pluginId: 'payments-fake', module: provider }];
+  const paymentProviders: ComposeCommerceRequired['providers']['paymentProviders'] = (_required) => [{ pluginId: 'payments-fake', module: provider }];
   const ports: ComposeCommerceRequired = { kernel, workspaceId: 'ws', siteId: 'site', workspaceRoot: directory,
     workerOwner: false, workerDirectory: directory, settingsRepo, settingsReady: Promise.resolve(), clock, idGen,
     providers: { paymentProviders }, providerConfig: { scope: 'site', read: async ({ pluginId }) => {
@@ -64,11 +64,11 @@ test('BUG T-B05: shutdown lets in-flight payment reconciliation finish without a
   let closing: Promise<void> | undefined;
   let notifyLookup!: () => void;
   const lookup = new Promise<void>(resolve => { notifyLookup = resolve; });
-  runtime = composeCommerce({ ...ports, workerOwner: true, providers: { paymentProviders: () => {
+  runtime = composeCommerce({ ...ports, workerOwner: true, providers: { paymentProviders: required => {
     // Reconciliation has entered provider lookup but has not resolved payment context yet.
     closing ??= runtime!.close();
     notifyLookup();
-    return paymentProviders();
+    return paymentProviders(required);
   } } }, options);
   await lookup;
   await closing;
