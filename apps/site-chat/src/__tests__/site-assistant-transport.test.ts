@@ -656,13 +656,14 @@ describe("createSiteAssistantTransport", () => {
     });
 
     describe("B192: losing the page channel", () => {
-      beforeEach((t) => {
+      let harnessEvents: typeof nodeEvents;
+      beforeEach(() => {
         // The React harness installs jsdom's Event, but the bridge dispatches stream frames and
         // errors on Node's EventTarget. Use its own constructors while the bridge is active.
-        const harnessEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
+        harnessEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
         Object.assign(globalThis, nodeEvents);
-        t.after(() => { Object.assign(globalThis, harnessEvents); });
       });
+      afterEach(() => { Object.assign(globalThis, harnessEvents); });
 
       const PAGE_HTML = '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[]}</script><main data-visitor-page-root data-agent-publication="reviewed"></main>';
       const attachedStream = (token: string) => new Response(new ReadableStream<Uint8Array>({ start(controller) {
