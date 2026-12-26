@@ -378,7 +378,10 @@ test("both enums are exactly the bespoke permission-map kinds plus every registr
     .properties.entityTypes.items.enum;
   assert.deepEqual([...restoreEnum].sort(), expected);
   assert.deepEqual([...listEnum].sort(), expected);
-  const supported = ["comment", "email-template", "form", "form_submission", "media", "member", "menu", "plugin", "post", "redirect", "taxonomy", "term", "theme", "user", "widget"];
+  const supported = [
+    "comment", "email-template", "entry", "form", "form_submission", "media", "member", "menu", "plugin",
+    "post", "redirect", "skill", "taxonomy", "term", "theme", "user", "webhook_subscription", "widget",
+  ];
   assert.deepEqual([...restoreEnum].sort(), supported);
   assert.deepEqual([...listEnum].sort(), supported);
 });
@@ -429,6 +432,7 @@ test("a malformed entityTypes filter throws a ToolInputError, not a plain Error"
 });
 
 test("without a generic registry the kind vocabulary still admits every bespoke mover and no generic kinds", () => {
-  assert.deepEqual(trashToolEntityTypes().sort(), ["comment", "media", "plugin", "post", "redirect", "theme", "user"]);
-  assert.deepEqual(trashToolEntityTypes(new Map()).sort(), ["comment", "media", "plugin", "post", "redirect", "theme", "user"]);
+  const expected = ["comment", "media", "plugin", "post", "redirect", "skill", "theme", "user"];
+  assert.deepEqual(trashToolEntityTypes().sort(), expected);
+  assert.deepEqual(trashToolEntityTypes(new Map()).sort(), expected);
 });
