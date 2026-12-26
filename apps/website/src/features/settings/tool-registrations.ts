@@ -84,7 +84,7 @@ export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   // Clearing an override can also shorten retention, so require a fresh confirmation for any change.
   { ...DISPOSABLE_RETENTION, reason: "Changes when automatic cleanup removes old diagnostic logs and temporary export files (0 turns cleanup off)" },
   ...FORM_ROUTING_SETTINGS,
-  ...AGENT_BEHAVIOR_SWITCHES.map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
+  ...AGENT_BEHAVIOR_SWITCHES.filter(({ confirm }) => confirm).map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
   { ...CREDENTIAL_MESSAGE_POLICY, reason: "Disables the rule that blocks chat messages containing credentials" },
 ];
 
