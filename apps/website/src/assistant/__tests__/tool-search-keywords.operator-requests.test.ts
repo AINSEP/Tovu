@@ -18,6 +18,8 @@ import { KNOWN_GAPS } from "./fixtures/tool-search-known-gaps.js";
  * `admin-command-surface.ts` tells the model to inspect. Before that batch's keyword additions this was
  * 81 of 105 scoreable requests; after, 100. Requests with an empty `expect` are the report's
  * NO-TOOL cases (no tool does it) and are not scored.
+ * Rows md-04, md-05 and md-11 (resize, crop, convert) differ from the report: `image_transform` was
+ * added after it, so they are scored now.
  *
  * This set shaped the keywords, so it is in-sample: it proves the additions stay in place, not
  * that they generalize. The blind number is `development/evals/tool-search-heldout-v2.eval.ts`.
