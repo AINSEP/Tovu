@@ -122,8 +122,10 @@ function actionsFor(input: {
   state?: SiteWorkspaceState;
   dispatch: (action: SiteWorkspaceAction) => void;
   bridge?: RunnerInventoryBridge;
+  reportOpenError?: (message: string | null) => void;
 }) {
   return createWorkspaceActions({
+    reportOpenError: input.reportOpenError,
     guest: input.guest,
     failed: input.failed ?? false,
     stalled: input.stalled ?? false,
@@ -438,9 +440,23 @@ test('Open in browser treats the IPC not-open message as an expected refusal', a
   const bridge = {
     openSiteExternal: async () => { throw new Error(`Error invoking remote method: ${PROJECT_NOT_OPEN_MESSAGE}`); },
   } as unknown as RunnerInventoryBridge;
-  actionsFor({ guest: null, dispatch: recorder().dispatch, bridge }).openInBrowser();
+  const shown: Array<string | null> = [];
+  actionsFor({ guest: null, dispatch: recorder().dispatch, bridge, reportOpenError: (message) => shown.push(message) }).openInBrowser();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(errors.mock.callCount(), 0, 'the expected IPC refusal stays quiet');
+  assert.deepEqual(shown, [null], 'nothing to tell the operator');
+});
+
+test('Open in browser tells the operator why it failed', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const bridge = {
+    openSiteExternal: async () => { throw new Error('no browser is set as default'); },
+  } as unknown as RunnerInventoryBridge;
+  const shown: Array<string | null> = [];
+  actionsFor({ guest: null, dispatch: recorder().dispatch, bridge, reportOpenError: (message) => shown.push(message) }).openInBrowser();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(shown.length, 2);
+  assert.match(String(shown[1]), /Could not open the site in your browser: .*no browser is set as default/);
 });
 
 // ---------------------------------------------------------------------------------------------
