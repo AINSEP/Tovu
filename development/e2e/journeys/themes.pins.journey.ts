@@ -346,7 +346,7 @@ test.describe("Bug pin: theme-explore-narrow-sidebar", () => {
 const NARROW_VIEWPORT = { width: 500, height: 844 } as const;
 
 test.describe("theme Explore — file picker stays visible at a narrow viewport (2026-08-17 regression)", () => {
-  for (const width of [500, 700]) {
+  for (const width of [390, 500, 700]) {
   test(`the file tray has reachable files, no inner scroller, and a full-width preview at ${width}px`, async ({ page }) => {
     await loginAsAdmin(page);
     await page.setViewportSize({ ...NARROW_VIEWPORT, width });
