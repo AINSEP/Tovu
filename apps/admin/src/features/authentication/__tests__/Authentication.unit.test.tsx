@@ -40,6 +40,17 @@ describe("Authentication", () => {
     expect(screen.getByRole("note")).toHaveTextContent(/provider authentication backend/i);
   });
 
+  it("keeps the settings sidebar in the active language without resetting the selected tab", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Authentication useAdminLocaleHook={() => "es"} />);
+    expect(screen.getByRole("complementary", { name: "Secciones de configuración" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Google" }));
+
+    rerender(<Authentication useAdminLocaleHook={() => "de"} />);
+    expect(await screen.findByRole("complementary", { name: "Einstellungsbereiche" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Google" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it.each([
     ["Google", ["Client ID", "Client secret"]],
     ["Facebook", ["App ID", "App secret"]],
