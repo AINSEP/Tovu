@@ -113,11 +113,10 @@ export const THEME_READ_PERMISSION = "theme.set";
  */
 export const THEME_WRITE_PERMISSION = "theme.edit";
 
-/** Shared discovery guidance for the five tools using the content-replacement preflight. */
-/** Script consent for theme files: only the page and post writers got this through `editGuidance`, and a theme
- *  template is where tracker tags most often land (overlay-playbook plan row B5). */
-const THEME_SCRIPT_CONSENT_GUIDANCE = ' Declare optional scripts as {src, consent:[category]} instead of pasting executable tracker tags; omitted consent runs automatically, and several categories must all be allowed. Check permission with window.jiniConsent.allows({consent:[...]}). Existing raw scripts need author review: adding a declaration does not disable the old tag. Full-document themes need a supported document asset slot before consent can load; report that gap rather than rewriting stored pages.';
+// Theme templates need consent guidance too because they can contain scripts and iframes.
+const THEME_SCRIPT_CONSENT_GUIDANCE = ' Declare optional scripts as {src, consent:[category]} when they should wait for visitor consent. Omitted consent runs automatically, and several categories must all be allowed. Check permission with window.jiniConsent.allows({consent:[...]}). Scripts and iframes added directly to HTML load without asking visitors for cookie consent. Adding a declaration does not disable the corresponding direct tag. Full-document themes need a supported document asset slot before consent can load; report that gap rather than rewriting stored pages.';
 
+/** Shared discovery guidance for the five tools using the content-replacement preflight. */
 export const THEME_FILE_REPLACEMENT_GUIDANCE = ' Reversible file replacements run directly without confirmation, including items batches. Previous bytes are retained in .trash/revisions until you explicitly permanently delete them. Read text revisions with theme_read_file; theme_restore_trashed_file can recover to an unoccupied path where the existing file-identity rules allow. New files need no replacement confirmation.';
 
 const THEME_ID_PROPERTY = {

@@ -1,3 +1,4 @@
+import { themeHtmlConsentWarning } from "./html-write-warning.js";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, ThemeFileNoOriginalError, ThemeOriginalLayoutMismatchError, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
@@ -92,13 +93,16 @@ function resetFromOriginalForTool(
         // now, and this process's snapshot is stale whenever a different process wrote the theme.
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
 
+        // Use the same text limit as the content returned to the caller.
+        const content = bytes > MAX_THEME_FILE_BYTES ? null : readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
+        const warning = themeHtmlConsentWarning({ path: relativePath, content });
         return {
           themeId,
           path: relativePath,
           wasModified,
           bytesWritten: wasModified ? bytes : 0,
-          // The restored file as the same text theme_read_file returns, or null past its read limit.
-          content: bytes > MAX_THEME_FILE_BYTES ? null : readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath }),
+          content,
+          ...(warning ? { warning } : {}),
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),

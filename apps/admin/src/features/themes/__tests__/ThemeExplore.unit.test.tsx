@@ -1340,6 +1340,15 @@ describe("no slug-collision card — a content record claims this page's own URL
 });
 
 describe("editable HTML source textarea", () => {
+  it("shows the cookie consent warning for a direct script while keeping its source editable", () => {
+    const source = '<script src="/widget.js"></script>';
+    renderExplore({ view: "html", selected: "pages/index.html", source });
+    expect(screen.getByText(/load without asking visitors for cookie consent/)).toBeVisible();
+    const editor = screen.getByRole("textbox", { name: "Theme file source" });
+    expect(editor).toHaveValue(source);
+    expect(editor).not.toHaveAttribute("readonly");
+  });
+
   it("calls setSource as the operator types", async () => {
     const user = userEvent.setup();
     const setSource = vi.fn();

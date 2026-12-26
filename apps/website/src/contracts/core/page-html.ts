@@ -118,9 +118,8 @@ export const PAGE_HTML_CONTRACT =
   "- CONTACT FORM: Reuse or create a native form with supported fields, then place it on the requested page. " +
   "Check that it renders and that submission is configured. An actual test submission requires authorization. " +
   "Report notification setup separately from the ability to collect submissions. Use the form marker below.\n" +
-  // The owner paste path stores authorized page HTML unchanged, so this is guidance for raw HTML only.
-  // A vendor widget goes through its plugin, which owns its files, external hosts and consent.
-  "- EXTERNAL RESOURCES: no <script src> and no <iframe> to another site. Use the plugin's embed. " +
+  // Managed embeds own their files, external hosts and consent. Raw tags load independently.
+  "- EXTERNAL RESOURCES: Use the plugin's embed when consent is needed. Hand-written script and iframe tags load without asking visitors for cookie consent. " +
   "Use the YouTube block in rich text. For page HTML, discover an enabled embed that supports the exact provider, " +
   "and use the owner’s real link and a labeled fallback. If only a link is supported, say so. " +
   "Check playback or interaction where possible and keep the site’s consent settings. " +
