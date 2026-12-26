@@ -87,12 +87,6 @@ export default Promise.all([
       name: "chromium", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
       grepInvert: REAL_SERVICES ? /@real-service|@scripted-provider/ : /@live|@real-service|@scripted-provider/,
     },
-    {
-      name: "scripted-provider", testMatch: /(?:^|\/)assistant-tool-call\.journey\.ts$/,
-      grep: /@scripted-provider/,
-      metadata: { isolatedJourneySite: separateScriptedSite ?? site },
-      use: journeyBrowserOptions(separateScriptedSite ?? site),
-    },
     // Real-service pins type real API keys/tokens into the page. trace/screenshot/video are
     // worker-scoped, so a describe-level `test.use` cannot turn them off; this project does.
     ...(REAL_SERVICES ? [{
@@ -112,6 +106,12 @@ export default Promise.all([
       { name: "tablet", viewport: { width: 834, height: 1112 }, isMobile: false, hasTouch: false },
       { name: "mobile", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     ].map(({ name, ...use }) => ({ name, testMatch: /(?:^|\/)admin-visual\.pins\.journey\.ts$/, use })),
+    {
+      name: "scripted-provider", testMatch: /(?:^|\/)assistant-tool-call\.journey\.ts$/,
+      grep: /@scripted-provider/,
+      metadata: { isolatedJourneySite: separateScriptedSite ?? site },
+      use: journeyBrowserOptions(separateScriptedSite ?? site),
+    },
   ],
   webServer: [
     ...isolatedJourneyWebServers({ site }, { buildSiteChat: !site.packaged }),
