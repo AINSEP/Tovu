@@ -1,6 +1,7 @@
 import { toolMetadataFor } from "@jini-ai/core";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { pluginManagementToolIds, pluginSourceToolIds } from "@jini-ai/plugins/runtime/plugin-tool-ids";
+import { PluginEnabledError } from "@jini-ai/plugins/host";
 /** Host catalogs, canonical command/fingerprint owners, approval transport and telemetry. */
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
@@ -42,7 +43,11 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
     removePlugin: deps.removePlugin, pluginSource: deps.pluginSource, onPluginEnabled: deps.onPluginEnabled, onPluginDisabled: deps.onPluginDisabled,
     agentPlugins: bindAgentPluginTools({ deps, surfaces }), pluginExports: deps.pluginExports, providerFaces: deps.providerFaces,
     lowerToolAccess: input => lowerPluginToolAccess({ ...input, providerFaces: deps.providerFaces, notifyRosterChanged: deps.notifyRosterChanged }, {}),
-    extraModelFacingErrors: [{ error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' }],
+    extraModelFacingErrors: [
+      { error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' },
+      // A plugin enabled after preview still reaches the same removal guard.
+      { error: PluginEnabledError, code: 'PLUGIN_ENABLED', message: 'This plugin is enabled and must be disabled in every workspace before it can be removed.' },
+    ],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
     approvals: approvals(surfaces),
     // No `scope` on the enable description: Jini turns a scoped one into an approval card, and turning a plugin on never asks (owner).
