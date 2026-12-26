@@ -294,6 +294,7 @@ const PIN_STOCK_THEMES: Record<string, readonly string[]> = {
   "Bug pin: theme-explore-file-switch": ["static/tovu-theme"],
   "Bug pin: theme-explore-narrow-sidebar": ["static/tovu-theme"],
   "Bug pin: theme-liquid-preview": ["templated/storefront", "templated/fashion-modern"],
+  "Templated entry column": ["templated/storefront", "templated/fashion-modern"],
 };
 
 export const PIN_VISITOR_CREDENTIAL_PATH = "/api/admin/v1/workspaces/workspace-local/assistant/site-credential";

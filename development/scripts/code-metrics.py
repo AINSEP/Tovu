@@ -225,6 +225,7 @@ def metric_complexity(target: str, top: int) -> MetricResult:
 
 
 COGNITIVE_RULE = "sonarjs/cognitive-complexity"
+# "Refactor this function to reduce its Cognitive Complexity from 41 to the 15 allowed."
 COGNITIVE_SCORE_RE = re.compile(r"Cognitive Complexity from (\d+)")
 
 
@@ -266,11 +267,36 @@ def ran_cognitive_rule(file: dict) -> bool:
     return any(COGNITIVE_RULE in lint_pass.get("rules", {}) for lint_pass in passes)
 
 
-def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
-    """Count threshold breaches using SonarJS and the repository's ESLint config.
+def read_cognitive_scan(out: str) -> tuple[list[dict], int]:
+    files = json.loads(out)
+    if any(lint_parse_failed(file) for file in files):
+        raise ValueError("ESLint could not parse all matching files.")
+    sources = [file for file in files if is_measurable_lint_file(file)]
+    # Older reports omit timings entirely. A mixed report has lost coverage information.
+    timed = sum("stats" in file for file in sources)
+    if timed and timed != len(sources):
+        raise ValueError("ESLint omitted rule timings for part of the scan.")
+    rows = cognitive_scores(sources)
+    measured = sum(ran_cognitive_rule(file) for file in sources)
+    if not measured:
+        raise ValueError("The cognitive-complexity rule did not run on any matching file.")
+    return rows, measured
 
-    The config loads SonarJS only for matching files. A global threshold override
-    would fail on blocks that do not load it, so percentiles cover breaches only.
+
+def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
+    """Cognitive complexity via eslint-plugin-sonarjs (SonarSource's metric).
+
+    Distinct from cyclomatic: it weights NESTING, so a flat 20-case switch scores
+    low while a triply-nested conditional scores high. Never approximated from
+    cyclomatic — the two disagree precisely where the interesting code is.
+
+    Runs eslint with the repo's OWN config. A `--rule` override that lowers the
+    threshold to 0 would report every function's score, but eslint applies such
+    an override to ALL config blocks — including ones that don't load the sonarjs
+    plugin — and hard-errors with "could not find plugin". So the numbers below
+    cover only functions that BREACH the repo's configured threshold (15 in most
+    of the tree, 9 in stricter areas). That is a censored sample, not a full
+    distribution, and the report says so rather than implying otherwise.
     Rule timings distinguish a clean scan from a target the rule never covered.
     """
     started = time.time()
@@ -292,19 +318,16 @@ def metric_cognitive_complexity(target: str, top: int) -> MetricResult:
     if not out.strip().startswith("["):
         return unavailable(f"eslint produced no JSON ({(err or out).strip()[:300] or 'empty'})")
     try:
-        files = json.loads(out)
-        if any(lint_parse_failed(file) for file in files):
-            return unavailable("ESLint could not parse all matching files.")
-        rows = cognitive_scores(files)
-        measured_files = sum(ran_cognitive_rule(file) for file in files)
+        rows, measured_files = read_cognitive_scan(out)
     except ValueError as exc:
         return unavailable(str(exc))
     except (KeyError, TypeError, AttributeError) as exc:
         return unavailable(f"Unexpected ESLint result structure: {exc}")
 
-    if measured_files == 0:
-        return unavailable("The cognitive-complexity rule did not run on any matching file.")
+    return cognitive_report(rows, measured_files, top, cmd, started)
 
+
+def cognitive_report(rows: list[dict], measured_files: int, top: int, cmd: list[str], started: float) -> MetricResult:
     scores = sorted(row["cognitive"] for row in rows)
     by_file: dict[str, int] = collections.defaultdict(int)
     for row in rows:

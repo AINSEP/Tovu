@@ -27,6 +27,16 @@ class CognitiveComplexityTest(unittest.TestCase):
         self.assertEqual(result.summary["functions_breaching_threshold"], 0)
         self.assertEqual(result.summary["files_affected"], 0)
 
+    def test_missing_rule_timings_on_one_source_prevents_partial_totals(self):
+        result_json = (
+            '[{"filePath":"one.ts","messages":[],"stats":{"times":{"passes":'
+            '[{"rules":{"sonarjs/cognitive-complexity":{}}}]}}},'
+            '{"filePath":"two.ts","messages":[]}]'
+        )
+        with patch.object(metrics, "run", return_value=(0, result_json, "")):
+            result = measure("src", 10)
+        self.assertFalse(result.available)
+
     def test_empty_eslint_scan_is_unavailable(self):
         with patch.object(metrics, "run", return_value=(0, "[]", "")):
             result = metrics.metric_cognitive_complexity("src", 10)

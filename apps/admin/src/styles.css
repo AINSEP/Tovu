@@ -1415,7 +1415,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .jini-login-error { color: var(--danger); font-size: 0.85rem; }
 
 /* Layout */
-.jini-admin-layout { background: var(--tovu-admin-layout-bg); display: flex; height: 100vh; overflow: hidden; }
+.jini-admin-layout {
+  --admin-sidebar-expanded-width: 232px;
+  --admin-sidebar-collapsed-width: 60px;
+  --admin-sidebar-width: var(--admin-sidebar-expanded-width);
+  background: var(--tovu-admin-layout-bg); display: flex; height: 100vh; overflow: hidden;
+}
 /* Wraps the mobile topbar + <main> in a column so the topbar (hidden above the tablet
    breakpoint, see the responsive block at the bottom of this file) can stack above content
    without disturbing `.jini-admin-layout`'s own row of sidebar/content/chat-dock. `<main>` itself
@@ -1516,7 +1521,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .cms-nav {
   position: relative;
   isolation: isolate;
-  width: 232px; flex-shrink: 0; height: 100%;
+  width: var(--admin-sidebar-expanded-width, 232px); flex-shrink: 0; height: 100%;
   background: var(--jini-rail-bg, var(--jini-panel-bg)); border-inline-end: var(--jini-border-width, 1px) solid var(--jini-rail-border, var(--jini-panel-border));
   /* `overflow-y: auto` (for the item list) inescapably clips X too — the CSS overflow spec
      computes an axis to `auto` the moment the *other* axis isn't `visible`, and that holds even
@@ -1687,7 +1692,18 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    toggle is live and the drawer machinery (backdrop, close row) stays inert.
    ============================================================ */
 @media (min-width: 901px) {
-  .cms-nav.is-rail { width: 60px; padding-inline-start: 8px; padding-inline-end: 8px; }
+  .jini-admin-layout:has(> .cms-nav.is-rail) { --admin-sidebar-width: var(--admin-sidebar-collapsed-width); }
+  .cms-nav.is-rail { width: var(--admin-sidebar-collapsed-width, 60px); padding-inline-start: 8px; padding-inline-end: 8px; }
+
+  /* Cap the hook's inline right offset only while the sidebar occupies the desktop layout.
+     The button keeps its saved position when the sidebar returns to an off-canvas drawer. */
+  .jini-admin-layout:has(> .cms-nav) > .chat-fab {
+    --admin-chat-fab-sidebar-clearance: calc(var(--admin-sidebar-width) + var(--admin-chat-fab-inset));
+    right: min(var(--admin-chat-fab-right), calc(100vw - var(--admin-chat-fab-sidebar-clearance) - var(--admin-chat-fab-size))) !important;
+  }
+  .jini-admin-layout:dir(rtl):has(> .cms-nav) > .chat-fab {
+    right: max(var(--admin-chat-fab-right), var(--admin-chat-fab-sidebar-clearance)) !important;
+  }
 
   .cms-nav.is-rail .cms-item { justify-content: center; padding: 10px 0; gap: 0; }
   /* Real label stays in the DOM (Sidebar.tsx never removes it) — clipped with the same recipe as
