@@ -172,6 +172,21 @@ test('a bad ref is a loud error, not a pass', () => {
   });
 });
 
+test('the default base checks comment loss against main', () => {
+  withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+    const errors = [];
+    const code = runCli(['--root', root, '--merge-base'], {
+      env: {},
+      profile: PROFILE,
+      out: () => {},
+      err: message => errors.push(message),
+    });
+    assert.equal(code, 1);
+    assert.match(errors.join('\n'), /we retry once because the upstream drops/);
+  });
+});
+
 test('--merge-base diffs from the common ancestor', () => {
   withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
     assert.equal(run(root, ['--merge-base', '--base', 'HEAD~1']).code, 1);
