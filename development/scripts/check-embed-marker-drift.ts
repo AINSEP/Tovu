@@ -38,8 +38,8 @@
  *    used to substitute a real id into this exact literal, no longer exists — the unified
  *    `{"type":"content"}` marker (no id → the entity the route resolved) replaced it — so this
  *    literal string, wherever it still appears, is permanently dead: nothing will ever fill it in
- *    again, and the marker it sits in resolves to nothing forever. Same literal-substring-match
- *    style as check 1 (`RETIRED_ATTR_PATTERN`), for the same reason: `{{post}}` has no OTHER
+ *    again, and the marker it sits in resolves to nothing forever. A literal match works here
+ *    because `{{post}}` has no other
  *    legitimate meaning as an `id` value now that the mechanism reading it is gone, so a plain
  *    substring match is precise enough without needing to also confirm the surrounding `"type"`.
  *
@@ -70,7 +70,7 @@ import path from "node:path";
 
 import Database from "better-sqlite3";
 
-import { elements } from "@jini-ai/cms/html/site/source-edits";
+import { Parser, type DefaultTreeAdapterMap, type Token } from "parse5";
 import { scanEmbedMarkers, describeRejection } from "@jini-ai/cms/widgets/markers";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -132,18 +132,33 @@ function lineAt(content: string, index: number): number {
   return line;
 }
 
-/** Check 1 for one file: use source locations so only actual attributes can trigger the gate. */
-function findRetiredAttrFindings(file: string, html: string): Finding[] {
-  const findings: Finding[] = [];
-  for (const element of elements({ html })) {
-    for (const { name } of element.attrs) {
-      if (!RETIRED_ATTRS.has(name)) continue;
-      const location = element.sourceCodeLocation?.attrs?.[name];
-      if (!location) continue;
-      findings.push({ file, line: location.startLine, message: `retired attribute "${name}" is live in markup — the marker spine no longer reads it` });
-    }
+/** A document tree drops standalone table rows and cells used as partials. Inspect the
+ * start tags before tree construction, keeping the parser in charge of script and text modes. */
+class MarkerParser extends Parser<DefaultTreeAdapterMap> {
+  readonly findings: Finding[] = [];
+
+  private readonly file: string;
+
+  constructor(file: string) {
+    super({ sourceCodeLocationInfo: true });
+    this.file = file;
   }
-  return findings;
+
+  override onStartTag(token: Token.TagToken): void {
+    for (const { name } of token.attrs) {
+      if (!RETIRED_ATTRS.has(name)) continue;
+      const location = token.location?.attrs?.[name];
+      if (!location) continue;
+      this.findings.push({ file: this.file, line: location.startLine, message: `retired attribute "${name}" is live in markup — the marker spine no longer reads it` });
+    }
+    super.onStartTag(token);
+  }
+}
+
+function findRetiredAttrFindings(file: string, html: string): Finding[] {
+  const parser = new MarkerParser(file);
+  parser.tokenizer.write(html, true);
+  return parser.findings;
 }
 
 /** Check 2 for one file: every `data-embed-config` marker must parse and carry a `type`, asked of

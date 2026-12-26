@@ -25,3 +25,20 @@ test("the drift checker reads HTML attribute names rather than their spelling or
     line => line.slice(line.indexOf("fixture.html")),
   ), ['fixture.html:3: retired attribute "data-embed-type" is live in markup — the marker spine no longer reads it']);
 });
+
+test("the drift checker retains attributes on standalone table row partials", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "row-attributes-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(join(directory, "row.html"), [
+    '<!-- <tr data-embed-type="example"> -->',
+    '<tr',
+    '  data-embed-id="entry"><td>Content</td></tr>',
+  ].join("\n"));
+
+  const result = spawnSync(process.execPath, ["--import", "tsx", checker, "--dir", directory, "--no-db"], { encoding: "utf8" });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /row\.html:3: retired attribute "data-embed-id"/);
+  assert.doesNotMatch(result.stderr, /data-embed-type/);
+});
