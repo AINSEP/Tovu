@@ -86,6 +86,8 @@ import { toThemeToolView } from "./theme-tool-view.js";
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
+        // A replacement can complete a URL already partly present in the file.
+
         // Checked against the whole file after the edit, the same warning `theme_write_file` returns.
         const warning = [
           describeHardcodedLinkList({ path: relativePath, content: nextContent }),

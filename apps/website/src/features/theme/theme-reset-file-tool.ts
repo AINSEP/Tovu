@@ -93,7 +93,7 @@ function resetFromOriginalForTool(
         // now, and this process's snapshot is stale whenever a different process wrote the theme.
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
 
-        // Use the same text limit as the content returned to the caller.
+        // The restored file as the same text theme_read_file returns, or null past its read limit.
         const content = bytes > MAX_THEME_FILE_BYTES ? null : readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
         const warning = themeHtmlConsentWarning({ path: relativePath, content });
         return {

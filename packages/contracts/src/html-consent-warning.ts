@@ -6,12 +6,13 @@ export function isThemeMarkup({ path }: { path: string }, _options = {}): boolea
   return /\.(?:html?|liquid|hbs|handlebars)$/i.test(path);
 }
 
-/** Inspect the source inertly so an editor never loads the resources it is warning about.
- * Keep source URLs out of the warning because query values can be private.
- */
+// URLs can contain credentials or private query values.
+
+/** Inspect the source inertly so an editor never loads the resources it is warning about. */
 export function htmlConsentWarning({ html }: { html: string }, _options = {}): string | undefined {
   if (!/<(?:script|iframe)\b/i.test(html)) return undefined;
 
+  // Parse real tags only. Comments, script strings and inert template contents stay untouched.
   const pending = parseFragment(html).childNodes.slice();
   while (pending.length) {
     const node = pending.pop();

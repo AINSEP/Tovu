@@ -167,7 +167,7 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
     );
   }
 
-  // An unloaded buffer belongs to another file. Never display it or derive a warning from it.
+  // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
   const value = mode === "unloaded" ? "" : source;
   const editable = mode === "editable";
 

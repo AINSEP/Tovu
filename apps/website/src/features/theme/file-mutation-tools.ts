@@ -57,6 +57,7 @@ export function protectThemeFileTools(
             const file = { themeDir: theme.dir, themesRoot: deps.themesDir, relativePath };
             if (toolId === 'theme_write_file') {
               const content = requireString({ input, key: 'content' });
+              // Check every complete replacement before the batch writes its first file.
               validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
             }
             return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }), index: nextIndex++ };
