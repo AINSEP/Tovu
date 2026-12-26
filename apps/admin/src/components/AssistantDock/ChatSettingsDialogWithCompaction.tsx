@@ -51,10 +51,14 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
 }
 
 /** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction, Always on and Stop on exit. */
-export function ChatSettingsDialogWithCompaction(props: Parameters<typeof ChatSettingsDialog>[0]) {
-  const historyCompaction = useSiteSwitchPort({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY, defaultOn: true });
-  const alwaysOn = useSiteSwitchPort({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY, defaultOn: true });
-  const stopOnExit = useSiteSwitchPort({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_STOP_ON_EXIT_KEY, defaultOn: false });
-  const locked = useLiveChatsHostLock({ open: props.open });
+export function ChatSettingsDialogWithCompaction({
+  useSiteSwitchPortHook = useSiteSwitchPort, useLiveChatsHostLockHook = useLiveChatsHostLock, ...props
+}: Parameters<typeof ChatSettingsDialog>[0] & {
+  useSiteSwitchPortHook?: typeof useSiteSwitchPort; useLiveChatsHostLockHook?: typeof useLiveChatsHostLock;
+}) {
+  const historyCompaction = useSiteSwitchPortHook({ open: props.open, namespace: CHAT_HISTORY_COMPACTION_NAMESPACE, settingKey: CHAT_HISTORY_COMPACTION_KEY, defaultOn: true });
+  const alwaysOn = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY, defaultOn: true });
+  const stopOnExit = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_STOP_ON_EXIT_KEY, defaultOn: false });
+  const locked = useLiveChatsHostLockHook({ open: props.open });
   return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} {...(stopOnExit ? { stopOnExit } : {})} />;
 }

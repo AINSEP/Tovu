@@ -73,9 +73,10 @@ const DockShell = bindAssistantDockShell({
 });
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
-export function AssistantDock(props: Parameters<typeof DockShell>[0]) {
-  const chats = useChatsSeam({ override: props.useChats }, { principalId: props.principalId });
-  const { error, ...fork } = useForkFromMessage({
+export function AssistantDock({ useChatsHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }:
+  Parameters<typeof DockShell>[0] & { useChatsHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {
+  const chats = useChatsHook({ override: props.useChats }, { principalId: props.principalId });
+  const { error, ...fork } = useForkFromMessageHook({
     chats, principalId: props.principalId, port: defaultAssistantChatsPort,
     lookup: props.deepLinkPorts?.lookupConversation ?? lookupOwnedConversation,
   });

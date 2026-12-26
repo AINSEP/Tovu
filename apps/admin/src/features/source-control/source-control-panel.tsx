@@ -26,6 +26,7 @@ interface SourceControlProps {
    *  returns `null` when the param is absent). */
   tabId?: string | null;
   useSourceControlCredentialsHook?: () => ReturnType<typeof useWiredSourceControlCredentials>;
+  useDefaultCredentialsHook?: typeof useWiredSourceControlCredentials;
   useAdminLocaleHook?: (required: Record<string, never>, optional?: Record<string, never>) => string;
 }
 
@@ -39,11 +40,11 @@ function useShellAdminLocale(_required: Record<string, never>, _optional: Record
 const SOURCE_CONTROL_CLASSES = { page: "page", pageHeader: "page-header", pageHeaderText: "page-header-text", pageKicker: "page-kicker", pageTitle: "page-title", pageDescription: "page-description" } as const;
 
 export function SourceControl({
-  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook, ...props
+  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook, useDefaultCredentialsHook = useWiredSourceControlCredentials, ...props
 }: SourceControlProps) {
   // Providers subscribes with no arguments. Its controller owns the translated copy.
   const useProviderLocale = () => useAdminLocaleHook({}, {});
-  const useCredentials = useSourceControlCredentialsHook ?? (() => useWiredSourceControlCredentials({ useAdminLocaleHook: useProviderLocale }));
+  const useCredentials = useSourceControlCredentialsHook ?? (() => useDefaultCredentialsHook({ useAdminLocaleHook: useProviderLocale }));
   return (
     <SourceControlShell
       tabId={props.tabId}

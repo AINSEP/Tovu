@@ -25,13 +25,14 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 
 interface SiteExportTabProps {
   t: Translate;
+  useLiveTransferHook?: typeof useLiveTransfer;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useExport?: typeof useWiredSiteExport;
 }
 
-export function SiteExportTab({ t, useExport = useWiredSiteExport }: SiteExportTabProps) {
+export function SiteExportTab({ t, useExport = useWiredSiteExport, useLiveTransferHook = useLiveTransfer }: SiteExportTabProps) {
   const controller = useExport({ t });
-  const transferRoot = useLiveTransfer({ id: "export", controller });
+  const transferRoot = useLiveTransferHook({ id: "export", controller });
   const exporting = controller.exporting || controller.exportingStatic;
   return (
     <section ref={transferRoot} className="site-transfer" aria-label={t("Export Site")}>

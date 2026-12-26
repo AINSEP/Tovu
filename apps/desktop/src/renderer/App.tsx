@@ -106,6 +106,8 @@ export function App({
   useAddSiteHook?: typeof useAddSite;
   useImportWebsiteHook?: typeof useImportWebsite;
   useImportHandoffHook?: typeof useImportHandoff;
+  useDesktopOpenSiteHook?: typeof useDesktopOpenSite;
+  useDesktopSiteScreenHook?: typeof useDesktopSiteScreen;
   useFindInPageHook?: typeof useFindInPage;
   useZoomHook?: typeof useZoom;
   useRunnerNavigationHook?: typeof useRunnerNavigation;
@@ -132,7 +134,8 @@ function AppProjects({ state,
   useStartImportedHook = useStartImported,
   useAddSiteHook = useAddSite,
   useImportWebsiteHook = useImportWebsite,
-  useImportHandoffHook = useImportHandoff, ...props
+  useImportHandoffHook = useImportHandoff,
+  useDesktopOpenSiteHook = useDesktopOpenSite, ...props
 }: NonNullable<Parameters<typeof App>[0]> & { state: {
   theme: ReturnType<typeof useTheme>; projectState: ReturnType<typeof useSitesPolling>;
   rescanState: ReturnType<typeof useSiteRescan>; applySiteRecord: ReturnType<typeof useApplySiteRecord>;
@@ -142,7 +145,7 @@ function AppProjects({ state,
   const { applySiteRecord } = state;
   const { openProjectTab, closeProjectTab } = state.tabs;
   const { startCreating, stopCreating, startImporting, stopImporting, setActiveId, closeAppearance } = state.nav;
-  useDesktopOpenSite({ openProjectTab, showProjects: () => { setActiveId('projects'); closeAppearance(); } });
+  useDesktopOpenSiteHook({ openProjectTab, showProjects: () => { setActiveId('projects'); closeAppearance(); } });
   const mutations = useProjectMutationsHook({
       projects,
       setProjects,
@@ -175,7 +178,8 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   useZoomHook = useZoom,
   useRunnerNavigationHook = useRunnerNavigation,
   useTabCloseAskHook = useTabCloseAsk,
-  useProductScreenHook = useProductScreen
+  useProductScreenHook = useProductScreen,
+  useDesktopSiteScreenHook = useDesktopSiteScreen
 }: Parameters<typeof AppProjects>[0] & { imports: {
   mutations: ReturnType<typeof useProjectMutations>; siteToast: ReturnType<typeof useSiteToast>; added: ReturnType<typeof useAddSite>;
   liveImport: ReturnType<typeof useImportWebsite>; openImportPage: ReturnType<typeof createOpenImportPage>;
@@ -188,7 +192,7 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   const view = deriveSitesHomeView({ activeId, appearanceOpen, activeTab, openTabs, projects, isCreating, isImporting });
   const { showSiteTab, showSitesHome, visibleWorkspaceId, inSites } = view;
   const screen = appScreen({ appearanceOpen, showSitesHome, isCreating, isImporting, activeId });
-  useDesktopSiteScreen({ id: visibleWorkspaceId, surface: screen ?? "site-tab" });
+  useDesktopSiteScreenHook({ id: visibleWorkspaceId, surface: screen ?? "site-tab" });
   const expansion = useExpanded({ showSiteTab });
   const { expanded } = expansion;
   const presentation = appPresentation({

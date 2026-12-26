@@ -24,8 +24,10 @@ const translate = createDictionaryTranslator({ featureDictionary: {
   },
 } });
 
-export function LocalAccessSettingsPanel() {
-  const locale = useAdminLocale();
+export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }: {
+  useAdminLocaleHook?: typeof useAdminLocale;
+}) {
+  const locale = useAdminLocaleHook();
   const t = (key: string) => translate({ locale, key });
   const [mode, setMode] = useState<Mode>();
   const [busy, setBusy] = useState(false);

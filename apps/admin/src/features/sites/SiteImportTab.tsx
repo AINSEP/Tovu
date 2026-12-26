@@ -34,6 +34,7 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 
 interface SiteImportTabProps {
   t: Translate;
+  useLiveTransferHook?: typeof useLiveTransfer;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useImport?: typeof useWiredSiteImport;
   /** Same seam, for the live website's new site. */
@@ -46,9 +47,9 @@ interface SiteImportTabProps {
   canMakeSites?: boolean;
 }
 
-export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
+export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveTransferHook = useLiveTransfer, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
   const controller = useImport({ t });
-  const transferRoot = useLiveTransfer({ id: "import", controller });
+  const transferRoot = useLiveTransferHook({ id: "import", controller });
   const liveSite = useLiveSite({ t });
   const desktop = useDesktop({ t });
   const mode = liveImportMode({ arrivedForImport: controller.arrivedForImport, canMakeSites }, { desktopImport: desktop.available });
