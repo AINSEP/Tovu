@@ -38,7 +38,8 @@ const OLD_ENTRY_HASHES = {
   copyCard: 'cb44d9f7877e4d5549f0fbbd94c7f4a8e4aeb8456145d518aee35634ffb2f3f3',
   createCard: '63acf4f1ca0d7ccbd35f7415f086baf8c1f4225ec49d85aa0dd355b187251a75',
   credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',
-  copyDescriptors: '8ef9249f6bb4415fcb1cd29a66674a4d946efc4fd5e6fbe084d3e0a022fc0c37',
+  // copyDescriptors re-recorded after the copy tool's description was split into Arguments and Returns sections, so search ranks it by its purpose.
+  copyDescriptors: '25c254a9da2f09b69d021ed2eedf7ecd6e36972ce9554941ae67a146c8c61c6d',
 };
 
 const ACME_HOST: CustomCredentialToolHost = {
