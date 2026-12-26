@@ -2,7 +2,8 @@
  * Shared keys are project references: nothing here copies a key into a site or opens an owner store.
  */
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { formatErrorForLog } from '@jini-ai/core';
+import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import { createKeyedSerializer } from '@jini-ai/sidecar/supervisor';
 import { ownerStoreFailure } from './owner-store-cli.ts';
 import { OWNER_STORE_CHANNELS, legacyImportRefusalLines, type LegacyImportReport, type LegacyImportSource, type OwnerStoreAction,
@@ -198,7 +199,7 @@ export async function settleLegacyOwnerStore({ run, removeFiles, notify, log }: 
     if (reply.data.legacy === 'available') notify();
     return reply.data.legacy;
   } catch (error) {
-    log({ message: `tovu desktop: the older shared-key store could not be checked; it was left in place. Cause: ${describeErrorForLog({ err: error })}` });
+    log({ message: `tovu desktop: the older shared-key store could not be checked; it was left in place. Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}` });
     return 'failed';
   }
 }
