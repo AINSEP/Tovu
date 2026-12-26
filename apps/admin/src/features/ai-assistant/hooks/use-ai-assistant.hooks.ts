@@ -23,14 +23,14 @@ export function useWiredAiAssistant(): AiAssistantController {
   return useAiAssistant({ port: defaultAiAssistantPort, describeError: describeApiError });
 }
 
-/** The three tab ids `AiAssistant.tsx`'s own `tabs` array declares — kept here as the list
+/** The two tab ids `AiAssistant.tsx`'s own `tabs` array declares — kept here as the list
  *  the shared resolver checks a `?tab=` value against, so a stray typo in a
  *  link can never look like a valid tab. */
-const AI_ASSISTANT_TAB_IDS = ["visitor", "admin", "roadmap"] as const;
+const AI_ASSISTANT_TAB_IDS = ["visitor", "admin"] as const;
 
 /** Keeps the page subtitle and shell on the same tab, including standalone mounts.
  * URL changes remain owned by the existing navigation function. No I/O beyond navigation.
- * @complexity Time/space: O(1), with a fixed three-tab set.
+ * @complexity Time/space: O(1), with a fixed two-tab set.
  */
 export function useAiAssistantTab({ tabId }: { tabId: string | null | undefined }, _options = {}) {
   const [activeTabId, setActiveTabId] = useState<string>(() => resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" }));
