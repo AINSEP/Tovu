@@ -103,13 +103,12 @@ export function bindStorageSheetActions(deps: StorageSheetActionsRequired, _opti
       const staged = await stage(deps, action, target.dir);
       if (staged === "refused") return { state: "open-site-storage" };
       if (!staged) return { state: "relist" };
-      const confirmationId = deps.itemIds.issueConfirmation({ senderId, id, action });
+      const confirmationId = deps.itemIds.issueConfirmation({ senderId, id, action, onDiscard: key => { pending.delete(key); } });
       pending.set(confirmationId, { pending: staged, dir: target.dir });
       return { state: "ready", confirmationId, action, label: target.label };
     },
     async act({ senderId, confirmationId }: { senderId: number; confirmationId: string }): Promise<TidyActionResult> {
       const entry = pending.get(confirmationId);
-      pending.delete(confirmationId);
       const spent = deps.itemIds.spendConfirmation({ senderId, confirmationId });
       const target = spent ? deps.itemIds.resolve({ senderId, id: spent.id, kind: "site" }) : undefined;
       if (!entry || !spent || !target || target.kind !== "site" || target.dir !== entry.dir) return { state: "relist" };
