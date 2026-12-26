@@ -1,7 +1,6 @@
 import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconnect";
 import { decodeApiError } from "@jini-ai/protocol";
-import { redactPageMessage } from "@jini-ai/diagnostics/redaction/secrets-only";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { redactPageMessage, redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
