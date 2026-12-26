@@ -180,7 +180,7 @@ import { createStorageItemIds } from "../storage/storage-item-ids.ts";
 import { bindStorageSignInRemoval, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
 import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
 import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
-import { createDesktopSiteUi, retainSiteRestartWindow } from "./desktop-site-ui.ts";
+import { createDesktopSiteUi, bindProjectRestart } from "./desktop-site-ui.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
@@ -190,7 +190,7 @@ import { createDesktopSiteToolGateway } from "../desktop-site-tool-gateway.ts";
 import { armDesktopOwnerSignIn, redeemBootSession, sitePartition, ensureSiteSession, endSiteSession } from "../desktop-auth.ts";
 import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites, readProjectsFile } from "../tracked-sites.ts";
 import { writeSiteName } from "../site-config.ts";
-import { readPreviewVersion, readPreviewDataUrl, writePreview, deletePreview, sweepOrphanedPreviews } from "../site-preview-store.ts";
+import { bindPreviewStore, writePreview, sweepOrphanedPreviews } from "../site-preview-store.ts";
 import { trimRetiredSiteCacheIn } from "../site-cache-trim.ts";
 import { createSiteThemePreviewSubscriptions, openSiteThemePreviewStream } from "../site-theme-preview.ts";
 import { registerSiteThemePreviewIpc } from "../site-theme-preview-ipc.ts";
@@ -1197,6 +1197,34 @@ function sitesHomeCtx() {
 }
 type SitesHomeCtx = ReturnType<typeof sitesHomeCtx>;
 
+function projectPreviewBindings() {
+  return {
+    // The preview cache's three operations, bound to THIS launch's userData at the same call
+    // site every other consumer resolves it from — an independently-resolved userData here
+    // would write E2E previews into the real operator's profile (see `site-preview-store.ts`'s
+    // own header, and `applyUserDataDir`'s doc on `TOVU_DESKTOP_USER_DATA_DIR`).
+    ...bindPreviewStore({ userDataDir: () => app.getPath("userData") }),
+    // A removed site's own partition, never `session.defaultSession`: the partition also carries
+    // sign-in and site state, so only regenerable cache data is in scope (`site-cache-trim.ts`).
+    trimRetiredSiteCache: ({ siteDir }: { siteDir: string }, _optional = {}) =>
+      trimRetiredSiteCacheIn({ siteDir, heldSession: (partition) => desktopPartitions.heldSiteSession({ partition }), evidence: cacheEvidence }),
+    warn: ({ message }: { message: string }) => console.warn(message),
+    cancelPreviewCapture: ({ siteDir }: { siteDir: string }, _optional = {}) => {
+      sitePreviewScheduler.cancel({ key: siteDir }, {});
+      siteThemePreviews.stop({ siteDir }, {});
+    },
+  };
+}
+
+function trackedSiteFolders({ sitesCtx }: { sitesCtx: SitesHomeCtx }) {
+  return createSiteFolders({
+    statePath: sitesCtx.statePath,
+    workspace: sharedSites,
+    createdSiteDirs: () => readTrackedSites({ projectsPath: sitesCtx.projectsPath })
+      .filter((row) => row.origin === "created").map((row) => row.siteDir),
+  });
+}
+
 /** `project-ipc.ts`'s deps bag — built once, see `runSitesHomeBoot`. */
 function buildProjectDeps(sitesCtx: SitesHomeCtx) {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
@@ -1205,28 +1233,17 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     allowProjectIpc: ({ sender, senderFrame }: Parameters<NonNullable<ProjectIpcDeps["allowProjectIpc"]>>[0]) =>
       senderFrame?.parent === null && senderFrame.url === shellUrl && isSitesHomeMainFrame({ sender: sender as WebContents, shellUrl }),
 
-    // Use the same canonical shell page as preview and settings authorization.
-    isPresenceShell: (sender: { isDestroyed(): boolean; getURL(): string }) =>
-      !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
     ipcMain,
     dialog,
     shell,
     openSites,
     routineWithdrawals,
-    onRestartStopped: ({ siteDir, detail }: { siteDir: string; detail: string }) => {
-      if (recoveringSiteWindows.has(siteDir)) dialog.showErrorBox("This site couldn’t stay running", detail);
-    },
-    retainRestartWindow: ({ id }: { id: string }) => retainSiteRestartWindow({ id, window: openSites.get(id)?.window, recoveringWindows: recoveringSiteWindows }),
-    onServerRestarted: async ({ siteDir }: { siteDir: string }) => {
-      const window = recoveringSiteWindows.get(siteDir);
-      recoveringSiteWindows.delete(siteDir);
-      const entry = openSites.get(siteDir);
-      if (!window || window.isDestroyed() || !entry) return;
-      entry.window = window;
-      await window.loadURL(entry.server.adminUrl).catch(() => {
-        console.warn("tovu desktop: the site restarted, but its window could not load. Reopen the site.");
-      });
-    },
+    ...bindProjectRestart({
+      shellUrl, recoveringWindows: recoveringSiteWindows,
+      readOpenSite: ({ siteDir }) => openSites.get(siteDir),
+      showError: (title, detail) => dialog.showErrorBox(title, detail),
+      warn: message => console.warn(`tovu desktop: ${message}`),
+    }),
     // The other half of what a card reads as a site's status: `openSites` says whether its
     // server is alive, this says whether a start or a stop is in flight on it. Without it here
     // the Stop button the card just showed would report `running` for the whole drain.
@@ -1245,22 +1262,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     // torn or empty `config.json.name` does not break the running site — it stops the NEXT
     // boot, with an error naming a file the operator never edited. See `site-config.ts`.
     writeSiteName,
-    // The preview cache's three operations, bound to THIS launch's userData at the same call
-    // site every other consumer resolves it from — an independently-resolved userData here
-    // would write E2E previews into the real operator's profile (see `site-preview-store.ts`'s
-    // own header, and `applyUserDataDir`'s doc on `TOVU_DESKTOP_USER_DATA_DIR`).
-    readPreviewVersion: ({ siteDir }: { siteDir: string }) => readPreviewVersion({ userDataDir: app.getPath("userData"), siteDir }),
-    readPreviewDataUrl: ({ id }: { id: string }) => readPreviewDataUrl({ userDataDir: app.getPath("userData"), siteDir: id }),
-    deletePreview: ({ id }: { id: string }) => deletePreview({ userDataDir: app.getPath("userData"), siteDir: id }),
-    // A removed site's own partition, never `session.defaultSession`: the partition also carries
-    // sign-in and site state, so only regenerable cache data is in scope (`site-cache-trim.ts`).
-    trimRetiredSiteCache: ({ siteDir }: { siteDir: string }, _optional = {}) =>
-      trimRetiredSiteCacheIn({ siteDir, heldSession: (partition) => desktopPartitions.heldSiteSession({ partition }), evidence: cacheEvidence }),
-    warn: ({ message }: { message: string }) => console.warn(message),
-    cancelPreviewCapture: ({ siteDir }: { siteDir: string }, _optional = {}) => {
-      sitePreviewScheduler.cancel({ key: siteDir }, {});
-      siteThemePreviews.stop({ siteDir }, {});
-    },
+    ...projectPreviewBindings(),
     sharedSites, identityOperations: desktopOperations,
     // The erase arm's sign-in removal proof (ST-2b): the profile's one ledger, shared with the interlock.
     retirement: desktopRetirement.port,
@@ -1291,12 +1293,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     isLiveServeRow,
     siteScanRoots: SITE_SCAN_ROOTS,
     discoverSites: siteDiscovery.discoverSites,
-    siteFolders: createSiteFolders({
-      statePath: sitesCtx.statePath,
-      workspace: sharedSites,
-      createdSiteDirs: () => readTrackedSites({ projectsPath: sitesCtx.projectsPath })
-        .filter((row) => row.origin === "created").map((row) => row.siteDir),
-    }),
+    siteFolders: trackedSiteFolders({ sitesCtx }),
     // A thunk, not the list: read fresh on every scan, so a site opened during this session is
     // found by a later rescan instead of being frozen out by a snapshot taken at boot.
     recentSiteDirs: () => existingRecentSiteDirs({ statePath: sitesCtx.statePath }, { workspace: sharedSites }),

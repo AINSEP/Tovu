@@ -218,6 +218,19 @@ export function createAssistantDetectionCache(
   });
   return cache;
 }
+function projectDetectedAgent({ agent, discoveryPending, defs }: { agent: DetectedAgent; discoveryPending: boolean; defs: AssistantAgentDefs }): AssistantAgentSummary {
+  const registered = defs.find(candidate => candidate.id === agent.id)!;
+  const def = { ...registered, ...(agent.reasoningOptions ? { reasoningOptions: agent.reasoningOptions } : {}) };
+  return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined }, modelResult: {
+    models: agent.models, source: agent.modelsSource,
+    ...(agent.modelCatalog ? { catalog: agent.modelCatalog } : {}),
+    ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
+  } }), discoveryPending,
+    ...(agent.version ? { version: agent.version } : {}),
+    ...(agent.authStatus ? { authStatus: agent.authStatus } : {}),
+  };
+}
+
 /** Tovu's picker and settings projection over one host-owned Jini runtime.
  * @param required - The runtime created by the native composition root, plus an optional detector.
  * @returns One inventory shared by both HTTP surfaces, with cleanup after background scans settle.
@@ -250,19 +263,6 @@ export function createAssistantAgentInventory(
 
   function assistantAgentDiscoveryPending(_input = {}, _options = {}): boolean { return cachedAgents.isPending({}); }
 
-  function projectDetectedAgent({ agent, discoveryPending }: { agent: DetectedAgent; discoveryPending: boolean }): AssistantAgentSummary {
-    const registered = defs.find(candidate => candidate.id === agent.id)!;
-    const def = { ...registered, ...(agent.reasoningOptions ? { reasoningOptions: agent.reasoningOptions } : {}) };
-    return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined }, modelResult: {
-      models: agent.models, source: agent.modelsSource,
-      ...(agent.modelCatalog ? { catalog: agent.modelCatalog } : {}),
-      ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
-    } }), discoveryPending,
-      ...(agent.version ? { version: agent.version } : {}),
-      ...(agent.authStatus ? { authStatus: agent.authStatus } : {}),
-    };
-  }
-
   /** Preserve promise identity until the runtime snapshot changes, including while a scan runs. */
   function listAssistantAgents(_input = {}, { waitForProbe = false } = {}): Promise<AssistantAgentSummary[]> {
     const source = listDetectedAssistantAgents();
@@ -275,7 +275,7 @@ export function createAssistantAgentInventory(
       projectedAgents = source.then(agents => agents.map(agent => {
         const unexpired = agent.modelCatalog && Date.parse(agent.modelCatalog.expiresAt) > Date.now();
         const pending = cachedAgents.isPending({ key: agent.id }) && (forced || !unexpired);
-        return projectDetectedAgent({ agent, discoveryPending: provisional || pending });
+        return projectDetectedAgent({ agent, discoveryPending: provisional || pending, defs });
       }));
     }
     return projectedAgents;

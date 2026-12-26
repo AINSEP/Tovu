@@ -512,6 +512,26 @@ export interface StartAssistantDaemonOptions {
   nativeSpawn?: NodeDaemonProcessOptions["spawn"];
 }
 
+function bindParentLocalAccess({ parent, send }: {
+  parent: NodeIpcPeer;
+  send: ReturnType<typeof createNodeIpcChannel>["request"];
+}): () => void {
+  // Bind immediately, independently of the assistant's lazy beforeStart check.
+  const closeLocalAccess = () => {
+    parent.removeListener("disconnect", closeLocalAccess);
+    siteLocalAccess.disconnect();
+  };
+  if (siteLocalAccess.owned() && parent.connected) {
+    siteLocalAccess.bind({ send: payload => send({ payload }) });
+    parent.on("disconnect", closeLocalAccess);
+  }
+  return closeLocalAccess;
+}
+
+function installDelegatedShutdownSignals() {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => { void shutdownAssistantDaemon().finally(() => process.exit(0)); });
+}
+
 /** Bind one site's inherited parent channel; local supervision remains the fallback owner.
  * @complexity O(e) configuration snapshot and O(1) bounded/single-flight control work.
  */
@@ -527,15 +547,7 @@ function registerDelegatedDaemon({ input, parent }: {
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};
   } });
-  // Bind immediately, independently of the assistant's lazy beforeStart check.
-  const closeLocalAccess = () => {
-    parent.removeListener("disconnect", closeLocalAccess);
-    siteLocalAccess.disconnect();
-  };
-  if (siteLocalAccess.owned() && parent.connected) {
-    siteLocalAccess.bind({ send: payload => channel.request({ payload }) });
-    parent.on("disconnect", closeLocalAccess);
-  }
+  const closeLocalAccess = bindParentLocalAccess({ parent, send: input => channel.request(input) });
   let pending: Promise<void> | undefined;
   const config: { siteId: string; token: string | undefined; env: NodeJS.ProcessEnv } = delegatedDaemonConfig(input);
   // The private credential is a separate IPC field, never inherited by a later CLI child.
@@ -571,10 +583,7 @@ function registerDelegatedDaemon({ input, parent }: {
       finally { closeLocalAccess(); channel.dispose({}); setAssistantDaemonConnection({ connection: undefined }, {}); }
     },
   };
-  if (options.registerProcessSignalHandlers !== false) {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => { void shutdownAssistantDaemon().finally(() => process.exit(0)); });
-  }
-
+  if (options.registerProcessSignalHandlers !== false) installDelegatedShutdownSignals();
 }
 
 /**

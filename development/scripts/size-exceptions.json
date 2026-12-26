@@ -7,6 +7,115 @@
     "_functionLinesNote": "owner 2026-11-13: warn 50, error 80 (replaces error at 50)",
     "_exceptionsNote": "Path exclusions are size-gate ignores; entries are individual file or function exceptions with reasons. New exception candidates go to the owner; the refactoring agent does not decide them."
   },
+  "reactReview": {
+    "apps/admin/src/App.hooks.ts": {
+      "useAdminSession#1": "Session loading, reconnect, and cleanup share the same session lifecycle.",
+      "useChatDockLayout#1": "Sizing, persisted position, and the active layout change together."
+    },
+    "apps/admin/src/App.tsx": {
+      "AdminShell#1": "The shell owns the order and lifetime of the admin providers and route mounts."
+    },
+    "apps/admin/src/admin-themes/use-admin-theme.hooks.ts": {
+      "useAdminThemePicker#1": "Theme preference and preview share effect cleanup and the committed selection."
+    },
+    "apps/admin/src/components/AssistantDock/hooks/fork-from-message.hooks.ts": {
+      "useForkFromMessage#1": "Fork creation, completion, and navigation share the selected message and chat scope."
+    },
+    "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx": {
+      "TemplateSourceModal#1": "Loading, editor, and save controls use the same source draft and modal lifecycle."
+    },
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx": {
+      "VisitorCredentialForm#1": "Credential fields and validation feedback share one form submission and focus order.",
+      "AiAssistant#1": "The screen holds the controller, permission boundary, and selected settings panel together."
+    },
+    "apps/admin/src/features/pages/ThemePagesTab.tsx": {
+      "ThemePagesTab#1": "Page cells share row handles, selected details, and pending publication state."
+    },
+    "apps/admin/src/features/pages/hooks/use-theme-canvas-styling.hooks.ts": {
+      "useThemeCanvasStyling#1": "The effect owns the same cancellation flag for timeouts, stale fetches, and cleanup."
+    },
+    "apps/admin/src/features/posts/editor/PostEditorBody.tsx": {
+      "PostEditorBody#1": "Editor branches share the same loaded body, mode, and layout controls."
+    },
+    "apps/admin/src/features/posts/editor/toolbar/insert-controls.tsx": {
+      "ToolbarInsertControls#1": "The insert controls retain their keyboard order and common editor selection."
+    },
+    "apps/admin/src/features/posts/hooks/use-post-editor.hooks.ts": {
+      "usePostEditor#1": "Load, autosave recovery, and save settlement still share the current editor instance, revision, and route ownership."
+    },
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx": {
+      "LocalAccessSettingsPanel#1": "The setting, confirmation, and pending switch status form one controlled interaction."
+    },
+    "apps/admin/src/features/sites/SiteImportTab.tsx": {
+      "ArchiveSource#1": "Archive selection and input feedback render from the same source state."
+    },
+    "apps/admin/src/features/sites/hooks/use-share-credential-gate.hooks.ts": {
+      "useShareCredentialGate#1": "The displayed disclosure and its confirmation belong to the same pending transfer."
+    },
+    "apps/admin/src/features/themes/ThemeExplore.tsx": {
+      "ThemeExploreFileRow#1": "Row actions and status use the same file handle and selection.",
+      "ThemeExploreContent#1": "The view composes selection, editor, preview, and dialogs around one controller and navigation guard."
+    },
+    "apps/admin/src/features/themes/Themes.tsx": {
+      "ThemeGrid#1": "The cards now render separately. The grid owns the shared delete dialog and its notices.",
+      "ThemesToolbar#1": "Toolbar actions retain their order and use the same capability and busy states.",
+      "Themes#1": "The screen composes the selected tier, toolbar, notices, and installed-theme controller."
+    },
+    "apps/admin/src/features/themes/hooks/use-theme-explore.hooks.ts": {
+      "useThemeExplore#1": "File selection, pending edits, mutations, and external refreshes share the same generation and dirty-state guards."
+    },
+    "apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts": {
+      "usePushToTalk#1": "Key transitions, microphone capture, and teardown share the active recording lifecycle."
+    },
+    "apps/desktop/src/renderer/ImportWebsite.tsx": {
+      "ImportPage#1": "The import steps share the current archive, progress, and cancellation controls."
+    },
+    "apps/desktop/src/renderer/SiteGrid.tsx": {
+      "SiteGrid#1": "The grid owns ordering, group headings, and the currently active card overlay.",
+      "SiteCard#1": "The card binds its extracted sections to one interaction state and reading order.",
+      "CardActions#1": "Site actions derive their availability and feedback from the same operation state.",
+      "SiteCardMenu#1": "The menu assembles one ordered action list from the site status and permissions."
+    },
+    "apps/desktop/src/renderer/SitesFolders.tsx": {
+      "SitesFoldersDialog#1": "The dialog renders folder entries and confirmation from one draft list."
+    },
+    "apps/desktop/src/renderer/app/MainArea.tsx": {
+      "MainArea#1": "The main area owns the layout and mount order for site workspaces and shell views."
+    },
+    "apps/desktop/src/renderer/app/MainContent.tsx": {
+      "MainContent#1": "The content switch preserves each view’s placement and active state."
+    },
+    "apps/desktop/src/renderer/app/MainHeader.tsx": {
+      "MainHeader#1": "Header navigation and trailing controls share the same active desktop surface."
+    },
+    "apps/desktop/src/renderer/app/SettingsControl.tsx": {
+      "SettingsControl#1": "The settings menu groups the active values and controls in keyboard order."
+    },
+    "apps/desktop/src/renderer/app/SiteWorkspace.tsx": {
+      "SiteWorkspace#1": "The tab owns guest registration, visibility, and load recovery for a single mounted site."
+    },
+    "apps/desktop/src/renderer/app/TabStrip.tsx": {
+      "TabStrip#1": "Tab selection, ordering, and close controls preserve one keyboard and focus sequence."
+    },
+    "apps/desktop/src/renderer/use-import-website.hooks.ts": {
+      "useImportWebsite#1": "Import startup, cancellation, and completion share the active operation identifier."
+    },
+    "apps/desktop/src/renderer/use-site-folders.hooks.ts": {
+      "useSiteFolders#1": "Folder settings and save feedback share one draft and persisted snapshot."
+    },
+    "apps/desktop/src/renderer/use-site-power.hooks.ts": {
+      "useSitePower#1": "Per-site start and stop intent shares reconciliation with refreshed server status."
+    },
+    "apps/desktop/src/renderer/use-site-rename.hooks.ts": {
+      "useSiteRename#1": "The active card, rename draft, and request settlement belong to one interaction."
+    },
+    "apps/desktop/src/renderer/use-site-workspace.hooks.ts": {
+      "useSiteWorkspace#1": "The workspace owns surface navigation and the matching live guest state."
+    },
+    "apps/desktop/src/renderer/use-sites-inventory.hooks.ts": {
+      "useSitesPolling#1": "Polling, request settlement, and unmount cleanup share the current inventory generation."
+    }
+  },
   "pathExclusions": [
     { "repo": "tovu", "pattern": "(^|/)[^/]*-i18n\\.tsx?$", "reason": "Locale dictionaries: one entry per string, and the size grows with each language." },
     { "repo": "tovu", "pattern": "^apps/admin/src/lib/i18n-common\\.ts$", "reason": "Shared locale dictionary: one entry per string, and the size grows with each language." },

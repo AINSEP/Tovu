@@ -116,3 +116,34 @@ export function retainSiteRestartWindow<Window extends SiteWindow>({ id, window,
   recoveringWindows.set(id, window);
   return () => { if (recoveringWindows.get(id) === window) recoveringWindows.delete(id); };
 }
+
+export function bindProjectRestart<Window extends SiteWindow & {
+  isDestroyed(): boolean;
+  loadURL(url: string): Promise<void>;
+}>({ shellUrl, recoveringWindows, readOpenSite, showError, warn }: {
+  shellUrl: string;
+  recoveringWindows: Map<string, Window>;
+  readOpenSite: (required: { siteDir: string }) => { server: { adminUrl: string }; window?: Window } | undefined;
+  showError: (title: string, detail: string) => void;
+  warn: (message: string) => void;
+}, _optional = {}) {
+  return {
+    // Use the same canonical shell page as preview and settings authorization.
+    isPresenceShell: (sender: { isDestroyed(): boolean; getURL(): string }) =>
+      !sender.isDestroyed() && sender.getURL() === shellUrl,
+    onRestartStopped: ({ siteDir, detail }: { siteDir: string; detail: string }) => {
+      if (recoveringWindows.has(siteDir)) showError("This site couldn’t stay running", detail);
+    },
+    retainRestartWindow: ({ id }: { id: string }) => retainSiteRestartWindow({ id, window: readOpenSite({ siteDir: id })?.window, recoveringWindows }),
+    onServerRestarted: async ({ siteDir }: { siteDir: string }) => {
+      const window = recoveringWindows.get(siteDir);
+      recoveringWindows.delete(siteDir);
+      const entry = readOpenSite({ siteDir });
+      if (!window || window.isDestroyed() || !entry) return;
+      entry.window = window;
+      await window.loadURL(entry.server.adminUrl).catch(() => {
+        warn("The site restarted, but its window could not load. Reopen the site.");
+      });
+    },
+  };
+}
