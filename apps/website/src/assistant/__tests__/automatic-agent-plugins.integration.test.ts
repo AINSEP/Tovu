@@ -904,6 +904,45 @@ for (const agentId of ['deepseek', 'claude']) test(`selected adapter chooses plu
   f.runs.forget({ runId: 'daemon-test-run' });
 });
 
+for (const delivery of ['full', 'catalog'] as const) test(`per-chat consent is published when the ${delivery} offer is committed`, async t => {
+  const f = await fixture(t);
+  const principalId = f.context.principal.id;
+  await f.principalRepo.save({ id: principalId, workspaceId: f.workspaceId, kind: 'user', displayName: 'Reviewer', status: 'active', createdAt: f.clock.nowIso() });
+  await set({ deps: { repo: f.settingsRepo, clock: f.clock, ids: f.idGen,
+    principals: createSettingsPrincipalLookup({ repo: f.principalRepo }), authorize: async () => ({ allowed: true, reason: 'test' }) },
+    input: { namespace: 'core.interface', key: 'chatAgentPlugins', scope: 'user', workspaceId: f.workspaceId, principalId, callerPrincipalId: principalId, authWorkspaceId: f.workspaceId, value: 'ask' } });
+  let cards = 0;
+  const context: AutomaticPluginRun = { ...f.context, emitSurface: async emission => {
+    if (emission.channel !== 'mcp-ui') return;
+    cards++;
+    const html = (emission.payload.resource as { resource: { text: string } }).resource.text;
+    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+    assert.ok(exchangeId);
+    assert.equal(f.surfaceExchanges.deliver({ exchangeId, principalId, params: { __choiceAction: 'use', selections: [f.pluginId] } }, { toolId: ASK_CHOICE_TOOL_ID }).ok, true);
+  } };
+  const offer = async ({ runId }: { runId: string }) => {
+    const scope = { runId, attempt: 0, principalId };
+    t.after(() => f.runs.forget({ runId }));
+    const draft = await f.runs.offer({ runId, scope, context, offerId: runId, isAttemptLive: async () => true });
+    assert.deepEqual(draft.fullSections.map(section => section.pluginId), [f.pluginId]);
+    assert.deepEqual(f.runs.guidanceIds({ runId }), []);
+    assert.deepEqual(f.published, []);
+    return { scope, offerId: draft.offerId };
+  };
+
+  const abandoned = await offer({ runId: 'abandoned' });
+  f.runs.forget({ runId: abandoned.scope.runId });
+  assert.equal(f.published.length, 0, 'abandoning the offer leaves the next turn with no saved consent');
+
+  const current = await offer({ runId: 'committed' });
+  assert.equal(cards, 2, 'a new turn asks again after an abandoned choice');
+  const deliveredIds = delivery === 'full' ? [f.pluginId] : [];
+  assert.deepEqual(await f.runs.commit({ ...current, deliveredIds }), { guidanceIds: deliveredIds });
+  assert.equal(f.published.length, 1);
+  assert.deepEqual(f.published[0]?.state.decision?.selected, [f.pluginId]);
+  assert.deepEqual(f.published[0]?.state.decision?.delivered ?? [], deliveredIds);
+});
+
 test('access approval denies a missing person or an active agent but accepts the active human in this workspace', async () => {
   const records = new InMemoryPrincipalRepo({});
   const principalRepo = Object.assign(records, createSettingsPrincipalLookup({ repo: records }));
