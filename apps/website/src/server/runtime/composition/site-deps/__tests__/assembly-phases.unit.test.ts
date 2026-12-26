@@ -80,7 +80,7 @@ function assemble(_required: Record<string, never>, _optional = {}) {
   commerceCloses.length = 0;
   const closers: Array<() => unknown> = [];
   const result = assembleRouteDepsPhase({
-    dbPath: "/site/content.db", workspaceId: "site-7", overrides: {},
+    dbPath: "/site/content.db", workspaceId: "site-7", overrides: {}, trashAdapters: new Map(),
     resolvedSiteBinding: { dir: "/site/bakery", name: "Bakery" },
     agentPluginLifecycle: { loadPluginContributions: async () => ({ items: [], refusals: [] }) },
     mediaProviders: { registry: {} }, resolvedMailer: { operations: {} }, outboundTestOrigins: [],
