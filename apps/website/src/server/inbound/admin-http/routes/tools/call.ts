@@ -121,7 +121,7 @@ async function handleLocalAccess({ call, context, deps, signal }: {
 async function handleCall({ input: call, context, deps, authorize }: CallContext,
   { signal }: { signal?: AbortSignal | undefined } = {},
 ): Promise<Result<CallOutput>> {
-  if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to edit redirects." } });
+  if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to use admin tools." } });
   if (LOCAL_ACCESS_TOOL_IDS.has(call.toolId)) return handleLocalAccess({ call, context, deps, signal });
   const operatorWrite = deps.operatorWrites?.get(call.toolId);
   if (operatorWrite) return operatorWrite({ input: call, context, ...(authorize ? { authorize } : {}) }, { signal });
@@ -165,8 +165,8 @@ export function registerAdminToolCallRoute({ app, errors, deps }: {
       const host = deps.localAccess;
       return host?.acceptsCapability({ req }) ? { ...deps, trustedShell: { appendCookie: () => host.appendCookie({ req, res }) } } : deps;
     },
-    sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to edit redirects. API keys are not accepted here." },
-    workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot edit redirects in that workspace." } } }),
+    sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to use admin tools. API keys are not accepted here." },
+    workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot use admin tools in that workspace." } } }),
     failure: { operation: "admin.tools.call", code: "INTERNAL_ERROR",
       message: EDIT_RESULT_UNKNOWN, failure: { step: "Edit redirect", action: CHECK_REDIRECT_LIST } },
   });
