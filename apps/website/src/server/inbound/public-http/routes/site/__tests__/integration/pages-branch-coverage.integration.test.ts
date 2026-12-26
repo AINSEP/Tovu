@@ -2,7 +2,7 @@ import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalo
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";
+import { ROOT_SLUG, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import type { DiscoveredTheme } from "#src/features/theme/index";
@@ -95,7 +95,7 @@ function staticThemeWithThemed404(): DiscoveredTheme {
   } as unknown as DiscoveredTheme;
 }
 
-function publishedPost(overrides: Partial<PostRecord> = {}): PostRecord {
+function publishedPost(overrides: Partial<PublicPostRecord> = {}): PublicPostRecord {
   return {
     id: "post-linked-from-menu-int",
     workspaceId: WORKSPACE_ID,
@@ -109,7 +109,7 @@ function publishedPost(overrides: Partial<PostRecord> = {}): PostRecord {
     updatedAt: "2026-08-17T00:00:00.000Z",
     version: 1,
     ...overrides,
-  } as PostRecord;
+  } as PublicPostRecord;
 }
 
 function menuEntry(): NavMenuEntry {

@@ -32,12 +32,14 @@ test("shared admin tool refusals describe both plugin and theme requests", async
   const origin = await mount({ t });
   for (const toolId of ["plugins_uninstall", "theme_write_file"]) {
     for (const refusal of [
-      { workspace: "local", credentials: { authorization: "Bearer machine" }, status: 403, message: /Sign in with an operator session to use admin tools/ },
-      { workspace: "foreign", credentials: {}, status: 404, message: /This admin session cannot use admin tools in that workspace/ },
+      { workspace: "local", credential: "Bearer machine", status: 403, message: /Sign in with an operator session to use admin tools/ },
+      { workspace: "foreign", credential: undefined, status: 404, message: /This admin session cannot use admin tools in that workspace/ },
     ] as const) {
+      const headers = new Headers({ "content-type": "application/json", origin });
+      if (refusal.credential) headers.set("authorization", refusal.credential);
       const response = await fetch(`${origin}/api/admin/v1/workspaces/${refusal.workspace}/tools/call`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin, ...refusal.credentials },
+        headers,
         body: JSON.stringify({ toolId, input: {} }),
       });
       assert.equal(response.status, refusal.status);
