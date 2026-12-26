@@ -56,6 +56,9 @@ const hooks = registerHooks({
   },
 });
 
+// Capture both constructors before the DOM is installed. Node initializes MessageEvent lazily.
+export const nodeEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
+
 // React DOM caches DOM/input-event support at module evaluation. Install globals
 // before importing it, then let each test install and restore its own document.
 const bootstrap = installDom();

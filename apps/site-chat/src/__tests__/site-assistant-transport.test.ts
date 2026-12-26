@@ -1,4 +1,4 @@
-import { React, act, createRoot, installDom } from "./react-dom-harness";
+import { React, act, createRoot, installDom, nodeEvents } from "./react-dom-harness";
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -656,6 +656,14 @@ describe("createSiteAssistantTransport", () => {
     });
 
     describe("B192: losing the page channel", () => {
+      beforeEach((t) => {
+        // The React harness installs jsdom's Event, but the bridge dispatches stream frames and
+        // errors on Node's EventTarget. Use its own constructors while the bridge is active.
+        const harnessEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
+        Object.assign(globalThis, nodeEvents);
+        t.after(() => { Object.assign(globalThis, harnessEvents); });
+      });
+
       const PAGE_HTML = '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[]}</script><main data-visitor-page-root data-agent-publication="reviewed"></main>';
       const attachedStream = (token: string) => new Response(new ReadableStream<Uint8Array>({ start(controller) {
         controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "attached", sessionId: "s1", bindToken: token })}\n\n`));
@@ -722,10 +730,6 @@ describe("createSiteAssistantTransport", () => {
         const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send, assign() {} });
         const posts: Headers[] = [];
         const injected = createSiteAssistantTransport({}, { fetch: recordingChat(posts), frontend });
-        // This file's React harness installs jsdom's `Event` globally, but the bridge dispatches it on
-        // Node's own `EventTarget` when a stream ends; a browser has one `Event`, so use Node's here.
-        const harnessEvent = Object.getOwnPropertyDescriptor(globalThis, "Event")!;
-        Object.defineProperty(globalThis, "Event", { configurable: true, writable: true, value: Object.getPrototypeOf(MessageEvent) });
         try {
           const first = makeHandlers();
           await injected.startRun(baseInput([userMessage("hi")]), first.handlers);
@@ -745,7 +749,7 @@ describe("createSiteAssistantTransport", () => {
           await injected.startRun(baseInput([userMessage("thanks")]), third.handlers);
           await third.donePromise;
           assert.equal(posts[2]!.get("x-frontend-bind-token"), "token-3");
-        } finally { frontend.close(); dom.window.close(); Object.defineProperty(globalThis, "Event", harnessEvent); }
+        } finally { frontend.close(); dom.window.close(); }
       });
 
       it("Stop racing attach prevents the POST", async () => {
