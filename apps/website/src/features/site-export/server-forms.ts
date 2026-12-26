@@ -7,6 +7,23 @@ import { downloadHtmlSourceEdits } from "#src/features/site-backup/download-html
 /** The report's own cap on listed references. */
 const MAX_REFERENCES = 200;
 
+/** The folder rewrite has already prefixed links. Present the site-relative sign-in path to the
+ * shared detector while retaining the original link and its source location in the exported HTML. */
+function sourceEditsForExportPage({ basePath, publicOrigin, page }: Pick<ExportReport, "basePath" | "publicOrigin"> & { page: string }, _options = {}) {
+  if (!basePath) return downloadHtmlSourceEdits;
+  const pageUrl = new URL(basePath + page, publicOrigin ?? "https://static-copy.invalid");
+  const signInPath = basePath + "/signin";
+  return {
+    ...downloadHtmlSourceEdits,
+    attribute: (input: Parameters<typeof downloadHtmlSourceEdits.attribute>[0]) => {
+      const value = downloadHtmlSourceEdits.attribute(input);
+      if (input.node.tagName !== "a" || input.name !== "href" || !value || !URL.canParse(value, pageUrl)) return value;
+      const target = new URL(value, pageUrl);
+      return target.origin === pageUrl.origin && target.pathname === signInPath ? "/signin" : value;
+    },
+  };
+}
+
 /**
  * A folder export has no server behind it, so a form left posting to this site fails on the host it
  * is uploaded to. Disables those forms with the same rewrite the ZIP download uses (which leaves a
@@ -19,8 +36,9 @@ export async function disableServerForms({ report }: { report: ExportReport }, _
   const disabled: ExportReport["droppedReferences"] = [];
   const signInLinks: ExportReport["droppedReferences"] = [];
   for (const route of report.routes.succeeded.filter(entry => /\.html$/i.test(entry.outputFile))) {
-    const result = downloadForms({ html: route.data, page: route.kind === "not-found" ? `/${route.outputFile}` : route.path,
-      publicOrigin: report.publicOrigin, sourceEdits: downloadHtmlSourceEdits });
+    const page = route.kind === "not-found" ? `/${route.outputFile}` : route.path;
+    const result = downloadForms({ html: route.data, page, publicOrigin: report.publicOrigin,
+      sourceEdits: sourceEditsForExportPage({ page, basePath: report.basePath, publicOrigin: report.publicOrigin }) });
     // One per page: a header and a footer link are the same finding.
     signInLinks.push(...result.serverLinks.slice(0, 1));
     if (result.removed.length === 0) continue;

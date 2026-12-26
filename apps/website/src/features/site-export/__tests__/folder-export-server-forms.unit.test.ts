@@ -56,3 +56,13 @@ test("the folder export also reports a sign-in link that will not work, without 
   assert.match(await readFile(path.join(outputDir, "about/index.html"), "utf8"), />Sign in<\/a>/);
   assert.equal(report.routes.failed.length, 0);
 });
+
+test("a folder export under a base path reports its rewritten sign-in link", async t => {
+  const { deps, outputDir } = await fixture({ t }, { links: '<a href="/signin?next=/about">Sign in</a>' });
+  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true, basePath: "/handbook" });
+
+  assert.ok(report.droppedReferences.some(entry => entry.page === "/about" && entry.url === "/signin"
+    && entry.attribute === "href" && entry.reason === "needs-server"));
+  const html = await readFile(path.join(outputDir, "about/index.html"), "utf8");
+  assert.match(html, /href="\/handbook\/signin\?next=\/about"/);
+});
