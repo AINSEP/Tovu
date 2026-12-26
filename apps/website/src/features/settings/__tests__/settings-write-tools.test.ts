@@ -879,3 +879,13 @@ test("the assistant can enable credential blocking directly, and needs an answer
   } });
   assert.equal((await read())?.valueJson, false);
 });
+
+test("the assistant changes the new-database-connection switch without a card", async () => {
+  const { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } = await import("@tovu/contracts/agent-behavior");
+  const key = "secureNewDatabaseConnections";
+  assert.equal(AGENT_BEHAVIOR_SWITCHES.find(entry => entry.key === key)?.defaultValue, true);
+  const f = fixture(AGENT_BEHAVIOR_NAMESPACE, key, { type: "boolean" });
+  await f.call("settings_set_value", { namespace: AGENT_BEHAVIOR_NAMESPACE, key, value: false });
+  assert.equal(f.surfaceExchanges.size(), 0);
+  assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
+});
