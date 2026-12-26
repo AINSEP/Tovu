@@ -64,7 +64,7 @@ import { buildCredentialCopyRegistrations, credentialCopyDerivedRisk } from "#sr
 import { saveAgentPluginToken } from "#src/features/agent-plugins/access-token-tool";
 import { contributeAgentPluginsInstallTools } from "#src/features/agent-plugins/install-tool";
 import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { contributeSitePagesTools } from "#src/features/pages/tool-host";
 import { createPluginInstallAttachmentReader } from "./plugin-install-attachment-reader.js";
 import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
 import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
@@ -137,7 +137,6 @@ import type { ExternalMcpOperations } from "@jini-ai/mcp/external/operations-too
 import { contributeFilesCopyTools, buildFilesCopyAgentToolCatalog } from "@jini-ai/cms/asset-transfer/copy-tool";
 import { bindAssetHost, bindFilesCopyToolDeps, bindAssetDestinationDeps } from "./asset-tool-host.js";
 import { contributeFsFilesTools } from "#src/features/fs-files/tool-registrations";
-import { contributePagesTools } from "@jini-ai/cms/pages/tool-registrations";
 import { contributeEmailTemplatesTools } from "#src/features/email-templates/tool-registrations";
 import { contributePluginsTools } from "#src/features/plugin-runtime/tool-registrations";
 import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
@@ -663,7 +662,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
-  contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
+  contributions.contributors.register({ contribution: contributeSitePagesTools({}) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
 }

@@ -1,3 +1,6 @@
+import type { HumanConfirmSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
+import { requireMarkupApproval, markupResources } from '../../contracts/core/review-authored-markup.js';
+import { isThemeMarkup } from '@tovu/contracts/html-consent-warning';
 import { requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type BatchItemResult, type ToolRegistration } from '@jini-ai/core';
 import { createChainedBatchHandler } from '@jini-ai/core/approval-batch-chain';
 import { adaptLegacyAuthorize, requireToolPermission } from '@jini-ai/cms/core';
@@ -5,7 +8,6 @@ import { assertThemeFileWritable, findThemeOrThrow, isShapeRejection, type Theme
 import { readThemeFileVersion } from "@jini-ai/cms/themes/files/atomic-write";
 import { themeFileWritePorts } from "./theme-file-write-ports.js";
 import { validateThemeFileWrite } from "./theme-file-writing.js";
-import { assertNoRawExternalEmbeds } from './raw-embed-policy.js';
 import { THEME_FILE_CHANGED_MESSAGE, ThemeFileChangedError } from './theme-file-errors.js';
 import { runReviewedThemeFileWrite } from '@jini-ai/cms/themes/files/reviewed-write';
 import { THEME_WRITE_PERMISSION } from './agent-tools.js';
@@ -23,7 +25,7 @@ type PreparedThemeFile = {
 /** Theme replacements reuse Jini's prepare/run lifecycle for single calls and complete batches; items of one batch that
  * write the same file apply in order, each pinned to the version the previous item's own write committed.
  * Paths and permission are checked before effects; the original handler rechecks its domain rules.
- * New and byte-identical writes run directly too. The persistence owner's SHA-256 version pins
+ * Ordinary new and byte-identical writes run directly too. The persistence owner's SHA-256 version pins
  * the destination without buffering it; no remembered permission widens a later batch.
  * @param required - Domain registrations, current theme registry and schema catalog.
  * @returns Registrations retaining their single-call results and one combined batch preflight.
@@ -31,7 +33,7 @@ type PreparedThemeFile = {
  * @complexity O(registrations) setup; each call reads selected destination bytes twice in O(1) space.
  */
 export function protectThemeFileTools(
-  { registrations, deps, catalog }: { registrations: ToolRegistration[]; deps: ThemeToolDeps; catalog: ReadonlyMap<string, AgentToolDefinition> },
+  { registrations, deps, catalog, surfaces }: { registrations: ToolRegistration[]; deps: ThemeToolDeps; catalog: ReadonlyMap<string, AgentToolDefinition>; surfaces?: HumanConfirmSurfaceDeps },
   _options = {},
 ): ToolRegistration[] {
   return registrations.map(registration => {
@@ -56,16 +58,22 @@ export function protectThemeFileTools(
             const theme = findThemeOrThrow({ routeDeps: deps, themeId });
             assertThemeFileWritable({ theme, relativePath });
             const file = { themeDir: theme.dir, themesRoot: deps.themesDir, relativePath };
+            const version = readThemeFileVersion({ ...file, ports: themeFileWritePorts });
             if (toolId === 'theme_write_file') {
               const content = requireString({ input, key: 'content' });
-              validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
               // Check every complete replacement before the batch writes its first file.
-              assertNoRawExternalEmbeds({ relativePath, content });
+              validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
+              // Full replacements must all clear review before any item in the batch can write.
+              if (isThemeMarkup({ path: relativePath })) {
+                await requireMarkupApproval({
+                  ctx, surfaces, toolId, target: relativePath, resources: markupResources({ html: content }),
+                }, options);
+              }
             }
-            return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }), index: nextIndex++ };
+            return { file, ...version, index: nextIndex++ };
           } });
         },
-        // Revisions keep the old bytes; owner rule: only permanent deletes confirm.
+        // Revisions keep the old bytes, so ordinary file edits remain direct.
         // The version pin still matters without a review gap: batch preparation and asynchronous
         // import downloads can yield before persistence. Never overwrite an intervening change.
         run: async ({ ctx, prepared }, options) => {

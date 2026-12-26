@@ -839,3 +839,19 @@ test("visitor settings keep the revision guard inside the write when readiness r
   assert.equal(current?.valueJson, false);
   assert.equal(current?.seq, 1);
 });
+
+test("the assistant can enable credential blocking directly, and needs an answer to disable or clear it", async () => {
+  const { CREDENTIAL_MESSAGE_POLICY: input } = await import("@tovu/contracts/credential-message-policy");
+  const f = fixture(input.namespace, input.key, { type: "boolean" });
+  const read = () => f.settingsRepo.getWorkspaceValue({ workspaceId: "ws-1", settingId: "setting-1" });
+  await f.call("settings_set_value", { ...input, value: true });
+  assert.equal((await read())?.valueJson, true);
+  await assert.rejects(f.call("settings_set_value", { ...input, value: false }), /NO_CONFIRMATION_CHANNEL/);
+  await assert.rejects(f.call("settings_clear_value", input), /NO_CONFIRMATION_CHANNEL/);
+  assert.equal((await read())?.valueJson, true);
+  await f.call("settings_set_value", { ...input, value: false }, { emitSurface: async () => {
+    assert.deepEqual(f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } },
+      { toolId: "settings_set_value" }), { ok: true });
+  } });
+  assert.equal((await read())?.valueJson, false);
+});

@@ -1,9 +1,11 @@
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { reviewFilePlacement } from "./review-file-placement.js";
 import { trashThemeFile, assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, ThemeFileIdentityLockedError, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 
 import { dirname, resolve } from "node:path";
 import { rmdirSync } from "node:fs";
-import { optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { listThemeFiles } from "./theme-file-listing.js";
@@ -75,18 +77,18 @@ function pruneRestoredThemeTrash(
       } });
     }
 
-    export async function theme_restore_trashed_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_restore_trashed_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const trashedPath = requireString({ input: input, key: "trashedPath" });
       const explicitRestoreTo = optionalString({ input: input, key: "restoreTo" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_restore_trashed_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => restoreTrashedFileForTool({ routeDeps, themeId, trashedPath, explicitRestoreTo, ctx }) });
+      return withSchemaOnRejection({ toolId: "theme_restore_trashed_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => restoreTrashedFileForTool({ routeDeps, themeId, trashedPath, explicitRestoreTo, ctx, surfaces }, options) });
     }
 
-function restoreTrashedFileForTool(
-  { routeDeps, themeId, trashedPath, explicitRestoreTo, ctx }: { routeDeps: ThemeToolDeps; themeId: string; trashedPath: string; explicitRestoreTo: string | undefined; ctx: Parameters<ToolHandler>[0] }, _options = {}
+async function restoreTrashedFileForTool(
+  { routeDeps, themeId, trashedPath, explicitRestoreTo, ctx, surfaces }: { routeDeps: ThemeToolDeps; themeId: string; trashedPath: string; explicitRestoreTo: string | undefined; ctx: Parameters<ToolHandler>[0]; surfaces?: HumanConfirmSurfaceDeps }, options?: ToolExecutionOptions
 ) {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
@@ -124,6 +126,10 @@ function restoreTrashedFileForTool(
         }
 
         ctx.signal.throwIfAborted();
+        await reviewFilePlacement({ ctx, surfaces, toolId: "theme_restore_trashed_file",
+          source: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: trashedPath },
+          destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: restoreTo },
+        }, options);
         renameThemeFile({ ports: themeFileMovePorts, themeDir: theme.dir, themesRoot: routeDeps.themesDir, sourcePath: trashedPath, destPath: restoreTo });
         pruneRestoredThemeTrash({ themeDir: theme.dir, trashedPath });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });

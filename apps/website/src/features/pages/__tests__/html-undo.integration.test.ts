@@ -127,6 +127,31 @@ const ROOTS: Array<[string, (t: TestContext) => Promise<RootDeps>]> = [
   ["sqlite root", sqliteRoot],
 ];
 
+test("an assistant undo discloses restored markup and cannot use a scheduled approval", async t => {
+  const deps = await sqliteRoot(t);
+  const markup = '<script src="https://cdn.example/widget.js"></script>';
+  const original = RAW_PRIOR.replace("</section>", `${markup}</section>`);
+  const version = await seedPage(deps, "undo-markup", original);
+  const written = await call(deps, "pages_write_html", { id: "undo-markup", html: NEXT, expectedVersion: version });
+  const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
+  const tool = toolsFor(deps, allowAll, surfaces).get("change_sets_revert")!;
+  const ctx = { executionId: "undo-markup", principal: { id: PRINCIPAL }, run: { id: "run" },
+    input: { changeSetId: written.changeSetId }, signal: new AbortController().signal };
+  await assert.rejects(tool.handler({ ...ctx, run: { ...ctx.run, scheduled: true } }), /requires interactive approval/);
+  assert.equal((await row(deps, "undo-markup")).bodyHtml, NEXT);
+  const result = await tool.handler(ctx, { emitSurface: async emission => {
+    const rendered = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text;
+    assert.ok(rendered.includes("&lt;script"));
+    assert.ok(rendered.includes("https://cdn.example/widget.js"));
+    assert.equal((await row(deps, "undo-markup")).bodyHtml, NEXT);
+    const exchangeId = surfaces.surfaceExchanges.findTypedAnswerTarget({ principalId: PRINCIPAL, toolId: "change_sets_revert" });
+    assert.ok(exchangeId);
+    assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL, params: { decision: "confirm" } }, { toolId: "change_sets_revert" }), { ok: true });
+  } });
+  assert.equal((result as { reverted: boolean }).reverted, true);
+  assert.equal((await row(deps, "undo-markup")).bodyHtml, original);
+});
+
 for (const [label, makeRoot] of ROOTS) {
   test(`${label}: an assistant full write records one change set and change_sets_revert restores the earlier HTML byte for byte`, async (t) => {
     const deps = await makeRoot(t);

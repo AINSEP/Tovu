@@ -73,3 +73,23 @@ test("real keys in the current prompt are still caught and still get the card no
     assert.ok(parseRunStartContextRef({ contextRef: contextRef }).prompt.includes(note));
   }
 });
+
+test("strict intake blocks a current credential paste while the default still warns", async () => {
+  const { shouldBlockCredentialMessage } = await import("../credential-chat-intake.js");
+  const { InMemorySettingsRepo } = await import("@jini-ai/core/settings");
+  const current = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: "Connect api_key=x please" }) });
+  const history = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: "Continue", coldStartContext: "Connect api_key=x please" }) });
+  let enabled = false;
+  let reads = 0;
+  const deps = {
+    workspaceId: "site",
+    settingsRepo: new InMemorySettingsRepo(),
+    getEffective: async () => { reads++; return { value: enabled } as Awaited<ReturnType<typeof import("@jini-ai/core/settings").getEffective>>; },
+  };
+  const block = (contextRef: string) => shouldBlockCredentialMessage({ detected: JSON.parse(contextRef).secretRedacted, deps });
+  assert.equal(await block(current), false);
+  enabled = true;
+  assert.equal(await block(current), true);
+  assert.equal(await block(history), false);
+  assert.equal(reads, 2);
+});
