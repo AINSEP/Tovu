@@ -12,6 +12,7 @@ import type { ProjectIpcDeps } from "./project-ipc.types.ts";
  */
 import { basename } from "node:path";
 import type { TovuServerHandle } from "./tovu-server.ts";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecrets } from "@jini-ai/core";
 import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
@@ -177,7 +178,7 @@ function siteFailureDetails({ exit, server, error }: {
   exit?: ChildExit; server?: OpenSiteEntry["server"]; error?: unknown;
 }, _options = {}): string {
   const reason = exit ? `Exit code: ${exit.code ?? "none"}; signal: ${exit.signal ?? "none"}.` : String(error instanceof Error ? error.message : error);
-  return redactSecrets({ input: `${reason}\n${server?.outputTail?.({}, {}) ?? ""}` }, { redactPii: false }).slice(-16_384);
+  return maskDiagnosticPaths({ text: redactSecrets({ input: `${reason}\n${server?.outputTail?.({}, {}) ?? ""}` }, { redactPii: false }) }).slice(-16_384);
 }
 
 /** The context one `registerSiteIpcHandlers` call shares across the functions below. O(1). */
