@@ -14,7 +14,7 @@ test("readiness reports the full packaged commit when one is available", async (
   const commit = "0abcdef1".repeat(5);
   const manifest = path.join(productRoot, "runtime-manifest.json");
 
-  for (const [value, expected] of [[null, null], ["invalid", null], [commit, commit]]) {
+  for (const [value, expected] of [[null, null], ["invalid", null], ["abc1234", null], [commit + "0", null], [commit, commit], ["A".repeat(64), "a".repeat(64)]]) {
     writeFileSync(manifest, JSON.stringify({ tovuSha: value }));
     const app = express();
     registerReadyzRoute({ app }, { productRoot });

@@ -26,7 +26,9 @@ function commitOf({ value }: { value: unknown }, _optional = {}): string | undef
 /** Read the build-owned commit from the packaged manifest, independently of the display version. */
 export function readBuildCommit({ productRoot }: { productRoot: string }, { read = readFileSync }: { read?: Read } = {}): string | undefined {
   const manifest = documentAt({ file: path.join(productRoot, 'runtime-manifest.json'), read });
-  return commitOf({ value: manifest.tovuSha });
+  // Display releases can use abbreviated IDs. Readiness identifies the full build.
+  const commit = commitOf({ value: manifest.tovuSha });
+  return commit?.length === 40 || commit?.length === 64 ? commit : undefined;
 }
 
 /** Read the running product's manifest, beside its package.json in dist; source uses package version.
