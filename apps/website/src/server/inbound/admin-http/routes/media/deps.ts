@@ -18,21 +18,13 @@ export type MediaRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "remo
 export type MediaRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: MediaRouteDeps }, optional?: Record<string, never>) => void;
 
 /**
- * Widened (not narrowed) slice for the TWO public routes typed against it via
- * {@link MediaRenditionRouteRegistrar} below (`routes/site/media-rendition.ts`'s
- * `registerPublicMediaRoutes`) — deliberately kept separate
- * from {@link MediaRouteDeps} rather than widening that shared type, so the 6 ADMIN media routes
- * (list/upload/update/trash/delete/original — all still typed against `MediaRouteDeps` above via
- * `MediaRouteRegistrar`) never gain unused `postRepo`/member-repo fields on their own composition
- * surface.
+ * Dependencies for the public rendition and original-video routes. Direct media requests need
+ * the same member-access checks as the content that references the asset.
  *
- * Public asset URLs must enforce member access even when requested directly, otherwise
- * an image/video embedded in a members-only post remains fetchable after that post 404s.
- * `postRepo` provides the derivation seam — `media-rendition.ts` walks published
- * posts' `bodyJson` for the requested `assetId` (mirroring `pages.ts`'s own
- * `collectImageAssetIds` walk) rather than requiring a new asset->post foreign key, and the
- * three member repo ports are the same `MemberAccessResolver` construction ingredients
- * `pages.ts`/`get-by-slug.ts` already use.
+ * The public media binding checks references using the published post repository and the media
+ * access evidence port. The route adapter can also supply widget references from the entry
+ * repository. The member repositories let the binding resolve the requesting member's access.
+ * Keeping these ports here keeps the admin-only media route contract focused on asset operations.
  */
 export type MediaRenditionRouteDeps = MediaRouteDeps &
   Pick<RouteDeps, "postRepo" | "mediaAccessEvidence" | "memberSessionRepo" | "memberSubscriptionRepo" | "memberTierRepo"> &

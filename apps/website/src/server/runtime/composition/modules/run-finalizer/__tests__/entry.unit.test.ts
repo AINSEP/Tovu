@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { end, liveStream, recordingLedger, runningMessage, until } from "../../../../__tests__/run-finalizer-characterization.fixture.js";
-import { assistantRunFinalizerFor } from "./shared.js";
+import { end, liveStream, recordingLedger, runningMessage, until } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
+import { assistantRunFinalizerFor } from "../shared.js";
 
 test("only the last settled watch starts the quiet clock", async () => {
   const one = liveStream(), two = liveStream();

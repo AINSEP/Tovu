@@ -1,3 +1,4 @@
+import { getThemesAgentToolCatalog } from '../agent-tools.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -111,4 +112,13 @@ test('a raw embed in a later full write fails batch validation before the first 
     { themeId: 'copy', path: 'footer.html', content: '<iframe src="//video.example/watch"></iframe>' },
   ] }), /<iframe>.*embed/i);
   assert.equal(f.read('nav.html'), 'original');
+});
+
+test('both authoring tools explain when the server supplies the consent loader', () => {
+  const tools = getThemesAgentToolCatalog();
+  for (const name of ['theme_write_file', 'theme_edit_file']) {
+    const tool = tools.find(candidate => candidate.name === name);
+    assert.ok(tool);
+    assert.match(tool.description, /when consent is enabled, the server adds the consent loader/i);
+  }
 });

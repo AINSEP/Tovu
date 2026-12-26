@@ -1,6 +1,6 @@
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

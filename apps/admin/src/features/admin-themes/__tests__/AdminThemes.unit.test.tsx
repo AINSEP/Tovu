@@ -3,15 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE } from "../../../lib/admin-settings-defaults";
 import { type AppearanceConfig, type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
-import type { AdminThemeDocumentEnv, AdminThemePort } from "../../../admin-themes/use-admin-theme.hooks";
+import { useAdminThemeDocument, type AdminThemeDocumentEnv, type AdminThemePort } from "../../../admin-themes/use-admin-theme.hooks";
 import { ADMIN_THEMES, type AdminThemeManifest } from "../../../admin-themes/registry";
-import { AdminThemes } from "../AdminThemes";
+import { AdminThemes, AdminThemeSchemeControl, AdminThemeSchemeToggle } from "../AdminThemes";
 
 vi.mock("../../../hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => "en" }));
 
 /**
  * @file Studio → Admin Themes: one card per registered manifest, a click repaints <html> and saves
- * the choice. Scheme selection belongs only to the Appearance tab.
+ * the choice. The Appearance and top-bar controls share that settings port.
  */
 
 function setup({ adminTheme = "classic", theme = "light" as AppearanceConfig["theme"] } = {}) {
@@ -160,4 +160,26 @@ describe("AdminThemes — previewing the \"system\" scheme", () => {
       Object.defineProperty(window, "matchMedia", { value: original, writable: true, configurable: true });
     }
   });
+});
+
+it("toggles the resolved system scheme and keeps Appearance in sync", async () => {
+  let appearance: AppearanceConfig = { ...DEFAULT_APPEARANCE, theme: "system" };
+  const port = previewPort("system");
+  port.loadAppearance = () => Promise.resolve(appearance);
+  port.saveAppearance = vi.fn((next) => { appearance = next; return Promise.resolve(["theme"]); });
+  const env = { root: document.createElement("html"), matchMedia: () => ({ matches: true }) };
+  function Controls() {
+    useAdminThemeDocument({}, { port, env });
+    return <><AdminThemeSchemeToggle port={port} env={env} /><AdminThemeSchemeControl port={port} env={env} /></>;
+  }
+  render(<Controls />);
+  const user = userEvent.setup();
+  const toggle = screen.getByRole("button", { name: "Dark" });
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"));
+  for (const [label, scheme] of [["Light", "light"], ["Dark", "dark"]] as const) {
+    await user.click(toggle);
+    expect(env.root.getAttribute("data-color-scheme")).toBe(scheme);
+    await waitFor(() => expect(screen.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true"));
+    expect(appearance.theme).toBe(scheme);
+  }
 });

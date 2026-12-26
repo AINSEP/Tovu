@@ -136,12 +136,12 @@ function useCreatedBanners(_required = {}, _optional = {}) {
   return { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, createdTokens, setCreatedTokens, clearCreated };
 }
 
-function useSiteCreateFields({ port }: { port: SitesPort }, _optional = {}) {
+function useSiteCreateFields({ port, offerPluginTokens }: { port: SitesPort; offerPluginTokens: boolean }, _optional = {}) {
   const banners = useCreatedBanners();
   const { clearCreated } = banners;
   const [createName, setCreateNameRaw] = useState("");
   const [adminPassword, setAdminPasswordRaw] = useState("");
-  const pluginTokens = useCreateSitePluginTokens({ port });
+  const pluginTokens = useCreateSitePluginTokens({ port }, { enabled: offerPluginTokens });
 
   // The view's own `setCreateName` — every edit to the field also clears a still-showing "Created."
   // banner, so it can never sit next to a name the operator has since changed their mind about
@@ -211,8 +211,8 @@ function useSiteCreateSubmission(
 }
 
 /** The create form: field state, validation, synchronous submit guard and result notices. */
-function useSiteCreate({ port, t, snapshot, writes }: { port: SitesPort; t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites }, _optional = {}) {
-  const state = useSiteCreateFields({ port });
+function useSiteCreate({ port, t, snapshot, writes, offerPluginTokens }: { port: SitesPort; t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites; offerPluginTokens: boolean }, _optional = {}) {
+  const state = useSiteCreateFields({ port, offerPluginTokens });
   const createSite = useSiteCreateSubmission({ state, t, snapshot, writes });
   const nameErrorKey = siteNameErrorKey({ raw: state.createName });
   return {
@@ -272,12 +272,12 @@ function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; wri
   return { activate, activatingName };
 }
 
-export function useSites(port: SitesPort, t: Translate): SitesController {
+export function useSites(port: SitesPort, t: Translate, { offerPluginTokens = true }: { offerPluginTokens?: boolean } = {}): SitesController {
   const list = useSitesSnapshot({ port, listing: SITES_LISTING });
   const siteConfirm = useSiteConfirm({ t, presentation: LOCAL_SITE_CONFIRM_PRESENTATION });
   const localSites = useLocalSites({ port, snapshot: list.data, t, deps: localSitesDeps }, { confirm: siteConfirm.confirm });
   const writes: SitesWrites = { createMutation: useCreateSiteMutation({ port }), activateMutation: useActivateSiteMutation({ port }) };
-  const create = useSiteCreate({ port, t, snapshot: list.data, writes });
+  const create = useSiteCreate({ port, t, snapshot: list.data, writes, offerPluginTokens });
   const { activate, activatingName } = useSiteActivation({ port, writes });
   const view = readSnapshot({ snapshot: list.data });
 
@@ -349,5 +349,6 @@ function resolveCreateNameError({ raw, key, t }: { raw: string; key: string | nu
 export function useWiredSites(): SitesController {
   const locale = useAdminLocale();
   const t = useCallback((key: string): string => defaultT({ locale: locale, key: key }), [locale]);
-  return useSites(defaultSitesPort, t);
+  // SQLite is the only available database choice here, so no service token field can open.
+  return useSites(defaultSitesPort, t, { offerPluginTokens: false });
 }

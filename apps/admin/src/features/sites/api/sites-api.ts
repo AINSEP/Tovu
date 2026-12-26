@@ -36,6 +36,8 @@ export const sitesApi = {
       { init: { method: "POST" } }
     ),
   manageLocalSite: (input: { name: string; action: AdminLocalSiteAction; confirmed?: boolean; checked?: boolean }) => {
+    // Changing the site that owns this listener requires a supported switch target.
+    if (input.action === "stop-serving") return Promise.reject(new Error("Stopping the serving site is unavailable."));
     const name = encodeURIComponent(input.name);
     if (input.action === "switch") return requestDevSiteSwitch<AdminSiteActivation>(
       { path: `/workspaces/${WORKSPACE_ID}/system/sites/${name}/activate` }, { init: { method: "POST", body: JSON.stringify({ restartNow: true }) }, onOk: () => adminFailureChannel.reset() });

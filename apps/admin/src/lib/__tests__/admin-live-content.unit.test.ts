@@ -1,7 +1,7 @@
-import { matchesRecoveredDraft } from "../hooks/use-standing-draft-autosave.hooks";
+import { matchesRecoveredDraft } from "../../hooks/use-standing-draft-autosave.hooks";
 /** Batch 1, live editor context and recovered post Restore. */
 import { expect, test, vi } from "vitest";
-import { completeAdminContentResponse, createAdminContentExecutors, locateContent, prepareRecoveredPostRestore } from "./admin-live-content";
+import { completeAdminContentResponse, createAdminContentExecutors, locateContent, prepareRecoveredPostRestore } from "../admin-live-content";
 
 test("page context reads the current selection and rejects an editor from another route", async () => {
   let route = "/posts/a";

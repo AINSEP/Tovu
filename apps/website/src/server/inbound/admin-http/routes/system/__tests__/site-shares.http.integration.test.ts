@@ -1,4 +1,4 @@
-import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";

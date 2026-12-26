@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMediaBytesPolicy, type MediaBytesProbes, type MediaBytesPolicyRequired } from "./media-bytes.js";
+import { createMediaBytesPolicy, type MediaBytesProbes, type MediaBytesPolicyRequired } from "../media-bytes.js";
 import type { HostBlobGcJournalEntry } from "#src/platform/db/repos/blob-gc-journal";
 
 const DAY = 24 * 60 * 60 * 1000;

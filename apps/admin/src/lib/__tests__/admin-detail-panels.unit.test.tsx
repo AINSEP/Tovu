@@ -15,7 +15,7 @@ import { useWiredCollectionEntries } from "@/features/collections/hooks/use-coll
 import { useRouteGuardedMenuEditor } from "@/features/menus/hooks/use-menu-editor.hooks";
 import { useWiredEmailTemplateEditor } from "@/features/email/email-hooks-host";
 import { useWiredIntegrationDeliveries } from "@/features/integrations/hooks/integration-deliveries-dependencies.hooks";
-import { AdminContentEditorContext, createAdminContentExecutors, completeAdminContentResponse, type AdminContentTarget } from "./admin-live-content";
+import { AdminContentEditorContext, createAdminContentExecutors, completeAdminContentResponse, type AdminContentTarget } from "../admin-live-content";
 
 const secret = "private-value";
 const updatedAt = "2026-12-01T00:00:00Z";

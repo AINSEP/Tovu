@@ -47,7 +47,7 @@ function needsMediaSite(): boolean {
 const includeMedia = needsMediaSite();
 export default Promise.all([
   createIsolatedJourneySite(
-    { suite: "journeys" }, { serveAdminFromApi: true, ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
+    { suite: "journeys" }, { serveAdminFromApi: true, recordAssistantTrace: !CODEX_JOURNEY && !REAL_SERVICES, ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
       ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
   ),
   includeMedia ? createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite", serveAdminFromApi: true }) : undefined,
