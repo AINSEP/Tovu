@@ -53,6 +53,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
           # `git merge-base` against the PR's base branch to know which route files changed. A
@@ -61,6 +62,7 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -71,27 +73,33 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
       # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
       - name: Build packages/sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: sdk
         run: npm run build --workspace=packages/sdk
       - id: admin
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/admin
       - id: site-chat
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/site-chat
       # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
       - name: Headless Chromium
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
+        if: ${{ !cancelled() }}
         id: database
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
@@ -135,6 +143,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
           # `git merge-base` against the PR's base branch to know which route files changed. A
@@ -143,6 +152,7 @@ jobs:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -150,12 +160,13 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       - uses: actions/download-artifact@v4
         id: download

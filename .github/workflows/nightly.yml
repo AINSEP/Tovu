@@ -17,10 +17,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -31,10 +33,11 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         id: sdk
@@ -149,10 +152,12 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -163,10 +168,11 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         id: sdk
@@ -259,10 +265,12 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -273,10 +281,11 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         id: sdk
@@ -298,10 +307,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm }
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - uses: actions/download-artifact@v4
         if: ${{ !cancelled() }}
         with:

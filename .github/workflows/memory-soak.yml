@@ -36,7 +36,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -46,7 +48,8 @@ jobs:
             apps/admin/package-lock.json
       # Website-only: keeps apps/desktop's packages (one shared root lockfile) out of the server soak.
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - id: admin
         if: ${{ !cancelled() }}
         run: npm ci --prefix apps/admin
@@ -73,7 +76,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -83,6 +88,7 @@ jobs:
             apps/admin/package-lock.json
       # One install: apps/desktop is a root npm workspace, so this also installs the desktop's packages.
       - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - id: admin
         if: ${{ !cancelled() }}
@@ -110,9 +116,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -121,6 +129,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - id: admin
         if: ${{ !cancelled() }}
@@ -133,7 +142,8 @@ jobs:
         run: npm run admin:build
       # Tovu's release builds reject linked packages. Link only for this source-based measurement.
       - uses: actions/checkout@v4
-        if: inputs.jini_ref != ''
+        id: jini-checkout
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.checkout.outcome == 'success' }}
         with:
           repository: AINSEP/Jini
           ref: ${{ inputs.jini_ref }}  # use a full SHA: a depth-1 fetch cannot resolve a short one
@@ -141,11 +151,13 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.JINI_READ_TOKEN || github.token }}
       - uses: pnpm/action-setup@v4
-        if: inputs.jini_ref != ''
+        id: jini-pnpm
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.jini-checkout.outcome == 'success' }}
         with:
           package_json_file: .soak-jini/package.json
       - name: Build and link the selected Jini revision
-        if: inputs.jini_ref != ''
+        id: jini-link
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.install.outcome == 'success' && steps.jini-checkout.outcome == 'success' && steps.jini-pnpm.outcome == 'success' }}
         run: |
           # Build outside the Tovu checkout: tsc adds every ancestor node_modules/@types by default, so
           # Tovu's own @types would replace Jini's lockfile types and fail Jini's build (TS2375/TS2339).
@@ -161,7 +173,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node node_modules/electron/install.js
       - name: Profile five screenshot-heavy chat turns
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' && steps.electron.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' && steps.electron.outcome == 'success' && (inputs.jini_ref == '' || steps.jini-link.outcome == 'success') }}
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
           mkdir -p evidence

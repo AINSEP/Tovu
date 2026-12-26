@@ -35,7 +35,9 @@ jobs:
       OPENCODE_DISABLE_AUTOUPDATE: "1"
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -44,8 +46,9 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - name: Install root dependencies (website-only)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
       - uses: actions/cache@v4
         id: sdk
         with:
@@ -56,6 +59,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outputs.cache-hit != 'true' }}
         run: npm run build --workspace=packages/sdk
       - name: Install admin dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: admin
         run: npm ci --prefix apps/admin
       - uses: actions/cache@v4
@@ -63,9 +67,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Headless Chromium
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: OpenCode CLI
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         id: cli
         run: |
           npm i -g opencode-ai
@@ -73,6 +79,7 @@ jobs:
       # OpenCode reports its own crashes to the chat only as "Unexpected server error" + an err_ ref (12-17: 68 of
       # 70 runs). Wrap the binary so every spawn also writes its debug log to stderr, teed into an uploaded folder.
       - name: Log every OpenCode spawn
+        if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         id: spawn-log
         run: |
           real="$(command -v opencode)"
@@ -82,7 +89,7 @@ jobs:
           echo "$RUNNER_TEMP/oc-wrap" >> "$GITHUB_PATH"
       - name: Check the model key is configured
         id: key
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: test -n "$SUBQ_API_KEY" || { echo "::error::Repo secret SUBQ_API_KEY is not set"; exit 1; }
 
       - name: Run the 20 flows

@@ -40,12 +40,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           # check:test-safety diffs against the push's `before` SHA / the PR base, which a
           # depth-1 clone does not contain.
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -55,12 +57,13 @@ jobs:
             apps/admin/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: root-install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       - name: Persisted-name comparison against the merge-base (blocking)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
@@ -484,8 +487,10 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -496,12 +501,13 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
       # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
@@ -559,10 +565,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm }
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - uses: actions/download-artifact@v4
         id: download
         if: ${{ !cancelled() }}

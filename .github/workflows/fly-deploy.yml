@@ -217,22 +217,28 @@ jobs:
           echo "Manual deploy SHA verified: $RESOLVED_SHA"
 
       - uses: actions/checkout@v4
+        id: checkout
         with:
           ref: ${{ github.sha }}
 
       - uses: superfly/flyctl-actions/setup-flyctl@v1
-
-      - name: Snapshot HTML before deploy
-        continue-on-error: true
-        run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
+        if: ${{ !cancelled() }}
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: "24"
+
+      - name: Snapshot HTML before deploy
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        continue-on-error: true
+        run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
 
       # Only this one package is downloaded (the Fly plugin ships in it as fly/); npm pack checks the
       # registry integrity.
       - name: Fetch the pinned Fly plugin
+        id: fly-plugin
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         env:
           AGENT_PLUGINS_VERSION: "0.6.19"
         run: |
@@ -240,6 +246,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/plugin-fly" && tar -xzf "$RUNNER_TEMP"/jini-ai-agent-plugins-*.tgz -C "$RUNNER_TEMP/plugin-fly"
 
       - name: Generate Fly config from the plugin
+        if: ${{ !cancelled() && steps.fly-plugin.outcome == 'success' }}
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";

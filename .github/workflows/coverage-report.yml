@@ -35,7 +35,9 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -44,8 +46,9 @@ jobs:
             package-lock.json
             apps/site-chat/package-lock.json
       - name: Install root dependencies (website-only)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
       - name: Build packages/sdk
         id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -109,7 +112,9 @@ jobs:
       matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -119,7 +124,8 @@ jobs:
             apps/admin/package-lock.json
       # Same setup as test-branch.yml; shipped Vitest config retains include/reportOnFailure.
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
@@ -197,10 +203,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - uses: actions/download-artifact@v4
         if: ${{ !cancelled() }}
         # A completely red setup can produce zero artifacts; the report still lists missing shards.

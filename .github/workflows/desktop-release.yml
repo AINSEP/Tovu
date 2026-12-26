@@ -90,6 +90,8 @@ jobs:
         working-directory: apps/desktop
         run: npm run smoke:speech-helper
       - name: Build the shipping payload and both admin surfaces
+        id: payload
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           npm run build
           (
@@ -103,6 +105,7 @@ jobs:
             npm run build
           )
       - name: Package an unsigned app with the release staging path
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         id: unsigned
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
@@ -182,14 +185,20 @@ jobs:
       - if: runner.os == 'Windows'
         run: git config --global core.longpaths true                      # long paths on the Windows runner
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
         with: { node-version: 24, check-latest: true }
-      - if: runner.os == 'Windows'
+      - if: ${{ !cancelled() && steps.node.outcome == 'success' && runner.os == 'Windows' }}
+        id: npm-shell
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"   # npm scripts assume bash
       - name: Runner arch is the target arch (never cross-build)
-        if: ${{ !cancelled() }}
+        id: runner-arch
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
       - name: Build Tovu payload inputs
+        id: payload
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.runner-arch.outcome == 'success' && (runner.os != 'Windows' || steps.npm-shell.outcome == 'success') }}
         run: |
           # Registry pins cover the packages that used to be vendored.
           npm ci
@@ -205,6 +214,7 @@ jobs:
             npm run build
           )
       - name: Build + stage desktop
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
           npm run build
@@ -287,7 +297,8 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }}
+        id: assessment
         name: Prepare shared macOS assessment checks
         # Assess both shipped copies with the same policy; diagnostics never dump the environment/key.
         # Apple recommends syspolicy_check distribution for apps on macOS 14+:
@@ -326,7 +337,7 @@ jobs:
             fi
           fi
           SH
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }}
         name: App is signed, notarized, stapled, right arch
         working-directory: apps/desktop
         run: |
@@ -360,6 +371,7 @@ jobs:
           fi
           test "$(lipo -archs "${{ matrix.app }}/Contents/MacOS/Tovu")" = "${{ matrix.lipo }}"
       - if: runner.os == 'macOS'
+        id: dmg-notarization
         name: Notarize + staple the dmg itself
         working-directory: apps/desktop/release
         env: { KID: "${{ secrets.APPLE_API_KEY_ID }}", ISS: "${{ secrets.APPLE_API_ISSUER }}" }
@@ -390,7 +402,7 @@ jobs:
       - if: always() && runner.os == 'macOS'
         name: Remove the App Store Connect key file
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && steps.dmg-notarization.outcome == 'success' && runner.os == 'macOS' }}
         name: verify-package on the SHIPPED dmg
         working-directory: apps/desktop
         run: |
@@ -409,7 +421,7 @@ jobs:
           7z x "release/${{ matrix.out }}" -o"$RUNNER_TEMP/nsis" -y
           7z x "$RUNNER_TEMP/nsis/\$PLUGINSDIR/app-64.7z" -o"$RUNNER_TEMP/app" -y
           node scripts/verify-package.ts --asar "$RUNNER_TEMP/app/resources/app.asar"
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.assessment.outcome == 'success' && runner.os == 'macOS' }}
         name: The update zip holds the same signed, notarized, right-arch app
         working-directory: apps/desktop
         # Squirrel.Mac installs from this zip, not the dmg, and refuses an app whose signature does
@@ -441,7 +453,7 @@ jobs:
           test -s "${{ matrix.out }}.blockmap" || result=1
           grep -q "url: ${{ matrix.out }}" latest.yml || result=1
           exit "$result"
-      - if: runner.os == 'macOS'
+      - if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'macOS' }}
         name: Ship the CloudKit-degraded list (files to staple + validate locally)
         run: |
           f="$RUNNER_TEMP/stapler-cloudkit-degraded.txt"
@@ -451,6 +463,7 @@ jobs:
             echo "::warning::${{ matrix.id }}: staple/validate skipped for: $(tr '\n' ';' < "$f")"
           fi
       - name: Checksum
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop/release
         # Node, not shasum/sha256sum: the same tool and output format (`<hex>  <name>`) on all runners.
         run: >-
@@ -479,7 +492,12 @@ jobs:
       - id: check
         env: { ID: "${{ secrets.MS_STORE_IDENTITY_NAME }}", PUB: "${{ secrets.MS_STORE_PUBLISHER }}", DISP: "${{ secrets.MS_STORE_PUBLISHER_DISPLAY_NAME }}" }
         run: |
-          if [ -n "$ID" ] && [ -n "$PUB" ] && [ -n "$DISP" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          ready=true
+          test -n "$ID" || ready=false
+          test -n "$PUB" || ready=false
+          test -n "$DISP" || ready=false
+          if [ "$ready" = true ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::Microsoft Store identity secrets not set; skipping the Store package"; echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "### win-x64-store: SKIPPED (Microsoft Store identity secrets are not set)" >> "$GITHUB_STEP_SUMMARY"
@@ -498,10 +516,16 @@ jobs:
     steps:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
         with: { node-version: 24, check-latest: true }
-      - run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+      - id: npm-shell
+        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
       - name: Build Tovu payload inputs
+        id: payload
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.npm-shell.outcome == 'success' }}
         run: |
           # Registry pins cover the packages that used to be vendored.
           npm ci
@@ -517,6 +541,7 @@ jobs:
             npm run build
           )
       - name: Build + stage desktop
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         working-directory: apps/desktop
         run: |
           npm run build

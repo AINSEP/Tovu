@@ -48,9 +48,11 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -60,8 +62,9 @@ jobs:
             apps/site-chat/package-lock.json
             apps/admin/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
       - name: Build packages/sdk
         id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -130,9 +133,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -141,7 +146,8 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
@@ -168,9 +174,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -180,7 +188,8 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - id: install
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
       - id: sdk
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
