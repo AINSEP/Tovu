@@ -51,6 +51,10 @@ cold and warm loads, a page with slow fonts and images, rapid same-site
 navigation, and switching away before a capture finishes. Include the slowest
 supported desktop available for the check.
 
+The desktop lifecycle journey attaches JSON with load-to-cache and load-to-card
+timings before and after restart. These are upper-bound observations because
+they include test polling and, for the card, the switch back to the sites list.
+
 Record monotonic timestamps for the last eligible guest navigation event,
 the first visually complete frame, capture start and finish, and card update.
 Use a fixture with a visible marker that changes when its images and fonts are

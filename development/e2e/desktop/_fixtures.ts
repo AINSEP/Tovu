@@ -419,7 +419,7 @@ export async function clickAppMenuItem(app: ElectronApplication, label: string):
 }
 
 /** The sites list exactly as the renderer gets it from main (status, port, origin). */
-export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
+export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean; previewVersion: number | null }>> {
   return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
 }
 
