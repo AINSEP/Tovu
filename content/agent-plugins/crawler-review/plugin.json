@@ -7,7 +7,7 @@
   "keywords": ["crawlers", "crawl policy", "citation bots", "crawl traffic", "robots.txt"],
   "extensions": {
     "jini": {
-      "id": "editorial/crawler-review",
+      "id": "tovu/crawler-review",
       "provides": ["crawler-review"],
       "displayName": "Crawler review",
       "summary": "Identify broad crawl activity in traffic summaries and review how to handle verified citation crawlers."

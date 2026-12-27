@@ -18,7 +18,7 @@
   ],
   "extensions": {
     "jini": {
-      "id": "editorial/citation-review",
+      "id": "tovu/citation-review",
       "provides": [
         "citation-review"
       ],

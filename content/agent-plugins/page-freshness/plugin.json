@@ -7,7 +7,7 @@
   "keywords": ["freshness", "stale pages", "outdated content", "editorial review"],
   "extensions": {
     "jini": {
-      "id": "site/page-freshness",
+      "id": "tovu/page-freshness",
       "displayName": "Page freshness",
       "summary": "Flags published pages due for review and shows the dates behind each finding.",
       "provides": ["page-freshness"]
