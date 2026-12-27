@@ -32,3 +32,23 @@ For an admin write, follow `registerAdminPostCreateRoute` in [`server/runtime/co
 For a new admin content operation, follow the registrations in [`server/runtime/composition/modules/content.ts`](../../apps/website/src/server/runtime/composition/modules/content.ts). Bind the smallest dependency set with `mountAdminJsonRoute` in [`server/inbound/admin-http/admin-json-route-ports.ts`](../../apps/website/src/server/inbound/admin-http/admin-json-route-ports.ts). Put request-specific values in `requestDeps`. Register fixed paths before parameter matches, as the theme file routes do.
 
 For a new public page endpoint, check [`server/runtime/composition/http-app/mount-public-site.ts`](../../apps/website/src/server/runtime/composition/http-app/mount-public-site.ts). It registers assets, previews, submissions and member pages before `registerSiteRoutes`. Test the specific URL and a normal page URL so the general page handler cannot hide the new endpoint.
+
+## HTTP framework decision
+
+Keep Express as the production adapter. If a Node server migration is
+justified, evaluate Fastify first. Its Node-native request lifecycle and route
+schemas offer a direct path to validation, response serialization, and OpenAPI.
+Hono's Fetch API fits an edge-runtime target, which would also require replacing
+the current Node listener and adapting existing streams.
+
+Begin with one read-only JSON route behind the shared route registration
+boundary. Use the same contract fixtures against Express and the candidate
+adapter, covering status codes, error bodies, authentication, and proxy
+handling. Keep the schemas independent of the adapter so they can be adopted
+under Express first.
+
+Before migrating writes or changing the default, demonstrate parity for
+raw-body signature verification, multipart uploads, static assets, and
+streaming responses with client disconnects. Compare latency and memory
+under the same workload. Keep the Express entry point available for rollback
+until the candidate passes those checks.
