@@ -48,10 +48,10 @@ import { resolveCheckoutRoot } from "./platform/site-dir/product-root.js";
 // The parent-watchdog doc (why, checks, escape hatch, platform posture) moved with the code.
 import { startOwnParentWatchdog } from "@jini-ai/sidecar";
 import { formatParentWatchdogEvent } from "./server/runtime/boot/parent-watchdog-report.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { readTovuBootEnv, type TovuBootConfig } from "./server/runtime/configuration/env-schema.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.lifecycle" });
 
 /**
  * @file Process entrypoint.

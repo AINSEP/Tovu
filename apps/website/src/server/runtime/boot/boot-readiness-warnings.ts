@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 import { resolveAgentPermissionMode, type AgentPermissionMode } from "#src/contracts/core/agent-permission-mode";
 import { COMMENTS_IP_SALT_ENV_VAR } from "@jini-ai/cms/comments/site/ip-hash-salt";
 import { LEGACY_DEPLOYMENT_ADVICE, type HostSignalOptions } from "@tovu/contracts/host-signals";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
+
+const readinessLogger = createServerLogger({ event: "server.readiness" });
 
 /**
  * @file Boot-readiness WARNINGS (2026-10-08 hardwiring audit #4 and #5): conditions worth saying
@@ -113,6 +115,6 @@ export function warnOnBootReadinessGaps(
   } catch (error) {
     // Not worth failing a boot over, but silence would read as "no warnings". `console` rather than
     // `log`, which may be what threw.
-    console.warn(`[boot-readiness] the readiness check did not finish: ${describeErrorForLog({ err: error })}`);
+    readinessLogger.warn({ message: "The readiness check did not finish" }, { error });
   }
 }

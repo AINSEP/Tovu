@@ -7,7 +7,7 @@ import { assembleRouteDepsPhase, finishRouteDepsPhase } from "./site-deps/assemb
 import { composeProviderConfigSource } from "./site-deps/provider-config.js";
 import { composeAssistantCredentials } from "./site-deps/assistant-credentials.js";
 
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { createFormCollectionRegistry } from "@jini-ai/cms/forms";
 import { protectExistingFormFiles } from "#src/features/forms/protect-existing-files";
 
@@ -59,7 +59,7 @@ import { admitChatHistoryCompaction, readChatHistoryCompactionEnabled } from "#s
 import { getEffective } from "@jini-ai/core/settings";
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "site.composition" });
 
 
 /**

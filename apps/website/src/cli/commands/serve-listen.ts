@@ -15,10 +15,10 @@ import { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-read
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
 import { registerAdminDevProxyUpgrade } from "../../server/inbound/admin-http/admin-dev-proxy.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.listen" });
 
 type ServeDeps = Awaited<ReturnType<typeof createSiteRouteDeps>>;
 type ServingApp = ReturnType<typeof createServingApp>;

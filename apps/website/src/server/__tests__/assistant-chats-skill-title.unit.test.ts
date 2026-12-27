@@ -72,7 +72,9 @@ test("a title that cannot be saved never fails the saved message; the chat stays
   assert.equal(result.message.content, "Redesign the menu", "the message is still answered as saved");
   assert.equal(h.title(), null);
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(String(warn.mock.calls[0]!.arguments[0]), /^\[assistant-chats\] could not name a chat: /);
+  assert.deepEqual(JSON.parse(String(warn.mock.calls[0]!.arguments[0])), {
+    level: "warn", event: "assistant.chats", errorCode: null, message: "Could not name a chat", error: "Error",
+  });
 });
 
 test("deleting a chat cancels and recovers each queued or running turn first, then deletes it", async () => {

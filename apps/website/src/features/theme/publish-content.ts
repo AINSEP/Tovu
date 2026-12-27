@@ -1,4 +1,4 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { sha256Hex } from "@jini-ai/cms/publish/transfer/blob-staging";
 import { constants as fsConstants, type Dirent, type Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
@@ -22,6 +22,8 @@ import type { PublishContentHandler, SkippedPackEntity } from "@jini-ai/cms/publ
 import { MIGRATION_STAGING_DIR_PREFIX, PUBLISH_PREVIOUS_DIR, PUBLISH_STAGING_DIR } from "./theme-discovery.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { isGeneratedThemePath } from "./theme-file-policy.js";
+
+const publishLogger = createServerLogger({ event: "theme.publish" });
 
 const THEME_FILES_KIND = "theme-files";
 
@@ -487,13 +489,13 @@ async function prunePreviousCopies({ themesDir, address }: { themesDir: string; 
       for (const emptied of [path.join(keyDir, address.tier), keyDir]) {
         await rmdir(emptied).catch((error: unknown) => {
           // A nonempty directory still holds another tree's copy; an absent one is already clean.
-          if (!(error instanceof Error && 'code' in error && (error.code === 'ENOTEMPTY' || error.code === 'EEXIST' || error.code === 'ENOENT'))) console.error('[theme-publish] Could not remove an empty backup directory', describeErrorForLog({ err: error }));
+          if (!(error instanceof Error && 'code' in error && (error.code === 'ENOTEMPTY' || error.code === 'EEXIST' || error.code === 'ENOENT'))) publishLogger.error({ message: "Could not remove an empty backup directory" }, { error });
         });
       }
     }
   } catch (error) {
     // See this function's doc: never fail a landed publish over housekeeping. Log it, or old copies pile up unexplained.
-    console.error('[theme-publish] Could not remove old backup copies', describeErrorForLog({ err: error }));
+    publishLogger.error({ message: "Could not remove old backup copies" }, { error });
   }
 }
 

@@ -1,5 +1,5 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
@@ -58,6 +58,8 @@ import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mo
 import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 
+const chatLogger = createServerLogger({ event: "assistant.chats" });
+
 /** Preserve a standalone resource name (including skill slugs) verbatim. Prose still follows
  * the shared heuristic; injected guidance never enters the stored user message. */
 function deriveAssistantConversationTitle({ text }: { text: string }, _optional = {}): string {
@@ -95,7 +97,7 @@ async function maybeNameFromFirstUserMessage(
     if (derived) await store.rename({ id, title: derived }, { source: "fallback" });
   } catch (error) {
     // Leave it untitled; the next user message gets another chance.
-    console.warn(`[assistant-chats] could not name a chat: ${describeErrorForLog({ err: error })}`);
+    chatLogger.warn({ message: "Could not name a chat" }, { error });
   }
 }
 

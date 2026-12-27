@@ -36,11 +36,11 @@ import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-s
 import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 export type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 import { serveListening } from "./serve-listen.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
 import { readTovuBootEnv, type TovuBootConfig } from "../../server/runtime/configuration/env-schema.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.lifecycle" });
 
 
 /**

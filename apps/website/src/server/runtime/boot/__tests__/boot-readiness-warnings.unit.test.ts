@@ -155,5 +155,7 @@ test("warnOnBootReadinessGaps: a check that cannot finish is logged instead of p
   const warn = t.mock.method(console, "warn", () => {});
   warnOnBootReadinessGaps({ env: {}, hostSignals: noHostSignals, pathExists: () => { throw new Error("probe failed"); } });
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(String(warn.mock.calls[0]!.arguments[0]), /^\[boot-readiness\] the readiness check did not finish: /);
+  assert.deepEqual(JSON.parse(String(warn.mock.calls[0]!.arguments[0])), {
+    level: "warn", event: "server.readiness", errorCode: null, message: "The readiness check did not finish", error: "Error",
+  });
 });

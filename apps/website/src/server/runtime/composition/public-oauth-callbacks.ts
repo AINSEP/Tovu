@@ -8,7 +8,7 @@
  * same 304 on a matching If-None-Match. The registrar names and
  * their deps types are the ones the composition modules and tests already call.
  */
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { ApiConnectionError } from "@jini-ai/integrations/api-connections";
 import { OAuthError } from "@jini-ai/oauth";
 import type { RequestFacts } from "@jini-ai/core/contracts/site/request-facts";
@@ -26,7 +26,7 @@ import { resolvePublicOriginFor } from "#src/platform/express/public-origin";
 import { API_CONNECTION_CALLBACK_MESSAGE_TYPE, EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE, renderOAuthCallbackPage } from "#src/server/inbound/public-http/routes/oauth/callback-page";
 import { expressSendResponse, mountJiniRouteInPlace } from "../../../platform/express/jini-routes.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "oauth.callback" });
 
 /** Tovu's origin policy (`TOVU_PUBLIC_URL`, else the request's protocol + Host), from the facts the route holds. @complexity O(1). */
 function publicOriginOf({ request, facts }: { readonly request: Request; readonly facts: RequestFacts }, _optional: Record<string, never> = {}): string {

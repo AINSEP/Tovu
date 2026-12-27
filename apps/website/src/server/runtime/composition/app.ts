@@ -94,7 +94,7 @@ import { createMenuPageTargetResolver } from "#src/features/navigation/page-targ
 import { createSiteTimeZonePort } from "@jini-ai/cms/settings/site/site-timezone";
 import { getEffective } from "@jini-ai/core/settings";
 import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/site-timezone-fallback";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { noopStampWatermark } from "@jini-ai/cms/taxonomy";
 
 import { createClosingResponder } from "../../inbound/shared/observability-middleware.js";
@@ -320,7 +320,7 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
   // identical fix: without this, no test exercising the real HTTP path ever ran a dynamic widget
   // type (`menu`/`recent-entries`/`contact-form`) through its actual resolver, only test doubles.
   // No site directory means no creation zone; an unset `core.site.timezone` uses the server's zone.
-  const siteTimeZone = createSiteTimeZonePort({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }) });
+  const siteTimeZone = createSiteTimeZonePort({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createServerLogger({ event: "http.application" }) }) });
   wireCoreResolvers({
     siteTimeZone,
     crypto: globalThis.crypto,
@@ -444,7 +444,7 @@ export function siteFailureReporter(
   const known = siteReporterByDeps.get(routeDeps);
   if (known) return known;
   processVersions ??= processBuildConstants();
-  const reporter = createTovuErrorReporter({ logger: createConsoleLogger({ prefix: "" }), tracker: routeDeps.tracker, clock: routeDeps.clock, versions: processVersions });
+  const reporter = createTovuErrorReporter({ logger: createServerLogger({ event: "http.application" }), tracker: routeDeps.tracker, clock: routeDeps.clock, versions: processVersions });
   siteReporterByDeps.set(routeDeps, reporter);
   return reporter;
 }
