@@ -23,7 +23,7 @@ import { startTestServer } from "../../../__tests__/helpers/http-test-server.js"
  * or reach a screen, and the refusal says so rather than reading as a permission denial.
  */
 
-const NO_TAB = "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again.";
+const NO_TAB = "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content).";
 const noTabRefusal = (result: unknown) => assert.deepEqual(result && typeof result === "object" ? { ...result, executionId: undefined } : result,
   { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED", error: NO_TAB });
 

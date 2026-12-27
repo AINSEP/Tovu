@@ -130,7 +130,7 @@ test.each(["fields", "submissions"] as const)("form %s tab resolves the same sav
 });
 
 test("widget context projects its saved ID without config", async () => {
-  const session = mount("/widgets/note", modulePage(<WidgetInstanceEditor widgetId="note" widgetType={null} {...widgetsMount({ useAdminLocaleHook })} />));
+  const session = mount("/widgets/w1", modulePage(<WidgetInstanceEditor widgetId="w1" widgetType={null} {...widgetsMount({ useAdminLocaleHook })} />));
   expect(await session.panel()).toMatchObject({ kind: "widget_instance", id: "w1", version: 4 });
 });
 

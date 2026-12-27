@@ -49,7 +49,7 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
   }, { emitSurface: async () => { cards++; } });
   // The refusal names the missing tab, so it does not read as a permission denial.
   assert.deepEqual(result, { executionId: result.executionId, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
-    error: "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again." });
+    error: "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content)." });
   assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 

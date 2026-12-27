@@ -670,7 +670,7 @@ test("an opaque click with no admin tab is refused as a missing tab before it as
     await until(() => controls.launches.length === 1);
     const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
     assert.deepEqual({ ...result, executionId: undefined }, { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
-      error: "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again." });
+      error: "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content)." });
     assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
       ["page.click", "owner", "denied", null],

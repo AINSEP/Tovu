@@ -645,6 +645,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
+  contributions.contributors.register({ contribution: contributeNewsletterImportTools() });
   contributions.contributors.register({ contribution: contributeSitePagesTools<AssistantToolRegistryDeps>({ readTheme: readPageTheme }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;

@@ -4138,7 +4138,7 @@
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#ModeButton.onChange:1ea7ba1dfb03": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#ModeButton.onChange:1ea7ba1dfb03.2": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3ccfab8d455f": "tool:settings.local_access.set",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:2dc7402b2088": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
     "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value",
     "apps/admin/src/App.chrome.tsx#AdminThemeSchemeToggle:18636801a729": "tool:page.click",
     "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#button:32f3ed114865": "tool:page.navigate",
