@@ -12,8 +12,14 @@ function isForkTarget({ activeId, sessionId, messageId }: { activeId: string | n
   return sessionId === activeId && Boolean(sessionId.trim()) && Boolean(messageId.trim());
 }
 
-function isForkConflict({ error }: { error: unknown }): boolean {
-  return error instanceof ApiError && error.status === 409 && error.code === "CONFLICT";
+const FORK_RECOVERY_COPY = {
+  conflict: "The transcript changed. Reload the conversation. (CONFLICT)",
+  unavailable: "Couldn't open the new chat. Please try again.",
+};
+
+function forkFailureKind({ error }: { error: unknown }): keyof typeof FORK_RECOVERY_COPY {
+  if (error instanceof ApiError && error.status === 409 && error.code === "CONFLICT") return "conflict";
+  return "unavailable";
 }
 
 async function discardIncompleteFork({ port, id }: { port: AssistantChatsPort; id: string }): Promise<void> {
@@ -107,9 +113,7 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
     } catch (error) {
       if (!isCurrent()) return;
       // The cleanup has its own report. Only the known conflict needs distinct recovery copy.
-      setError(isForkConflict({ error })
-        ? "The transcript changed. Reload the conversation. (CONFLICT)"
-        : "Couldn't open the new chat. Please try again.");
+      setError(FORK_RECOVERY_COPY[forkFailureKind({ error })]);
     } finally {
       if (isCurrent()) pending.current = null;
     }
