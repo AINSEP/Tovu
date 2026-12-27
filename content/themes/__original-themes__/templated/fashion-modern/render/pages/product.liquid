@@ -167,5 +167,6 @@
   </div>
 </footer>
 
+{% comment %}The animation runtime waits for the document. Defer it so parsing can finish during the download.{% endcomment %}
 <!-- kuinetic: remove these lines to drop the library -->
-<script src="/theme-assets/fashion-modern/assets/vendor/kuinetic/kuinetic.all.min.js"></script>
+<script src="/theme-assets/fashion-modern/assets/vendor/kuinetic/kuinetic.all.min.js" defer></script>
