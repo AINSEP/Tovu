@@ -14,3 +14,5 @@ Track implementation authorization for API-key issuance separately from the spec
 The consistency pass reconciled the rename and omitted-email rules with the approved account-edit amendment. It also aligned the unsupported wildcard source response with the existing issuance acceptance criteria. The provider validator now reports the four draft and readiness gate failures with the canonical hash verified. The independent review and owner sign-off remain open.
 
 The current repository mounts shared API-key routes through app adapters. A route's presence alone does not resolve the separate issuance decision.
+
+The 134 focused route tests passed. They cover account updates, password reset, role and policy mutations, and API-key adapter refusals. The role and policy deletion tests cover existing references. Approval still needs transaction-level evidence for concurrent deletion and reference creation and an end-to-end issuance review under the separate decision.
