@@ -76,6 +76,24 @@ function registerPluginCommands(program: Command): void {
     .action(async (dir: string, options: { write?: boolean }) => { await runPluginIntegrityCommand({ dir, ...options }, TOVU_SITE_PLUGIN_MANIFEST_READ); });
 }
 
+/** Print the public catalogs from their owners without opening a site or reading grants. */
+function registerCatalogCommands({ program }: { program: Command }, _optional = {}): void {
+  program.command("hooks").description("inspect plugin hook points")
+    .command("list").description("list hook names, owners and signatures as JSON")
+    .action(async () => {
+      const { HOOK_POINTS } = await import("@tovu/sdk");
+      console.log(JSON.stringify(HOOK_POINTS));
+    });
+  program.command("permissions").description("inspect available permission definitions")
+    .command("list").description("list registered permission IDs, owners and descriptions as JSON")
+    .action(async () => {
+      const { createAppPermissionGrants } = await import("#src/server/runtime/composition/app-permission-grants");
+      const { listPermissions } = await import("@jini-ai/user-management");
+      createAppPermissionGrants({});
+      console.log(JSON.stringify(listPermissions({}).sort((left, right) => left.id.localeCompare(right.id))));
+    });
+}
+
 function registerInitCommand(program: Command): void {
 
   program
@@ -269,6 +287,7 @@ export function createProgram(): Command {
   registerOwnerStoreCommands({ program });
   registerSiteCommands(program);
   registerPluginCommands(program);
+  registerCatalogCommands({ program });
   registerInitCommand(program);
   registerStorageCommands(program);
   registerServeExportCommands(program);
