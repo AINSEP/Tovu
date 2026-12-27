@@ -1,4 +1,3 @@
-import { CONTENT_TITLE_MAX_LENGTH } from "./title-limit.js";
 import type { PostToolHost } from "@jini-ai/cms/posts/post-tool-deps";
 import { createPostFeaturedImageRefusals } from "@jini-ai/cms/posts/post-tool-policy";
 import { isDeepStrictEqual } from "node:util";
@@ -19,7 +18,7 @@ import { readPostTemplateOptions } from "./template-options.js";
  * authorization, public-URL and bounded-list rationale lives with Jini's post-tool-policy.ts.
  */
 export const POST_TOOL_HOST = {
-  maxTitleLength: CONTENT_TITLE_MAX_LENGTH, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, copyBodyJsonWithFreshEmbedPlacements,
+  reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, copyBodyJsonWithFreshEmbedPlacements,
   contentPostReadToolId: "content_read.content_post", contentReadPermission: "content.read", contentWritePermission: "content.write", assistantActorPluginId: "assistant",
   catalog: indexCatalogById({ catalog: postAgentToolCatalog }), executeCommand, processOutbox, withPluginHookRefusals,
   postToolViewDeps, headerNavigationView, readPostTemplateOptions, findMediaByIdOrSlug,

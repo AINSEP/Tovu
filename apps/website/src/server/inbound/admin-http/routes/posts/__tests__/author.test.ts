@@ -99,25 +99,25 @@ test("REST create, update and autosave reject overlong credit with the same erro
 
 for (const collection of ["posts", "pages"]) test(`REST ${collection} caps new titles and preserves a legacy title on save`, async t => {
   const { send, postRepo } = await fixture(t);
-  const rejected = await send("POST", "", { title: "x".repeat(121) }, collection);
+  const rejected = await send("POST", "", { title: "x".repeat(201) }, collection);
   assert.equal(rejected.status, 400);
-  assert.equal((await rejected.json() as { error: string }).error, "title must be 120 characters or fewer");
+  assert.equal((await rejected.json() as { error: string }).error, "title must be 200 characters or fewer");
 
-  const created = await send("POST", "", { title: "x".repeat(120), slug: "title-test" }, collection);
+  const created = await send("POST", "", { title: "x".repeat(200), slug: "title-test" }, collection);
   assert.equal(created.status, 201);
   const { post } = await created.json() as { post: { id: string } };
   const key = { workspaceId: "ws", id: post.id };
   const saved = await postRepo.findById(key);
   assert.ok(saved);
-  assert.equal(saved.title, "x".repeat(120));
+  assert.equal(saved.title, "x".repeat(200));
 
   const legacy = { ...saved, title: "y".repeat(201) };
   await postRepo.save(legacy);
   const body = { title: legacy.title, slug: legacy.slug, bodyJson: legacy.bodyJson, status: legacy.status };
   const unchanged = await send("PUT", `/${post.id}`, body, collection);
   assert.equal(unchanged.status, 200);
-  const changed = await send("PUT", `/${post.id}`, { ...body, title: "z".repeat(121) }, collection);
+  const changed = await send("PUT", `/${post.id}`, { ...body, title: "z".repeat(201) }, collection);
   assert.equal(changed.status, 400);
-  assert.equal((await changed.json() as { error: string }).error, "title must be 120 characters or fewer");
+  assert.equal((await changed.json() as { error: string }).error, "title must be 200 characters or fewer");
   assert.equal((await postRepo.findById(key))?.title, legacy.title);
 });
