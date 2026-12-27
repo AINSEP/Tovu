@@ -1,5 +1,5 @@
 import { createDashboardTranslator } from "@jini-ai/admin/screens/dashboard/dashboard-i18n";
-import { mergeLocaleOverlays } from "@jini-ai/core/text";
+import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { COMMON_I18N } from "../../lib/i18n-common";
 /**
  * @file Host binding of the Dashboard dictionary (`DASHBOARD_DICT`, in `@jini-ai/admin`) to THIS
@@ -42,6 +42,13 @@ export const FORM_RECIPIENT_I18N = Object.fromEntries(Object.entries(formRecipie
   { [FORM_RECIPIENT_NOTICE]: text },
 ]));
 
-export const t = createDashboardTranslator({
-  commonDictionary: mergeLocaleOverlays({ base: COMMON_I18N }, { overlays: [FORM_RECIPIENT_I18N] }),
-});
+const translateDashboard = createDashboardTranslator({ commonDictionary: COMMON_I18N });
+const translateFormRecipientNotice = createDictionaryTranslator({ featureDictionary: FORM_RECIPIENT_I18N });
+
+export const t: typeof translateDashboard = Object.assign(
+  (required: Parameters<typeof translateDashboard>[0]) =>
+    required.key === FORM_RECIPIENT_NOTICE
+      ? translateFormRecipientNotice(required)
+      : translateDashboard(required),
+  { dictionary: translateDashboard.dictionary },
+);
