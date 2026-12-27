@@ -521,8 +521,12 @@ test('the loader refuses another principal and exclusions, and reads revoked plu
 test('50 relevant ids are discoverable by paging the existing search tool and all load through the executor', async t => {
   const f = await fixture(t, { count: 50 });
   const note = await f.runs.start({ runId: 'paged', context: { ...f.context, pinned: ['pinned'] } });
-  assert.ok(new TextEncoder().encode(note).length <= 600);
-  assert.match(note, /\+\d+ more relevant: search_agent_plugin_local.*offset: 0.*nextOffset/);
+  // Since Jini 0.7.43 (6a8c5f1646, recorded for the bundled relevance pins in c2f83ddeb2) the run
+  // note no longer caps itself with a "+N more" search pointer: it lists every enabled plugin it did
+  // not load, once each, with its own loader call. Search paging below still reaches every one.
+  const listed = [...note.matchAll(/^- .+ \(([^()\s]+)\): .*\n {2}Use for: .*\n {2}Load: load_agent_plugin\(\{"pluginId":"\1","file":"SKILL\.md"\}\)$/gm)].map(match => match[1]);
+  assert.equal(listed.length, 50);
+  assert.equal(new Set(listed).size, 50, 'each enabled plugin is listed once');
   assert.equal(f.published.length, 0);
   const registry = createToolRegistry({});
   registry.register(f.runs.loadRegistration);
