@@ -388,7 +388,38 @@ runContractSuite("InMemorySettingsRepo", () => new InMemorySettingsRepo());
 // The one Kysely body on every dialect (storage plan §4): SQLite, then PGlite.
 for (const each of eachDialect({
   tables: ["setting_definitions", "setting_revisions", "setting_values_global", "setting_values_workspace", "setting_values_user", "workspaces"],
-  make: (kernel) => new SqliteSettingsRepo({ store: heldUntil(kernel, seedWorkspaces(kernel, CONTRACT_TEST_WORKSPACE_IDS)) }),
+  make: (kernel) => ({
+    kernel,
+    repo: new SqliteSettingsRepo({ store: heldUntil(kernel, seedWorkspaces(kernel, CONTRACT_TEST_WORKSPACE_IDS)) }),
+  }),
 })) {
-  runContractSuite(`SqliteSettingsRepo [${each.name}]`, each.make);
+  runContractSuite(`SqliteSettingsRepo [${each.name}]`, () => each.make().repo);
+
+  test(`[${each.name}] scoped setting values require their workspace and restrict its deletion`, async () => {
+    const { kernel, repo } = each.make();
+    const base = {
+      settingId: "workspace-color", valueJson: { hue: 35 }, state: "set", defVersion: 1,
+      seq: 1, updatedBy: "operator", updatedAt: "2026-07-11T00:00:00.000Z", originPluginId: null,
+    } as const;
+    const workspace = { ...base, scope: "workspace", workspaceId: "ws-1", principalId: null } as const;
+    const user = { ...base, scope: "user", workspaceId: "ws-1", principalId: "operator" } as const;
+
+    await assert.rejects(repo.saveWorkspaceValue({ ...workspace, workspaceId: "absent" }), /foreign key constraint/i);
+    await assert.rejects(repo.saveUserValue({ ...user, workspaceId: "absent" }), /foreign key constraint/i);
+
+    await repo.saveWorkspaceValue(workspace);
+    await repo.saveUserValue(user);
+    const deleteWorkspace = () => kernel.run((db) => db.deleteFrom("workspaces").where("id", "=", workspace.workspaceId).execute());
+
+    await assert.rejects(deleteWorkspace(), /foreign key constraint/i);
+    assert.deepEqual(await repo.getWorkspaceValue(workspace), workspace);
+    assert.deepEqual(await repo.getUserValue(user), user);
+
+    // The user table must independently protect the same workspace after its scoped value is gone.
+    await repo.deleteWorkspaceValue(workspace);
+    await assert.rejects(deleteWorkspace(), /foreign key constraint/i);
+    await repo.deleteUserValue(user);
+    await deleteWorkspace();
+    assert.equal(await kernel.run((db) => db.selectFrom("workspaces").select("id").where("id", "=", workspace.workspaceId).executeTakeFirst()), undefined);
+  });
 }
