@@ -217,28 +217,24 @@ jobs:
           echo "Manual deploy SHA verified: $RESOLVED_SHA"
 
       - uses: actions/checkout@v4
-        id: checkout
         with:
           ref: ${{ github.sha }}
 
       - uses: superfly/flyctl-actions/setup-flyctl@v1
+
         if: ${{ !cancelled() }}
 
-      - uses: actions/setup-node@v4
-        id: node
-        with:
-          node-version: "24"
-
       - name: Snapshot HTML before deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         continue-on-error: true
         run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
 
       # Only this one package is downloaded (the Fly plugin ships in it as fly/); npm pack checks the
       # registry integrity.
       - name: Fetch the pinned Fly plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
-        id: fly-plugin
-        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         env:
           AGENT_PLUGINS_VERSION: "0.6.19"
         run: |
@@ -246,7 +242,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/plugin-fly" && tar -xzf "$RUNNER_TEMP"/jini-ai-agent-plugins-*.tgz -C "$RUNNER_TEMP/plugin-fly"
 
       - name: Generate Fly config from the plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
-        if: ${{ !cancelled() && steps.fly-plugin.outcome == 'success' }}
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";
@@ -291,19 +286,20 @@ jobs:
       # TOVU_INSTALL_BROWSER in generated [build.args]: the explicit Chromium switch. 0 matches the
       #   Dockerfile default (owner decision 2026-10-08: off by default — image size, ~150–250 MB RAM
       #   per capture). Change it to 1 to opt in to browser-backed tools (page evidence, screenshots).
-      - id: deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+      - id: deploy
         run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
+        if: ${{ success() }} # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      - name: Wait for site health # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+      - name: Wait for site health
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
-        run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz
+        run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
 
       # The deploy has already happened; a content regression fails this job as the alert.
-      - name: Snapshot and compare HTML after deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+      - name: Snapshot and compare HTML after deploy
         if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
-        run: |
+        run: | # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
           node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev after.json
           if [[ -f before.json ]]; then
             node development/scripts/deploy-html-snapshot.mjs compare before.json after.json
