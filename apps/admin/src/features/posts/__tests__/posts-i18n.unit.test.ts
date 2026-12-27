@@ -122,6 +122,7 @@ afterEach(() => {
 // Union-key parity cannot see a requirement omitted from EVERY locale.
 const REQUIRED_POST_COPY = [
   "Drag to reorder", "Saved · version {version}", "Published · version {version}",
+  "You have unsaved changes. Leave without saving?",
   "failed to load post", "could not re-read the current version — your changes are still here, try again",
   "delete failed", "failed to load posts", "failed to create post", "failed to publish post",
   "failed to unpublish post", "failed to delete post", "Publish at", "Scheduled", "Alt text (optional)", "Insert",

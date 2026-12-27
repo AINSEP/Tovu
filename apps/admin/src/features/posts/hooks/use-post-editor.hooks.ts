@@ -683,7 +683,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       current: { title, slug, status, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
       original,
     },
-    { host: window, translate: (key) => key },
+    { host: window, translate: t },
   );
 
   // Inlined rather than a second `useDirtyGuard` call so this doesn't register its own redundant

@@ -1,3 +1,4 @@
+import { t as translatePosts } from "../posts-i18n";
 import { PostAutosaveRecoveryBanner } from "@jini-ai/admin/posts/editor/notices/PostAutosaveRecoveryBanner";
 import { standingDraftRecoveryMessage } from "@jini-ai/ui/panel-kit";
 import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors, type AdminContentEditor } from "@/lib/admin-live-content";
@@ -747,15 +748,17 @@ describe("usePostEditor — dirty guard / confirmLeave", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("confirmLeave prompts via window.confirm once dirty, and returns the operator's answer", async () => {
+  it("confirmLeave shows a localized prompt and returns the operator's answer", async () => {
     const port = createFakePostEditorPort({ post: POST });
-    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+    const t = (key: string) => translatePosts({ locale: "es", key });
+    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t } }));
     await waitFor(() => expect(result.current.post).not.toBeNull());
     act(() => result.current.setSlug({ value: "changed" }));
     await waitFor(() => expect(result.current.dirty).toBe(true));
 
-    vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     expect(result.current.confirmLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("Tienes cambios sin guardar. ¿Salir sin guardar?");
   });
 });
 
