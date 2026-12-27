@@ -58,7 +58,10 @@ function blobFake(options = {}) {
     if (url.origin === STORE_ORIGIN && method === "HEAD") {
       const blob = blobs.get(url.pathname.slice(1));
       if (!blob) return new Response(null, { status: 404 });
-      return new Response(null, { status: 200, headers: { "content-length": String(blob.bytes.length + (options.lengthDelta ?? 0)), "content-type": options.servedType ?? blob.contentType } });
+      const responseHeaders = new Headers(options.downloadHeaders);
+      responseHeaders.set("content-length", String(blob.bytes.length + (options.lengthDelta ?? 0)));
+      responseHeaders.set("content-type", options.servedType ?? blob.contentType);
+      return new Response(null, { status: 200, headers: responseHeaders });
     }
     return new Response(null, { status: 418 });
   };
@@ -70,7 +73,7 @@ function blobFake(options = {}) {
 }
 
 test("upload/verify/delete: unsuffixed key in the token's store, anonymous verify, idempotent delete", async () => {
-  const fake = blobFake();
+  const fake = blobFake({ downloadHeaders: SHARE_DOWNLOAD_HEADERS });
   const store = fake.store();
   const { url } = await store.upload({ key, bytes, headers: SHARE_DOWNLOAD_HEADERS });
   assert.equal(url, `${STORE_ORIGIN}/${key}?download=1`);
@@ -87,7 +90,13 @@ test("upload/verify/delete: unsuffixed key in the token's store, anonymous verif
 });
 
 test("verify fails closed: wrong size, wrong type, foreign URL, still-present after delete", async () => {
-  for (const options of [{ lengthDelta: 1 }, { servedType: "text/html" }]) {
+  for (const options of [
+    { downloadHeaders: SHARE_DOWNLOAD_HEADERS, lengthDelta: 1 },
+    { downloadHeaders: SHARE_DOWNLOAD_HEADERS, servedType: "text/html" },
+    { downloadHeaders: { "Cache-Control": "no-store" } },
+    { downloadHeaders: { "X-Robots-Tag": "noindex" } },
+    {},
+  ]) {
     const store = blobFake(options).store();
     const { url } = await store.upload({ key, bytes, headers: SHARE_DOWNLOAD_HEADERS });
     assert.equal(await store.verify({ key, url, present: true, bytes: bytes.length }), false, JSON.stringify(options));
@@ -140,10 +149,10 @@ test("the manifest registers provider `vercel`; it is chosen and delivered when 
   assert.equal(delivery?.provider, "vercel");
 });
 
-test("create, then revoke deletes the blob and verifies it is gone", async () => {
+test("create with verifiable download headers, then revoke deletes the blob and verifies it is gone", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "vercel-blob-share-"));
   try {
-    const fake = blobFake();
+    const fake = blobFake({ downloadHeaders: SHARE_DOWNLOAD_HEADERS });
     const registry = new SiteShareRegistry({ directory });
     const delivery = { provider: "vercel", binding: "vercel-binding", store: fake.store() };
     const row = await createSiteShare({ registry, site: "site", name: "My Site", archive: bytes }, { delivery });
@@ -154,6 +163,23 @@ test("create, then revoke deletes the blob and verifies it is gone", async () =>
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("a public Blob without both download headers is refused and removed", async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), "vercel-blob-refused-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fake = blobFake();
+  const registry = new SiteShareRegistry({ directory });
+  const store = fake.store();
+  const delivery = { provider: "vercel", binding: "vercel-binding", store };
+
+  await assert.rejects(createSiteShare({ registry, site: "site", name: "My Site", archive: bytes }, { delivery }), {
+    code: "DELIVERY_FAILED",
+    message: store.unverifiedMessage,
+  });
+  assert.match(store.unverifiedMessage, /Cache-Control: no-store.*X-Robots-Tag: noindex/);
+  assert.equal(fake.blobs.size, 0);
+  assert.deepEqual(fake.calls.map(({ method }) => method), ["PUT", "HEAD", "POST", "HEAD"]);
 });
 
 test("an S3-style store with no saved credential is skipped, so a Vercel-only site still gets Blob", async () => {

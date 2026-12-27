@@ -23,6 +23,8 @@ Never ask for a key in chat. Never offer to replace a working key unless asked.
 
 ## Host operations for skills/render/SKILL.md
 
+Use the deployment tools for chat operations. Reserve terminal commands for generating the configuration in the operator's own environment.
+
 Use `deployment_ops_list_targets` with platform `render` to discover server
 services. Optional `org` filters by workspace ID. Choose the existing `srv-…`
 service; discovery refuses incomplete results at 500 services rather than hiding

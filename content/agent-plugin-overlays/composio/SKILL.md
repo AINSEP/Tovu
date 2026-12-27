@@ -5,7 +5,9 @@ description: Connect an app through Composio Connect and use its specific app to
 
 ## Connect an account
 
-Ask which app and action the user wants. Connecting the account opens the plugin-declared **Connect Composio** card. To sign in, the user completes browser OAuth and reviews the app's requested permissions. Never ask for a Composio API key or access token.
+Ask which app and action the user wants. Connecting the account opens the plugin-declared **Connect Composio** card.
+
+**Sign in.** Connect the account. It provisions the declared connection, shows the secure browser sign-in card and waits for the person to complete OAuth. Never ask the user for a Composio API key or access token.
 
 The host guidance describes how to open the connection and where to manage grants. If an account is disconnected, use the connection card or the host's sign-in instructions. The user must finish browser sign-in before you proceed.
 

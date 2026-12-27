@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { parseAgentPluginManifest } from '@jini-ai/agent-plugins/lifecycle';
 import { parseAgentPluginMcpConfig } from '@jini-ai/agent-plugins/lifecycle';
-import { agentPluginSourceDir } from '../../../../development/test-support/agent-plugin-source.mjs';
+import { processComposedBundledSourceRoot } from '../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/bundled-source-root.ts';
 
-// Moved from content/agent-plugins/composio (D-W): the plugin ships as @jini-ai/agent-plugins/composio; this Tovu-bound test reads it from there.
-const PLUGIN_ROOT = agentPluginSourceDir({ pluginId: 'composio' });
+// Read the same package and host policy that are composed for the shipped product.
+const PLUGIN_ROOT = path.join(await processComposedBundledSourceRoot(), 'composio');
 
 test('the hosted connection supports browser sign-in without inline credentials', async () => {
   const manifest = JSON.parse(await readFile(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8'));
