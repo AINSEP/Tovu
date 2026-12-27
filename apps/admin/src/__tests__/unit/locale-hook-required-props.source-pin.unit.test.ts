@@ -12,6 +12,7 @@ const read = (file: string) => readFileSync(path.resolve(__dirname, "../..", fil
 const REQUIRED_PROP_MOUNTS = [
   "components/Placeholder.tsx",
   "panels.tsx",
+  "panels-commerce.tsx",
   "App.tsx",
   "../node_modules/@jini-ai/admin/dist/screens/auth/Login.js",
   "integrations/jini-admin/modules.hooks.ts",

@@ -4,7 +4,7 @@ import { AdminContentEditorContext, completeAdminContentResponse, createAdminCon
 import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
-import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
+import { PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
 import { isLocalAccessLocked, LOCKED_SESSION_MESSAGE, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ContextType, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
@@ -18,13 +18,8 @@ import { adminFrontendTabId, publishAdminPageSurface } from "@jini-ai/admin/shel
 import { prepareAssistantPageBinding } from "./lib/assistant-daemon-activation";
 
 import { buildAdminAgentPages } from "./lib/agent-pages";
-import {
-  ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID,
-  captureAdminScreenshotToolResult,
-  type RenderElementToCanvas,
-} from "@jini-ai/admin/shell/lib/agent-screenshot";
-import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
-import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
+import { buildAdminCapabilityExecutors } from "./lib/admin-capability-executors";
+import { subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_BASE, currentRoutePath, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
@@ -32,7 +27,7 @@ import { authApi } from "./features/auth/api/auth-api";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { onUnauthenticated } from "./lib/admin-http/request";
 import { takePublishCriteriaFromQuery } from "@jini-ai/cms/react/publish-content/publish-criteria-deep-link";
-import { requestPublish, unplannedResult } from "./features/publish-content/hooks/publish-request.store";
+import { requestPublish } from "./features/publish-content/hooks/publish-request.store";
 import { type PublishCriteria, type PublishRequestResult } from "@jini-ai/cms/publish/content/ui";
 import { subscribeToSettingsChanges } from "./lib/settings-events";
 import { openTabEventSource } from "@jini-ai/admin/shell/lib/tab-event-source";
@@ -674,82 +669,6 @@ interface UseAgentPageBridge {
  * @example
  * const { contentEl, setContentEl, agentBridge } = useAgentPageBridge();
  */
-/**
- * Plan §2's cap on how long `admin.publish_content` waits for the dialog's FIRST plan before
- * answering early with {@link unplannedResult}. Comfortably under
- * `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS` (30s — `@jini-ai/daemon`'s `frontend-capability-tools.ts`,
- * the relay's own per-call timeout), so a slow plan still gets an ANSWER rather than the whole relay
- * call failing with no answer at all. `requestPublishFn`'s own promise is not cancelled when this
- * timer wins the race — the dialog keeps planning in the background and the operator sees the real
- * result on screen regardless of which branch answered the model.
- */
-const PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS = 20_000;
-
-/**
- * Races `requestPublishFn(criteria)` against {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS}. Never
- * rejects on the timeout side; the real promise, if it wins, propagates its own rejection (there
- * isn't one today — {@link requestPublish} never rejects — but this stays correct if that changes).
- *
- * @complexity O(1); one timer, cleared once either side settles first.
- */
-function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishRequestResult> }, _options: Record<string, never> = {}): Promise<PublishRequestResult> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<PublishRequestResult>((resolve) => {
-    timer = setTimeout(() => resolve(unplannedResult({}, { nextStep: "Still working out what would change; the dialog will show it." })), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
-  });
-  return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
-}
-
-/**
- * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
- * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
- * keyed by id prefix... This is how a consumer exposes verbs the engine has never heard of"), used
- * here for the first time by a Tovu-native verb rather than a Jini one. See `@jini-ai/admin/shell/lib/agent-screenshot`'s
- * module doc for why `admin.capture_screenshot` lives outside `page.*`/`chat.*`.
- *
- * A plain function, not inlined into {@link useAgentPageBridge}'s effect, so it is directly
- * unit-testable with no `EventSource`/React involved — see `app-hooks-admin-capability-executors.unit.test.tsx`.
- *
- * @param input.contentEl - The element to capture. `null` is handled by
- * {@link captureAdminScreenshotToolResult} itself (reported as a text failure, not thrown).
- * @param options.renderElementToCanvas - Test seam; defaults to the real `html2canvas`-backed adapter.
- * @param options.requestPublishFn - Test seam for `admin.publish_content` (plan §4 S3); defaults to the real
- * module-level {@link requestPublish} store call. Named distinctly from that import — a default
- * parameter initializer sharing its own parameter's name would read the not-yet-initialized
- * parameter, not the outer import.
- * @throws Rejects (never throws synchronously) for a capability id under this prefix this module does
- * not recognize — mirrors `frontend-session-bridge.ts`'s own "nothing on this page serves ..." wording
- * for an unclaimed id, since `serveLocally` there always awaits this. Also rejects, by field name,
- * when `admin.publish_content`'s own input fails {@link parsePublishContentToolInput} — see plan §3:
- * nothing upstream of this validates a relayed chat call's shape.
- * @complexity O(1) to build; the returned handler's cost is `captureAdminScreenshotToolResult`'s or
- * `requestPublishFn`'s own.
- */
-export function buildAdminCapabilityExecutors(
-  { contentEl }: { contentEl: HTMLElement | null },
-  { renderElementToCanvas = renderAdminScreenshotCanvas, requestPublishFn = requestPublish }: {
-    renderElementToCanvas?: RenderElementToCanvas;
-    requestPublishFn?: (criteria: PublishCriteria) => Promise<PublishRequestResult>;
-  } = {},
-): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
-  return {
-    "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
-      if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
-        return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });
-      }
-      if (capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID) {
-        throw new Error(`no admin capability serves "${capabilityId}"`);
-      }
-      const result = await captureAdminScreenshotToolResult({ element: contentEl, renderElementToCanvas });
-      // Announce on success only: a failure (no content area attached, capture error, over budget)
-      // never actually showed the operator's screen to anyone, so nothing needs announcing — see
-      // `agent-screenshot-bus.ts`'s own module doc for why every REAL capture must be, though.
-      if (result.content.some((block) => block.type === "image")) publishScreenshotCaptured();
-      return result;
-    },
-  };
-}
-
 /**
  * Routes a `createFrontendSessionBridge` `onError` call to the right console level.
  *

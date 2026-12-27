@@ -463,6 +463,32 @@ interface VisitorCredentialFormProps {
   t?: (key: string) => string;
 }
 
+/** The native provider select; it uses the controller's saved/default choice and snapshot rules. */
+function VisitorProviderSelect({ preset, providerGroups, selectPresetById, t }: Pick<VisitorCredentialFormController, "preset" | "providerGroups" | "selectPresetById"> & {
+  t: (key: string) => string;
+}) {
+  const providerSelectId = useId();
+  return (
+    <div className="visitor-inline-field">
+      <label className="jini-field-label" htmlFor={providerSelectId}>{t("Provider")}</label>
+      <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
+        onChange={(event) => selectPresetById({ presetId: event.target.value })}
+        {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
+        {preset ? null : <option value="" disabled>{t("Custom endpoint")}</option>}
+        {providerGroups.map((group) => (
+          <optgroup key={group.label} label={t(group.label)}>
+            {group.options.map(({ preset: option, configured }) => (
+              <option key={option.id} value={option.id}>
+                {configured ? t("{name} (configured)").replace("{name}", () => option.title) : option.title}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function VisitorCredentialForm({
   useVisitorCredentialFormHook,
   useStoredCredentialHintHook,
@@ -490,8 +516,6 @@ export function VisitorCredentialForm({
     runTestConnection,
   } = useVisitorCredentialFormHook();
 
-  // The native provider select uses the controller's saved/default choice and snapshot rules.
-  const providerSelectId = useId();
   const apiKeyPlaceholder = useStoredCredentialHintHook({ stored, storedKeyIsForOtherEndpoint, storedCredentialHint, useAdminLocale: useAdminLocaleHook });
 
   if (loadState.status === "loading") return <p role="status">{t("Loading saved settings…")}</p>;
@@ -502,23 +526,7 @@ export function VisitorCredentialForm({
       {/* Same `jini-settings-byok` section wrapper `ExecutionTab` puts around its provider picker and
           form, so the form inherits the spacing the shared stylesheet already defines for it. */}
       <section className="jini-settings-section jini-settings-byok">
-        <div className="visitor-inline-field">
-          <label className="jini-field-label" htmlFor={providerSelectId}>{t("Provider")}</label>
-          <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
-            onChange={(event) => selectPresetById({ presetId: event.target.value })}
-            {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
-            {preset ? null : <option value="" disabled>{t("Custom endpoint")}</option>}
-            {providerGroups.map((group) => (
-              <optgroup key={group.label} label={t(group.label)}>
-                {group.options.map(({ preset: option, configured }) => (
-                  <option key={option.id} value={option.id}>
-                    {configured ? t("{name} (configured)").replace("{name}", () => option.title) : option.title}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+        <VisitorProviderSelect preset={preset} providerGroups={providerGroups} selectPresetById={selectPresetById} t={t} />
 
       {/* `canTestConnection` left at its default (true): the probe is real here. It posts the typed
           key to the same admin route the Settings screen uses, so it answers "is this key good?"
