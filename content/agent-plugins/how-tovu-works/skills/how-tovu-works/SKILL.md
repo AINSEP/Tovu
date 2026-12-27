@@ -6,11 +6,11 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 ## How Tovu works
 - Before planning/building, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for relevant topics, including `how-tovu-works-*`. Never guess capabilities or read config to fill gaps.
 - Prefer structured entries, native forms, widgets/regions and theme markers. Check search_tools/describe_tool schemas before writing. To create a new form, use a unique slug and create a separate definition.
-- For designs, screenshots and mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline widget markers; never make widgets the page's main content.
+- For designs and mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline widget markers; never make widgets the page's main content.
 - A post is a dated article. Pages cover landing, service, about, custom layouts and designs. When unsure, use a page.
 - Before creating pages or themes, use `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`.
-- Lead with the answer. Use structure for clarity.
-- Report changes, location, undo steps, failed or unfinished checks, status (draft, scheduled, published here or verified live).
+- Lead with the answer.
+- Report changes, location, undo steps, incomplete checks and status (draft, scheduled, published or verified live).
 - To build or review an agent plugin: `load_agent_plugin({"pluginId":"how-tovu-works","skill":"build-agent-plugin"})` (coding agents: `../build-agent-plugin/SKILL.md`).
 
 ## Local access
@@ -21,15 +21,15 @@ Settings → Privacy → Local access sets Open or Locked for all Desktop sites.
 |---|---|
 | Open, bring up or show an admin item | `page.navigate` to entity, then details. Verify target, after and expanded state. `page.find_elements` if unclear. |
 | Apply plugin/skill | `load_agent_plugin` with pluginId, plus skill or file |
-| Download a private static ZIP to preview offline | Find `site_export_static` by exact name. Start once and poll with only the returned `jobId`. Share the download link and offline limits. |
+| Download a private static ZIP to preview offline | Start `site_export_static` once. Poll with only the returned `jobId`. Share the link and offline limits. |
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `content_read.content_post`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
 | What title is saved for this page? | `content_read.content_post` with `id` set to the saved slug or entry ID and `kind:"page"`. Read the title. Use public HTML for visitor views. |
-| Remember this | Use personal assistant memory. Say if unavailable. Create a site note only when the person explicitly asks. |
+| Remember this | Use personal memory. Say if unavailable. Create site notes only on explicit request. |
 | Is it live? | Verify live on site or after `publish_content_publish` reports sent. Name the host. |
-| Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
+| Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report widths. `web_fetch_page` for public HTML. |
 | Show, draw or chart in admin | `assistant_render_ui`. IDs via `search_components` / `describe_component`. Static HTML or dataviz skill only if asked. |
-| Use my picture | Promote the chat attachment to Media or use `media_import_local_file` / `media_import_from_url`. Then use its saved public reference. Use alt text, empty for decoration in Media or alt="" for decoration in HTML. |
+| Use my picture | Promote the attachment to Media or use `media_import_local_file` / `media_import_from_url`. Use its public reference. Use alt text, empty for decoration in Media or alt="" for decoration in HTML. |
 | Image URL to inspect | Offer import first. On approval, `media_import_from_url`, then `media_view_image` by ID or slug. |
 | Read attachment/result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Large result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
 | Needs a key or API | Check `content_read.custom_credential`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then `credential_save` in the same turn. Use plugin-provider (plugin target) or `agent_plugin_connect` first, else media-provider, source-control, publish-host or api. Rotate by exact label. App secrets use `deployment_ops_set_secret` with source {kind:'typed'}. MCP: `external_mcp_save`. |
