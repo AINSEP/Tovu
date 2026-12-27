@@ -439,7 +439,8 @@ const SEARCH_INDEX_TABLES: SearchIndexTables = {
   retired: "search_index_retired",
 };
 
-const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row }) });
+// Older site schemas have no featured column. Preserve it when a row already supplies one.
+const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row: { featured: undefined, ...row } }) });
 /** The public URL a search hit links to: the sanitized public rendition, or the SVG passthrough. */
 function mediaSearchPublicPath({ record }: { readonly record: MediaRecord }, _optional = {}): string {
   const contentType = record.source.contentType ?? "";

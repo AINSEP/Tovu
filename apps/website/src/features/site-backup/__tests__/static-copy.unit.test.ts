@@ -8,7 +8,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import * as yauzl from "yauzl";
 import { JSDOM } from "jsdom";
-import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
+import { zipSiteExportFiles as zipFolderFiles } from "../share-zip.js";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { isStaticSitePath } from "@jini-ai/devops/backup/site/static-copy";
 import { captureStaticSite, staticDownloadLayout } from "../static-download-host.js";

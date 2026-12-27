@@ -34,7 +34,7 @@ import { selectArtifactStoreProvider } from "@jini-ai/platform/object-store/site
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { SITE_TEMP_PARENT } from "#src/platform/temp/site-temp-roots";
 import { toDeployTargetCredential } from "@jini-ai/devops/deploy/site/static-publish/credentials";
-import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
+import { zipSiteExportFiles } from "#src/features/site-backup/share-zip";
 
 interface ConfigureSiteSharingRequired {
   dbPath: string;
@@ -74,7 +74,7 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
       const registry = new SiteShareRegistry({ directory: resolveShareDirectory({ siteDir: resolvedSiteBinding.dir, dbPath, contentRoots }), now: () => routeDeps.clock.nowMs() });
       const credentials = composePublishCredentialSource({ workspaceId, executionMode: routeDeps.publishExecutionMode,
         dbDeps: { repo: routeDeps.vendorCredentialSetRepo, sealer: siteAssistantSecretSealer, loadDeployTargets: routeDeps.loadDeployTargets } });
-      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipFolderFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipSiteExportFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
         blockSecretLookingExports: async () => {
           const setting = await getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
             key: "blockSecretLookingExports", scopeContext: { workspaceId } });

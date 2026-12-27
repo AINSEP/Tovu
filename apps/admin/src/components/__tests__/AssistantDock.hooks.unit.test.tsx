@@ -899,14 +899,18 @@ describe("useLocalCliSelection", () => {
   });
 
   it("does not overwrite an operator's own pick made before the ledger's GET settles", () => {
+    const setExecutionConfig = stubSetExecutionConfig(DEFAULT_EXECUTION_CONFIG);
+    const persistWrite = vi.fn(() => new Promise<boolean>(() => {}));
     const { result, rerender } = renderHook(
       ({ configLoaded }) =>
-        useLocalCliSelection({ executionConfig: DEFAULT_EXECUTION_CONFIG, setExecutionConfig: vi.fn(), configLoaded }),
+        useLocalCliSelection({ executionConfig: DEFAULT_EXECUTION_CONFIG, setExecutionConfig, configLoaded }, { persistWrite }),
       { initialProps: { configLoaded: false } },
     );
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "gemini", model: "gemini-2.5-pro" }));
     expect(result.current.localCliSelection).toEqual({ agentId: "gemini", model: "gemini-2.5-pro" });
+
+    expect(persistWrite).toHaveBeenCalledOnce();
 
     // The GET resolves late, with a DIFFERENT saved selection — must not silently revert the pick
     // the operator already made, same race `useExecutionConfig`'s own `localWriteRef` guards.

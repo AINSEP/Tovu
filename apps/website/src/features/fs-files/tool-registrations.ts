@@ -7,11 +7,16 @@ import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
 import { writePreparedFiles } from '@jini-ai/cms/fs-files/write-files';
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
 import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, type AgentToolDefinition } from '@jini-ai/core';
-import { FS_FILES_READ_PERMISSION, FS_READ_FILE_TOOL_ID, getFsFilesAgentToolCatalog } from '@jini-ai/cms/fs-files/agent-tools';
+import { FS_FILES_READ_PERMISSION, FS_READ_FILE_TOOL_ID, getFsFilesAgentToolCatalog, type FsWriteLimits } from '@jini-ai/cms/fs-files/agent-tools';
 import { fsCustomRootMetadata } from '#src/contracts/core/tool-metadata/admin-parity';
 import { listFsFiles, MAX_FS_FILE_BYTES, readFsFile, resolveFsFilePath } from './fs-files.js';
 import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } from './site-file-request.js';
+
+/** Keep the same approved batch bounds now that the upstream writer delegates them to hosts. */
+export const TOVU_FS_WRITE_LIMITS = {
+  maxFiles: 50, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024,
+} satisfies FsWriteLimits;
 
 /**
  * This host's `fs-files` catalog: Jini's catalog bound to Tovu's three roots (`repo`/`site`/`custom`,
@@ -22,7 +27,7 @@ import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } fr
  * @complexity O(r) in the number of host roots.
  */
 export function getHostFsFilesAgentToolCatalog(): AgentToolDefinition[] {
-  return getFsFilesAgentToolCatalog({ rootIds: FS_ROOT_IDS, rootDescriptors: FS_ROOT_DESCRIPTORS, maxFileBytes: MAX_FS_FILE_BYTES })
+  return getFsFilesAgentToolCatalog({ rootIds: FS_ROOT_IDS, rootDescriptors: FS_ROOT_DESCRIPTORS, maxFileBytes: MAX_FS_FILE_BYTES, writeLimits: TOVU_FS_WRITE_LIMITS })
     .map(tool => tool.name === FS_READ_FILE_TOOL_ID ? { ...tool, metadata: fsCustomRootMetadata.fs_read_file } : tool);
 }
 
@@ -54,7 +59,7 @@ export const resolvePickedFolder = ({ routeDeps }: { routeDeps: FsFilesToolDeps 
   } });
 
 export const preparePickedFolderBatch = ({ routeDeps, files }: { routeDeps: FsFilesToolDeps; files: unknown }, _optional = {}) =>
-  prepareWithPorts({ routeDeps: { resolveFsRoots, resolveFsFilePath,
+  prepareWithPorts({ routeDeps: { resolveFsRoots, resolveFsFilePath, writeLimits: TOVU_FS_WRITE_LIMITS,
     get resolveRoots() { return routeDeps.resolveRoots; }, get siteBinding() { return routeDeps.siteBinding; },
     get workspaceId() { return routeDeps.workspaceId; },
   }, files });
@@ -70,7 +75,7 @@ export const buildFsFilesRegistrations = (
    *  `theme/tool-registrations.ts`'s identical `isShapeRejection` predicate for this domain's own two
    *  error classes. A genuine I/O failure (a permission-denied disk) is not one of these. */
   isShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsRootNotFoundError,
-  rootIds: FS_ROOT_IDS, readPermission: FS_FILES_READ_PERMISSION, catalog,
+  rootIds: FS_ROOT_IDS, readPermission: FS_FILES_READ_PERMISSION, catalog, writeLimits: TOVU_FS_WRITE_LIMITS,
   approvalToolHandler, refuseUnexpectedKeys, writePreparedFiles,
 });
 
