@@ -15,7 +15,7 @@ import {
 } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
-import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/assistant-tool-approval-policy";
+import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/index";
 import { pluginNoteCatalog, pluginNoteHandler } from "./write-note-tool.js";
 import type { OperatorLocaleDeps, AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { deliverHostPluginGuidance, isHostPluginFileRequest } from "@jini-ai/agent-plugins/site/host-plugin-guidance";
