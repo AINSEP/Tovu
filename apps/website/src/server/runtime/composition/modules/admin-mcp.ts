@@ -9,6 +9,7 @@ import {
 import type { AdminCommandSurface } from "#src/assistant/index";
 import { readAuthorizationCredential } from "#src/server/inbound/admin-http/authorization-header";
 import { currentCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { servingOriginFor } from "#src/server/inbound/shared/serving-origin";
 import type { RouteDeps } from "#src/server/routes/types";
 
@@ -67,32 +68,28 @@ export function registerAdminMcp({ router, deps, surface, reporter }: {
 }, _optional = {}): void {
   // Served by default; the assistant switch and the serving setting can each turn it off.
   if (!deps.adminAssistantEnabled || process.env.ADMIN_MCP_HTTP === "off") return;
-  router.all(MCP_PATH, async (req, res, next) => {
+  router.all(MCP_PATH, asyncRoute({ handler: async (req, res) => {
     res.set("Cache-Control", "no-store");
-    try {
-      // A browser-origin request must match the site reached through the trusted listener.
-      const origin = req.get("origin");
-      if (origin !== undefined && origin !== servingOriginFor({ req })) {
-        res.sendStatus(403);
-        return;
-      }
-      const credential = readAuthorizationCredential({ header: req.headers.authorization })
-        ? await currentCredential({ deps, req }) : null;
-      // Browser sessions and publish credentials carry different privileges from API keys.
-      if (credential?.kind !== "api_key") {
-        res.set("WWW-Authenticate", "Bearer").sendStatus(401);
-        return;
-      }
-      const commandSurface = await surfaceForPrincipal({ deps, surface, principalId: credential.principal.id });
-      const handler = createMcpHttpHandler(commandSurface, {
-        serverName: "site-admin", resolveContext: () => undefined, reporter,
-        maxRequestBodyBytes: BODY_LIMIT,
-      });
-      await createNodeMcpHttpHandler(handler, { reporter, bodyLimit: BODY_LIMIT })(req, res);
-    } catch (error) {
-      next(error);
+    // A browser-origin request must match the site reached through the trusted listener.
+    const origin = req.get("origin");
+    if (origin !== undefined && origin !== servingOriginFor({ req })) {
+      res.sendStatus(403);
+      return;
     }
-  });
+    const credential = readAuthorizationCredential({ header: req.headers.authorization })
+      ? await currentCredential({ deps, req }) : null;
+    // Browser sessions and publish credentials carry different privileges from API keys.
+    if (credential?.kind !== "api_key") {
+      res.set("WWW-Authenticate", "Bearer").sendStatus(401);
+      return;
+    }
+    const commandSurface = await surfaceForPrincipal({ deps, surface, principalId: credential.principal.id });
+    const handler = createMcpHttpHandler(commandSurface, {
+      serverName: "site-admin", resolveContext: () => undefined, reporter,
+      maxRequestBodyBytes: BODY_LIMIT,
+    });
+    await createNodeMcpHttpHandler(handler, { reporter, bodyLimit: BODY_LIMIT })(req, res);
+  } }));
 }
 
 async function surfaceForPrincipal({ deps, surface, principalId }: {

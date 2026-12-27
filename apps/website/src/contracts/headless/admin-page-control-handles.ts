@@ -1,6 +1,8 @@
 // Review the event handler and any shared dialog's final action when adding a handle.
 // Unknown handles keep the card. Row patterns enumerate the reviewed actions explicitly.
 const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
+  /* Behavior-reviewed plugin-add controls: input/disclosure/cancel or installation that stays off.
+   * Do not add destructive or publish controls here, including their final confirmation buttons. */
   // Plugin pickers and previews change local form state. The skills installer refuses collisions.
   /^plugins-row-[a-z0-9-]+-(?:details|inspect|settings|remove-cancel)$/,
   /^agent-plugin-row-[a-z0-9-]+-(?:details|inspect|manage|update|update-choose|update-choose-folder|update-replace|update-file-input|update-folder-input|update-dropzone|disable-cancel|remove-cancel)$/,
@@ -14,6 +16,8 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   'agent-plugin-add-file-input', 'agent-plugin-add-folder-input',
   'skills-add-url-input', 'skills-add-url', 'skills-add-files', 'skills-add-folder',
   'skills-add-files-input', 'skills-add-folder-input', 'skills-install-cancel', 'skills-install-confirm',
+  // Post/page editor: view switches, preview size and saving delete nothing, and the save tools
+  // already run without a card. Publish and delete buttons stay out.
   // The editor's Delete and Convert buttons only open a dialog. The dialog submits the mutation.
   /^(?:post|page)-(?:actions|header|back-to-list|title|slug|status|template-choice|view-live|save|delete)$/,
   /^(?:post|page)-(?:delete-confirm|save-unchanged-confirm)-cancel$/,
