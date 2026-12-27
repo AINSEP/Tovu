@@ -135,7 +135,7 @@
   },
   "widgets_get_region": {
     "id": "widgets_get_region",
-    "description": "Read one widget area’s placements in order.\nUse when: You want to inspect a sidebar, check broken widgets, or get the version before changing placements.\nDon't use when: You want to find all the places a particular widget appears. Use widgets_get_instance.\nArguments: Get the area key from widgets_list_regions.\nReturns: Read area.version for the next write, and placements for slot ids, widget titles and types, and broken links.\nSide effects: Reads the widget area without changing it.\nFails when: The area is missing or its placements are unavailable to you.",
+    "description": "Read one widget area’s placements in order.\nUse when: You want to inspect a sidebar, check broken widgets, or get the version before changing placements.\nDon't use when: You want to find all the places a particular widget appears. Use widgets_get_instance.\nArguments: Get the area key or area id from widgets_list_regions.\nReturns: Read area.version for the next write, and placements for slot ids, widget titles and types, and broken links.\nSide effects: Reads the widget area without changing it.\nFails when: The area is missing or its placements are unavailable to you.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
