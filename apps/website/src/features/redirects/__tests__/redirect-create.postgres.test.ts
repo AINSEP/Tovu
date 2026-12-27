@@ -49,7 +49,12 @@ test("postgres: concurrent creation checks the active redirect again after the f
   });
   await refused;
 
-  assert.deepEqual(await repoB.list({ workspaceId: input.workspaceId }), [record]);
+  assert.deepEqual(await repoB.list({ workspaceId: input.workspaceId }), [{
+    ...record,
+    sourceEntryId: undefined,
+    fromPathAtCapture: undefined,
+    toPathAtCapture: undefined,
+  }]);
   const revisions = await repoB.listRevisionsForTests({ redirectId: record.id });
   assert.equal(revisions.length, 1);
   assert.equal(revisions[0]?.state.toTarget, "/first");
