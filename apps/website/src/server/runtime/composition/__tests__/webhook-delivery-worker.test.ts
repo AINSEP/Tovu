@@ -7,6 +7,7 @@ import { InMemoryEventBus } from "@jini-ai/infra/events/memory-bus";
 import { RecordingHttpClient } from "@jini-ai/integrations/webhooks/site/http.memory";
 import { createFixedSecretSigner } from "@jini-ai/integrations/webhooks/site/signing";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { createIntegrationsModule, webhookEnvelopeStoreFor } from "../modules/integrations.js";
 import {
   describeWebhookTickError,
@@ -268,9 +269,10 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
       analyticsProvenance: { granted: true, subjectId: "visitor:local", consentProof: { receiptId: "private-consent-receipt", policyVersion: "1" } } },
   });
 
+  const { exporter, port } = createInMemoryOtel();
   const clock = fakeScheduler();
   const httpClient = new RecordingHttpClient({ responses: [{ status: 200, headers: {}, bodyText: "ok" }] });
-  const worker = startServingWebhookDeliveryWorker({ deps }, { httpClient, scheduler: clock.scheduler, intervalMs: 1_000 });
+  const worker = startServingWebhookDeliveryWorker({ deps: { ...deps, observability: port } }, { httpClient, scheduler: clock.scheduler, intervalMs: 1_000 });
   assert.deepEqual(clock.intervals.map((timer) => timer.ms), [1_000]);
   clock.fire();
   await worker.tick();
@@ -283,6 +285,11 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
   assert.match(httpClient.calls[0].request.headers["tovu-signature"], /^t=\d+,v1=[0-9a-f]{64}$/);
   const [row] = await deps.webhookDeliveryRepo.listBySubscription({ workspaceId: "workspace-1", subscriptionId: "sub-1", limit: 10 });
   assert.equal(row.status, "delivered");
+  const spans = exporter.getFinishedSpans().filter(span => span.name === "webhook.delivery.batch");
+  assert.equal(spans.length, 1);
+  assert.equal(spans[0].attributes.processed, 1);
+  assert.equal(spans[0].attributes.delivered, 1);
+  assertSpanOmits(spans[0], ["example.com", "shared-secret", "private-consent-receipt"]);
   await worker.stop();
 });
 

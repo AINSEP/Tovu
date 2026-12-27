@@ -6,6 +6,7 @@ import { TOVU_WEBHOOK_HEADERS } from "#src/features/webhooks/wire-headers";
 import type { WebhookSigner } from "@jini-ai/integrations/webhooks/site/signing";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
+import { createTracker } from "@jini-ai/observability/node";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { startWebhookDeliveryWorker, type WebhookDeliveryWorker, type WebhookDeliveryWorkerOptional } from "@jini-ai/integrations/webhooks";
 import { webhookEnvelopeStoreFor } from "./modules/integrations.js";
@@ -82,7 +83,8 @@ export function startServingWebhookDeliveryWorker(
   const { deps } = required;
   const { httpClient = createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }, { observability: deps.observability }), ...workerOptional } = optional;
   const envelopeStore: DeliveryEnvelopeStore = webhookEnvelopeStoreFor({ deliveryRepo: deps.webhookDeliveryRepo });
-  const processDue = ({ signal }: { signal: AbortSignal }) => processDueDeliveries({ deps: {
+  const tracker = createTracker({ observability: deps.observability });
+  const deliveryDeps = {
     deliveryRepo: deps.webhookDeliveryRepo,
     subscriptionRepo: deps.webhookSubscriptionRepo,
     envelopeStore,
@@ -90,7 +92,24 @@ export function startServingWebhookDeliveryWorker(
     signer: deps.webhookSigner,
     headers: TOVU_WEBHOOK_HEADERS,
     clock: deps.clock,
-  } }, { signal, isAgentEnabled: agentWorkAllowedFor({ deps }) });
+  };
+  const isAgentEnabled = agentWorkAllowedFor({ deps });
+  const processDue = ({ signal }: { signal: AbortSignal }) => tracker.trace({
+    name: "webhook.delivery.batch",
+    run: async span => {
+      const result = await processDueDeliveries({ deps: deliveryDeps }, { signal, isAgentEnabled });
+      // A pass can return normally after scheduling retries. Record the delivery outcome separately
+      // from a thrown worker failure, using counts that carry no subscription or payload data.
+      span.setOutcome({
+        outcome: signal.aborted ? "cancelled" : result.failed > 0 ? "delivery_failed" : "completed",
+        failed: !signal.aborted && result.failed > 0,
+        attributes: {
+          processed: result.processed, delivered: result.delivered, failed: result.failed,
+          dead: result.dead, paused: result.paused ?? 0,
+        },
+      });
+    },
+  });
   return startWebhookDeliveryWorker({ processDue }, workerOptional);
 }
 
