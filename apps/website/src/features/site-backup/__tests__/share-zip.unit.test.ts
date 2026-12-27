@@ -322,7 +322,7 @@ test("a live signal lets the share encode", { timeout: 120000 }, async () => {
 // this runtime's own tag), so it pads the manifest; the site name is capped at 200 characters.
 test("a manifest over 2 MiB is refused before encoding", { timeout: 120000 }, async () => {
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 2 MiB."));
+  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 8 MiB."));
   assert.equal(calls.length, 0);
 });
 

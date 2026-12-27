@@ -181,7 +181,7 @@ test("decode drops unknown fields rather than rejecting the whole payload", () =
 test("decode drops non-string/oversized/wrong-typed entries from types and items, one at a time", () => {
   const encoded = encodeURIComponent(
     JSON.stringify({
-      types: ["page", 42, "", "x".repeat(500), "menu"],
+      types: ["page", 42, "", "x".repeat(501), "menu"],
       items: [null, "About", { nested: true }],
       overwrite: "true", // not a boolean — dropped, not coerced
     })
@@ -190,10 +190,10 @@ test("decode drops non-string/oversized/wrong-typed entries from types and items
 });
 
 test("decode caps an oversized types/items array rather than rejecting it", () => {
-  // Short entries, so the array-length cap (50) is what trips here, not the overall query-size cap.
-  const encoded = encodeURIComponent(JSON.stringify({ types: Array.from({ length: 60 }, (_, i) => `t${i}`) }));
+  // Short entries, so the array-length cap (500) is what trips here, not the overall query-size cap.
+  const encoded = encodeURIComponent(JSON.stringify({ types: Array.from({ length: 510 }, (_, i) => `t${i}`) }));
   const decoded = decodePublishCriteriaFromQuery({ raw: encoded });
-  assert.equal(decoded?.types?.length, 50);
+  assert.equal(decoded?.types?.length, 500);
 });
 
 // S3's `admin.publish_content` tool-call input parser — stricter than the query decoder above, since

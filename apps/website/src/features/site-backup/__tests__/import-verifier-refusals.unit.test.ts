@@ -159,7 +159,8 @@ test("declared and expanded sizes are bounded before buffering", { timeout: 1200
   for (const item of [{ ...file("manifest.json", Buffer.from("{}")), declaredSize: undefined }, file("manifest.json", Buffer.from("short"), 10), file("manifest.json", Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1), 1)]) await refuses([item], INVALID(/^(?:ZIP declared and actual size differ|Expanded ZIP bytes exceed)/));
   const tooLarge = [...entries(), file("themes/site/large.txt", Buffer.alloc(0), SHARE_LIMITS.maxFileBytes + 1)];
   await refuses(tooLarge, { code: "LIMIT_EXCEEDED", message: "Share file 'themes/site/large.txt' exceeds the 100 MiB ordinary-file cap." });
-  await refuses(Array.from({ length: 2001 }, (_, n) => file("themes/site/" + n, Buffer.alloc(0))), INVALID("Import exceeds the 2,000-entry cap."));
+  // The "2,000" text is fixed inside @jini-ai/devops; the count it enforces is SHARE_LIMITS.maxFiles.
+  await refuses(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, n) => file("themes/site/" + n, Buffer.alloc(0))), INVALID("Import exceeds the 2,000-entry cap."));
   await assert.rejects(verify(entries(), { archive: Buffer.allocUnsafeSlow(SHARE_LIMITS.maxArchiveBytes + 1) }), INVALID("Import exceeds the 300 MiB archive cap."));
 });
 test("database and media edits refuse while code edits warn and quarantine the whole unit", { timeout: 120000 }, async () => {

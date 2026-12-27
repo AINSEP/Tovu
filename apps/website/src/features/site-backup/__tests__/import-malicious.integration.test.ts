@@ -373,7 +373,7 @@ test("verifier refuses malformed manifest contracts before invoking the database
     ["manifest lists itself", m => { m.files[0].path = "manifest.json"; }],
     ["unrecognized scope", m => { m.files[0].path = "unknown/content.txt"; }],
     ["missing settings inventory", m => { m.files = m.files.filter((f: any) => f.path !== "settings.json"); }],
-    ["oversized manifest inventory", m => { m.files = Array(2000).fill(m.files[0]); }],
+    ["oversized manifest inventory", m => { m.files = Array(SHARE_LIMITS.maxFiles).fill(m.files[0]); }],
   ];
   for (const [label, change] of mutations) await t.test(label, { timeout: 120000 }, async () => {
     await assert.rejects(verifySiteImport({ archive: await pack(mutateManifest(items, change)), reader, schema: h.plan.schema, sanitize: async () => assert.fail("invalid manifest must not invoke database owner") }), { code: "INVALID_ARCHIVE" });
