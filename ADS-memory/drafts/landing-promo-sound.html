@@ -1,0 +1,54 @@
+<!-- Insert this fragment after the home page's promo video embed, inside the hero-video figure. -->
+<style>
+[data-od-id="hero-video"]:has(> .promo-video-sound) {
+  position: relative;
+}
+[data-od-id="hero-video"] > .promo-video-sound {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #fff;
+  border-radius: 9999px;
+  background: #181818;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+[data-od-id="hero-video"] > .promo-video-sound:hover {
+  background: #363636;
+}
+[data-od-id="hero-video"] > .promo-video-sound:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #181818;
+}
+</style>
+<button type="button" class="promo-video-sound" hidden>Sound on</button>
+<script>
+(() => {
+  const figure = document.currentScript.closest('[data-od-id="hero-video"]');
+  const button = figure?.querySelector(':scope > .promo-video-sound');
+  const video = figure?.querySelector('video');
+  // An unresolved embed can render a placeholder instead of a player.
+  if (!button || !video) return;
+
+  const syncLabel = () => {
+    button.textContent = video.muted ? 'Sound on' : 'Mute';
+  };
+  const syncAvailability = () => {
+    button.hidden = Boolean(video.error);
+  };
+  button.addEventListener('click', () => {
+    video.muted = !video.muted;
+    syncLabel();
+  });
+  video.addEventListener('volumechange', syncLabel);
+  video.addEventListener('error', syncAvailability);
+  video.addEventListener('loadedmetadata', syncAvailability);
+  syncLabel();
+  syncAvailability();
+})();
+</script>
