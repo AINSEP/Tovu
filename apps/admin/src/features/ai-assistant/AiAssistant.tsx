@@ -463,7 +463,7 @@ interface VisitorCredentialFormProps {
   t?: (key: string) => string;
 }
 
-/** The native provider select; it uses the controller's saved/default choice and snapshot rules. */
+/** The visitor assistant's provider picker. The native provider select uses the controller's saved/default choice and snapshot rules. */
 function VisitorProviderSelect({ preset, providerGroups, selectPresetById, t }: Pick<VisitorCredentialFormController, "preset" | "providerGroups" | "selectPresetById"> & {
   t: (key: string) => string;
 }) {
