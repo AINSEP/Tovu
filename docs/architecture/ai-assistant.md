@@ -109,3 +109,16 @@ around committed writes, and approval replay. Run the same cases against each
 supported transport. The shared executor owns generic enforcement. The site
 supplies identity, context selection, and the visible approval surface. Live
 provider conformance and persistent memory controls require follow-up.
+
+## External MCP access to site tools
+
+A serving process with the admin assistant enabled mounts a stateless, read-only
+Streamable HTTP endpoint at `/api/admin/v1/mcp`. It is on by default; set
+`ADMIN_MCP_HTTP=off` to turn it off. Send an admin API key as a Bearer
+credential. The key resolves to its principal in the serving workspace, and only
+keys with `workspace.manage` see `content_read.workspace`. Browser sessions are
+refused, and the key and its grant are rechecked on every request.
+
+Do not add writes here until the admin can display a pending action to an
+authorized human and bind their approval to the exact invocation. A
+client-provided confirmation field cannot substitute for the approval card.

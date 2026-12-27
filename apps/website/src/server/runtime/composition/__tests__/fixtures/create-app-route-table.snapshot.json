@@ -611,6 +611,7 @@
   "  3 route post /internal/agent-plugin-preflight [<anonymous>>jsonParser><anonymous>]",
   "  4 route post /internal/agent-plugin-preflight [<anonymous>]",
   "  5 route post /internal/desktop-mcp-capability [requireLocalAdmission><anonymous>>jsonParser>receiveCapability]",
+  "  6 route _all /api/admin/v1/mcp [<anonymous>]",
   "15 use parsePublicJsonBody /",
   "16 use <anonymous> ^\\/api\\/p\\/?(?=\\/|$)",
   "17 use respondToOversizedBodyOrClose ^\\/api\\/p\\/?(?=\\/|$)",

@@ -4,6 +4,7 @@
  * handed in by `createApp`. Registration order is behaviour. Moved verbatim out of `app.ts`.
  */
 
+import { registerAdminMcp } from "../modules/admin-mcp.js";
 import { createAssistantModule } from "../modules/assistant.js";
 import { createAssistantChatsModule } from "../modules/assistant-chats.js";
 import { createAssistantSettingsModule } from "../modules/assistant-settings.js";
@@ -139,7 +140,10 @@ function bootAssistantByok(
   byokAssistantModule.registerAdminToolCallRoute({ app, errors });
 
   // Export/inspection apps keep federation cold; only serving composition binds process listeners.
-  if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+  if (options.activateAssistantFederation) {
+    byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+    registerAdminMcp({ router: internalRouter, deps: routeDeps, surface: byokAssistantModule.toolSurface, reporter: errors.reporter });
+  }
 
   return byokAssistantModule;
 }
