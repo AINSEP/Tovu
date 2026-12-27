@@ -737,6 +737,14 @@ export function ensureAssistantDaemonStarted(): DaemonSupervisorActionResult {
   return { ok: true };
 }
 
+/** A first message waits on this gate, so a slow one says which half was slow: the boot seeders
+ * or the child's own start. A warm child answers at once and adds nothing to the log. */
+function logSlowReadiness({ askedAt, preparedAt, outcome }: { askedAt: number; preparedAt: number; outcome: string }): void {
+  const doneAt = performance.now();
+  if (doneAt - askedAt < 2_000) return;
+  console.log(`[daemon-supervisor] agent daemon ${outcome} after ${Math.round(doneAt - askedAt)}ms: preparation ${Math.round(preparedAt - askedAt)}ms, start ${Math.round(doneAt - preparedAt)}ms`);
+}
+
 /** The shared demand gate: seeders first, then Jini's single-flight 30s discovery deadline.
  * @returns Resolves only for our live child; rejects on shutdown, ineligibility or readiness failure.
  * @complexity O(1) host work; Jini bounds and schedules discovery polling.
@@ -748,9 +756,18 @@ export async function ensureAssistantDaemonReady(
   if (shutdownRequested) throw new Error("shutting down");
   if (delegated) { await delegated.ready(); return; }
   if (!singleton) throw new Error("the assistant daemon lifecycle is not configured");
-  await prepareStart?.();
-  signal?.throwIfAborted();
-  await singleton.ensureReady({}, { signal });
+  const askedAt = performance.now();
+  let preparedAt = askedAt;
+  let outcome = "failed";
+  try {
+    await prepareStart?.();
+    preparedAt = performance.now();
+    signal?.throwIfAborted();
+    await singleton.ensureReady({}, { signal });
+    outcome = "ready";
+  } finally {
+    logSlowReadiness({ askedAt, preparedAt, outcome });
+  }
   // Our identity-matched child is live, so a latch from an earlier slow readiness wait is stale.
   clearAssistantDaemonFailure();
 }
