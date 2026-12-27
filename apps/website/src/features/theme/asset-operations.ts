@@ -6,7 +6,8 @@ import { listThemeFiles } from "./theme-file-listing.js";
 import { renameThemeFile } from "@jini-ai/cms/themes/files/moves";
 import { themeFileMovePorts } from "./theme-file-write-ports.js";
 import { ThemePathError } from "./theme-files.js";
-import { isInsideCompiledSourceDir, isSourceDirWritableExtension, isTrashedThemePath, trashDestinationFor, validateFileIdentityChange } from "./file-identity-lock.js";
+import { fileGroup, isInsideCompiledSourceDir, isSourceDirWritableExtension, isTrashedThemePath, trashDestinationFor, validateFileIdentityChange } from "./file-identity-lock.js";
+import { findScriptReference, isAddedScript } from "./added-script.js";
 import { loadTheme, type DiscoveredTheme } from "./theme.js";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 
@@ -46,7 +47,7 @@ export interface ThemeToolDeps {
 }
 
 /** The roster slice file moves and reloads read; Explore's content-route deps carry no active-theme reader. */
-type ThemeRosterDeps = Pick<ThemeToolDeps, "themes" | "themesDir">;
+type ThemeRosterDeps = Pick<ThemeToolDeps, "themes" | "themesDir" | "packageThemesDir">;
 
 /** Raised when `themeId` names no discovered theme. Its own class so the handler layer can decorate
  * it with the published schema — a wrong id is a shape problem a different input fixes. */
@@ -188,6 +189,25 @@ export function reloadThemeInPlace({ routeDeps, theme, themeId }: { routeDeps: T
   return reloaded;
 }
 
+/** The identity lock, with one exception: a script added to an authored theme (absent from its
+ * stored original) that no theme file names may be trashed. A file that can be created must be
+ * removable, and the lock exists only to protect references. */
+function assertTrashAllowed(
+  { deps, theme, relativePath }: { deps: ThemeRosterDeps; theme: DiscoveredTheme; relativePath: string },
+  _options: Record<string, never> = {},
+): void {
+  const writeScope = resolveThemeFileWriteScope({ manifest: theme.manifest, relativePath });
+  const lock = validateFileIdentityChange({ theme, path: relativePath, writeScope, action: "trashed" });
+  if (!lock) return;
+  const addedScript = lock.code === "READ_ONLY_FILE"
+    && fileGroup({ relativePath, apiVersion: theme.manifest.apiVersion }) === "script"
+    && !isInsideCompiledSourceDir({ theme, relativePath, writeScope })
+    && isAddedScript({ deps, theme, scriptPath: relativePath });
+  if (!addedScript) throw new ThemeFileIdentityLockedError({ message: lock.error });
+  const referrer = findScriptReference({ themeDir: theme.dir, themesRoot: deps.themesDir, scriptPath: relativePath });
+  if (referrer) throw new ThemeFileIdentityLockedError({ message: `'${relativePath}' cannot be trashed while ${referrer} still refers to it — remove that reference first` });
+}
+
 /**
  * Move one theme file to restorable trash and refresh the live theme/preview snapshot.
  * Shared by Explore and the assistant so neither deletion surface can discard bytes.
@@ -215,9 +235,7 @@ export function trashThemeFile(
   // un-trashable, for the identical reasons theme_delete_file was never wired at all (see
   // `agent-tools.ts`'s header — losing a required file still drops the theme to 'invalid',
   // and nothing tracks what still references a script/other file by its old location).
-  const writeScope = resolveThemeFileWriteScope({ manifest: theme.manifest, relativePath });
-  const lock = validateFileIdentityChange({ theme, path: relativePath, writeScope, action: "trashed" });
-  if (lock) throw new ThemeFileIdentityLockedError({ message: lock.error });
+  assertTrashAllowed({ deps, theme, relativePath });
 
   const existingPaths = new Set(listThemeFiles({ themeDir: theme.dir, themesRoot: deps.themesDir }));
   const trashedPath = trashDestinationFor({ relativePath, existingPaths });

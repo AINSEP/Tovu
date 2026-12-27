@@ -157,6 +157,24 @@ test("theme_trash_file refuses a script (.js) file — the owner's own words: sc
   assert.equal(existsInTheme(themesDir, "main.js"), true);
 });
 
+test("theme_trash_file removes a script added after the theme's original, once nothing refers to it", async () => {
+  const { deps, themesDir } = fakeRouteDeps();
+  // The stored original holds main.js, so only the later extra.js counts as added.
+  fs.cpSync(path.join(themesDir, "plain"), path.join(themesDir, "__original-themes__", "static", "plain"), { recursive: true });
+  const themeDir = path.join(themesDir, "plain");
+  fs.mkdirSync(path.join(themeDir, "scripts"));
+  fs.writeFileSync(path.join(themeDir, "scripts", "extra.js"), "console.log('extra')", "utf8");
+  const page = path.join(themeDir, "pages", "index.html");
+  fs.writeFileSync(page, '<html><body><script src="../scripts/extra.js"></script></body></html>', "utf8");
+
+  await assert.rejects(() => trashFile(deps, { themeId: "plain", path: "scripts/extra.js" }), /while pages\/index\.html still refers to it/);
+  await assert.rejects(() => trashFile(deps, { themeId: "plain", path: "main.js" }), /read-only in Explore and cannot be trashed/);
+
+  fs.writeFileSync(page, "<html><body>x</body></html>", "utf8");
+  await trashFile(deps, { themeId: "plain", path: "scripts/extra.js" });
+  assert.equal(existsInTheme(themesDir, "scripts/extra.js"), false);
+});
+
 test("theme_trash_file refuses an 'other'-group file (.md), the same as rename would", async () => {
   const { deps, themesDir } = fakeRouteDeps();
   await assert.rejects(() => trashFile(deps, { themeId: "plain", path: "NOTES.md" }), /read-only in Explore and cannot be trashed/);
