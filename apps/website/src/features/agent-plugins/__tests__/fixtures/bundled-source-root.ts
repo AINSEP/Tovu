@@ -3,6 +3,7 @@ import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { projectBundledAgentPluginMcp } from "../../../../../../../development/scripts/compose-bundled-agent-plugins.mjs";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 import { RETIRED_BUNDLED_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "../../bundled-catalog.js";
 import { forceRemove } from "./force-remove.js";
@@ -27,7 +28,9 @@ export interface DisposableSourceRoot {
 async function copyPlugins(root: string, pluginIds: Iterable<string>): Promise<void> {
   for (const pluginId of pluginIds) {
     if (RETIRED_BUNDLED_AGENT_PLUGINS.has(pluginId)) continue;
-    await cp(agentPluginSourceDir({ pluginId }), path.join(root, pluginId), { recursive: true });
+    const pluginDir = path.join(root, pluginId);
+    await cp(agentPluginSourceDir({ pluginId }), pluginDir, { recursive: true });
+    if (SELECTED_AGENT_PLUGIN_PACKAGES.has(pluginId)) projectBundledAgentPluginMcp({ pluginDir });
   }
 }
 
@@ -81,7 +84,11 @@ export function processComposedBundledSourceRootSync(): string {
   mkdirSync(cacheRoot, { recursive: true });
   const root = mkdtempSync(path.join(cacheRoot, "tovu-composed-bundle-"));
   cpSync(path.join(REPO_ROOT, "content", "agent-plugins"), root, { recursive: true });
-  for (const pluginId of SELECTED_AGENT_PLUGIN_PACKAGES.keys()) cpSync(agentPluginSourceDir({ pluginId }), path.join(root, pluginId), { recursive: true });
+  for (const pluginId of SELECTED_AGENT_PLUGIN_PACKAGES.keys()) {
+    const pluginDir = path.join(root, pluginId);
+    cpSync(agentPluginSourceDir({ pluginId }), pluginDir, { recursive: true });
+    projectBundledAgentPluginMcp({ pluginDir });
+  }
   process.once("exit", () => rmSync(root, { recursive: true, force: true }));
   processRootSync = root;
   return root;
