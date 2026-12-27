@@ -37,17 +37,17 @@ const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8")
 const { handler: beforeQuitHandler, runnable: runnableBeforeQuitHandler } = extractBeforeQuit({ source });
 
 test('the entry defines lifecycle cleanup that clears maintenance, retries and recovering windows', () => {
-  const timer = {};
-  const cleared: unknown[] = [];
+  let cancellations = 0;
+  const timer = { cancel: () => { cancellations++; } };
   let disposals = 0;
   const recoveringSiteWindows = new Map([['/site', {}]]);
   const stop = sourceFunction({ source, name: 'stopSiteLifecycle' }, { bindings: {
-    clearInterval: (value: unknown) => { cleared.push(value); }, siteMaintenanceTimer: timer,
+    siteMaintenanceTimer: timer,
     siteLifecycle: { dispose: () => { disposals++; } }, recoveringSiteWindows,
   } });
   stop();
   stop();
-  assert.deepEqual(cleared, [timer, undefined]);
+  assert.equal(cancellations, 1);
   assert.equal(disposals, 2);
   assert.equal(recoveringSiteWindows.size, 0);
 });

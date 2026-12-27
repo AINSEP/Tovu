@@ -809,10 +809,7 @@ function expectedThemeFileVersion({ savedSource, version }: { savedSource: strin
   return version.content === savedSource && version.hash !== undefined ? { expectedHash: version.hash } : {};
 }
 
-export function useThemeExplore(
-  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
-  { pageId, fileId }: ThemeExploreOptions = {},
-): ThemeExploreController {
+function useCachedThemeReads({ themeId, port }: { themeId: string; port: ThemeExplorePort }): ThemeExplorePort {
   const detailKey = useMemo(() => ["themes", "detail", themeId] as const, [themeId]);
   // One definition of "read this theme's detail", used both as the loader's own default fetch and by
   // `cachedReads.getThemeDetail` below for any id.
@@ -823,10 +820,17 @@ export function useThemeExplore(
   // No default fetch: every file read names its own `["themes", "file", id, path]` key and fetch (see
   // `cachedReads.getThemeFile`), so an argument-less `load()` here would be a bug — the loader rejects it.
   const sourceLoader = useCachedLoader<Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>>({ key: sourceKey }, { staleTime: 0 });
-  const cachedReads = useMemo<ThemeExplorePort>(() => ({ ...port,
+  return useMemo<ThemeExplorePort>(() => ({ ...port,
     getThemeDetail: ({ themeId: id }, _options = {}) => detailLoader.load({ key: ["themes", "detail", id], fetch: detailFetchFor(id) }),
     getThemeFile: ({ themeId: id, path }, _options = {}) => sourceLoader.load({ key: ["themes", "file", id, path], fetch: () => port.getThemeFile({ themeId: id, path }) }),
   }), [port, detailLoader, sourceLoader, detailFetchFor]);
+}
+
+export function useThemeExplore(
+  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
+  { pageId, fileId }: ThemeExploreOptions = {},
+): ThemeExploreController {
+  const cachedReads = useCachedThemeReads({ themeId, port });
   const listingKey = useMemo(() => ["themes", "explore", themeId] as const, [themeId]);
   const fetchListing = useCallback(() => fetchThemeExploreState({ themeId, port: cachedReads }), [themeId, cachedReads]);
   const listingQuery = useFetchQuery({ key: listingKey, fetch: fetchListing }, { staleTime: 0 });

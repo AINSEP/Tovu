@@ -148,8 +148,8 @@ test("the bound supervisor callback cleans up park and crash exits and warns onc
   ]);
   assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.incidentId, errorId);
-  assert.match(source, /setInterval\([\s\S]*?30_000\)/);
-  assert.match(source, /clearInterval\(siteMaintenanceTimer\)/);
+  assert.match(source, /siteMaintenanceTimer = startPeriodicWork\(\{ ms: 30_000, run:/);
+  assert.match(source, /siteMaintenanceTimer\?\.cancel\(\)/);
 });
 
 test("quitting stops a running archive import inside the awaited quit drain", () => {

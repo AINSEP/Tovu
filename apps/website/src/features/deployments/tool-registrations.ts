@@ -1,4 +1,4 @@
-import { buildPublishHistoryRegistrations, type PublishHistoryToolDeps } from './publish-history-read.js';
+import { buildPublishHistoryRegistrations, publishHistoryRisk, type PublishHistoryToolDeps } from './publish-history-read.js';
 import { buildDeploymentsRegistrations as buildWithPorts, deploymentsDerivedRisk,
   type DeploymentsToolDeps as JiniDeploymentsToolDeps } from '@jini-ai/devops/deploy/site/tool-registrations';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -36,7 +36,7 @@ export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, { 
     startExportRun: (required, options) => startExportRun(required, { ...options, ...(errors ? { errors } : {}) }) })];
 }
 export function contributeDeploymentsTools(ports: DeploymentsExportPorts) {
-  return { domain: 'deployments', build: (routeDeps: DeploymentsToolDeps) => buildDeploymentsRegistrations(routeDeps, ports), risk: deploymentsDerivedRisk };
+  return { domain: 'deployments', build: (routeDeps: DeploymentsToolDeps) => buildDeploymentsRegistrations(routeDeps, ports), risk: new Map([...deploymentsDerivedRisk, ...publishHistoryRisk]) };
 }
 
 export { contributePublishCredentialVerifyTools } from "./publish-credential-verify-tool.js";
