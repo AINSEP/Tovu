@@ -34,11 +34,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveDesktopRoots } from "./packaged-paths.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const MAIN_PATH = path.join(__dirname, "main", "index.ts");
-const rawSource = fs.readFileSync(MAIN_PATH, "utf8");
+const rawSource = readMainSources();
 const source = rawSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
 
 /** The sites-home deps literal `buildProjectDeps` returns, up to its own closing `};`. */
@@ -85,7 +85,8 @@ test("the deps carry the transitions store, or every start and stop reports the 
 
 test("the deps carry a scan root and the recently-opened list for the scan to read", () => {
   const depsBlock = projectDepsBlock();
-  assert.match(depsBlock, /siteScanRoots: SITE_SCAN_ROOTS/);
+  assert.match(depsBlock, /^\s*siteScanRoots,$/m);
+  assert.match(source, /const projectWiring: ProjectWiring = \{[^;]*siteScanRoots: SITE_SCAN_ROOTS,/);
   assert.match(depsBlock, /recentSiteDirs: \(\) => existingRecentSiteDirs\(\{ statePath: sitesCtx\.statePath \}, \{ workspace: sharedSites \}\)/);
 });
 

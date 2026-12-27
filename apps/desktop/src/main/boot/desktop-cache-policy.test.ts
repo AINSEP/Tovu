@@ -94,7 +94,10 @@ test("T-1.1 switch set before ready", () => {
   assert.deepEqual(late.switch, { state: "skipped", reason: "after-ready" });
   // Production order: after the profile (`userData`) is selected and before `app.whenReady()`.
   const main = fs.readFileSync(path.join(DESKTOP_ROOT, "src/main/index.ts"), "utf8");
-  const bind = main.indexOf("bindDesktopCachePolicy(");
+  // The entry binds the profile's storage at module load; that binding is what calls the cache policy.
+  const storage = fs.readFileSync(path.join(DESKTOP_ROOT, "src/main/boot/profile-storage.ts"), "utf8");
+  assert.ok(storage.includes("cache: bindDesktopCachePolicy({"), "the profile storage binding applies the cache policy");
+  const bind = main.indexOf("bindProfileStorage(");
   assert.ok(bind > main.indexOf("applyUserDataDir({"), "bound after the profile is selected");
   assert.ok(bind > 0 && bind < main.indexOf("app.whenReady().then("), "bound before ready");
 });

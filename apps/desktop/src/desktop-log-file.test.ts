@@ -7,6 +7,7 @@ import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installDesktopLogFile } from "./desktop-log-file.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 function fakeConsole(printed: string[]): Console {
   const record = (message: string) => { printed.push(message); };
@@ -58,7 +59,7 @@ test("a log folder that cannot be written never throws", (t) => {
 });
 
 test("the shell installs the log and gives it site and daemon output", () => {
-  const source = readFileSync(fileURLToPath(new URL("./main/index.ts", import.meta.url)), "utf8");
+  const source = readMainSources();
   assert.match(source, /installDesktopLogFile\(\{ filePath: path\.join\(app\.getPath\("userData"\), "logs", "main\.log"\) \}\)/);
   assert.match(source, /desktopLog\.watchWindows\(\{ app \}\)/);
   assert.match(source, /desktopLog\.mirror\(\{ source: "daemon" \}\)/);

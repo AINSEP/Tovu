@@ -16,6 +16,7 @@ import { sourceFunction } from "./renderer/source.test-support.ts";
 import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { registerWorkspaceChatIpc, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
 
@@ -109,7 +110,7 @@ test("sites home stays on the runner stubs unless TOVU_DESKTOP_EMBEDDED_CHAT is 
 test("desktop app creates one runtime outside window/site callbacks", async () => {
   const declarations = source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [];
   assert.equal(declarations.length, 1);
-  assert.equal((source.match(/createNativeAgentRuntime\(/g) ?? []).length, 1);
+  assert.equal((readMainSources().match(/createNativeAgentRuntime\(/g) ?? []).length, 1);
   let creations = 0;
   const env = { PATH: "/fixture/desktop", CODEX_DISABLE_PLUGINS: "1" };
   const context = vm.createContext({

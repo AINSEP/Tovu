@@ -13,13 +13,14 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { runInNewContext } from "node:vm";
 import { pathToFileURL } from "node:url";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const source = readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
+const source = readMainSources();
 
 test("the theme stream fetches through the site's own partition, sending its admin cookies", () => {
   const start = source.indexOf("const siteThemePreviews = createSiteThemePreviewSubscriptions(");
   assert.notEqual(start, -1, "expected the theme-preview controller in the entry");
-  const block = source.slice(start, source.indexOf("\n} });", start));
+  const block = source.slice(start, source.indexOf("} });", start));
   assert.match(block, /partition: sitePartition\(\{ siteDir \}\)/);
   assert.match(block, /fetchThemePreview\(\{ partition: target\.partition, url: String\(url\), init: \{ \.\.\.init, credentials: "include" \} \}\)/);
 });
@@ -38,12 +39,13 @@ test("theme previews reject webview guests even when their owning window is Site
   // Anchored on the theme-preview registration: other sites-home-only channels have a guard too.
   const binding = source.match(/registerSiteThemePreviewIpc\(\{[^\n]*\n\s*allowed: (\(\{ sender \}\) => [^\n]+),\n/);
   assert.ok(binding, "the theme-preview IPC must have a sender guard");
+  // The guard's `shellUrl` is the entry's sites home renderer page, handed to the app-wide IPC wiring.
+  assert.match(source, /function registerAppWideIpc\(\): void \{\n\s*const shellUrl = pathToFileURL\(SITES_RENDERER_PATH\)\.href;/);
   // Exercise the entry's actual predicate without importing Electron's main-process entry.
   // Electron resolves both these contents to the owning Sites Home window.
   const allowed = runInNewContext(stripTypeScriptTypes(`(${binding[1]});`), {
     BrowserWindow: { fromWebContents: () => ({ webContents: home }) },
-    SITES_RENDERER_PATH: sitesPath,
-    pathToFileURL,
+    shellUrl: pathToFileURL(sitesPath).href,
   }) as (required: { sender: { isDestroyed(): boolean; getURL(): string } }) => boolean;
   assert.equal(allowed({ sender: home }), true, "Sites Home keeps its theme preview subscriptions");
   assert.equal(allowed({ sender: guest }), false, "the guest must not inherit its host window's trust");

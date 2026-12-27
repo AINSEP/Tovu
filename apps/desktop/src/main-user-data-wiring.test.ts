@@ -15,9 +15,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const MAIN_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "main", "index.ts");
-const source = fs.readFileSync(MAIN_PATH, "utf8");
+const source = readMainSources();
 
 /** The one module-scope `applyUserDataDir(` call (the only `setPath("userData", …)` is inside it). */
 const APPLY_USER_DATA = /^const userDataProfile = applyUserDataDir\(/m;

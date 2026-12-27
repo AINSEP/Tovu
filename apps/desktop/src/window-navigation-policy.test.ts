@@ -37,6 +37,7 @@ import {
   isShellPageUrl,
 } from "@jini-ai/desktop-host/electron/navigation-policy";
 import type { ElectronNavigableContents as NavigableContents, WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The sign-in handoff reaches the window session through the tracked fetch adapter.
@@ -303,7 +304,7 @@ test("isShellPageUrl refuses foreign pages and garbage without throwing", () => 
 // (`src/main/index.ts`), which imports "electron" at module scope and cannot load under node --test.
 // `isShellPageUrl` itself is covered above; this pins only that the entry feeds it the live inputs.
 test("main.ts registers the speech channels with the shell-page sender check and incident reporter", () => {
-  const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
+  const source = readMainSources();
   assert.match(source, /registerNativeSpeechIpc\(\s*\{ ipcMain, isTrustedSender: \(\{ senderUrl \}\) => isShellPage\(\{ raw: senderUrl \}\), host, port: speechPort \},\s*\{ reporter: desktopReporter \},?\s*\)/);
   const shellPage = source.slice(source.indexOf("function isShellPage("), source.indexOf("function registerGuestNavigationPolicy("));
   assert.match(

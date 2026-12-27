@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { appShellSource } from "./app-shell-source.js";
+import { readMainSources } from "../test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,7 +46,7 @@ function withoutComments(source: string) {
 // failed on its own replacement comment first time out.
 const appTsx = withoutComments(appShellSource());
 const appCss = withoutComments(read("app.css"));
-const mainJs = withoutComments(read("..", "main", "index.ts"));
+const mainJs = withoutComments(readMainSources());
 
 // THE load-bearing assertion, and the negative one. "No `DisabledChatFab`" would pass again the
 // moment someone re-adds a host FAB under any other name — including by rendering

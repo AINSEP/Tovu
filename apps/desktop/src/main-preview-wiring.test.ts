@@ -18,11 +18,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startDesktopSiteDiscovery } from "./site-discovery.ts";
 import { bindPreviewStore, writePreview } from "./site-preview-store.ts";
+import { readMainWiring } from "./test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const MAIN_PATH = path.join(__dirname, "main", "index.ts");
-const source = fs.readFileSync(MAIN_PATH, "utf8");
+const source = readMainWiring("main/boot/project-deps-wiring.ts");
 
 test("the sites-home deps object carries the three preview operations, bound to this launch's userData", t => {
   // `buildProjectDeps` since the whenReady split; the inline `const projectDeps = {` before it.
@@ -34,8 +34,8 @@ test("the sites-home deps object carries the three preview operations, bound to 
   const end = rest.search(/\n\s*};\n/);
   const depsBlock = end === -1 ? rest : rest.slice(0, end);
 
-  assert.match(depsBlock, /^\s*\.\.\.projectPreviewBindings\(\),$/m);
-  const previewBindings = source.match(/\nfunction projectPreviewBindings\(\) \{([\s\S]*?)\n\}/);
+  assert.match(depsBlock, /^\s*\.\.\.projectPreviewBindings\(wiring\),$/m);
+  const previewBindings = source.match(/\nfunction projectPreviewBindings\([^)]*\) \{([\s\S]*?)\n\}/);
   assert.ok(previewBindings, "expected the preview store binding in the entry");
   assert.match(previewBindings[1]!, /\.\.\.bindPreviewStore\(\{ userDataDir: \(\) => app\.getPath\("userData"\) \}\)/);
 

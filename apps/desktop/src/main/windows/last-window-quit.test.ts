@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lastWindowQuitDialog } from "@jini-ai/desktop-host/shutdown";
 import { desktopCopy } from "../../desktop-i18n.ts";
+import { readMainSources } from "../../test-support/main-source.test-support.ts";
 
 const [QUIT, , CANCEL] = [0, 1, 2];
 
@@ -29,7 +30,7 @@ test("the box follows the app's locale", () => {
 });
 
 test("main wires the ask to both app window kinds, never a capture window, and to every quit", () => {
-  const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  const source = readMainSources();
   assert.equal(source.match(/trackWindow: \(window\) => trackAppWindow\(\{ window \}\)/g)?.length, 2, "admin windows and the sites home window");
   assert.match(source, /if \(!SELFTEST\) lastWindowQuit\.watch\(\{ window \}\)/, "nobody is there to answer a self-test");
   assert.match(source, /platform: process\.platform,/, "Keep running follows the real platform");
