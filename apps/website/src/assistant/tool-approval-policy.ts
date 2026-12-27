@@ -131,7 +131,8 @@ type ConnectionIdentity = { sourceHost?: string | undefined; provisionedByPlugin
 function spendsCredits({ connection, name, args }: { connection: ConnectionIdentity; name: string; args: Record<string, unknown> }, _options = {}): boolean {
   const server = METERED_SERVERS.find(entry => entry.host === connection.sourceHost || entry.pluginId === connection.provisionedByPluginId);
   if (!server?.paid.has(name)) return false;
-  return !(server.priceOnly.has(name) && isNonArrayRecord(args.params) && args.params.get_cost === true);
+  const params = { value: args.params };
+  return !(server.priceOnly.has(name) && isNonArrayRecord(params) && params.value.get_cost === true);
 }
 
 /** A remote declaration can add friction, never grant admission or permissions. MCP has no standard
