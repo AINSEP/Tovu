@@ -197,7 +197,10 @@ test("chat clear binds the inherited result even if both inherited choices are v
   await seedChat(f, "localCli.model", "model-a", "workspace");
   await assert.rejects(f.call("settings_clear_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user" }, {
     emitSurface: async () => { await seedChat(f, "localCli.model", "model-b", "workspace"); await f.answer("confirm", "settings_clear_value").emitSurface(); },
-  }), /human did not confirm/);
+  }), {
+    name: "ToolInputError",
+    message: "settings_clear_value: the chat's agent, model or effort selection changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
   assert.equal(await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "setting-1", principalId: "caller" }), null);
 });
 
@@ -256,7 +259,8 @@ test("chat refuses unknown ids with the dynamic list and never opens a card or w
 
 for (const decision of ["cancel", "typed"] as const) test(`chat ${decision} cannot approve an agent change`, async () => {
   const f = await chatFixture();
-  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, f.answer(decision)), /human did not confirm/);
+  const result = await f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, f.answer(decision));
+  assert.deepEqual(result, { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
 });
 
@@ -712,7 +716,8 @@ test('mail redirect asks on every address; capture, off and clearing do not', as
   const redirect = (to: string) => ({ ...input, value: { mode: 'redirect', to } });
   for (const value of ['capture', { mode: 'redirect' }, { mode: 'captured' }]) await assert.rejects(f.call('settings_set_value', { ...input, value }), /Mail test mode is/);
   await assert.rejects(f.call('settings_set_value', redirect('qa@example.test')), /NO_CONFIRMATION_CHANNEL/);
-  await assert.rejects(f.call('settings_set_value', redirect('qa@example.test'), answer('cancel')), /human did not confirm/);
+  const declined = await f.call('settings_set_value', redirect('qa@example.test'), answer('cancel'));
+  assert.deepEqual(declined, { executed: false, cancelled: true, note: 'The user cancelled. Nothing was changed.' });
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
   await f.call('settings_set_value', redirect('qa@example.test'), answer('confirm'));
   await f.call('settings_set_value', redirect('other@example.test'), answer('confirm'));
