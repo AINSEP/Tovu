@@ -844,6 +844,9 @@ test("a workspace at the server cap refuses a NEW server but still allows updati
     (err: unknown) => err instanceof ExternalMcpValidationError && err.field === "id",
   );
 
+  const roster = await deps.repo.listByWorkspaceId(WORKSPACE);
+  assert.equal(roster.length, 32, "rejection leaves the saved roster at its cap");
+
   // Updating an already-existing row at the cap must still succeed — the cap gates NEW slots only.
   const updated = await saveExternalMcpServer(deps, validInput({ serverId: "server-0", label: "renamed" }));
   assert.equal(updated.label, "renamed");
