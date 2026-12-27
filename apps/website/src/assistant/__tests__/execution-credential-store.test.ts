@@ -420,14 +420,14 @@ test("editing another provider keeps the original identity and never reseals or 
   const context = assistantVaultContext({ ...scope, kind: "personal-execution" });
   await setExecutionCredential(deps, { ...scope, apiKey: "fixture-key-first", providerId: "first", protocol: "openai", maxTokens: 4096 });
   const before = (await repo.vault.list(context)).find(row => row.provider === "first");
-  assert.ok(before);
+  assert.ok(before, "The saved credential exists before the update");
   const metadataOnly = { ...deps, keyring: new BrokenKeyring(), sealer: {
     open: deps.sealer.open.bind(deps.sealer), seal: async () => { throw new Error("settings must not reseal"); },
   } };
   await setExecutionCredential(metadataOnly, { ...scope, providerId: "second", model: "next-model" });
   await setExecutionCredential(metadataOnly, { ...scope, providerId: null });
   const after = (await repo.vault.list(context)).find(row => row.provider === "first");
-  assert.ok(after);
+  assert.ok(after, "The saved credential exists after the update");
   assert.equal(after.id, before.id);
   assert.equal(after.createdAt, before.createdAt);
   assert.deepEqual(after.sealed, before.sealed);
@@ -491,7 +491,7 @@ test("personal runtime rejects a row from another principal before opening it", 
   const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
   await setExecutionCredential(deps, { ...scope, apiKey: "admin-a-private-key" });
   const row = await repo.vault.findOne!(assistantVaultContext({ ...scope, kind: "personal-execution" }));
-  assert.ok(row);
+  assert.ok(row, "The credential row exists before changing its wrapped data");
   t.mock.method(repo.vault, "list", async () => [row]);
   const opens = t.mock.method(deps.sealer, "open");
   assert.equal(await resolveExecutionCredential({ deps: deps, input: { ...scope, principalId: ADMIN_B } }), null);

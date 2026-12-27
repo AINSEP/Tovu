@@ -128,12 +128,12 @@ test("a new site tool exposes the caller-safe outbound refusal as a typed error"
   });
   const result = await s.executor.execute({ toolId, input: {}, principal: PRINCIPAL, run: RUN });
   assert.equal(result.errorKind, "validation");
-  assert.ok(result.error?.includes(reason));
+  assert.ok(result.error?.includes(reason), "The tool result includes the specific refusal reason");
   assert.equal(result.error?.includes(internalDetail), false);
 
   const reply = await forCaller(s).executeTool(call(META_TOOLS.execute, { toolId, input: {} }));
   assert.equal(reply.isError, true);
-  assert.ok(textOf(reply).includes(reason));
+  assert.ok(textOf(reply).includes(reason), "The reply preserves the specific refusal reason");
   assert.equal(textOf(reply).includes(internalDetail), false);
 });
 
@@ -152,7 +152,7 @@ test("installed and refreshed tools expose only the caller-safe outbound refusal
     contributions,
     registerInstalledExtensions: async ({ registry }) => {
       registry.register(registration(installed));
-      assert.ok(registry.replaceAgentPluginRegistrations);
+      assert.ok(registry.replaceAgentPluginRegistrations, "The registry exposes agent plugin replacement");
       registry.replaceAgentPluginRegistrations({ registrations: [registration(refreshed)] });
     },
   });

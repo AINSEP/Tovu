@@ -693,7 +693,7 @@ test("collection entries move through the shared routes and cannot use the entry
   await deps.entryRepo.save(widget);
   const read = (id: string) => deps.entryRepo.findById({ workspaceId: deps.workspaceId, id });
   assert.equal((await request("/items", { type: "entry", id: widget.id })).status, 404);
-  assert.ok(await read(widget.id));
+  assert.ok(await read(widget.id), "The widget can be read before moving it to Trash");
 
   assert.equal((await request("/items", { type: "entry", id: entry.id })).status, 200);
   assert.equal(await read(entry.id), null);
@@ -714,10 +714,10 @@ test("collection entries move through the shared routes and cannot use the entry
 
   assert.equal((await request("/items", { type: "entry", id: entry.id })).status, 200);
   const [trashed] = await list();
-  assert.ok(trashed);
+  assert.ok(trashed, "The widget is present in Trash before restoring it");
   assert.deepEqual(await (await request("/purge", { ids: [trashed.id] })).json(), {
     purged: 1, results: [{ id: trashed.id, outcome: "purged" }],
   });
   assert.deepEqual(await list(), []);
-  assert.ok(await read(widget.id));
+  assert.ok(await read(widget.id), "The widget can be read again after restore");
 });

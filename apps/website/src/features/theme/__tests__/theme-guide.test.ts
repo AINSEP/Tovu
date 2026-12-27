@@ -17,20 +17,20 @@ test("the tutorial starts with the installed theme copy action", () => {
 
 test("the tutorial page renders on its own after enabling the page", () => {
   const example = guide.match(/```html\s*(<!doctype html>[\s\S]*?<\/html>)/i)?.[1];
-  assert.ok(example);
+  assert.ok(example, "The theme guide includes the standalone page example");
   const themes = discoverAllBuiltInThemes({ dir: resolve(root, "content/themes"), source: "built-in" });
   const source = themes.find(theme => theme.manifest.tier === "static" && theme.status === "valid");
-  assert.ok(source);
+  assert.ok(source, "The example theme source is available");
   // Standalone pages have no content record to supply a title or guarantee shared partials.
   const theme = {
     ...source, pages: { team: example }, partials: {},
     manifest: { ...source.manifest, publishedPages: ["team"] },
   };
-  assert.ok(isStandaloneThemePage({ theme, pageId: "team" }));
+  assert.ok(isStandaloneThemePage({ theme, pageId: "team" }), "The Team page resolves as a standalone theme page");
   const html = renderStaticPage({ theme, pageId: "team" });
-  assert.ok(html);
+  assert.ok(html, "The standalone Team page renders");
   assert.match(html, /<title>Our team<\/title>/i);
   assert.match(html, /<h1>Our team<\/h1>/i);
   assert.doesNotMatch(example, /data-embed-config|<script\b/);
-  assert.ok(html.includes(`/theme-assets/${source.manifest.id}/css/theme.css`));
+  assert.ok(html.includes(`/theme-assets/${source.manifest.id}/css/theme.css`), "The Team page references its theme stylesheet");
 });

@@ -141,11 +141,11 @@ test("an assistant undo discloses restored markup and cannot use a scheduled app
   assert.equal((await row(deps, "undo-markup")).bodyHtml, NEXT);
   const result = await tool.handler(ctx, { emitSurface: async emission => {
     const rendered = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text;
-    assert.ok(rendered.includes("&lt;script"));
-    assert.ok(rendered.includes("https://cdn.example/widget.js"));
+    assert.ok(rendered.includes("&lt;script"), "The preview escapes the script tag");
+    assert.ok(rendered.includes("https://cdn.example/widget.js"), "The preview shows the external script URL");
     assert.equal((await row(deps, "undo-markup")).bodyHtml, NEXT);
     const exchangeId = surfaces.surfaceExchanges.findTypedAnswerTarget({ principalId: PRINCIPAL, toolId: "change_sets_revert" });
-    assert.ok(exchangeId);
+    assert.ok(exchangeId, "The confirmation card includes its exchange ID");
     assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL, params: { decision: "confirm" } }, { toolId: "change_sets_revert" }), { ok: true });
   } });
   assert.equal((result as { reverted: boolean }).reverted, true);

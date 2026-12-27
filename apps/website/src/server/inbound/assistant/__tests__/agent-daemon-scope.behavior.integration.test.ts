@@ -260,7 +260,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
     const sessionKey = JSON.stringify([request.input?.conversationId, request.input?.agentId]);
     if (request.operation === "sessionSet") {
       const sessionId = request.input?.sessionId;
-      assert.ok(typeof sessionId === "string");
+      assert.ok(typeof sessionId === "string", "The daemon returns a string session ID");
       sessions.set(sessionKey, sessionId);
     }
     if (request.operation === "sessionClear") sessions.delete(sessionKey);
@@ -400,8 +400,8 @@ test("lowering tool access notifies and cancels the affected run before confirmi
     await Promise.race([bothNoticed, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`stop notices missing: ${JSON.stringify(notices)}`)), 2_000).unref())]);
     replay.unsubscribe();
     assert.equal(answered, false, "both notices arrive while the lowering request is still waiting for cleanup");
-    assert.ok(statusNotice());
-    assert.ok(chatNotice());
+    assert.ok(statusNotice(), "The status stream emits its notice");
+    assert.ok(chatNotice(), "The chat stream emits its notice");
     await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
     const reply = await response;
     assert.equal(reply.status, 200);

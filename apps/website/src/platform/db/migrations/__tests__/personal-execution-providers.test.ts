@@ -44,26 +44,26 @@ for (const dialect of ["sqlite", "postgres"] as const) {
 
     assert.deepEqual((await runMigrations({ kernel, steps: CONTENT_MIGRATIONS })).applied, [stepId]);
     assert.deepEqual(await envelopeBefore(), before);
-    assert.ok((await resolveExecutionCredential({ deps, input: scope }))?.apiKey === firstKey);
+    assert.ok((await resolveExecutionCredential({ deps, input: scope }))?.apiKey === firstKey, "The initial active provider resolves to the first saved key");
     await setExecutionCredential(deps, { ...second, apiKey: secondKey, protocol: "openai", model: "two" });
-    assert.ok((await resolveExecutionCredential({ deps, input: first }))?.apiKey === firstKey);
-    assert.ok((await resolveExecutionCredential({ deps, input: scope }))?.apiKey === secondKey);
+    assert.ok((await resolveExecutionCredential({ deps, input: first }))?.apiKey === firstKey, "The explicitly selected first provider resolves to its own saved key");
+    assert.ok((await resolveExecutionCredential({ deps, input: scope }))?.apiKey === secondKey, "Switching the active provider resolves the second saved key");
     assert.deepEqual(await envelopeBefore(), before);
 
     await deleteExecutionCredential({ deps, ...first });
     assert.equal((await getExecutionCredential(deps, first)).isSet, false);
-    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
+    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey, "The explicitly selected second provider resolves to its own saved key");
     assert.deepEqual((await runMigrations({ kernel, steps: CONTENT_MIGRATIONS })).applied, []);
 
     // A full-row settings write must switch providers without replacing the previous row.
     const saved = await repo.findByWorkspaceAndPrincipal(scope);
-    assert.ok(saved);
+    assert.ok(saved, "The saved configuration can be read after writing");
     await repo.upsert({ ...saved, providerId: null, model: "custom", sealed: null, masked: null, aadVersion: 0 });
     assert.equal((await getExecutionCredential(deps, scope)).model, "custom");
-    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
+    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey, "Changing the configuration preserves the second provider key");
     await repo.upsert({ ...saved, model: "revised" });
     assert.equal((await getExecutionCredential(deps, scope)).model, "revised");
     assert.equal((await getExecutionCredential(deps, { ...scope, providerId: null })).model, "custom");
-    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey);
+    assert.ok((await resolveExecutionCredential({ deps, input: second }))?.apiKey === secondKey, "The subsequent update still preserves the second provider key");
   });
 }

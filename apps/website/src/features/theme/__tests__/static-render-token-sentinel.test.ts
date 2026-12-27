@@ -108,6 +108,6 @@ test("commented stylesheets and script examples cannot consume the palette", (t)
   for (const link of ["", STYLESHEET_SENTINEL]) {
     const source = `<html><head>${examples}${link}</head><body></body></html>`;
     const html = renderStaticPage({ theme: makeTheme(source), pageId: "index" });
-    assert.ok(html?.includes('</script><style>\n:root {\n  --color: red;\n}\n:root[data-theme="light"] {\n  --color: white;'));
+    assert.ok(html?.includes('</script><style>\n:root {\n  --color: red;\n}\n:root[data-theme="light"] {\n  --color: white;'), "The rendered page includes default and light theme tokens after the script");
   }
 });

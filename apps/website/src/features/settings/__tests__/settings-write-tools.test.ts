@@ -79,7 +79,7 @@ test("the tool lists a secret setting without offering to write it", async () =>
     data: Array<{ namespace: string; key: string; agentWritable: boolean }>;
   };
   const listed = data.find(({ namespace, key }) => namespace === "core.presentation" && key === "fixtureSecret");
-  assert.ok(listed);
+  assert.ok(listed, "The settings tool appears in the catalog");
   assert.equal(listed.agentWritable, false);
 });
 

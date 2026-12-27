@@ -74,7 +74,7 @@ test("the chat and run span count each provider request once without inventing c
   assert.equal(chatUsage?.inputTokens, 10);
   assert.equal(chatUsage?.outputTokens, 9);
   assert.equal(chatUsage?.costUsd, undefined);
-  assert.ok((chatUsage?.durationMs ?? -1) >= 0);
+  assert.ok((chatUsage?.durationMs ?? -1) >= 0, "The recorded chat usage duration is nonnegative");
   // Two requests: 3 + 7 input, 5 + 4 output. The adapters report tokens only, so no cost key at all.
   assert.deepEqual(outcomes.map((outcome) => outcome.usage), [{ inputTokens: 10, outputTokens: 9 }]);
 });

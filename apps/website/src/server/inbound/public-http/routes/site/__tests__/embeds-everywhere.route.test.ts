@@ -722,7 +722,7 @@ for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefro
   test(`the shipped ${themeId} theme renders its bound footer region`, async (t) => {
     const deps = createRouteDeps();
     const theme = deps.themes.find(candidate => candidate.manifest.id === themeId);
-    assert.ok(theme);
+    assert.ok(theme, "The embed fixture has its theme installed");
     const entryRepo = trashAwareEntryRepo({});
     const workspaceId = deps.workspaceId;
     await seedTextWidget(entryRepo, WIDGET_SLUG, "Widget from the footer region");
