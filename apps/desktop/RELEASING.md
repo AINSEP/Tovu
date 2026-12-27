@@ -104,6 +104,35 @@ installs when the LAST copy quits (installing replaces the app files the others 
 7. Testers report problems as GitHub Issues on this repo. Point them at the exact asset name
    and version they installed.
 
+## Moving downloads and updates to a separate host
+
+Choose a public HTTPS artifact host before making the source repository private. A public
+binaries-only repository can serve release assets with the GitHub provider pointed at that
+repository. Object storage or a CDN can serve the same assets with the generic provider.
+
+For a static host, replace the desktop builder's entire `publish` mapping in the release
+configuration. Use a stable feed directory and a public URL with no credentials.
+
+```yaml
+publish:
+  provider: generic
+  url: https://downloads.example.com/desktop/stable/
+```
+
+Build a signed release candidate with `--publish never`. Inspect the effective builder
+configuration and the packaged `app-update.yml` for the selected provider and URL before
+distributing the candidate. Keep the current asset names, signed installer bytes, blockmaps,
+and manifest hashes together. On the static host, place installers and blockmaps beside the
+manifests. Upload and verify those payloads first, then promote the manifests. Use short-lived
+caching for the manifest URLs. Verify anonymous download, redirects, byte-range requests, and
+the manifest hashes against the served bytes. Point the download links at the same installers.
+
+Already-installed copies use the feed bundled into their installed version. Distribute a
+bridge release with the new feed through the old public feed before switching repository
+visibility. Validate both hops on signed macOS and Windows candidates and provide manual
+installer links for copies that miss the bridge. The Microsoft Store continues to deliver
+updates through its own channel.
+
 ## Local release-chain smoke, before the draft
 
 After the local package and notarization steps, run the native/import and bridge handshake
