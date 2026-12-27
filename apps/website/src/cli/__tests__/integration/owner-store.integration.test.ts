@@ -18,6 +18,7 @@ import { ownerContext } from "@jini-ai/platform/secrets/legacy-owner";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { runOwnerStoreCommand, type OwnerStoreAction, type OwnerStoreEntry } from "../../commands/owner-store.js";
 import { openProjectStore } from '#src/server/runtime/composition/project-store';
@@ -365,10 +366,10 @@ test("a backup import never moves or rewrites the file; empty imports nothing an
 /** The registered `tovu owner-store <action> --json` in a child process, killed (SIGKILL) after 30 s. */
 function ownerStoreInChild(required: { home: string; action: OwnerStoreAction; input?: string; request?: Record<string, unknown> }) {
   const { home } = required;
-  const args = ["--import", "tsx", path.resolve(import.meta.dirname, "../../main.ts"), "owner-store", required.action, "--json"];
+  const args = [...cliLaunchArgs(), "owner-store", required.action, "--json"];
   const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL",
     input: required.input ?? JSON.stringify(required.request),
-    env: { ...childProcessCoverageEnv(path.join(home, "child-coverage")), HOME: home, USERPROFILE: home, TOVU_DESKTOP_USER_DATA_DIR: home,
+    env: { ...childProcessCoverageEnv(path.join(home, "child-coverage"), { onlyWhenParentCollects: true }), HOME: home, USERPROFILE: home, TOVU_DESKTOP_USER_DATA_DIR: home,
       APPDATA: path.join(home, "Roaming"), XDG_CONFIG_HOME: home, XDG_DATA_HOME: home } });
   return { ...result, args };
 }
