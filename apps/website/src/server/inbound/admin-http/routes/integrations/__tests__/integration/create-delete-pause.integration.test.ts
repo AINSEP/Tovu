@@ -266,7 +266,7 @@ test("delete: an unexpected repo failure 500s", async (t) => {
   const { subscription } = (await created.json()) as { subscription: { id: string } };
 
   // Swap Trash AFTER creation so `findById` still sees the row (the repo is untouched) but the move to
-  // Trash (the delete's write) fails — exercises delete's generic catch without needing a second
+  // Trash (the delete's write) fails — exercises delete.ts's generic catch without needing a second
   // app/deps pair.
   deps.trash = {
     ...deps.trash,
@@ -485,9 +485,10 @@ for (const action of ["pause", "delete"] as const) {
     assert.ok(original, "the created subscription exists before the concurrent edit");
     const newer = { ...original, label: "Newer label", version: original.version + 1 };
     let saves = 0;
-    // Delegating via arrow functions rather than extracting bare method references matters here: the
-    // original repo's methods read `this`-bound internal state, which a bare `repo.findById`
-    // reference would lose the moment it is called off a different object.
+    // Every read is delegated through the SAME original instance, preserving its internal `this`-bound
+    // state. Delegating via arrow functions rather than extracting bare method references matters
+    // here: the original repo's methods read `this`-bound internal state, which a bare
+    // `repo.findById` reference would lose the moment it is called off a different object.
     deps.webhookSubscriptionRepo = {
       insert: (row) => repo.insert(row), findById: (input) => repo.findById(input),
       listByWorkspace: (input) => repo.listByWorkspace(input), findMatching: (input) => repo.findMatching(input),
