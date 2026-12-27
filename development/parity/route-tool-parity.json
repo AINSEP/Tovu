@@ -1509,8 +1509,10 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
+      "tools": [
+        "system_read_server_logs"
+      ],
+      "note": "Reads the same captured buffer with the same filters and permission."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
       "tools": [
@@ -1546,8 +1548,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITES"
+      "tools": [
+        "sites_create_site"
+      ],
+      "note": "Use the site name. Enter a custom password or plugin tokens in the site creation form."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
       "tools": [
@@ -1555,8 +1559,11 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITES-TOKEN-SIGN-IN-PLUGINS"
+      "chatless": "human-act",
+      "reason": "This list populates the token fields in the site creation form, where the operator enters tokens directly.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
@@ -3858,9 +3865,6 @@
     "apps/admin/src/features/auth/auth-host-binding.tsx#OwnerRecoverySignInScreen:54e249d335fb": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/auth-host-binding.tsx#PasskeySignIn:6d4fafefb05a": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/index.tsx#LoginScreen.onLogin:ff2e6aadcfa5": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39.2": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:95132a1e3632": "chatless:credential entry must remain private to the operator.",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#EditorContent:e7e549634c60": "tool:page.fill",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#TermPicker:d7b715fdca54": "tool:taxonomy_assign_terms",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3": "tool:admin.publish_content",

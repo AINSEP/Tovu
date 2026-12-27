@@ -70,7 +70,7 @@ const NO_INPUT = { type: "object", additionalProperties: false, properties: {} }
 export const siteUpdateCatalog: AgentToolDefinition[] = [
   {
     name: SITE_UPDATE_CHECK_TOOL_ID,
-    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything. Also returns `build`, the running version and source commit, to tell whether a deploy changed what is live.",
+    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything. The `canInstall` field tells you whether this host supports the approved update flow. Also returns `build`, the running version and source commit, to tell whether a deploy changed what is live.",
     sideEffects: "none", authorization: { permission: "system.read" }, inputSchema: NO_INPUT,
   },
   {
@@ -93,7 +93,9 @@ async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExe
   refuseInput({ input: ctx.input });
   await deps.authorize({ ctx, permission: "system.read" });
   const checked = await checkResult({ deps, ctx });
-  return deps.build === undefined ? checked : { ...checked, build: deps.build };
+  // A release can be available even when the host has no durable update supervisor.
+  const canInstall = deps.runtime !== null && canApply(deps.runtime);
+  return { ...checked, canInstall, ...(deps.build === undefined ? {} : { build: deps.build }) };
 }
 
 const UPDATE_CHECK_FAILED = "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.";

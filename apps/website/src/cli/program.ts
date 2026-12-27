@@ -7,14 +7,11 @@ import { runPluginIntegrityCommand } from "@jini-ai/plugins/host/node";
 import { runAdoptCommand } from "./commands/adopt.js";
 import { runTokenSignInPluginsCommand } from "./commands/agent-plugin-tokens.js";
 import { deployConfigTargetOptionHelp, runDeployConfigCommand } from "./commands/deploy-config.js";
-import { runExportCommand } from "./commands/export.js";
-import { runInitCommand } from "./commands/init.js";
 import { runImportSiteCommand } from "./commands/import-site.js";
 import { OWNER_STORE_ACTIONS, runOwnerStoreCommand } from "./commands/owner-store.js";
 import { registerStorageCommands as registerStorageGroup } from "./commands/storage-program.js";
 import { runSiteRenameCommand } from "./commands/site-rename.js";
 import { runIntrospectCommand } from "./commands/introspect.js";
-import { runServeCommand } from "./commands/serve.js";
 import { runThemeGenerateIndexCommand } from "./commands/theme/generate-index.js";
 import { runThemeMigrateCommand } from "./commands/theme/migrate.js";
 import { runThemeNormalizeBuildCommand } from "./commands/theme/normalize-build.js";
@@ -90,6 +87,8 @@ function registerInitCommand(program: Command): void {
     .option("--storage-env <name>", "postgres: read the connection string from this environment variable (default: asked for once and sealed in the site folder)")
     .option("--agent-plugin-tokens-stdin", "read {\"<pluginId>\": \"<access token>\"} JSON from stdin; each token is checked, then connects that plugin when the site first starts")
     .action(async (dir: string, options: { name?: string; withSampleContent?: boolean; adminPassword?: string; createInputStdin?: boolean; storage?: string; storageEnv?: string; agentPluginTokensStdin?: boolean }) => {
+      // Initialization opens the starter and storage stack only when creating a site.
+      const { runInitCommand } = await import("./commands/init.js");
       await runInitCommand({
         dir,
         name: options.name,
@@ -148,6 +147,8 @@ function registerServeExportCommands(program: Command): void {
     // their terminal. See `boot-session-token.ts` for what the token is and what it cannot do.
     .option("--emit-boot-token", "print a single-use loopback token on stdout that a launching process can exchange once for an admin session")
     .action(async (dir: string, options: { port?: string; host?: string; workspace?: string; emitBootToken?: boolean }) => {
+      // The server graph is only needed when starting a site, after parsing the command.
+      const { runServeCommand } = await import("./commands/serve.js");
       await runServeCommand({ dir, port: options.port, host: options.host, workspaceId: options.workspace, emitBootToken: options.emitBootToken === true }, {
         // If the event loop drains during rollback, the CLI still exits with failure.
         markStartupFailed: () => { process.exitCode = 1; },
@@ -164,6 +165,8 @@ function registerServeExportCommands(program: Command): void {
     .option("--base-path <path>", 'rewrite root-relative links/assets for a subpath deploy (e.g. "/my-repo" for a host that serves a project site under a subpath) — omit for an apex-domain deploy')
     .option("--public-url <https-url>", "public HTTPS destination for absolute sitemap, feed and canonical URLs (omit when unknown)")
     .action(async (dir: string, options: { out?: string; workspace?: string; clean?: boolean; basePath?: string; publicUrl?: string }) => {
+      // Export loads the rendering stack. Leave it unloaded for site startup and help.
+      const { runExportCommand } = await import("./commands/export.js");
       await runExportCommand({ dir, out: options.out, workspaceId: options.workspace, clean: options.clean, basePath: options.basePath, publicUrl: options.publicUrl });
     });
 }

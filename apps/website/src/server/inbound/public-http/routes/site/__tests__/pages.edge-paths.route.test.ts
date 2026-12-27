@@ -334,6 +334,10 @@ function unstyledSite(): Partial<Deps> {
 test("GET /_more/1/12: the home listing's see-more batch answers the posts after the first twelve", async (t) => {
   const baseUrl = await boot(t, unstyledSite());
 
+  const firstPage = await fetch(`${baseUrl}/`);
+  assert.equal(firstPage.status, 200);
+  assert.match(await firstPage.text(), />Home Post 0</);
+
   const res = await fetch(`${baseUrl}/_more/1/12`);
   const html = await res.text();
 

@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, err, ok, validationError } from "@jini-ai/core/contracts/server";
+import { z } from "zod";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
@@ -10,9 +11,23 @@ export interface PageHtmlConversionDeps extends AdminJsonRoutePortDeps {
   docBodyAsPageHtml(input: { bodyJson: PostRecord["bodyJson"] }): string;
 }
 
-interface PageHtmlConversion {
-  html: string;
-  version: number;
+export const pageHtmlConversionParams = z.strictObject({
+  workspaceId: z.string().min(1),
+  pageId: z.string().min(1),
+});
+
+export const pageHtmlConversionResponse = z.strictObject({
+  html: z.string(),
+  version: z.number().int(),
+});
+
+type PageHtmlConversion = z.infer<typeof pageHtmlConversionResponse>;
+
+function checkedConversion({ value }: { value: PageHtmlConversion }, _optional = {}): PageHtmlConversion {
+  const result = pageHtmlConversionResponse.safeParse(value);
+  // Keep the rendered page and schema diagnostics out of the incident record.
+  if (!result.success) throw new Error("Page HTML conversion returned an invalid response");
+  return result.data;
 }
 
 async function readConversion({ pageId, deps }: { pageId: string; deps: PageHtmlConversionDeps }): Promise<PageHtmlConversion> {
@@ -40,10 +55,16 @@ async function readConversion({ pageId, deps }: { pageId: string; deps: PageHtml
 export const pageHtmlConversionRoute = defineJsonRoute<{ pageId: string }, PageHtmlConversion, PageHtmlConversionDeps, OperatorPrincipalRecord>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/pages/:pageId/html-conversion",
-  parse: (raw) => ok({ value: { pageId: String(raw.params.pageId ?? "") } }),
+  parse: ({ params }) => {
+    const result = pageHtmlConversionParams.safeParse(params);
+    // Route params must identify both records before the repository receives a lookup.
+    if (!result.success) return err({ error: validationError({ message: "A workspace and page ID are required." }) });
+    return ok({ value: { pageId: result.data.pageId } });
+  },
   handle: async ({ input, deps, authorize }) => {
     if (!authorize) throw new Error("pages html-conversion admin route has no authorizer");
     await authorize({ permission: deps.editHtmlPermission, entityType: "post" });
-    return ok({ value: await readConversion({ pageId: input.pageId, deps }) });
+    const value = await readConversion({ pageId: input.pageId, deps });
+    return ok({ value: checkedConversion({ value }) });
   },
 });

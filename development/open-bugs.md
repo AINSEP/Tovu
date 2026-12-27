@@ -1,5 +1,10 @@
 # Open bugs
 
+### 2026-12-27 - Consent publish approval omits the visitor impact
+
+- The approval card shows the configuration diff and a generic publishing summary. On first publish with consent enabled, it omits that visitors will be asked for consent. When publishing with the banner disabled, it omits what happens to optional declared scripts.
+- Reproduced in the HTML emitted by the approval workflow. The engine upgrade branch adds checks for first publish, a new prompt after a policy change, and both script behaviors when the banner is disabled.
+
 ### 2026-12-17 - A fake API key is reported "verified working" (found by: tovu-63 stress test, SubQ Savant; cloud run 50142776098). Not fixed
 
 - Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`.

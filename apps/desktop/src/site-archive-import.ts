@@ -141,6 +141,11 @@ export async function importSiteArchive(
   throw new Error(failureMessage({ stderr, code, cliError }));
 }
 
+/** Legacy and current registries use the same suffixes for disposable import payloads. */
+function isImportPayload(name: string): boolean {
+  return /\.(stage|upload\.(zip|json))$/.test(name);
+}
+
 /**
  * At launch: stages, uploads and database temp folders are checked for cleanup.
  * Starts one child only when leftovers exist; saved history alone needs no child. Never fails the launch: leftovers it could not remove are tried again next time.
@@ -152,7 +157,15 @@ export async function tidyInterruptedImports(
   { readDir = (dir: string) => fs.readdirSync(dir), ...optional }: ChildOptions & { readDir?: (dir: string) => readonly string[] } = {},
 ): Promise<void> {
   let leftovers = false;
-  try { leftovers = readDir(path.join(appData, "site-imports", "local")).some((name) => /\.(stage|upload\.zip)$/.test(name)); }
+  try {
+    const directory = path.join(appData, "site-imports", "local");
+    const names = readDir(directory);
+    leftovers = names.some(isImportPayload);
+    // The current registry keeps disposable payloads apart from import history.
+    if (!leftovers && names.includes("payloads")) {
+      leftovers = readDir(path.join(directory, "payloads")).some(isImportPayload);
+    }
+  }
   catch { /* Database temp folders may remain even when the registry folder is missing. */ }
   try {
     leftovers ||= readDir(tmpdir()).some(name => name.startsWith("tovu-import-db-"));

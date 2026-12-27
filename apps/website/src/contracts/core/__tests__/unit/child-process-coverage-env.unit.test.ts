@@ -39,3 +39,19 @@ test("childProcessCoverageEnv: carries the rest of process.env through unchanged
     else process.env.TOVU_COVERAGE_ENV_PROBE = previous;
   }
 });
+
+test("optional instrumentation follows the parent and still redirects its coverage", () => {
+  const previous = process.env.NODE_V8_COVERAGE;
+  const plan = { onlyWhenParentCollects: true };
+  const coverageDir = "isolated-child-coverage";
+  try {
+    delete process.env.NODE_V8_COVERAGE;
+    assert.equal(childProcessCoverageEnv(coverageDir, plan).NODE_V8_COVERAGE, undefined);
+    process.env.NODE_V8_COVERAGE = "parent-coverage";
+    assert.equal(childProcessCoverageEnv(coverageDir, plan).NODE_V8_COVERAGE, coverageDir);
+  } finally {
+    // Restore the enclosing suite's coverage environment even if an assertion fails.
+    if (previous === undefined) delete process.env.NODE_V8_COVERAGE;
+    else process.env.NODE_V8_COVERAGE = previous;
+  }
+});

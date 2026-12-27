@@ -98,11 +98,15 @@ describe("MediaEmbedNodeView", () => {
     expect(screen.queryByLabelText("Broken media reference")).not.toBeInTheDocument();
   });
 
-  it("video fallback text defaults when alt is empty", async () => {
+  it.each([
+    ["en", "Your browser does not support the video tag."],
+    ["es", "Tu navegador no admite la reproducción de video."],
+  ])("uses the %s browser video fallback when alt is empty", async (locale, expected) => {
+    adminLocale.current = locale;
     vi.spyOn(mediaApi, "mediaContentType").mockResolvedValue("video/webm");
     const { container } = render(<MediaEmbedNodeView {...fakeNodeViewProps({ assetId: "asset-1", transformName: "public" })} />);
     await waitFor(() => expect(container.querySelector("video")).not.toBeNull());
-    expect(container.querySelector("video")).toHaveTextContent("Your browser does not support the video tag.");
+    expect(container.querySelector("video")).toHaveTextContent(expected);
   });
 
   it("resolved ref whose asset is an IMAGE (Content-Type image/png): previews as an <img> with no event needed — never an empty <video> player (Chrome fires no error for an image src on <video>)", async () => {

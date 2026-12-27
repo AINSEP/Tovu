@@ -3,7 +3,7 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
+import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, guestUrl, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
 
 /**
  * D5 (SCOPE.md §3.3): a card's lifecycle on the sites home. Every site here is a scratch fixture
@@ -41,6 +41,74 @@ async function portOf(win: Parameters<typeof listSites>[0], name: string): Promi
   return record!.port;
 }
 
+type PreviewProbe = { readyAt?: number };
+type LifecycleWindow = Parameters<typeof listSites>[0];
+
+async function previewVersion({ win, name }: { win: LifecycleWindow; name: string }): Promise<number | null> {
+  return (await listSites(win)).find((site) => site.displayName === name)?.previewVersion ?? null;
+}
+
+/** Listen on the current guest before the public navigation that can produce a card preview. */
+async function watchPublicGuest({ app, url }: { app: ElectronApplication; url: string }): Promise<void> {
+  await app.evaluate(({ webContents }, expectedUrl) => {
+    const state = globalThis as typeof globalThis & { previewProbe?: PreviewProbe };
+    const probe: PreviewProbe = {};
+    state.previewProbe = probe;
+    type Guest = {
+      getURL(): string;
+      on(event: "did-finish-load", callback: () => void): void;
+      removeListener(event: "did-finish-load", callback: () => void): void;
+    };
+    const guest = webContents.getAllWebContents().find((contents: { getType(): string }) =>
+      contents.getType() === "webview") as Guest | undefined;
+    // A missing guest would make the measurement meaningless.
+    if (!guest) throw new Error("Expected an attached site guest before measuring a preview");
+    const loaded = () => {
+      // Ignore the admin and any intermediary navigations on the same guest.
+      if (guest.getURL() !== expectedUrl) return;
+      probe.readyAt = performance.now();
+      guest.removeListener("did-finish-load", loaded);
+    };
+    guest.on("did-finish-load", loaded);
+  }, url);
+}
+
+async function readPreviewClock({ app }: { app: ElectronApplication }) {
+  return app.evaluate(() => ({
+    readyAt: (globalThis as typeof globalThis & { previewProbe?: PreviewProbe }).previewProbe?.readyAt,
+    now: performance.now(),
+  }));
+}
+
+/** Measures observed storage and display latency. Each observation includes runner polling latency. */
+async function captureFreshPreview({ app, win, name, port }: {
+  app: ElectronApplication; win: LifecycleWindow; name: string; port: number;
+}) {
+  await siteCard(win, name).locator(".jini-site-card__name").click();
+  const workspace = win.locator("section.workspace:not(.is-hidden)");
+  // A tab can reopen on its public surface after restart. Establish a fresh navigation for each sample.
+  await workspace.getByRole("button", { name: "Admin", exact: true }).click();
+  await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toMatch(new RegExp(`^http://127[.]0[.]0[.]1:${port}/admin/`));
+  const previous = await previewVersion({ win, name });
+  await watchPublicGuest({ app, url: `http://127.0.0.1:${port}/` });
+  await workspace.getByRole("button", { name: "Site", exact: true }).click();
+  await expect.poll(async () => (await readPreviewClock({ app })).readyAt, { timeout: 30_000 }).toBeDefined();
+  await expect.poll(async () => {
+    const version = await previewVersion({ win, name });
+    return version !== null && version !== previous;
+  }, { timeout: 30_000, message: "The current live guest should update the stored card preview" }).toBe(true);
+  const stored = await readPreviewClock({ app });
+  await win.getByRole("tablist", { name: "Open websites" }).getByRole("tab", { name: "All", exact: true }).click();
+  const image = siteCard(win, name).locator("img.jini-site-card__preview");
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+  const displayed = await readPreviewClock({ app });
+  return {
+    loadToStoredMs: Math.round(stored.now - stored.readyAt!),
+    loadToDisplayedMs: Math.round(displayed.now - stored.readyAt!),
+  };
+}
+
 interface PreviewLoad { url: string; phase: "loaded" | "failed"; code?: number }
 /** The slice of Electron's BrowserWindow the listener reads; `electron` types are not in the e2e tsconfig. */
 interface HiddenWindow {
@@ -52,14 +120,14 @@ interface HiddenWindow {
   };
 }
 
-/** Observe the real hidden capture windows, so a restart cannot silently leave a dead thumbnail. */
+/** Watch for accidental background preview navigation during the lifecycle transition. */
 async function watchPreviewLoads({ app }: { app: ElectronApplication }, _optional = {}): Promise<void> {
   await app.evaluate(({ app: electronApp }) => {
     const state = globalThis as typeof globalThis & { __previewLoads?: PreviewLoad[] };
     state.__previewLoads = [];
     electronApp.on("browser-window-created", (_event: unknown, window: HiddenWindow) => {
       if (window.isVisible()) return;
-      // A public-root load in a hidden window is the capture; the admin guest is a webview.
+      // Public previews come from the visible site tab. An extra browser window must stay idle.
       const isPreview = (url: string) => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(url);
       window.webContents.on("did-finish-load", () => {
         const url = window.webContents.getURL();
@@ -76,7 +144,7 @@ async function previewLoads({ app }: { app: ElectronApplication }, _optional = {
   return app.evaluate(() => [...((globalThis as typeof globalThis & { __previewLoads?: PreviewLoad[] }).__previewLoads ?? [])]);
 }
 
-test("Start, Restart and Stop drive the real site process", { tag: ["@unrun"] }, async () => {
+test("Start, Restart and Stop drive the real site process", { tag: ["@unrun"] }, async ({}, testInfo) => {
   const launch = await launchDesktop({ trackedSites: [dirs[POWER]!] });
   const { app, win } = launch;
   const card = siteCard(win, POWER);
@@ -85,18 +153,18 @@ test("Start, Restart and Stop drive the real site process", { tag: ["@unrun"] },
     await startSite(win, POWER);
     const port = await portOf(win, POWER);
     expect(await portAnswers(port), "a Running site must answer on its port").toBe(true);
+    const started = await captureFreshPreview({ app, win, name: POWER, port });
 
     await card.getByRole("button", { name: `Restart ${POWER}`, exact: true }).click();
     await expect(card.locator(".jini-site-card__status")).toHaveText("Running", { timeout: 150_000 });
     const portAfterRestart = await portOf(win, POWER);
     await expect.poll(() => portAnswers(portAfterRestart), { timeout: 60_000 }).toBe(true);
-    // Restart immediately after returning to All overlaps the old 1.5 s capture debounce.
-    // Require the new lifecycle's public-root load, not merely absence of a failed old load.
-    await expect.poll(async () => (await previewLoads({ app }, {})).some((load) =>
-      load.phase === "loaded" && load.url === `http://127.0.0.1:${portAfterRestart}/`),
-    { timeout: 30_000, message: "the preview must load the restarted site's live port" }).toBe(true);
-    expect((await previewLoads({ app }, {})).filter((load) => load.phase === "failed"),
-      "no hidden preview may hit a stopped or stale port").toEqual([]);
+    const restarted = await captureFreshPreview({ app, win, name: POWER, port: portAfterRestart });
+    expect(await previewLoads({ app }, {}), "preview capture must avoid hidden browser navigation").toEqual([]);
+    await testInfo.attach("card-preview-timings", {
+      body: JSON.stringify({ started, restarted }, null, 2),
+      contentType: "application/json",
+    });
 
     await card.getByRole("button", { name: `Stop ${POWER}`, exact: true }).click();
     await expect(card.locator(".jini-site-card__status")).toHaveText("Stopped", { timeout: 60_000 });

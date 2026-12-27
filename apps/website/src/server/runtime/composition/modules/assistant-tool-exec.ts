@@ -336,7 +336,8 @@ export function buildDaemonAttachmentTools(
     tools.push(buildPromoteChatAttachmentTool({
       getStore, mediaUploadHandler: mediaUpload.handler, readFile: readAttachmentFile,
       isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError,
-      encodeBase64: ({ bytes }) => Buffer.from(bytes).toString("base64"),
+      // Encoding is synchronous and read-only. View the exact slice to avoid a second attachment-sized allocation.
+      encodeBase64: ({ bytes }) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
     }));
   }
   return tools;

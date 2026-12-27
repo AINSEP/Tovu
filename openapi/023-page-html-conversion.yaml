@@ -1,0 +1,67 @@
+# Generated from the page HTML conversion route.
+openapi: 3.1.0
+info:
+  title: Page HTML conversion
+  version: '1'
+components:
+  securitySchemes:
+    adminBearer:
+      type: http
+      scheme: bearer
+security:
+  - adminBearer: []
+paths:
+  /api/admin/v1/workspaces/{workspaceId}/pages/{pageId}/html-conversion:
+    get:
+      operationId: read_page_html_conversion
+      summary: Read a document page as HTML without saving it
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            $schema: https://json-schema.org/draft/2020-12/schema
+            type: string
+            minLength: 1
+        - name: pageId
+          in: path
+          required: true
+          schema:
+            $schema: https://json-schema.org/draft/2020-12/schema
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Converted HTML and the page version at the time of the read.
+          content:
+            application/json:
+              schema:
+                $schema: https://json-schema.org/draft/2020-12/schema
+                type: object
+                properties:
+                  html:
+                    type: string
+                  version:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                required:
+                  - html
+                  - version
+                additionalProperties: false
+        '400':
+          description: Invalid route parameters.
+        '401':
+          description: Authentication required.
+        '403':
+          description: HTML editing permission required.
+        '404':
+          description: Workspace or page unavailable.
+        '409':
+          description: The page is already stored as HTML.
+        '422':
+          description: The document could not be converted.
+        '429':
+          description: Request quota exceeded.
+        '500':
+          description: Internal error.

@@ -29,7 +29,7 @@ import { publicPageSecurityHeaders as defaultSecurityHeaders } from "#src/featur
  * config, rendered by its plugin, or a `<meta name="referrer">` where the host has no header config).
  */
 
-function isAdminPath({ path }: { path: string }, _optional = {}): boolean {
+export function isAdminPath({ path }: { path: string }, _optional = {}): boolean {
   // Match the default router mounts at a segment boundary, including case variants.
   return /^\/(?:api\/)?admin(?:\/|$)/i.test(path);
 }
