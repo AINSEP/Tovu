@@ -53,14 +53,24 @@ const MCP_POINTERS = ["env_secret_id", "oauth_secret_id"];
 // Preserve the historical golden: these later migrations add columns, never exemptions from parity.
 // f6de81431 (0014), 14f5085fd (0015), c29687fd7 (0016/0017).
 // 50253e2d (0042): the optimistic-concurrency `version` column on six editable tables (`before: null` appends).
-const LATER_COLUMNS: Record<string, { before: string | null; classes: Record<string, string> }> = {
-  asset_blobs: { before: "content_type", classes: { document_owned: "boolean-flag" } },
-  media: { before: "title", classes: { kind: "plain-text", original_filename: "plain-text" } },
-  publish_history: { before: "published_at", classes: { credential_id: "plain-text", config_fields_json: "json-text", kind: "plain-text" } },
-  webhook_subscriptions: { before: "disabled_at", classes: { version: "plain-integer" } },
-  policies: { before: null, classes: { version: "plain-integer" } },
-  roles: { before: null, classes: { version: "plain-integer" } },
-  workspaces: { before: null, classes: { version: "plain-integer" } },
+// 75a9c5584 (0043) and 7c1784a90 (0044): who created a webhook subscription, a campaign or a post.
+// d92529881 (0045) and 76fb9bf80 (0046): media captions and description. 9f3f95b66 (0047): change-set
+// actor kind. 0048: the blob purge reason. 05cc51fc3 (0050): typed attribution on the Trash and revision ledgers.
+const LATER_COLUMNS: Record<string, ReadonlyArray<{ before: string | null; classes: Record<string, string> }>> = {
+  asset_blobs: [{ before: "content_type", classes: { document_owned: "boolean-flag" } }, { before: null, classes: { purge_reason: "plain-text" } }],
+  media: [{ before: "title", classes: { kind: "plain-text", original_filename: "plain-text" } },
+    { before: null, classes: { captions_media_id: "plain-text", captions_srclang: "plain-text", captions_label: "plain-text", description: "plain-text" } }],
+  publish_history: [{ before: "published_at", classes: { credential_id: "plain-text", config_fields_json: "json-text", kind: "plain-text" } }],
+  webhook_subscriptions: [{ before: "disabled_at", classes: { version: "plain-integer" } }, { before: "created_at", classes: { created_by_kind: "plain-text" } }],
+  newsletter_campaigns: [{ before: "created_at", classes: { created_by_kind: "plain-text" } }],
+  posts: [{ before: "featured_media_id", classes: { created_by_kind: "plain-text" } }],
+  change_sets: [{ before: "status", classes: { actor_kind: "plain-text" } }],
+  trashed_items: [{ before: null, classes: { actor_kind: "plain-text", actor_id: "plain-text" } }],
+  post_revisions: [{ before: null, classes: { actor_kind: "plain-text" } }],
+  taxonomy_revisions: [{ before: null, classes: { actor_kind: "plain-text" } }],
+  policies: [{ before: null, classes: { version: "plain-integer" } }],
+  roles: [{ before: null, classes: { version: "plain-integer" } }],
+  workspaces: [{ before: null, classes: { version: "plain-integer" } }],
 };
 
 // Later migrations' whole tables, pinned column by column the same way: copied tables enter the
@@ -86,6 +96,12 @@ const LATER_TABLES: Record<string, { before: string | null; classes: Record<stri
     purpose: "plain-text", sealed_secret: "plain-text", expires_at: "plain-integer", attempts: "plain-integer" } },
   owner_passkeys: { before: null, classes: { workspace_id: "plain-text", credential_id: "plain-text", principal_id: "plain-text",
     public_key: "plain-text", counter: "plain-integer", rp_id: "plain-text" } },
+  // 7c1784a90 (0044): one row per workspace while its agents are paused.
+  agent_pause_holds: { before: "agent_tool_attempts", classes: { workspace_id: "plain-text", held_since: "plain-text" } },
+  // 0048: blobs waiting for garbage collection, with their retry state.
+  blob_gc_journal: { before: "change_set_items", classes: { workspace_id: "plain-text", storage_key: "plain-text", sha256: "plain-text",
+    kind: "plain-text", reason: "plain-text", journaled_at: "utc-timestamp-text", attempts: "plain-integer",
+    next_attempt_at: "utc-timestamp-text", last_error: "plain-text" } },
 };
 
 // Classified but never copied (`member_magic_tokens` is a login table in `database-transfer/exclusions.ts`),
@@ -221,11 +237,13 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     for (const name of COMMERCE) assert.ok(name in golden.transfer, `pre-strip copied ${name}`);
     const actual = Object.fromEntries(collectTransferTables({ catalog: createCoreTableCatalog({}) }).map(table => [table.name, table.columns.map(column => column.name)]));
     const expected = without(golden.transfer, [...COMMERCE, "members"]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
+    for (const [table, additions] of Object.entries(LATER_COLUMNS)) {
       const columns = [...expected[table]];
-      const at = addition.before === null ? columns.length : columns.indexOf(addition.before);
-      assert.notEqual(at, -1, `${table}: the pre-strip insertion anchor must exist`);
-      columns.splice(at, 0, ...Object.keys(addition.classes));
+      for (const addition of additions) {
+        const at = addition.before === null ? columns.length : columns.indexOf(addition.before);
+        assert.notEqual(at, -1, `${table}: the pre-strip insertion anchor must exist`);
+        columns.splice(at, 0, ...Object.keys(addition.classes));
+      }
       expected[table] = columns;
     }
     // 0037 (cloud snapshot 2a0c60ac): per-media source metadata follows the source hash.
@@ -251,8 +269,8 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     }
     for (const name of COMMERCE) assert.equal(name in actual, false, name);
     const expected = without(golden.classes, [...COMMERCE, ...VAULT_RETIRED]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
-      expected[table] = { ...expected[table], ...addition.classes };
+    for (const [table, additions] of Object.entries(LATER_COLUMNS)) {
+      for (const addition of additions) expected[table] = { ...expected[table], ...addition.classes };
     }
     expected.media = { ...expected.media, source_metadata_json: "json-text" };
     for (const [table, addition] of Object.entries(LATER_TABLES)) expected[table] = addition.classes;
