@@ -1,0 +1,27 @@
+# Scoped end-to-end run
+
+Use a disposable copy of the designated test site. Record the revision, fixture revision,
+browser and OS before the run. Confirm that the target URL belongs to the fixture
+before signing in or making changes.
+
+Obtain owner approval for the estimate and hard caps before starting any cloud run.
+Include the maximum wall time, worker count, retries, live requests and spend in
+the approval. Estimate browser compute and live provider usage separately. Set the
+job deadline and provider limits before launch. End the run when a cap is reached
+and record the cases that remain pending.
+
+| Pass | Coverage | Evidence |
+| --- | --- | --- |
+| Browser, fixture services | Sign-in, page and post editing, settings, plugin management, and visitor navigation | Per-case outcomes and a trace for each failure |
+| Assistant, fixture services | Composer, tool results, cancellation, and visible approval before deletion | Trace showing the pending approval and the result of the owner's choice |
+| Assistant, live services | A small separately approved set of real assistant journeys | Sanitized run identifiers, per-case outcomes, elapsed time and actual spend |
+
+Use the existing browser journey runner. Run with one worker and zero retries for
+the initial estimate. List cases first and record the exact selection in the approval
+request. Reuse the capability prompt matrix for live assertions and confirm the
+result in the UI. Preserve failure evidence before tearing down the fixture, and
+record skips and setup failures separately from passes.
+
+Optional media for owner review: landing-page animation and screenshots, one short
+tutorial per agent plugin, and a vertical 9:16 cutdown of each tutorial. Scope and
+estimate these separately before recording.
