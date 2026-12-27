@@ -491,8 +491,9 @@ async function prunePreviousCopies({ themesDir, address }: { themesDir: string; 
         });
       }
     }
-  } catch {
-    // See this function's doc: never fail a landed publish over housekeeping.
+  } catch (error) {
+    // See this function's doc: never fail a landed publish over housekeeping. Log it, or old copies pile up unexplained.
+    console.error('[theme-publish] Could not remove old backup copies', describeErrorForLog({ err: error }));
   }
 }
 

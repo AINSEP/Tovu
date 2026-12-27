@@ -257,7 +257,10 @@ const delegatedToolRouteDeps = {
       const checked = await toolExecutor.execute({ principal, run: { id: runId }, toolId: "deployment_get_static_publish_status", input: { executionId: result.executionId } }, { signal: AbortSignal.timeout(5_000) });
       const output = checked.output as { status?: unknown; message?: unknown } | null;
       if (checked.status === "completed" && output?.status && typeof output.message === "string") return output.message;
-    } catch { /* A failed status read cannot prove whether the publish started. */ }
+    } catch (error) {
+      // A failed status read cannot prove whether the publish started.
+      logger.warn({ message: "Could not read the publish status after a lost reply" }, { error });
+    }
     return publishJobRecoveryMessage({ statusToolId: "deployment_get_static_publish_status" });
   },
 };

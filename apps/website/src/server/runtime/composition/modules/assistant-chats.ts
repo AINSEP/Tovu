@@ -1,4 +1,5 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
@@ -92,8 +93,9 @@ async function maybeNameFromFirstUserMessage(
     // prompt must not survive into the title, which is stored and listed in plain text.
     const derived = deriveAssistantConversationTitle({ text: message.content });
     if (derived) await store.rename({ id, title: derived }, { source: "fallback" });
-  } catch {
+  } catch (error) {
     // Leave it untitled; the next user message gets another chance.
+    console.warn(`[assistant-chats] could not name a chat: ${describeErrorForLog({ err: error })}`);
   }
 }
 
