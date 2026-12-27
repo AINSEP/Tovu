@@ -149,8 +149,9 @@ export function ChatDockAside(props: {
 }
 
 /** Mobile shell chrome follows the same drawer state as the sidebar and backdrop. */
-function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
+function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale, scrollControls }: {
   sidebarOpen: boolean; setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void; navLocale: string;
+  scrollControls: ReactNode;
 }) {
   return (
     <div className="admin-topbar">
@@ -167,6 +168,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
         </svg>
       </button>
       <span className="admin-topbar-title" translate="no">Tovu</span>
+      {scrollControls}
       <AdminThemeSchemeToggle />
     </div>
   );
@@ -188,7 +190,15 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
     <div className="admin-main-col">
       {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
           `.admin-topbar` in styles.css. */}
-      <AdminTopbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} />
+      <AdminTopbar
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+        navLocale={navLocale}
+        scrollControls={<ScrollJumpButtons
+          container={contentEl}
+          labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
+        />}
+      />
       {/* `data-agent-page` is how the page driver reports where it is: `page.find_elements` tags
           every handle with its nearest `[data-agent-page]` ancestor, and `page.navigate` reads it
           back to say which page it left and which it landed on. `agentPageId`, not
@@ -210,12 +220,6 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
           {content}
         </KitProvider>
       </main>
-      {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
-          beside the assistant FAB. */}
-      <ScrollJumpButtons
-        container={contentEl}
-        labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
-      />
     </div>
   );
 }
