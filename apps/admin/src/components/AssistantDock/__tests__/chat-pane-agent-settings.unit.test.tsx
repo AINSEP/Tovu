@@ -21,6 +21,8 @@ it("offers execution settings when inventory settles without a usable agent", as
   const user = userEvent.setup();
   render(<JiniChatProvider transport={transport}><ChatPaneWithAgentSettings transport={transport} agents={[]} useI18nHook={useI18n} /></JiniChatProvider>);
   expect(await screen.findByRole("alert")).toHaveTextContent("No usable CLI is selected.");
-  await user.click(await screen.findByRole("button", { name: "Choose an AI agent" }));
+  const settings = await screen.findByRole("button", { name: "Choose an AI agent" });
+  expect(settings).toHaveClass("btn-secondary");
+  await user.click(settings);
   expect(navigate).toHaveBeenCalledWith({ routePath: "/settings?tab=execution" });
 });
