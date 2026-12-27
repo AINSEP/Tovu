@@ -108,6 +108,14 @@ async function openPostgresSiteStore(
   return preparePgStore({ storage, base, close: () => base.close() }, optional);
 }
 
+/** Check before connecting so a stale startup cannot write into a retained source database. */
+function assertPgliteStorageCurrent({ siteDir }: { siteDir: string }, _optional = {}): void {
+  // The owner can acquire its lock after the mover has already switched the metadata to Postgres.
+  if (resolveSiteStorage({ siteDir }).kind === "postgres") {
+    throw new StorageNotAvailableError({ message: "Site storage moved to Postgres during startup. Restart to load the current storage settings." });
+  }
+}
+
 /**
  * PGlite: owner = start serving `<site>/pglite/` on its socket, then connect to it like any client;
  * client = wait for the owner's socket, then connect. Both then run the same head-migrate + prepare
@@ -131,11 +139,7 @@ async function openPgliteSiteStore(
   };
   try {
     if (owner === undefined) await waitForPgliteSocket({ socketPath }, { waitMs: optional.pgliteClientWaitMs });
-    // Storage can switch after the caller reads the metadata and before the owner acquires its lock.
-    // Recheck before either role connects to the socket and starts normal database work.
-    if (resolveSiteStorage({ siteDir: dirname(dataDir) }).kind === "postgres") {
-      throw new StorageNotAvailableError({ message: "Site storage moved to Postgres during startup. Restart to load the current storage settings." });
-    }
+    assertPgliteStorageCurrent({ siteDir: dirname(dataDir) });
   } catch (err) {
     await stopOwner();
     throw err;
