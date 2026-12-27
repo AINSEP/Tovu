@@ -8,12 +8,12 @@ export function applySiteHttpBaseline(
 ): void {
   const limiter = createRateLimiter({ clock, profile: { windowSeconds: 60, max: maxRequests, burst: 0 } });
   app.disable("x-powered-by");
-  app.use((_req, res, next) => {
+  app.use(function siteBaselineHeaders(_req, res, next) {
     res.set("X-Content-Type-Options", "nosniff");
     res.set("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
   });
-  app.use((req, res, next) => {
+  app.use(function siteRequestQuota(req, res, next) {
     void limiter.check({ key: resolveClientIp(req) }).then((verdict) => {
       // Preserve stricter route-level quotas for traffic below the site-wide ceiling.
       if (verdict.allowed) {
