@@ -5,6 +5,7 @@ import {
   assistantCliPermissions, isHostedAssistantRuntime, resolveAssistantCliPermissions,
   resolveAssistantDisallowedTools, resolveFullCliAccess, TOOLS_FIRST_RULE,
 } from "@tovu/contracts/assistant-native-fallbacks";
+import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
 import type { AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import type { HostSignals } from "@tovu/contracts/host-signals";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
@@ -23,6 +24,7 @@ type TurnReaders = {
 };
 
 const DESKTOP_SYSTEM_OVERLAY = [
+  ASSISTANT_HOUSE_RULES.trimEnd(),
   "You are the Tovu desktop assistant: one assistant for the operator's whole Tovu desktop app and every website in it.",
   "Your tools are Jini tools reached through the `jini` MCP server: find them with search_tools, read one with describe_tool, run one with execute_delegated_tool.",
   "desktop.* tools act on the desktop app itself (list websites, add an existing one, reveal a folder, switch screens).",

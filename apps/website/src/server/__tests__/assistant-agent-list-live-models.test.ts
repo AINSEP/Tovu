@@ -7,6 +7,8 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import express from "express";
+import { AGENT_DEFS, createNativeAgentRuntime, type DetectedAgent } from "@jini-ai/agent-runtime";
+import { createAssistantAgentInventory } from "../../assistant/agents.js";
 
 import { AGENT_DAEMON_TOKEN_ENV_VAR, setExecutionCredential } from "../../assistant/index.js";
 import { startTestServer, loginAsOwner, loginAsBarePrincipal } from "./helpers/http-test-server.js";
@@ -252,6 +254,34 @@ test("a site with no agent inventory answers 503 AGENT_DAEMON_UNAVAILABLE withou
   assert.deepEqual(await response.json(), { error: "the agent inventory is not configured", code: "AGENT_DAEMON_UNAVAILABLE" });
   assert.equal(daemonRequestCount, 0);
 });
+
+for (const reason of ["not-executable", "shim-broken"] as const) {
+  test(`agent list and rescan preserve the detector's ${reason} diagnosis instead of saying the CLI is missing`, async t => {
+    const { baseUrl, cookie, deps } = await bootProxy(t);
+    const def = AGENT_DEFS.find(agent => agent.id === "codex");
+    assert.ok(def);
+    const message = reason === "not-executable"
+      ? "Codex was found but is not executable. Restore its execute permission, then rescan."
+      : "Codex was found but could not be launched. Repair its wrapper or shim, then rescan.";
+    const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+    const inventory = createAssistantAgentInventory({ runtime, defs: [def], detector: async (): Promise<DetectedAgent[]> => [{
+      ...def, available: false, models: def.fallbackModels, modelsSource: "fallback",
+      diagnostics: [{ reason, severity: "error", message, fixActions: [{ kind: "rescan" }] }],
+    }] });
+    t.after(() => inventory.dispose({}));
+    await inventory.listAssistantAgents({}, { waitForProbe: true });
+    Object.assign(deps, { assistantAgentInventory: inventory });
+    for (const path of ["/api/agents", "/api/agents/rescan"]) {
+      const response = await fetch(`${baseUrl}${path}`, { method: path.endsWith("rescan") ? "POST" : "GET", headers: { cookie } });
+      assert.equal(response.status, 200);
+      const body = await response.json() as { agents: Array<{ available: boolean; diagnostic: string }> };
+      assert.equal(body.agents.length, 1);
+      assert.equal(body.agents[0]?.available, false);
+      assert.equal(body.agents[0]?.diagnostic, message);
+    }
+    assert.equal(daemonRequestCount, 0, "CLI detection never wakes or contacts the daemon");
+  });
+}
 
 test("a claude entry with no static models gets the live list alone, and a rejected live call logs one prefixed warning and keeps the fallback", async (t) => {
   const { baseUrl, cookie, deps, principalId } = await bootProxy(t);
