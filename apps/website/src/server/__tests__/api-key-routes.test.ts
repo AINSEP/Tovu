@@ -643,5 +643,5 @@ test("admin MCP scopes tools to a workspace grant and rechecks an API key on eac
     cookie, "content-type": "application/json",
   }, body: "{}" });
   assert.equal(revoked.status, 204);
-  await assert.rejects(client.listTools(), { name: StreamableHTTPError.name, code: 401 });
+  await assert.rejects(client.listTools(), (error: unknown) => error instanceof StreamableHTTPError && error.code === 401);
 });
