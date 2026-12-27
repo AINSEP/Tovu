@@ -367,7 +367,8 @@ test("a non-Error rejection is logged by its string form and still renders the g
 
   assert.equal(response.status, 400);
   assert.deepEqual(extractPostMessagePayload(await response.text()), { type: "tovu:external-mcp-connected", reason: "exchange_failed" });
-  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [["external-mcp oauth callback failed: socket hang up"]]);
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments.map((line) => JSON.parse(String(line)))),
+    [[{ level: "error", event: "oauth.callback", errorCode: null, message: "external-mcp oauth callback failed: socket hang up" }]]);
 });
 
 // ---- Wire parity with the hand-written route this registrar replaced (Tovu `6fdb2cf25f^1`,
@@ -411,7 +412,8 @@ test("wire parity: every answer is the hand-written route's res.send answer (wea
     assert.deepEqual(mounted, handWritten, label);
   }
   // The one failure above logged as the hand-written route logged it: label, then the full message.
-  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [["external-mcp oauth callback failed: authorization was declined"]]);
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments.map((line) => JSON.parse(String(line)))),
+    [[{ level: "error", event: "oauth.callback", errorCode: null, message: "external-mcp oauth callback failed: authorization was declined" }]]);
 });
 
 test("wire parity: a repeat success request carrying the page's ETag is answered 304 with no body, as res.send answered it", async (t) => {

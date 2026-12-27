@@ -215,7 +215,7 @@ test("log: without an injected log the failure goes to console.error by name and
   const back = harness.consentRedirect(start.authorizationUrl);
   const page = await get(callbackAt(origin, Object.fromEntries(back.searchParams)));
   assert.deepEqual({ status: page.status, reason: reasonOf(page.html) }, { status: 400, reason: "state_expired" });
-  assert.deepEqual(lines, ["api-connection oauth callback failed: ApiConnectionError invalid-attempt"]);
+  assert.deepEqual(lines.map((line) => JSON.parse(String(line))), [{ level: "error", event: "oauth.callback", errorCode: null, message: "api-connection oauth callback failed: ApiConnectionError invalid-attempt" }]);
   assert.equal(harness.provider.tokenCalls, 0, "no code is exchanged for a mismatched callback URL");
 });
 
