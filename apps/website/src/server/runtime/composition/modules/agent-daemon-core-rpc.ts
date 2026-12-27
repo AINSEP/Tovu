@@ -33,7 +33,7 @@ export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: I
   const handler: RequestHandler = (req, res, next) => {
     const work = parseCoreCall({ deps, body: req.body });
     if (!work) {
-      res.status(400).json({ error: "invalid retained-state request" });
+      respondToApiError({ res, code: "BAD_REQUEST", message: "invalid retained-state request" }, { status: 400 });
       return;
     }
     void work.then(value => {
