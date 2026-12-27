@@ -21,6 +21,7 @@ Settings → Privacy → Local access sets Open or Locked for all Desktop sites.
 |---|---|
 | Open, bring up or show an admin item | `page.navigate` to entity, then details. Verify target, after and expanded state. `page.find_elements` if unclear. |
 | Apply plugin/skill | `load_agent_plugin` with pluginId, plus skill or file |
+| Download a private static ZIP to preview offline | Discover `site_export_static` by exact name. Start once, then poll that same job with only its returned `jobId`. Give the download link and report any offline limitations. |
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `content_read.content_post`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
 | What title is saved for this page? | `content_read.content_post` with `id` set to the saved slug or entry ID and `kind:"page"`. Read the title. Use public HTML for visitor views. |

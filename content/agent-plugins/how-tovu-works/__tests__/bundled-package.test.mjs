@@ -44,6 +44,7 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   assert.match(guidance.markdown, /put the full layout in the page's HTML/);
   assert.match(guidance.markdown, /never make widgets the page's main content/);
   assert.match(guidance.markdown, /A post is a dated article/);
+  assert.match(guidance.markdown, /Download a private static ZIP[^\n]+site_export_static[^\n]+jobId/);
   assert.match(guidance.markdown, /When unsure, use a page/);
   assert.match(guidance.markdown, /create a new form, use a unique slug and create a separate definition/);
 });
@@ -127,11 +128,11 @@ test('the playbook routes each moved request to its tool', async () => {
   assert.match(section(await readPlaybookBody(), 'Pitfalls'), /Ask through `assistant_ask_choice`/);
 });
 
-test('version 0.2.0 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
+test('version 0.2.1 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
   const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-upgrade-'));
   t.after(() => forceRemove(siteDir));
   const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   const layout = resolveAgentPluginLayout({ siteDir, env: {} });
   const lifecycle = createTovuAgentPluginLifecycle({ layout });
   const oldRoot = path.join(siteDir, 'old');
