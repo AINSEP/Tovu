@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { installCommentsDataModule } from "@jini-ai/cms/comments/site/data-module-install";
+import { declareDataModule } from "@jini-ai/db/data-modules";
 import { commentRepoFor } from "@jini-ai/cms/comments/sql";
 import { sql } from "kysely";
 
@@ -10,6 +12,8 @@ import type { ContentDatabase } from "#src/platform/db/content-database.generate
 import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
 import { COMMENTS_TABLES } from "#src/platform/db/content-tables";
 import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
+
+import { COMMENTS_DATA_MODULE_PROVENANCE } from "#src/server/runtime/composition/data-modules";
 
 const workspaceId = "moderation-workspace";
 const id = "comment-1";
@@ -40,6 +44,11 @@ test("postgres: competing moderations serialize and only the winner writes an au
   const observer = openPostgresKernel<ContentDatabase>({ connectionString });
   t.after(async () => {
     await Promise.all([first.close(), second.close(), observer.close()]);
+  });
+
+  await installCommentsDataModule({
+    db: first, dbPath: "comment_moderation_pg_fixture",
+    provenance: COMMENTS_DATA_MODULE_PROVENANCE, declareDataModule,
   });
 
   const repoA = commentRepoFor({ kernel: schemaErasedKernel({ store: first }), tables: COMMENTS_TABLES });
