@@ -55,7 +55,7 @@ async function verify({ deps, ctx }: { deps: PublishCredentialVerifyToolDeps; ct
       ...(deps.observability ? { observability: deps.observability } : {}), ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}) },
     { workspaceId: deps.workspaceId, id: key.id },
     // The error's class only: its message can carry the provider account login.
-    { onHealError: error => console.warn(`[publish-credentials] account-label heal skipped: ${error instanceof Error ? error.constructor.name : "unknown error"}`) },
+    { onHealError: error => console.warn(`[publish-credentials] account-label heal skipped: ${error instanceof Error ? error.constructor.name : "non-Error from account-label update"}`) },
   );
   if (!verification) throw new ToolInputError({ message: "That publish key is no longer saved." });
   return { providerId, label: key.label, ...verification };

@@ -1,3 +1,4 @@
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
 import path from "node:path";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platform/fs";
@@ -111,12 +112,11 @@ export async function resealPendingAgentPluginTokens(
  *  cannot be read proves nothing and counts none. Changes nothing.
  *  @complexity One open per pending token. */
 export async function checkPendingAgentPluginTokens({ siteDir, sealer }: { siteDir: string; sealer: SecretSealerPort }, _optional = {}): Promise<{ opens: number } | undefined> {
-  let found: ReturnType<typeof readPendingTokens>;
-  try {
-    found = readPendingTokens({ siteDir });
-  } catch {
-    return undefined;
-  }
+  const found = orFallbackSync({
+    work: () => readPendingTokens({ siteDir }),
+    fallback: "invalid",
+    step: "read pending credential inventory",
+  });
   if (typeof found === "string") return undefined;
   const entries = Object.entries(found);
   let opens = 0;
@@ -145,11 +145,11 @@ function readPendingTokens({ siteDir }: { siteDir: string }, _optional = {}): Pe
 }
 
 async function openedToken({ sealer, sealed, aad }: { sealer: SecretSealerPort; sealed: SealedSecret; aad: string }, _optional = {}): Promise<string | undefined> {
-  try {
-    return await sealer.open({ sealed }, { aad });
-  } catch {
-    return undefined;
-  }
+  return orFallback({
+    work: () => sealer.open({ sealed }, { aad }),
+    fallback: undefined,
+    step: "check pending credential readability",
+  });
 }
 
 /** Writes the file 0600 via a temp file and rename, so a rewrite never leaves it half-written and

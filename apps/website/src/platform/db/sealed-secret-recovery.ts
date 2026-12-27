@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { sql } from "kysely";
 import { listTables } from "@jini-ai/db/kernel";
 import type { OwnerMfaDeps } from "@jini-ai/user-management/server";
@@ -30,11 +31,11 @@ interface SealedSecretRow { workspace_id: string; principal_id: string; sealed_s
 async function openedBy(required: {
   port: Pick<SealedSecretPort, "open">; scope: { workspaceId: string; principalId: string }; sealedSecret: string;
 }, _options = {}): Promise<string | undefined> {
-  try {
-    return await required.port.open({ ...required.scope, sealedSecret: required.sealedSecret });
-  } catch {
-    return undefined;
-  }
+  return orFallback({
+    work: () => required.port.open({ ...required.scope, sealedSecret: required.sealedSecret }),
+    fallback: undefined,
+    step: "check stored factor readability",
+  });
 }
 
 /** One row, by the vault rows' rule: what already opens stays, what opens under the previous key
