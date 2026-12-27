@@ -13,7 +13,8 @@ concurrency:
 jobs:
   full-suites:
     if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Ships the PostgreSQL 16 client: a newer pg_restore emits settings the 16 service below rejects.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     # BLOCKER 1 fix (see ADS-memory/reports/external-audit/runs/2026-08-12-five-auditor-postgres-manifest-audit.md):
     # src/platform/db/__tests__/migration-manifest-postgres.test.ts proves Postgres semantics against a real

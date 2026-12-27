@@ -415,8 +415,9 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
         },
       });
     }
-    expect(cards).toBe(3);
-    expect(assertAccessApprover).toHaveBeenCalledTimes(6);
+    // Only the agent change opens a card; model and effort are ordinary picker choices.
+    expect(cards).toBe(1);
+    expect(assertAccessApprover).toHaveBeenCalledTimes(2);
     expect(startRun).toHaveBeenCalledTimes(1);
     expect({ agentId: startRun.mock.calls[0]![0].agentId, context: startRun.mock.calls[0]![0].context }).toEqual(activeInput);
     expect(activeInput).toEqual({ agentId: "old-agent", context: { model: "old-model", reasoning: "high" } });

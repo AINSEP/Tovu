@@ -711,11 +711,12 @@ test("theme, site and page names on the root index.html are escaped", () => {
 test("combined limits count shared media once and refuse one extra page before encoding", async () => {
   const { copy } = await downloadFixture();
   const media = Array.from({ length: 4 }, (_, index) => ({ path: `m/item-${index}/original.webp`, content: Buffer.from("shared") }));
-  const pages = Array.from({ length: 997 }, (_, index) => ({ path: index === 0 ? "index.html" : `p-${index}/index.html`, content: Buffer.from(media.map(file => `<img src="/${file.path}">`).join("")) }));
+  // 2 × 4,997 pages + 4 shared media + the landing page and README = the 10,000-file cap.
+  const pages = Array.from({ length: 4997 }, (_, index) => ({ path: index === 0 ? "index.html" : `p-${index}/index.html`, content: Buffer.from(media.map(file => `<img src="/${file.path}">`).join("")) }));
   const files = [...pages, ...media];
   const first = { ...copy, themeId: "zoran-first", files }, second = { ...copy, themeId: "zoran-second", files };
   let encoded = 0;
-  const zip: typeof zipFolderFiles = async input => { encoded++; assert.equal(input.files.length, 2000); return zipFolderFiles(input); };
+  const zip: typeof zipFolderFiles = async input => { encoded++; assert.equal(input.files.length, 10_000); return zipFolderFiles(input); };
   await buildStaticSiteZip({ copy: first, copies: [first, second], zip });
   assert.equal(encoded, 1);
   const extra = { ...second, files: [...files, { path: "extra/index.html", content: Buffer.from("extra") }] };

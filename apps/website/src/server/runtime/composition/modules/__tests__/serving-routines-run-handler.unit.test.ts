@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import test, { type TestContext } from "node:test";
 
-import { listAssistantAgents } from "#src/assistant/agents";
+import { listAssistantAgents, setAgentModelProberForTesting } from "#src/assistant/agents";
 import { ownerChatRunHandler, routineCatchUpText } from "../serving-routines.js";
 
 /**
@@ -47,7 +50,23 @@ test("the catch-up copy matches the handler's contract", () => {
   assert.equal(routineCatchUpText({ localTime: "9:00" }), "Tovu was closed or asleep at 9:00.");
 });
 
-test("a late run for a creator who still owns the site is prepared with an installed agent and the catch-up copy in local time", async () => {
+/** A CI runner has no agent CLI installed, so model one on PATH; the fake prober keeps it from being launched. */
+function installFakeAgent(t: TestContext): void {
+  const dir = mkdtempSync(join(tmpdir(), "tovu-routine-agent-"));
+  writeFileSync(join(dir, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const originalPath = process.env.PATH;
+  process.env.PATH = [dir, originalPath].filter(Boolean).join(delimiter);
+  setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+  t.after(() => {
+    setAgentModelProberForTesting({ prober: null });
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
+}
+
+test("a late run for a creator who still owns the site is prepared with an installed agent and the catch-up copy in local time", async (t) => {
+  installFakeAgent(t);
   const slotAt = Date.UTC(2026, 0, 5, 9, 30);
   const asked: unknown[] = [];
   const stores: unknown[] = [];

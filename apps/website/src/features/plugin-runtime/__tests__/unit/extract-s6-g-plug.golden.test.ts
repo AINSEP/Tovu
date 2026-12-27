@@ -20,7 +20,9 @@ const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
 // Re-pinned for the reviewed edits since the recording: a6a49c29 (plugins_set_enabled copy drops the ADR
 // reference) and capabilityTools only, for c5127235 (Jini 0.7.33 adds inputExample and usageNotes to
 // capability descriptors) and bd06693b (Jini 0.7.44 keeps the evaluator's diagnostic out of a refusal).
-const FIXTURE_SHA256 = "0e08d10036b5cd7372c72fc881f7b9985221ad2f2a02f901777346e2ec35a7a5";
+// Also re-pinned for the enable results only: turning a plugin on never asks, so the confirm/cancel card
+// records became one no-card enable record.
+const FIXTURE_SHA256 = "28d05ff0ec661f33151889e0cb1b129fbd106ec4b77d2bf8d2bb912addd5ec1b";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 
