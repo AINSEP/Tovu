@@ -135,6 +135,7 @@ import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
+import { startPeriodicWork } from "./boot/periodic-work.ts";
 import { bindWindowSessionFetch, declineBackgroundClientCertificate } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
 import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
@@ -317,7 +318,7 @@ const { ownerStore, settleLegacyOwnerStoreOnStart } = createDesktopOwnerStore({ 
   reporter: desktopReporter, showNotice: (notice) => showDesktopNotice(notice) });
 
 let siteLifecycle: ReturnType<typeof registerSiteIpcHandlers> | undefined;
-let siteMaintenanceTimer: ReturnType<typeof setInterval> | undefined;
+let siteMaintenanceTimer: ReturnType<typeof startPeriodicWork> | undefined;
 const recoveringSiteWindows = new Map<string, BrowserWindow>();
 
 /**
@@ -708,13 +709,15 @@ function registerProjectLifecycle(projectDeps: ProjectDeps): void {
     maintain: ({ snapshot }) => siteLifecycle?.maintain({ snapshot }, {}),
     reporter: desktopReporter,
   });
-  siteMaintenanceTimer = setInterval(() => { void tick(); }, 30_000);
-  siteMaintenanceTimer.unref();
+  siteMaintenanceTimer = startPeriodicWork({ ms: 30_000, run: () => {
+    // Only owned servers can be maintained. An empty fleet needs no process or catalog sample.
+    if ([...openSites.values()].some(entry => !entry.server.external)) return tick();
+  } });
 }
 
 /** Revoke automatic work synchronously before Quit snapshots live children and pending boots. */
 function stopSiteLifecycle(): void {
-  clearInterval(siteMaintenanceTimer);
+  siteMaintenanceTimer?.cancel();
   siteMaintenanceTimer = undefined;
   siteLifecycle?.dispose();
   recoveringSiteWindows.clear();
