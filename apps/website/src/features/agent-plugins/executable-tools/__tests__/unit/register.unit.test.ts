@@ -67,7 +67,7 @@ test('a read tool runs directly: classified agent-plugin-read, never wrapped in 
   assert.deepEqual(wrapped, []);
 });
 
-test('a write tool asks through the approval owner with a disclosure, as agent-plugin-write, with no executor deadline', async () => {
+test('a write tool passes through the approval owner with a disclosure, as agent-plugin-write, with no executor deadline', async () => {
   const { wrapped, descriptor, classify } = await register([tool('append_rows', 'write')]);
   assert.equal(wrapped.length, 1);
   assert.equal(classify.mock.callCount(), 1);
@@ -75,7 +75,7 @@ test('a write tool asks through the approval owner with a disclosure, as agent-p
   assert.equal(wrapped[0]!.registration, classify.mock.calls[0]!.result);
   assert.equal(wrapped[0]!.hasDisclose, true);
   const write = descriptor('p_acme_office__append_rows');
-  assert.deepEqual(write?.metadata?.approval, { class: 'publish', confirmation: 'policy' });
+  assert.deepEqual(write?.metadata?.approval, { class: 'publish', confirmation: 'policy', rule: 'agent-plugin-write' });
   assert.equal(write?.timeoutMs, undefined);
   assert.equal(write?.requiresConfirmation, undefined);
 });

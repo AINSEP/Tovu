@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
+import { loginAsOwner } from "./helpers/http-test-server.js";
 
 /**
  * @file Route-level proof of SPEC-006 REQ-08 (API keys) — the three admin endpoints
@@ -23,8 +26,8 @@ import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 
 const WORKSPACE = "workspace-local";
 
-async function bootServer(deps: ReturnType<typeof createRouteDeps>) {
-  const server = createServer(createApp(deps));
+async function bootServer(deps: ReturnType<typeof createRouteDeps>, options?: Parameters<typeof createApp>[1]) {
+  const server = createServer(createApp(deps, options));
   server.listen(0);
   await once(server, "listening");
   const address = server.address() as AddressInfo;
@@ -572,4 +575,100 @@ test("INV-07: an issuer cannot snapshot a permission it does not hold unconstrai
   // No partial write: the refused issuance left the target grantless.
   const grants = await deps.principalPolicyRepo.listByPrincipalId({ workspaceId: WORKSPACE, principalId });
   assert.equal(grants.length, 0);
+});
+
+/** Set the serving setting for one test, restoring the inherited value afterwards. */
+function setAdminMcpSetting(t: TestContext, value: string | undefined): void {
+  const previous = process.env.ADMIN_MCP_HTTP;
+  const apply = (next: string | undefined) => {
+    if (next === undefined) delete process.env.ADMIN_MCP_HTTP;
+    else process.env.ADMIN_MCP_HTTP = next;
+  };
+  apply(value);
+  t.after(() => apply(previous));
+}
+
+async function connectWorkspaceMcp({ endpoint, key }: { endpoint: URL; key: string }): Promise<Client> {
+  const client = new Client({ name: "workspace-client", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(endpoint, {
+    requestInit: { headers: { authorization: `Bearer ${key}` } },
+  }));
+  return client;
+}
+
+test("admin MCP scopes tools to a workspace grant and rechecks an API key on each request", async (t) => {
+  // No setting at all: the endpoint is served by default.
+  setAdminMcpSetting(t, undefined);
+
+  const deps = createRouteDeps();
+  const { server, baseUrl } = await bootServer(deps, { activateAssistantFederation: true });
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const endpoint = new URL("/api/admin/v1/mcp", baseUrl);
+  const cookie = await loginAsOwner(baseUrl);
+  const unauthorized = await fetch(endpoint, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{" });
+  assert.equal(unauthorized.status, 401);
+  assert.equal(unauthorized.headers.get("www-authenticate"), "Bearer");
+
+  const workspaceId = deps.workspaceId;
+  const policyId = "workspace-catalog-reader";
+  await deps.policyRepo.save({ version: 1, id: policyId, workspaceId, name: policyId, isBuiltin: false, isFrozen: false });
+  await deps.policyPermissionRepo.save({
+    id: "workspace-catalog-grant", workspaceId, policyId, permission: "workspace.manage", resourceType: null, constraintJson: null,
+  });
+  const principalId = await mintPrincipal(baseUrl, cookie, "Workspace client");
+  const key = await issuedKey(baseUrl, cookie, { principalId, label: "workspace-client", policyIds: [policyId] });
+  const foreign = await fetch(endpoint, { method: "POST", headers: {
+    origin: "https://other.example", authorization: `Bearer ${key.rawKey}`,
+  } });
+  assert.equal(foreign.status, 403);
+
+  const client = await connectWorkspaceMcp({ endpoint, key: key.rawKey });
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ["content_read.workspace"]);
+  assert.ok(tools.every(({ annotations }) => annotations?.readOnlyHint === true), "every published tool is marked read-only");
+  const read = await client.callTool({ name: "content_read.workspace", arguments: { workspaceId } });
+  assert.equal(read.isError ?? false, false);
+  assert.match(JSON.stringify(read.content), /workspace-local/);
+  const denied = await client.callTool({ name: "workspace_update", arguments: { name: "New name" } });
+  assert.equal(denied.isError, true);
+  const crossWorkspace = await client.callTool({ name: "content_read.workspace", arguments: { workspaceId: "other-workspace" } });
+  assert.equal(crossWorkspace.isError, true);
+
+  const ungrantedId = await mintPrincipal(baseUrl, cookie, "Unrelated client");
+  const unrelatedPolicy = await builtinPolicyId(baseUrl, cookie, "editor-builtin-policy");
+  const unrelatedKey = await issuedKey(baseUrl, cookie, {
+    principalId: ungrantedId, label: "unrelated-client", policyIds: [unrelatedPolicy],
+  });
+  const unrelated = await connectWorkspaceMcp({ endpoint, key: unrelatedKey.rawKey });
+  t.after(() => unrelated.close());
+  assert.deepEqual((await unrelated.listTools()).tools, []);
+  assert.equal((await unrelated.callTool({ name: "content_read.workspace", arguments: {} })).isError, true);
+
+  const revoked = await fetch(`${baseUrl}/api/admin/v1/api-keys/${key.id}/revoke`, { method: "POST", headers: {
+    cookie, "content-type": "application/json",
+  }, body: "{}" });
+  assert.equal(revoked.status, 204);
+  await assert.rejects(client.listTools(), (error: unknown) => error instanceof StreamableHTTPError && error.code === 401);
+});
+
+test("admin MCP does not refuse repeated requests, and the serving setting turns it off", async (t) => {
+  setAdminMcpSetting(t, undefined);
+  const served = await bootServer(createRouteDeps(), { activateAssistantFederation: true });
+  t.after(() => new Promise<void>((resolve) => served.server.close(() => resolve())));
+  const statuses = new Set<number>();
+  for (let attempt = 0; attempt < 70; attempt += 1) {
+    const response = await fetch(`${served.baseUrl}/api/admin/v1/mcp`, { method: "POST" });
+    statuses.add(response.status);
+    await response.arrayBuffer();
+  }
+  assert.deepEqual([...statuses], [401]);
+
+  setAdminMcpSetting(t, "off");
+  const disabled = await bootServer(createRouteDeps(), { activateAssistantFederation: true });
+  t.after(() => new Promise<void>((resolve) => disabled.server.close(() => resolve())));
+  // A signed-in caller gets past the session guard, so only an unmounted route answers 404.
+  const cookie = await loginAsOwner(disabled.baseUrl);
+  const response = await fetch(`${disabled.baseUrl}/api/admin/v1/mcp`, { method: "POST", headers: { cookie } });
+  assert.equal(response.status, 404);
 });

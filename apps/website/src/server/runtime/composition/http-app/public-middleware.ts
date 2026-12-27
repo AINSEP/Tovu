@@ -45,8 +45,8 @@ export function applyPublicMiddleware(
   applyTrustProxy({ app });
   if (options.siteListener) applyLocalAdmission({ app, listener: options.siteListener });
   (options.applyDevCors ?? applyDevCors)(app);
-  applySiteHttpBaseline({ app, clock: routeDeps.clock }, {
-    // The admin controls its own page headers and still shares the site-wide request quota.
+  applySiteHttpBaseline({ app }, {
+    // The admin controls its own page headers.
     shouldSetPageHeaders: (input) => !isAdminPath(input),
   });
   // Registered as early as possible — ahead of the serving gate below and every route module — so

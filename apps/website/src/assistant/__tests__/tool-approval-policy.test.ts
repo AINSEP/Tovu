@@ -160,7 +160,7 @@ test('page verbs are classified, ordinary install controls are direct, opaque de
   const {PAGE_CAPABILITIES}=await import('@jini-ai/agentic');
   const { TOOL_APPROVAL_POLICY }=await import('../../contracts/headless/index.js');
   for(const capability of PAGE_CAPABILITIES)assert.ok(Object.hasOwn(TOOL_APPROVAL_POLICY,capability.id),capability.id);
-  assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'plugins-install-confirm'}}),'edit');
+  assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'plugins-install-preview'}}),'edit');
   assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'trash-purge-confirm'}}),'delete');
   assert.equal(approvalClassFor({toolId:'page.fill',input:{handle:'title',text:'Hello'}}),'edit');
   assert.throws(()=>approvalClassFor({toolId:'toString',input:{}}),/has no approval classification/);

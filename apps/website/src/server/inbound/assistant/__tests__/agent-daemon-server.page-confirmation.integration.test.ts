@@ -36,7 +36,7 @@ async function fixture({ missingRevision = false } = {}) {
     policy: { authorize: () => "allow" },
     handler: async ctx => {
       const { __frontendNavigationRevision, ...input } = ctx.input as Record<string, unknown>;
-      if (input.handle !== "plugins-install-confirm" && __frontendNavigationRevision !== revision) throw new Error("The admin view changed; retry this action on the current view.");
+      if (input.handle !== "plugins-install-preview" && __frontendNavigationRevision !== revision) throw new Error("The admin view changed; retry this action on the current view.");
       effects++; executedInput = input; return { clicked: true };
     },
   };
@@ -120,7 +120,7 @@ test("the daemon's actual loop asks one chat card before an opaque click; HTTP h
 
 test("reviewed direct page clicks run without a card or confirmation channel", async () => {
   const f = await fixture();
-  const result = await f.toolExecutor.execute({ ...request, input: { handle: "plugins-install-confirm" } });
+  const result = await f.toolExecutor.execute({ ...request, input: { handle: "plugins-install-preview" } });
   assert.equal(result.status, "completed");
   assert.equal(f.effects(), 1);
   assert.equal(f.surfaceExchanges.size(), 0);
