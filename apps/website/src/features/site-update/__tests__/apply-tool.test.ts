@@ -160,7 +160,7 @@ test("the approval is for the version on the card: a feed that moves on while th
   const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((registration) => registration.descriptor.id === "site_update_check");
   assert.ok(check);
   assert.deepEqual(await invoke(check, {}), {
-    checked: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
+    checked: true, canInstall: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
     message: "Version 1.4.0 is available: Surprise.",
     availability: { kind: "available", runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise." },
   });
