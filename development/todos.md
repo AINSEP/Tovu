@@ -1570,7 +1570,9 @@ Verified on a disposable site served by the production CLI. Consent was explicit
 - [x] The controls fit at desktop and 375 px widths. The mobile check also exercised the theme's dark mode.
 - [x] With consent enabled, the public homepage contains the loader. A fresh loader response is cacheable and sets no cookies. Matching conditional requests return HTTP 304.
 - [ ] A cached homepage from before activation can lack the loader. The origin advertises 60 seconds of freshness plus 300 seconds of stale-while-revalidate. A production cache check and a decision on invalidating existing cached pages remain.
-- [ ] Check regional Do Not Sell, policy-version changes, expiry, custom appearance and admin preview parity, and static exports. The current default is off until an owner enables consent.
+- [x] The regional Do Not Sell control saves and persists. The receipt cookie advertises a 180-day lifetime. A fresh loader asks for a new choice after a policy-version change.
+- [ ] One ordinary reload after a policy change did not show the new prompt. The loader can stay fresh for 60 seconds and its client withholds optional scripts when the loader and current policy versions disagree. Verify the behavior with a production cache and decide whether to change the shared loader's cache policy.
+- [ ] Check expired choices, custom appearance and admin preview parity, and static exports. The current default is off until an owner enables consent.
 
 ## Cookie banner nits (Chrome check 2026-10-23)
 - Reopened preferences panel has no "Accept all" (only checkboxes + Save); "Reject non-essential" wraps to two lines there. Jini @jini-ai/cms consent UI.
