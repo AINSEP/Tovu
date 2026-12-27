@@ -14,7 +14,7 @@ The website turns a site URL, content and the selected theme into a visitor docu
 
 The proposal for a once-per-run approval on existing-theme edits is closed. The assistant can write or patch theme files using its existing theme permissions. File replacements retain a previous revision for recovery. Changes to executable content follow their own review rules, and permanent deletions require visible approval.
 
-Changing the active theme follows the existing **Ask before switching theme** setting. The preference applies to theme switching and does not grant permission to edit theme files.
+Changing the active theme follows the existing **Ask before switching the site theme** setting. The preference applies to theme switching and does not grant permission to edit theme files.
 
 ## Trace a visitor page
 
