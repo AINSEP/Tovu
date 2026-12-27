@@ -1,6 +1,7 @@
 import { makeDirectoryTreeWritable } from '@jini-ai/platform/fs';
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import type { SiteRecord } from "../../../apps/desktop/src/contracts/project.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +76,9 @@ const FAKE_SITE_KEY = "a".repeat(64);
 
 /** Env keys copied from the runner; everything else is dropped. */
 const ENV_ALLOWLIST = ["PATH", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "TERM"];
+
+// Electron needs the runner's display and its authorization even with a disposable HOME.
+const DISPLAY_ENV = ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"];
 
 /**
  * Every scratch dir this worker created. Per-launch dirs (userData, HOME, empty folders) have no
@@ -156,9 +160,9 @@ export function siteContentDb(dir: string): string {
   return path.join(dir, "data.nosync", "content.db");
 }
 
-function scrubbedEnv(): Record<string, string> {
+function scrubbedEnv(keys = ENV_ALLOWLIST): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const key of ENV_ALLOWLIST) {
+  for (const key of keys) {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
   }
@@ -193,7 +197,7 @@ export async function launchDesktop(options: LaunchOptions = {}, { electronArgs 
     executablePath: ELECTRON_BIN,
     ...(PACKAGED_APP ? { args: electronArgs } : { args: [...electronArgs, "."], cwd: DESKTOP_DIR }),
     env: {
-      ...scrubbedEnv(),
+      ...scrubbedEnv([...ENV_ALLOWLIST, ...DISPLAY_ENV]),
       HOME: scratchHome(),
       TOVU_DESKTOP_USER_DATA_DIR: userDataDir,
       TOVU_DESKTOP_UI: "runner",
@@ -419,8 +423,8 @@ export async function clickAppMenuItem(app: ElectronApplication, label: string):
 }
 
 /** The sites list exactly as the renderer gets it from main (status, port, origin). */
-export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
-  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
+export async function listSites(win: Page): Promise<SiteRecord[]> {
+  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<SiteRecord[]> } }).tovuRunner.listSites());
 }
 
 /** True when something answers HTTP on `port` on loopback. */

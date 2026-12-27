@@ -151,3 +151,29 @@ test('an eligible HTTPS guest exposes its live URL and delegates each capture to
     off();
   }
 });
+
+test('a successfully loaded page waits for loading to stop before scheduling its preview', () => {
+  const h = harness();
+  h.url('http://127.0.0.1:8123/');
+  h.guests.register({ owner: h.owner, guest: h.guest });
+  h.loading(true);
+  h.guest.emit('did-finish-load');
+  assert.deepEqual(h.scheduled, []);
+  h.loading(false);
+  h.guest.emit('did-stop-loading');
+  assert.deepEqual(h.scheduled, ['/site']);
+  assert.ok(h.guests.liveGuest({ siteDir: '/site' }));
+});
+
+test('a later navigation invalidates a finished page that was waiting for loading to stop', () => {
+  const h = harness();
+  h.url('http://127.0.0.1:8123/');
+  h.guests.register({ owner: h.owner, guest: h.guest });
+  h.loading(true);
+  h.guest.emit('did-finish-load');
+  h.guest.emit('did-start-navigation');
+  h.loading(false);
+  h.guest.emit('did-stop-loading');
+  assert.deepEqual(h.scheduled, []);
+  assert.equal(h.guests.liveGuest({ siteDir: '/site' }), undefined);
+});

@@ -3,7 +3,7 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
+import { closeDesktop, removeScratchTree, emptyFolder, guestUrl, launchDesktop, listSites, makeSite, openSiteTab, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
 
 /**
  * D5 (SCOPE.md §3.3): a card's lifecycle on the sites home. Every site here is a scratch fixture
@@ -52,14 +52,14 @@ interface HiddenWindow {
   };
 }
 
-/** Observe the real hidden capture windows, so a restart cannot silently leave a dead thumbnail. */
+/** Watch for accidental background preview navigation during the lifecycle transition. */
 async function watchPreviewLoads({ app }: { app: ElectronApplication }, _optional = {}): Promise<void> {
   await app.evaluate(({ app: electronApp }) => {
     const state = globalThis as typeof globalThis & { __previewLoads?: PreviewLoad[] };
     state.__previewLoads = [];
     electronApp.on("browser-window-created", (_event: unknown, window: HiddenWindow) => {
       if (window.isVisible()) return;
-      // A public-root load in a hidden window is the capture; the admin guest is a webview.
+      // Public previews come from the visible site tab. An extra browser window must stay idle.
       const isPreview = (url: string) => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(url);
       window.webContents.on("did-finish-load", () => {
         const url = window.webContents.getURL();
@@ -90,13 +90,16 @@ test("Start, Restart and Stop drive the real site process", { tag: ["@unrun"] },
     await expect(card.locator(".jini-site-card__status")).toHaveText("Running", { timeout: 150_000 });
     const portAfterRestart = await portOf(win, POWER);
     await expect.poll(() => portAnswers(portAfterRestart), { timeout: 60_000 }).toBe(true);
-    // Restart immediately after returning to All overlaps the old 1.5 s capture debounce.
-    // Require the new lifecycle's public-root load, not merely absence of a failed old load.
-    await expect.poll(async () => (await previewLoads({ app }, {})).some((load) =>
-      load.phase === "loaded" && load.url === `http://127.0.0.1:${portAfterRestart}/`),
-    { timeout: 30_000, message: "the preview must load the restarted site's live port" }).toBe(true);
-    expect((await previewLoads({ app }, {})).filter((load) => load.phase === "failed"),
-      "no hidden preview may hit a stopped or stale port").toEqual([]);
+    // Preview capture now depends on a visible public guest. Visit the restarted site's
+    // public page and require a new preview before allowing the test to stop the site.
+    await openSiteTab(app, win, POWER);
+    const workspace = win.locator("section.workspace:not(.is-hidden)");
+    await workspace.getByRole("button", { name: "Site", exact: true }).click();
+    await expect.poll(() => guestUrl(app)).toBe(`http://127.0.0.1:${portAfterRestart}/`);
+    await expect.poll(async () => (await listSites(win)).find((site) => site.displayName === POWER)?.previewVersion,
+      { timeout: 30_000, message: "the restarted site's public guest must produce a preview" }).toEqual(expect.any(Number));
+    expect(await previewLoads({ app }, {}), "preview capture must avoid hidden browser navigation").toEqual([]);
+    await win.getByRole("tablist", { name: "Open websites" }).getByRole("tab", { name: "All", exact: true }).click();
 
     await card.getByRole("button", { name: `Stop ${POWER}`, exact: true }).click();
     await expect(card.locator(".jini-site-card__status")).toHaveText("Stopped", { timeout: 60_000 });

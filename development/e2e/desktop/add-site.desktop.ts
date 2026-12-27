@@ -1,5 +1,5 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,7 +15,6 @@ import {
   siteContentDb,
   scratchDir,
   siteCard,
-  startSite,
   stubFolderPicker,
 } from "./_fixtures.js";
 import { sitesFilePath } from "../../../apps/desktop/src/tracked-sites.ts";
@@ -23,9 +22,7 @@ import { sitesFilePath } from "../../../apps/desktop/src/tracked-sites.ts";
 /**
  * D2 (SCOPE.md §3.3): getting a site onto the sites home. Two entry points, both behind the native
  * folder picker for Add, which `stubFolderPicker` replaces; every step after it is the shipping path:
- *  - "Add Tovu Website" (`project-ipc.ts` `handleAddSite` -> `add-site-pointer.ts`): points at a
- *    folder that ALREADY holds a site and never creates one. An empty folder is refused with
- *    `SITE_DIR_EMPTY`'s sentence.
+ *  - Import from a folder adopts an existing site, opens it in a tab, and refuses empty folders.
  *  - "Create website" onboarding (`CreateWebsiteOnboarding.tsx` -> `handleCreate`): `tovu init`
  *    into a free folder under the sites home (~/Documents/Tovu since 2ffba0dd3; no picker since 59a036e49),
  *    tracked as `created`, so its card offers "Delete…" (which erases files). Cancellation
@@ -44,21 +41,30 @@ test.afterAll(() => {
   if (root) removeScratchTree({ root }, {});
 });
 
-test("Add Tovu Website adopts an existing site; it starts, opens authenticated, and is remembered", { tag: ["@unrun"] }, async () => {
+async function chooseImportFolder(win: Page): Promise<void> {
+  await win.getByRole("button", { name: "Import", exact: true }).click();
+  await win.getByRole("button", { name: "Choose folder…" }).click();
+}
+
+test("Import from a folder adopts an existing site, opens it authenticated, and remembers it", { tag: ["@unrun"] }, async () => {
   const launch = await launchDesktop();
   const { app, win, userDataDir } = launch;
   try {
     await expect(siteCard(win, EXISTING)).toHaveCount(0);
     await stubFolderPicker(app, existingDir);
-    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-    await expect(siteCard(win, EXISTING)).toBeVisible();
+    await chooseImportFolder(win);
+    const tabs = win.getByRole("tablist", { name: "Open websites" });
+    await expect(tabs.getByRole("tab", { name: EXISTING, exact: true }))
+      .toHaveAttribute("aria-selected", "true", { timeout: 150_000 });
+    await tabs.getByRole("tab", { name: "All", exact: true }).click();
+    const card = siteCard(win, EXISTING);
+    await expect(card.locator(".jini-site-card__status")).toHaveText("Running", { timeout: 150_000 });
 
     const record = (await listSites(win)).find((s) => s.displayName === EXISTING);
     expect(record?.installDir).toBe(existingDir);
     expect(record?.deleteErasesFiles, "an adopted folder must never be erasable").toBe(false);
     expect(fs.readFileSync(sitesFilePath({ userDataDir }), "utf8")).toContain(existingDir);
 
-    await startSite(win, EXISTING);
     await openSiteTab(app, win, EXISTING);
     const me = await guestFetch(app, "/api/admin/v1/auth/me");
     expect(me.status, "the site tab must open signed in, with no login form").toBe(200);
@@ -67,16 +73,16 @@ test("Add Tovu Website adopts an existing site; it starts, opens authenticated, 
   }
 });
 
-test("Add Tovu Website on an empty folder is refused with a sentence that names the fix, and adds no card", { tag: ["@unrun"] }, async () => {
+test("Import from an empty folder shows recovery instructions and adds no card", { tag: ["@unrun"] }, async () => {
   const launch = await launchDesktop();
   const { app, win } = launch;
   const empty = emptyFolder("add-empty");
   try {
     const before = (await listSites(win)).length;
     await stubFolderPicker(app, empty);
-    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-    // One sentence naming the fix (desktop-i18n, 5a9fdc111).
-    await expect(win.getByText("No Tovu website was found in this folder. Choose an existing website or use Create website.")).toBeVisible();
+    await chooseImportFolder(win);
+    // The refusal tells the user how to recover.
+    await expect(win.getByText(/was found in this folder\. Choose an existing website or use Create website\./)).toBeVisible();
     expect((await listSites(win)).length).toBe(before);
     expect(fs.existsSync(path.join(empty, "config.json")), "adding must never initialise a folder").toBe(false);
   } finally {
@@ -90,8 +96,8 @@ test("cancelling the folder picker adds nothing and shows no error", { tag: ["@u
   try {
     const before = (await listSites(win)).length;
     await stubFolderPicker(app, null);
-    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-    await expect(win.getByRole("button", { name: "Add Tovu Website" })).toBeEnabled();
+    await chooseImportFolder(win);
+    await expect(win.getByRole("button", { name: "Choose folder…" })).toBeEnabled();
     await expect(win.getByText("No folder was chosen.")).toHaveCount(0);
     expect((await listSites(win)).length).toBe(before);
   } finally {
