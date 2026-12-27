@@ -176,8 +176,8 @@ describe("AccessTokensTab descriptor input fallbacks", () => {
       useOtherCredentialsHook={() => makeOtherCredentials()}
     />);
 
-    const token = screen.getByLabelText(label, { exact: true });
-    expect(token).toHaveAttribute("id", "security-add-publish-cloudflare-pages-token");
+    const token = screen.getByLabelText(label, { exact: true, selector: "#security-add-publish-cloudflare-pages-token" });
+    expect(token).toHaveAccessibleName(label);
     expect(token).toHaveAttribute("type", "password");
   });
 

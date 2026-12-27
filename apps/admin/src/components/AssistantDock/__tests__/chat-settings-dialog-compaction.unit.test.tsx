@@ -11,7 +11,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 const dialogProps = { open: true, onClose: () => {}, displaySections: [], permissions: { enabled: true, canEdit: true, capabilities: [], onChange: () => {} } };
 // The site switches sit on the "Agent behavior" tab, which appears once one of them has loaded.
-const behaviorSwitch = async (name: RegExp) => {
+const behaviorSwitch = async (name: string | RegExp) => {
   fireEvent.click(await screen.findByRole("tab", { name: "Agent behavior" }));
   return screen.findByRole("switch", { name }).catch(() => screen.findByRole("checkbox", { name }));
 };
@@ -60,7 +60,7 @@ it("shows Stop on exit as off by default and writes it on at workspace scope", a
   vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
   const write = vi.spyOn(settingsApi, "setSetting").mockResolvedValue({} as never);
   render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
-  const box = await behaviorSwitch(/Stop AI chat when you exit/i);
+  const box = await behaviorSwitch("Stop the AI when I close the chat");
   expect(box).not.toBeChecked();
   fireEvent.click(box);
   await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({ namespace: "core.assistant-live-chats", key: "stop_on_exit", scope: "workspace", valueJson: true }));
