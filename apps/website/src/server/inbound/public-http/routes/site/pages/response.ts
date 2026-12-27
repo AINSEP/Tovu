@@ -1,6 +1,7 @@
 import { getEffective } from "@jini-ai/core/settings";
 import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import { gateRawExternalResources } from "./raw-resource-consent.js";
+import { readSiteVisitorConsent } from "../../../middleware/site-cookie-consent.js";
 /** Product binding for Jini's public response pipeline and markup collaborators. */
 import { renderPluginWidgetPartials } from "@jini-ai/plugins/runtime/widget-partials";
 import { createPublicPageWidgetRenderer, finishPublicPageFormResult } from "@jini-ai/cms/public-http/routes/site/pages/response-markup";
@@ -83,7 +84,6 @@ export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
     readConsent: async () => {
       if (isStaticExportRequest(req)) return null;
       // Resolve visitor consent only for pages whose remote resources need a decision.
-      const { readSiteVisitorConsent } = await import("../../../middleware/site-cookie-consent.js");
       return readSiteVisitorConsent({ deps, req });
     },
   });
