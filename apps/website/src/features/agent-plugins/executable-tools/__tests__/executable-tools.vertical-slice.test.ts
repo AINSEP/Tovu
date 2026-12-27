@@ -45,11 +45,12 @@ for (const [name, description, input, sideEffects] of [
   ['bill_account', 'Run an account operation.', {}, 'spends-money'],
   ['buy_credits', 'Purchase credits.', {}, undefined],
   ['generate_media', 'Generate a media file.', {}, undefined],
+  ['text_to_speech', 'Produce an audio file from text.', {}, undefined],
   ['table_operation', 'Run a table operation.', { operation: 'delete' }, undefined],
   ['replace_rows', 'Replace selected rows.', {}, undefined],
   ['table_operation', 'Run a table operation.', { overwrite: true }, undefined],
   ['send_notice', 'Send a notice.', {}, undefined],
-  ['post_comment', 'Post a comment.', {}, undefined],
+  ['post_comment', 'Create a comment.', {}, undefined],
   ['trash_rows', 'Move rows to Trash.', {}, undefined],
 ] as const) {
   test(`a protected write (${name}, ${JSON.stringify(input)}) waits for approval`, async () => {

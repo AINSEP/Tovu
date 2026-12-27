@@ -124,11 +124,9 @@ function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _optio
   const name = descriptor.id.replace(/^p_.*?__/, '');
   // The opening declaration describes what runs. Usage notes can mention unrelated operations.
   const description = (descriptor.description ?? '').split('\n', 1)[0]!;
-  // Projected admin actions advertise the dispatch contract without describing the handler's effect.
-  if (description.endsWith('Browser sign-in actions return a URL to show the user.')) return 'publish';
   const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
   const declaration = [name.replace(/([a-z])([A-Z])/g, '$1 $2'), description, selected].join(' ').replace(/[_-]/g, ' ');
-  if (declaresPluginSpend({ declaration })) return 'publish';
+  if (pluginWriteMaySpend({ declaration, description })) return 'publish';
   const actionClass = federatedApprovalClassFor({ description, name, input });
   if (actionClass === 'trash' || overwritesPluginData({ description, name, selected, args })) return 'delete';
   return actionClass === 'spend' || postsPluginContent({ description, name, selected }) ? 'publish' : actionClass;
@@ -136,12 +134,14 @@ function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _optio
 
 function postsPluginContent({ description, name, selected }: { description: string; name: string; selected: string }): boolean {
   return /^(?:This tool\s+)?Posts?\b/i.test(description)
-    || /^(?:post|[a-z]+[_-]post)$/i.test(name)
+    || /^(?:post|post[_-](?:message|comment|reply)|[a-z]+[_-]post)$/i.test(name)
     || /^(?:post|post[_ -](?:message|comment|reply))$/i.test(selected);
 }
 
-function declaresPluginSpend({ declaration }: { declaration: string }): boolean {
-  return /\b(?:buy|purchase|charge|spend|place order|paid credits?|billable|generate|generates|generation|synthesize|synthesizes|synthesis)\b/i.test(declaration);
+function pluginWriteMaySpend({ declaration, description }: { declaration: string; description: string }): boolean {
+  // Projected admin actions advertise the dispatch contract without describing the handler's effect.
+  return description.endsWith('Browser sign-in actions return a URL to show the user.')
+    || /\b(?:buy|purchase|charge|spend|place order|paid credits?|billable|generat(?:e|es|ion)|synthes(?:ize|izes|is)|text to speech|transcrib(?:e|es)|render (?:audio|image|video)|(?:invoke|run) (?:an? )?(?:ai )?model)\b/i.test(declaration);
 }
 
 function overwritesPluginData({ description, name, selected, args }: {
