@@ -47,7 +47,9 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
   const result = await createToolExecutor({ registry }).execute({
     principal: { id: "owner" }, run: { id: "run-unclassified" }, toolId: UNCLASSIFIED, input: {},
   }, { emitSurface: async () => { cards++; } });
-  assert.deepEqual(result, { executionId: result.executionId, status: "denied" });
+  // The refusal names the missing tab, so it does not read as a permission denial.
+  assert.deepEqual(result, { executionId: result.executionId, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
+    error: "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again." });
   assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 

@@ -660,15 +660,58 @@ test("a run naming an attachment the opened store never registered fails before 
   } finally { await h.close(); }
 });
 
-// Mutations: page approval reads the view through something other than the scope's own executor (the closure
-// answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
-test("an opaque click with no admin tab reads the view through the scope's audited executor, then refuses without parking", { timeout: 10_000 }, async () => {
+// Mutations: drop the frontend control's own descriptor (the no-tab explanation is lost and the click reads as a
+// permission denial); ask or read the view before the missing tab refuses; hasExchanges reports a parked exchange.
+test("an opaque click with no admin tab is refused as a missing tab before it asks, reads the view or parks", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {
     controls.execution = gate();
     const runId = await h.start("click-without-tab");
     await until(() => controls.launches.length === 1);
     const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
+    assert.deepEqual({ ...result, executionId: undefined }, { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
+      error: "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again." });
+    assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail]), [
+      ["page.click", "owner", "requested", "keys: handle"],
+      ["page.click", "owner", "denied", null],
+    ]);
+    assert.equal(h.scope.hasExchanges(), false);
+  } finally { await h.close(); }
+});
+
+// Mutations: page approval reads the view through something other than the scope's own executor (the closure
+// answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
+test("an opaque click on an attached tab reads the view through the scope's audited executor, then refuses without parking when the view cannot be read", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  const controller = new AbortController();
+  try {
+    controls.execution = gate();
+    const tab = { authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "x-frontend-tab-id": "tab-click" };
+    const stream = await fetch(`${h.url}/api/frontend-sessions/stream?capability=page.click&capability=page.approval&capability=page.find_elements`, { headers: tab, signal: controller.signal });
+    assert.equal(stream.status, 200);
+    const reader = stream.body!.getReader();
+    let buffered = "";
+    const nextEvent = async () => {
+      while (!buffered.includes("\n\n")) buffered += new TextDecoder().decode((await reader.read()).value);
+      const frame = buffered.slice(0, buffered.indexOf("\n\n"));
+      buffered = buffered.slice(buffered.indexOf("\n\n") + 2);
+      return JSON.parse(frame.slice(frame.indexOf("data: ") + "data: ".length)) as Record<string, unknown>;
+    };
+    const attached = await nextEvent() as { type: string; sessionId: string; bindToken: string };
+    assert.equal(attached.type, "attached");
+    const started = await fetch(`${h.url}/api/runs`, { method: "POST", headers: { authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "content-type": "application/json" },
+      body: JSON.stringify({ agentId: "claude", contextRef: JSON.stringify({ prompt: "hello", principalId: "owner", conversationId: "click-with-tab", frontendTabId: "tab-click", frontendBindToken: attached.bindToken }) }) });
+    assert.equal(started.status, 201);
+    const runId = ((await started.json()) as { run: { id: string } }).run.id;
+    await until(() => controls.launches.length === 1);
+    const clicked = controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
+    const invocation = await nextEvent() as { type: string; invocationId: string; capabilityId: string };
+    assert.deepEqual([invocation.type, invocation.capabilityId], ["invocation", "page.find_elements"], "the click asks the tab for its view before any card");
+    const answered = await fetch(`${h.url}/api/frontend-sessions/${attached.sessionId}/responses`, { method: "POST",
+      headers: { ...tab, "content-type": "application/json", "x-frontend-bind-token": attached.bindToken },
+      body: JSON.stringify({ invocationId: invocation.invocationId, ok: false, message: "the view could not be read" }) });
+    assert.deepEqual(await answered.json(), { settled: true });
+    const result = await clicked;
     assert.deepEqual([result.status, result.status === "failed" ? result.error : undefined],
       ["failed", "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view."]);
     // Observe the site end of the audit transport, including the nested view read.
@@ -680,7 +723,7 @@ test("an opaque click with no admin tab reads the view through the scope's audit
       ["page.click", "owner", "failed", null],
     ]);
     assert.equal(h.scope.hasExchanges(), false);
-  } finally { await h.close(); }
+  } finally { controller.abort(); await h.close(); }
 });
 
 // Mutations: fabricate a principal for an untracked run; ignore `requireReadOnly`; attenuate every call.

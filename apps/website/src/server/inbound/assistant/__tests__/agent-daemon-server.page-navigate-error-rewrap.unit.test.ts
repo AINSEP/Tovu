@@ -72,8 +72,9 @@ describe("the toolRegistrations registration loop", () => {
 
   test("every registration is still handed to registry.register — the rewrap must not replace registration itself", () => {
     assert.match(registrationLoopSource, /const bound = lostFrontendBindings\.wrap\(\{ registration \}\)/);
-    assert.match(registrationLoopSource, /registry\.register\(applyToolApprovalPolicy\(/);
-    assert.match(registrationLoopSource, /applyToolApprovalPolicy\(\{ registration: bound, surfaces: \{ surfaceExchanges \}/);
+    assert.match(registrationLoopSource, /const guarded = applyToolApprovalPolicy\(\{ registration: bound, surfaces: \{ surfaceExchanges \}/);
+    // Only the descriptor object changes: Jini's own, so its no-tab denial explanation survives.
+    assert.match(registrationLoopSource, /registry\.register\(jiniDescriptor \? \{ \.\.\.guarded, descriptor: Object\.assign\(jiniDescriptor, guarded\.descriptor\) \} : guarded\);/);
   });
 
   test("a run whose bind token was unknown gets the reload message: bind errors are recorded and every tool is wrapped", () => {

@@ -127,8 +127,15 @@ for (const registration of withDefaultApprovalForUnclassified({ registrations: w
   // The server's human chat-card exchange owns page approval for every transport. The browser
   // bridge has no second dialog gate, so an opaque click asks exactly once, including on AG-UI.
   const bound = lostFrontendBindings.wrap({ registration });
-  registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
-    pageViewApprovalOptions({ toolId: registration.descriptor.id, execute })));
+  const guarded = applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
+    pageViewApprovalOptions({ toolId: registration.descriptor.id, execute }));
+  // Jini explains a page action it refuses because no tab is attached (or the tab lacks it) through
+  // the descriptor object the frontend control created. The metadata and approval layers above copy
+  // descriptors, which dropped that explanation and left the model a bare denial that reads as a
+  // permission refusal. Writing the decorated fields back onto Jini's own descriptor (owned by this
+  // scope's frontend control alone) keeps the explanation.
+  const jiniDescriptor = frontendControl.toolRegistrations.find(({ descriptor }) => descriptor.id === guarded.descriptor.id)?.descriptor;
+  registry.register(jiniDescriptor ? { ...guarded, descriptor: Object.assign(jiniDescriptor, guarded.descriptor) } : guarded);
 }
   return { registry, siteTools, visibleRegistry, frontendControl };
 }
