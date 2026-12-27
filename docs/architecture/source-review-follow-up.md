@@ -50,3 +50,9 @@ Reviewed the integrated revision `96192ad268`.
 - Existing full-document theme pages receive a consent loader when consent is enabled. The HTTP checks passed for a page without a loader, a page with an older loader tag, and consent turned off.
 - The shared settings catalog reports secret definitions as unwritable. The write handler also rejects secret settings and directs callers to their credential-entry flow.
 - The hosted form adapter passed three local checks for consent-gated markup, direct embedding with consent disabled, and static export. The Cloud network denied access to the provider, so an external form was not exercised.
+
+## Desktop shell end-to-end run
+
+At revision `96192ad268`, the desktop shell Playwright suite ran on Linux with Electron 45.7.0 and a virtual X display. The result was **4 passed, 6 failed, 2 macOS-only cases skipped**. Both boot-token cases lost their page context during admin navigation. Other failures covered the initial window URL and two site-card interactions. Several workers also reported permission errors while removing disposable fixtures. The tracker records the failed run.
+
+The admin and desktop production builds and the end-to-end TypeScript check passed.
