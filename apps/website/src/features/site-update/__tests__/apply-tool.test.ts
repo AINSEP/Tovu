@@ -178,7 +178,9 @@ test("a partially landed deployment is rolled back by the supervisor without cla
   assert.equal(finished[0]!.outcome, "rolled-back");
   assert.equal(finished[0]!.backupId, "backup-1");
   assert.equal(finished[0]!.errorId, "ERR-FAKE-0000-0000-0001");
-  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed (The new version did not land.), so the site was rolled back to 1.2.0.");
+  // Fixed copy naming the incident: the deploy's own error text stays in the incident record.
+  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed, so the site was rolled back to 1.2.0.");
+  assert.doesNotMatch(JSON.stringify(finished[0]), /swap failed after replacing the app/);
   assert.deepEqual(finished[0]!.steps.map(({ step, status }) => [step, status]), [
     ["approval", "done"], ["backup", "done"], ["readiness", "done"], ["apply", "failed"], ["rollback", "done"],
   ]);
