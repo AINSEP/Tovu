@@ -159,8 +159,8 @@ test("declared and expanded sizes are bounded before buffering", { timeout: 1200
   for (const item of [{ ...file("manifest.json", Buffer.from("{}")), declaredSize: undefined }, file("manifest.json", Buffer.from("short"), 10), file("manifest.json", Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1), 1)]) await refuses([item], INVALID(/^(?:ZIP declared and actual size differ|Expanded ZIP bytes exceed)/));
   const tooLarge = [...entries(), file("themes/site/large.txt", Buffer.alloc(0), SHARE_LIMITS.maxFileBytes + 1)];
   await refuses(tooLarge, { code: "LIMIT_EXCEEDED", message: "Share file 'themes/site/large.txt' exceeds the 100 MiB ordinary-file cap." });
-  // The "2,000" text is fixed inside @jini-ai/devops; the count it enforces is SHARE_LIMITS.maxFiles.
-  await refuses(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, n) => file("themes/site/" + n, Buffer.alloc(0))), INVALID("Import exceeds the 2,000-entry cap."));
+  // The refusal tells the operator which configured cap the archive exceeded.
+  await refuses(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, n) => file("themes/site/" + n, Buffer.alloc(0))), INVALID("Import exceeds the 10,000-entry cap."));
   await assert.rejects(verify(entries(), { archive: Buffer.allocUnsafeSlow(SHARE_LIMITS.maxArchiveBytes + 1) }), INVALID("Import exceeds the 300 MiB archive cap."));
 });
 test("database and media edits refuse while code edits warn and quarantine the whole unit", { timeout: 120000 }, async () => {
@@ -265,8 +265,8 @@ test("an archive over 300 MiB is refused before any entry is read", { timeout: 1
   await assert.rejects(verifySiteImport({ archive: Buffer.allocUnsafeSlow(SHARE_LIMITS.maxArchiveBytes + 1), reader: { async *entries() { read = true; } }, schema, sanitize: async () => projection }), INVALID("Import exceeds the 300 MiB archive cap."));
   assert.equal(read, false);
 });
-test("the 2,001st entry is refused", { timeout: 120000 }, async () => {
-  await refuses(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, n) => file("themes/site/f-" + n, Buffer.alloc(0))), INVALID("Import exceeds the 2,000-entry cap."));
+test("the 10,001st entry is refused", { timeout: 120000 }, async () => {
+  await refuses(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, n) => file("themes/site/f-" + n, Buffer.alloc(0))), INVALID("Import exceeds the 10,000-entry cap."));
 });
 for (const kind of ["symlink", "hardlink", "device", "fifo"] as const) {
   test(`a ${kind} entry is refused`, { timeout: 120000 }, async () => {

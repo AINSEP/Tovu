@@ -12,6 +12,7 @@ import { githubFromSource } from "../../../source-control/__tests__/fixtures/git
 import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import { planSiteBackup, pushSiteBackup } from "../../backup-service.js";
 import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
 import { SiteBackupPlanStore } from "@jini-ai/devops/backup/plan-store";
 import type { SiteBackupPlanContent } from "../../plan-content.js";
@@ -156,7 +157,9 @@ test("share export and new-site import preserve portable rows, bytes, plugin sta
   assert.equal(manifest.formatVersion, 2);
   assert.equal(manifest.profile, "share");
   assert.deepEqual(manifest.schema, runtimeSchemaVersion());
-  assert.deepEqual(manifest.site, { name: "Portable" });
+  const copyId = await readSiteCopyId({ directory: path.join(h.root, "source") });
+  assert.ok(copyId, "export creates a persistent copy identity");
+  assert.deepEqual(manifest.site, { name: "Portable", copyId });
   assert.deepEqual(manifest.scopes, { database: true, media: true, themes: true, plugins: true, settings: true });
   assert.ok(manifest.plugins.some((plugin: { id: string; enabled: boolean }) => plugin.id === "portable" && !plugin.enabled));
   assertInventory({ inventory: manifest.files, files });
@@ -176,6 +179,7 @@ test("share export and new-site import preserve portable rows, bytes, plugin sta
   assert.ok(ready.warnings?.some(warning => /kept off|switched off/i.test(warning)));
   const entry = h.workspace.registry({}).list({}).find(row => row.id === ready.newSiteId)!;
   assert.equal(entry.name, ready.newSiteName);
+  assert.equal(await readSiteCopyId({ directory: entry.path }), copyId);
   const imported = new Database(resolveSiteDatabasePaths({ dir: entry.path }, { workspace: h.workspace }).contentDbPath, { readonly: true });
   try { assertPortableCounts({ source: h.db.$client, copy: imported }, { share: true }); } finally { imported.close(); }
   assert.equal(digest(fs.readFileSync(path.join(entry.path, "uploads", STORAGE_KEY))), HASH);
