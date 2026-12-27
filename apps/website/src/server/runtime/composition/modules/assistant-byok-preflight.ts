@@ -1,4 +1,5 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
+import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
 import type { Principal } from "@jini-ai/core";
@@ -26,6 +27,7 @@ import { beginStream, writeStreamEvent } from "../stream-response.js";
 // Why: the site-guide pointer and content-edit routing now arrive in the how-tovu-works playbook,
 // which resolveByokSystemPrompt appends right after this preamble on every turn.
 export const SYSTEM_PREAMBLE =
+  ASSISTANT_HOUSE_RULES +
   "You are the Tovu admin assistant, running with the operator's own AI provider key (BYOK mode). " +
   "Use the tools you are given to inspect and manage this Tovu site on the operator's behalf. " +
   "Keep replies short and direct: lead with the answer, skip preamble and skip restating the " +

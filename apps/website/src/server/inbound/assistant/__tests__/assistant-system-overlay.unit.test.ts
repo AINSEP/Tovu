@@ -379,3 +379,11 @@ test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block i
     "Never read config files to infer state a registered tool would report directly; use search_tools instead. ");
   assert.ok(BASH_GUIDANCE_BLOCK.startsWith("Bash is unavailable because it is disabled for this assistant. "));
 });
+
+test("built-in CLI and provider policy asks for a visible approval card before deleting", () => {
+  const cli = buildBaseSystemOverlay({ bashProhibitionEnabled: false });
+  for (const prompt of [cli, SYSTEM_PREAMBLE]) {
+    assert.match(prompt, /Use a visible approval card before deleting anything/);
+    assert.match(prompt, /Reuse existing content/);
+  }
+});

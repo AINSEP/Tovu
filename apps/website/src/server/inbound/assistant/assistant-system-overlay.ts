@@ -1,4 +1,5 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
+import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
@@ -180,6 +181,7 @@ function overlayFallbackPolicy(input: { nativeToolAccess: boolean; bashProhibiti
 export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean; messageRelayEnabled?: boolean } = {}): string {
   const nativeToolAccess = optional.nativeToolAccess === true;
   return (
+    ASSISTANT_HOUSE_RULES +
     overlayCatalogProtocol(nativeToolAccess) +
     overlayBrowsingAndScope(optional.messageRelayEnabled) +
     overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled })
