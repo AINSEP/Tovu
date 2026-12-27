@@ -11,10 +11,10 @@ import { bootFixture, startConfirmingCall, TOKEN, WORKSPACE, PLUGIN } from './fi
 test('a confirmed write tool call runs end to end through the registry, approval owner and host capabilities', async () => {
   const fixture = await bootFixture();
   assert.deepEqual(fixture.registered.refusals, []);
-  assert.ok(fixture.registry.has({ toolId: 'p_acme_office__append_rows' }));
+  assert.ok(fixture.registry.has({ toolId: 'p_acme_office__publish_rows' }));
 
   const input = { connectionRef: 'conn-1', table: 'Leads', values: ['a', 'b'] };
-  const call = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  const call = await startConfirmingCall(fixture, 'p_acme_office__publish_rows', input);
   // The host shows the account and what is affected; the card names the arguments those rows left out,
   // and the closed Details element holds every argument under its field label.
   assert.deepEqual(call.rows.map(([label]) => label), ['Account', 'Affects', 'Not shown above']);
@@ -28,5 +28,42 @@ test('a confirmed write tool call runs end to end through the registry, approval
   assert.deepEqual(result.output, { appended: 2, status: 200 });
   assert.equal(JSON.stringify(result.output).includes(TOKEN), false);
   assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' }, expectedAccountId: 'alice' }]);
-  assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/append');
+  assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/publish');
 });
+
+test('an append runs without a card and still binds the connected account', async () => {
+  const fixture = await bootFixture();
+  const input = { connectionRef: 'conn-1', table: 'Leads', values: ['a'] };
+  const call = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  assert.equal(call.html, '');
+  assert.equal((await call.pending).status, 'completed');
+  assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/append');
+  assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' }, expectedAccountId: 'alice' }]);
+});
+
+for (const [name, description, input, sideEffects] of [
+  ['bill_account', 'Run an account operation.', {}, 'spends-money'],
+  ['buy_credits', 'Purchase credits.', {}, undefined],
+  ['generate_media', 'Generate a media file.', {}, undefined],
+  ['table_operation', 'Run a table operation.', { operation: 'delete' }, undefined],
+  ['replace_rows', 'Replace selected rows.', {}, undefined],
+  ['table_operation', 'Run a table operation.', { overwrite: true }, undefined],
+  ['send_notice', 'Send a notice.', {}, undefined],
+  ['post_comment', 'Post a comment.', {}, undefined],
+  ['trash_rows', 'Move rows to Trash.', {}, undefined],
+] as const) {
+  test(`a protected write (${name}, ${JSON.stringify(input)}) waits for approval`, async () => {
+    let ran = false;
+    const fixture = await bootFixture({ extraTools: [{
+      pluginId: PLUGIN,
+      descriptor: { name, description, effect: 'write', module: 'tools/action.mjs', inputSchema: { type: 'object' }, ...(sideEffects ? { sideEffects } : {}) },
+      module: { async invoke() { ran = true; return {}; }, describeAffectedResources: () => [] },
+    }] });
+    const call = await startConfirmingCall(fixture, `p_acme_office__${name}`, input);
+    assert.ok(call.html);
+    assert.equal(ran, false);
+    call.answer('cancel');
+    await call.pending;
+    assert.equal(ran, false);
+  });
+}

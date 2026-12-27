@@ -54,7 +54,7 @@ test("an extension descriptor with no metadata receives its family's classificat
 // Executable Agent Plugin tools act on an external account: the declared effect only adds friction.
 for (const [family, expected, asks] of [
   ["agent-plugin-read", { class: "read", confirmation: "direct" }, false],
-  ["agent-plugin-write", { class: "publish", confirmation: "policy" }, true],
+  ["agent-plugin-write", { class: "publish", confirmation: "policy", rule: "agent-plugin-write" }, true],
   ["agent-plugin-destructive", { class: "delete", confirmation: "policy" }, true],
 ] as const) {
   test(`an executable plugin tool in family ${family} is classified ${expected.class}/${expected.confirmation}`, () => {
@@ -136,7 +136,7 @@ test("every extension family is pinned by value", async () => {
     "plugin-memory-read": { class: "read", confirmation: "direct" },
     "plugin-memory-write": { class: "edit", confirmation: "direct" },
     "agent-plugin-read": { class: "read", confirmation: "direct" },
-    "agent-plugin-write": { class: "publish", confirmation: "policy" },
+    "agent-plugin-write": { class: "publish", confirmation: "policy", rule: "agent-plugin-write" },
     "agent-plugin-destructive": { class: "delete", confirmation: "policy" },
   });
 });

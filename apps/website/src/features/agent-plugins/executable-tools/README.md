@@ -25,7 +25,7 @@ installed-extension pass (server/runtime/composition/installed-extension-tools.t
 | Declared effect | Approval family | What happens |
 |---|---|---|
 | `read` | `agent-plugin-read` (read, direct) | Runs without a card; 30 s deadline. |
-| `write` | `agent-plugin-write` (publish) | Card: tool, input, account, affected resources. |
+| `write` | `agent-plugin-write` | Classify each call. Spending, deletion, overwrites, publication and sending ask. Generation with unclear cost and projected admin actions without effect details also ask. |
 | `destructive` | `agent-plugin-destructive` (delete, danger) | Same card, danger styling. |
 
 A raw batch tool discloses every request kind through its own `describeAffectedResources`; the card

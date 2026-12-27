@@ -16,17 +16,18 @@ import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 /** Classification is an owner-reviewed action policy, separate from read-only admission and auth.
  * Jini owns the generic registration wrapper; retain the CMS table in Tovu.
  * A frozen proposal prevents a later agent turn from changing what the human approved. */
-export function approvalClassFor({ toolId, input }: { toolId: string; input: unknown }, options: { policy?: ToolApprovalPolicy } = {}): ToolApprovalClass {
+export function approvalClassFor({ toolId, input }: { toolId: string; input: unknown }, options: { policy?: ToolApprovalPolicy; descriptor?: ToolRegistration['descriptor'] } = {}): ToolApprovalClass {
   const policy = options.policy ?? (Object.hasOwn(TOOL_APPROVAL_POLICY, toolId) ? TOOL_APPROVAL_POLICY[toolId] : undefined);
   if (!policy) throw new Error(`${toolId} has no approval classification`);
   const candidate = { value: input };
   const args = isNonArrayRecord(candidate) ? candidate.value : {};
   const classify = policy.rule && Object.hasOwn(RULE_CLASSIFIERS, policy.rule) ? RULE_CLASSIFIERS[policy.rule] : undefined;
-  return classify ? classify({ toolId, input, args }) : policy.class;
+  return classify ? classify({ toolId, input, args, descriptor: options.descriptor }) : policy.class;
 }
 
-type RuleInput = { toolId: string; input: unknown; args: Record<string, unknown> };
+type RuleInput = { toolId: string; input: unknown; args: Record<string, unknown>; descriptor: ToolRegistration['descriptor'] | undefined };
 const RULE_CLASSIFIERS: Record<NonNullable<ToolApprovalPolicy['rule']>, (required: RuleInput, options?: object) => ToolApprovalClass> = {
+  'agent-plugin-write': agentPluginWriteClassFor,
   'theme-activation': ({ args }, _options = {}) => args.activate === true ? 'publish' : 'edit',
   'plugin-enable': ({ args }, _options = {}) => args.enabled === false ? 'edit' : 'escalation',
   'execution-setting': ({ args }, _options = {}) => ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(setting => setting.namespace === args.namespace && setting.key === args.key) ? 'escalation' : 'edit',
@@ -78,7 +79,7 @@ export function applyToolApprovalPolicy(
   if (policy.confirmation === 'plan' || (policy.confirmation === 'direct' && !policy.rule)) return registration;
   const guarded = applyApprovalPolicy({
     registration,
-    classify: ({ input }) => approvalClassFor({ toolId, input }, { policy }),
+    classify: ({ input }) => approvalClassFor({ toolId, input }, { policy, descriptor: registration.descriptor }),
     asks: ({ class: actionClass }) => approvalClassAsks({ class: actionClass }),
     describe: async ({ ctx, class: actionClass }) => {
       /* Copy failure must never bypass a safety gate. */
@@ -114,6 +115,42 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
       return (asks ? guarded : registration).handler(ctx, options);
     },
   };
+}
+
+/** Plugin manifests can declare metering explicitly. Keep asking for generation declarations
+ * that do not establish whether they charge, since the handler can call a metered provider. */
+function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _options = {}): ToolApprovalClass {
+  if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';
+  const name = descriptor.id.replace(/^p_.*?__/, '');
+  // The opening declaration describes what runs. Usage notes can mention unrelated operations.
+  const description = (descriptor.description ?? '').split('\n', 1)[0]!;
+  // Projected admin actions advertise the dispatch contract without describing the handler's effect.
+  if (description.endsWith('Browser sign-in actions return a URL to show the user.')) return 'publish';
+  const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
+  const declaration = [name.replace(/([a-z])([A-Z])/g, '$1 $2'), description, selected].join(' ').replace(/[_-]/g, ' ');
+  if (declaresPluginSpend({ declaration })) return 'publish';
+  const actionClass = federatedApprovalClassFor({ description, name, input });
+  if (actionClass === 'trash' || overwritesPluginData({ description, name, selected, args })) return 'delete';
+  return actionClass === 'spend' || postsPluginContent({ description, name, selected }) ? 'publish' : actionClass;
+}
+
+function postsPluginContent({ description, name, selected }: { description: string; name: string; selected: string }): boolean {
+  return /^(?:This tool\s+)?Posts?\b/i.test(description)
+    || /^(?:post|[a-z]+[_-]post)$/i.test(name)
+    || /^(?:post|post[_ -](?:message|comment|reply))$/i.test(selected);
+}
+
+function declaresPluginSpend({ declaration }: { declaration: string }): boolean {
+  return /\b(?:buy|purchase|charge|spend|place order|paid credits?|billable|generate|generates|generation|synthesize|synthesizes|synthesis)\b/i.test(declaration);
+}
+
+function overwritesPluginData({ description, name, selected, args }: {
+  description: string; name: string; selected: string; args: Record<string, unknown>;
+}): boolean {
+  if (args.overwrite === true || args.replaceExisting === true) return true;
+  const action = [name, selected].join(' ').replace(/[_-]/g, ' ');
+  return /\b(?:overwrite|replace|clear|remove|trash)\b/i.test(action)
+    || /^(?:This tool\s+)?(?:overwrites?|replaces?|clears?|removes?|moves? .{0,80} to (?:the )?trash)\b/i.test(description);
 }
 
 /** `spend` is a remote call that uses up the connected account's paid credits. */
