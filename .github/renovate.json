@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabled": false,
+  "timezone": "UTC",
+  "schedule": ["* 0-5 * * 1"],
+  "updateNotScheduled": false,
+  "automerge": false,
+  "dependencyDashboard": false,
+  "vulnerabilityAlerts": {"enabled": false},
+  "prConcurrentLimit": 2,
+  "prHourlyLimit": 0,
+  "separateMajorMinor": false,
+  "packageRules": [
+    {
+      "matchPackageNames": ["*"],
+      "groupName": "Weekly dependency updates"
+    },
+    {
+      "matchPackageNames": ["@jini-ai/*"],
+      "groupName": "Weekly engine dependency updates"
+    }
+  ]
+}
