@@ -126,14 +126,17 @@ type ByokTurnBody = { messages?: unknown; byok?: RequestSuppliedByokConfig; page
 function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Response }): ProviderChatMessage[] | null {
   const history = resolveMessages({ raw: body.messages });
   if (history.length === 0 || history[history.length - 1]?.role !== "user") {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
     return null;
   }
   // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
   // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
   let folders: string[];
   try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
+  catch {
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid picked folders" }, { status: 400 });
+    return null;
+  }
   return [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
 }
 

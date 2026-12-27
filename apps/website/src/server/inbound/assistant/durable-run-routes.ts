@@ -27,7 +27,7 @@ export function registerCredentialRunIntake(
         detected = (JSON.parse(sanitized) as { secretRedacted?: unknown }).secretRedacted;
         body.contextRef = sanitized;
       } catch {
-        res.status(400).json({ error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" });
+        respondToApiError({ res, code: "VALIDATION_ERROR", message: "The run context must be a JSON object." }, { status: 400 });
         return;
       }
       if (deps && await shouldBlockCredentialMessage({ detected, deps })) {

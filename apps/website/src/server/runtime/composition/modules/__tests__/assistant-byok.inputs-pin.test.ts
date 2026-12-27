@@ -41,6 +41,7 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   for (const entry of cases) {
     const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(entry.body) });
     assert.equal(response.status, 400);
+    assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
     const { error } = await response.json() as { error: { code: string; message: string } };
     assert.equal(error.code, "VALIDATION_ERROR");
     assert.equal(error.message, entry.error);
