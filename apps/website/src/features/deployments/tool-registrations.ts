@@ -1,3 +1,4 @@
+import { buildPublishHistoryRegistrations, type PublishHistoryToolDeps } from './publish-history-read.js';
 import { buildDeploymentsRegistrations as buildWithPorts, deploymentsDerivedRisk,
   type DeploymentsToolDeps as JiniDeploymentsToolDeps } from '@jini-ai/devops/deploy/site/tool-registrations';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";

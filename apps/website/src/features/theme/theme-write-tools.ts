@@ -7,7 +7,7 @@ import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeR
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { describeHardcodedLinkList } from "./hardcoded-link-lists.js";
 import { themeHtmlConsentWarning } from "./html-write-warning.js";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
+import { optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { readThemeFile } from "./theme-files.js";
@@ -53,6 +53,7 @@ import { assertThemeFileUnchanged, themeFileHash } from "./theme-file-hash.js";
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
         // A warning, not a refusal: a hard-coded link list in a header/footer partial is a fixable
         // mistake, but plain links can be deliberate (see `hardcoded-link-lists.ts`).
+        const contentHash = themeFileHash(file);
         const warning = [
           describeHardcodedLinkList({ path: relativePath, content }),
           themeHtmlConsentWarning({ path: relativePath, content }),
@@ -106,7 +107,6 @@ import { assertThemeFileUnchanged, themeFileHash } from "./theme-file-hash.js";
           assertThemeMarkupReviewCurrent(file, manifestReview);
         }
         ctx.signal.throwIfAborted();
-        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
         writeThemeFile({ ...file, content: nextContent });
         const contentHash = themeFileHash(file);
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });

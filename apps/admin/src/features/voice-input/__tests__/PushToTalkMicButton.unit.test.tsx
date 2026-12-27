@@ -154,7 +154,7 @@ describe("PushToTalkMicButton", () => {
 
   it("starts a pointer hold with the primary button and ends it with the same pointer", async () => {
     const capture = fakeCapture();
-    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} createSource={sourceWith(capture)} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     fireEvent.pointerDown(button, { pointerId: 1, button: 2 });

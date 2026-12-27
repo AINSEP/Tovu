@@ -109,6 +109,12 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
 };
 
 /** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */
+function refuseVisitor({ req, res, status, bound }: { req: Request; res: Response; status: number; bound: SiteListener }): void {
+  const address = status === 403 ? listenerAddressFor({ req, bound }) : undefined;
+  if (address) return void res.set("Cache-Control", "no-store").redirect(302, address);
+  sendLocalRefusalPage({ res, status, bound });
+}
+
 function routeNeedsAdmission({ path, direct, proxied }: { path: string; direct: boolean; proxied: boolean }): boolean {
   const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
   return (direct && admin) || (proxied && SHELL.test(path)) ||

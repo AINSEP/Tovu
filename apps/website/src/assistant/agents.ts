@@ -314,6 +314,8 @@ let defaultInventory: AssistantAgentInventory | undefined;
 function processInventory(): AssistantAgentInventory {
   return defaultInventory ??= createAssistantAgentInventory({ runtime: createNativeAgentRuntime({ env: process.env }) });
 }
+type AssistantAgentSelection = { selectedAgentId?: string | undefined };
+
 export function listDetectedAssistantAgents(input: AssistantAgentSelection & { force?: boolean } = {}, options = {}): Promise<DetectedAgent[]> {
   return processInventory().listDetectedAssistantAgents(input, options);
 }

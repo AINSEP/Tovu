@@ -1,3 +1,4 @@
+import { attachMenuTemplate } from "./windows/page-window-menu.ts";
 /**
  * @file `apps/desktop` — an Electron shell around the SAME Tovu that `npm run dev` boots, now
  * multi-site: several sites can be open, each in its own window, each spawning its own `tovu serve`.

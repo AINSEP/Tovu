@@ -48,7 +48,6 @@ const TOVU_ENV_GROUPS = {
     TOVU_ADMIN_DEV_PROXY_URL: optionalText({ description: "is the development admin proxy origin." }),
     TOVU_AI_TRACE_PATH: optionalText({ description: "is the destination for an explicitly enabled development trace." }),
     TOVU_AI_TRACE_SCENARIO: optionalText({ description: "labels the development trace scenario." }),
-    TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "identifies the desktop parent process for the lifetime monitor." }),
     TOVU_DEV_SUPERVISOR_PID: optionalText({ description: "identifies the local development supervisor." }),
     TOVU_IMAGE_TAG: optionalText({ description: "identifies the running image build." }),
     TOVU_LOCAL_SITE_OWNER_PID: optionalText({ description: "identifies the process supervising this local site." }),
@@ -79,8 +78,6 @@ const TOVU_ENV_GROUPS = {
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
   desktop: defineEnvSchema({ vars: {
-    TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "is the inherited process lifetime marker." }),
-    TOVU_TARGET_ARCH: optionalText({ description: "selects the packaged payload architecture." }),
     TOVU_TARGET_PLATFORM: optionalText({ description: "selects the packaged payload platform." }),
     TOVU_DESKTOP_SELFTEST: optionalText({ description: "turns on the desktop self-test when '1'." }),
     TOVU_DESKTOP_EMBEDDED_CHAT: optionalText({ description: "opts sites home into the embedded chat host when '1'." }),

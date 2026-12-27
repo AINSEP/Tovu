@@ -121,7 +121,7 @@ async function planEntry({ entry, target }: { entry: VaultArchiveEntry; target: 
   if (entry.ownerKey !== "tovu") return { ...item, status: "unsupported", reason: "owner" };
   const existing = target.rows.find(row => row.id === entry.id);
   if (existing) return await sameKey({ entry, existing, target }) ? { ...item, status: "already-imported" } : { ...item, status: "conflict", reason: "different-secret" };
-  if ([...target.rows, ...claimed].some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
+  if (target.rows.some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
   return { ...item, status: "new" };
 }
 

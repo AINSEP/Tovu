@@ -154,6 +154,19 @@ function reversibleCmsAction({ id, catalog }: { id: string; catalog: readonly Ag
  * or creating feature dependency cycles. Side effects and derived risk retain their independent
  * owners; these declarations do not reclassify either.
  */
+const pluginSetEnabled = pluginRuntimeToolMetadata.plugins_set_enabled;
+/** Jini 0.7.57's catalog ranks settings and per-feature update tools above the plugin switch and the
+ * publish status check, so the host adds the everyday phrasing for those two. */
+const pluginSetEnabledSearch = {
+  ...pluginSetEnabled.search,
+  queries: [...pluginSetEnabled.search.queries, "Disable the comments plugin."],
+} as const;
+const publishStatus = publish_content.publish_content_status;
+const publishStatusSearch = {
+  ...publishStatus.search,
+  queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
+} as const;
+
 export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ domains: [
   { domain: 'agent-plugins', tools: agentPluginsToolMetadata },
   { domain: 'analytics', tools: analytics },

@@ -1,3 +1,4 @@
+import type { ShareDatabaseSanitizer } from "./share-policy.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { SiteBackupServiceBindings } from "@jini-ai/devops/backup/site/service-bindings";

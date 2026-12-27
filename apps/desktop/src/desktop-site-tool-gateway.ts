@@ -1,7 +1,7 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
-import { maskLocalPaths } from "@jini-ai/observability";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";

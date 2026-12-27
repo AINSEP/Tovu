@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 /** One queue per Electron main. Only observed child exits retire an owned partition. */
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { LocalAccess } from "@tovu/contracts/local-access";

@@ -1,10 +1,11 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { decodeApiError } from "@jini-ai/protocol";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
-import { maskLocalPaths } from '@jini-ai/observability';
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';

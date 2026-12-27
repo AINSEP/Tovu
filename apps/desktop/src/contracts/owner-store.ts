@@ -42,6 +42,7 @@ export const LEGACY_IMPORT_REFUSALS = {
   'label-taken': 'another project key already uses its name',
   kind: 'this kind of key cannot be a project key yet',
   owner: 'it belongs to another app',
+  unreadable: 'it cannot be read here; save a replacement in Shared Keys',
   'source-control-unavailable': 'the older source-control key has no usable token or its provider is unavailable',
   'invalid-meta': 'its saved settings are invalid',
   'invalid-record': 'its saved record is invalid',

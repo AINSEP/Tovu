@@ -248,7 +248,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       const term = query.toLowerCase();
       const localMatches = term ? entries.filter(entry =>
         entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term) ||
-        (scanBodies && entryText(entry).toLowerCase().includes(term)),
+        (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)),
       ) : entries;
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];

@@ -129,7 +129,7 @@ export function App({
   return <AppProjects {...props} state={{ theme, projectState, rescanState, applySiteRecord, tabs, nav, sitesSettings }} />;
 }
 
-function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
+function AppProjects({ state,
   useProjectMutationsHook = useProjectMutations,
   useSiteToastHook = useSiteToast,
   useStartImportedHook = useStartImported,
@@ -174,7 +174,7 @@ function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
   return <AppNavigation {...props} state={state} imports={{ mutations, siteToast, added, liveImport, openImportPage }} />;
 }
 
-function AppNavigation({ useDesktopSiteScreenHook = useDesktopSiteScreen, state, imports, useExpanded = useExpandedMode,
+function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   useFindInPageHook = useFindInPage,
   useZoomHook = useZoom,
   useRunnerNavigationHook = useRunnerNavigation,
