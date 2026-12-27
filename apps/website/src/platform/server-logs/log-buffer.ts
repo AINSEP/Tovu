@@ -57,6 +57,19 @@ function capMessage({ message, maxLength }: { message: string; maxLength: number
   return `${message.slice(0, maxLength)}… [truncated ${message.length - maxLength} chars]`;
 }
 
+function capturedMessage(
+  { input, redact, maxLength }: { input: ServerLogAppendInput; redact: CreateLogBufferRequired["redact"]; maxLength: number },
+  _optional = {},
+): ServerLogFields & { message: string } {
+  const structured = readStructuredRecord(input);
+  // Redact the decoded message as well, since JSON escaping can hide a literal from the console tee.
+  return {
+    event: structured?.event ?? "console",
+    errorCode: structured?.errorCode ?? null,
+    message: capMessage({ message: redact({ text: structured?.message ?? input.message }), maxLength }),
+  };
+}
+
 /**
  * Builds a bounded, redact-on-write log buffer.
  * @param required The redactor every message passes through.
@@ -92,17 +105,13 @@ export function createLogBuffer(required: CreateLogBufferRequired, optional: Cre
   return {
     append(input) {
       seq += 1;
-      const structured = readStructuredRecord(input);
       const entry: ServerLogEntry & ServerLogFields = {
         ...optional.metadata?.(),
         seq,
         at: now().toISOString(),
         level: input.level,
         source: input.source,
-        event: structured?.event ?? "console",
-        errorCode: structured?.errorCode ?? null,
-        // Redact the decoded message as well, since JSON escaping can hide a literal from the console tee.
-        message: capMessage({ message: required.redact({ text: structured?.message ?? input.message }), maxLength: maxMessageLength }),
+        ...capturedMessage({ input, redact: required.redact, maxLength: maxMessageLength }),
       };
       items.push(entry);
       bytes += entry.message.length;
