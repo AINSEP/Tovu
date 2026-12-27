@@ -4178,7 +4178,7 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:7a1c48b60912": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:743cbb107c48": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:470ace475753": "tool:page.click",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:06a6a962b6db": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:e8caaca83626": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#TabBar.onChange:d22ed9ed8392": "tool:page.click"
   },
   "knownGaps": {
