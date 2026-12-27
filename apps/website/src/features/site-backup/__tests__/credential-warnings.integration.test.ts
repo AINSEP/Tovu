@@ -109,7 +109,7 @@ test("by default an export leaves out extension files that seem to hold a passwo
   await writeFile(path.join(theme, "keys.js"), `export const token = "${key}";`);
   const { files } = await collectSiteBackupFiles({ sources: { siteDir: site, mediaUploadsDir: path.join(site, "uploads"), themesDir: path.join(site, "themes"),
     agentPlugins: resolveAgentPluginLayout({ siteDir: site }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(site, "agent-plugins") } }),
-    skillsDir: path.join(site, "skills"), tovuVersion: "test" } as Parameters<typeof collectSiteBackupFiles>[0]["sources"],
+    skillsDir: path.join(site, "skills"), tovuVersion: "test", bundledPluginIds: new Set<string>() } as Parameters<typeof collectSiteBackupFiles>[0]["sources"],
     include: { database: false, media: false, themes: true, plugins: false, settings: false } });
   const registry = new SiteShareRegistry({ directory: path.join(directory, "shares"), now: () => Date.now() });
   const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, registry, site: "ws",
