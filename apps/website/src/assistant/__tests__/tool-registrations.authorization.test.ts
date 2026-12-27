@@ -113,6 +113,11 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
         order.push("outbox.enqueue");
       },
     },
+    // The component catalog reads the site's chart providers per call (6b664884ac); without this
+    // read search_components and describe_component fail closed before their handler answers.
+    pluginRuntimeReady: Promise.resolve(),
+    siteTitleReady: Promise.resolve(),
+    chartProviderSnapshot: async () => ({ generation: "authorization-fixture", siteProvider: "plugin.recharts", providers: [] }),
   };
 
   return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, writes };
