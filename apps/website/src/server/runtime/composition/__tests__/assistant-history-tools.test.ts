@@ -64,10 +64,15 @@ test('the shared daemon/BYOK manifest installs both tools with projected read me
   const deps: AssistantHistoryHostDeps = { workspaceId: 'site', authorize: async () => ({ allowed: true, reason: 'matched' }), chatHistory: () => { throw new Error('no eager read'); } };
   const tools = buildAssistantHistoryTools({ deps }, {});
   assert.deepEqual(tools.map(tool => tool.descriptor.id), ['assistant_chats_list', 'assistant_chat_read']);
+  // Resume guidance in Jini's "Use when" wording: the list finds work to resume, the read continues it.
+  const resumeGuidance: Record<string, RegExp> = {
+    assistant_chats_list: /^Use when: .*resume previous work/m,
+    assistant_chat_read: /^Use when: .*continuing interrupted work/m,
+  };
   for (const tool of tools) {
     assert.deepEqual(tool.descriptor.metadata, nativeToolMetadata.byId[tool.descriptor.id]);
     assert.equal(tool.descriptor.metadata?.approval?.class, 'read');
-    assert.match(tool.descriptor.description ?? '', /summarise the state/);
+    assert.match(tool.descriptor.description ?? '', resumeGuidance[tool.descriptor.id]!);
     assert.equal((tool.descriptor.inputSchema as { additionalProperties: boolean }).additionalProperties, false);
   }
 });
