@@ -124,10 +124,17 @@ jobs:
       # it does when the failure does NOT match that signature (still fails, raw log only).
       - name: Diagnose result
         if: ${{ !cancelled() }}
+        env:
+          ROOT_TYPECHECK_OUTCOME: ${{ steps.typecheck-root.outcome }}
+          ADMIN_TYPECHECK_OUTCOME: ${{ steps.typecheck-admin.outcome }}
         run: |
           node development/scripts/diagnose-jini-typecheck-failure.mjs \
             "${{ steps.typecheck-root.outputs.exit_code }}" /tmp/typecheck-root.log \
             "${{ steps.typecheck-admin.outputs.exit_code }}" /tmp/typecheck-admin.log
+          if [[ "$ROOT_TYPECHECK_OUTCOME" != success || "$ADMIN_TYPECHECK_OUTCOME" != success ]]; then
+            echo "::error::Both published typecheck steps must complete successfully."
+            exit 1
+          fi
 
       - name: Typecheck lane S/U table and kind pins
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
