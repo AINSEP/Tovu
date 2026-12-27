@@ -557,8 +557,15 @@ test('App: a live import starts its new site, shows Starting, then opens the adm
 
 test('App: a live import whose new site is already running opens Import without starting it again', async t => {
   const started: string[] = [];
+  const inventory: SiteRecord[] = [];
   const app = await renderApp(t, {
-    createSite: async () => site({ id: 'live' }, { fields: { status: 'running', port: 4101 } }),
+    listSites: async () => [...inventory],
+    createSite: async () => {
+      const record = site({ id: 'live' }, { fields: { status: 'running', port: 4101 } });
+      // Main tracks the created site before replying, so subsequent inventory reads include it.
+      inventory.push(record);
+      return record;
+    },
     startSite: async ({ id }, _options = {}) => { started.push(id); return site({ id }); },
   });
   await app.click({ el: app.byText({ text: 'Import' }) });
