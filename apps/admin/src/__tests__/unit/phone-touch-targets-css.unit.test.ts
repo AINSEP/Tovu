@@ -55,6 +55,9 @@ describe("phone touch targets are 44px", () => {
     expect(rule).toContain("min-height: 100vh");
   });
 
+  // Before the topbar move, the earlier layout had a separate phone offset:
+  // The pair rests beside the assistant button, centred on it. The desktop offset assumes 32px
+  // buttons, so at the phone's 44px they sat 6px high (measured at 390px, 2026-11-05).
   it("keeps each scroll jump button at 44px in the topbar", () => {
     const sharedPath = fileURLToPath(import.meta.resolve("@jini-ai/ui/styles/admin.css"));
     const shared = parse(readFileSync(sharedPath, "utf8"));

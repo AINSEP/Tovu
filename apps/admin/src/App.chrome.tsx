@@ -190,6 +190,9 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
     <div className="admin-main-col">
       {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
           `.admin-topbar` in styles.css. */}
+      {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
+          beside the assistant FAB. */}
+      {/* On phones the same pair stays inside the topbar to keep page actions reachable. */}
       <AdminTopbar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
