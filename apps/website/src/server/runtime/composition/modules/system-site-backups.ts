@@ -9,7 +9,7 @@ import { adminPublishTrustFor } from "#src/server/inbound/admin-http/admin-reque
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { CustomCredentialValidationError } from "#src/features/custom-credentials/index";
 import { planSiteBackup, pushSiteBackup } from "#src/features/site-backup/backup-service";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 
 /**
  * @file K1 (RT-K1-adm-system-15): the admin Git backup screen's two calls are the Jini raw specs

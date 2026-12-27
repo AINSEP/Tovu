@@ -11,7 +11,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { githubFromSource } from "../../../source-control/__tests__/fixtures/github-from-source.js";
 import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import { planSiteBackup, pushSiteBackup } from "../../backup-service.js";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
 import { SiteBackupPlanStore } from "@jini-ai/devops/backup/plan-store";
 import type { SiteBackupPlanContent } from "../../plan-content.js";

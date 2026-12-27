@@ -27,6 +27,8 @@ export {
 
 export { InMemoryCustomCredentialSetRepo } from "./repo.memory.js";
 
+export { validateRepositoryTarget } from "./repository-target.js";
+
 export {
   ConsoleCredentialedRequestAuditLog,
   makeCredentialedRequest,

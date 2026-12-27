@@ -9,7 +9,7 @@ import type { SiteBackupPlanContent } from "../plan-content.js";
 import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { pushSiteBackup } from "../backup-service.js";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { InMemoryCustomCredentialSetRepo } from "../../custom-credentials/repo.memory.js";

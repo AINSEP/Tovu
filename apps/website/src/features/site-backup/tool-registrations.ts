@@ -9,8 +9,7 @@ import { siteBackupToolMetadata as toolMetadata } from "../../contracts/core/too
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
 import { ForbiddenError } from "@jini-ai/cms/core";
 import { CustomCredentialValidationError } from "../custom-credentials/index.js";
-import { planSiteBackup, pushSiteBackup } from "./backup-service.js";
-import type { TovuSiteBackupDeps } from "./host-policy.js";
+import { planSiteBackup, pushSiteBackup, type TovuSiteBackupDeps } from "./backup-service.js";
 import { SHARE_EXPIRY_DAYS, isShareExpiryChoice } from "./share-expiry.js";
 import { parseStaticExportInput } from "./static-export-selection.js";
 
