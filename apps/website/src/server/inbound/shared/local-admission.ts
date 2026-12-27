@@ -62,22 +62,33 @@ function expectsJson(req: IncomingMessage, path: string): boolean {
 }
 
 type Refusal = { status: number; code: string };
+
+/** The desktop owner's Local access lock, for a non-internal request on a listener this app owns. */
+function lockRefusal(req: IncomingMessage, path: string, access: Access, { boot, upgrade }: { boot: boolean; upgrade: boolean }): Refusal | undefined {
+  const mode = access.mode();
+  if (!mode) return { status: 503, code: "LOCAL_ACCESS_UNAVAILABLE" };
+  const exempt = !upgrade && ((boot && req.method === "POST") ||
+    (SHELL.test(path) && (req.method === "GET" || req.method === "HEAD")));
+  if (mode === "locked" && !exempt && !access.hasCookie({ req })) return { status: 403, code: "LOCAL_ACCESS_LOCKED" };
+  return undefined;
+}
+
+/** Internal callbacks never accept a same-origin browser; only the local boot-session route does among boots. */
+function allowsSameOrigin({ internal, boot }: { internal: boolean; boot: RegExpExecArray | null }): boolean {
+  return !internal && (!boot || Boolean(boot[1]));
+}
+
 function check(req: IncomingMessage, path: string, bound: SiteListener, access: Access, upgrade = false): Refusal | undefined {
   if (!isLoopbackAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
   const internal = CALLBACK.test(path) || HANDOFF.test(path);
   const boot = BOOT.exec(path);
   const verdict = policy.check({
     boundOrigin: bound.origin, rawHeaders: req.rawHeaders, remoteAddress: req.socket.remoteAddress,
-    allowSameOrigin: !internal && (!boot || Boolean(boot[1])), expectsJson: !upgrade && expectsJson(req, path),
+    allowSameOrigin: allowsSameOrigin({ internal, boot }), expectsJson: !upgrade && expectsJson(req, path),
   });
   if (!verdict.ok) return verdict;
-  if (!internal && access.owned()) {
-    const mode = access.mode();
-    if (!mode) return { status: 503, code: "LOCAL_ACCESS_UNAVAILABLE" };
-    const exempt = !upgrade && ((boot && req.method === "POST") ||
-      (SHELL.test(path) && (req.method === "GET" || req.method === "HEAD")));
-    if (mode === "locked" && !exempt && !access.hasCookie({ req })) return { status: 403, code: "LOCAL_ACCESS_LOCKED" };
-  }
+  const refusal = !internal && access.owned() ? lockRefusal(req, path, access, { boot: Boolean(boot), upgrade }) : undefined;
+  if (refusal) return refusal;
   admitted.add(req);
 }
 
@@ -96,6 +107,13 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
   next();
 };
 
+/** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */
+function routeNeedsAdmission({ path, direct, proxied }: { path: string; direct: boolean; proxied: boolean }): boolean {
+  const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
+  return (direct && admin) || (proxied && SHELL.test(path)) ||
+    BOOT.test(path) || CALLBACK.test(path) || HANDOFF.test(path);
+}
+
 /** Mount before CORS, public parsers and the private router. Public and member routes fall through. */
 export function applyLocalAdmission(
   { app, listener, localAccess = siteLocalAccess }: Options & { app: Express },
@@ -109,9 +127,7 @@ export function applyLocalAdmission(
     const path = req.path;
     const bound = listener?.() ?? socketListener(req);
     const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
-    const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
-    if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
-        !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();
+    if (!routeNeedsAdmission({ path, direct, proxied })) return next();
     const refusal = check(req, path, bound, localAccess);
     if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
     next();

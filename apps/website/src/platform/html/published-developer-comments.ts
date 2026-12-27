@@ -17,14 +17,24 @@ function developerCommentRanges({ html }: { html: string }): CommentRange[] {
   const ranges: CommentRange[] = [];
   for (const node of nodes) {
     if (defaultTreeAdapter.isCommentNode(node)) {
-      const location = node.sourceCodeLocation;
-      if (location && html.startsWith("<!--", location.startOffset) && !keepComment(node)) ranges.push(location);
+      const location = removableComment({ html, node });
+      if (location) ranges.push(location);
     } else if ("childNodes" in node) {
-      const children = "content" in node ? node.content.childNodes : node.childNodes;
-      for (const child of children) nodes.push(child);
+      for (const child of childrenOf(node)) nodes.push(child);
     }
   }
   return ranges;
+}
+
+/** A developer comment's source range, when it was written as `<!--` and is not one to keep. */
+function removableComment({ html, node }: { html: string; node: DefaultTreeAdapterMap["commentNode"] }): CommentRange | undefined {
+  const location = node.sourceCodeLocation;
+  return location && html.startsWith("<!--", location.startOffset) && !keepComment(node) ? location : undefined;
+}
+
+/** A template's content fragment, or an element's own children. */
+function childrenOf(node: DefaultTreeAdapterMap["parentNode"]): DefaultTreeAdapterMap["childNode"][] {
+  return "content" in node ? node.content.childNodes : node.childNodes;
 }
 
 /** Theme copies retain their authoring notes on disk. Remove them from the rendered response using

@@ -111,20 +111,34 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
         confirmation?.forget({ executionId: outcome.executionId });
         const failure = failures.get(outcome.executionId);
         failures.delete(outcome.executionId);
-        // Caller classes are transport-owned. A forged class never reaches a public handler.
-        if (isVisitorRefusal({ outcome })) return { kind: "refused" as const, reason: VISITOR_TOOL_REFUSAL };
-        if (outcome.errorKind === "validation") return { kind: "error", error: outcome.error, errorKind: "validation" };
-        if (outcome.status !== "completed") return {
-          kind: "error" as const, error: outcome.error ?? outcome.status,
-          ...(ports?.recordExecutionFailure ? { executionId: outcome.executionId } : {}), ...(failure ? { failure } : {}),
-        };
-        return visitorOutput({ output: outcome.output });
+        return visitorOutcome({ outcome, failure, ports });
       } catch (error) {
         ports?.reportError({ error });
         return { kind: "refused" as const, reason: VISITOR_TOOL_REFUSAL };
       }
     },
   };
+}
+
+/** One audited execution as the visitor sees it: refusals stay non-disclosing, failures keep their record. */
+function visitorOutcome(
+  { outcome, failure, ports }: { outcome: ToolExecutionResult; failure: SiteAssistantPublicError | undefined; ports?: VisitorExecutionPorts },
+  _options = {},
+): VisitorToolOutcome {
+  // Caller classes are transport-owned. A forged class never reaches a public handler.
+  if (isVisitorRefusal({ outcome })) return { kind: "refused" as const, reason: VISITOR_TOOL_REFUSAL };
+  if (outcome.errorKind === "validation") return { kind: "error", error: outcome.error, errorKind: "validation" };
+  if (outcome.status !== "completed") return {
+    kind: "error" as const, error: outcome.error ?? outcome.status,
+    ...(ports?.recordExecutionFailure ? { executionId: outcome.executionId } : {}), ...(failure ? { failure } : {}),
+  };
+  return visitorOutput({ output: outcome.output });
+}
+
+/** Whether this capability asks the visitor first under the policy the turn started with. */
+function capabilityAsks({ capability, ports }: { capability: VisitorCapabilityContract; ports?: VisitorExecutionPorts }): boolean {
+  const policy = ports?.initialPolicy;
+  return policy != null && resolveVisitorToolChoice({ policy, toolId: capability.name }).mode === "ask";
 }
 
 /** Install only reviewed contracts; the policy/handler closures retain their existing owners.
@@ -136,9 +150,9 @@ function registerCapabilities({ capabilities, registry, ports, confirmation, fai
 }, _options = {}): void {
   for (const capability of capabilities) {
     if (capability.visitorOfferable !== true) continue;
-    const ask = ports?.initialPolicy != null && resolveVisitorToolChoice({ policy: ports.initialPolicy, toolId: capability.name }).mode === "ask";
+    const ask = capabilityAsks({ capability, ports });
     registry.register({
-      descriptor: { id: capability.name, inputSchema: capability.inputSchema, inputExample: capability.inputExample, readOnly: capability.readOnly ?? true, timeoutMs: 10_000, maxOutputBytes: 24_000, requiresConfirmation: ask },
+      descriptor: { id: capability.name, inputSchema: capability.inputSchema, inputExample: capability.inputExample, readOnly: isReadOnlyCapability(capability), timeoutMs: 10_000, maxOutputBytes: 24_000, requiresConfirmation: ask },
       policy: { authorize: async () => {
         if (!ports) return capability.name.startsWith("page.") ? "deny" : "allow";
         try {
@@ -160,17 +174,28 @@ function registerCapabilities({ capabilities, registry, ports, confirmation, fai
           if (ask || capability.requiresConfirmation?.({ input })) await confirmation!.assertApproved({ executionId, input });
           return await capability.execute({ input, context });
         } catch (error) {
-          // Jini returns a message string. Preserve the original stack server-side, while a
-          // disconnected caller's aborted work needs no operational error report.
-          if (!signal.aborted && !(error instanceof VisitorPlanRefused) && !(error instanceof ToolInputError)) {
-            if (ports?.recordExecutionFailure) failures.set(executionId, ports.recordExecutionFailure({ error, executionId }));
-            else ports?.reportError({ error });
-          }
+          recordHandlerFailure({ error, aborted: signal.aborted, executionId, ports, failures });
           throw error;
         }
       },
     });
   }
+}
+
+/** Report a handler failure once, server-side, before Jini reduces it to a message string. */
+function recordHandlerFailure({ error, aborted, executionId, ports, failures }: {
+  error: unknown; aborted: boolean; executionId: string; ports?: VisitorExecutionPorts; failures: Map<string, SiteAssistantPublicError>;
+}, _options = {}): void {
+  // Jini returns a message string. Preserve the original stack server-side, while a
+  // disconnected caller's aborted work needs no operational error report.
+  if (aborted || error instanceof VisitorPlanRefused || error instanceof ToolInputError) return;
+  if (ports?.recordExecutionFailure) failures.set(executionId, ports.recordExecutionFailure({ error, executionId }));
+  else ports?.reportError({ error });
+}
+
+/** A capability is read-only unless its contract says otherwise. */
+function isReadOnlyCapability(capability: VisitorCapabilityContract): boolean {
+  return capability.readOnly ?? true;
 }
 
 /** An Auto snapshot cannot silently acquire Ask permission mid-turn; a fresh turn advertises it. */

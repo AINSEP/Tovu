@@ -23,13 +23,20 @@ interface VisitorBrowserToolCallWriter {
 /** The bounded projection the page driver already receives on the session stream, and nothing more (the delta adds only the begin correlator `runId`). */
 interface VisitorBrowserAction { readonly invocationId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }
 
+function isReviewedCapabilityId(capabilityId: unknown): capabilityId is string {
+  return typeof capabilityId === 'string' && REVIEWED_PAGE_CAPABILITIES.has(capabilityId);
+}
+
+function isInputObject(input: unknown): input is Record<string, unknown> {
+  return Boolean(input) && typeof input === 'object' && !Array.isArray(input);
+}
+
 function readRegistryInvocation({ invocation }: { invocation: unknown }, _optional = {}): VisitorBrowserAction | null {
   if (!invocation || typeof invocation !== 'object') return null;
   const { invocationId, capabilityId, input } = invocation as Record<string, unknown>;
   if (typeof invocationId !== 'string' || !invocationId.trim()) return null;
-  if (typeof capabilityId !== 'string' || !REVIEWED_PAGE_CAPABILITIES.has(capabilityId)) return null;
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  return { invocationId, capabilityId, input: input as Record<string, unknown> };
+  if (!isReviewedCapabilityId(capabilityId) || !isInputObject(input)) return null;
+  return { invocationId, capabilityId, input };
 }
 
 /**

@@ -352,26 +352,40 @@ function gatewayRefusalPhase({ code, toolId, name, context, registry, visibleReg
   return "failed";
 }
 
+type ObserveCall = Parameters<NonNullable<CommandSurfaceHost<CallContext>["observe"]>>[0];
+type ToolAttemptAudit = NonNullable<AdminCommandSurfaceOptions["toolAttemptAudit"]>;
+
+/** The trimmed `toolId` a delegated gateway call named, or "" when it named none. */
+function delegatedToolId({ input }: { input: unknown }): string {
+  const args = { value: input };
+  return isNonArrayRecord(args) && typeof args.value.toolId === "string" ? args.value.toolId.trim() : "";
+}
+
+function firstText({ result }: Pick<ObserveCall, "result">): string | undefined {
+  const first = result.content[0];
+  return first?.type === "text" ? first.text : undefined;
+}
+
 function discoveryObserver({ audit, registry, visibleRegistry }: {
   audit: AdminCommandSurfaceOptions["toolAttemptAudit"]; registry: ToolRegistry; visibleRegistry: ToolRegistry;
 }): CommandSurfaceHost<CallContext>["observe"] {
   if (!audit) return undefined;
   const clock = createSystemClock();
   const ids = createRandomUuidGenerator();
-  return async ({ call: { name, input, context }, result, ok }) => {
-    const identity = { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
-    if (isDelegatedGateway(name)) {
-      // The executor has already audited any call that made it past the gateway.
-      if (ok || context.dispatched) return;
-      const args = { value: input };
-      const toolId = isNonArrayRecord(args) && typeof args.value.toolId === "string" ? args.value.toolId.trim() : "";
-      if (!toolId) return;
-      const phase = gatewayRefusalPhase({ code: result.structuredContent?.code, toolId, name, context, registry, visibleRegistry });
-      await audit.sink.append({ ...identity, toolId, phase, attemptId: ids.newId(), executionId: null, at: new Date(clock.nowMs()).toISOString() });
-      return;
-    }
+  /** A gateway refusal is audited here; the executor has already audited any call that made it past the gateway. */
+  const auditGatewayRefusal = async ({ call: { name, input, context }, result, ok }: ObserveCall, identity: ReturnType<typeof attemptIdentity>) => {
+    if (ok || context.dispatched) return;
+    const toolId = delegatedToolId({ input });
+    if (!toolId) return;
+    const phase = gatewayRefusalPhase({ code: result.structuredContent?.code, toolId, name, context, registry, visibleRegistry });
+    await audit.sink.append({ ...identity, toolId, phase, attemptId: ids.newId(), executionId: null, at: new Date(clock.nowMs()).toISOString() });
+  };
+  return async (observed) => {
+    const { call: { name, input, context }, result, ok } = observed;
+    const identity = attemptIdentity({ audit, context });
+    if (isDelegatedGateway(name)) return auditGatewayRefusal(observed, identity);
     if (name !== META_TOOLS.search && name !== META_TOOLS.describe) return;
-    const detail = catalogAuditDetail({ name, input, text: result.content[0]?.type === "text" ? result.content[0].text : undefined, ok });
+    const detail = catalogAuditDetail({ name, input, text: firstText({ result }), ok });
     if (detail === undefined) return;
     appendToolCatalogAttempt({ sink: audit.sink, event: {
       ...identity,
@@ -380,8 +394,16 @@ function discoveryObserver({ audit, registry, visibleRegistry }: {
   };
 }
 
+function attemptIdentity({ audit, context }: { audit: ToolAttemptAudit; context: CallContext }) {
+  return { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
+}
+
+function isPlainObject(input: unknown): input is object {
+  return typeof input === "object" && input !== null && !Array.isArray(input);
+}
+
 function catalogAuditDetail({ name, input, text, ok }: { name: string; input: unknown; text?: string; ok: boolean }) {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
+  if (!isPlainObject(input)) return undefined;
   if (name === META_TOOLS.describe && "id" in input && typeof input.id === "string") {
     const { id } = input;
     return describeToolAuditDetail({ id, entry: ok ? { id } : null }, {});
@@ -389,9 +411,13 @@ function catalogAuditDetail({ name, input, text, ok }: { name: string; input: un
   if (name !== META_TOOLS.search || !("query" in input) || typeof input.query !== "string") return undefined;
   return searchToolsAuditDetail({
     query: input.query,
-    limit: "limit" in input && typeof input.limit === "number" ? input.limit : 10,
+    limit: searchLimit({ input }),
     hits: ok ? readSearchAuditHits({ text }) : [],
   }, {});
+}
+
+function searchLimit({ input }: { input: object }): number {
+  return "limit" in input && typeof input.limit === "number" ? input.limit : 10;
 }
 
 function readSearchAuditHits({ text }: { text?: string }): { id: string }[] {

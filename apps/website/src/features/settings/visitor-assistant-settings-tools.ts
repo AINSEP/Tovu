@@ -30,13 +30,9 @@ async function writeVisitor({ deps, input, key, callerPrincipalId, signal }: {
 }) {
   refuseUnexpectedKeys({ input, allowed: ["namespace", "key", "scope", "value", "workspaceId", "expectedRevisionSeq"] });
   const { workspaceId, settingsRepo } = deps;
-  const { value, expectedRevisionSeq } = input;
-  if (input.workspaceId !== workspaceId || typeof expectedRevisionSeq !== "number" || (input.scope ?? "workspace") !== "workspace") {
-    throw new ToolInputError({ message: stale });
-  }
-  const patch = key === "public_enabled" && typeof value === "boolean" ? { publicEnabled: value }
-    : key === "widget" && (value === "react" || value === "vanilla") ? { widget: value } as const : null;
-  if (!patch) throw new ToolInputError({ message: "Use true or false for public_enabled, or react or vanilla for widget." });
+  const { value } = input;
+  const expectedRevisionSeq = expectedWorkspaceRevision({ input, workspaceId });
+  const patch = visitorPatch({ key, value });
   const current = await layer({ deps, key });
   if ((current?.seq ?? 0) !== expectedRevisionSeq) throw new ToolInputError({ message: stale });
   let revisionSeq = expectedRevisionSeq;
@@ -49,9 +45,64 @@ async function writeVisitor({ deps, input, key, callerPrincipalId, signal }: {
       return result;
     },
   }, { workspaceId, callerPrincipalId, patch });
-  const oldValue = current?.state === "set" ? current.valueJson : null;
-  const previous = typeof oldValue === "boolean" || oldValue === "react" || oldValue === "vanilla" ? oldValue : null;
+  const previous = visitorValue({ value: current?.state === "set" ? current.valueJson : null });
   return { key: namespace + "." + key, scope: "workspace", previous, value, revisionSeq };
+}
+
+/** The revision a write expects, refusing a call for another workspace or a non-workspace scope as stale. */
+function expectedWorkspaceRevision({ input, workspaceId }: { input: Record<string, unknown>; workspaceId: string }): number {
+  const { expectedRevisionSeq } = input;
+  if (input.workspaceId !== workspaceId || typeof expectedRevisionSeq !== "number" || (input.scope ?? "workspace") !== "workspace") {
+    throw new ToolInputError({ message: stale });
+  }
+  return expectedRevisionSeq;
+}
+
+function visitorPatch({ key, value }: { key: VisitorKey; value: unknown }) {
+  const patch = key === "public_enabled" && typeof value === "boolean" ? { publicEnabled: value }
+    : key === "widget" && (value === "react" || value === "vanilla") ? { widget: value } as const : null;
+  if (!patch) throw new ToolInputError({ message: "Use true or false for public_enabled, or react or vanilla for widget." });
+  return patch;
+}
+
+function visitorValue({ value }: { value: unknown }): boolean | "react" | "vanilla" | null {
+  return typeof value === "boolean" || value === "react" || value === "vanilla" ? value : null;
+}
+
+/** Callers see input refusals as-is; everything else becomes one recoverable sentence. */
+function visitorSettingsError({ error, key, input, signal }: { error: unknown; key: unknown; input: Record<string, unknown>; signal: AbortSignal }): unknown {
+  signal.throwIfAborted();
+  if (error instanceof ToolInputError) return error;
+  if (error instanceof SettingsRevisionConflictError) return new ToolInputError({ message: stale }, { cause: error });
+  if (error instanceof ValueValidationFailedError && key === "public_enabled" && input.value === true) {
+    return new ToolInputError({ message: "Save a usable provider key and a model in AI Assistant before enabling the public assistant." }, { cause: error });
+  }
+  return new ToolInputError({ message: "Could not access visitor settings. Check the AI Assistant panel and your permissions." }, { cause: error });
+}
+
+function isVisitorKey(key: unknown): key is VisitorKey {
+  return key === "public_enabled" || key === "widget";
+}
+
+/** The site.assistant branch of the settings read or write tool; any other namespace falls through. */
+function visitorSettingsHandler({ registration, deps, read }: { registration: ToolRegistration; deps: SettingsToolDeps; read: boolean }): ToolRegistration["handler"] {
+  return async (ctx, options) => {
+    const input = requireInputRecord({ input: ctx.input });
+    const { key } = input;
+    if (input.namespace !== namespace || (!read && !isVisitorKey(key))) return registration.handler(ctx, options);
+    try {
+      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+        principalId: ctx.principal.id, permission: ADMIN_ASSISTANT_PERMISSION }, { entityType: "setting-value" });
+      await (deps.assistantSettingsReady ?? deps.settingsReady);
+      if (read) {
+        refuseUnexpectedKeys({ input, allowed: ["namespace"] });
+        return await readVisitor({ deps });
+      }
+      if (isVisitorKey(key)) return await writeVisitor({ deps, input, key, callerPrincipalId: ctx.principal.id, signal: ctx.signal });
+    } catch (error) {
+      throw visitorSettingsError({ error, key, input, signal: ctx.signal });
+    }
+  };
 }
 
 /** Bind the two visitor controls to the same permission and readiness policy as /assistant/settings. */
@@ -66,27 +117,5 @@ export function withVisitorAssistantSettings({ registration, deps }: { registrat
   const inputSchema = read ? schema : { ...schema, properties: { ...schema.properties,
     workspaceId: { type: "string" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
   } };
-  return { ...registration, descriptor: { ...descriptor, description, inputSchema }, handler: async (ctx, options) => {
-    const input = requireInputRecord({ input: ctx.input });
-    const { key } = input;
-    if (input.namespace !== namespace || (!read && key !== "public_enabled" && key !== "widget")) return registration.handler(ctx, options);
-    try {
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
-        principalId: ctx.principal.id, permission: ADMIN_ASSISTANT_PERMISSION }, { entityType: "setting-value" });
-      await (deps.assistantSettingsReady ?? deps.settingsReady);
-      if (read) {
-        refuseUnexpectedKeys({ input, allowed: ["namespace"] });
-        return await readVisitor({ deps });
-      }
-      if (key === "public_enabled" || key === "widget") return await writeVisitor({ deps, input, key, callerPrincipalId: ctx.principal.id, signal: ctx.signal });
-    } catch (error) {
-      ctx.signal.throwIfAborted();
-      if (error instanceof ToolInputError) throw error;
-      if (error instanceof SettingsRevisionConflictError) throw new ToolInputError({ message: stale }, { cause: error });
-      if (error instanceof ValueValidationFailedError && key === "public_enabled" && input.value === true) {
-        throw new ToolInputError({ message: "Save a usable provider key and a model in AI Assistant before enabling the public assistant." }, { cause: error });
-      }
-      throw new ToolInputError({ message: "Could not access visitor settings. Check the AI Assistant panel and your permissions." }, { cause: error });
-    }
-  } };
+  return { ...registration, descriptor: { ...descriptor, description, inputSchema }, handler: visitorSettingsHandler({ registration, deps, read }) };
 }

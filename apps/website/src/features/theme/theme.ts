@@ -92,13 +92,22 @@ function readBundledTemplateFallback(
   { manifest, packageThemesDir }: { manifest: ThemeManifest; packageThemesDir: string | null },
   _options: Record<string, never> = {}
 ): DiscoveredTheme | undefined {
-  if (packageThemesDir === null || manifest.tier !== "static" || manifest.build?.source === "compiled") return undefined;
-  // Manifest ids are authored data: never let one select a path outside the package catalog.
-  if (!/^[a-zA-Z0-9_-]+$/.test(manifest.id)) return undefined;
+  if (packageThemesDir === null || !inheritsBundledTemplate({ manifest })) return undefined;
   const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, manifest.id);
   if (!existsSync(join(themeDir, "theme.json"))) return undefined;
   const bundled = loadTheme({ themeDir, id: manifest.id, source: "built-in" }, { packageThemesDir: null });
-  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion ? bundled : undefined;
+  return isCompatibleOriginal({ bundled, manifest }) ? bundled : undefined;
+}
+
+/** Only an authored static theme inherits a package original. */
+function inheritsBundledTemplate({ manifest }: { manifest: ThemeManifest }): boolean {
+  if (manifest.tier !== "static" || manifest.build?.source === "compiled") return false;
+  // Manifest ids are authored data: never let one select a path outside the package catalog.
+  return /^[a-zA-Z0-9_-]+$/.test(manifest.id);
+}
+
+function isCompatibleOriginal({ bundled, manifest }: { bundled: DiscoveredTheme; manifest: ThemeManifest }): boolean {
+  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion;
 }
 
 /**

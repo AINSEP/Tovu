@@ -148,17 +148,28 @@ export function federatedApprovalClassFor(
   { description, name, annotations, input }: { description?: string; name?: string; annotations?: { destructiveHint?: boolean }; input: unknown },
   { fallbackClass = 'edit', connection = {} }: { fallbackClass?: ToolApprovalClass; connection?: ConnectionIdentity } = {},
 ): FederatedApprovalClass {
-  const candidate = { value: input };
-  const args = isNonArrayRecord(candidate) ? candidate.value : {};
-  if (spendsCredits({ connection, name: name ?? '', args })) return 'spend';
+  const args = recordArgs({ input });
+  const toolName = name ?? '';
+  if (spendsCredits({ connection, name: toolName, args })) return 'spend';
   const action = [args.action, args.operation, args.method].filter(v=>typeof v === 'string').join(' ').replace(/[_-]/g, ' ').toLowerCase();
-  const declaredAction = (name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase();
+  const declaredAction = toolName.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase();
   const descriptionText = description ?? '';
-  const restores = declaresRestore({ action, description: descriptionText, declaredAction });
+  return declaredClass({ args, action, description: descriptionText, declaredAction, destructiveHint: annotations?.destructiveHint }) ?? fallbackClass;
+}
+
+/** The selected action first, then the description's own verb, then the remote name and hint. */
+function declaredClass({ args, action, description, declaredAction, destructiveHint }: {
+  args: Record<string, unknown>; action: string; description: string; declaredAction: string; destructiveHint: boolean | undefined;
+}, _options = {}): ToolApprovalClass | null {
+  const restores = declaresRestore({ action, description, declaredAction });
   return selectedActionClass({ args, action, restores })
-    ?? descriptionActionClass({ description: descriptionText })
-    ?? declaredActionClass({ declaredAction, restores, destructiveHint: annotations?.destructiveHint })
-    ?? fallbackClass;
+    ?? descriptionActionClass({ description })
+    ?? declaredActionClass({ declaredAction, restores, destructiveHint });
+}
+
+function recordArgs({ input }: { input: unknown }): Record<string, unknown> {
+  const candidate = { value: input };
+  return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
 function declaresRestore({ action, description, declaredAction }: { action: string; description: string; declaredAction: string }, _options = {}) {

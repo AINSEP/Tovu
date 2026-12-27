@@ -131,10 +131,7 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
     const siteRoot = resolveFsFilePath({ rootPath: routeDeps.siteBinding.dir, relativePath: '.' });
     const requestedPath = (relativePath ?? '.').replace(/^~\//, () => homeDir + sep);
     const filesystemAccess = routeDeps.filesystemAccess?.() ?? 'restricted';
-    // Owner 2026-12-16: a local owner run already reaches any absolute path, so an unpicked custom
-    // root must not stop it; the read is based on the site instead and keeps every deny rule.
-    const ownAbsolute = filesystemAccess === 'local-full' && isAbsolute(requestedPath);
-    const lookupRoot = ownAbsolute && root === 'custom' && !hasRootPath({ routeDeps, root }) ? 'site' : root;
+    const lookupRoot = readLookupRoot({ routeDeps, root, requestedPath, filesystemAccess });
     const selected = resolveRootPathOrThrow({ routeDeps, root: lookupRoot }, {});
     const scope = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root: lookupRoot, rootPath: selected });
     const request = readRequestPath({ requestedPath, scope, root: lookupRoot, filesystemAccess }, {});
@@ -142,8 +139,21 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
     if (isCodexLogin({ target })) throw new FsFilePathError({ message: 'path is a credential file and is never readable' });
     return { rootPath: request.ioRoot, relativePath: relative(request.ioRoot, target) || '.' };
   } catch (error) {
-    if (error instanceof FsFilePathError) throw new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` });
-    throw error;
+    throw withReadRecovery(error);
   }
+}
+
+/** A path refusal carries the folder-read recovery sentence; any other failure passes through unchanged. */
+function withReadRecovery(error: unknown): unknown {
+  return error instanceof FsFilePathError ? new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` }) : error;
+}
+
+function readLookupRoot({ routeDeps, root, requestedPath, filesystemAccess }: {
+  routeDeps: SiteFileRequestDeps; root: string; requestedPath: string; filesystemAccess: FilesystemAccess;
+}, _optional = {}): string {
+  // Owner 2026-12-16: a local owner run already reaches any absolute path, so an unpicked custom
+  // root must not stop it; the read is based on the site instead and keeps every deny rule.
+  const ownAbsolute = filesystemAccess === 'local-full' && isAbsolute(requestedPath);
+  return ownAbsolute && root === 'custom' && !hasRootPath({ routeDeps, root }) ? 'site' : root;
 }
 

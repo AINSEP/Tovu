@@ -37,27 +37,41 @@ export function openSqliteDatabase(file: string | Buffer, options: Database.Opti
   return client as unknown as Database.Database;
 }
 
-function openNodeDatabase(file: string | Buffer, options: Database.Options): NodeConnection {
+/** Where Node opens `file`, and how the connection names itself. */
+function nodeDatabaseTarget(file: string | Buffer, options: Database.Options) {
   const { readonly = false, fileMustExist = false, timeout = 5000 } = options;
   const name = typeof file === "string" ? file.trim() : ":memory:";
   const memory = name === ":memory:" || name === "";
   if (memory && readonly && typeof file === "string") throw new TypeError("In-memory/temporary databases cannot be readonly");
-  // Node interprets file: URLs. Keep literal filenames literal, and let SQLite enforce no-create atomically.
-  let path = memory ? name : resolve(name);
-  if (!memory && fileMustExist && !readonly) path = pathToFileURL(path).href + "?mode=rw";
+  return { name, memory, path: memory ? name : diskPath({ name, fileMustExist, readonly }), readonly, timeout };
+}
 
+function diskPath({ name, fileMustExist, readonly }: { name: string; fileMustExist: boolean; readonly: boolean }): string {
+  // Node interprets file: URLs. Keep literal filenames literal, and let SQLite enforce no-create atomically.
+  const path = resolve(name);
+  return fileMustExist && !readonly ? pathToFileURL(path).href + "?mode=rw" : path;
+}
+
+/** deserialize always creates a writable database. Use a private, genuinely read-only file for snapshots. */
+function needsSnapshotFile(file: string | Buffer, readonly: boolean): file is Buffer {
+  return Buffer.isBuffer(file) && (readonly || !("deserialize" in sqlite.DatabaseSync.prototype));
+}
+
+function openNodeDatabase(file: string | Buffer, options: Database.Options): NodeConnection {
+  const target = nodeDatabaseTarget(file, options);
+  const { readonly, timeout } = target;
+  let path = target.path;
   let directory: string | undefined;
   let db: Handle | undefined;
   try {
-    // deserialize always creates a writable database. Use a private, genuinely read-only file for snapshots.
-    if (Buffer.isBuffer(file) && (readonly || !("deserialize" in sqlite.DatabaseSync.prototype))) {
+    if (needsSnapshotFile(file, readonly)) {
       directory = mkdtempSync(join(tmpdir(), "tovu-sqlite-"));
       path = join(directory, "snapshot.db");
       writeFileSync(path, file, { mode: 0o600 });
     }
     db = new sqlite.DatabaseSync(path, { readOnly: readonly, timeout });
-    if (Buffer.isBuffer(file) && db.deserialize && !directory) db.deserialize(file);
-    return new NodeConnection(db, name, memory, readonly, directory);
+    if (!directory && Buffer.isBuffer(file)) db.deserialize?.(file);
+    return new NodeConnection(db, target.name, target.memory, readonly, directory);
   } catch (error) {
     db?.close();
     if (directory) rmSync(directory, { recursive: true, force: true });

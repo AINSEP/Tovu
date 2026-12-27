@@ -40,7 +40,12 @@ function declaration({ node, pagePath }: { node: Element; pagePath?: string }, _
   if (action === 'submit' && !target) return null;
   const handle = `visitor-${agentHandleSegment({ value: name })}`;
   agentHandle({ handle });
-  return { handle, label: label.slice(0, 240), action, ...(target ? { target } : {}), ...(attr({ element: node, name: 'href' }) ? { href: attr({ element: node, name: 'href' }) } : {}) };
+  return { handle, label: label.slice(0, 240), action, ...(target ? { target } : {}), ...hrefOf({ node }) };
+}
+
+function hrefOf({ node }: { node: Element }): { href?: string } {
+  const href = attr({ element: node, name: 'href' });
+  return href ? { href } : {};
 }
 
 /** Existing HTML response transform calls this after theme rendering. Source offsets preserve
