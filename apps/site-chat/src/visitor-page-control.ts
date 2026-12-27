@@ -1,4 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { observed, orFallback } from "@jini-ai/core/errors/idioms";
 import type { ChatMessage } from '@jini-ai/chat/core';
 import type { ChatPaneAgentToolAction } from '@jini-ai/chat/react';
 /** Thin Tovu host over Jini's shared frontend bridge and DOM driver. Both widgets use this. */
@@ -99,7 +100,7 @@ async function beginInvocation(
     headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: session, runId, invocationId }),
   });
   if (!response.ok) return false;
-  const body = await response.json().catch(() => null) as { begun?: unknown } | null;
+  const body = await orFallback<unknown>({ work: () => response.json(), fallback: null, step: 'Read run invocation claim' }) as { begun?: unknown } | null;
   return body?.begun === true;
 }
 
@@ -147,7 +148,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   // The initial rebind rejects once the first attachment has not completed within 10 s, closing the half-open bridge.
   // The abortable rebind also waits for the initial attachment. Observe the parallel ready
   // promise so an explicit refusal is handled even though the waiter reports it.
-  void bridge.ready.catch(() => {});
+  observed({ promise: bridge.ready });
   try {
     await binding.rebind();
     return binding;

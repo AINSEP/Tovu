@@ -1,4 +1,5 @@
 /** One queue per Electron main. Only observed child exits retire an owned partition. */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { LocalAccess } from "@tovu/contracts/local-access";
 import { readLocalAccess, writeLocalAccess } from "./site-view-preference.ts";
 
@@ -18,12 +19,11 @@ async function acknowledge({ server, mode, acknowledgementMs }: {
 }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
+    // A failed reply is treated like a lost one: the caller stops the child.
+    return await orFallback<Mode | undefined>({ work: () => Promise.race([
       server.applyLocalAccess({ localAccess: mode }),
       new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), acknowledgementMs); }),
-    ]);
-  } catch {
-    return undefined;
+    ]), fallback: undefined, step: "Acknowledge local access mode" });
   } finally {
     clearTimeout(timer);
   }
@@ -33,8 +33,9 @@ async function stopOwnedPartition({ live, partition }: {
   live: Map<OwnedPartition, LocalAccess | undefined>;
   partition: OwnedPartition;
 }) {
-  if (live.has(partition)) await partition.server.stop().catch(() => {});
-  if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.");
+  let stopFailure: unknown;
+  if (live.has(partition)) await partition.server.stop().catch((error: unknown) => { stopFailure = error; });
+  if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.", { cause: stopFailure });
 }
 
 function applyToOwnedPartition({ live, readMode, acknowledgementMs }: {
@@ -84,9 +85,9 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       partition.server.onExit({ listener: () => { live.delete(partition); } });
       try {
         await partition.provision();
-      } catch {
+      } catch (error) {
         await stopOwnedPartition({ live, partition });
-        throw new Error("Could not provision the Desktop launch cookie.");
+        throw new Error("Could not provision the Desktop launch cookie.", { cause: error });
       }
       await apply(partition);
       if (!live.has(partition)) throw new Error("Site exited during local access setup.");

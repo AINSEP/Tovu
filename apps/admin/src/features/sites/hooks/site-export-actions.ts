@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeApiError } from "@/lib/admin-http/request";
 import { siteExportFailure } from "../site-export-error";
 import type { ShareExpiryDays, SiteShare, SiteShareCreateResult, SiteTransferPort } from "./site-transfer-dependencies.hooks";
@@ -67,13 +68,11 @@ export function createSiteShareActions(
     setExportFailure(null);
     // No clipboard (insecure context) or a refused write: say so, with the whole link, because the
     // table only shows it shortened.
-    try {
-      if (!clipboard) throw new Error("no clipboard");
-      await clipboard.writeText(share.url);
-      setCopiedId(share.shareId);
-    } catch {
-      setExportError(`${t("Couldn't copy the link. Copy it manually:")} ${share.url}`);
-    }
+    const url = share.url;
+    const copied = clipboard !== undefined
+      && await orFallback({ work: async () => { await clipboard.writeText(url); return true; }, fallback: false, step: "Copy the share link" });
+    if (copied) setCopiedId(share.shareId);
+    else setExportError(`${t("Couldn't copy the link. Copy it manually:")} ${url}`);
   }
   return { revoke, copyLink };
 }

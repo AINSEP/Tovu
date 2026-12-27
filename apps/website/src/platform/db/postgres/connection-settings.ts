@@ -1,4 +1,5 @@
 import pg from "pg";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 
 /**
  * @file Connection settings for a Postgres connection string that is being saved for the first time.
@@ -19,16 +20,14 @@ export interface PreferredConnectionStringOptional {
 
 /** A real login, so the server's own access rules are part of the answer. */
 async function canConnect({ connectionString }: { connectionString: string }): Promise<boolean> {
-  try {
+  return orFallback({ work: async () => {
     const client = new pg.Client({ connectionString, connectionTimeoutMillis: TRY_TIMEOUT_MS });
     // A late socket error after the answer is known must not crash the process.
     client.on("error", () => {});
     await client.connect();
     await client.end();
     return true;
-  } catch {
-    return false;
-  }
+  }, fallback: false, step: "Try a Postgres connection with the added settings" });
 }
 
 /** `connectionString` with the settings appended (never re-serialized), or `undefined` when it must stay as it is. */

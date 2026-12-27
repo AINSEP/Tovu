@@ -17,7 +17,7 @@ export function withSurfaceToolRefusals(registration: ToolRegistration): ToolReg
       } catch (err) {
         if (err instanceof EgressRefusedError) {
           const reason = err.callerSafeMessage.replace(/\.$/, "");
-          throw new ToolInputError({ message: `${reason}. Check the address or ask the site owner which addresses are allowed.` });
+          throw new ToolInputError({ message: `${reason}. Check the address or ask the site owner which addresses are allowed.` }, { cause: err });
         }
         throw reclassifyToolError({ err, rules: REFUSAL_RULES });
       }

@@ -1,5 +1,6 @@
 import type { SiteLifecycleStatus, SitePowerInput, SitePowerReceipt, SiteRecord } from "./contracts/project.ts";
 import { DesktopIpcRefusal, RecordedDesktopIpcError, SitePowerRefusal } from "./desktop-ipc-failure.ts";
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ChildExit } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
@@ -372,10 +373,11 @@ async function requestIdleStop({ state, server, restart, stopIfIdle, quietMs }: 
   let accepted = false;
   if (restart) state.restartAfterExit = server;
   try {
-    const exited = await stopIfIdle(restart ? { rssQuietMs: quietMs } : {}, { onAccepted: () => { accepted = true; } });
+    // Timeout, rejection and disposed channels are busy; the next tick may retry.
+    const exited = await orFallback({ work: () => stopIfIdle(restart ? { rssQuietMs: quietMs } : {}, { onAccepted: () => { accepted = true; } }),
+      fallback: false, step: "Stop idle site" });
     if (exited) accepted = true;
-  } catch { /* Timeout, rejection and disposed channels are busy; the next tick may retry. */ }
-  finally { if (!accepted && state.restartAfterExit === server) state.restartAfterExit = undefined; }
+  } finally { if (!accepted && state.restartAfterExit === server) state.restartAfterExit = undefined; }
 }
 
 /** Presence events update the absence clock at tab closure, not one sampler tick earlier. */
@@ -605,6 +607,7 @@ export function createSitePower<RecordType extends PowerRecord>(ports: PowerPort
 function readFailedPowerState({ input, ports }: {
   input: SitePowerInput; ports: Pick<PowerPorts<PowerRecord>, "read">;
 }, _optional = {}): SiteLifecycleStatus | undefined {
-  try { return ports.read({ id: input.id }).status; }
-  catch { return undefined; }
+  return orFallbackSync<SiteLifecycleStatus | undefined>({
+    work: () => ports.read({ id: input.id }).status, fallback: undefined, step: "Read failed site power state",
+  });
 }

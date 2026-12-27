@@ -83,7 +83,7 @@ export function buildAccessTools(deps: Access, _options = {}): ToolRegistration[
       return await (input ? revoke(deps, input) : grants(deps));
     } catch (error) {
       if (error instanceof ToolInputError) throw error;
-      throw new ToolInputError({ message: "Could not access the site's MCP grants. Check the connection settings and read the grants again." });
+      throw new ToolInputError({ message: "Could not access the site's MCP grants. Check the connection settings and read the grants again." }, { cause: error });
     }
   };
   return buildDomainRegistrations({ domain: "external-mcp-grants", catalogModule, metadata: operationsMetadata,
@@ -111,8 +111,8 @@ async function status(deps: Diagnostics, principalId: string) {
   }
   try {
     return readStatus(deps);
-  } catch {
-    throw new ToolInputError({ message: "Could not read module health or telemetry. Check the server logs and retry." });
+  } catch (error) {
+    throw new ToolInputError({ message: "Could not read module health or telemetry. Check the server logs and retry." }, { cause: error });
   }
 }
 

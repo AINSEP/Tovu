@@ -245,7 +245,7 @@ function validateSettingsForTool({ action, input }: { action: SitesSettingsActio
     return { ...patch };
   } catch (error) {
     if (error instanceof DirectoryUserConfigRefusal) {
-      throw new ToolInputError({ message: "Provide a sites home, a list of discovery roots or a database placement of inSite or appData." });
+      throw new ToolInputError({ message: "Provide a sites home, a list of discovery roots or a database placement of inSite or appData." }, { cause: error });
     }
     return refuseSiteTool({ error });
   }

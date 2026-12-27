@@ -1,4 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 /**
  * Tovu daemon wiring over @jini-ai/sidecar/supervisor and its /node process adapter.
  * Tovu owns environment,
@@ -215,12 +216,14 @@ export function createDaemonSupervisor(deps: DaemonSupervisorDeps): DaemonSuperv
     spawnDaemonProcess: () => adaptDaemonProcess({ child: deps.spawnDaemonProcess() }),
     terminateProcess({ child }) {
       if (child.pid === undefined) return;
-      try {
-        if (platform === "win32") killTree({ pid: child.pid });
-        else process.kill(-child.pid, "SIGTERM");
-      } catch {
-        try { child.kill({}, { signal: "SIGTERM" }); } catch { /* already gone */ }
-      }
+      const pid = child.pid;
+      const signalled = orFallbackSync({ work: () => {
+        if (platform === "win32") killTree({ pid });
+        else process.kill(-pid, "SIGTERM");
+        return true;
+      }, fallback: false, step: "Signal the daemon process tree" });
+      // A failed direct signal means the child is already gone.
+      if (!signalled) orFallbackSync({ work: () => { child.kill({}, { signal: "SIGTERM" }); }, fallback: undefined, step: "Signal the daemon process" });
     },
   }, deps);
 }
@@ -422,7 +425,8 @@ export async function restartVerifiedDaemon(input: { revision: string; pid?: num
     const status = assistantDaemonStatus();
     if (!status.ready || !status.pid || status.revision === input.revision) return { error: "The replacement daemon did not report ready. Check the server logs." };
     return { ...status, restartAvailable: !shutdownRequested };
-  } catch {
+  } catch (error) {
+    console.error("[daemon-supervisor] Could not verify the replacement daemon", describeErrorForLog({ err: error }));
     return { error: "Could not verify the replacement daemon. Check the server logs and read its status again." };
   } finally {
     restarting = false;
@@ -441,8 +445,7 @@ export function registerSiteIdleStopHook({ stopIfIdle }: { stopIfIdle: IdleStopH
 
 /** The serving hook is an adapter boundary: rejection and invalid replies must never stop a site. */
 async function stopSiteIfIdle(request: SiteIdleRequest, _options = {}) {
-  try { return siteIdleStopReply.parse(await idleStopHook?.(request)); }
-  catch { return { idle: false }; }
+  return orFallback({ work: async () => siteIdleStopReply.parse(await idleStopHook?.(request)), fallback: { idle: false }, step: "Ask the serving site whether it is idle" });
 }
 
 let prepareStart: (() => Promise<void>) | undefined;

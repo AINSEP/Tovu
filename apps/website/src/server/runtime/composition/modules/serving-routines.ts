@@ -1,4 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { RoutineTimers } from "#src/features/routines/routine-host";
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
@@ -47,7 +48,7 @@ export async function writeRoutineBeaconAtomically({ path, enabled, now }: { pat
     await writeFile(tmp, JSON.stringify({ v: 1, enabled, updatedAt: now() }), { mode: 0o600 });
     await rename(tmp, path);
   } catch (error) {
-    await rm(tmp, { force: true }).catch(() => undefined);
+    await orFallback({ work: () => rm(tmp, { force: true }), fallback: undefined, step: "Remove the routine beacon temp file" });
     throw error;
   }
 }
@@ -64,11 +65,8 @@ export type ServingRoutineDeps = OwnerAuthorityDeps & { workspaceId: string; adm
 export function ownerAccessFor(routeDeps: ServingRoutineDeps): RoutineAccess {
   return async ({ actor }) => {
     if (actor.workspaceId !== routeDeps.workspaceId) return false;
-    try {
-      return await holdsSiteOwnerAuthority({ deps: routeDeps, workspaceId: routeDeps.workspaceId, principalId: actor.principalId });
-    } catch {
-      return false;
-    }
+    return orFallback({ work: () => holdsSiteOwnerAuthority({ deps: routeDeps, workspaceId: routeDeps.workspaceId, principalId: actor.principalId }),
+      fallback: false, step: "Check routine owner authority" });
   };
 }
 

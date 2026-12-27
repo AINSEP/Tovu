@@ -4,6 +4,7 @@ import { lstatSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLease } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
@@ -40,16 +41,18 @@ function open({ path }: { path: string }) {
 }
 
 function commit() {
-  try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch { return "unknown"; }
+  return orFallbackSync({ work: () => execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(),
+    fallback: "unknown", step: "Read the trace commit" });
 }
 
 export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn }, _optional = {}) {
   const path = env.TOVU_AI_TRACE_PATH?.trim();
   if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production" || env.TOVU_PACKAGED_DESKTOP === "1") return;
   const file = resolve(path);
-  try { checkFile(file); return file; }
-  catch { warn(SEPARATE_FILE); return; }
+  const usable = orFallbackSync({ work: () => { checkFile(file); return true; }, fallback: false, step: "Check the trace file" });
+  if (usable) return file;
+  warn(SEPARATE_FILE);
+  return undefined;
 }
 
 /** The tracker forwards sanitized incident coordinates as attributes. Restore them only for

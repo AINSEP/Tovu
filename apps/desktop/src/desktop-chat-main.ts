@@ -15,7 +15,7 @@ import { AGENT_DEFS, runtimeSupportsExternalTools, type NativeAgentRuntime } fro
 import { createAgentInventory } from "@jini-ai/agent-runtime/inventory";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { Principal } from "@jini-ai/core";
-import { orFallback } from "@jini-ai/core/errors/idioms";
+import { observed, orFallback } from "@jini-ai/core/errors/idioms";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { createErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
@@ -180,7 +180,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   });
   const conversations = storage.then(({ store }) => store);
   // Boot failures are reported by runtime and returned to IPC callers that need the store.
-  void conversations.catch(() => undefined);
+  observed({ promise: conversations });
   bindChatIpc({ deps, runtime, reporter, conversations, turn, workDir }, optional);
   return runtime;
 }

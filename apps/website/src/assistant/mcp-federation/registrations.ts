@@ -264,7 +264,7 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
       // connection label and the provider error cannot become part of the model-facing message.
       throw new ToolInputError({
         message: `The connection needs authorization. Ask the operator to reconnect it in ${EXTERNAL_MCP_SCREEN}. Do not retry this tool.`,
-      });
+      }, { cause: error });
     }
   } };
 }

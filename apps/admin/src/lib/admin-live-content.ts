@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 
 interface Locator {
   basis: "saved" | "live-draft";
@@ -197,11 +198,9 @@ async function resolveRecoveredPost({ ports, input, recovery }: {
   if (status !== "ready") return { status };
   const binding = ports.readBinding?.();
   const readCurrent = () => ports.isAttached() && binding === ports.readBinding?.() ? editorAtPath({ ports })?.recovery : undefined;
-  try {
-    if (!await recovery.verify({})) return { status: "stale" };
-  } catch {
-    return { status: "could_not_verify_draft", guidance: "Review the recovered draft in the editor's Restore banner." };
-  }
+  const verified = await orFallback<boolean | undefined>({ work: () => recovery.verify({}), fallback: undefined, step: "Verify the recovered draft" });
+  if (verified === undefined) return { status: "could_not_verify_draft", guidance: "Review the recovered draft in the editor's Restore banner." };
+  if (!verified) return { status: "stale" };
   return prepareRecoveredPostRestore({ input: expected,
     read: () => readCurrent()?.read(), restore: () => readCurrent()?.restore() });
 }

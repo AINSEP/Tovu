@@ -17,6 +17,7 @@
  *
  * The browser, store, clock and deferral are ports; this module does no I/O itself.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { SitePreviewStore } from "./site-preview-store.js";
 
 /** Capture targets come from the same producer the Sites HTTP route uses. */
@@ -64,14 +65,13 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     try {
       for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
         active = target.name;
-        let written: number | null;
-        try {
-          const bytes = await capture.capture({ url: target.url });
-          written = bytes === null ? null : store.write({ name: target.name, bytes });
-        } catch {
-          // An unexpected port exception stays eligible for retry on the next listing.
-          continue;
-        }
+        const { name, url } = target;
+        const written = await orFallback<number | null | undefined>({ work: async () => {
+          const bytes = await capture.capture({ url });
+          return bytes === null ? null : store.write({ name, bytes });
+        }, fallback: undefined, step: "Capture a site preview" });
+        // An unexpected port exception stays eligible for retry on the next listing.
+        if (written === undefined) continue;
         if (written === null) {
           failedAt.set(target.name, now());
         } else {

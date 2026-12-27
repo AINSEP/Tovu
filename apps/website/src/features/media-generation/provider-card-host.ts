@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { ToolInputError } from "@jini-ai/core";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { mediaProviderSetRevision, removeMediaProvider, type MediaProviderCredentialRowDeps } from "@jini-ai/cms/media/site/provider-credential-store";
-import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/platform/secrets/media-provider-credentials";
 import { CREDENTIAL_SAVE_TOOL_ID } from "../../contracts/headless/index.js";
 import { assertCredentialFreeField } from '../../contracts/core/credential-token.js';
 import { CREDENTIAL_MESSAGES } from '@jini-ai/platform/secrets/credential-token';
@@ -68,12 +69,9 @@ export function bindMediaProviderDelete({ deps }: { deps: MediaProviderDeleteHos
 
 async function prepareProviderRemoval({ providerId, workspaceId, repo }: { providerId: string; workspaceId: string; repo: ProviderRepo }, _optional = {}): ReturnType<MediaProviderDeletePorts["prepareRemoval"]> {
   // The route's provider-row parser is internal to CMS; apply the same ID bounds before the card.
-  if (!providerId.trim() || providerId.length > 200 || /[\u0000-\u001f\u007f]/u.test(providerId)) {
-    throw new ToolInputError({ message: "Choose a provider ID from media_list_providers." });
-  }
-  try {
-    assertCredentialFreeField({ value: providerId, field: "providerId" });
-  } catch {
+  const wellFormed = providerId.trim() !== "" && providerId.length <= 200 && !/[\u0000-\u001f\u007f]/u.test(providerId);
+  // A credential-shaped ID is refused with the same words, so the refusal never echoes the value.
+  if (!wellFormed || !orFallbackSync({ work: () => { assertCredentialFreeField({ value: providerId, field: "providerId" }); return true; }, fallback: false, step: "Check a provider ID holds no credential" })) {
     throw new ToolInputError({ message: "Choose a provider ID from media_list_providers." });
   }
   const rows = await repo.listByWorkspaceId({ workspaceId });

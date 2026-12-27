@@ -17,6 +17,7 @@
  * renderer-minted `subscriptionId`.
  */
 import path from "node:path";
+import { afterSettled, orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { DesktopIpcFailureCode } from "./contracts/desktop-ipc-failure.ts";
 import { DesktopIpcRefusal, recordDesktopIpcFailure } from "./desktop-ipc-failure.ts";
@@ -156,8 +157,9 @@ function createRunSubscription(
   const push = ({ message }: { message: WorkspaceChatEventMessage }, _optional = {}) => {
     if (closed) return;
     if (!isAdmitted({ event, allowedSender })) { close({}); return; }
-    try { event.sender.send(WORKSPACE_CHAT_IPC.event, message); }
-    catch { close({}); } // Electron may lose the frame between checking it and sending.
+    // Electron may lose the frame between checking it and sending.
+    const sent = orFallbackSync({ work: () => { event.sender.send(WORKSPACE_CHAT_IPC.event, message); return true; }, fallback: false, step: "Send workspace chat event" });
+    if (!sent) close({});
   };
   const onEvent = (item: RunProtocolEvent) => {
     push({ message: { subscriptionId, kind: "event", event: item } });
@@ -199,7 +201,7 @@ function bindSubscriptionAttach(
     const attached = new Promise<boolean>(resolve => { resolveAttach = resolve; });
     const watcher = subscriptionWatcher({ run, onEvent, follow: async ({ next }) => {
       if (!await attached) return;
-      await next.ready?.catch(() => undefined);
+      await afterSettled({ promise: next.ready ?? Promise.resolve() });
       await attach({ lifecycle, run: next, afterCursor: null });
     }, disconnected });
     let ok = false;
@@ -234,10 +236,13 @@ function subscriptionWatcher(
     if (run.active) flushErrors();
     if (run.resume && !run.active && event.kind === "error") { errors.push(event); return; }
     if (event.kind !== "end" || !run.next) { onEvent(event); return; }
-    void run.next.then(async next => {
+    const pendingNext = run.next;
+    void orFallback({ work: async () => {
+      const next = await pendingNext;
       if (next) await follow({ next });
       else { flushErrors(); onEvent(event); }
-    }).catch(() => disconnected({ reason: "replay-gap" }));
+      return true;
+    }, fallback: false, step: "Follow the resumed workspace chat run" }).then(followed => { if (!followed) disconnected({ reason: "replay-gap" }); });
   };
 }
 
@@ -333,7 +338,7 @@ function registerRunHandlers(ports: RunHandlerPorts, _optional = {}): () => numb
     try {
       const { lifecycle } = await getRuntime({ event });
       const run = await runs.target({ runId });
-      await run.ready?.catch(() => undefined);
+      await afterSettled({ promise: run.ready ?? Promise.resolve() });
       await subscription.attach({ lifecycle, run, afterCursor: afterCursor ?? null });
     } catch (error) { subscription.close({}); throw error; }
   });

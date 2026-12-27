@@ -1,5 +1,6 @@
 import { statfs } from "node:fs/promises";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { bytesMatchSha256 } from "@jini-ai/cms/publish/transfer/blob-staging";
@@ -47,7 +48,7 @@ async function putBlobOrSayVolumeFull({ store, uploadsDir, input }: { store: Blo
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOSPC") throw error;
     // An unreadable volume must not replace the disk refusal with a second, unrelated failure.
-    const volume = await statfs(uploadsDir).catch(() => undefined);
+    const volume = await orFallback({ work: () => statfs(uploadsDir), fallback: undefined, step: "Read the uploads volume free space" });
     throw new DatabaseDiskSpaceError({ freeBytes: volume ? volume.bavail * volume.bsize : 0, requiredBytes: input.bytes.byteLength });
   }
 }

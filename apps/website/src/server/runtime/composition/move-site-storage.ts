@@ -9,6 +9,7 @@ import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { storageOps } from "#src/platform/db/kernel/ops";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
 import { getEffective, type SettingsRepoPort } from "@jini-ai/core/settings";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platform/fs";
 import { migrateChatDatabase, migrateContentDatabase } from "#src/platform/db/migrations/index";
@@ -94,8 +95,8 @@ export async function connectionStringToSave(
   { prefer = preferredConnectionString }: Pick<MoveSiteStorageOptional, "prefer"> = {}
 ): Promise<string> {
   const { settingsRepo, workspaceId, connectionString } = required;
-  const setting = await getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
-    key: "secureNewDatabaseConnections", scopeContext: { workspaceId } }).catch(() => undefined);
+  const setting = await orFallback({ work: () => getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+    key: "secureNewDatabaseConnections", scopeContext: { workspaceId } }), fallback: undefined, step: "Read the secure new database connections switch" });
   return agentBehaviorValue({ value: setting?.value, defaultValue: true }) ? prefer({ connectionString }) : connectionString;
 }
 

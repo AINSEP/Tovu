@@ -82,11 +82,11 @@ export function withVisitorAssistantSettings({ registration, deps }: { registrat
     } catch (error) {
       ctx.signal.throwIfAborted();
       if (error instanceof ToolInputError) throw error;
-      if (error instanceof SettingsRevisionConflictError) throw new ToolInputError({ message: stale });
+      if (error instanceof SettingsRevisionConflictError) throw new ToolInputError({ message: stale }, { cause: error });
       if (error instanceof ValueValidationFailedError && key === "public_enabled" && input.value === true) {
-        throw new ToolInputError({ message: "Save a usable provider key and a model in AI Assistant before enabling the public assistant." });
+        throw new ToolInputError({ message: "Save a usable provider key and a model in AI Assistant before enabling the public assistant." }, { cause: error });
       }
-      throw new ToolInputError({ message: "Could not access visitor settings. Check the AI Assistant panel and your permissions." });
+      throw new ToolInputError({ message: "Could not access visitor settings. Check the AI Assistant panel and your permissions." }, { cause: error });
     }
   } };
 }

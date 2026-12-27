@@ -1,5 +1,6 @@
 import { getResumeCapableAgentIds as jiniGetResumeCapableAgentIds, resetResumeCapableAgentIds as jiniResetResumeCapableAgentIds, recordAgents as jiniRecordAgents, fetchAgents as jiniFetchAgents, rescanAgentsInto as jiniRescanAgentsInto, useAgentsLoader as jiniUseAgentsLoader, readDaemonOnline as jiniReadDaemonOnline, type AgentsLoader } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
 import { type ChatPaneAgent } from "@jini-ai/chat/react";
+import { observed } from "@jini-ai/core/errors/idioms";
 
 import { ApiError, authenticatedAdminRequest } from "@/lib/admin-http/request";
 import { writeAgentsSnapshot } from "@/lib/shell-collaborators";
@@ -80,7 +81,7 @@ export function useAgentsLoader(
   const loader = jiniUseAgentsLoader({ useBootScope, useLoader, fetchAgents, clock: Date.now });
   // A failed re-read keeps the last good list and retries on the loader's own deadline.
   useEffect(
-    () => onAgentsRescanned({ listener: () => void loader.load(undefined, { fresh: true }).catch(() => undefined) }),
+    () => onAgentsRescanned({ listener: () => observed({ promise: loader.load(undefined, { fresh: true }) }) }),
     [loader],
   );
   return loader;
