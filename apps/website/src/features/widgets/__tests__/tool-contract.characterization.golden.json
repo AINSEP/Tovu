@@ -1,7 +1,7 @@
 {
   "widgets_list_instances": {
     "id": "widgets_list_instances",
-    "description": "Lists widget instances in the workspace (id, slug, title, status, widgetType, config, version). Defaults to active-only; set includeInactive to also see trashed/purged instances. Narrow by widgetType.",
+    "description": "List saved widgets in the site’s library.\nUse when: You want to see available widgets, filter by type, or include inactive items.\nDon't use when: You want the placements for one widget. Use widgets_get_instance.\nArguments: The tool lists active widgets by default. Set includeInactive to include the Trash and purged entries.\nReturns: Read instances for each widget’s id, title, type, settings, status, and version.\nSide effects: Reads the widget library without changing it.\nFails when: The widget type filter is invalid or you lack permission to read widgets.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -28,7 +28,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget widgets list existing placed blocks",
+        "keywords": "widgets library list browse existing blocks filter active widget configuration types placed",
         "queries": [
           "What widgets do we have set up on the site?",
           "Can you show me only active widgets, not trashed ones?",
@@ -40,14 +40,17 @@
       "approval": {
         "class": "read",
         "confirmation": "direct"
-      }
+      },
+      "title": "List saved widgets"
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "purpose": "List saved widgets in the site’s library.",
+    "inputExample": {}
   },
   "widgets_get_instance": {
     "id": "widgets_get_instance",
-    "description": "Reads one widget instance's current state (id, slug, title, status, widgetType, config, version) plus its where-used disclosure: every region placement and inline embed currently referencing it.",
+    "description": "Read a saved widget and see where it is used.\nUse when: You know the widget id and want its settings or every place that uses it.\nDon't use when: You want every widget in a header, footer, or sidebar. Use widgets_get_region.\nArguments: Get the widget id from widgets_list_instances or widgets_create_instance.\nReturns: Read instance for the current settings and version, and whereUsed for region placements and embeds.\nSide effects: Reads the widget and its links without changing them.\nFails when: The widget cannot be found or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -63,7 +66,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget read view details one existing current where used which pages use uses used usage where banner",
+        "keywords": "widget read details current settings where used which pages placements embed usage view one existing use uses banner",
         "queries": [
           "Where is this widget actually being used on the site?",
           "Can you show me one widget's config and everywhere it's placed?",
@@ -75,14 +78,19 @@
       "approval": {
         "class": "read",
         "confirmation": "direct"
-      }
+      },
+      "title": "Read one widget’s usage"
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "purpose": "Read a saved widget and see where it is used.",
+    "inputExample": {
+      "widgetInstanceId": "example-widget"
+    }
   },
   "widgets_list_regions": {
     "id": "widgets_list_regions",
-    "description": "Lists every currently-bound widget region (regionKey, the widget_area entry id it fills, and its placement count). Only actively-bound regions appear — a region a theme switch orphaned is not listed.",
+    "description": "List the widget areas currently bound to the site.\nUse when: You want to see which headers, footers, sidebars, or other regions can show placed widgets.\nDon't use when: You need the exact widgets inside a single area. Use widgets_get_region.\nArguments: This reads the current theme’s active bindings. It takes no arguments.\nReturns: Read regions for each area key, area id, and count of placements.\nSide effects: Reads active bindings and leaves placements as they were.\nFails when: The bindings cannot be loaded or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -91,26 +99,29 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget regions areas slots sidebar footer available",
+        "keywords": "widget regions areas slots sidebar footer available list bound theme locations inventory",
         "queries": [
           "What widget regions are currently bound on the site?",
           "Can you show me each region and how many widgets are placed there?",
           "I want to see which theme areas have widgets assigned.",
-          "Are there any regions that got orphaned after a theme switch?",
+          "List the bound widget areas for the active theme.",
           "What widget slots exist right now?"
         ]
       },
       "approval": {
         "class": "read",
         "confirmation": "direct"
-      }
+      },
+      "title": "List bound widget areas"
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "purpose": "List the widget areas currently bound to the site.",
+    "inputExample": {}
   },
   "widgets_get_region": {
     "id": "widgets_get_region",
-    "description": "Reads one region's full placement list, each entry resolved with the widget's title/type and whether it is broken (its target widget is missing, wrong-type, or not active). Use this before widgets_set_region_placements to see the current baseVersion and existing placementIds.",
+    "description": "Read one widget area’s placements in order.\nUse when: You want to inspect a sidebar, check broken widgets, or get the version before changing placements.\nDon't use when: You want to find all the places a particular widget appears. Use widgets_get_instance.\nArguments: Get the area key from widgets_list_regions.\nReturns: Read area.version for the next write, and placements for slot ids, widget titles and types, and broken links.\nSide effects: Reads the widget area without changing it.\nFails when: The area is missing or its placements are unavailable to you.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -127,7 +138,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget region read view current placements existing",
+        "keywords": "widget region read current placements sidebar broken existing slots version order view",
         "queries": [
           "What widgets are placed in this specific region?",
           "Can you show me if any widget in this region is broken?",
@@ -139,14 +150,19 @@
       "approval": {
         "class": "read",
         "confirmation": "direct"
-      }
+      },
+      "title": "Read a widget area"
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "purpose": "Read one widget area’s placements in order.",
+    "inputExample": {
+      "regionKey": "sidebar"
+    }
   },
   "widgets_create_instance": {
     "id": "widgets_create_instance",
-    "description": "Creates a new widget instance of a given type with a validated config bag (validated against that type's own registered schema). The instance is NOT placed anywhere by this call — use widgets_set_region_placements or widgets_insert_embed afterward to make it appear on the site.",
+    "description": "Create a reusable widget in the site’s library.\nUse when: You need a new gallery, media block, or another supported widget.\nDon't use when: You want to place an existing widget. Use widgets_set_region_placements or widgets_insert_embed.\nArguments: Use the settings for the selected widget type. Media widgets refer to assets by their media-library URL names.\nReturns: Read instance for the new id and version.\nSide effects: Saves the widget in the library. It appears on the site only once placed or embedded.\nFails when: The widget type or settings are invalid or you lack permission to create widgets.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -186,7 +202,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget gallery images photos grid carousel masonry create add new block sidebar footer",
+        "keywords": "widget gallery images photos grid carousel masonry create new library block configuration add sidebar footer",
         "queries": [
           "Can you create a new widget?",
           "How do I make a new widget instance with a specific config?",
@@ -198,14 +214,30 @@
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Create a reusable widget"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Create a reusable widget in the site’s library.",
+    "inputExample": {
+      "widgetType": "media",
+      "title": "Photo gallery",
+      "config": {
+        "mode": "media",
+        "items": [
+          {
+            "slug": "example-photo"
+          }
+        ],
+        "layout": "grid",
+        "columns": 2
+      }
+    }
   },
   "widgets_update_instance": {
     "id": "widgets_update_instance",
-    "description": "Replaces an existing widget instance's config bag (re-validated against its type's registered schema). The widgetType itself cannot be changed.",
+    "description": "Replace the settings of an existing widget.\nUse when: You want to change what a saved widget displays, such as a gallery’s images or layout.\nDon't use when: You want to reorder where widgets appear in a region. Use widgets_set_region_placements.\nArguments: Read the widget id, version, and settings with widgets_get_instance. Submit the full settings you want to keep.\nReturns: Read instance for the saved settings and new version.\nSide effects: Updates this widget wherever it is used and keeps its type.\nFails when: The widget is missing, its settings are invalid, the version is stale, or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -231,11 +263,11 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget update edit change config settings instance",
+        "keywords": "widget update edit change config settings instance images layout content saved",
         "queries": [
           "Can you change the settings on this existing widget?",
           "How do I edit a widget's config?",
-          "Can I change what type this widget is?",
+          "Change the gallery columns on this saved widget.",
           "I want to replace a widget's configuration entirely.",
           "How do I update the content inside a widget instance?"
         ]
@@ -243,14 +275,30 @@
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Change saved widget settings"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Replace the settings of an existing widget.",
+    "inputExample": {
+      "widgetInstanceId": "example-widget",
+      "baseVersion": 1,
+      "config": {
+        "mode": "media",
+        "items": [
+          {
+            "slug": "example-photo"
+          }
+        ],
+        "layout": "grid",
+        "columns": 2
+      }
+    }
   },
   "widgets_trash_instance": {
     "id": "widgets_trash_instance",
-    "description": "Moves a widget instance to the Trash, where it can be restored for 60 days. UNCONDITIONAL: never blocked by references, even if the instance is currently placed somewhere (every referencing placement degrades to a placeholder at render time rather than this call being rejected). This is the only delete-adjacent tool in this catalog — there is no purge/force-delete tool (see this file's header for why).",
+    "description": "Move a saved widget to the Trash.\nUse when: You want to remove the widget itself from active use and keep it recoverable for 60 days.\nDon't use when: You only want to remove one copy from a post or page. Use widgets_remove_embed.\nArguments: Look up its id and where it is used with widgets_get_instance before asking to remove it.\nReturns: Read trashed, cancelled, widgetInstanceId, and version for the outcome.\nSide effects: Moves the widget to the Trash even when referenced. Places that still point to it render a placeholder.\nFails when: The widget is missing or the removal is not allowed. A declined request is cancelled.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -266,26 +314,32 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget delete remove trash soft delete remove delete take off widget footer sidebar header",
+        "keywords": "widget delete remove trash soft recover instance library placeholder take off footer sidebar header",
         "queries": [
           "Can you delete this widget?",
           "What happens to the places this widget is used if I trash it?",
           "How do I remove a widget instance — is it a hard delete?",
           "Can I trash a widget even if it's currently placed somewhere?",
+          "Move this old widget from the library into Trash.",
           "Is there a way to permanently purge a widget, or just trash it?"
         ]
       },
       "approval": {
         "class": "trash",
         "confirmation": "policy"
-      }
+      },
+      "title": "Move a widget to Trash"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Move a saved widget to the Trash.",
+    "inputExample": {
+      "widgetInstanceId": "example-widget"
+    }
   },
   "widgets_bind_region": {
     "id": "widgets_bind_region",
-    "description": "Binds a new region key to a fresh, empty placement list. Idempotent — a region key already bound returns its existing area entry rather than creating a duplicate.",
+    "description": "Set up an empty widget area for a theme location.\nUse when: You have an available theme location such as a sidebar and want a region you can fill.\nDon't use when: You want to place widgets in a region that already exists. Use widgets_set_region_placements.\nArguments: Use a theme region key. Choose a registered key for the location where the theme should show widgets.\nReturns: Read area for the id, key, and version of the new or existing area.\nSide effects: Creates an empty binding if needed. An existing binding and its placements stay unchanged.\nFails when: The key is invalid or you lack permission to place widgets.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -302,7 +356,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget sidebar footer region area slot place put add section",
+        "keywords": "widget sidebar footer region area slot bind set up empty theme place put add section",
         "queries": [
           "How do I set up a new widget area?",
           "Can you bind a new region key for widgets?",
@@ -314,14 +368,19 @@
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Set up a widget area"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Set up an empty widget area for a theme location.",
+    "inputExample": {
+      "regionKey": "sidebar"
+    }
   },
   "widgets_set_region_placements": {
     "id": "widgets_set_region_placements",
-    "description": "Replaces a bound region's WHOLE placement list in one atomic, version-guarded write (never a partial patch). Every widgetEntryId referenced must be an existing, active widget instance in this workspace — a nonexistent, trashed, or purged target is rejected before anything is written. Call content_read.widget_region first to see the current baseVersion and existing placements to preserve.",
+    "description": "Replace the ordered widget list in a site area.\nUse when: You want to add, remove, or reorder widgets in a header, footer, or sidebar.\nDon't use when: You want to change widgets embedded in a post body. Use the inline embed tools.\nArguments: Read content_read.widget_region first for the version and placement ids. Include every placement you intend to keep.\nReturns: Read area for the updated key and version.\nSide effects: Replaces the complete region list in one write.\nFails when: A widget is inactive or missing, the list is invalid, the region version is stale, or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -374,26 +433,39 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget region replace set whole list sidebar footer bulk update",
+        "keywords": "widget region replace set whole list sidebar footer header bulk reorder placements update",
         "queries": [
           "How do I change which widgets show up in the sidebar?",
           "Can you replace the whole list of widgets in this region?",
           "What happens if I reference a widget that's trashed in the placement list?",
-          "I need to see the current placements before I overwrite them, right?",
-          "How do I reorder or swap out widgets in a region all at once?"
+          "Replace the old footer widget placements with these three.",
+          "How do I reorder or swap out widgets in a region all at once?",
+          "I need to see the current placements before I overwrite them, right?"
         ]
       },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Set widgets in a region"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Replace the ordered widget list in a site area.",
+    "inputExample": {
+      "regionKey": "sidebar",
+      "baseVersion": 1,
+      "placements": [
+        {
+          "widgetEntryId": "example-widget",
+          "enabled": true
+        }
+      ]
+    }
   },
   "widgets_insert_embed": {
     "id": "widgets_insert_embed",
-    "description": "Inserts one new inline widgetEmbed node, referencing an existing widget instance, appended to the end of a host's rich-text body (a post, a page, or a custom content entry). Rejects if the host does not exist, is trashed, or is an HTML-format page; if the target widget does not exist or is trashed; if the host is itself a widget instance (no widget-in-widget recursion); or if the resulting embed count would exceed the per-document cap. Writing into a post or page also requires content.write on it. Returns the newly-minted placementId and the host's new version.",
+    "description": "Append a saved widget to a post or page body.\nUse when: You want a widget to appear inside a rich-text post, page, or custom entry.\nDon't use when: You want to fill a theme widget area or an HTML-format page. Use widgets_set_region_placements for an area or pages_write_region for HTML.\nArguments: Read the host entry for its id and version, and pick an existing widget from widgets_list_instances.\nReturns: Read placementId for the new slot and entryVersion for the host’s new version.\nSide effects: Adds one embed at the end of the rich-text body.\nFails when: The host or widget is missing or trashed, the host cannot hold embeds, it would exceed the embed limit, the version is stale, or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -419,26 +491,33 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget embed insert add put inline post entry body content",
+        "keywords": "widget embed insert add append inline post entry body document content put",
         "queries": [
           "Can you embed a widget inside this post's body?",
           "How do I add an inline widget to a page's content?",
-          "Can I put a widget inside another widget?",
+          "Put this photo gallery inside the body of my draft.",
           "What happens if I try to embed too many widgets in one document?",
-          "How do I insert a widget reference into the middle of a page?"
+          "Append this gallery at the end of the post."
         ]
       },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Embed a widget in content"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Append a saved widget to a post or page body.",
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "widgetEntryId": "example-widget"
+    }
   },
   "widgets_remove_embed": {
     "id": "widgets_remove_embed",
-    "description": "Removes one inline widgetEmbed node (by placementId) from a host entry's body. The referenced widget instance itself is untouched. The host may be a post, a page, or a custom content entry (not an HTML-format page); writing into a post or page also requires content.write.",
+    "description": "Remove one widget embed from a rich-text document.\nUse when: You need to take a widget out of a particular post, page, or custom entry.\nDon't use when: You want to remove the reusable widget itself. Use widgets_trash_instance.\nArguments: Get the placement id and the document’s latest version from the entry read or the embed result.\nReturns: Read entryId and entryVersion for the updated document.\nSide effects: Removes just the embed from that document. It keeps the reusable widget.\nFails when: The document or embed is missing, the page uses HTML format, the version is stale, or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -464,7 +543,7 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget embed remove delete take out inline post body",
+        "keywords": "widget embed remove delete take out inline post body entry placement",
         "queries": [
           "Can you remove this inline widget from the page body?",
           "How do I delete one embedded widget without deleting the widget itself?",
@@ -476,14 +555,21 @@
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Remove an inline widget"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Remove one widget embed from a rich-text document.",
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "placementId": "example-placement"
+    }
   },
   "widgets_reorder_embeds": {
     "id": "widgets_reorder_embeds",
-    "description": "Reassigns which widget occupies which EXISTING inline embed slot, in document order. The document's own shape (surrounding content, slot count/position) is unchanged — only each slot's target widget changes. Must supply exactly one widgetEntryId per embed slot currently present, or the call is rejected before writing anything. The host may be a post, a page, or a custom content entry (not an HTML-format page); writing into a post or page also requires content.write.",
+    "description": "Change which widgets fill existing inline slots in a document.\nUse when: You want to swap or reorder widgets within a post, page, or custom entry without moving other content.\nDon't use when: You need to add or remove a slot. Use widgets_insert_embed or widgets_remove_embed.\nArguments: Read the document for its version and embed order. Supply one widget id for each existing slot.\nReturns: Read entryId and entryVersion for the updated document.\nSide effects: Changes only the widgets assigned to the existing slots. The slots and surrounding content stay in place.\nFails when: The id count differs from the slot count, a widget or host is invalid, the version is stale, or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -504,7 +590,8 @@
         "orderedWidgetEntryIds": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "description": "The widget id that should fill this position."
           },
           "description": "One widgetEntryId per existing embed slot, in document order. Length must exactly match the current embed count."
         }
@@ -512,21 +599,32 @@
     },
     "metadata": {
       "search": {
-        "keywords": "widget embed reorder rearrange change order position swap",
+        "keywords": "widget embed reorder rearrange existing slots change order position swap document",
         "queries": [
           "Can you swap which widget shows in each embed slot?",
           "How do I change the widgets assigned to existing embed slots without changing the layout?",
           "I want to reassign what fills each inline widget spot in a document.",
-          "Can this add new embed slots, or only reshuffle existing ones?",
-          "Do I need to specify a widget for every single slot, or can I skip some?"
+          "Swap the gallery and testimonial widgets already in this article.",
+          "Do I need to specify a widget for every single slot, or can I skip some?",
+          "Can this add new embed slots, or only reshuffle existing ones?"
         ]
       },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
-      }
+      },
+      "title": "Reorder inline widget assignments"
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "purpose": "Change which widgets fill existing inline slots in a document.",
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "orderedWidgetEntryIds": [
+        "example-widget",
+        "example-other-widget"
+      ]
+    }
   }
 }
