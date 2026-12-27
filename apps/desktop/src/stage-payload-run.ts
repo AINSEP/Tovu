@@ -354,6 +354,7 @@ function trimAndVerify({ layout, ports, manifest }: { layout: StageLayout; ports
   // BEFORE assertClosureComplete, deliberately: the closure is then verified against the tree that
   // actually ships, not against a fuller one the strip has yet to touch.
   const stripped = steps.stripNonRuntimeFiles({ outDir: layout.outDir });
+  // See `resolveTargets` for why this is the host unless TOVU_TARGET_ARCH says otherwise.
   // The browser archive uses native dependencies for its own Node binary. Desktop cross-target
   // environment overrides only apply to the Electron payload.
   const targets = resolveTargets({ host: ports.host }, layout.serverOnly ? {} : {
