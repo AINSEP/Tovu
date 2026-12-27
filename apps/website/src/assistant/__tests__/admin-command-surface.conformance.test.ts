@@ -9,7 +9,10 @@ import { ROUTINE_TOOL_COPY, type RoutineToolHost } from "#src/features/routines/
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
 // First-party commands in the isolated site fixture, including enabled routines and no external MCP servers.
-const EXPECTED_ADMIN_COMMANDS = 366;
+// 373 = 366 plus the MCP grant list/revoke and supervised daemon restart (08ec2c4976) and the four
+// grouped CMS actions Jini publishes: entry visibility, type availability, term assignments
+// (883d060887) and comment moderation (9b380e5d65).
+const EXPECTED_ADMIN_COMMANDS = 373;
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();
