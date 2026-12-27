@@ -37,7 +37,7 @@ test("postgres: concurrent creation checks the active redirect again after the f
     const refused = assert.rejects(
       createRedirect({ deps: redirectDeps(repoB, "redirect-b"), input: { ...input, toTarget: "/second" } }),
       (error: unknown) => {
-        assert.ok(error instanceof RedirectConflictError);
+        assert.ok(error instanceof RedirectConflictError, 'the loser gets a redirect conflict');
         assert.equal(error.message, "an active exact rule for '/old' already exists");
         return true;
       },

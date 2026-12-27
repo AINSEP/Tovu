@@ -133,7 +133,7 @@ test("server-logs: a repeated query param (?level=error&level=debug) is filtered
   assert.equal(capture.statusCode, 200);
   assert.deepEqual(capture.jsonBody, { entries: [entries[2]], matched: 1, buffered: 3, truncated: false, capturing: true });
   const tool = buildDiagnostics({ ...deps, serverLogs: logs }).find(entry => entry.descriptor.id === "system_read_server_logs");
-  assert.ok(tool);
+  assert.ok(tool, 'the tool is registered');
   const result = await tool.handler({
     input: { level: "error", contains: "line" },
     principal: { id: "owner" },

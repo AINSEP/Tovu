@@ -11,10 +11,10 @@ test("the core themes guide surfaces design guidance without the optional guide 
   assert.match(capabilityCard.explanation, /page.*HTML/);
   assert.match(capabilityCard.explanation, /active assistant run, use load_agent_plugin/);
   assert.ok(capabilityCard.pointers.some(pointer => "tool" in pointer
-    && pointer.tool === "content_read.plugin" && pointer.label === "Find installed design guidance"));
+    && pointer.tool === "content_read.plugin" && pointer.label === "Find installed design guidance"), 'the card points at a tool');
 });
 
 test("the core themes guide discovers navigation through the current menu reader", () => {
-  assert.ok(capabilityCard.explanation.includes("content_read.menu"));
-  assert.ok(!capabilityCard.explanation.includes("menus_list_menus"));
+  assert.ok(capabilityCard.explanation.includes("content_read.menu"), 'the card names the menu read');
+  assert.ok(!capabilityCard.explanation.includes("menus_list_menus"), 'the card omits the retired menu tool');
 });

@@ -26,7 +26,7 @@ test("the seeded public homepage attributes its work and stays within its HTML b
 
   const spans = exporter.getFinishedSpans();
   const request = spans.find(({ kind }) => kind === SpanKind.SERVER);
-  assert.ok(request);
+  assert.ok(request, 'a request was captured');
   const phases = spans.filter(span => span.name.startsWith("public.home."));
   assert.deepEqual(phases.map(({ name }) => name), [
     "public.home.content", "public.home.template", "public.home.response",

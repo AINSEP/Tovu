@@ -259,7 +259,7 @@ for (const reason of ["not-executable", "shim-broken"] as const) {
   test(`agent list and rescan preserve the detector's ${reason} diagnosis instead of saying the CLI is missing`, async t => {
     const { baseUrl, cookie, deps } = await bootProxy(t);
     const def = AGENT_DEFS.find(agent => agent.id === "codex");
-    assert.ok(def);
+    assert.ok(def, 'the agent definition is listed');
     const message = reason === "not-executable"
       ? "Codex was found but is not executable. Restore its execute permission, then rescan."
       : "Codex was found but could not be launched. Repair its wrapper or shim, then rescan.";

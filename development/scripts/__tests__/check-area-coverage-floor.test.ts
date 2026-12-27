@@ -11,7 +11,7 @@ test("area floors include dependency adapters with executable branches", () => {
   ] });
   assert.equal(result.count, 1);
   assert.equal(result.branch, 50);
-  assert.ok(result.failures.length > 0);
+  assert.ok(result.failures.length > 0, 'at least one area is below its floor');
 });
 
 test("area floors preserve type-only and test exclusions without exempting executable names", () => {

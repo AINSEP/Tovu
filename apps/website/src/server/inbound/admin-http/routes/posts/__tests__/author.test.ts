@@ -108,7 +108,7 @@ for (const collection of ["posts", "pages"]) test(`REST ${collection} caps new t
   const { post } = await created.json() as { post: { id: string } };
   const key = { workspaceId: "ws", id: post.id };
   const saved = await postRepo.findById(key);
-  assert.ok(saved);
+  assert.ok(saved, 'the post was saved');
   assert.equal(saved.title, "x".repeat(200));
 
   const legacy = { ...saved, title: "y".repeat(201) };

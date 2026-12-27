@@ -133,7 +133,7 @@ test("answers not found for an unknown id, a post or a trashed page", async (t) 
 test("the conversion contract requires both route identifiers", () => {
   for (const params of [{ workspaceId: WS, pageId: "" }, { workspaceId: "", pageId: "page" }]) {
     const result = pageHtmlConversionRoute.parse({ params, query: {}, body: undefined });
-    assert.ok(!result.ok);
+    assert.ok(!result.ok, 'the conversion is refused');
     assert.equal(result.error.message, "A workspace and page ID are required.");
   }
 });

@@ -69,7 +69,7 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
   const tools = JSON.parse(result.stdout);
-  assert.ok(Array.isArray(tools));
+  assert.ok(Array.isArray(tools), 'the tools list is an array');
   const names = tools.map((t: { name: string }) => t.name);
   assert.deepEqual(names, [
     "tovu_owner-store_status",
@@ -105,8 +105,8 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
 
   const serveTool = tools.find((t: { name: string }) => t.name === "tovu_serve");
   assert.equal(serveTool.inputSchema.type, "object");
-  assert.ok(serveTool.inputSchema.required.includes("dir"));
-  assert.ok("workspace" in serveTool.inputSchema.properties);
+  assert.ok(serveTool.inputSchema.required.includes("dir"), 'the serve tool requires dir');
+  assert.ok("workspace" in serveTool.inputSchema.properties, 'the serve tool accepts a workspace');
 });
 
 test("tovu introspect --format <bad>: rejected as VALIDATION (exit 2), not a silent fallback", () => {
@@ -120,7 +120,7 @@ test("hooks list reports the public hook's owner and callable signature", () => 
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   const hooks = JSON.parse(result.stdout) as Array<{ name: string; owner: string; signature: string }>;
   const hook = hooks.find(({ name }) => name === "content.entry.beforeSave");
-  assert.ok(hook);
+  assert.ok(hook, 'the hook is listed');
   assert.equal(hook.owner, "content");
   assert.match(hook.signature, /Readonly<ContentEntryDraft>.*HookContext.*ExtPatch/);
 });

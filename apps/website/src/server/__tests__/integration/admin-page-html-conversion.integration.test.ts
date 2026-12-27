@@ -42,7 +42,7 @@ test("HTML conversion preserves persisted page content and refuses unavailable p
   const emptyPage = await expectJson<{ post: Page }>(await send(site, "POST", `${site.ws}/pages`, { title: "Empty page" }), 201);
   assert.equal((await send(site, "GET", `${site.ws}/pages/${emptyPage.post.id}/html-conversion`)).status, 422);
   const parsed = pageHtmlConversionRoute.parse({ params: { workspaceId: site.deps.workspaceId, pageId: "" }, query: {}, body: undefined });
-  assert.ok(!parsed.ok);
+  assert.ok(!parsed.ok, 'the input is rejected');
   assert.equal(parsed.error.message, "A workspace and page ID are required.");
 
   const findById = site.deps.postRepo.findById.bind(site.deps.postRepo);
