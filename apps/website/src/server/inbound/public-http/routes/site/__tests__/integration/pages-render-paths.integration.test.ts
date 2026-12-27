@@ -5,11 +5,13 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 import { InMemoryContentTypeRepo, type ContentTypeRecord } from "@jini-ai/cms/content-types";
 import type { EntryRecord } from "@jini-ai/cms/entries";
-import type { PostRecord } from "@jini-ai/cms/posts/post";
+import { PostNotFoundError, type PostRecord } from "@jini-ai/cms/posts/post";
 
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { trashAwareEntryRepo } from "#src/features/entries/__tests__/support/trash-aware-entry-repo";
 import { InMemoryPostRepo } from "#src/features/post/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
+import { InMemoryPresentationSettingsRepo, type PresentationSettingsRecord } from "#src/features/presentation/index";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 
@@ -53,6 +55,67 @@ test("a collection entry renders through the theme at its own address, with its 
   assert.match(html, /<meta property="og:url" content="[^"]*\/gadget\/first"/);
   assert.match(html, /name="returnTo" value="\/gadget\/first"/, "the comment form returns to the entry's own address");
   assert.match(html, /Body of first/);
+});
+
+const themeOff = (workspaceId: string) => new InMemoryPresentationSettingsRepo({}, { initialRows: [
+  { workspaceId, activeThemeId: NO_THEME_ID, updatedAt: NOW } as PresentationSettingsRecord,
+] });
+
+test("with the theme switched off, an entry and the home page are complete unstyled pages", async (t: TestContext) => {
+  const deps = await entrySite();
+  Object.assign(deps, { presentationRepo: themeOff(deps.workspaceId) });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const entry = await fetch(`${baseUrl}/gadget/first`);
+  const entryHtml = await entry.text();
+  assert.equal(entry.status, 200);
+  assert.match(entryHtml, /class="site-header"/);
+  assert.match(entryHtml, /Body of first/);
+  const home = await fetch(`${baseUrl}/`);
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /class="site-header"/);
+});
+
+test("with no themes installed at all, an entry address answers the no-themes error", async (t: TestContext) => {
+  const deps = await entrySite({ themes: [] });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const response = await fetch(`${baseUrl}/gadget/first`);
+  assert.equal(response.status, 500);
+  assert.match(await response.text(), /No themes installed/);
+});
+
+test("an unpublished or unknown address of a real content type is not found", async (t: TestContext) => {
+  const deps = await entrySite();
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const response = await fetch(`${baseUrl}/gadget/never-written`);
+  assert.equal(response.status, 404);
+  assert.doesNotMatch(await response.text(), /Body of first/);
+});
+
+test("an override redirect rule claiming an entry's address answers before the entry renders", async (t: TestContext) => {
+  const deps = await entrySite();
+  const record = {
+    id: "entry-redirect", workspaceId: deps.workspaceId, matchType: "exact" as const, fromPattern: "/gadget/first", toTarget: "/elsewhere",
+    statusCode: 302 as const, status: "active" as const, override: true, priority: 0, source: "manual" as const,
+    createdByPrincipal: "system", createdAt: NOW, updatedAt: NOW, version: 1,
+  };
+  await deps.redirectRepo.save({ record, revision: { redirectId: record.id, workspaceId: deps.workspaceId, seq: 1, state: record, tombstoned: false, actorId: "system", recordedAt: NOW } });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const response = await fetch(`${baseUrl}/gadget/first`, { redirect: "manual" });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), "/elsewhere");
+});
+
+test("a failure while reading an entry answers safely: a fault hides its cause and a not-found is a plain 404", async (t: TestContext) => {
+  const deps = await entrySite();
+  const failures = [new Error("boom (entry store)"), new PostNotFoundError("entry vanished")];
+  t.mock.method(deps.entryRepo, "findBySlug", async () => { throw failures.shift(); });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const fault = await fetch(`${baseUrl}/gadget/first`);
+  assert.equal(fault.status, 500);
+  assert.doesNotMatch(await fault.text(), /boom/);
+  const missing = await fetch(`${baseUrl}/gadget/first`);
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /404/);
 });
 
 const STATIC_THEME = {
@@ -142,4 +205,17 @@ test("a static home with a see-more listing pages its posts 12 at a time through
   const last = await (await fetch(`${baseUrl}/_more/1/24`)).text();
   assert.deepEqual(slugsIn(last), range(24, 30));
   assert.doesNotMatch(last, /data-jini-more/, "the last batch carries no next link");
+});
+
+test("an unthemed home answers a see-more batch with the posts after the ones already shown", async (t: TestContext) => {
+  const base = createRouteDeps();
+  const posts = Array.from({ length: 30 }, (_, index) => ({ ...htmlPage({ id: `plain-${index}`, slug: `plain-${index}`, title: `Plain ${index}` }), bodyFormat: "doc", kind: "post",
+    publishAt: new Date(Date.UTC(2026, 0, 30 - index)).toISOString() }) as PostRecord);
+  const deps = { ...base, presentationRepo: themeOff(base.workspaceId), postRepo: new InMemoryPostRepo({}, { initialRows: posts }) };
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const batch = await fetch(`${baseUrl}/_more/1/12`);
+  const html = await batch.text();
+  assert.equal(batch.status, 200);
+  assert.match(html, /href="\/plain-12"/);
+  assert.doesNotMatch(html, /href="\/plain-11"/, "posts already shown are not repeated");
 });
