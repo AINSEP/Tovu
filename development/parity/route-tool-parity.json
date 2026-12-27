@@ -1484,8 +1484,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
+      "tools": [
+        "system_read_server_logs"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
       "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
@@ -1520,8 +1521,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITES"
+      "tools": [
+        "sites_create_site"
+      ],
+      "note": "Use the site name. Enter a custom password or plugin tokens in the site creation form."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
       "tools": [
@@ -1529,8 +1532,11 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITES-TOKEN-SIGN-IN-PLUGINS"
+      "chatless": "human-act",
+      "reason": "This list populates the token fields in the site creation form, where the operator enters tokens directly.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
