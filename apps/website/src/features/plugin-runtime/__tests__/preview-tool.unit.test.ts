@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PluginHookFailedError } from "@jini-ai/plugins/host";
 
 import type { PluginBeforeSavePreview } from "../host-binding.js";
 import { buildPluginPreviewRegistrations } from "../preview-tool.js";
@@ -26,4 +27,17 @@ test("returns what the plugin would add to the draft", async () => {
 
 test("says so when the plugin is not enabled", async () => {
   await assert.rejects(caller(async () => null)(), /not enabled/);
+});
+
+
+test("projects a failed plugin preview through the shared refusal without exposing the cause", async () => {
+  const call = caller(async () => {
+    throw new PluginHookFailedError("reading-time", "private failure details");
+  });
+  await assert.rejects(call(), error => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /PLUGIN_HOOK_FAILED:.*reading-time.*not saved/);
+    assert.doesNotMatch(error.message, /private failure details/);
+    return true;
+  });
 });

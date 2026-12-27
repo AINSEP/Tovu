@@ -130,7 +130,7 @@ function assistantDeniedSettings(routeDeps: SettingsToolDeps): readonly AgentSet
  * @complexity O(t) registration construction; one bounded card exchange per protected write. */
 export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const confirm = settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY });
-  // The chat-selection how-to lives in this tool's search metadata: descriptions stay the catalog's verbatim.
+  // The chat-selection how-to lives in search metadata. Host title facts and visitor settings extend the catalog copy.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
     extraDeniedSettings: assistantDeniedSettings(routeDeps),
@@ -145,7 +145,8 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
       if (request.namespace === MAIL_TEST_MODE.namespace && request.key === MAIL_TEST_MODE.key && !isMailRedirect({ value: request.value })) return true;
       return confirm(request, options);
     },
-  }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
+  }).map(registration => withSiteTitleFacts({ registration, deps: routeDeps }))
+    .map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
 }
 
 /**

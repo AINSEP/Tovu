@@ -4,7 +4,7 @@ import {
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolRegistration,
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { PluginHookFailedError } from "@jini-ai/plugins/host";
+import { toModelFacingPluginHookError } from "@jini-ai/plugins/host/hook-refusals";
 import type { PluginBeforeSavePreview } from "./host-binding.js";
 
 /**
@@ -60,9 +60,8 @@ async function preview({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: ToolEx
     if (fields === null) throw new ToolInputError({ message: `Plugin '${pluginId}' is not enabled, so it has nothing to preview.` });
     return { pluginId, fields };
   } catch (error) {
-    if (!(error instanceof PluginHookFailedError)) throw error;
     // The plugin's own error text stays out of the result, as on the screen.
-    throw new ToolInputError({ message: `The plugin '${error.pluginId}' failed on this draft; nothing was saved.` });
+    throw toModelFacingPluginHookError({ err: error });
   }
 }
 
