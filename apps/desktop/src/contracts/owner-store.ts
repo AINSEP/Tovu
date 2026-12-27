@@ -51,9 +51,12 @@ export const LEGACY_IMPORT_REFUSALS = {
 } as const;
 
 /** The CLI sends reason codes so arbitrary error messages and secret values never enter feedback. */
-export function legacyImportRefusalLines({ report }: { report: LegacyImportReport }, _options = {}): string[] {
+export function legacyImportRefusalLines(
+  { report }: { report: LegacyImportReport },
+  { includeProvider = true }: { includeProvider?: boolean } = {},
+): string[] {
   return report.items.flatMap(item => item.reason === undefined ? [] : [
-    `• ${item.provider ? `${item.label} (${item.provider})` : item.label}: ${LEGACY_IMPORT_REFUSALS[item.reason]}`,
+    `• ${includeProvider && item.provider ? `${item.label} (${item.provider})` : item.label}: ${LEGACY_IMPORT_REFUSALS[item.reason]}`,
   ]);
 }
 

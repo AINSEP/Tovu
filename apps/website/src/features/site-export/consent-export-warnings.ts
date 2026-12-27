@@ -15,7 +15,7 @@ export async function addConsentWarnings({ report, deps }: { report: ExportRepor
   const { siteConsent, ownerPrincipalId } = deps;
   if (!siteConsent || !ownerPrincipalId) return report;
   // An export must never fail because its advice could not be read; the service logs the cause.
-  const problems = await orFallback({
+  const problems = await orFallback<readonly { message: string }[]>({
     work: async () => siteConsent.deploymentWarnings({ principalId: await ownerPrincipalId, permission: "system.publish" }),
     fallback: [{ message: "Cookie consent could not be checked for this copy. Open the Cookie Consent screen to review it." }],
     step: "export consent readiness",

@@ -30,7 +30,7 @@ const MAX_NOT_IMPORTED_LISTED = 5;
  * @complexity O(i) for i report items.
  */
 function notImportedText({ report }: { report: LegacyImportReport }, _options = {}): string {
-  const lines = legacyImportRefusalLines({ report });
+  const lines = legacyImportRefusalLines({ report }, { includeProvider: false });
   if (lines.length === 0) return '';
   const more = lines.length - MAX_NOT_IMPORTED_LISTED;
   return ['', 'Not imported:', ...lines.slice(0, MAX_NOT_IMPORTED_LISTED), ...(more > 0 ? [`• and ${more} more`] : [])].join('\n');
