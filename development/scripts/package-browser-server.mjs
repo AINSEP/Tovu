@@ -60,6 +60,8 @@ export async function packageBrowserServer({ runtimeRoot, outputDir }, { payload
   const staging = await mkdtemp(path.join(outputDir, ".browser-server-"));
   const temporaryZip = path.join(staging, "bundle.zip");
   const archive = new ZipFile();
+  // The ZIP writer also reports file-read errors on its own emitter.
+  archive.on("error", (error) => archive.outputStream.destroy(error));
   const writing = pipeline(archive.outputStream, createWriteStream(temporaryZip));
   // Observe failures from the stream while input enumeration is still in flight.
   void writing.catch(() => {});
