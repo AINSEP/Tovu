@@ -8,6 +8,7 @@ import test from "node:test";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { migrateSiteAgentPluginLayouts } from "../../memory.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
+import { bindRecordingProcessReporter } from "#src/server/__tests__/helpers/process-reporter-probe";
 import { parseNewSiteAgentPluginTokens, NEW_SITE_AGENT_PLUGIN_TOKENS_SHAPE_ERROR } from "../../new-site-agent-plugin-tokens.js";
 
 const schema = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
@@ -74,6 +75,9 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     await mkdir(legacy, { recursive: true });
     await writeFile(path.join(legacy, "note.md"), "preserve");
     const warnings = t.mock.method(console, "warn", (..._args: unknown[]) => {});
+    // Jini 0.7.43 takes the support reference from the process's incident reporter (bound at every
+    // process entry); with none bound it logs only the plain sentence.
+    const incidents = bindRecordingProcessReporter({ t });
     const calls: string[] = [];
     const tracked = { ...layout, forWorkspace: ({ workspaceId: id }: { workspaceId: string }) => { calls.push(id); return layout.forWorkspace({ workspaceId: id }); } };
     assert.deepEqual(await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout: tracked, workspaceId: "active" }), { complete: true, moved: 0 });
@@ -81,6 +85,7 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     // The warning carries a support reference, not the folder name or the raw error: those can hold owner paths.
     const skipped = /^\[agent-plugins:migration-failed\] A legacy workspace folder could not be opened\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/;
     assert.equal(warnings.mock.calls.filter(call => skipped.test(String(call.arguments[0]))).length, 1);
+    assert.equal(incidents.recorded.length, 1, "the cause goes to the incident record, not the log line");
     assert.equal(await readFile(path.join(layout.forWorkspace({ workspaceId: "other" }).root, "example", "memory", "notes", "note.md"), "utf8"), "preserve");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
