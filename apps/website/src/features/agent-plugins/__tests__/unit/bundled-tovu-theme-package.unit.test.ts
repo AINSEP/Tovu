@@ -319,7 +319,8 @@ test("Tovuize reuses local Media and shared Page mapping with matching family sh
   assert.equal(plugin.name, "tovu-theme");
   assert.equal(plugin.extensions.jini.id, "tovu/tovu-theme");
   // f871c3ec2 shipped default motion as plugin 1.1.1; 1.1.2 starts new designs from structure only.
-  // The recovery guide ships with the versioned import and staged homepage workflow.
+  // 1.1.4 surveys first, writes pages with a version and keeps the homepage staged.
+  // 1.1.5 adds the template recovery guide.
   assert.equal(plugin.version, "1.1.5");
 });
 
