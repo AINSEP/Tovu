@@ -1,1 +1,2 @@
+    defaults: { run: { shell: bash } }
     needs: jini-published-typecheck

@@ -1,7 +1,6 @@
         if: ${{ !cancelled() }}
 
       - name: Snapshot HTML before deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
-        continue-on-error: true
         run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
 
       - uses: actions/setup-node@v4
