@@ -172,8 +172,8 @@ export async function tidyInterruptedImports(
     leftovers ||= readDir(tmpdir()).some(name => name.startsWith("tovu-import-db-"));
     if (leftovers) await runImportChild({ request: { tidy: true }, repoRoot, cliMode }, optional);
   } catch (error) {
-    // No folder yet, or a child that could not start: nothing to report at launch.
-    // Keep the cause in the log so a later cleanup can explain why leftovers are still there.
+    // Nothing for the owner to do at launch, but the log must say why leftovers are still there.
+    // The cause may be a folder that does not exist yet, or a child that could not start.
     console.warn(`[site-import] leftovers from an interrupted import were not removed: ${describeErrorForLog({ err: error })}`);
   }
 }

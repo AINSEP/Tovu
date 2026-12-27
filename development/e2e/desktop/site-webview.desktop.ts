@@ -54,7 +54,8 @@ function clickGuestButton(app: ElectronApplication, pattern: RegExp): Promise<bo
   })()`);
 }
 
-/** Focus the editor title once the guest has mounted it. */
+/** Focuses the guest control whose accessible name is the editor's post title, once the guest has
+ * mounted it. The agent handle replaces the lookup by `name` (aria-label or wrapping label). */
 function focusGuestPostTitle(app: ElectronApplication): Promise<boolean> {
   return guestEval<boolean>(app, `(() => {
     const field = document.querySelector('textarea[data-agent-element="post-title"]');
@@ -77,7 +78,8 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
     await expect.poll(() => clickGuestButton(app, /^New Post$/), { timeout: 30_000 }).toBe(true);
     await expect.poll(() => guestUrl(app), { timeout: 30_000 }).toMatch(/\/admin\/posts\?create=1$/);
     await expect.poll(() => focusGuestPostTitle(app)).toBe(true);
-    // The initial editor stays local until the first Save. Replace its title through real input.
+    // The initial editor stays local until the first Save.
+    // New Post deliberately seeds "Untitled"; replace it through Chromium's real input path.
     await guestEval(app, `(document.activeElement).select()`);
     await guestInsertText(app, title);
     await expect.poll(() => guestEval<string>(app, `document.activeElement.value`)).toBe(title);
@@ -87,6 +89,8 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
     const saved = await guestFetch(app, `${POSTS_API}/${postUrl.split("/").pop()}`);
     expect(saved.status).toBe(200);
     expect(saved.body.post).toMatchObject({ title, status: "draft" });
+    // The URL carries the slug, and the first save renames it from the title (0e8ca8ac7, e5ec2a662),
+    // so read back by the row's id.
     const postId = saved.body.post.id as string;
 
     // Tab switching preserves the route, whether the page stays pinned or a released guest
@@ -96,7 +100,8 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
     await win.getByRole("tab", { name: SITE }).click();
     await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toBe(postUrl);
 
-    // Close the tab while leaving its server running so reopen exercises the same site session.
+    // Closing the tab unmounts the guest; reopening comes back signed in with the draft intact.
+    // Leave its server running so reopen exercises the same site session.
     await win.getByRole("button", { name: `Close ${SITE}` }).click();
     await win.getByRole("dialog").getByRole("button", { name: "Keep running", exact: true }).click();
     await expect(win.locator("webview")).toHaveCount(0);

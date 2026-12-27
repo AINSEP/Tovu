@@ -102,7 +102,9 @@ interface CssRule {
   selectors: string[];
   /** Raw declaration text between this rule's `{` and its matching `}`. */
   body: string;
-  /** True if an enclosing rule limits where this declaration applies. */
+  /** True if this rule sits inside one or more `@media` blocks — see this file's header for why
+   * that disqualifies it from the general (unconditional) containment check. Other conditional or
+   * scoped groups that limit where a declaration applies count the same way. */
   insideLimitedGroup: boolean;
 }
 
@@ -124,9 +126,12 @@ function splitSelectors(prelude: string): string[] {
 
 /**
  * Hand-rolled brace-depth scan producing one {@link CssRule} per ordinary (non-at-rule) rule
- * block, tagged with whether a conditional or scoped ancestor wraps it. Other at-rules still
- * push a stack frame to preserve nesting depth. In particular, an unconditional cascade layer
- * can supply the general containment rule.
+ * block, tagged with whether an `@media` ancestor wraps it, or another conditional or scoped one.
+ * At-rules that are NOT `@media`
+ * (`@font-face`, `@keyframes`, `@supports`, ...) still push a stack frame so brace depth stays
+ * correct, and only those that limit where a rule applies (`@supports` among them) are treated
+ * like `@media`. In particular, an unconditional cascade layer can supply the general containment
+ * rule.
  * Quoted strings are skipped char-for-char so a declaration value containing a literal `{`/`}`
  * (e.g. `content: "{"`) cannot desync the brace count.
  *

@@ -238,7 +238,8 @@ test("vendor neutrality end to end: a second provider plugin connects, stores se
   assert.ok(stored.some((row) => row.sealed !== null), "the token set is in the vault, sealed");
   assert.ok(!JSON.stringify(stored).includes(accessToken) && !JSON.stringify(stored).includes(refreshToken), "no plaintext token in any vault row");
 
-  // Appending runs directly with the connected account.
+  // A write tool asks first, through Tovu's own approval owner, and names the account and table,
+  // only when its call is classified as needing that. Appending runs directly.
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const registry = createToolRegistry({});
   const { refusals } = await registerAgentPluginExecutableTools({ withExtensionApprovalPolicy,

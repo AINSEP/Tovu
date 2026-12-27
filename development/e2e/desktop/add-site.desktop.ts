@@ -22,7 +22,10 @@ import { sitesFilePath } from "../../../apps/desktop/src/tracked-sites.ts";
 /**
  * D2 (SCOPE.md §3.3): getting a site onto the sites home. Two entry points, both behind the native
  * folder picker for Add, which `stubFolderPicker` replaces; every step after it is the shipping path:
- *  - Import from a folder adopts an existing site, opens it in a tab, and refuses empty folders.
+ *  - Import from a folder, formerly "Add Tovu Website" (`project-ipc.import.ts` `handleAddSite` ->
+ *    `add-site-pointer.ts`): points at a
+ *    folder that ALREADY holds a site and never creates one. An empty folder is refused with
+ *    `SITE_DIR_EMPTY`'s sentence.
  *  - "Create website" onboarding (`CreateWebsiteOnboarding.tsx` -> `handleCreate`): `tovu init`
  *    into a free folder under the sites home (~/Documents/Tovu since 2ffba0dd3; no picker since 59a036e49),
  *    tracked as `created`, so its card offers "Delete…" (which erases files). Cancellation
@@ -81,7 +84,7 @@ test("Import from an empty folder shows recovery instructions and adds no card",
     const before = (await listSites(win)).length;
     await stubFolderPicker(app, empty);
     await chooseImportFolder(win);
-    // The refusal tells the user how to recover.
+    // One sentence naming the fix (desktop-i18n, 5a9fdc111).
     await expect(win.getByText(/was found in this folder\. Choose an existing website or use Create website\./)).toBeVisible();
     expect((await listSites(win)).length).toBe(before);
     expect(fs.existsSync(path.join(empty, "config.json")), "adding must never initialise a folder").toBe(false);

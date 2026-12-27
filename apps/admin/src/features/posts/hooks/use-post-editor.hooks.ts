@@ -977,6 +977,14 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     await runSave({ statusOverride: statusOverride, expectedVersion: post?.id ? post.version : undefined });
   }
 
+  /**
+   * The operator's explicit overwrite after a conflict — see {@link PostEditorController.saveOverwritingConflict}.
+   *
+   * Re-reads the row purely for its current `version`: the response's title/slug/body are
+   * deliberately NOT applied to the working copy, because doing so is exactly the "your typed work
+   * disappeared" outcome this whole path exists to avoid. `attemptedStatus` replays the ORIGINAL
+   * intent, so a rejected Publish retries as a publish rather than quietly downgrading to a draft.
+   */
   const saveOverwritingConflict = () => overwritePostVersion({
     recovery: recoverySettlement, read: () => port.getPost({ id: entryId }),
     save: expectedVersion => runSave({ statusOverride: saveConflict?.attemptedStatus, expectedVersion }),

@@ -45,14 +45,14 @@ export type SqliteContentKernel = SqliteKernel<ContentDatabase>;
 export type PgContentKernel = PgKernel<ContentDatabase>;
 
 export interface DialectOptions<R> {
-  /** Content tables the suite writes; emptied on PostgreSQL and PGlite before each `make()`. */
+  /** Content tables the suite writes; emptied (PGlite) before each `make()`. PostgreSQL likewise. */
   tables: readonly string[];
   /** One factory for every dialect — the point of a single query body. */
   make: (kernel: ContentKernel) => R;
 }
 
 export interface DialectCase<R> {
-  /** Backend name printed by the suite. */
+  /** `sqlite` or `pglite`: the label a suite prints. A real PostgreSQL run adds its own. */
   name: string;
   dialect: StorageDialect;
   make: () => R;

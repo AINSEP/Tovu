@@ -6,6 +6,13 @@ import {
   type VisitorAuthProviderDefinition,
 } from "@jini-ai/capability-providers/visitor-auth";
 
+/**
+ * Credential-field metadata for the provider tabs already exposed by the Authentication screen.
+ * This is UI metadata only: it deliberately contains no callback URL, secret value, SDK object,
+ * persistence state, or claim that Tovu can complete an OAuth flow. The field/provider shapes are
+ * owned by the Jini screen; this catalog is Tovu policy and is passed to it as `providers`.
+ */
+
 type PreviewCopy = {
   subtitle: string;
   fields: Readonly<Record<string, { placeholder: string; hint: string }>>;
@@ -32,6 +39,10 @@ function providerPreview(
   };
 }
 
+/**
+ * The fixed provider catalog rendered by {@link Authentication}. Adding an entry changes the
+ * operator-visible surface, so it must happen only alongside a real product/provider decision.
+ */
 export const AUTHENTICATION_PROVIDER_SCHEMAS: readonly AuthenticationProviderSchema[] = [
   providerPreview({
     id: "google",

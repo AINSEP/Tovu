@@ -336,6 +336,8 @@ test("C9 after a new attempt's first watch is replaced, its cancel still goes to
   await until(() => attemptsEnded === 1, "the first watch cleans up under a live successor");
   await ledger.durable!.cancel({ runId: attempt, reason: "user" }, {});
   assert.equal(await finalizer.recover({ messageId: "answer", trigger: "browser" }, {}), "finalized");
+  // F1: the attempt was launched on the current daemon, but the first watch's cleanup forgot that.
+  // The cleanup now keeps it, so the cancel goes to the current daemon.
   assert.deepEqual(cancels, ["previous daemon: run-old", `current daemon: ${attempt}`]);
   successor.push(end(attempt));
   await until(() => finalizer.activeCount() === 0, "the successor ends");

@@ -94,7 +94,9 @@ export function createSiteShareBackend(required: ShareBackendRequired, optional:
     ...SITE_SHARE_HOST,
     captureStaticSite: (ports, options) => captureStaticSite(ports, { ...options, ...(staticCopyRoot ? { tempRoot: staticCopyRoot } : {}) }),
     // Secret-looking files are already left out by now. A warning that remains is about page text,
-    // settings or an upload, which cannot be dropped: refuse before storing or delivering bytes.
+    // settings or an upload, which cannot be dropped.
+    // Both archive builders record warnings before this step. Refuse before storing or delivering
+    // bytes so a warned artifact cannot be created while this protection is enabled.
     createSiteShare: async (input, options) => {
       if (options?.credentialWarnings?.length && await leaveOutSecrets()) {
         throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: "Page text, settings or uploaded media seem to hold a password or key, and leaving them out would break the export. Remove it and export again." });
