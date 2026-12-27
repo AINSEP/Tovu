@@ -27,7 +27,20 @@ rewritten. No browser security-header changes are part of this delivery.
 Optional comments scripts inherit the provider's consent category. Ordinary stored comments and
 provider-authored inert frames/templates remain visible and retain their existing semantics.
 
-The authenticated base remains `/api/admin/v1/workspaces/:workspaceId/consent`:
+### Public consent routes
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/_consent/context` | Published policy and the visitor's applicable consent context |
+| POST | `/_consent` | Save consent choices and return receipt evidence |
+| GET | `/_consent/client-<hash>.min.js` | Content-addressed browser runtime |
+| GET | `/_consent/extensions.min.js` | Optional browser extensions |
+| GET | `/_consent/load.js` | Loader for managed theme documents |
+| Varies | `/_consent/p/<plugin>/...` | Enabled plugin assets and collectors, subject to the configured consent checks |
+
+### Admin consent routes
+
+Base path is `/api/admin/v1/workspaces/:workspaceId/consent`.
 
 | Method | Path | Result |
 | --- | --- | --- |
