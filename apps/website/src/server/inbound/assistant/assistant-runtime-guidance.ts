@@ -121,9 +121,17 @@ export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRunti
     input?.claudeInChrome === true ? CLAUDE_IN_CHROME_GUIDANCE : "",
     buildBrowserBusyGuidance({ input }),
     buildReplyLengthGuidance({ replyLength: input?.replyLength }),
-    input?.pickedFolder ? buildPickedFolderGuidance({ path: input.pickedFolder }) : "",
-    input?.chatSettings ? `Tools provided here — this run's settings: ${JSON.stringify(input.chatSettings)}` : "",
+    ...runContextGuidance({ input }),
   ].filter(text => text !== "").map(text => `${text} `).join("");
+}
+
+/** The sentences about this run's own context: the folder it may read and the settings it runs with. */
+function runContextGuidance({ input }: { input: AssistantRuntimeGuidanceInput | undefined }): string[] {
+  if (!input) return [];
+  return [
+    input.pickedFolder ? buildPickedFolderGuidance({ path: input.pickedFolder }) : "",
+    input.chatSettings ? `Tools provided here — this run's settings: ${JSON.stringify(input.chatSettings)}` : "",
+  ];
 }
 
 /** One launch's runtime-preference snapshot: what the guidance says and what the argv carries. */

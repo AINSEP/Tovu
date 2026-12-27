@@ -183,23 +183,29 @@ function publicReadinessCode({ reason }: { reason: string }, _optional = {}): ke
 type ReadinessReporter = Pick<ErrorReporter, "record">;
 const latchedIncidents = new WeakMap<object, WeakMap<ReadinessReporter, string>>();
 
+/** The incident already recorded for this lifecycle entry and reporter, or a newly recorded one. */
+function latchedIncidentId({ failure, reporter, record }: { failure: object; reporter: ReadinessReporter; record: () => { errorId: string } }): string {
+  let incidents = latchedIncidents.get(failure);
+  if (!incidents) {
+    incidents = new WeakMap();
+    latchedIncidents.set(failure, incidents);
+  }
+  let errorId = incidents.get(reporter);
+  if (!errorId) {
+    ({ errorId } = record());
+    incidents.set(reporter, errorId);
+  }
+  return errorId;
+}
+
 /** Passive polls share the incident attached to the current lifecycle entry until the next boot. */
 export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), refusal, error }: {
   reporter?: ReadinessReporter; refusal?: string | undefined; error?: unknown;
 } = {}): boolean {
   const failure = getReadinessSnapshot().modules.find(module => module.name === "assistant-daemon" && module.lifecycle.status === "failed");
   if (!failure || failure.lifecycle.status !== "failed") return false;
-  let incidents = latchedIncidents.get(failure);
-  if (!incidents) {
-    incidents = new WeakMap();
-    latchedIncidents.set(failure, incidents);
-  }
   const reason = failure.lifecycle.reasonCode;
-  let errorId = incidents.get(reporter);
-  if (!errorId) {
-    ({ errorId } = recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }));
-    incidents.set(reporter, errorId);
-  }
+  const errorId = latchedIncidentId({ failure, reporter, record: () => recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }) });
   markTerminalResponse({ res }, { errorId });
   const reasonCode = publicReadinessCode({ reason });
   const action = reasonCode === "daemon-port-conflict"
@@ -320,13 +326,21 @@ async function fetchDaemonWithRetries(
       if (options.passive && isDaemonParkRefusal({ response: upstream })) markTerminalResponse({ res });
       return upstream;
     } catch (error) {
-      const attempt = { code: connectionErrorCode({ error }), method, deadline };
-      if (respondToDaemonConnectionFailure({ res, error }, attempt)) return null;
-      noteDaemonUnreachableWaiting();
-      await new Promise((r) => setTimeout(r, DAEMON_CONNECT_RETRY_INTERVAL_MS));
-      if (!options.passive && !(await awaitDaemonForResponse({ res }, options))) return null;
+      if (!(await retryAfterConnectionFailure({ res, error, options }, { method, deadline }))) return null;
     }
   }
+}
+
+/** Wait out one refused connection; `false` once a response has been sent and the caller must stop. */
+async function retryAfterConnectionFailure(
+  { res, error, options }: { res: Response; error: unknown; options: NonNullable<Parameters<typeof fetchAgentDaemon>[1]> },
+  { method, deadline }: { method: string; deadline: number },
+): Promise<boolean> {
+  const attempt = { code: connectionErrorCode({ error }), method, deadline };
+  if (respondToDaemonConnectionFailure({ res, error }, attempt)) return false;
+  noteDaemonUnreachableWaiting();
+  await new Promise((r) => setTimeout(r, DAEMON_CONNECT_RETRY_INTERVAL_MS));
+  return options.passive || await awaitDaemonForResponse({ res }, options);
 }
 
 function respondToDaemonConnectionFailure(

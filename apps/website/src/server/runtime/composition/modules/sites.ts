@@ -217,14 +217,16 @@ function refuseSiteTool({ error }: { error: unknown }, _optional = {}): never {
   if (error instanceof LocalSiteError && error.code === "SITE_TRASH_TARGET_CHANGED") {
     throw new ToolInputError({ message: "The Trash entry or its database location changed. Request a new approval; nothing was deleted." });
   }
-  if (error instanceof RouteRefusalError) {
-    const body = error.response.body;
-    if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") {
-      const code = "code" in body && typeof body.code === "string" ? body.code : undefined;
-      throw new ToolInputError({ message: code && code !== body.error ? `${code}: ${body.error}` : body.error });
-    }
-  }
+  const message = error instanceof RouteRefusalError ? routeRefusalMessage({ body: error.response.body }) : undefined;
+  if (message !== undefined) throw new ToolInputError({ message });
   throw error;
+}
+
+/** A route refusal's `error` sentence, prefixed with its `code` when that adds anything. */
+function routeRefusalMessage({ body }: { body: unknown }): string | undefined {
+  if (typeof body !== "object" || body === null || !("error" in body) || typeof body.error !== "string") return undefined;
+  const code = "code" in body && typeof body.code === "string" ? body.code : undefined;
+  return code && code !== body.error ? `${code}: ${body.error}` : body.error;
 }
 
 function unwrapSiteReply<T>({ result }: { result: { ok: true; value: T } | { ok: false } }, _optional = {}): T {

@@ -55,6 +55,14 @@ export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn },
   return undefined;
 }
 
+function restoredTrace({ traceId, spanId }: { traceId: unknown; spanId: unknown }): { traceId: string; spanId: string } | undefined {
+  return typeof traceId === "string" && typeof spanId === "string" ? { traceId, spanId } : undefined;
+}
+
+function restoredIncident({ context, incidentId }: { context: { incidentId?: unknown }; incidentId: unknown }): { incidentId?: string } {
+  return !context.incidentId && typeof incidentId === "string" ? { incidentId } : {};
+}
+
 /** The tracker forwards sanitized incident coordinates as attributes. Restore them only for
  * SQLite, without sending raw exceptions or a second report to the other destinations. */
 export function traceObservability({ port }: { port: ObservabilityPort }, _optional = {}): ObservabilityPort {
@@ -62,13 +70,12 @@ export function traceObservability({ port }: { port: ObservabilityPort }, _optio
     ...port,
     reportError({ error, context }) {
       const { incidentId, traceId, spanId } = admittedDiagnosticAttributes(context, { wire: true });
-      const trace = context.trace ?? (typeof traceId === "string" && typeof spanId === "string"
-        ? { traceId, spanId } : port.activeTraceIds?.());
+      const trace = context.trace ?? restoredTrace({ traceId, spanId }) ?? port.activeTraceIds?.();
       // Background incidents can arrive outside any request or operation.
       const span = trace ? undefined : port.trackOperation({ name: context.operation });
       try {
         return port.reportError({ error, context: { ...context,
-          ...(!context.incidentId && typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
+          ...restoredIncident({ context, incidentId }), trace: trace ?? span?.traceIds?.() } });
       } finally { span?.end({ outcome: "failed", failed: true }); }
     },
   };

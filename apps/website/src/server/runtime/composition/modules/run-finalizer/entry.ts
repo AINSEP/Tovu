@@ -223,19 +223,28 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
   stopWatch({ watch });
   registry.attemptEnded({ runId });
   try {
-    // Preserve a successor's pin on the same client, but release an old client's
-    // credentials when a replacement watch uses a different daemon client.
-    const successor = registry.active.get(runId)?.watch;
-    if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
+    releaseDaemonPin({ registry, watch });
     await registry.onAttemptEnded({ runId });
   }
   catch (error) { reportSafely({ report: () => registry.log.warn({ operation: "attempt-cleanup", runId, error }) }); }
   finally {
-    if (registry.active.get(runId)?.watch === watch) {
-      registry.active.delete(runId);
-      if (!registry.active.size) registry.onBecameIdle();
-    }
+    dropEndedWatch({ registry, watch });
   }
+}
+
+function releaseDaemonPin({ registry, watch }: { registry: Registry; watch: Watch }): void {
+  const { runId } = watch;
+  // Preserve a successor's pin on the same client, but release an old client's
+  // credentials when a replacement watch uses a different daemon client.
+  const successor = registry.active.get(runId)?.watch;
+  if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
+}
+
+/** Forget the watch only if it is still the run's current one; the last one gone makes the registry idle. */
+function dropEndedWatch({ registry, watch }: { registry: Registry; watch: Watch }): void {
+  if (registry.active.get(watch.runId)?.watch !== watch) return;
+  registry.active.delete(watch.runId);
+  if (!registry.active.size) registry.onBecameIdle();
 }
 
 function startWatch({ registry, watch }: { registry: Registry; watch: Watch }, _optional = {}): void {

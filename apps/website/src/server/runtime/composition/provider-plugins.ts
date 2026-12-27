@@ -410,23 +410,9 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
   const slots = await listKnownSlots({ runtime: required.runtime });
   const state = createProviderPluginState(required, optional, { ...prelude, slots });
 
-  const leases = new Map<ProviderContract, unknown[]>();
-  for (const slot of state.slots.filter(isTelemetrySlot)) {
-    if (slot.contract === "observability" || slot.contract === "product_analytics") state.delivery.register({ providerId: `${slot.pluginId}/${slot.id}` });
-    leases.set(slot.contract, [...(leases.get(slot.contract) ?? []), gatedPort({ slot, contract: slot.contract, testProbe: state.testProbe })]);
-  }
+  const leases = telemetryLeases(state);
   await Promise.all([...new Set(state.slots.map(slot => slot.pluginId))].map(pluginId => reapply(state, { pluginId })));
-  const local = state.path ? tracePorts({
-    path: state.path, env: optional.env ?? process.env, registry: required.runtime.providerContributions,
-    host: state.host, warn: state.warn, secrets: [...state.secrets],
-  }, state.testProbe) : undefined;
-  state.secrets.clear();
-  const trace = await local?.ready;
-  if (local && trace) {
-    // Fan-out takes trace IDs from the first provider that has them.
-    leases.set("observability", [local.observability, ...(leases.get("observability") ?? [])]);
-    leases.set("ai_trace", [local.aiTraceSink, ...(leases.get("ai_trace") ?? [])]);
-  }
+  const trace = await addLocalTrace(state, { leases, env: optional.env ?? process.env, registry: required.runtime.providerContributions });
   // Declared collection choices remain visible even when their first initialization failed.
   state.formCollectionRegistry = formRegistryFor({ slots: state.slots, testProbe: state.testProbe });
   const product = await bootProductTelemetryFromEnv({ env: state.optional.env, processRole: state.required.processRole }, { warn: state.warn, ...state.optional.productTelemetry });
@@ -438,14 +424,8 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
   state.initializations.length = 0;
   let disposal: Promise<void> | undefined;
   return { ...ports, formCollectionProviders: () => state.formCollectionRegistry,
-    paymentProviders: () => state.slots.flatMap(slot => {
-      if (slot.contract !== "payments" || !slot.lease?.isCurrent({})) return [];
-      const item = leasedProviderItem({ pluginId: slot.pluginId, lease: slot.lease });
-      return "problem" in item ? [] : [item];
-    }),
-    telemetryStatus: () => state.delivery.read({}).map(status => ({ ...status,
-      ...(state.slots.some(slot => slot.contract === 'observability' && `${slot.pluginId}/${slot.id}` === status.providerId) ? { exportEnabled: state.exportEnabled } : {}),
-    })),
+    paymentProviders: () => currentPaymentProviders(state),
+    telemetryStatus: () => telemetryStatusOf(state),
     observabilityEnabled: () => trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
     sendTelemetryTest: ({ error }) => state.testProbe.send({ tracker: siteTracker ?? ports.tracker, error, userId: `site:${state.required.site.siteId}` }),
     reapply: input => reapply(state, input), appliesAt: ({ pluginId }) => state.applied.get(pluginId) ?? "now",
@@ -458,6 +438,49 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
       });
       await disposal;
     } };
+}
+
+/** One gated port per telemetry slot, grouped by contract; delivery status is tracked for the exporting ones. */
+function telemetryLeases(state: ProviderPluginState): Map<ProviderContract, unknown[]> {
+  const leases = new Map<ProviderContract, unknown[]>();
+  for (const slot of state.slots.filter(isTelemetrySlot)) {
+    if (slot.contract === "observability" || slot.contract === "product_analytics") state.delivery.register({ providerId: `${slot.pluginId}/${slot.id}` });
+    leases.set(slot.contract, [...(leases.get(slot.contract) ?? []), gatedPort({ slot, contract: slot.contract, testProbe: state.testProbe })]);
+  }
+  return leases;
+}
+
+/** Start the site's own SQLite trace, when it has a path, ahead of the provider leases. */
+async function addLocalTrace(
+  state: ProviderPluginState,
+  { leases, env, registry }: { leases: Map<ProviderContract, unknown[]>; env: NodeJS.ProcessEnv; registry: BootProviderPluginsRequired["runtime"]["providerContributions"] },
+) {
+  const local = state.path ? tracePorts({
+    path: state.path, env, registry,
+    host: state.host, warn: state.warn, secrets: [...state.secrets],
+  }, state.testProbe) : undefined;
+  state.secrets.clear();
+  const trace = await local?.ready;
+  if (local && trace) {
+    // Fan-out takes trace IDs from the first provider that has them.
+    leases.set("observability", [local.observability, ...(leases.get("observability") ?? [])]);
+    leases.set("ai_trace", [local.aiTraceSink, ...(leases.get("ai_trace") ?? [])]);
+  }
+  return trace;
+}
+
+function currentPaymentProviders(state: ProviderPluginState) {
+  return state.slots.flatMap(slot => {
+    if (slot.contract !== "payments" || !slot.lease?.isCurrent({})) return [];
+    const item = leasedProviderItem({ pluginId: slot.pluginId, lease: slot.lease });
+    return "problem" in item ? [] : [item];
+  });
+}
+
+function telemetryStatusOf(state: ProviderPluginState) {
+  return state.delivery.read({}).map(status => ({ ...status,
+    ...(state.slots.some(slot => slot.contract === 'observability' && `${slot.pluginId}/${slot.id}` === status.providerId) ? { exportEnabled: state.exportEnabled } : {}),
+  }));
 }
 
 function createProviderPluginPrelude(required: BootProviderPluginsRequired, optional: BootProviderPluginsOptional) {
@@ -591,24 +614,33 @@ type ProviderPluginState = Awaited<ReturnType<typeof createProviderPluginState>>
       selected = await selectSlots(state, { pluginId });
       if (selected.length === 0) return "restart";
       const saved = await state.required.config.read({ pluginId });
-      if (state.path && !state.tracker && saved) {
-        for (const value of Object.values(saved.secrets)) if (value) state.secrets.add(value);
-      }
+      collectBootSecrets(state, { saved });
       const restartBrowser = selected.some(slot => browserNeedsRestart({ slot, saved }));
       await ensureLoaded(state, { pluginId, selected, saved });
       await applySlots(state, { selected, saved });
       if (selected.some(slot => slot.contract === "form_collection")) state.formCollectionRegistry = formRegistryFor({ slots: state.slots, testProbe: state.testProbe });
       return restartBrowser ? 'restart' : 'now';
     } catch (error) {
-      for (const slot of selected) initialization(state, { slot, outcome: 'failure', reasonClass: 'initialization_failed' });
-      const retired = selected.map(slot => { slot.retirement.abort(); const lease = slot.lease; slot.lease = undefined; slot.input = undefined; return lease; });
-      await Promise.all(retired.map(lease => lease?.dispose({})));
-      // Class only: an SDK's construction error can quote the endpoint or DSN it was given.
-      // Names are allowlisted too: custom Error.name values can themselves contain credentials.
-      state.warn(`provider plugin '${pluginId}' did not initialize: ${error instanceof Error ? describeTelemetryFailure({ error }).errorClass : typeof error}`);
-      return { appliesAt: "failed", ...(pluginProviderStartupGuidance({ error })
-        ?? { reason: "The provider could not initialize.", action: "Check the plugin settings and installation, then save again." }) };
+      return retireFailedApply(state, { pluginId, selected, error });
     }
+  }
+
+  /** Before the tracker exists, a local trace must redact every saved secret it could see. */
+  function collectBootSecrets(state: ProviderPluginState, { saved }: { saved: ProviderPluginConfig | null }): void {
+    if (!state.path || state.tracker || !saved) return;
+    for (const value of Object.values(saved.secrets)) if (value) state.secrets.add(value);
+  }
+
+  /** Retire every selected lease of a failed apply and log only the failure's class. */
+  async function retireFailedApply(state: ProviderPluginState, { pluginId, selected, error }: { pluginId: string; selected: ProviderSlot[]; error: unknown }) {
+    for (const slot of selected) initialization(state, { slot, outcome: 'failure', reasonClass: 'initialization_failed' });
+    const retired = selected.map(slot => { slot.retirement.abort(); const lease = slot.lease; slot.lease = undefined; slot.input = undefined; return lease; });
+    await Promise.all(retired.map(lease => lease?.dispose({})));
+    // Class only: an SDK's construction error can quote the endpoint or DSN it was given.
+    // Names are allowlisted too: custom Error.name values can themselves contain credentials.
+    state.warn(`provider plugin '${pluginId}' did not initialize: ${error instanceof Error ? describeTelemetryFailure({ error }).errorClass : typeof error}`);
+    return { appliesAt: "failed" as const, ...(pluginProviderStartupGuidance({ error })
+      ?? { reason: "The provider could not initialize.", action: "Check the plugin settings and installation, then save again." }) };
   }
 
   function reapply(state: ProviderPluginState, input: { pluginId: string }): Promise<import("@jini-ai/plugins/host").PluginProviderApplyResult> {

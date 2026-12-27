@@ -26,12 +26,17 @@ export function formatRunEndLogLine(
 export function formatRunErrorLogLine(
   { runId, payload }: { readonly runId: string; readonly payload: ErrorPayload },
 ): string {
+  const diagnostic = stderrDiagnostic({ payload });
+  return `[agent-daemon] run ${runId} error: ${payload.error?.code ?? payload.failure?.code ?? "unknown"}: ${payload.message}${diagnostic}`.replace(/\r\n|\r|\n/g, " | ");
+}
+
+/** The bridge's stderr tail, from the failure or the protocol error's details, as a ` | `-joined suffix. */
+function stderrDiagnostic({ payload }: { readonly payload: ErrorPayload }): string {
   const details = payload.error?.details;
   const stderrTail = payload.failure?.stderrTail ?? (
     details !== null && typeof details === "object" && "stderrTail" in details ? details.stderrTail : undefined
   );
-  const diagnostic = typeof stderrTail === "string" && stderrTail.length > 0 ? ` | ${stderrTail}` : "";
-  return `[agent-daemon] run ${runId} error: ${payload.error?.code ?? payload.failure?.code ?? "unknown"}: ${payload.message}${diagnostic}`.replace(/\r\n|\r|\n/g, " | ");
+  return typeof stderrTail === "string" && stderrTail.length > 0 ? ` | ${stderrTail}` : "";
 }
 
 /**

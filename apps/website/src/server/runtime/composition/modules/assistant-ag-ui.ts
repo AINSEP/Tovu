@@ -389,21 +389,27 @@ const EXPECTED_START_REFUSALS = new Map([
   ["VALIDATION_ERROR", 400], ["FORBIDDEN", 403],
 ]);
 
-async function readDaemonRefusal({ response }: { response: globalThis.Response }, _optional = {}): Promise<string | undefined> {
-  const reader = response.body?.getReader();
-  if (!reader) return undefined;
+/** The whole body as text, or `undefined` once it passes 4 KiB: a refusal is one small JSON object. */
+async function readSmallBody({ reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }): Promise<string | undefined> {
   const decoder = new TextDecoder();
   let bytes = 0;
   let text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return text + decoder.decode();
+    bytes += chunk.value.byteLength;
+    if (bytes > 4096) return undefined;
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+}
+
+async function readDaemonRefusal({ response }: { response: globalThis.Response }, _optional = {}): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
   try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > 4096) return undefined;
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    const code: unknown = (JSON.parse(text + decoder.decode()) as { code?: unknown } | null)?.code;
+    const text = await readSmallBody({ reader });
+    if (text === undefined) return undefined;
+    const code: unknown = (JSON.parse(text) as { code?: unknown } | null)?.code;
     return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
   } catch {
     return undefined;

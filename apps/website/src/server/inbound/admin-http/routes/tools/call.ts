@@ -92,6 +92,13 @@ function failedCall({ result }: { result: ToolExecutionResult }, _optional = {})
     message: `${EDIT_RESULT_UNKNOWN} ${CHECK_REDIRECT_LIST}` } });
 }
 
+/** The mode a completed local-access call reports, or `undefined` when it did not confirm one. */
+function confirmedLocalAccess({ result }: { result: { status: string; output?: unknown } }): "locked" | "open" | undefined {
+  if (result.status !== "completed") return undefined;
+  const localAccess = asRecord({ value: result.output })?.localAccess;
+  return localAccess === "locked" || localAccess === "open" ? localAccess : undefined;
+}
+
 async function handleLocalAccess({ call, context, deps, signal }: {
   call: CallInput; context: OperatorPrincipalRecord; deps: AdminToolCallDeps; signal: AbortSignal | undefined;
 }): Promise<Result<CallOutput>> {
@@ -101,8 +108,8 @@ async function handleLocalAccess({ call, context, deps, signal }: {
   const result = await deps.execute({ ...call, principal: { id: context.id },
     run: { id: `operator-session:${deps.mintOperationId()}` } }, signal ? { signal } : {});
   if (result.errorKind === "validation") return err({ error: validationError({ message: "Check the local access mode and input fields." }) });
-  const localAccess = asRecord({ value: result.output })?.localAccess;
-  if (result.status !== "completed" || (localAccess !== "locked" && localAccess !== "open")) {
+  const localAccess = confirmedLocalAccess({ result });
+  if (!localAccess) {
     return err({ error: { code: "SERVICE_UNAVAILABLE", message: "Local access could not be confirmed. Check Tovu Desktop and retry." } });
   }
   if (call.toolId === LOCAL_ACCESS_SET && localAccess === "locked") deps.trustedShell.appendCookie();

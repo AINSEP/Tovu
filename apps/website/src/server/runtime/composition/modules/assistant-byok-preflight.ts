@@ -119,6 +119,35 @@ async function resolveByokSystemPrompt(
 
 type ByokTurnInputs = { messages: ProviderChatMessage[]; principal: Principal; credential: ResolvedByokCredential };
 
+type ByokTurnBody = { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
+
+/** The turn's messages with the admin screen block, or `null` once a 400 has been sent. */
+function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Response }): ProviderChatMessage[] | null {
+  const history = resolveMessages({ raw: body.messages });
+  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
+    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
+    return null;
+  }
+  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
+  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
+  let folders: string[];
+  try { folders = readPickedFolders({ value: body.folders }, {}); }
+  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
+  return [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+}
+
+/** An Azure credential cannot reach a model without its base URL; say so on the stream the client is reading. */
+function refuseAzureWithoutBaseUrl({ req, res, credential }: { req: Request; res: Response; credential: ResolvedByokCredential }): boolean {
+  if (credential.protocol !== "azure" || credential.baseUrl) return false;
+  beginStream({ req, res });
+  writeStreamEvent({ res, event: "error", data: {
+    type: "error", message: "Set the Azure base URL before sending your message again.",
+  } });
+  writeStreamEvent({ res, event: "end", data: { reason: "error" } });
+  res.end();
+  return true;
+}
+
 /**
  * The two gates `handleTurn` must clear before it opens a stream: the client-supplied history must
  * resolve to a non-empty, user-ending message list, and a usable BYOK credential (request-supplied
@@ -133,18 +162,9 @@ async function resolveTurnInputsOrRespond(
   signal: AbortSignal,
   reporter: ErrorReporter,
 ): Promise<ByokTurnInputs | null> {
-  const body = (req.body ?? {}) as { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
-  const history = resolveMessages({ raw: body.messages });
-  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
-    return null;
-  }
-  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
-  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
-  let folders: string[];
-  try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
-  const messages = [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+  const body = (req.body ?? {}) as ByokTurnBody;
+  const messages = turnMessagesOrRespond({ body, res });
+  if (!messages) return null;
 
   const authed = getAuthedPrincipal(res);
   const credential = await credentialPort.resolve({
@@ -162,15 +182,7 @@ async function resolveTurnInputsOrRespond(
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
   if (signal.aborted) return null;
-  if (credential.protocol === "azure" && !credential.baseUrl) {
-    beginStream({ req, res });
-    writeStreamEvent({ res, event: "error", data: {
-      type: "error", message: "Set the Azure base URL before sending your message again.",
-    } });
-    writeStreamEvent({ res, event: "end", data: { reason: "error" } });
-    res.end();
-    return null;
-  }
+  if (refuseAzureWithoutBaseUrl({ req, res, credential })) return null;
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
   return { messages, principal: { id: authed.id }, credential };

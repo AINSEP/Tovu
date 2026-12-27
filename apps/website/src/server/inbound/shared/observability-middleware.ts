@@ -172,16 +172,18 @@ export function createClosingResponder(
       sendAdminFailure({ res, error, reporter: bound }, { operation: "admin-route.uncaught" });
       return;
     }
-    const status = unavailable ? 503 : 500;
-    const operation = unavailable ? "daemon.scope.open" : "public.http";
-    const { errorId } = recordHttpFailure({ req, res, error, operation }, { reporter: bound, status });
+    const failure = unavailable ? UNAVAILABLE_FAILURE : INTERNAL_FAILURE;
+    const { errorId } = recordHttpFailure({ req, res, error, operation: failure.operation }, { reporter: bound, status: failure.status });
     if (family === "visitor") { writeVisitorFailure({ res, errorId }); return; }
-    const message = unavailable ? "The assistant site is unavailable." : "The site could not complete this request.";
     markTerminalResponse({ res }, { errorId });
-    res.status(status).set("Cache-Control", "no-store").json({
-      code: unavailable ? "ASSISTANT_SCOPE_UNAVAILABLE" : "INTERNAL_ERROR", error: message, action: RECOVERY, errorId,
+    res.status(failure.status).set("Cache-Control", "no-store").json({
+      code: failure.code, error: failure.message, action: RECOVERY, errorId,
     });
   };
 }
+
+/** The public reply for a fault in an unavailable daemon scope, and for any other uncaught public fault. */
+const UNAVAILABLE_FAILURE = { status: 503, operation: "daemon.scope.open", code: "ASSISTANT_SCOPE_UNAVAILABLE", message: "The assistant site is unavailable." } as const;
+const INTERNAL_FAILURE = { status: 500, operation: "public.http", code: "INTERNAL_ERROR", message: "The site could not complete this request." } as const;
 
 export const captureRouteError: ErrorRequestHandler = createClosingResponder({});

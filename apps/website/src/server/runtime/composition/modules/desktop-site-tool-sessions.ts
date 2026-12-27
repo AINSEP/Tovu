@@ -94,40 +94,73 @@ async function execute({ call, grant, body, host, token }: {
   return route!.handler({ ...call, request });
 }
 
+type RouteKind = "issue" | "tools" | "execute" | "revoke";
+type ToolSessions = ReturnType<typeof createDesktopSiteToolSessions>;
+type ToolSessionGrant = NonNullable<ReturnType<ToolSessions["find"]>>;
+
+/** Only an authenticated, same-origin browser write reaches a tool session. */
+function admittedPrincipal({ request, authenticate }: { request: Request; authenticate: (required: { request: Request }) => Principal | null }): Principal | null {
+  const principal = authenticate({ request });
+  if (!principal) return null;
+  return isSameOriginBrowserWrite({ origin: request.headers.get("origin") ?? undefined,
+    host: request.headers.get("host") ?? new URL(request.url).host,
+    fetchSite: request.headers.get("sec-fetch-site") ?? undefined }) ? principal : null;
+}
+
+/** A POST's bounded JSON body or a GET's query; a refused body answers its own 413 or 400. */
+async function routeBody({ method, request, host }: { method: ServerRoute["method"]; request: Request; host: DaemonRouteHost }): Promise<{ body: unknown } | { response: Response }> {
+  if (method !== "POST") return { body: Object.fromEntries(new URL(request.url).searchParams) };
+  const read = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
+  if (read.ok) return { body: read.value };
+  return { response: jsonResponse({ status: read.error.code === "PAYLOAD_TOO_LARGE" ? 413 : 400,
+    body: { error: { code: read.error.code, message: read.error.message } } }) };
+}
+
+async function issueGrant({ sessions, principal, target }: { sessions: ToolSessions; principal: Principal; target: NonNullable<ReturnType<typeof address>> }): Promise<Response> {
+  const grant = await sessions.issue({ principal, ...target }).catch(refusalAsUndefined);
+  return grant ? jsonResponse({ status: 201, body: { id: grant.id, workspaceId: grant.workspaceId, runId: grant.runId, expiresAt: grant.expiresAt } },
+    { headers: { "cache-control": "no-store" } }) : refused({});
+}
+
+/** Revoke, list or execute on a grant the caller already holds. */
+function answerGrant({ kind, call, grant, body, host, token }: {
+  kind: Exclude<RouteKind, "issue">; call: RouteCall; grant: ToolSessionGrant; body: unknown; host: DaemonRouteHost; token: string;
+}): Response | Promise<Response> {
+  if (kind === "revoke") return new Response(null, { status: 204 });
+  if (kind === "tools") return jsonResponse({ status: 200, body: { tools: grant.descriptors } }, { headers: { "cache-control": "no-store" } });
+  return execute({ call, grant, body: body as Record<string, unknown>, host, token });
+}
+
+/** One endpoint's handler: admission, body, address, then the grant step its kind names. */
+function toolSessionHandler({ method, kind, host, sessions, authenticate, token }: {
+  method: ServerRoute["method"]; kind: RouteKind; host: DaemonRouteHost; sessions: ToolSessions; token: string;
+  authenticate: (required: { request: Request }) => Principal | null;
+}): ServerRoute["handler"] {
+  return async call => {
+    const { request } = call;
+    const principal = admittedPrincipal({ request, authenticate });
+    if (!principal) return refused({});
+    const read = await routeBody({ method, request, host });
+    if ("response" in read) return read.response;
+    const target = address({ value: read.body });
+    if (!target) return jsonResponse({ status: 400, body: { error: { code: "VALIDATION", message: "workspaceId and runId are required" } } });
+    if (kind === "issue") return issueGrant({ sessions, principal, target });
+    const grant = sessions.find({ id: call.params.id ?? "", principal, ...target });
+    if (!grant) return refused({});
+    if (kind === "revoke") sessions.revoke({ grant });
+    return answerGrant({ kind, call, grant, body: read.body, host, token });
+  };
+}
+
 /** Four desktop endpoints, backed by the site's existing executor and authenticated principal. */
 export function registerDesktopSiteToolSessionRoutes({ app, host, sessions, authenticate, path }: {
   app: { route: (route: ServerRoute) => void }; host: DaemonRouteHost;
-  sessions: ReturnType<typeof createDesktopSiteToolSessions>; path: string;
+  sessions: ToolSessions; path: string;
   authenticate: (required: { request: Request }) => Principal | null;
 }, _optional = {}): void {
   const token = randomUUID();
-  const register = ({ method, suffix, kind }: { method: ServerRoute["method"]; suffix: string; kind: "issue" | "tools" | "execute" | "revoke" }, _options = {}) => {
-    app.route({ method, path: `${path}${suffix}`, handler: async call => {
-      const { request } = call;
-      const principal = authenticate({ request });
-      if (!principal || !isSameOriginBrowserWrite({ origin: request.headers.get("origin") ?? undefined,
-        host: request.headers.get("host") ?? new URL(request.url).host,
-        fetchSite: request.headers.get("sec-fetch-site") ?? undefined })) return refused({});
-      let body: unknown;
-      if (method === "POST") {
-        const read = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
-        if (!read.ok) return jsonResponse({ status: read.error.code === "PAYLOAD_TOO_LARGE" ? 413 : 400,
-          body: { error: { code: read.error.code, message: read.error.message } } });
-        body = read.value;
-      } else body = Object.fromEntries(new URL(request.url).searchParams);
-      const target = address({ value: body });
-      if (!target) return jsonResponse({ status: 400, body: { error: { code: "VALIDATION", message: "workspaceId and runId are required" } } });
-      if (kind === "issue") {
-        const grant = await sessions.issue({ principal, ...target }).catch(refusalAsUndefined);
-        return grant ? jsonResponse({ status: 201, body: { id: grant.id, workspaceId: grant.workspaceId, runId: grant.runId, expiresAt: grant.expiresAt } },
-          { headers: { "cache-control": "no-store" } }) : refused({});
-      }
-      const grant = sessions.find({ id: call.params.id ?? "", principal, ...target });
-      if (!grant) return refused({});
-      if (kind === "revoke") { sessions.revoke({ grant }); return new Response(null, { status: 204 }); }
-      if (kind === "tools") return jsonResponse({ status: 200, body: { tools: grant.descriptors } }, { headers: { "cache-control": "no-store" } });
-      return execute({ call, grant, body: body as Record<string, unknown>, host, token });
-    } });
+  const register = ({ method, suffix, kind }: { method: ServerRoute["method"]; suffix: string; kind: RouteKind }, _options = {}) => {
+    app.route({ method, path: `${path}${suffix}`, handler: toolSessionHandler({ method, kind, host, sessions, authenticate, token }) });
   };
   register({ method: "POST", suffix: "", kind: "issue" });
   register({ method: "GET", suffix: "/:id/tools", kind: "tools" });

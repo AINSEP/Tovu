@@ -64,8 +64,23 @@ export async function launchAgentRun(ports: RunPorts & {
   if (!(await runToolAccessIsLive(ports))) return;
   await dispatchRun({ ...ports, liveChat, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
 }
+/** The settings layers and model choices a run starts with; each optional key is present only when it applies. */
+function runSettingFields(ports: LaunchPorts, _optional = {}) {
+  const { nativeCapabilities, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning } = ports;
+  return {
+    // Site chat excludes personal hooks and permissions even when personal configuration is on.
+    // Keep the locked settings policy when the owner switches personal configuration off.
+    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
+    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
+    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
+    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
+    ...(model !== undefined ? { model } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+  };
+}
+
 function executeRun(ports: LaunchPorts, _optional = {}) {
-  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
+  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
   const { prompt, pluginVariants } = ports.runState;
   // Prepared guidance is not delivered guidance: the executor commits only what the spawned variant carries.
   const argvPromptVariants = pluginVariants && pluginPromptSelection({ ...pluginVariants, commit: (required, optional) => ports.siteTools.commitPluginGuidance(required, optional) });
@@ -91,14 +106,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // Explicit capability denies are applied by the runtime after this legacy native grant.
     // Read path denies remain defense in depth for owner-authorized local filesystem access.
     disallowedTools: resolveAssistantDisallowedTools({ agentId: sessionBinding.agentId, subagentsEnabled, nativeToolAccess }, {}),
-    // Site chat excludes personal hooks and permissions even when personal configuration is on.
-    // Keep the locked settings policy when the owner switches personal configuration off.
-    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
-    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
-    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
-    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
-    ...(model !== undefined ? { model } : {}),
-    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...runSettingFields(ports),
     ...attachmentRunFields,
     ...(pickedFolder ? { readOnlyExtraDirs: [pickedFolder] } : {}),
     // Both session fields at once — `resolveResumeSessionField(effectiveResumeSessionId)` for a

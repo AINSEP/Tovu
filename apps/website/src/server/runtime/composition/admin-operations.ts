@@ -43,23 +43,36 @@ async function grants(deps: Access) {
   };
 }
 
+const staleGrant = () => new ToolInputError({ message: "This grant changed or is gone. Read external_mcp_list_grants again." });
+
+/** Disconnect OAuth for a server whose listed revision is still current. */
+async function disconnectServer(deps: Access, { serverId, revision: expected, current }: {
+  serverId: string; revision: unknown; current: Awaited<ReturnType<typeof grants>>;
+}) {
+  if (!current.servers.some(row => row.serverId === serverId && row.revision === expected)) throw staleGrant();
+  if (!deps.externalMcpOAuth) throw new ToolInputError({ message: "OAuth is unavailable on this site. Check the connection settings." });
+  await deps.externalMcpOAuth.disconnect({ serverId });
+  return { disconnected: true, restartRequired: true };
+}
+
+/** Remove one Always allow approval whose listed revision is still current. */
+async function revokeApproval(deps: Access, { serverId, toolName, revision: expected, current }: {
+  serverId: string; toolName: string; revision: unknown; current: Awaited<ReturnType<typeof grants>>;
+}) {
+  if (!current.approvals.some(row => row.serverId === serverId && row.toolName === toolName && row.revision === expected)) throw staleGrant();
+  if (!await deps.externalMcpToolApprovalRepo?.delete({ workspaceId: deps.workspaceId, serverId, toolName })) throw staleGrant();
+  return { removed: true };
+}
+
 async function revoke(deps: Access, input: Record<string, unknown>) {
-  const { action, serverId, toolName } = input;
-  const stale = new ToolInputError({ message: "This grant changed or is gone. Read external_mcp_list_grants again." });
-  if (typeof serverId !== "string" || !serverId || !input.revision) throw stale;
+  const { action, serverId, toolName, revision } = input;
+  if (typeof serverId !== "string" || !serverId || !revision) throw staleGrant();
   const current = await grants(deps);
-  if (action === "disconnect" && toolName === undefined) {
-    if (!current.servers.some(row => row.serverId === serverId && row.revision === input.revision)) throw stale;
-    if (!deps.externalMcpOAuth) throw new ToolInputError({ message: "OAuth is unavailable on this site. Check the connection settings." });
-    await deps.externalMcpOAuth.disconnect({ serverId });
-    return { disconnected: true, restartRequired: true };
-  }
+  if (action === "disconnect" && toolName === undefined) return disconnectServer(deps, { serverId, revision, current });
   if (action !== "revoke" || typeof toolName !== "string" || !toolName) {
     throw new ToolInputError({ message: "Use disconnect for OAuth alone or revoke with the exact tool name for Always allow." });
   }
-  if (!current.approvals.some(row => row.serverId === serverId && row.toolName === toolName && row.revision === input.revision)) throw stale;
-  if (!await deps.externalMcpToolApprovalRepo?.delete({ workspaceId: deps.workspaceId, serverId, toolName })) throw stale;
-  return { removed: true };
+  return revokeApproval(deps, { serverId, toolName, revision, current });
 }
 
 const authorization = { permission: manage };
