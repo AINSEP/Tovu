@@ -28,10 +28,12 @@ function isAccessRefused({ error }: { error: unknown }): boolean {
   return error instanceof ApiError && [401, 403].includes(error.status);
 }
 
+type Notice = { fallback: string; detail?: string };
+
 type Setters = {
   setMode: (mode: Mode | undefined) => void;
   setBusy: (busy: boolean) => void;
-  setNotice: (notice: string) => void;
+  setNotice: (notice: Notice | undefined) => void;
 };
 
 /** Read the current mode; a shell without access keeps this section hidden. */
@@ -51,19 +53,18 @@ async function refreshLocalAccess({ isActive, setMode }: { isActive: () => boole
 
 async function changeLocalAccess({ localAccess, setMode, setBusy, setNotice }: Settings & Setters): Promise<void> {
   setBusy(true);
-  setNotice("");
+  setNotice(undefined);
   try {
     const result = await invoke<Settings>({ toolId: "settings.local_access.set", input: { localAccess } });
     setMode(result.localAccess);
   } catch (error) {
-    const detail = describeApiError({
-      e: error, fallback: "Could not confirm the change. Reopen Privacy to check the current mode.",
-    }, { includeCode: true });
+    const fallback = "Could not confirm the change. Reopen Privacy to check the current mode.";
+    const detail = describeApiError({ e: error, fallback: "" }, { includeCode: true });
     if (isAccessRefused({ error })) {
       setMode(undefined);
-      console.warn(detail);
+      console.warn(detail || fallback);
     }
-    setNotice(detail);
+    setNotice({ fallback, detail });
   } finally {
     setBusy(false);
   }
@@ -71,17 +72,18 @@ async function changeLocalAccess({ localAccess, setMode, setBusy, setNotice }: S
 
 async function copyMcpConnection({ setBusy, setNotice }: Pick<Setters, "setBusy" | "setNotice">): Promise<void> {
   setBusy(true);
-  setNotice("");
+  setNotice(undefined);
   try {
     const { url, token } = await requestOnce<{ url: string; token: string }>({
       path: "/local-access/mcp-connection", init: { cache: "no-store" },
     }, { requireJson: true });
     await navigator.clipboard.writeText(JSON.stringify({ url, token }));
-    setNotice("Copied the MCP URL and bearer. Keep them private.");
+    setNotice({ fallback: "Copied the MCP URL and bearer. Keep them private." });
   } catch (error) {
-    setNotice(describeApiError({
-      e: error, fallback: "Could not copy the connection. Check the current mode and clipboard permissions.",
-    }, { includeCode: true }));
+    setNotice({
+      fallback: "Could not copy the connection. Check the current mode and clipboard permissions.",
+      detail: describeApiError({ e: error, fallback: "" }, { includeCode: true }),
+    });
   } finally {
     setBusy(false);
   }
@@ -103,7 +105,7 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
   const t = (key: string) => translate({ locale, key });
   const [mode, setMode] = useState<Mode>();
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Notice>();
 
   // Only the owning Desktop can read this setting. Recheck on focus after a change elsewhere.
   useEffect(() => {
@@ -120,6 +122,7 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
 
   const change = ({ localAccess }: Settings) => changeLocalAccess({ localAccess, setMode, setBusy, setNotice });
 
+  const copy = () => copyMcpConnection({ setBusy, setNotice });
   if (!mode) return null;
   return (
     <section className="jini-settings-section" aria-label={t("Local access")}>
@@ -136,8 +139,8 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
           <ModeButton value="open" mode={mode} busy={busy} label={t("Open")} onChange={change} />
           <ModeButton value="locked" mode={mode} busy={busy} label={t("Locked")} onChange={change} />
         </div>
-        {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={() => copyMcpConnection({ setBusy, setNotice })}>{t("Copy MCP connection")}</button>}
-        <p className="jini-hint" role="status">{notice ? t(notice) : ""}</p>
+        {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={copy}>{t("Copy MCP connection")}</button>}
+        <p className="jini-hint" role="status">{notice && <>{t(notice.fallback)}{notice.detail && <>{" "}<span>{notice.detail}</span></>}</>}</p>
       </div>
     </section>
   );

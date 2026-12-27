@@ -68,7 +68,7 @@ it("shares boot reads, retains per-pane health probes, and honors post-save sett
     if (url.pathname.endsWith("/deployment-overview")) body = { mode: "local" };
     if (url.pathname === "/api/assistant/chats") body = { conversations: [{ id: "saved-chat", title: "Saved conversation", createdAt: "2026-10-17T00:00:00Z", updatedAt: "2026-10-17T00:00:00Z" }] };
     if (url.pathname === "/api/assistant/chats/saved-chat/messages") {
-      // The real conversation controller restores/re-keys the pane after its history arrives.
+      // The real conversation controller restores the saved history in the existing pane.
       await new Promise(resolve => setTimeout(resolve, 1_200));
       body = { messages: [{ id: "saved-reply", role: "assistant", content: "Saved reply", runStatus: "succeeded", events: [
         { kind: "text", text: "Saved reply" },
@@ -91,8 +91,8 @@ it("shares boot reads, retains per-pane health probes, and honors post-save sett
 
   const count = (suffix: string) => calls.filter(url => url.pathname.endsWith(suffix)).length;
   for (const resource of resources) expect(count(resource), resource).toBe(1);
-  // One inventory read plus a health probe on each pane mount (initial and restored history).
-  expect(count("/api/agents")).toBe(3);
+  // One inventory read plus one pane health probe. Restoring history keeps the pane mounted.
+  expect(count("/api/agents")).toBe(2);
   const settingCount = (namespace: string) => calls.filter(url => url.pathname.endsWith("/settings/effective") && url.searchParams.get("namespace") === namespace).length;
   for (const namespace of namespaces) expect(settingCount(namespace), namespace).toBe(1);
 
@@ -116,7 +116,7 @@ it("shares boot reads, retains per-pane health probes, and honors post-save sett
     expect(screen.getByText("Saved reply")).toBeInTheDocument();
     for (const resource of resources) expect(count(resource), resource).toBe(1);
     for (const namespace of namespaces) expect(settingCount(namespace), namespace).toBe(1);
-    expect(count("/api/agents")).toBe(3);
+    expect(count("/api/agents")).toBe(2);
   }
 
   locale = "fr";
@@ -127,5 +127,5 @@ it("shares boot reads, retains per-pane health probes, and honors post-save sett
   expect(screen.getAllByRole("link").length).toBeGreaterThan(0);
   for (const namespace of namespaces.slice(1)) expect(settingCount(namespace), namespace).toBe(1);
   for (const resource of resources) expect(count(resource), resource).toBe(1);
-  expect(count("/api/agents")).toBe(3);
+  expect(count("/api/agents")).toBe(2);
 });

@@ -1,5 +1,5 @@
 import { deferred } from "../../../../contracts/core/deferred.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -374,9 +374,8 @@ test("a synchronous 503 exports its exception before ending the SDK request span
   assert.equal(spans[0]!.name, "GET /unavailable");
   const exceptions = spans[0]!.events.filter(event => event.name === "exception");
   assert.equal(exceptions.length, 1);
-  // Jini's errorType exports only approved class labels: an unregistered class name (this marker's
-  // "ServerErrorResponse") is a writable secret channel and reads as the base label (diagnostics otel.ts, review 2026-10-25).
-  assert.equal(exceptions[0]!.attributes?.["exception.type"], "Error");
+  // The marker has a fixed class name, which distinguishes a bare 5xx from a reported exception.
+  assert.equal(exceptions[0]!.attributes?.["exception.type"], "ServerErrorResponse");
   assert.equal(exceptions[0]!.attributes?.["operation.name"], "http.request");
 });
 

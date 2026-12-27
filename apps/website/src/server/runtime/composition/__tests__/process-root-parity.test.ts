@@ -250,6 +250,29 @@ async function ownerDesktopView(routeDeps: ReturnType<typeof createRouteDeps>): 
   };
 }
 
+/** A Desktop site's local access host, so owner discovery shows the owner-only controls. */
+const OWNER_LOCAL_ACCESS: NonNullable<NonNullable<Parameters<typeof createAssistantByokModule>[1]>["localAccess"]> = {
+  mode: () => "open",
+  set: async ({ localAccess }) => ({ localAccess }),
+  acceptsCapability: () => false,
+  appendCookie: () => {},
+};
+
+/** (b2) The same BYOK root as the daemon asks it: per-principal discovery as the owner. Since
+ *  d1c1fbd9ae3/9825994693b an owner's discovery includes the permanent-delete tools (their human
+ *  card still gates every effect), while the static `registry.list({})` view above hides them under
+ *  the default OFF policy. Daemon-vs-BYOK drift is only meaningful between like views. */
+async function buildByokOwnerToolIds(routeDeps: ReturnType<typeof createRouteDeps>): Promise<ReadonlySet<string>> {
+  contributions.contributors.clear({});
+  resetPublishContentContributorsForTests();
+  resetDuplicateResourceHandlersForTests();
+  await routeDeps.identityReady;
+  const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps }, { localAccess: OWNER_LOCAL_ACCESS });
+  await byok.toolSurface.ready;
+  const tools = await byok.toolSurface.daemonCalls.listToolsFor({ principalId: await routeDeps.ownerPrincipalId });
+  return new Set(tools.map((d) => d.id));
+}
+
 /** (c) Execute the daemon's own construction statements and installed-extension attach seam.
  * No boot order or argument bag is reimplemented here; the helper supplies only external ports.
  * Federation is constructed without connecting, and full process readiness remains integration work. */
@@ -294,9 +317,10 @@ test("the daemon construction seam and real BYOK root expose identical installed
   // sides agree when neither has one. Building `byok` outside this wrapper (as before the fix, when
   // BYOK never read either tree at all) would have been harmless; after the fix it would silently
   // stop proving anything, since BYOK's own disk read would see no installed skill either.
-  const { byok, daemon } = await withEmptyAgentPluginsDir(() =>
+  const { byok, byokOwnerIds, daemon } = await withEmptyAgentPluginsDir(() =>
     withOneInstalledSkill(async (routeDeps) => ({
       byok: await buildByokRole(routeDeps, await ownerDesktopView(routeDeps)),
+      byokOwnerIds: await buildByokOwnerToolIds(routeDeps),
       daemon: await buildDaemonRole(routeDeps),
     }))
   );
@@ -314,7 +338,8 @@ test("the daemon construction seam and real BYOK root expose identical installed
   const missingFromDaemon = [...byok.ids].filter((id) => !daemon.ids.has(id));
   assert.deepEqual(missingFromDaemon.sort(), [], "BYOK must never expose a tool id the daemon does not also carry — that would mean the daemon is missing something BYOK has, the opposite of the documented gap");
 
-  const extraOnDaemon = [...daemon.ids].filter((id) => !byok.ids.has(id));
+  // The daemon asks as the owner, so its extras are measured against BYOK's owner discovery too.
+  const extraOnDaemon = [...daemon.ids].filter((id) => !byokOwnerIds.has(id));
   assert.deepEqual(
     extraOnDaemon.sort(),
     [...KNOWN_DAEMON_ONLY_EXTRA_TOOL_IDS].sort(),

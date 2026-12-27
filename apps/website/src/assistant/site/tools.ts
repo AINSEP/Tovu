@@ -48,8 +48,10 @@
 import { MAX_POST_SEARCH_LIMIT } from "@jini-ai/cms/posts/search";
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import { listTaxonomiesWithTerms, type TaxonomyListPort, type TermListPort } from "@jini-ai/cms/taxonomy";
+import { toSearchTerms } from "@jini-ai/cms/posts/search";
 import { htmlToText } from "@jini-ai/platform/web";
-import { readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import { readAnonymousPublishedAmong, readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import type { RankPublishedPosts } from "./published-search.js";
 
 /**
  * Structural signature matching `features/post/post.ts`'s real `listPublishedPosts` function.
@@ -76,6 +78,17 @@ interface PublicEntrySummary {
   readonly updatedAt: string;
   /** `PostRecord.kind` ("post" | "page"), a content type rather than a taxonomy category. */
   readonly type: string;
+}
+
+interface PublicSearchEntry extends PublicEntrySummary {
+  /** A short piece of the page text around the match; only page-text search returns one. */
+  readonly excerpt?: string;
+}
+
+interface PublicSearchResult {
+  readonly entries: readonly PublicSearchEntry[];
+  readonly truncated: boolean;
+  readonly more?: string;
 }
 
 interface PublicEntryDetail extends PublicEntrySummary {
@@ -107,6 +120,7 @@ export interface SiteAssistantToolDeps {
    *  of the published-post search pool). */
   readonly maxResults?: number;
   /** Ordered, anonymous search hits. Null indicates that no index is available. */
+  readonly rankByText?: RankPublishedPosts;
   readonly searchPublishedText?: (input: { query: string }) => Promise<readonly string[] | null>;
 
 }
@@ -115,6 +129,9 @@ const DEFAULT_MAX_RESULTS = 20;
 /** Per-entry character cap on extracted body text. A single very long post would otherwise dominate
  *  the context window and crowd out the visitor's actual question. */
 const MAX_TEXT_CHARS = 4000;
+const EXCERPT_CHARS = 200;
+/** How much of the excerpt comes before the match, so it reads as part of a sentence. */
+const EXCERPT_LEAD_CHARS = 60;
 
 function toSummary(post: PostRecord): PublicEntrySummary {
   return { slug: post.slug, title: post.title, updatedAt: post.updatedAt, type: post.kind };
@@ -159,16 +176,68 @@ function extractText({ node }: { node: unknown }, { out = [], budget = { left: M
   return out;
 }
 
-/** Visible prose of one entry, capped at {@link MAX_TEXT_CHARS}. An `"html"`-format Page keeps only
+/** Visible prose of one entry, capped at `maxChars`. An `"html"`-format Page keeps only
  *  an empty `bodyJson` placeholder, so its prose must come from `bodyHtml` — reading `bodyJson` there
  *  handed the model empty text for every Page, and it re-read Page after Page until the tool-turn cap
  *  ended the visitor's turn with no answer. Jini's extractor rather than `features/post`'s twin
  *  because a value import from `features/post` would close the module cycle described above.
  *  @complexity O(n) in the body's node count or HTML length. */
-function entryText(post: PostRecord): string {
-  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
+function entryText({ post }: { post: PostRecord }, { maxChars = MAX_TEXT_CHARS }: { maxChars?: number } = {}): string {
+  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, maxChars);
   // The per-node budget does not count the join separators, so cap the joined prose as the html branch does.
-  return extractText({ node: post.bodyJson }).join(" ").trim().slice(0, MAX_TEXT_CHARS);
+  return extractText({ node: post.bodyJson }, { budget: { left: maxChars } }).join(" ").trim().slice(0, maxChars);
+}
+
+/** The text around the first match of the whole query, else of one of its words, else the opening.
+ *  Built from the current published row, never from an index, which may hold older text.
+ *  @complexity O(n·t) in the text length and the query's word count. */
+function excerptOf({ post, query }: { post: PostRecord; query: string }): string {
+  const text = entryText({ post }, { maxChars: Number.MAX_SAFE_INTEGER });
+  const haystack = text.toLowerCase();
+  const found = [query.toLowerCase(), ...toSearchTerms({ query })]
+    .map((needle) => haystack.indexOf(needle))
+    .find((at) => at >= 0);
+  const start = Math.max(0, (found ?? 0) - EXCERPT_LEAD_CHARS);
+  const end = start + EXCERPT_CHARS;
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
+}
+
+/** Ranked page-text matches, or `null` when nothing public matched and titles/slugs should be tried
+ *  (they also match part of a word, which a full-text index does not).
+ *  @complexity One ranking query and at most one indexed row read per candidate. */
+async function searchPageText(
+  { deps, rank, query, limit }: { deps: SiteAssistantToolDeps; rank: RankPublishedPosts; query: string; limit: number },
+): Promise<PublicSearchResult | null> {
+  const ids = await rank({ query });
+  const rows = await Promise.all(ids.map((id) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id })));
+  const matched = await readAnonymousPublishedAmong({ deps, candidates: rows.filter((row): row is PostRecord => row !== null) });
+  if (matched.length === 0) return null;
+  const truncated = matched.length > limit;
+  const entries = matched.slice(0, limit).map((post) => ({ ...toSummary(post), excerpt: excerptOf({ post, query }) }));
+  return {
+    entries,
+    truncated,
+    ...(truncated ? { more: `Showing the ${entries.length} best matches. Narrow the search to see a different set.` } : {}),
+  };
+}
+
+/** A full index page can omit public body matches because visibility is checked after ranking. */
+function localPublishedMatches({ entries, query, indexed }: {
+  entries: readonly PostRecord[]; query: string; indexed: readonly string[] | null;
+}): readonly PostRecord[] {
+  if (!query) return entries;
+  const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
+  const term = query.toLowerCase();
+  return entries.filter(entry => entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term)
+    || (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)));
+}
+
+function visibleIndexedEntries<T extends { id: string }>({ entries, indexed }: { entries: readonly T[]; indexed: readonly string[] | null }): T[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  return (indexed ?? []).flatMap(id => {
+    const entry = byId.get(id);
+    return entry ? [entry] : [];
+  });
 }
 
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
@@ -183,24 +252,18 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
      * that is a real feature, not a tweak here.
      * Published index hits now supplement the local scan after the same anonymous visibility check.
      */
-    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
+    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<PublicSearchResult> {
       const query = typeof input?.query === "string" ? input.query.trim().slice(0, 256) : "";
+      if (query && deps.rankByText) {
+        const ranked = await searchPageText({ deps, rank: deps.rankByText, query, limit });
+        if (ranked) return ranked;
+      }
       const [entries, indexed] = await Promise.all([
         readAnonymousPublishedPosts({ deps }),
         query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
       ]);
-      const byId = new Map(entries.map(entry => [entry.id, entry]));
-      const indexedEntries = (indexed ?? []).flatMap(id => {
-        const entry = byId.get(id);
-        return entry ? [entry] : [];
-      });
-      // The index caps hits before anonymous filtering. A full page can omit public body matches.
-      const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
-      const term = query.toLowerCase();
-      const localMatches = term ? entries.filter(entry =>
-        entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term) ||
-        (scanBodies && entryText(entry).toLowerCase().includes(term)),
-      ) : entries;
+      const indexedEntries = visibleIndexedEntries({ entries, indexed });
+      const localMatches = localPublishedMatches({ entries, query, indexed });
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];
       const results = matched.slice(0, limit).map(toSummary);
@@ -227,7 +290,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       // slug.
       if (!found) return { error: `no published entry with slug "${slug}"` };
 
-      return { ...toSummary(found), text: entryText(found) };
+      return { ...toSummary(found), text: entryText({ post: found }) };
     },
 
     /**

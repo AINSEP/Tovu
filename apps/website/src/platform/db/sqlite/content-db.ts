@@ -93,23 +93,27 @@ export const MIGRATION_BACKUP_PREFIX = "pre-migrations-";
  * and skips only the backup: a production boot must still be able to apply its pending migrations.
  *
  * @param required.filePath - the file `db` was opened on (`:memory:`: no copy).
+ * @param optional.requireBackup - fail, changing nothing, when the copy cannot be taken (also on a
+ *   full disk), for a caller that must be able to put the database back.
+ * @param optional.onBackup - told where the finished copy is, before any step runs.
  * @throws LegacyHistoryError when the file's drizzle history cannot be matched to the frozen chain;
  *   the database is left as it was (the copy is kept).
  */
 export async function migrateSqliteContentFile(
   { db, filePath, copies, verify, listProtected }: { db: ContentDb; filePath: string } & MigrationCopyPorts,
-  _optional: Record<string, never> = {},
+  { requireBackup = false, onBackup }: { requireBackup?: boolean; onBackup?: (input: { backupPath: string }) => void } = {},
 ): Promise<MigrationReport> {
   const backupPath = filePath === ":memory:" ? undefined : migrationBackupPath({ filePath });
   const opsDir = backupPath ? path.dirname(backupPath) : ":memory:";
   // The whole runner is the publication: the copy is written and pruned inside one lane, so a retention
   // pass or a Recovery hold never sees a half-written copy as the newest one.
   const report = await copies.runExclusive({ opsDir, work: () => migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: db }) }, { backupPath, onBackupError: ({ error, backupPath: failed }) => {
-    if (!isDiskFull({ error })) throw error;
+    if (requireBackup || !isDiskFull({ error })) throw error;
     // A half-written copy only holds the space that ran out; the boot continues without it.
     fs.rmSync(failed, { force: true });
     console.warn(`[migrations] Skipping pre-migration backup: ${error instanceof Error ? error.message : String(error)}`);
   }, onBackupComplete: async ({ backupPath: written }) => {
+    onBackup?.({ backupPath: written });
     // Recovery-window cleanup cannot turn a successful copy into a production boot refusal.
     await pruneMigrationCopies({ opsDir, justWritten: written, verify, held: copies.held, listProtected, fs: { readdir, lstat, unlink }, selectCopies: selectDatabaseCopiesToPrune }, { limit: Infinity })
       .catch(error => console.warn(`[migrations] Could not prune older pre-migration backups. ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`));

@@ -11,7 +11,7 @@ import type { ThemeExploreDetailResponse, ThemeExploreFileEntry, ThemeExplorePor
 export const defaultThemeExplorePort: ThemeExplorePort = {
   getThemeDetail: ({ themeId }, _optional = {}) => themesApi.getThemeDetail({ themeId }),
   getThemeFile: ({ themeId, path }, _optional = {}) => themesApi.getThemeFile({ themeId, path }),
-  putThemeFile: ({ themeId, path, content }, _optional = {}) => themesApi.putThemeFile({ themeId, path, content }),
+  putThemeFile: ({ themeId, path, content }, optional = {}) => themesApi.putThemeFile({ themeId, path, content }, optional),
   resetThemeFile: ({ themeId, path }, _optional = {}) => themesApi.resetThemeFile({ themeId, path }),
   saveThemeOriginal: ({ themeId }, _optional = {}) => themesApi.saveThemeOriginal({ themeId }),
   renameThemeFile: ({ themeId, path, name }, _optional = {}) => themesApi.renameThemeFile({ themeId, path, name }),

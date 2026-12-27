@@ -26,7 +26,11 @@
         }
       }
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "List saved widgets",
       "search": {
         "keywords": "widgets library list browse existing blocks filter active widget configuration types placed",
         "queries": [
@@ -64,7 +68,13 @@
         }
       }
     },
+    "inputExample": {
+      "widgetInstanceId": "example-widget"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read one widget’s usage",
       "search": {
         "keywords": "widget read details current settings where used which pages placements embed usage view one existing use uses banner",
         "queries": [
@@ -97,7 +107,11 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "List bound widget areas",
       "search": {
         "keywords": "widget regions areas slots sidebar footer available list bound theme locations inventory",
         "queries": [
@@ -132,11 +146,17 @@
         "regionKey": {
           "type": "string",
           "minLength": 1,
-          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'). Call content_read.widget_region to see which are currently bound."
+          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'), or the id of an existing widget area. Call content_read.widget_region to see which are currently bound."
         }
       }
     },
+    "inputExample": {
+      "regionKey": "sidebar"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read a widget area",
       "search": {
         "keywords": "widget region read current placements sidebar broken existing slots version order view",
         "queries": [
@@ -200,7 +220,24 @@
         }
       }
     },
+    "inputExample": {
+      "widgetType": "media",
+      "title": "Photo gallery",
+      "config": {
+        "mode": "media",
+        "items": [
+          {
+            "slug": "example-photo"
+          }
+        ],
+        "layout": "grid",
+        "columns": 2
+      }
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Create a reusable widget",
       "search": {
         "keywords": "widget gallery images photos grid carousel masonry create new library block configuration add sidebar footer",
         "queries": [
@@ -261,7 +298,24 @@
         }
       }
     },
+    "inputExample": {
+      "widgetInstanceId": "example-widget",
+      "baseVersion": 1,
+      "config": {
+        "mode": "media",
+        "items": [
+          {
+            "slug": "example-photo"
+          }
+        ],
+        "layout": "grid",
+        "columns": 2
+      }
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Change saved widget settings",
       "search": {
         "keywords": "widget update edit change config settings instance images layout content saved",
         "queries": [
@@ -312,7 +366,14 @@
         }
       }
     },
+    "inputExample": {
+      "widgetInstanceId": "example-widget"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Move a widget to Trash",
+      "summary": "This moves the selected widget to the Trash, where it can be restored.",
       "search": {
         "keywords": "widget delete remove trash soft recover instance library placeholder take off footer sidebar header",
         "queries": [
@@ -350,11 +411,17 @@
         "regionKey": {
           "type": "string",
           "minLength": 1,
-          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'). Call content_read.widget_region to see which are currently bound."
+          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'), or the id of an existing widget area. Call content_read.widget_region to see which are currently bound."
         }
       }
     },
+    "inputExample": {
+      "regionKey": "sidebar"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Set up a widget area",
       "search": {
         "keywords": "widget sidebar footer region area slot bind set up empty theme place put add section",
         "queries": [
@@ -393,7 +460,7 @@
         "regionKey": {
           "type": "string",
           "minLength": 1,
-          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'). Call content_read.widget_region to see which are currently bound."
+          "description": "A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'), or the id of an existing widget area. Call content_read.widget_region to see which are currently bound."
         },
         "baseVersion": {
           "type": "integer",
@@ -431,7 +498,20 @@
         }
       }
     },
+    "inputExample": {
+      "regionKey": "sidebar",
+      "baseVersion": 1,
+      "placements": [
+        {
+          "widgetEntryId": "example-widget",
+          "enabled": true
+        }
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Set widgets in a region",
       "search": {
         "keywords": "widget region replace set whole list sidebar footer header bulk reorder placements update",
         "queries": [
@@ -489,7 +569,15 @@
         }
       }
     },
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "widgetEntryId": "example-widget"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Embed a widget in content",
       "search": {
         "keywords": "widget embed insert add append inline post entry body document content put",
         "queries": [
@@ -541,7 +629,15 @@
         }
       }
     },
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "placementId": "example-placement"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Remove an inline widget",
       "search": {
         "keywords": "widget embed remove delete take out inline post body entry placement",
         "queries": [
@@ -597,7 +693,18 @@
         }
       }
     },
+    "inputExample": {
+      "hostEntryId": "example-post",
+      "baseVersion": 1,
+      "orderedWidgetEntryIds": [
+        "example-widget",
+        "example-other-widget"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Reorder inline widget assignments",
       "search": {
         "keywords": "widget embed reorder rearrange existing slots change order position swap document",
         "queries": [

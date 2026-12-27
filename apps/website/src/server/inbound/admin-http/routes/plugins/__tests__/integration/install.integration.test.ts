@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { inspect } from "node:util";
 import { createPluginSourcePolicy } from '@jini-ai/plugins/host';
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { bootAuthenticated, loginAsBarePrincipal } from "#src/server/__tests__/helpers/http-test-server";
@@ -27,6 +28,22 @@ test("local admin installs without opt-in: preview -> install disabled -> enable
   const source = await packageFixture(root);
   const deps = createRouteDeps({ installDir: path.join(root, "plugins") });
   deps.pluginSourcePolicy = createPluginSourcePolicy({ hosted: false, localInstallOptIn: false });
+  // Preserve the setup error and its cause before the HTTP layer translates it to a public code.
+  const enable = deps.onPluginEnabled;
+  deps.onPluginEnabled = async (id) => {
+    try {
+      await enable(id);
+    } catch (error) {
+      // A busy install is expected below. Diagnose the unexpected setup failure only.
+      if (error instanceof Error && "reason" in error && error.reason === "PLUGIN_SETUP_FAILED") {
+        t.diagnostic(inspect(error, { depth: 4 }));
+      }
+      throw error;
+    }
+  };
+  // Production waits for plugin boot before serving. Otherwise boot can observe the new
+  // activation row and compete with this request to attach the same plugin.
+  await deps.pluginRuntimeReady;
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const base = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/plugins`;
   const headers = { cookie, "content-type": "application/json" };

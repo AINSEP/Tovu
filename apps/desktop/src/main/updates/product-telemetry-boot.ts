@@ -5,7 +5,7 @@
  * this only sequences.
  */
 import type { MessageBoxOptions } from "electron";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { installProcessErrorReporting } from "../../../../website/src/server/runtime/boot/process-error-guards.ts";
 import { resolveTovuObservabilityExport } from "../../../../website/src/server/runtime/composition/observability-export.ts";

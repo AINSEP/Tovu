@@ -120,8 +120,8 @@ async function approvals() {
   const writeConfirmed = await confirmed.pending;
   // Plugin tools look up no permission per tool: sign-in (enforced by the routes) is the only requirement, so a
   // principal the evaluator would refuse still reads, and a write stops at its confirmation card.
-  const deniedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
-  const denied = async (toolId: string) => outcome(await deniedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
+  const ungrantedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
+  const ungranted = async (toolId: string) => outcome(await ungrantedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
     emitSurface: async () => { throw new Error(`${toolId} raised its confirmation card`); } }) as never);
   return {
     familyByEffect: APPROVAL_FAMILY_BY_EFFECT,
@@ -130,7 +130,7 @@ async function approvals() {
     read: { prompted: false, result: outcome(read as never) },
     write: { prompted: true, rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
       cancelled: outcome(writeCancelled as never), confirmed: outcome(writeConfirmed as never), pluginCalls: fixture.calls.length },
-    deniedPrincipal: { read: await denied('p_acme_office__read_rows'), write: await denied('p_acme_office__append_rows'), pluginCalls: deniedFixture.calls.length },
+    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__append_rows'), pluginCalls: ungrantedFixture.calls.length },
   };
 }
 

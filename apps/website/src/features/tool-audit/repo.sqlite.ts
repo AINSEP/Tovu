@@ -1,7 +1,7 @@
 import { type ContentKernel, schemaErasedKernel } from "../../platform/db/content-kernel.js";
 import type { ContentDb } from "../../platform/db/sqlite/content-db.js";
-import { SqlToolAttemptAuditSink, type SqlToolAttemptAuditSinkOptions, type ToolAuditErrorReporter } from "@jini-ai/diagnostics/tool-audit/repo";
-import { createToolGapReader } from "@jini-ai/diagnostics/tool-audit/tool-gaps.repo";
+import { SqlToolAttemptAuditSink, type SqlToolAttemptAuditSinkOptions, type ToolAuditErrorReporter } from "@jini-ai/observability/tool-audit/repo";
+import { createToolGapReader } from "@jini-ai/observability/tool-audit/tool-gaps.repo";
 // Shared phases/events/append contract belong to the daemon; Tovu owns durable storage adapters.
 import { TOOL_GAP_AUDIT_ID, decodeToolGapEntry } from "@jini-ai/daemon/tool-audit";
 import type { ToolGapReadPort } from "@jini-ai/core/contracts/site/assistant-host-ports";
@@ -32,7 +32,7 @@ import type { ToolGapReadPort } from "@jini-ai/core/contracts/site/assistant-hos
 
 /**
  * @file The tool-attempt audit sink on a site's SQLite `content.db`: {@link SqlToolAttemptAuditSink}
- * (the one Kysely query body, now Jini `@jini-ai/diagnostics/tool-audit/repo`), kept as a named class
+ * (the one Kysely query body, now Jini `@jini-ai/observability/tool-audit/repo`), kept as a named class
  * so the composition root that builds it from the content db handle stays as it is. The binding
  * supplies this site's table name and its error reporter, and the tool-gap reader's daemon
  * marker and decoder.

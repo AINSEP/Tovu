@@ -3,6 +3,7 @@ import { bindPageEditorHost } from "@jini-ai/admin/pages/page-editor-host";
 import { bindPageEditorHostHooks } from "@jini-ai/admin/pages/hooks/page-editor-host.hooks";
 import { THEME_DEFAULT_SENTINEL } from "@jini-ai/admin/pages/page-editor-rules";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
+import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { DevicePreviewFrame } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewFrame";
 import { DevicePreviewToggle } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewToggle";
 import { DEVICE_PREVIEW_WIDTHS, useDevicePreviewDevice, usePreviewPaneWidth } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreview.hooks";
@@ -66,7 +67,8 @@ describe("Page editor host bindings", () => {
       hooks: expect.objectContaining({ useLocaleHook: useAdminLocale, useStandingDraftAutosave, useThemeCanvasStyling,
         useDevicePreviewDevice, usePreviewPaneWidth, useAgentScreenEntry, useExternalEntryRefresh, useContentRefreshSubscription }),
       deps: expect.objectContaining({ isUnexpectedServerFailure, unchangedSaveHandlers, slugRedirectPath, editorTemplateOptions,
-        port: defaultPageEditorPort, themeCanvasPort: defaultThemeCanvasPort, setTimeout, clearTimeout, document, window }),
+        port: defaultPageEditorPort, themeCanvasPort: defaultThemeCanvasPort, setTimeout, clearTimeout, document, window,
+        derivePostSlugBase, isAutomaticPostSlug }),
       navigate,
     }));
   });

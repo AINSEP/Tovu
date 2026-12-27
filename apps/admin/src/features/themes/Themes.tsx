@@ -1,3 +1,4 @@
+import { RescanToast, SuccessToast } from "./ThemeOperationToasts";
 import { useState } from "react";
 import { Icon, Toast } from "@jini-ai/ui";
 import { ConfirmDialog, RowMenu } from "@jini-ai/admin/react";
@@ -163,19 +164,19 @@ interface ThemesProps {
  * Delegates the validate-or-fallback check to the shared `../../lib/resolve-active-tab-id` guard
  * `Deployment.tsx`/`Security.tsx`/`SourceControl.tsx`/`Database.tsx` all use — this screen is the
  * one caller with a dynamic (not fixed-constant) default, computed here via
- * `defaultThemeTabGroup(settings, themeTiers)` before being handed in, so a stale link or typo
+ * `defaultThemeTabGroup({ settings, themeTiers, themes })` before being handed in, so a stale link or typo
  * opens on a sensible tab instead of a blank grid (an unrecognized id would otherwise flow into
  * `grouped[activeTab]`, which is `undefined` for anything but a real {@link ThemeTabGroup}). A
  * `?tab=marketplace` link from before the theme marketplace was deleted (2026-10-04) falls back the
  * same way.
  *
- * @complexity Time/space: O(1) — fixed-size id list (four tab groups), not caller-controlled.
+ * @complexity Time/space: O(n) in `themes.length` with no theme active, O(1) otherwise.
  */
 function resolveThemesActiveTabId(
-  { tabId, settings, themeTiers }: { tabId: string | null | undefined; settings: PresentationSettings; themeTiers: Record<string, ThemeTier> }, _optional = {},
+  { tabId, settings, themeTiers, themes }: { tabId: string | null | undefined; settings: PresentationSettings; themeTiers: Record<string, ThemeTier>; themes: readonly string[] }, _optional = {},
 ): string {
   const validTabIds: readonly string[] = THEME_TAB_GROUPS;
-  return resolveActiveTabId({ tabId: tabId, validIds: validTabIds, defaultId: defaultThemeTabGroup(settings, themeTiers) });
+  return resolveActiveTabId({ tabId: tabId, validIds: validTabIds, defaultId: defaultThemeTabGroup({ settings, themeTiers, themes }) });
 }
 
 /**
@@ -217,43 +218,6 @@ function buildThemeTabs(t: Translate, grouped: Record<ThemeTabGroup, string[]>):
       tag: isSoonThemeTabGroup(group) ? t("Soon") : undefined,
     }),
   );
-}
-
-/** The rescan-outcome toast. Transient, not a persistent banner: the rescan outcome confirms
- *  something the operator just did, so it clears itself rather than accumulating above the grid.
- *  Passing `onDismiss` is what makes the component render its own X — the same handler the
- *  auto-dismiss timer calls, so closing early and timing out are one code path. A duplicate-id result
- *  still gets `role="alert"` (announced immediately by a screen reader) because it means the site may
- *  be rendering a theme nobody picked. Extracted to a top-level component (complexity-ceiling pass) so
- *  its role/tone ternaries score independently of `Themes`'s own complexity. */
-function RescanToast({
-  rescanNotice,
-  rescanHasDuplicates,
-  onDismiss,
-}: {
-  rescanNotice: string | null;
-  rescanHasDuplicates: boolean | undefined;
-  onDismiss: (() => void) | undefined;
-}) {
-  if (!rescanNotice) return null;
-  // Older injected controllers supply only English copy; the live hook supplies structured severity.
-  const hasDuplicates = rescanHasDuplicates ?? rescanNotice.includes("Duplicate");
-  return (
-    <Toast
-      message={rescanNotice}
-      role={hasDuplicates ? "alert" : "status"}
-      tone={hasDuplicates ? "error" : "success"}
-      ttlMs={5000}
-      onDismiss={onDismiss}
-    />
-  );
-}
-
-/** "Duplicated as …" and "Moved … to Trash" — always a success: a refused duplicate or delete
- *  reports through the error banner. */
-function SuccessToast({ notice, onDismiss }: { notice: string | null; onDismiss: (() => void) | undefined }) {
-  if (!notice) return null;
-  return <Toast message={notice} role="status" tone="success" ttlMs={5000} onDismiss={onDismiss} />;
 }
 
 /**
@@ -326,7 +290,11 @@ function ThemeActivateSwitch({
       aria-busy={control.busy}
       className="agent-plugin-switch theme-card-switch"
       disabled={control.disabled}
-      onClick={() => void activate({ themeId: control.target })}
+      // A double-click's second half (`detail` 2) is never a second choice: the grid can move between
+      // the two (a banner above it comes or goes), putting another theme's switch under the pointer.
+      onClick={(event) => {
+        if (event.detail < 2) void activate({ themeId: control.target });
+      }}
       aria-label={actionButtonAriaLabel({ idleVerb: t("Activate"), busyVerb: t(control.busyKey), busy: control.busy, itemName: name })}
       title={t(control.titleKey)}
       {...agentHandle({ handle: `${handleBase}-activate` }, {
@@ -643,11 +611,14 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
   }
 
   const grouped = groupThemesByTabGroup({ themes, themeTiers });
+  // The tab and card order both follow the theme the screen opened with, so activating or turning a
+  // theme off never swaps or reshuffles the cards under the pointer.
+  const openedWithThemeId = firstActiveThemeId ?? settings.activeThemeId;
   // Derived straight from the `?tab=` prop (ADR-063) — no local `useState` override anymore.
   // `resolveThemesActiveTabId` folds in the same "fall back to the active theme's own tab group"
   // default `manualTab ?? defaultThemeTabGroup(...)` used before this prop existed, and
   // additionally guards against an unrecognized/stale query value (see that function's own doc).
-  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: settings, themeTiers: themeTiers });
+  const activeTab = resolveThemesActiveTabId({ tabId: tabId, settings: { ...settings, activeThemeId: openedWithThemeId }, themeTiers: themeTiers, themes });
   // `?? []` is a guard, not a live branch: `resolveThemesActiveTabId` only returns a real
   // `ThemeTabGroup` now that the theme Marketplace tab is gone (2026-10-04).
   // The theme active when the screen opened first, then A-Z by display name (`sortThemesForDisplay`).
@@ -655,7 +626,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
     // `groupThemesByTabGroup` seeds every tab group (empty when it has no themes) and `activeTab` is
     // always a resolved, valid group, so this lookup always hits.
     themeIds: grouped[activeTab as ThemeTabGroup],
-    activeThemeId: firstActiveThemeId ?? settings.activeThemeId,
+    activeThemeId: openedWithThemeId,
     themeNames,
   });
 

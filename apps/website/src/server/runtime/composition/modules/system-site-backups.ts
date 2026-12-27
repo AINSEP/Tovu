@@ -23,7 +23,7 @@ import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/sit
 
 const SITE_BACKUP_MOUNT: AdminJsonRouteMountOptions = {
   workspaceRefusal: () => ({ status: 404 }),
-  failure: { operation: "routes/system/site-backups", code: "BACKUP_FAILED", field: "message", message: "Git backup failed. Try again." },
+  failure: { operation: "routes/system/site-backups", code: "BACKUP_FAILED", field: "message", message: "Git backup failed." },
 };
 
 /** The service's thrown errors as HTTP. Validation and permission errors carry no secret (see

@@ -19,7 +19,7 @@
  *                 or the child's output could not be parsed.
  */
 import { existsSync, readdirSync } from "node:fs";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

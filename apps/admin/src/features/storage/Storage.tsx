@@ -5,9 +5,9 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { describeApiError } from "@/lib/admin-http/request";
 import { storageClient } from "./api/storage-api";
 import { screenshotCleanupClient } from "./api/screenshot-cleanup-api";
-import { useWiredStorage } from "@jini-ai/admin/screens/storage/hooks/use-storage.hooks";
 import { useScreenshotCleanup } from "@jini-ai/admin/screens/storage/hooks/use-screenshot-cleanup.hooks";
 import { t } from "./storage-i18n";
+import { useStorageWithSpaceWarning } from "./storage-space-warning.hooks";
 
 const CATEGORY_LABELS: Record<string, string> = {
   "content-database": "Content database", "chat-database": "Chat database", "database-wal": "Database write-ahead log",
@@ -31,7 +31,7 @@ const reportStorageError = createStorageReporter({
 });
 
 export const Storage = bindStorageScreen({
-  hooks: { useWiredStorageHook: useWiredStorage, useScreenshotCleanupHook: useScreenshotCleanup },
+  hooks: { useWiredStorageHook: useStorageWithSpaceWarning, useScreenshotCleanupHook: useScreenshotCleanup },
   kit: { Button },
   deps: {
     client: storageClient, screenshotClient: screenshotCleanupClient,

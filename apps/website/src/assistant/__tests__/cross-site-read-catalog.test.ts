@@ -24,9 +24,12 @@ type Schema = { type?: string; properties?: Record<string, Schema>; required?: s
 const properties = (tool: ToolRegistration) => (tool.descriptor.inputSchema as Schema)?.properties ?? {};
 
 const ACTIVE_SITE_READ_DOMAINS = {
+  'plugin-preview': 'A plugin preview reads the active site\'s plugins.',
+  'fs-custom-root': 'The extra folder is stored with the active site.',
   ...CROSS_SITE_EXCLUDED,
   'site-update': 'Update status reads the serving host runtime and its journal.',
   'media-usage': 'Media usage binds the active site reference scanner.',
+  'skills-manage': 'The skill list reads the active site\'s skills folder.',
   'sites-admin': 'Sites configuration belongs to the local installation.',
   'theme-held-back': 'Held-back themes use the active quarantine and restore-plan gateway.',
 };

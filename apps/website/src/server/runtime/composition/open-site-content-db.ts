@@ -1,4 +1,4 @@
-import { recoverIncompleteDataModuleMigrations, restoreSqliteSnapshots } from "@jini-ai/db/data-modules";
+import { recoverIncompleteDataModuleMigrations } from "@jini-ai/db/data-modules";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
 import { prepareContentStore } from "#src/platform/db/prepare-content-store";
@@ -20,9 +20,9 @@ import { defaultDatabaseJournalDbPath } from "./site-paths.js";
  * (`boot-data-repairs.ts`).
  *
  * ADR-023 §2 recovery is mandatory and blocking, and runs on the freshly opened connection BEFORE
- * the migrations touch the schema: an interrupted dataModule attempt is undone from its snapshot
- * (the connection is closed for the restore and reopened after), so the site never opens to end
- * users on a half-applied plugin schema.
+ * the migrations touch the schema: each interrupted dataModule attempt is settled from the migration
+ * ledger (never by copying a snapshot over the database, which erased every later write) and what
+ * was done is logged.
  */
 
 /**
@@ -30,24 +30,11 @@ import { defaultDatabaseJournalDbPath } from "./site-paths.js";
  * @returns the open, migrated, prepared handle; the caller owns it.
  */
 export async function openSiteContentDb({ dbPath }: { dbPath: string }, options: ContentDbOpenOptions = {}): Promise<ContentDb> {
-  let db = openSqliteContentConnection({ filePath: dbPath }, options);
-  // Tracked here rather than read off the native handle: the restore closes it mid-sequence.
-  let open = true;
+  const db = openSqliteContentConnection({ filePath: dbPath }, options);
   try {
-    const recovery = await recoverIncompleteDataModuleMigrations({
-      store: contentKernel({ store: db }),
-      restoreSnapshots: (entries) => {
-        closeSqliteConnection({ source: db });
-        open = false;
-        restoreSqliteSnapshots({ dbPath, entries });
-      },
-    });
-    if (recovery.recovered > 0) {
-      db = openSqliteContentConnection({ filePath: dbPath }, options);
-      open = true;
-      for (const entry of recovery.entries) {
-        console.error(`[migration-recovery] restored ${dbPath} from ${entry.snapshotPath} (interrupted dataModule migration of plugin '${entry.pluginId}')`);
-      }
+    const recovery = await recoverIncompleteDataModuleMigrations({ store: contentKernel({ store: db }) });
+    for (const { pluginId, action, reason, snapshotPath } of recovery.entries) {
+      console.error(`[migration-recovery] ${action}: interrupted dataModule migration of plugin '${pluginId}' in ${dbPath}. ${reason} Snapshot: ${snapshotPath}`);
     }
     await migrateSqliteContentFile({ db, filePath: dbPath, ...siteMigrationCopyPorts({ filePath: dbPath }, { journalPath: defaultDatabaseJournalDbPath({}, { contentDbPath: dbPath }) }) });
     await prepareContentStore({ kernel: contentKernel({ store: db }) }, {
@@ -57,7 +44,7 @@ export async function openSiteContentDb({ dbPath }: { dbPath: string }, options:
     return db;
   } catch (error) {
     // A failed boot must not hold the file open: a retry or a file replacement follows.
-    if (open) closeSqliteConnection({ source: db });
+    closeSqliteConnection({ source: db });
     throw error;
   }
 }

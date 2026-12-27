@@ -2,7 +2,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "../../assistant/credential-guidance.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { ALL_CHAT_DELETE_TOOLS } from "../../assistant/permanent-delete-tool-gate.js";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../../contracts/headless/index.js";
 import { set as setSiteSetting } from "../../features/settings/index.js";

@@ -76,6 +76,15 @@ test("cleanup defaults to dryRun", async () => {
   } finally { await h.close(); }
 });
 
+test("the report carries the low-space warning to the screen and the assistant, and omits it otherwise", async () => {
+  const h = await harness();
+  try {
+    assert.equal("lowSpace" in ((await h.call("GET")).body ?? {}), false);
+    h.storage!.measure = async () => ({ ...fakeReport(), lowSpace: { freeBytes: 42 } });
+    assert.deepEqual((await h.call("GET")).body?.lowSpace, { freeBytes: 42 });
+  } finally { await h.close(); }
+});
+
 test("content class refused in plain words", async () => {
   const h = await harness();
   try {

@@ -1,11 +1,12 @@
 /** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
 import type { IncomingMessage } from "node:http";
-import type { Express, RequestHandler } from "express";
+import type { Express, Request, RequestHandler, Response } from "express";
 import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+import { listenerAddressFor, sendLocalRefusalPage, wantsRefusalPage } from "./local-admission-page.js";
 
 type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
 type Options = { listener?: () => SiteListener; localAccess?: Access };
@@ -107,7 +108,19 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
   next();
 };
 
+function usesDirectAdmission({ supervisedDev, owned, local, bound }: {
+  supervisedDev: boolean; owned: boolean; local: boolean; bound: SiteListener;
+}): boolean {
+  return supervisedDev || owned || (local && isLoopbackAddress({ address: bound.address }));
+}
+
 /** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */
+function refuseVisitor({ req, res, status, bound }: { req: Request; res: Response; status: number; bound: SiteListener }): void {
+  const address = status === 403 ? listenerAddressFor({ req, bound }) : undefined;
+  if (address) return void res.set("Cache-Control", "no-store").redirect(302, address);
+  sendLocalRefusalPage({ res, status, bound });
+}
+
 function routeNeedsAdmission({ path, direct, proxied }: { path: string; direct: boolean; proxied: boolean }): boolean {
   const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
   return (direct && admin) || (proxied && SHELL.test(path)) ||
@@ -126,10 +139,11 @@ export function applyLocalAdmission(
     if (admitted.has(req)) return next();
     const path = req.path;
     const bound = listener?.() ?? socketListener(req);
-    const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
+    const direct = usesDirectAdmission({ supervisedDev, owned: localAccess.owned(), local, bound });
     if (!routeNeedsAdmission({ path, direct, proxied })) return next();
     const refusal = check(req, path, bound, localAccess);
-    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
-    next();
+    if (!refusal) return next();
+    if (SHELL.test(path) && wantsRefusalPage({ req })) return refuseVisitor({ req, res, status: refusal.status, bound });
+    res.status(refusal.status).json({ code: refusal.code });
   });
 }

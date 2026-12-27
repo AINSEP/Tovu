@@ -6,7 +6,7 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { PassThrough } from "node:stream";
 import express from "express";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 import { registerAdminAnalyticsRecentHitsRoute, type AdminAnalyticsRecentHitsDeps } from "../../inbound/admin-http/routes/analytics/recent-hits.js";
 import { applyRequestTracking } from "../../inbound/shared/observability-middleware.js";

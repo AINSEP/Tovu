@@ -155,6 +155,20 @@ describe("executeRun — filesystem access level", () => {
   }
 });
 
+// A run that omits `liveChat` gets an identity guessed by Jini, which counts it as a second person
+// and closes every live chat on the site. Another admin's run must opt out instead.
+describe("executeRun — live chat identity", () => {
+  test("a run that is not the owner's opts out of live chats", async () => {
+    const input = await captureDaemonRun({ prompt: "go" }, { bindings: { routeDeps: {} } });
+    assert.equal(input.liveChat, false);
+  });
+
+  test("the owner's run names the owner", async () => {
+    const input = await captureDaemonRun({ prompt: "go" }, { bindings: { routeDeps: { ownerPrincipalId: Promise.resolve("daemon-test-principal") } } });
+    assert.equal(input.liveChat && input.liveChat.principalId, "daemon-test-principal");
+  });
+});
+
 describe("observeRunToolGaps — the owner's audit", () => {
   test("a failed audit write is reported on the error log and the run still launches", async () => {
     const errors: string[] = [];

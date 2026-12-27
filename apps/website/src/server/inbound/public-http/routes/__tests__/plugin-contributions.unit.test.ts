@@ -168,6 +168,17 @@ test('a disabled activation row is 404 NOT_FOUND before auth and the handler run
   assert.equal(guarded, false); assert.equal(ran, false);
 });
 
+/** Jini answers an unreported route failure with fixed copy plus one ERR reference, in the message and as requestId. */
+async function assertPluginRouteFailed(response: Response): Promise<void> {
+  const body = await response.json() as { requestId?: string };
+  assert.match(body.requestId ?? '', /^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  assert.deepEqual(body, {
+    code: 'PLUGIN_ROUTE_FAILED',
+    message: `The plugin request could not be completed. Try again, or report this error ID. (error ${body.requestId})`,
+    requestId: body.requestId,
+  });
+}
+
 test('an activation lookup failure before auth is 500 PLUGIN_ROUTE_FAILED', async t => {
   const repo = new InMemoryPluginActivationRepo();
   const failing: PluginActivationRepoPort = { save: record => repo.save(record), deleteActivation: input => repo.deleteActivation(input), listAll: () => repo.listAll(), getActivation: async () => { throw new Error('db down'); } };

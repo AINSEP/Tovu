@@ -38,17 +38,19 @@ const ownerChat = { isOwner: true, runId: "r1", durableMessageId: "m", conversat
 
 test("only an owner's saved chat message may stay live", () => {
   assert.deepEqual(liveChatIdentity(ownerChat), { workspaceId: "w", principalId: "o", chatId: "c", label: "Site", alwaysOn: true });
-  assert.equal(liveChatIdentity({ ...ownerChat, alwaysOn: false })?.alwaysOn, false);
-  assert.equal(liveChatIdentity({ ...ownerChat, isOwner: false }), undefined);
+  const quiet = liveChatIdentity({ ...ownerChat, alwaysOn: false });
+  assert.equal(quiet && quiet.alwaysOn, false);
+  assert.equal(liveChatIdentity({ ...ownerChat, isOwner: false }), false);
 });
 
 test("an owner routine after an owner chat keeps the same principal and its own chat", () => {
   const chat = liveChatIdentity(ownerChat);
   for (const other of [{ routine: {} }, { durableMessageId: undefined }, { conversationId: undefined }]) {
     const run = liveChatIdentity({ ...ownerChat, runId: "r2", ...other });
-    assert.equal(run?.principalId, chat?.principalId);
-    assert.equal(run?.chatId, "run:r2");
-    assert.equal(run?.alwaysOn, false);
+    assert.ok(run && chat, "the response supplies both run and chat identifiers");
+    assert.equal(run.principalId, chat.principalId);
+    assert.equal(run.chatId, "run:r2");
+    assert.equal(run.alwaysOn, false);
   }
 });
 

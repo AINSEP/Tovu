@@ -71,7 +71,7 @@ test("contributeDeploymentsTools contributes the deployments registrations with 
   const exported = report();
   const contributor = contributeDeploymentsTools({ disableServerForms: async ({ report: done }) => { finished.push(done); return done; } });
   assert.equal(contributor.domain, "deployments");
-  assert.equal(contributor.risk, deploymentsDerivedRisk);
+  assert.deepEqual(contributor.risk, new Map([...deploymentsDerivedRisk, ["deployment_get_publish_history", "none"]]));
   const built = contributor.build(deps(root, async () => exported));
   assert.deepEqual(built.map(r => r.descriptor.id), buildDeploymentsRegistrations(deps(root, async () => exported), { disableServerForms }).map(r => r.descriptor.id));
   await built.find(r => r.descriptor.id === "deployment_trigger_export")!.handler(ctx({}) as never);

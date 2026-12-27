@@ -22,7 +22,22 @@ function failureText({ code, errorId }: { code: string; errorId?: string }, _opt
   return errorId && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? `${text} Reference ${errorId}.` : text;
 }
 
-/** Import feedback counts the report; sites never change, so their copies are only mentioned.
+/** Past this many, the keys an import left behind are counted instead of listed, so the line stays short. */
+const MAX_NOT_IMPORTED_LISTED = 5;
+
+/** The keys an import left behind, one line each: the label and why, in the wording main's confirmation
+ * uses. Labels only, never a provider or any secret. Empty when nothing was refused.
+ * @complexity O(i) for i report items.
+ */
+function notImportedText({ report }: { report: LegacyImportReport }, _options = {}): string {
+  const lines = legacyImportRefusalLines({ report }, { includeProvider: false });
+  if (lines.length === 0) return '';
+  const more = lines.length - MAX_NOT_IMPORTED_LISTED;
+  return ['', 'Not imported:', ...lines.slice(0, MAX_NOT_IMPORTED_LISTED), ...(more > 0 ? [`• and ${more} more`] : [])].join('\n');
+}
+
+/** Import feedback counts the report; sites never change, so their copies are only mentioned. A key the
+ * import refused is named with its reason, whether or not anything else imported.
  * @complexity O(i) for i report items; no effects or payload reads.
  */
 function importText({ report }: { report: LegacyImportReport }, _options = {}): string {
@@ -30,8 +45,7 @@ function importText({ report }: { report: LegacyImportReport }, _options = {}): 
   const importedAny = report.applied && imported > 0;
   const keys = importedAny ? `Imported ${imported} key${imported === 1 ? '' : 's'}.` : 'Nothing new to import.';
   const summary = importedAny && report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
-  const refusals = legacyImportRefusalLines({ report });
-  return refusals.length ? `${summary} Not imported: ${refusals.join(' ')}` : summary;
+  return summary + notImportedText({ report });
 }
 
 /** Fixed copy per action; a save never claims any site uses or received the key.

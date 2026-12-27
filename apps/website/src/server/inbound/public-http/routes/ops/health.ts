@@ -1,21 +1,23 @@
 import type { Express } from "express";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 import { readBuildCommit } from "#src/server/runtime/composition/build-release";
 
 import type { BootModuleResult, ModuleLifecycleStatus } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
 import { getReadinessSnapshot, isAssistantDaemonKnownFailed } from "#src/server/runtime/lifecycle/readiness-state";
+import type { DatabaseProbe } from "./database-probe.js";
 
-/** `/readyz` needs no `RouteDeps` at all (it reads the module-level readiness-state singleton) — a
- * narrower type than `RouteRegistrar`, and the shape `modules/core.ts` composes directly (ADR-046
+/** `/readyz` needs no `RouteDeps` (it reads the module-level readiness-state singleton and takes its
+ * database probe) — a narrower type than `RouteRegistrar`, and the shape `modules/core.ts` composes directly (ADR-046
  * Phase 3). The two liveness probes (`/health`, `/healthz`) are Jini `@jini-ai/cms` route specs now,
  * mounted by `modules/core.ts`; `/readyz` stays hand-written here because `tovu deploy config`
  * (`features/deployments/deploy-config.ts`) derives the platform health-check path from the path literal in
  * this file's `registerReadyzRoute` `app.get` call. */
-type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoot?: string }) => void;
+type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoot?: string; databaseReadable?: DatabaseProbe }) => void;
 
 /**
  * ADR-046 Phase 2 (SPEC-030 REQ-09) — 200 when every CRITICAL module in the current readiness
- * snapshot is `ready`, else 503 listing only critical failures' `name`/`reasonCode` (no
+ * snapshot is `ready` and the database can be read, else 503 listing only critical failures' `name`/`reasonCode` (no
  * remediation hints, no owner — a lower-trust operational endpoint; the full detail lives behind
  * `system.read` admin auth, see `apps/website/src/server/inbound/admin-http/routes/system/module-status.ts`).
  *
@@ -28,14 +30,19 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoo
  * connect to the daemon's own port cannot make that distinction, since a leaked port can still be
  * squatted by an unrelated, healthy-looking orphaned process from a previous run.
  */
-export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot = resolveProductRoot({}) } = {}) => {
+export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot = resolveProductRoot({}), databaseReadable } = {}) => {
   // Read the packaged commit at registration so both readiness outcomes identify the same build.
   const buildCommit = readBuildCommit({ productRoot });
-  app.get("/readyz", (_req, res) => {
+  app.get("/readyz", asyncRoute({ handler: async (_req, res) => {
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
 
+    // Boot state is a record of startup only; the database can fail long after it.
+    if (snapshot.ok && databaseReadable && !await databaseReadable()) {
+      res.status(503).json({ ready: false, failures: [{ name: "database", reasonCode: "database_unreadable" }], ...daemonField });
+      return;
+    }
     if (snapshot.ok) {
       res.json({ ready: true, ...daemonField });
       return;
@@ -51,5 +58,5 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
       )
       .map((m) => ({ name: m.name, reasonCode: m.lifecycle.reasonCode }));
     res.status(503).json({ ready: false, failures, ...daemonField });
-  });
+  } }));
 };

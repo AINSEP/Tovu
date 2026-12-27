@@ -33,6 +33,15 @@ test("Trash preserves the site, lists it, refuses occupied restore, and recovers
   fs.rmdirSync(dir); restoreSite({ base, id: row.id });
   assert.equal(fs.readFileSync(path.join(dir, "content.db"), "utf8"), "precious content");
 });
+test("a Trash entry that cannot be read is left out of the list and the log says why", (t) => {
+  const { base } = fixture(t);
+  const row = trashSite({ base, name: "alpha" });
+  fs.writeFileSync(path.join(base, "site-trash", row.id, "config.json"), "{not json");
+  const warn = t.mock.method(console, "warn", () => {});
+  assert.deepEqual(listSiteTrash({ base }), []);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.ok(String(warn.mock.calls[0]!.arguments[0]).startsWith(`[site-trash] entry ${row.id} is not listed: `), "the warning identifies the unlisted trash entry");
+});
 test("only confirmed checked Trash entries may be permanently removed; paths and symlinks refuse", (t) => {
   const { base } = fixture(t);
   assert.throws(() => trashSite({ base, name: "../alpha" }), /VALIDATION_ERROR/);

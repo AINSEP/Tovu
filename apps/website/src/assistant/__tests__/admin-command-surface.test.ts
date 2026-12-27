@@ -14,7 +14,7 @@ import { createNoopObservabilityPort, type OperationTrackingInput, type Operatio
 import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { TOOL_FAILURE_RECOVERY_TOOL_ID } from "../tool-recovery-preset.js";

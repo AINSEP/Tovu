@@ -25,6 +25,7 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 
 interface SiteExportTabProps {
   t: Translate;
+  useLiveTransferHook?: typeof useLiveTransfer;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useExport?: typeof useWiredSiteExport;
 }

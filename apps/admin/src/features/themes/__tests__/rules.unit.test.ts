@@ -115,15 +115,15 @@ describe("groupThemesByTabGroup", () => {
 
 describe("defaultThemeTabGroup", () => {
   it("resolves to the active theme's own tab group", () => {
-    expect(defaultThemeTabGroup(SETTINGS, { signal: "static" })).toBe("static");
+    expect(defaultThemeTabGroup({ settings: SETTINGS, themeTiers: { signal: "static" }, themes: ["signal"] })).toBe("static");
   });
 
   it("resolves a handlebars-tier active theme to the merged 'templated' group", () => {
-    expect(defaultThemeTabGroup(SETTINGS, { signal: "handlebars" })).toBe("templated");
+    expect(defaultThemeTabGroup({ settings: SETTINGS, themeTiers: { signal: "handlebars" }, themes: ["signal"] })).toBe("templated");
   });
 
   it("falls back to declarative when the active theme has no mapped tier", () => {
-    expect(defaultThemeTabGroup(SETTINGS, {})).toBe("declarative");
+    expect(defaultThemeTabGroup({ settings: SETTINGS, themeTiers: {}, themes: ["signal"] })).toBe("declarative");
   });
 });
 
@@ -157,17 +157,23 @@ describe("the no-theme sentinel", () => {
     expect(isStrandedActiveTheme({ settings: { ...SETTINGS, activeThemeId: "deleted-theme" }, themes: installed })).toBe(true);
   });
 
-  it("opens on the first tab, and does so independently of what `themeTiers` says about the sentinel", () => {
+  // Regression (2026-12-22): with the theme off, Themes opened on the empty Declarative tab while
+  // every installed theme sat under Static.
+  it("opens on the first tab that has a theme to turn on", () => {
+    expect(defaultThemeTabGroup({ settings: themeOff, themeTiers: { basic: "static", signal: "code" }, themes: installed })).toBe("static");
+  });
+
+  it("with no themes installed, opens on the first tab whatever `themeTiers` says about the sentinel", () => {
     // With an empty `themeTiers` this is indistinguishable from the accidental path: `themeTier`
     // defaults an unknown id to "declarative", which is also `THEME_TAB_GROUPS[0]` today. They
     // coincide — which is exactly the kind of coincidence this whole feature exists to stop relying
     // on, so the second case below supplies a `themeTiers` entry for the sentinel (a theme folder
     // literally named `none` would produce one) and pins the difference.
-    expect(defaultThemeTabGroup(themeOff, {})).toBe(THEME_TAB_GROUPS[0]);
+    expect(defaultThemeTabGroup({ settings: themeOff, themeTiers: {}, themes: [] })).toBe(THEME_TAB_GROUPS[0]);
 
     const shadowed = { [NO_THEME_ID]: "code" } as const;
     expect(themeTabGroup({ themeId: NO_THEME_ID, themeTiers: shadowed })).toBe("code");
-    expect(defaultThemeTabGroup(themeOff, shadowed)).toBe(THEME_TAB_GROUPS[0]);
+    expect(defaultThemeTabGroup({ settings: themeOff, themeTiers: shadowed, themes: [] })).toBe(THEME_TAB_GROUPS[0]);
   });
 });
 

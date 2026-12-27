@@ -29,6 +29,13 @@ const toolOutcome = Object.freeze(TOOL_ATTEMPT_PHASES.filter(phase => phase !== 
  * - browser-telemetry: route (renamed and shortened to screen).
  * Unlisted identity/free-text properties are intentionally omitted, including tool IDs rather
  * than inventing a category taxonomy. Product events never retain outbox/deduplication IDs.
+ *
+ * Naming rule: lowercase words joined by `_`, at least two, the subject first and then what
+ * happened in the past tense (`theme_changed`). `desktop_action` and `admin_pageview` predate the
+ * past-tense part and keep their names, so their history is not split.
+ * Owner of the names: this catalog. An app-usage event is declared here before anything sends it;
+ * an undeclared one is dropped from app usage. Events meant only for the site's own analytics
+ * (such as `form_submitted`) are not listed.
  */
 export const PRODUCT_EVENTS: ProductEventCatalog = freezeProductEventCatalog({ catalog: {
   app_started: { launchMode: ['fresh', 'update'] },

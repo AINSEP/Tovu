@@ -6,13 +6,13 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-tr
 import { sql } from "kysely";
 
 import { createOtelObservabilityPort } from "../fixtures/otel-sdk.js";
-import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
+import { instrumentStorageKernel } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 import { openMemorySqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 
 /**
  * @file The DB, outbound and agent-run signals through the REAL OpenTelemetry SDK (in-memory
@@ -54,6 +54,8 @@ test("an outbound failure exports ERROR status, error.type and an exception even
   assert.equal(span.status.code, SpanStatusCode.ERROR);
   assert.equal(span.attributes["error.type"], "ECONNREFUSED");
   assert.deepEqual(span.events.map((event) => [event.name, event.attributes?.["exception.type"]]), [["exception", "ECONNREFUSED"]]);
+  assert.equal(span.events[0]?.attributes?.["exception.message"], undefined);
+  assert.equal(span.events[0]?.attributes?.["exception.stacktrace"], undefined);
   assert.doesNotMatch(JSON.stringify(span.attributes), /hooks|s3cret/);
 });
 

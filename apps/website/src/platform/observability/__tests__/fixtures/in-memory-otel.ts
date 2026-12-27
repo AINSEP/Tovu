@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base";
 
 import { createOtelObservabilityPort } from "./otel-sdk.js";
-import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
+import type { ObservabilityConfigEnabled } from "@jini-ai/observability";
 
 /**
  * @file The real OpenTelemetry SDK with an in-memory exporter (no network), for call-site tests that

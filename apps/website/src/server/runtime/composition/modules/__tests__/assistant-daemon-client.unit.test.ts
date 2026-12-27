@@ -12,6 +12,8 @@ import type { Request, Response } from "express";
 
 import {
   cancelDaemonRunBestEffort,
+  closeAssistantChat,
+  closeAssistantLiveChats,
   outboundHeaders,
   awaitDaemonForResponse,
   respondIfDaemonKnownFailed,
@@ -601,4 +603,24 @@ test("readiness faults keep their reference through passive polling and hide pri
   for (const { res, sent } of [ordinary, latched, passive]) {
     assert.deepEqual(res.locals.terminalResponse, { errorId: body(sent).errorId });
   }
+});
+
+test("a refused chat close says closing failed and keeps the status and reason for the log", async (t) => {
+  const { origin } = await startDaemon(t, (_seen, res) => {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "the live process did not exit" } }));
+  });
+  withEnv(t, { JINI_AGENT_DAEMON_URL: origin });
+  const warn = t.mock.method(console, "warn", () => {});
+  const reason = "chat close refused (500): INTERNAL_ERROR: the live process did not exit";
+
+  await assert.rejects(closeAssistantChat({ conversationId: "c-1", principalId: "owner" }, { isReady: () => true }), (error: unknown) =>
+    error instanceof Error && error.message === "Closing this chat's assistant failed. Try closing it again."
+    && error.cause instanceof Error && error.cause.message === reason);
+  await closeAssistantLiveChats({ principalId: "owner", body: { allMine: true } }, { isReady: () => true });
+
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+    ["[assistant] a chat was not closed:", reason],
+    ["[assistant] live chats were not closed; the idle time will close them", reason],
+  ]);
 });

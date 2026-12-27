@@ -2,6 +2,7 @@ import { DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
 import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it, vi } from "vitest";
 import { kit } from "../SettingsUi";
+import { LocalAccessSettingsPanel } from "../LocalAccessSettingsPanel";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -97,4 +98,27 @@ it("reports an unexpected read failure and shows the typed write refusal after r
   fireEvent.click(locked);
   expect(await screen.findByText("The setting changed. Refresh before saving. (CONFLICT)")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("shows the server's reason when a mode change or a connection copy is refused", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (settingsPaths.includes(url)) return Response.json({ data: [] });
+    if (String(url).endsWith("/local-access/mcp-connection")) {
+      return Response.json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." }, { status: 503 });
+    }
+    const body = JSON.parse(String(init.body));
+    if (body.toolId === "settings.local_access.set") {
+      return Response.json({ code: "CONFLICT", error: "The Desktop app is restarting." }, { status: 409 });
+    }
+    return Response.json({ data: { localAccess: "locked" } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderPrivacy();
+  fireEvent.click(await screen.findByRole("button", { name: "Copy MCP connection" }));
+  await screen.findByText("Check Local access and try copying again. (SERVICE_UNAVAILABLE)");
+  expect(screen.getByRole("status")).toHaveTextContent("Could not copy the connection. Check the current mode and clipboard permissions.");
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  await screen.findByText("The Desktop app is restarting. (CONFLICT)");
+  expect(screen.getByRole("status")).toHaveTextContent("Could not confirm the change. Reopen Privacy to check the current mode.");
 });

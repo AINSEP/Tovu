@@ -1,4 +1,5 @@
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -8,6 +9,7 @@ import {
 } from "@jini-ai/core/contracts/observability";
 
 import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
+import { createRouteDeps } from "#src/server/runtime/composition/app";
 
 /** @file The publish/deploy chokepoint: every `publishStaticSite` run is one `site.publish` operation (fake port; no network). */
 

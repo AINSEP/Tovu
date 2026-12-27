@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { redactUserText } from "@jini-ai/chat/core";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
@@ -61,7 +62,7 @@ export function registerDurableRunStartRoute(
     async function start({ runId }: { runId: string }, _options = {}) {
       const run = await store.find({ runId, principalId: req.get(RUN_PRINCIPAL_HEADER) ?? "" }, {});
       if (!run || !durableAttemptOwnsAnswer({ attempt: run }, {})) {
-        res.status(409).json({ error: "This execution attempt no longer owns the answer.", code: "STALE_RUN_ATTEMPT" }); return;
+        respondToApiError({ res, code: "STALE_RUN_ATTEMPT", message: "This execution attempt no longer owns the answer." }, { status: 409 }); return;
       }
       const request = { contextRef: typeof body.contextRef === "string" ? body.contextRef : run.request.contextRef, agentId: run.request.agentId, idempotencyKey: runId };
       const started = await lifecycle.start({ contextRef: request.contextRef }, { ...request, runId });

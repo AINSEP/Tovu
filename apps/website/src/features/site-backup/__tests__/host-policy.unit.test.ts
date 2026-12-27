@@ -9,5 +9,5 @@ test("backup policy receives its sanitizer without importing the server composit
 
 test("an absent request sanitizer cannot return an unfiltered snapshot", async () => {
   const { TOVU_SITE_BACKUP_POLICY } = await import("../host-policy.js");
-  await assert.rejects(TOVU_SITE_BACKUP_POLICY.siteBackupSanitize(), /sanitizer is required/);
+  await assert.rejects(TOVU_SITE_BACKUP_POLICY.siteBackupSanitize({ snapshot: Buffer.alloc(0) }), /sanitizer is required/);
 });

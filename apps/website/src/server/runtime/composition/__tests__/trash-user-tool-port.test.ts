@@ -188,3 +188,13 @@ test("trash_item user: an unexpected store fault propagates as itself, never rel
   const jane = await makeUser("jane-fault");
   await assert.rejects(call(trashItem, ownerId, { entityType: "user", entityId: jane.id }), (error: unknown) => error === fault);
 });
+
+test("trash_item user: the Trash row says the assistant moved it", async () => {
+  const { trashRepo, trashItem, ownerId, makeUser } = await harness();
+  const jane = await makeUser("jane");
+
+  await call(trashItem, ownerId, { entityType: "user", entityId: jane.id });
+
+  const row = await trashRepo.findByEntity({ workspaceId: WORKSPACE_ID, entityType: USER_ENTITY_TYPE, entityId: jane.id });
+  assert.deepEqual([row?.actorPrincipalId, row?.actorPluginId], [ownerId, "assistant"]);
+});

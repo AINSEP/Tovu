@@ -48,7 +48,10 @@ export default async function journeysGlobalSetup(config: FullConfig): Promise<v
 async function loginToSite(site: IsolatedJourneySite): Promise<void> {
   const baseURL = site.adminURL;
   const login = await loginWithRetry(baseURL);
-  if (!login.ok) throw new Error(`journeys globalSetup: login failed (${login.status})`);
+  // Say it is the setup: a refused test login once read as failed chat cases (it answered 403).
+  if (!login.ok) {
+    throw new Error(`journeys globalSetup: test login failed before any case ran (${login.status}: ${(await login.text()).slice(0, 300)})`);
+  }
   const setCookie = login.headers.getSetCookie?.() ?? [];
   if (setCookie.length === 0) throw new Error("journeys globalSetup: login returned no Set-Cookie");
   const hostname = new URL(baseURL).hostname;

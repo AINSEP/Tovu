@@ -4,7 +4,7 @@ import test from "node:test";
 import { createToolExecutor } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import type { CapabilityDef } from "@jini-ai/core/contracts/capabilities";
 import type { ToolRegistration } from "@jini-ai/core";
@@ -49,7 +49,7 @@ test("one unclassified frontend tool neither stops the daemon nor asks, and is n
   }, { emitSurface: async () => { cards++; } });
   // The refusal names the missing tab, so it does not read as a permission denial.
   assert.deepEqual(result, { executionId: result.executionId, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
-    error: "No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again." });
+    error: "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content)." });
   assert.equal(cards, 0, "the missing attached session denies the call before any card");
 });
 

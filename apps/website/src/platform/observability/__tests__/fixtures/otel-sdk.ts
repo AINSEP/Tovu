@@ -27,14 +27,14 @@ import {
   redactOperationAttributes,
   type ObservabilityConfigEnabled,
   type TraceSpanPort,
-} from "@jini-ai/diagnostics/observability";
+} from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import {
   createOtelObservabilityPort as createDiagnosticOtelPort,
   type TraceSpanKind,
   type TracerPort,
 } from "@jini-ai/provider-plugins/observability-opentelemetry/port";
-import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/node";
+import { createAsyncLocalSpanScope } from "@jini-ai/observability/node";
 
 /** Test seam: replace the OTLP batch pipeline with explicit SDK span processors. */
 export interface OtelAdapterOptions {
@@ -102,6 +102,7 @@ export function createOtelObservabilityPort({ config }: { config: ObservabilityC
     },
   } }, {
     scope: createAsyncLocalSpanScope({}),
+    includeExceptionText: false,
     // Jini's port takes its redaction and error-label helpers as injected options (provider-plugins otel-port.ts), no longer imports them.
     helpers: { errorType, redactOperationAttributes, redactLabel },
   });

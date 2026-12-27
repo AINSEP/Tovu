@@ -39,10 +39,12 @@ import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
  *  reporter record scoped to that registration family. A workspace with nothing installed in any of the three families is the
  *  common case, and costs three fast, empty reads.
  *  @complexity O(p + s + c) in the installed-plugin, installed-skill, and enabled-capability counts
- *  for this one workspace — each family's own loader is the cost driver, not this function. */
+ *  for this one workspace — each family's own loader is the cost driver, not this function.
+ *  @param optional.followPluginChanges Keeps the plugin tools current by subscribing to the site's plugin contributions.
+ *  That subscription holds `registry` for the life of the site, so an app built for one check or export passes `false`. */
 type ExtensionRegistration = Parameters<InstalledExtensionRegistrar>[0] & { reporter?: Pick<ErrorReporter, "record"> };
 
-export async function registerInstalledExtensionTools({ registry, deps, log, reporter }: ExtensionRegistration, _optional = {}): Promise<void> {
+export async function registerInstalledExtensionTools({ registry, deps, log, reporter }: ExtensionRegistration, { followPluginChanges = true }: { followPluginChanges?: boolean } = {}): Promise<void> {
   registry.refreshInstalledAgentPlugins = async () => {
     try {
       // A retired plugin's tool name (`agent_plugin_deploy`) stays a gated alias of its successor's.
@@ -67,7 +69,13 @@ export async function registerInstalledExtensionTools({ registry, deps, log, rep
   }
 
   await registerExecutableAgentPluginTools({ deps, log, reporter });
-  await registerCapabilityTools({ deps, registry, reporter });
+  await registerCapabilityTools({ deps: followPluginChanges ? deps : withFixedPluginContributions({ deps }), registry, reporter });
+}
+
+/** The same plugin tools, read once: nothing of the caller stays subscribed to the site-wide contributions. */
+function withFixedPluginContributions({ deps }: Pick<ExtensionRegistration, "deps">, _optional = {}): ExtensionRegistration["deps"] {
+  if (!deps.pluginContributions) return deps;
+  return { ...deps, pluginContributions: { ...deps.pluginContributions, subscribe: () => () => {} } };
 }
 
 async function registerCapabilityTools({ deps, registry, reporter }: Pick<ExtensionRegistration, "deps" | "registry"> & {

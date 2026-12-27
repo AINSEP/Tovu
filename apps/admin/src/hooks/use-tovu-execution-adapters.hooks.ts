@@ -1,9 +1,9 @@
-import { useCallback, useRef } from 'react';
-import type { ExecutionConfig } from '@jini-ai/core/contracts/execution';
+import { useCallback, useMemo, useRef } from 'react';
+import type { ExecutionConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import type { ChatPaneAgent, ChatPaneAgentSelection, ChatPaneRuntimeAccess } from '@jini-ai/chat/react';
 import type { UseExecutionConfig } from '@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks';
 import { DEFAULT_EXECUTION_CONFIG } from '@/lib/execution-settings';
-import { effectiveExecutionConfig } from '@/lib/tovu-execution-policy';
+import { effectiveExecutionConfig, LOCAL_CLI_HIDDEN_REASON, LOCAL_CLI_UNDECIDED_REASON } from '@/lib/tovu-execution-policy';
 import { useTovuExecutionPolicy } from './use-tovu-execution-policy.hooks';
 
 /** Adapters keep the CMS's saved slice separate from the effective UI mode. */
@@ -15,8 +15,28 @@ export function useTovuSettingsExecution(
   return {
     ...policy,
     onConfigChange: (next: ExecutionConfig) => onChange(policy.preserveChange(next)),
-    unavailableReason: policy.allowed ? undefined : 'BYOK',
+    unavailableReason: localCliUnavailableReason(policy),
   };
+}
+
+function localCliUnavailableReason(
+  { allowed, undecided }: { allowed: boolean; undecided?: boolean }, _optional = {},
+): string | undefined {
+  if (allowed) return undefined;
+  return undecided ? LOCAL_CLI_UNDECIDED_REASON : LOCAL_CLI_HIDDEN_REASON;
+}
+
+/** While the runtime is undecided, the tab gets a port that cannot list models. The shared tab asks
+ * for models again when its port changes, so a deployed site still loads its list once it settles. */
+export function useSettledExecutionPort(
+  { port, unavailableReason }: { port: ExecutionPort; unavailableReason: string | undefined }, _optional = {},
+): ExecutionPort {
+  const undecided = unavailableReason === LOCAL_CLI_UNDECIDED_REASON;
+  return useMemo(() => {
+    if (!undecided) return port;
+    const { listModels: _listModels, ...withoutModelList } = port;
+    return withoutModelList;
+  }, [port, undecided]);
 }
 
 const NO_LOCAL_AGENTS: readonly ChatPaneAgent[] = [];

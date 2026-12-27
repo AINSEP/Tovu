@@ -10,7 +10,8 @@ import { tSettingsCapabilities as tCapability } from "../../lib/i18n-common";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useTovuSettingsExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "../../hooks/use-tovu-execution-policy.hooks";
-import { useI18n, ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { HostExecutionTab } from "../../components/HostExecutionTab";
+import { useI18n, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
 import { useSettingsSlice } from "@jini-ai/ui/panel-kit";
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
@@ -63,7 +64,7 @@ export const kit: SettingsUiProps["kit"] = {
   I18nProvider,
   ...createSettingsUiKitAdapters({
     SettingsDialogShell: props => <SettingsShellWithHostTabs {...props} useI18nHook={useI18n} />,
-    ExecutionTab,
+    ExecutionTab: HostExecutionTab,
   }),
   InstructionsTab, NotificationsTab, LanguageTab, MemorySettingsPanel, Workspace,
   PrivacyTab: (props) => <><PrivacyTab {...props} /><CredentialMessageSettings useI18nHook={useI18n} useSettingsSliceHook={useSettingsSlice} /><LocalAccessSettingsPanel /></>,

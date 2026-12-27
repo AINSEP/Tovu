@@ -7,13 +7,13 @@ import { agentPluginActivations } from "../../activation-effects.js";
 const { readAgentPluginActivations, recordBundledAgentPluginIfAbsent, setAgentPluginActivation } = agentPluginActivations;
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { forceRemove } from "../fixtures/force-remove.js";
-import { ACTIVATIONS_FILENAME } from "@jini-ai/agent-plugins/lifecycle";
+import { ACTIVATIONS_FILENAME, AgentPluginScopeActivationsUnreadableError, SCOPE_ACTIVATIONS_FILENAME } from "@jini-ai/agent-plugins/lifecycle";
 import { installAgentPlugin, type AgentPluginArchiveEntry, type AgentPluginArchiveReaderPort } from "../../lifecycle.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import {
@@ -230,38 +230,29 @@ test("removing a frozen (read-only, 0o555) published package root does not throw
   }
 });
 
-test("a failed uninstall puts every staged package tree back — no digest is left half-deleted", async (t) => {
-  if (process.getuid !== undefined && process.getuid() === 0) {
-    t.skip("running as root: a 0o555 directory does not deny root a write, so the failure cannot be forced here");
-    return;
-  }
+test("a failed uninstall puts every staged package tree back — no digest is left half-deleted", async () => {
   const { cwd, instanceLayout, workspaceLayout } = await freshLayout();
   try {
     const first = await installTestPackage(instanceLayout, "multi-digest", "archive-multi-digest-a");
     const second = await installLegacyRevision({ packagesDir: workspaceLayout.pluginPackagesDir({ pluginId: "multi-digest" }), install: () => installTestPackage(instanceLayout, "multi-digest", "archive-multi-digest-b") });
     await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId: "multi-digest", enabled: true, actor: "op-1" });
 
-    // Freeze the workspace ROOT only. `packages/sha256/` keeps its own mode, so every digest can be
-    // staged successfully and the failure lands on the activation record's write-temp-then-rename —
-    // the one ordering under which "did the rollback actually run?" is a real question. A rollback
-    // that only ever fires on the FIRST digest (i.e. before anything is staged) is a no-op, and the
-    // two assertions below it would pass for an implementation that never staged anything at all.
-    await chmod(workspaceLayout.root, 0o555);
+    // Corrupt only the per-scope record. Uninstall takes its workspace and plugin locks, checks the main
+    // activation record and stages every digest before it reads this file, so the failure lands inside the
+    // activation delete: the one ordering under which "did the rollback actually run?" is a real question.
+    // A failure any earlier (a read-only workspace root now stops at the first lock) stages nothing, and
+    // the assertions below would pass without a rollback.
+    await writeFile(path.join(workspaceLayout.root, SCOPE_ACTIVATIONS_FILENAME), "{ not json");
     let failure: unknown = null;
     try {
       await uninstallAgentPlugin({ layout: instanceLayout, workspaceId: WORKSPACE_ID, pluginId: "multi-digest" });
     } catch (error) {
       failure = error;
-    } finally {
-      await chmod(workspaceLayout.root, 0o700);
     }
 
-    assert.notEqual(failure, null, "uninstall must reject when the activation record cannot be rewritten");
-    assert.match(
-      failure instanceof Error ? failure.message : String(failure),
-      new RegExp(ACTIVATIONS_FILENAME.replace(".", "\\.")),
-      "the failure must come from the activation-record write, proving every package tree was already staged " +
-        "aside — an EACCES naming a package root instead would mean staging never got off the ground",
+    assert.ok(
+      failure instanceof AgentPluginScopeActivationsUnreadableError,
+      `the failure must come from the activation delete, which runs only after every package tree is staged aside; got: ${String(failure)}`,
     );
 
     assert.equal((await stat(first.packageRoot)).isDirectory(), true, "a failed uninstall must not leave the first digest deleted");

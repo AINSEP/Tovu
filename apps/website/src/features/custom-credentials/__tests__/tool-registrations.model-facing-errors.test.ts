@@ -257,7 +257,7 @@ test("custom_credential_set_username refuses a smuggled token field by NAME, and
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: 'Invalid command arguments. Field "/token" is not accepted. Resend the corrected input shown in the command contract.' });
   const { command, ...perField } = (result.error as unknown as { details: { command: { id: string } } }).details;
   assert.equal(command.id, "custom_credential_set_username");
   assert.match(JSON.stringify(perField), /"path":"\/token"/, "the refusal names the unknown field");
@@ -272,7 +272,7 @@ test("custom_credential_set_token refuses a smuggled token field by NAME, and ne
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  assert.deepEqual({ code: result.error.code, message: result.error.message }, { code: "BAD_REQUEST", message: 'Invalid command arguments. Field "/token" is not accepted. Resend the corrected input shown in the command contract.' });
   const { command, ...perField } = (result.error as unknown as { details: { command: { id: string } } }).details;
   assert.equal(command.id, "credential_save");
   assert.match(JSON.stringify(perField), /"path":"\/token"/, "the refusal names the unknown field");

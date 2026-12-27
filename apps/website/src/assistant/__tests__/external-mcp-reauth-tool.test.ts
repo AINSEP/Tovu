@@ -447,13 +447,18 @@ test("nullish reauth input is rejected as a validation error", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const toolExecutor = buildRealReauthToolExecutor(repo, surfaceExchanges);
 
-  for (const input of [null, undefined]) {
+  // null fails at the shared object gate. A call that sends no input at all is a call with no
+  // arguments (Jini core), so it reaches validation, which names the missing id.
+  const expectedError = new Map<unknown, string>([
+    [null, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: send one input object containing the tool's fields.`],
+    [undefined, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: 'id' is required.`],
+  ]);
+  for (const [input, error] of expectedError) {
     const executed = await toolExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-nullish-input" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input });
 
     assert.equal(executed.status, "failed");
     assert.equal(executed.errorKind, "validation");
-    // Nullish input fails at the shared object gate; {} above still exercises the domain's id check.
-    assert.equal(executed.error, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: send one input object containing the tool's fields.`);
+    assert.equal(executed.error, error);
   }
   assert.equal(surfaceExchanges.size(), 0);
 });

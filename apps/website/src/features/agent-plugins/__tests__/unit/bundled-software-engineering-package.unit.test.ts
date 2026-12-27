@@ -31,6 +31,8 @@ async function packagedSkillNames(): Promise<string[]> {
   return entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
 }
 
+// Why recursive: Jini's skill reader discovers supporting files at any depth, and the package keeps its
+// untouched upstream texts under references/original/, so a top-level listing would miss files it delivers.
 async function packagedReferences(skill: string): Promise<string[]> {
   // Recursive: a skill can keep references in subfolders (references/original/), and the tool lists those too.
   const entries = await readdir(path.join(PACKAGE_ROOT, "skills", skill, "references"), { recursive: true }).catch((error: NodeJS.ErrnoException) => {

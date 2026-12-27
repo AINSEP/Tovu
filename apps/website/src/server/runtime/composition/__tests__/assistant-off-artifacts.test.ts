@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { RoutineService, type Routine, type RoutinePersistence, type RoutineRun, type RoutineRunHandler } from "@jini-ai/daemon";
+import { RoutinePausedError, RoutineService, type Routine, type RoutinePersistence, type RoutineRun, type RoutineRunHandler } from "@jini-ai/daemon";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { WebhookDeliveryRecord } from "@jini-ai/integrations/webhooks";
 import { InMemoryWebhookDeliveryRepo, InMemoryWebhookSubscriptionRepo } from "@jini-ai/integrations/webhooks/site/repo.memory";
@@ -15,6 +15,9 @@ import type { HttpClientPort } from "#src/platform/http/ports";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { postRepoFor } from "../../../../features/post/repo.js";
 import { buildPostRecord } from "../../../../features/post/__tests__/post-record.fixture.js";
+import { publicPostRepo } from "../../../../features/post/public-reads.js";
+import { createSeoPostPort } from "../../../../features/seo/index.js";
+import { findPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { createAgentPauseGate, sqlAgentPauseHoldStore, type AgentPauseGate, type AgentResumeResult } from "../agent-pause-gate.js";
 import { buildAgentPauseRegistrations } from "../agent-pause-tools.js";
 import { webhookEnvelopeStoreFor } from "../modules/integrations.js";
@@ -43,13 +46,12 @@ const AT = {
 } as const;
 const KINDS = ["agent", "person"] as const;
 type Kind = (typeof KINDS)[number];
-type Leg = "webhook" | "post" | "routine";
+type Leg = "webhook" | "post" | "address" | "sitemap" | "routine";
 type EffectCounts = Record<`${Leg}:${Kind}`, number>;
 type Phase = "off" | "onWithoutApproval" | "declined" | "approved" | "settled";
 
-const ROUTINE_GATE_DEFECT = "P3 lane: no routine consults the agent-pause gate — Tovu composes no routine runner and Jini's `Routine` carries no creator kind, so an agent-created routine still fires while the assistant is off";
 const idleScheduler: WebhookDeliveryScheduler = { every: () => ({ cancel: () => {} }), after: () => ({ cancel: () => {} }) };
-const emptyEffects = (): EffectCounts => ({ "webhook:agent": 0, "webhook:person": 0, "post:agent": 0, "post:person": 0, "routine:agent": 0, "routine:person": 0 });
+const emptyEffects = (): EffectCounts => ({ "webhook:agent": 0, "webhook:person": 0, "post:agent": 0, "post:person": 0, "address:agent": 0, "address:person": 0, "sitemap:agent": 0, "sitemap:person": 0, "routine:agent": 0, "routine:person": 0 });
 
 interface HeldWorkRequired {
   /** Boots the real gate over the durable hold store with the switch read once, as a process does. */
@@ -119,7 +121,7 @@ function delivery({ id, subscriptionId }: { id: string; subscriptionId: string }
 
 function routine({ kind }: { kind: Kind }, _optional = {}): Routine {
   return {
-    id: `routine-${kind}`, name: `${kind} routine`, prompt: "Summarize the week", schedule: { kind: "hourly", minute: 0 },
+    id: `routine-${kind}`, createdByKind: kind, name: `${kind} routine`, prompt: "Summarize the week", schedule: { kind: "hourly", minute: 0 },
     target: { mode: "create_each_run" }, skillId: null, agentId: null, context: {}, enabled: true,
     nextRunAt: Date.parse(AT.due), lastRun: null, createdAt: Date.parse(T0), updatedAt: Date.parse(T0),
   };
@@ -166,8 +168,21 @@ async function site(_required = {}, _optional = {}) {
   const persistence = memoryRoutinePersistence({ routines });
   const fired = new Set<string>();
   const wentLive = new Set<string>();
+  const reached = new Set<string>();
+  // A visitor's two ways to a post besides the go-live list: its own address, and the sitemap.
+  const countOnce = (leg: "address" | "sitemap", id: string) => {
+    if (reached.has(`${leg}:${id}`)) return;
+    reached.add(`${leg}:${id}`);
+    effects[`${leg}:${kindOf(id)}`] += 1;
+  };
   let posts = postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {});
-  let routineService = new RoutineService({ persistence }, { now: () => Date.parse(now) });
+  // The gate of the process being simulated: each phase's tick swaps in that phase's gate.
+  let processGate: AgentPauseGate | null = null;
+  const bootRoutines = () => new RoutineService(
+    { persistence, agentPauseGate: { agentWorkAllowed: async () => (await processGate?.isAgentWorkAllowed()) === true } },
+    { now: () => Date.parse(now) },
+  );
+  let routineService = bootRoutines();
   const kindOf = (id: string): Kind => (id.includes("agent") ? "agent" : "person");
   // The routine's external effect: whatever the host's run handler would start (an agent run).
   const runRoutine: RoutineRunHandler = async ({ routine: due }) => {
@@ -183,6 +198,7 @@ async function site(_required = {}, _optional = {}) {
   const schedule = () => seedArtifacts({ subscriptions, deliveries, posts });
 
   const tick = async ({ gate }: { gate: AgentPauseGate }) => {
+    processGate = gate;
     const deps: ServingWebhookDeliveryDeps = {
       webhookSubscriptionRepo: subscriptions, webhookDeliveryRepo: deliveries, clock, observability: createNoopObservabilityPort({}),
       webhookSigner: createFixedSecretSigner({ secrets: new Map(KINDS.map((kind) => [`sub-${kind}`, Buffer.from("shared-secret")])) }),
@@ -196,17 +212,28 @@ async function site(_required = {}, _optional = {}) {
       wentLive.add(post.id);
       effects[`post:${kindOf(post.id)}`] += 1;
     }
+    const visible = publicPostRepo({ postRepo: posts, agentPauseGate: gate });
+    for (const kind of KINDS) {
+      const post = await findPublishedPostBySlug({ deps: { repo: visible }, input: { workspaceId: WS, slug: `post-${kind}` } }, { nowIso: now });
+      if (post) countOnce("address", post.id);
+    }
+    for (const post of await createSeoPostPort({ postRepo: posts }, { agentHold: gate }).list({ workspaceId: WS })) countOnce("sitemap", post.id);
     for (const due of routines) {
       if (fired.has(due.id) || (due.nextRunAt ?? Infinity) > Date.parse(now)) continue;
-      fired.add(due.id);
-      await (await routineService.runNow({ routineId: due.id })).completion;
+      try {
+        await (await routineService.runNow({ routineId: due.id })).completion;
+        fired.add(due.id);
+      } catch (error) {
+        // A held routine keeps its slot: the next pass asks again.
+        if (!(error instanceof RoutinePausedError)) throw error;
+      }
     }
   };
 
   const restart = () => {
     routineService.stop({});
     posts = postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {});
-    routineService = new RoutineService({ persistence }, { now: () => Date.parse(now) });
+    routineService = bootRoutines();
     routineService.setRunHandler({ handler: runRoutine });
   };
 
@@ -222,19 +249,21 @@ async function site(_required = {}, _optional = {}) {
 const counts = (snapshot: EffectCounts, leg: Leg) => ({ agent: snapshot[`${leg}:agent`], person: snapshot[`${leg}:person`] });
 
 // Why-comment — the switch is a durable hold on future effects, not a request to delete artifacts or replay work that already completed.
-test("assistant off holds existing agent artifacts while human work continues", async (t) => {
+test("assistant off holds existing agent artifacts while human work continues", async () => {
   const rig = await site();
   const { snapshots } = await exerciseHeldWork(rig.required);
   assert.deepEqual(counts(snapshots.off, "webhook"), { agent: 0, person: 1 }, "the agent webhook is held; the person's delivers once");
   assert.deepEqual(counts(snapshots.off, "post"), { agent: 0, person: 1 }, "the agent post does not go live; the person's does");
+  for (const leg of ["address", "sitemap"] as const) {
+    assert.deepEqual(counts(snapshots.off, leg), { agent: 0, person: 1 }, `the agent post is not reachable by ${leg}; the person's is`);
+    assert.deepEqual(counts(snapshots.settled, leg), { agent: 1, person: 1 }, `${leg}: the agent post appears after approval`);
+  }
   assert.equal(snapshots.off["routine:person"], 1, "the person's routine still runs");
-  await t.test("the agent-created routine is held too", { todo: ROUTINE_GATE_DEFECT }, () => {
-    assert.equal(snapshots.off["routine:agent"], 0);
-  });
+  assert.equal(snapshots.off["routine:agent"], 0, "the agent-created routine is held too");
   assert.deepEqual(await rig.artifacts(), { subscription: "active", delivery: "delivered", post: "published" }, "nothing the agent made is deleted or disabled (released and settled by the end)");
 });
 
-test("switching on after restart does not resume work until owner approval", async (t) => {
+test("switching on after restart does not resume work until owner approval", async () => {
   const rig = await site();
   const { snapshots, declined } = await exerciseHeldWork(rig.required);
   for (const phase of ["onWithoutApproval", "declined"] as const) {
@@ -243,12 +272,10 @@ test("switching on after restart does not resume work until owner approval", asy
   }
   assert.deepEqual(declined, { resumed: false, reason: "declined" });
   assert.equal(await rig.store.heldSince({ workspaceId: WS }), null, "only the approved card released the hold");
-  await t.test("the agent-created routine stays held after the restart", { todo: ROUTINE_GATE_DEFECT }, () => {
-    assert.equal(snapshots.onWithoutApproval["routine:agent"], 0);
-  });
+  assert.equal(snapshots.onWithoutApproval["routine:agent"], 0, "the agent-created routine stays held after the restart");
 });
 
-test("approved resume releases only held agent work", async (t) => {
+test("approved resume releases only held agent work", async () => {
   const rig = await site();
   const { snapshots, asked, approved } = await exerciseHeldWork(rig.required);
   assert.deepEqual(asked, ["resume_agent_work", "resume_agent_work"], "both resumes went through the owner's card");
@@ -259,8 +286,6 @@ test("approved resume releases only held agent work", async (t) => {
     assert.deepEqual(counts(snapshots[phase], "post"), { agent: 1, person: 1 }, `${phase}: the held post goes live once; the person's is not replayed`);
   }
   assert.equal(snapshots.settled["routine:person"], 1, "the person's routine is not replayed");
-  await t.test("the agent-created routine runs once, only after approval", { todo: ROUTINE_GATE_DEFECT }, () => {
-    assert.equal(snapshots.declined["routine:agent"], 0);
-    assert.equal(snapshots.settled["routine:agent"], 1);
-  });
+  assert.equal(snapshots.declined["routine:agent"], 0, "a declined card does not run the agent-created routine");
+  assert.equal(snapshots.settled["routine:agent"], 1, "the agent-created routine runs once, only after approval");
 });

@@ -26,7 +26,7 @@ test('media text: every response, even a foreign workspace 404, is private and n
 test('media text: denial writes its own 403 body and names the asset to authorize', async () => {
   const calls: unknown[] = [];
   const { app } = mediaApp(register, { authorize: async (params) => { calls.push(params); return { allowed: false, reason: 'no_grant' }; } });
-  assert.deepEqual(await dispatchJsonRequest(app, 'GET', `${BASE}/media/asset-1/text`), { status: 403, body: { error: 'media.read is required', code: 'FORBIDDEN' } });
+  assert.deepEqual(await dispatchJsonRequest(app, 'GET', `${BASE}/media/asset-1/text`), { status: 403, body: { error: { code: 'FORBIDDEN', message: 'media.read is required' } } });
   assert.deepEqual(calls, [{ principalId: 'owner', permission: 'media.read', workspaceId: WS, entityType: 'media', entityId: 'asset-1' }]);
 });
 

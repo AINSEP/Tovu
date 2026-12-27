@@ -140,7 +140,11 @@ const jwt = (length: number) => {
 };
 for (const [name, create] of Object.entries(harnesses)) {
   test(`${name}: create needs a token; blank update keeps; whitespace update never clears`, async () => {
-    for (const value of [undefined, '', ' \n ']) await assert.rejects(create().save(value), exactError(CREDENTIAL_MESSAGES.blank));
+    // A new media provider with no key at all is refused in Jini's own words naming the provider; a whitespace-only key
+    // is normalized first and still gets the shared blank message (cms provider-credential-store).
+    const noKey = name === 'media' ? 'openai needs a key before its settings can be saved.' : CREDENTIAL_MESSAGES.blank;
+    for (const value of [undefined, '']) await assert.rejects(create().save(value), exactError(noKey));
+    await assert.rejects(create().save(' \n '), exactError(CREDENTIAL_MESSAGES.blank));
     const vault = create(); const entered = jwt(4096);
     await vault.save(entered); await vault.save(''); await vault.save(undefined);
     assert.equal((await vault.read()) === entered, true, 'blank updates preserve the original bytes');

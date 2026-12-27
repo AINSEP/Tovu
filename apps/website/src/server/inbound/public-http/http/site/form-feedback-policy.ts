@@ -27,7 +27,7 @@ export const FORM_FEEDBACK = {
     const plural = retryAfterSeconds === 1 ? "" : "s";
     return `Too many submissions — please try again in ${retryAfterSeconds} second${plural}.`;
   },
-  error: "Something went wrong — please try again.",
+  error: "Your form could not be sent. Please try again in a moment.",
 };
 
 function englishPhrase({ label }: { label: string }, _optional = {}): string {

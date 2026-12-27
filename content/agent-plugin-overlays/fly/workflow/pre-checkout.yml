@@ -1,5 +1,5 @@
       - name: Verify manual dispatch SHA
-        if: github.event_name == 'workflow_dispatch'
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           RESOLVED_SHA: ${{ github.sha }}

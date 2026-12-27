@@ -56,11 +56,10 @@ const EXPECTED_DATABASE = [
     {
       // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getHealth()`
       // — connectivity + `__drizzle_migrations` readability + drift status, exactly what that
-      // method computes. Deliberately does NOT report disk headroom or interrupted-migration state
-      // despite this description's own wording — no adapter for either exists yet (disk headroom
-      // has no seam anywhere in this codebase; interrupted-migration state lives on
-      // `migrationRunsRepo`/`siteStatusRepo`, a separate port this tool does not read), so this
-      // stays a minimal, honest subset rather than fabricating fields the description implies.
+      // method computes. Deliberately does NOT report disk headroom or interrupted-migration state:
+      // no adapter for either exists yet (disk headroom has no seam anywhere in this codebase;
+      // interrupted-migration state lives on `migrationRunsRepo`/`siteStatusRepo`, a separate port
+      // this tool does not read), so the description names only what the tool returns.
       name: "database_get_health",
       description: "Check this site's database health.\nUse when: You want to check connectivity and whether the migration table can be read.\nDon't use when: You need schema snapshots or a list of unapplied changes. Use database_get_schema_state or database_list_pending_migrations.\nArguments: No arguments.\nReturns: canOpenDb, migrationsTableReadable, and driftStatus, which can be unknown.\nSide effects: Reads database status.\nFails when: ToolInputError for unexpected arguments and ForbiddenError without database.read.",
       inputSchema: NO_INPUT_SCHEMA,
@@ -171,7 +170,7 @@ const EXPECTED_TRANSFER = [
   },
 ];
 const wire = (entry: { name: string; description: string; inputSchema?: unknown }) => ({ name: entry.name, description: entry.description, inputSchema: entry.inputSchema });
-test("all thirteen descriptor names, descriptions and input schemas retain their pre-extraction bytes", () => {
+test("all thirteen descriptor names, descriptions and input schemas match the pinned literal", () => {
   const actual = [...getDatabaseAgentToolCatalog(), ...databaseTransferAgentToolCatalog].map(wire);
   assert.equal(actual.length, 13);
   assert.equal(JSON.stringify(actual), JSON.stringify([...EXPECTED_DATABASE, ...EXPECTED_TRANSFER].map(wire)));

@@ -107,6 +107,8 @@ export function App({
   useAddSiteHook?: typeof useAddSite;
   useImportWebsiteHook?: typeof useImportWebsite;
   useImportHandoffHook?: typeof useImportHandoff;
+  useDesktopOpenSiteHook?: typeof useDesktopOpenSite;
+  useDesktopSiteScreenHook?: typeof useDesktopSiteScreen;
   useFindInPageHook?: typeof useFindInPage;
   useZoomHook?: typeof useZoom;
   useRunnerNavigationHook?: typeof useRunnerNavigation;
@@ -127,13 +129,14 @@ export function App({
   return <AppProjects {...props} state={{ theme, projectState, rescanState, applySiteRecord, tabs, nav, sitesSettings }} />;
 }
 
-function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
+function AppProjects({ state,
   useProjectMutationsHook = useProjectMutations,
   useSiteToastHook = useSiteToast,
   useStartImportedHook = useStartImported,
   useAddSiteHook = useAddSite,
   useImportWebsiteHook = useImportWebsite,
-  useImportHandoffHook = useImportHandoff, ...props
+  useImportHandoffHook = useImportHandoff,
+  useDesktopOpenSiteHook = useDesktopOpenSite, ...props
 }: NonNullable<Parameters<typeof App>[0]> & { state: {
   theme: ReturnType<typeof useTheme>; projectState: ReturnType<typeof useSitesPolling>;
   rescanState: ReturnType<typeof useSiteRescan>; applySiteRecord: ReturnType<typeof useApplySiteRecord>;
@@ -171,12 +174,13 @@ function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
   return <AppNavigation {...props} state={state} imports={{ mutations, siteToast, added, liveImport, openImportPage }} />;
 }
 
-function AppNavigation({ useDesktopSiteScreenHook = useDesktopSiteScreen, state, imports, useExpanded = useExpandedMode,
+function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   useFindInPageHook = useFindInPage,
   useZoomHook = useZoom,
   useRunnerNavigationHook = useRunnerNavigation,
   useTabCloseAskHook = useTabCloseAsk,
-  useProductScreenHook = useProductScreen
+  useProductScreenHook = useProductScreen,
+  useDesktopSiteScreenHook = useDesktopSiteScreen
 }: Parameters<typeof AppProjects>[0] & { imports: {
   mutations: ReturnType<typeof useProjectMutations>; siteToast: ReturnType<typeof useSiteToast>; added: ReturnType<typeof useAddSite>;
   liveImport: ReturnType<typeof useImportWebsite>; openImportPage: ReturnType<typeof createOpenImportPage>;

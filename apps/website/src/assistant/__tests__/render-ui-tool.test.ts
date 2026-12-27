@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { A2UI_DISPLAY_ONLY_PROPERTY } from "@jini-ai/protocol/a2ui";
+import { A2UI_DISPLAY_ONLY_PROPERTY, A2UI_RENDER_RECEIPT_ACTION, A2UI_RENDER_RECEIPT_PROPERTY } from "@jini-ai/protocol/a2ui";
 import type { SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
 
@@ -85,13 +85,35 @@ function surfaceIdFromEmitted(emitted: unknown[]): string {
 const RENDERED_NOTE =
   "The surface is now visible to the administrator: on this screen's canvas or in the chat, as the Current admin screen block's 'Where drawings appear' line says (in the chat when there is no such line). Briefly describe what it shows and say where it is.";
 
+// What the model is told when the chat was sent the surface but no renderer receipt or refusal came back in time
+// (Jini agentic render-surface). It is a fact about the channel, so it says nothing about the user seeing it.
+const UNCONFIRMED_NOTE = "The visual was sent to the chat. Do not send it again. Nothing confirms it was drawn, so do not state that the user can see it.";
+const REJECTED_NOTE =
+  "The browser refused to render this — it was NOT drawn and is not visible anywhere. Fix the reported prop and try again; do not tell the user it rendered.";
+
+/** A renderer's own answer for one render: the receipt or surface-scoped refusal rides the render-receipt channel.
+ * The a2ui channel belongs to surfaces that ask a person something, so a click on it never settles a render. */
+function deliverRenderAnswer(surfaceExchanges: SurfaceExchangeStore, { surfaceId, message }: { surfaceId: string; message: unknown }) {
+  return surfaceExchanges.deliver(
+    { exchangeId: surfaceId, principalId: "principal-1", params: { message } },
+    { channel: A2UI_RENDER_RECEIPT_ACTION },
+  );
+}
+
+function drawnReceipt({ surfaceId }: { surfaceId: string }) {
+  return {
+    version: "v1.0",
+    action: { surfaceId, name: A2UI_RENDER_RECEIPT_ACTION, sourceComponentId: "root", timestamp: "2026-09-30T00:00:00.000Z", context: { renderStatus: "drawn" } },
+  };
+}
+
 test("the tool description says a drawing may land on the screen's canvas, not only in the chat", () => {
   const entry = renderUiAgentToolCatalog.find((tool) => tool.name === RENDER_UI_TOOL_ID)!;
   assert.match(entry.description, /Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas when it has one \(the Current admin screen block's 'Where drawings appear' line says which\)\./);
   assert.doesNotMatch(entry.description, /inline in the chat, built/);
 });
 
-test("returns rendered: true when nothing reports a refusal", async () => {
+test("with no receipt and no refusal the call says it was sent but unconfirmed, never that it was drawn", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const handler = buildHandler(surfaceExchanges);
   const emitted: SurfaceEmission[] = [];
@@ -99,7 +121,7 @@ test("returns rendered: true when nothing reports a refusal", async () => {
 
   const result = await call(handler, { input: { components }, emitSurface: async (surface) => void emitted.push(surface) });
 
-  assert.deepEqual(result, { rendered: true, note: RENDERED_NOTE });
+  assert.deepEqual(result, { delivered: true, renderStatus: "unconfirmed", note: UNCONFIRMED_NOTE });
   const surfaceId = surfaceIdFromEmitted(emitted);
   assert.equal(emitted.length, 2);
   assert.equal(emitted[0]!.channel, "a2ui");
@@ -108,17 +130,19 @@ test("returns rendered: true when nothing reports a refusal", async () => {
   assert.equal(created.message.version, "v1.0");
   // A chart asks nothing: the chat must not read it as "Waiting for your answer above" while this
   // call waits out its refusal grace period (demo V3, 2026-10-05).
-  assert.deepEqual(created.message.createSurface.surfaceProperties, { [A2UI_DISPLAY_ONLY_PROPERTY]: true });
+  // It also asks the renderer for a receipt, so a drawn surface can be told apart from one nobody confirmed.
+  assert.deepEqual(created.message.createSurface.surfaceProperties, { [A2UI_DISPLAY_ONLY_PROPERTY]: true, [A2UI_RENDER_RECEIPT_PROPERTY]: true });
   assert.equal(created.message.createSurface.surfaceId, surfaceId);
   assert.ok(created.message.createSurface.catalogId);
   assert.deepEqual(created.message.createSurface.dataModel, {});
   assert.deepEqual(emitted[1]!.payload, { message: { version: "v1.0", updateComponents: { surfaceId, components } } });
 });
 
-test("a button action during the grace period is not a renderer refusal", async () => {
+test("a button action during the grace period is neither a renderer refusal nor a receipt", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const handler = buildHandler(surfaceExchanges, 1000);
+  const handler = buildHandler(surfaceExchanges, 50);
   const emitted: unknown[] = [];
+  let clickDelivery: unknown;
   const pending = call(handler, { input: { components: [
     { id: "root", component: "Button", child: "label", action: { event: { name: "clicked", context: {} } } },
     { id: "label", component: "Text", text: "Continue" },
@@ -126,11 +150,14 @@ test("a button action during the grace period is not a renderer refusal", async 
     emitted.push(surface);
     if (emitted.length === 2) {
       const surfaceId = surfaceIdFromEmitted(emitted);
-      assert.deepEqual(surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: { version: "v1.0", action: { surfaceId, name: "clicked", sourceComponentId: "root", timestamp: "2026-09-30T00:00:00.000Z", context: {} } } } }, { channel: "a2ui" }), { ok: true });
+      clickDelivery = surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: { version: "v1.0", action: { surfaceId, name: "clicked", sourceComponentId: "root", timestamp: "2026-09-30T00:00:00.000Z", context: {} } } } }, { channel: "a2ui" });
     }
   } });
 
-  assert.deepEqual(await pending, { rendered: true, note: RENDERED_NOTE });
+  // A click belongs to a surface that asks a person something; this one draws and asks nothing, so the
+  // render exchange refuses it rather than reading it as a refusal or as a receipt.
+  assert.deepEqual(await pending, { delivered: true, renderStatus: "unconfirmed", note: UNCONFIRMED_NOTE });
+  assert.deepEqual(clickDelivery, { ok: false, reason: "binding-mismatch" });
   assert.equal(surfaceExchanges.size(), 0);
 });
 
@@ -148,30 +175,31 @@ test("returns rendered: false with the real reason when the browser relays a cat
 
   // Exactly the shape `A2uiSurfaceCard.tsx`'s relayed refusal takes (an `ErrorMessage`, delivered
   // through the same route a button click's `ActionMessage` would use) — not a fabricated shortcut.
-  const delivered = surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: {
-      message: {
-        version: "v1.0",
-        error: {
-          code: "VALIDATION_FAILED",
-          surfaceId,
-          path: "/components/0/categoryKey",
-          message: 'Component "root" (recharts.bar-chart) failed catalog validation: categoryKey: Required',
-        },
+  // A surface-scoped refusal lands on the render-receipt channel (older renderers post it on the a2ui channel and
+  // Jini's route retries it there), not on the channel of surfaces that wait for a person's answer.
+  const delivered = deliverRenderAnswer(surfaceExchanges, { surfaceId, message: {
+      version: "v1.0",
+      error: {
+        code: "VALIDATION_FAILED",
+        surfaceId,
+        path: "/components/0/categoryKey",
+        message: 'Component "root" (recharts.bar-chart) failed catalog validation: categoryKey: Required',
       },
-    } }, { channel: "a2ui" });
+    } });
   assert.deepEqual(delivered, { ok: true });
 
   assert.deepEqual(await pending, {
     rendered: false,
+    renderStatus: "failed",
     reason: "rejected-by-renderer",
     detail: 'Component "root" (recharts.bar-chart) failed catalog validation: categoryKey: Required',
-    note: "The browser refused to render this — it was NOT drawn and is not visible anywhere. Fix the reported prop and try again; do not tell the user it rendered.",
+    code: "VALIDATION_FAILED",
+    note: REJECTED_NOTE,
   });
 });
 
-test("with the production grace period, a relayed non-refusal answer settles the call at once as rendered", async () => {
-  // No `rejectionGraceMs` option: the real 4 s grace applies, but a relayed message ends the wait
-  // as soon as it arrives. A message that is not an `error` shape (here `null`) is not a refusal.
+test("with the production grace period, a drawn receipt settles the call at once as rendered", async () => {
+  // No `rejectionGraceMs` option: the real 4 s grace applies, but the renderer's receipt ends the wait as soon as it arrives.
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const registration = buildRenderUiRegistrations({ surfaces: { surfaceExchanges } }).find((r) => r.descriptor.id === RENDER_UI_TOOL_ID);
   assert.ok(registration);
@@ -180,8 +208,8 @@ test("with the production grace period, a relayed non-refusal answer settles the
   const pending = call(registration.handler, { emitSurface: async (surface) => void emitted.push(surface) });
   await new Promise((resolve) => setImmediate(resolve));
   const surfaceId = surfaceIdFromEmitted(emitted);
-  assert.deepEqual(surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: null } }, { channel: "a2ui" }), { ok: true });
-  assert.deepEqual(await pending, { rendered: true, note: RENDERED_NOTE });
+  assert.deepEqual(deliverRenderAnswer(surfaceExchanges, { surfaceId, message: drawnReceipt({ surfaceId }) }), { ok: true });
+  assert.deepEqual(await pending, { rendered: true, renderStatus: "drawn", note: RENDERED_NOTE });
   assert.ok(Date.now() - started < 3_000, "the call did not wait out the full grace period");
 });
 
@@ -197,26 +225,26 @@ test("falls back to a generic detail string when the relayed refusal carries no 
   await new Promise((resolve) => setImmediate(resolve));
   const surfaceId = surfaceIdFromEmitted(emitted);
 
-  const delivered = surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: {
-      message: {
-        version: "v1.0",
-        error: { code: "VALIDATION_FAILED", surfaceId },
-      },
-    } }, { channel: "a2ui" });
+  const delivered = deliverRenderAnswer(surfaceExchanges, { surfaceId, message: {
+      version: "v1.0",
+      error: { code: "VALIDATION_FAILED", surfaceId },
+    } });
   assert.deepEqual(delivered, { ok: true });
 
   assert.deepEqual(await pending, {
     rendered: false,
+    renderStatus: "failed",
     reason: "rejected-by-renderer",
     detail: "The browser rejected this surface.",
-    note: "The browser refused to render this — it was NOT drawn and is not visible anywhere. Fix the reported prop and try again; do not tell the user it rendered.",
+    code: "VALIDATION_FAILED",
+    note: REJECTED_NOTE,
   });
 });
 
 test("without a live surface channel nothing is opened and the call says why", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const result = await call(buildHandler(surfaceExchanges));
-  assert.deepEqual(result, { rendered: false, reason: "no-surface-channel", note: "No live surface channel on this execution." });
+  assert.deepEqual(result, { rendered: false, renderStatus: "failed", reason: "no-surface-channel", note: "No live surface channel on this execution." });
   assert.equal(surfaceExchanges.size(), 0);
 });
 
@@ -235,7 +263,7 @@ test("an input without components is treated as an empty list, which the A2UI sc
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const emitted: SurfaceEmission[] = [];
   const result = await call(buildHandler(surfaceExchanges), { input: {}, emitSurface: async (surface) => void emitted.push(surface) });
-  assert.deepEqual(result, { rendered: false, reason: "schema-rejected",
+  assert.deepEqual(result, { rendered: false, renderStatus: "failed", reason: "schema-rejected",
     detail: "updateComponents: Array must contain at least 1 element(s) at /updateComponents/components" });
   assert.equal(emitted.length, 1, "only the surface creation was emitted");
 });

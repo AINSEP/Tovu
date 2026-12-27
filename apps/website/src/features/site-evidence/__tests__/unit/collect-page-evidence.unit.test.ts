@@ -3,8 +3,8 @@ import test from "node:test";
 
 import type { UUID } from "@jini-ai/core/primitives";
 
-import type { ObservePageRequest, ObservePageResult, PageObservation, SiteEvidenceBrowserFactory } from "@jini-ai/diagnostics/web-evidence";
-import { SITE_EVIDENCE_LIMITS, type ObservePageOptions } from "@jini-ai/diagnostics/web-evidence";
+import type { ObservePageRequest, ObservePageResult, PageObservation, SiteEvidenceBrowserFactory } from "@jini-ai/observability/web-evidence";
+import { SITE_EVIDENCE_LIMITS, type ObservePageOptions } from "@jini-ai/observability/web-evidence";
 import { collectPageEvidence, type CollectPageEvidenceDeps } from "../../collect-page-evidence.js";
 import {
   OriginNotVerifiedError,

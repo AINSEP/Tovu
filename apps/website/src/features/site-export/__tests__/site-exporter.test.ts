@@ -1580,6 +1580,24 @@ test("exportSite: explicit inactive theme owns its manifest, HTML and assets wit
   assert.deepEqual(await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId }), before);
 });
 
+// Regression: GitHub/GitLab publishing and per-theme downloads always name the theme they export, and
+// those copies went out with no cookie banner while the live site had one.
+test("exportSite: a copy of a chosen theme keeps the site's cookie banner", async t => {
+  const deps = createRouteDeps(), outputDir = makeTmpOutputDir();
+  t.after(() => rmSync(outputDir, { recursive: true, force: true }));
+  await deps.siteConsentReady;
+  await deps.set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen,
+    principals: deps.principalRepo, authorize: deps.authorize }, input: { namespace: "core.consent", key: "enabled",
+    value: true, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
+  await exportSite({ routeDeps: deps, outputDir, themeId: "tovu-starter", includeThemePreviews: false });
+  const dom = new JSDOM(readFileSync(path.join(outputDir, "index.html"), "utf8"));
+  try {
+    const loader = dom.window.document.querySelector("script[data-jini-consent-loader]");
+    assert.ok(loader ?? dom.window.document.querySelector("#jini-consent"), "the exported home page must carry the banner or its loader");
+    if (loader) assert.ok(existsSync(path.join(outputDir, "_consent/load.js")), "the loader the page names must be in the copy");
+  } finally { dom.window.close(); }
+});
+
 test("exportSite: selected theme binds app and manifest together through the existing transport", async t => {
   const deps = createRouteDeps(), outputDir = makeTmpOutputDir();
   t.after(() => rmSync(outputDir, { recursive: true, force: true }));

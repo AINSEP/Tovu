@@ -12,6 +12,7 @@ import { makeCredentialedRequest, resolveRequestTarget, listCustomCredentials, a
 import { classifyCredentialedRequestError } from '@jini-ai/integrations/custom-credentials/credential-ports';
 import { EgressRefusedError } from '#src/platform/http/index';
 import type { DeployOpsRegistry, DeployOpsRuntime, WaitClock } from '@jini-ai/devops/deploy';
+import { confirmingLandings } from './confirm-landing.js';
 export interface DeployOpsToolDeps extends OperatorLocaleDeps {
   authorize: AuthorizeFn;
   /** Shared site ledger, injected by production; optional for credential-only consumers. */
@@ -50,8 +51,8 @@ function defaultReadSiteKey(deps: DeployOpsToolDeps): string | undefined {
 
 export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
   bindRuntimeWithPorts({ deps, makeCredentialedRequest, runtime: {
-    workspaceId:deps.workspaceId,clock:deps.clock,loadDeployOps:deps.loadDeployOps,
-    loadDeployWorkflowFiles:deps.loadDeployWorkflowFiles,waitClock:deps.waitClock,publishHistoryStore:deps.publishHistoryStore,
+    workspaceId:deps.workspaceId,clock:deps.clock,...confirmingLandings({loadDeployOps:deps.loadDeployOps,publishHistoryStore:deps.publishHistoryStore},{workspaceId:deps.workspaceId}),
+    loadDeployWorkflowFiles:deps.loadDeployWorkflowFiles,waitClock:deps.waitClock,
     credentials:{
       available:!!deps.deployOpsHttpClient,
       list:async()=> (await listCustomCredentials({repo:deps.customCredentialSetRepo},{workspaceId:deps.workspaceId})).map(c=>({label:c.label,get allowedOrigins(){return allowedOriginsFor(c);}})),

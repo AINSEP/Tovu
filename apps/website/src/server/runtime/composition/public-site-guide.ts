@@ -36,6 +36,7 @@ function effectivePublicCard({ availableTools }: { availableTools?: readonly str
     list_categories: 'List public categories', 'page.navigate': 'Open a public page',
     'page.find_elements': 'Read the published screen', 'page.scroll_to': 'Scroll to public content', 'page.highlight': 'Point to public content',
     'page.click': 'Operate reviewed page controls', 'page.fill': 'Fill a reviewed field after confirmation', 'page.select_option': 'Change a reviewed selection after confirmation',
+    'page.set_checked': 'Tick a reviewed box after confirmation',
   };
   const actions = Object.entries(labels).filter(([id]) => availableTools.includes(id)).map(([, label]) => label);
   // Preserve today's model-facing card byte-for-byte when the default CMS grants all remain.

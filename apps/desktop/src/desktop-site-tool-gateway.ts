@@ -1,7 +1,7 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
-import { maskLocalPaths } from "@jini-ai/diagnostics";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
@@ -94,10 +94,11 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
 async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   text: string; emitSurface?: SurfaceEmitter; onTerminal?: () => void;
 }, _optional = {}): Promise<ToolExecutionResult | undefined> {
-  const line = parseToolExecutionLine({ text });
+  // This stream comes from the captured site generation through its authenticated owner session.
+  const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
   if (!line) throw new Error("Malformed site tool response");
   if (line.type === "surface") { await emitSurface?.(line.emission); return undefined; }
-  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }); }
+  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }, { authenticatedPeer: true }); }
   return line.result;
 }
 

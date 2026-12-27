@@ -14,7 +14,7 @@
  * Relies on being run with `cwd` set to the package whose build it's guarding — `build` scripts
  * invoke this via a relative path (e.g. `node ../../development/scripts/check-no-linked-jini.mjs`
  * from `apps/admin`), and npm always runs package scripts with `cwd` at that package's own
- * directory, so no explicit target argument is needed.
+ * directory. Release staging also passes a directory to check the owning workspace.
  */
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
@@ -43,7 +43,7 @@ function rejectFileSpecs(manifest) {
   }
 }
 
-const cwd = process.cwd();
+const cwd = path.resolve(process.argv[2] ?? process.cwd());
 const manifest = readManifest(cwd);
 if (manifest) {
   rejectFileSpecs(manifest);
@@ -55,7 +55,7 @@ if (manifest) {
   const [result] = report.projects;
   if (result.status === "linked") {
     console.error(
-      `\nBuild blocked: ${result.linkedPackages.length} @jini-ai/* package(s) are npm-linked in ${process.cwd()}, ` +
+      `\nBuild blocked: ${result.linkedPackages.length} @jini-ai/* package(s) are npm-linked in ${cwd}, ` +
         `not installed from the registry:\n` +
         result.linkedPackages.map((name) => `  - ${name}`).join("\n") +
         `\n\nA build against a local Jini checkout only works on this machine. Run ` +

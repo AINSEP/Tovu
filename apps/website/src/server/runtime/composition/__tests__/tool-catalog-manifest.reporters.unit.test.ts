@@ -11,8 +11,8 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
 const captureOptions: { reporter?: unknown }[] = [];
-const realCapture = await import("@jini-ai/diagnostics/web-evidence/playwright-page-capture");
-mock.module("@jini-ai/diagnostics/web-evidence/playwright-page-capture", { namedExports: { ...realCapture,
+const realCapture = await import("@jini-ai/observability/web-evidence/playwright-page-capture");
+mock.module("@jini-ai/observability/web-evidence/playwright-page-capture", { namedExports: { ...realCapture,
   createPlaywrightPageCapture: (_required: unknown, options: { reporter?: unknown }) => { captureOptions.push(options); return { capture: async () => { throw new Error("unused"); } }; } } });
 const { installFirstPartyToolContributors } = await import("../tool-catalog-manifest.js");
 

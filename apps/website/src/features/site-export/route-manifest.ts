@@ -19,6 +19,8 @@ export interface RouteManifestDeps {
   /** Use the live route selection through injected readers. */
   readonly resolveActiveThemeId: () => Promise<string>;
   readonly listPublishedPosts: () => Promise<{ posts: PostRecord[] }>;
+  /** The published collection entry pages; a host with no collections omits it. */
+  readonly listPublishedEntryPages?: () => Promise<{ path: string; title: string }[]>;
   readonly resolveStorefrontProducts: () => Promise<RouteManifestProduct[]>;
 }
 
@@ -33,7 +35,7 @@ const NOT_FOUND_PROBE_BASE = "tovu-export-404-check";
 
 /**
  * Jini enumerates the host sources; missing and deliberately disabled themes remain distinct.
- * @complexity One pass over published posts, theme pages, products and active redirect rules.
+ * @complexity One pass over published posts, entries, theme pages, products and active redirect rules.
  */
 export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Record<string, never> = {}): Promise<RouteManifest> {
   const routes: ManifestRoute[] = [
@@ -52,7 +54,7 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
     },
   ];
   let theme: DiscoveredTheme;
-  return buildWithSources({
+  const manifest = await buildWithSources({
     sources: {
       readThemeAndPosts: async () => {
         const [activeThemeId, { posts: rows }] = await Promise.all([deps.resolveActiveThemeId(), deps.listPublishedPosts()]);
@@ -84,4 +86,16 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
       },
     },
   });
+  return addEntryRoutes({ manifest, entries: await deps.listPublishedEntryPages?.() ?? [] });
+}
+
+/**
+ * Jini has no entry source, so entry pages join its manifest here. Like posts they are listed only
+ * under a selected theme, and an address a redirect already claims stays the redirect's.
+ */
+function addEntryRoutes({ manifest, entries }: { manifest: RouteManifest; entries: { path: string; title: string }[] }): RouteManifest {
+  if (manifest.activeTheme === undefined) return manifest;
+  const claimed = new Set(manifest.routes.map((route) => route.path));
+  const added: ManifestRoute[] = entries.filter(({ path }) => !claimed.has(path)).map(({ path, title }) => ({ path, kind: "post", label: title }));
+  return { ...manifest, routes: [...manifest.routes, ...added] };
 }

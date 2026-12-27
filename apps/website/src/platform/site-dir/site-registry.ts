@@ -8,6 +8,7 @@ import path from "node:path";
 import { ValidationError, InitDirNotEmptyError } from "./errors.js";
 import type { InitSitePort, InitSiteRestorePort } from "./init-site.js";
 import type { CreateSiteResult, SiteBinding, SiteCreationAllocation } from "@jini-ai/core/contracts/site/platform-site-dir";
+import { redactedFailureText } from "../failure-text.js";
 import { resolveSiteDatabasePaths } from "./site-databases.js";
 import { readSiteDir } from "./read-site-dir.js";
 import { resolveSiteRoot, SITE_SELECTION_PINNED_ENV, type ResolveSiteRootOptional } from "./site-root.js";
@@ -486,13 +487,20 @@ export function siteCreationBaseForBinding(required: { binding: SiteBinding }, o
   return isInSitesWorkspace({ dir: binding.dir, workspace: createSitesWorkspace({}, { ...optional, env, cwd }) }) ? cwd : null;
 }
 
+/** The last reason logged per dir: the listing is polled, and the same fault is one log line. */
+const unlistedReasons = new Map<string, string>();
+
 /** The served install dir as a one-row listing when `tovu serve` would accept it, else nothing.
  *  @complexity O(1) — one `readSiteDir`. */
 function listServedSiteOnly(binding: SiteBinding): SiteListEntry[] {
   try {
     const { config, meta } = readSiteDir({ dir: binding.dir });
+    unlistedReasons.delete(binding.dir);
     return [{ name: binding.name, dir: binding.dir, displayName: config.name, createdAt: meta.createdAt, active: true }];
-  } catch {
+  } catch (error) {
+    const reason = redactedFailureText({ error });
+    if (unlistedReasons.get(binding.dir) !== reason) console.warn("[sites] the served site could not be listed:", reason);
+    unlistedReasons.set(binding.dir, reason);
     return [];
   }
 }

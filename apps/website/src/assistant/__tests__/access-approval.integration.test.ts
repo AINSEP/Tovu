@@ -7,7 +7,11 @@ import type { SurfaceEmission, ToolExecutionContext } from '@jini-ai/core';
 import { approvalToolHandler } from '../../contracts/core/human-confirm.js';
 
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
-function fixture({ approver = true, scopePerson = 'person' } = {}) {
+function fixture({ approver = true, scopePerson = 'person', declined }: {
+  approver?: boolean;
+  scopePerson?: string;
+  declined?: NonNullable<Parameters<typeof approvalToolHandler>[1]>['declined'];
+} = {}) {
   const controller = new AbortController();
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => 'access-card' }, defaultChannel: 'mcp-ui' }, { idleTtlMs: 1000 });
   const ctx: ToolExecutionContext = { executionId: 'e', principal: { id: 'person' }, run: { id: 'r' }, input: { confirm: true }, signal: controller.signal };
@@ -23,7 +27,7 @@ function fixture({ approver = true, scopePerson = 'person' } = {}) {
       access: { resources: [{ id: 'tools', label: 'Tool access', scope: { personId: scopePerson, siteId: 'site' }, previous: [], proposed: ['read'], revision: 'v1' }] },
     }),
     run: async () => { effects++; return { changed: true }; },
-  }, { ask: () => false, rememberKey: () => 'old-grant', remembered: {
+  }, { ...(declined ? { declined } : {}), ask: () => false, rememberKey: () => 'old-grant', remembered: {
     has: async () => { throw new Error('access cannot consult memory'); },
     grant: async () => { throw new Error('access cannot create memory'); },
   } });
@@ -76,4 +80,17 @@ test('expiry closes the access card without writes', async t => {
   assert.equal(result.executed, false); assert.equal(result.reason, 'expired');
   assert.equal(h.state().effects, 0);
   assert.deepEqual(h.answer('confirm'), { ok: false, reason: 'unknown-or-closed' });
+});
+
+test('the settings approval adapter forwards expiry and abandonment to its declined callback', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const reason of ['expired', 'abandoned'] as const) {
+    const h = fixture({ declined: decision => ({ confirmed: false, reason: decision?.reason }) });
+    const pending = h.invoke();
+    await turn();
+    if (reason === 'expired') t.mock.timers.tick(1001);
+    else h.controller.abort();
+    assert.deepEqual(await pending, { confirmed: false, reason });
+    assert.equal(h.state().effects, 0);
+  }
 });

@@ -30,8 +30,8 @@ import { processComposedBundledSourceRoot } from "#src/features/agent-plugins/__
  * @file Proves the S3 media path as production wires it, end to end, without Docker and without any
  * real cloud account: `TOVU_MEDIA_BLOB_STORE=s3` + `JINI_S3_*` env → `createMediaBlobStore` → the
  * bundled s3-compatible Agent Plugin's `s3_compatible` object-store provider (`@jini-ai/agent-plugins/s3-compatible`),
- * loaded from the composed bundle (as the build ships it) through `loadBundledObjectStoreRegistry`, signing with the
- * deploy host kit's SigV4 client and traced by `trackFetch` — the same ports `deps.ts` hands it.
+ * loaded from the composed bundle (as the build ships it) through Jini's `loadBundledObjectStoreRegistry`, signing with the
+ * deploy host kit's SigV4 client and traced by `trackFetch` — the same ports `site-deps/media-storage.ts` hands it.
  *
  * The provider's own request semantics (status handling, error texts, key encoding, SigV4 signature
  * shape, `If-None-Match` on create-only writes) are proven in the plugin's suite in Jini,
@@ -55,8 +55,6 @@ const ACCESS_KEY_ID = "test-access-key-id";
 const SECRET_ACCESS_KEY = "test-secret-access-key";
 // s3-compatible ships from @jini-ai/agent-plugins/s3-compatible: load it from the bundle the build composes.
 const BUNDLED_SOURCE_ROOT = await processComposedBundledSourceRoot();
-
-
 
 async function startFakeS3() {
   const objects = new Map();
@@ -164,7 +162,7 @@ function filesUnder(dir) {
 }
 
 /**
- * The media store exactly as `deps.ts` builds it for `TOVU_MEDIA_BLOB_STORE=s3`. The site-setting
+ * The media store exactly as `site-deps/media-storage.ts` builds it for `TOVU_MEDIA_BLOB_STORE=s3`. The site-setting
  * ports throw: the env override must never consult them.
  */
 function buildEnvS3MediaStore(required) {

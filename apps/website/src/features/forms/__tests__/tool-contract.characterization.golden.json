@@ -8,6 +8,9 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "forms collection provider providers settings external embedded public answers validation",
@@ -36,6 +39,9 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "forms contact signup survey list existing browse id name slug form built",
@@ -321,6 +327,20 @@
         }
       }
     },
+    "inputExample": {
+      "name": "Contact us",
+      "slug": "contact",
+      "fields": [
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        }
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form contact survey signup build create new questions fields dropdown",
@@ -620,6 +640,13 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "expectedVersion": 1,
+      "name": "Contact our team"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form edit change existing update fields recipients send email notify notification notifications submissions address recipient inbox forward",
@@ -676,6 +703,12 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "status": "active"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form enable disable turn off retire deactivate activate",
@@ -727,6 +760,11 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submitted submissions contact responses replies entries messages people sent enquiries",
@@ -771,6 +809,12 @@
         }
       }
     },
+    "inputExample": {
+      "formId": "example-form",
+      "submissionId": "example-submission"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submission response reply entry message detail",
@@ -815,6 +859,9 @@
         }
       }
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "form submission delivery deliveries destination destinations sheet spreadsheet sent reached status retry retrying failed attempts",
@@ -851,6 +898,9 @@
         }
       }
     },
+    "inputExample": {},
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "form submissions pull import fetch sync bring new entries signups waitlist hosting host waiting",

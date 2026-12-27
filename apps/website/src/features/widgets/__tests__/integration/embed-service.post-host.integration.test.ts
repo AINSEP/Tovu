@@ -11,7 +11,8 @@ import { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";
 import { InMemoryContentTypeRepo, NoopContentTypeIndexProvisioner } from "@jini-ai/cms/content-types";
 import { registerContentType } from "#src/features/content-types/write-service";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { InMemoryEntryRepo, createEntry } from "@jini-ai/cms/entries";
+import { InMemoryEntryRepo, createEntry, toEntryOutbox } from "@jini-ai/cms/entries";
+import { randomUUID } from "node:crypto";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
@@ -126,7 +127,7 @@ async function makeWidgetAreaHost(repos: ReturnType<typeof makeSharedRepos>): Pr
     workspaceId: WORKSPACE_ID,
   });
   const areaCreated = await createEntry({
-    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse(NOW) }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: new InMemoryOutbox() },
+    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse(NOW) }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: new InMemoryOutbox(), clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: ACTOR.principalId,
       actor: { id: ACTOR.principalId, kind: "user" },

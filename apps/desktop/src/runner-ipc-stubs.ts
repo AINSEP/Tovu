@@ -19,10 +19,8 @@
  * handler to register and no stub to write. The two chat channels have no sender until phase 2;
  * `runner:sites:history` is sent by the app menu (`main/boot/boot-sequence.ts`).
  *
- * **The channel literals below are INLINED rather than read from `src/contracts/*.ts`.** This is
- * CommonJS main-process code and those are TypeScript; the compiled `dist/contracts/*.js` exists
- * only after a build, and the stubs must be registerable from a source checkout. Same trade
- * `src/speech/preload-speech.cts` makes. `runner-ipc-stubs.test.ts` parses the contract sources
+ * **The channel literals below are INLINED rather than read from `src/contracts/*.ts`,** the same
+ * trade `src/speech/preload-speech.cts` makes. `runner-ipc-stubs.test.ts` parses the contract sources
  * and fails if any literal here drifts from them, so the contracts stay the source of truth.
  */
 

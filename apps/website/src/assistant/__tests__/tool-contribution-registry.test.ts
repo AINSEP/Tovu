@@ -232,6 +232,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "menus",
     "newsletter",
     "newsletter-delivery",
+    // 2026-12-22: the card-gated subscriber import over the package's import service.
+    "newsletter-import",
     "pages",
     // 2026-10-22 (round 2): raw-HTML email templates on Pages storage (`features/email-templates`).
     "email-templates",
@@ -242,6 +244,14 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "plugin-source",
     "agent-plugins-install",
     "skills-install",
+    // 2026-12-22: five single-tool domains installed right after `skills-install`, in this order â€”
+    // list/switch/remove installed skills, preview what a plugin adds to a draft, save a theme's
+    // original, read the extra file-access folder, check a saved publish key.
+    "skills-manage",
+    "plugin-preview",
+    "theme-save-original",
+    "fs-custom-root",
+    "publish-credential-verify",
     "post",
     // 2026-10-03 (landed in 5ec1a964d): post preview rendering, own key beside `post`.
     "post-preview",
@@ -268,6 +278,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "site-guide",
     // 2026-11-23 (9ab2fbb4f, H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
     "agent-pause",
+    // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
+    "admin-status",
     // bf3cea774 (bt2-todos): site-update tools; the domain registers always, the runtime is host-composed.
     "site-update",
     // 2026-10-11 (7d5f99033): `assistant_chats_list`/`assistant_chats_read`.
@@ -317,6 +329,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     // theme and provider-delete parity domains, all from `installAdminParityTools`.
     "external-mcp-grants",
     "media-usage",
+    // 2026-12-22: the setter for a video's .vtt caption track.
+    "media-captions",
     "sites-admin",
     "theme-held-back",
     "media-provider-delete",
@@ -379,8 +393,9 @@ test("registration order is deterministic across repeated installs, not just sta
 });
 
 // ---------------------------------------------------------------------------
-// 3. Duplicate-tool-id rejection â€” buildAssistantToolRegistrations refuses a shared id
-//    regardless of whether both owners are legacy DOMAIN_SLICES entries or registry contributors
+// 3. Duplicate-tool-id handling â€” buildAssistantToolRegistrations keeps the FIRST owner of a shared id and
+//    reports the later one (f8f63c1c9d, 2026-12-11), regardless of whether each owner is a legacy
+//    DOMAIN_SLICES entry or a registry contributor
 // ---------------------------------------------------------------------------
 
 // Since f8f63c1c9d a duplicate id no longer aborts the whole catalog: the first owner keeps the id,
@@ -426,6 +441,12 @@ test("a registry contributor colliding with a legacy DOMAIN_SLICES id is handled
   // If the in-chat UI slices are ever removed too, `DOMAIN_SLICES` becomes empty and the legacy seam
   // ceases to exist â€” at which point DELETE this test rather than contriving a fixture for it. A
   // test that proves a seam still behaves correctly is worthless once there is no seam.
+  const build = (options: { reporter?: ReturnType<typeof testToolReporter> }) =>
+    buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined, options: { contributions, ...options } })
+      .filter((row) => row.descriptor.id === DEMO_CHOICES_TOOL_ID);
+  const [real] = build({});
+  assert.ok(real, "the legacy demo-choices tool is assembled before any impersonator exists");
+
   contributions.contributors.register({ contribution: fakeContributor("impersonator", [DEMO_CHOICES_TOOL_ID]) });
   const reporter = testToolReporter();
   const incidents = duplicateIncidents({ reporter }, { t });

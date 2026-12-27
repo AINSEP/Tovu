@@ -93,3 +93,14 @@ test("failed migration still disposes the snapshot copy before rejecting", async
   await assert.rejects(rehearse({ artifactRef: ARTIFACT, fromVersion: "1.2.0", toVersion: "1.3.0" }), error => error === failure);
   assert.deepEqual(events, ["migrated", "disposed"]);
 });
+
+test("a rehearsal that throws is logged with its cause, paths masked, and the person's message is unchanged", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const { checkCandidate } = createCandidateReadiness({ rehearseMigration: async () => { throw new Error("copy failed at /secret/path/content.db"); } });
+  const answer = await checkCandidate({ artifactRef: ARTIFACT, fromVersion: "1.2.0", toVersion: "1.3.0" });
+  assert.equal(answer.status, "blocked");
+  assert.match(answer.status === "blocked" ? answer.reason : "", /could not be tried on a copy/);
+  const line = warn.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+  assert.match(line, /copy failed at/);
+  assert.doesNotMatch(line, /secret\/path/);
+});

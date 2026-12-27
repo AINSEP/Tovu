@@ -1,6 +1,6 @@
 import { createSiteInspectionAgentToolCatalog } from "@jini-ai/cms/site-inspection/agent-tools";
-import { MAX_PATH_LENGTH } from "@jini-ai/diagnostics/web-evidence";
-import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { MAX_PATH_LENGTH } from "@jini-ai/observability/web-evidence";
+import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/observability/web-evidence/page-body";
 
 /**
  * @file The Site Inspection domain's agent-tool catalog, instantiating SPEC-016 REQ-22's

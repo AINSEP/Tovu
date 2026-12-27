@@ -3,7 +3,7 @@ import { createClosingResponder } from "#src/server/inbound/shared/observability
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";

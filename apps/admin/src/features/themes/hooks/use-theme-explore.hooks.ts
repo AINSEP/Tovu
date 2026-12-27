@@ -467,6 +467,11 @@ function readPathFor(
   return pending !== null && pending.themeId === themeId ? pending.path : selected;
 }
 
+/** The hash to save against, or none when the server cannot check one. */
+function loadedThemeFileVersion({ content, hash, supportsExpectedHash }: Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>, _optional = {}) {
+  return { content, hash: supportsExpectedHash ? hash : undefined };
+}
+
 /** `OpenFileSnapshot` plus the view: what a `?file=`/`?page=` reselect decides against (see {@link requestedSelectionMove}). */
 export interface SelectionHoldSnapshot extends OpenFileSnapshot {
   view: ThemeExploreView;
@@ -799,10 +804,12 @@ function openUnreadableFile({ path, setSelected, setPendingSelection, setSource,
   setLoadedFile(null);
 }
 
-export function useThemeExplore(
-  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
-  { pageId, fileId }: ThemeExploreOptions = {},
-): ThemeExploreController {
+/** A save is based on the loaded bytes. Forward the version only when it belongs to that buffer. */
+function expectedThemeFileVersion({ savedSource, version }: { savedSource: string; version: { content: string; hash?: string | undefined } }) {
+  return version.content === savedSource && version.hash !== undefined ? { expectedHash: version.hash } : {};
+}
+
+function useCachedThemeReads({ themeId, port }: { themeId: string; port: ThemeExplorePort }): ThemeExplorePort {
   const detailKey = useMemo(() => ["themes", "detail", themeId] as const, [themeId]);
   // One definition of "read this theme's detail", used both as the loader's own default fetch and by
   // `cachedReads.getThemeDetail` below for any id.
@@ -813,10 +820,17 @@ export function useThemeExplore(
   // No default fetch: every file read names its own `["themes", "file", id, path]` key and fetch (see
   // `cachedReads.getThemeFile`), so an argument-less `load()` here would be a bug — the loader rejects it.
   const sourceLoader = useCachedLoader<Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>>({ key: sourceKey }, { staleTime: 0 });
-  const cachedReads = useMemo<ThemeExplorePort>(() => ({ ...port,
+  return useMemo<ThemeExplorePort>(() => ({ ...port,
     getThemeDetail: ({ themeId: id }, _options = {}) => detailLoader.load({ key: ["themes", "detail", id], fetch: detailFetchFor(id) }),
     getThemeFile: ({ themeId: id, path }, _options = {}) => sourceLoader.load({ key: ["themes", "file", id, path], fetch: () => port.getThemeFile({ themeId: id, path }) }),
   }), [port, detailLoader, sourceLoader, detailFetchFor]);
+}
+
+export function useThemeExplore(
+  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
+  { pageId, fileId }: ThemeExploreOptions = {},
+): ThemeExploreController {
+  const cachedReads = useCachedThemeReads({ themeId, port });
   const listingKey = useMemo(() => ["themes", "explore", themeId] as const, [themeId]);
   const fetchListing = useCallback(() => fetchThemeExploreState({ themeId, port: cachedReads }), [themeId, cachedReads]);
   const listingQuery = useFetchQuery({ key: listingKey, fetch: fetchListing }, { staleTime: 0 });
@@ -828,6 +842,9 @@ export function useThemeExplore(
   const [view, setView] = useState<ThemeExploreView>("preview");
   const [source, setSource] = useState("");
   const [savedSource, setSavedSource] = useState("");
+  // The server's hash of the last text it read or wrote, kept with that text. Save sends it only while
+  // that text is still `savedSource`, so a buffer from anywhere else is never checked against it.
+  const savedVersionRef = useRef<{ content: string; hash: string | undefined }>({ content: "", hash: undefined });
   // The theme and path `source`/`savedSource` were last set from by a read, save or text-returning
   // reset (see `sourceLoaded`). Keyed by theme too, so opening another theme at the same path does not
   // count as loaded before that theme's own read lands. A rename of that file moves it along (see
@@ -978,6 +995,7 @@ export function useThemeExplore(
         setPendingSelection(null);
         setSource(r.content);
         setSavedSource(r.content);
+        savedVersionRef.current = loadedThemeFileVersion(r);
         setLoadedFile({ themeId, path: readPath });
       })
       .catch((e) => {
@@ -1063,11 +1081,13 @@ export function useThemeExplore(
     if (path === null) return;
     const generation = openFileTextSettlement.next();
     try {
-      const { content } = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const read = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const { content } = read;
       if (!openFileTextSettlement.isCurrent({ generation })) return;
       if (!shouldAdoptRefreshedText({ started, current: openFileRef.current, content })) return;
       setSource(content);
       setSavedSource(content);
+      savedVersionRef.current = loadedThemeFileVersion(read);
     } catch (e) {
       if (!openFileTextSettlement.isCurrent({ generation }) || !isSameOpenFile(openFileRef.current, started)) return;
       setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
@@ -1101,11 +1121,15 @@ export function useThemeExplore(
     setSaving(true);
     setError(null);
     try {
-      await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
+      const options = expectedThemeFileVersion({ savedSource, version: savedVersionRef.current });
+      const written = await write.mutate({ input: () => port.putThemeFile({ themeId, path: selectedPath, content: source }, options) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
       const current = openFileRef.current;
       if (current.themeId !== themeId) return;
       // Reopening the same path or resetting it creates a different buffer.
-      if (hasSameLoadedBuffer(current, selectedPath, loadedFile)) setSavedSource(source);
+      if (hasSameLoadedBuffer(current, selectedPath, loadedFile)) {
+        savedVersionRef.current = { content: source, hash: written.hash };
+        setSavedSource(source);
+      }
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
       reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save file"));
@@ -1115,7 +1139,7 @@ export function useThemeExplore(
       setSaving(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, loadedFile, sourceLoaded, selectedReadable, source, port, refreshModifiedState, reportCurrentThemeWriteError]);
+  }, [themeId, selected, loadedFile, sourceLoaded, selectedReadable, source, savedSource, port, refreshModifiedState, reportCurrentThemeWriteError]);
 
   const adoptResetContent = useCallback(({
     content, current, started, themeId, path,

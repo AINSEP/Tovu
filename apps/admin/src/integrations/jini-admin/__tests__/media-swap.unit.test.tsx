@@ -43,7 +43,8 @@ describe('Jini media host integration', () => {
   it('renders the HTTP library with the host kit, writes partial metadata and refreshes', async () => {
     let current = { ...item };
     const fetch = vi.fn(async (_url: string, init: RequestInit) => {
-      if (init.method === 'PATCH') { current = { ...current, ...JSON.parse(String(init.body)) }; return new Response(JSON.stringify({ media: current })); }
+      // Like the server: the guard is not a stored field, and a save bumps the stored version.
+      if (init.method === 'PATCH') { const { expectedVersion: _guard, ...patch } = JSON.parse(String(init.body)); current = { ...current, ...patch, version: current.version + 1 }; return new Response(JSON.stringify({ media: current })); }
       return new Response(JSON.stringify({ media: [current] }));
     });
     vi.stubGlobal('fetch', fetch);
@@ -59,7 +60,7 @@ describe('Jini media host integration', () => {
     const title = await screen.findByRole('textbox', { name: 'Title' });
     fireEvent.change(title, { target: { value: 'Renamed' } }); fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Renamed' });
-    expect(fetch.mock.calls.find(([, init]) => init.method === 'PATCH')?.[1]).toMatchObject({ credentials: 'same-origin', body: JSON.stringify({ title: 'Renamed' }) });
+    expect(fetch.mock.calls.find(([, init]) => init.method === 'PATCH')?.[1]).toMatchObject({ credentials: 'same-origin', body: JSON.stringify({ title: 'Renamed', expectedVersion: 1 }) });
     // The optional replacement affordance is owned by Jini. Host capability and
     // request wiring are asserted independently in media-ports.unit.test.ts.
   }, 20000);

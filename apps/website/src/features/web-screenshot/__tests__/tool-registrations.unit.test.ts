@@ -14,7 +14,7 @@ import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "#src/assistant/admin-command-surface";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
-import { buildWebScreenshotRegistrations, contributeWebScreenshotTools, webScreenshotDerivedRisk, type WebScreenshotToolDeps } from "@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations";
+import { buildWebScreenshotRegistrations, contributeWebScreenshotTools, webScreenshotDerivedRisk, type WebScreenshotToolDeps } from "@jini-ai/observability/web-evidence/web-screenshot/tool-registrations";
 import type { PageCapturePort } from "@jini-ai/core/contracts/site/web-screenshot";
 import { createWebScreenshotService, readWebScreenshotInput, WEB_SCREENSHOT_TOOL_ID, type WebScreenshotPorts } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";

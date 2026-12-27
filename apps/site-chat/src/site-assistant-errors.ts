@@ -11,9 +11,9 @@ import { createSiteChatI18n } from "./site-chat-i18n";
  *  otherwise see an empty reply and no hint that anything went wrong. */
 export const NO_REPLY_REASON = "the assistant sent no reply";
 
-/** An empty reason selects {@link visitorFacingError}'s fixed recovery wording: used for a broken,
- *  invalid or interrupted reply stream, whose own error text is never shown to visitors.
- * The transport now gives each stream failure a fixed reason and retains the raw cause privately. */
+/** Added under a reply that stopped at a limit, so the visitor can ask for the rest. */
+export const CUT_OFF_NOTE = "This reply reached a limit and is not complete. Ask for the rest.";
+
 /** `fetch` rejects with a bare `TypeError` on a network failure; its message is browser-specific
  *  ("Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."). */
 const NETWORK_FAILURE = /failed to fetch|load failed|networkerror/i;
@@ -24,7 +24,7 @@ export function isVisitorNetworkFailure({ error }: { error: unknown }): boolean 
 
 /** Failures are worded here, before either widget has a translator to pass in, so this reads the
  *  page language itself. Without a page (server-side tests) it stays English. */
-function visitorTranslator(): ReturnType<typeof createSiteChatI18n>["t"] {
+export function visitorTranslator(): ReturnType<typeof createSiteChatI18n>["t"] {
   const page = typeof document === "undefined" ? ({ documentElement: { lang: "en" } } as Document) : document;
   return createSiteChatI18n({ document: page }).t;
 }

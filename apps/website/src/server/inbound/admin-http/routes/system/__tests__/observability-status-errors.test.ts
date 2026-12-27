@@ -15,10 +15,10 @@ for (const method of ["get", "post"] as const) test(`observability ${method} own
   const logs = t.mock.method(console, "error", () => {});
   const tracker = { error: (...args: unknown[]) => reports.push(args) };
   const app = express();
-  registerAdminObservabilityStatusRoute({ errors: routeErrors, app, deps: portFake<AdminObservabilityStatusDeps>({ workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "owner" }), observabilityEnabled: () => { throw cause; }, sendTelemetryTest: async () => { throw cause; }, tracker }) });
+  registerAdminObservabilityStatusRoute({ errors: routeErrors, app, deps: portFake<AdminObservabilityStatusDeps>({ workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "owner" }), observabilityEnabled: () => { throw cause; }, runSelfTest: async () => { throw cause; }, tracker }) });
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: "owner" }; res.locals.adminFailureTracker = tracker;
-  const path = method === "get" ? "observability-status" : "observability/test-error";
+  const path = method === "get" ? "observability-status" : "observability/self-test";
   await extractRouteHandler(app, method, `/api/admin/v1/workspaces/:workspaceId/system/${path}`)({ params: { workspaceId: "ws" } }, res);
   const body = capture.jsonBody as { errorId: string };
   assert.equal(capture.statusCode, 500);

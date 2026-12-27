@@ -120,7 +120,7 @@ test("the real daemon refuses discovery without a live run", async (t) => {
     // A daemon token is intentionally not a live run credential. Do not serve the site's catalog.
     const runless = await fetch(`${baseUrl}${route}`, { headers: { authorization: `Bearer ${DAEMON_TOKEN}` } });
     assert.equal(runless.status, 404, `${route} must require a live run`);
-    assert.deepEqual(await runless.json(), { error: "a live run is required" });
+    assert.deepEqual(await runless.json(), { error: { code: "NOT_FOUND", message: "a live run is required" } });
   }
 });
 

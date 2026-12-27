@@ -77,9 +77,9 @@ export function useWiredAdminExecutionCredential(
   const port = useMemo<AdminExecutionCredentialPort>(() => ({
     ...defaultAdminExecutionCredentialPort,
     loadAdminExecutionCredential: () => loadAdminExecutionCredential({ providerId }),
-    // The key-only button has no provider in its patch, so address that row in the request.
-    saveAdminExecutionCredential: ({ patch }) => patch.apiKey !== undefined && patch.providerId === undefined
-      ? saveAdminExecutionCredential(patch, { providerId })
+    // Address the same provider in both the save request and the following credential read.
+    saveAdminExecutionCredential: ({ patch }) => patch.apiKey !== undefined
+      ? saveAdminExecutionCredential(patch, { providerId: patch.providerId === undefined ? providerId : patch.providerId })
       : defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch }),
   }), [providerId]);
   return useAdminExecutionCredential({ input: { ...input, locale }, port, useExecutionCredentialHook: useExecutionCredential }, {});

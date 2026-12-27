@@ -7,7 +7,7 @@ import { createFakeRecentServerErrorsPort } from "@jini-ai/admin/screens/observa
 import type { ObservabilityStatusController } from "@jini-ai/admin/screens/observability/hooks/use-observability-status.hooks";
 import type { RecentServerErrorRow, RecentServerErrorsController } from "@jini-ai/admin/screens/observability/hooks/use-recent-server-errors.hooks";
 
-/** @file The Recent errors tab, driven through both hook seams — no fetch, no real port. */
+/** @file The Errors and crashes tab (recent server errors), driven through both hook seams — no fetch, no real port. */
 
 const statusController: ObservabilityStatusController = { status: { enabled: false, serviceName: null }, error: null, t: (key: string) => key, locale: "en" };
 
@@ -46,7 +46,8 @@ async function openRecentErrors(controller: RecentServerErrorsController) {
   const useErrors = vi.fn(() => controller);
   render(<Observability useObservabilityStatusHook={() => statusController} useRecentServerErrorsHook={useErrors} useQueriesTabHook={() => ({ visible: false, readOnly: true })} />);
   expect(useErrors).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: "Recent errors" }));
+  // Jini 0.7.48 moved the recent errors under the "Errors and crashes" tab.
+  await userEvent.click(screen.getByRole("button", { name: "Errors and crashes" }));
   return screen.getByRole("region", { name: "Recent server errors" });
 }
 

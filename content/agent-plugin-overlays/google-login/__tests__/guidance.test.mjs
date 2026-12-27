@@ -11,6 +11,7 @@ const section = heading => guidance.split(`\n## ${heading}\n`)[1]?.split('\n## '
 test('Tovu members guidance preserves configured base paths, requires first-link proof and explains unlink', () => {
   const members = section('Tovu members');
   assert.match(members, /configured canonical address/);
+  assert.match(members, /card shows the exact Authorized redirect URI/);
   assert.match(members, /const callback = new URL\(configuredSiteAddress\)/);
   assert.match(members, /encodeURIComponent\(workspaceId\)/);
   assert.match(members, /target: "google-login-oauth-client"/);

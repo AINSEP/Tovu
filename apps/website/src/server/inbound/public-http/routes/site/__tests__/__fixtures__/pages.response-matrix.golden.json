@@ -459,8 +459,8 @@
     "setCookieNames": [],
     "reportOnlySha1": "e79a79af082c9c2df0f9a3159aacee144fda5970",
     "attemptIds": 0,
-    "bodyBytes": 42046,
-    "bodySha1": "c2e70be248785a8458defbeaff308c00d929f4df"
+    "bodyBytes": 41969,
+    "bodySha1": "8391ad93033ce4392859a883a579e6364e557ed3"
   },
   "default theme: post": {
     "status": 200,
@@ -628,6 +628,7 @@
     "/\\/_more\\/[^/]+\\/[^/]+\\/?$/ (1)",
     "/\\/page\\/[^/]+\\/?$/ (1)",
     "/ (1)",
+    "/:typeKey/:slug (1)",
     "/^\\/[^/]+\\/.+/ (1)",
     "/:slug (1)"
   ],

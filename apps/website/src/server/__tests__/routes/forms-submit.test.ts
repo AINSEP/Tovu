@@ -1,6 +1,6 @@
 import { createComposedIncidentReporter, assertRecordedIncidentId } from "../helpers/route-incident-reporter.js";
 import type { Request } from "express";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import http, { createServer } from "node:http";
@@ -860,6 +860,10 @@ for (const html of [false, true]) {
     assert.match(text, /Contact the site owner with this error ID before sending the form again\./);
     const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
     assert.ok(text.includes(errorId));
+    if (!html) {
+      const { error } = JSON.parse(text) as { error: { code: string; details: { errorId: string } } };
+      assert.deepEqual([error.code, error.details.errorId], ["INTERNAL_ERROR", errorId]);
+    }
     assert.equal(incidents.entries.length, 1);
     assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, errorId);
 

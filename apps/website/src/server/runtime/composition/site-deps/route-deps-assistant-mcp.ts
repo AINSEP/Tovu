@@ -1,5 +1,5 @@
-import { createAgentPauseGate, sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
 import { observed } from "@jini-ai/core/errors/idioms";
+import { createAgentPauseGate, sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { SiteStore } from "../open-site-store.js";

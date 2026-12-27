@@ -148,7 +148,7 @@ test("the bound supervisor callback cleans up park and crash exits and warns onc
   ]);
   assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.incidentId, errorId);
-  assert.match(source, /siteMaintenanceTimer = startPeriodicWork\(\{ ms: 30_000,/, "the maintenance scheduler keeps its 30-second cadence");
+  assert.match(source, /siteMaintenanceTimer = startPeriodicWork\(\{ ms: 30_000, run:/, "the maintenance scheduler keeps its 30-second cadence");
   assert.match(source, /siteMaintenanceTimer\?\.cancel\(\)/, "site lifecycle cleanup cancels the maintenance scheduler");
 });
 

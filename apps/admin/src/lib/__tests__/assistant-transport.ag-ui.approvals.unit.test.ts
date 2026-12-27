@@ -259,7 +259,7 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     await refused.route(APPROVE_CALL);
     await refused.route(APPROVE_CALL);
     await flush();
-    expect(JSON.parse(golden.refusal.body), "the server's refusal is the sentence the dock shows").toEqual({ error: EXPIRED_APPROVAL_MESSAGE });
+    expect(JSON.parse(golden.refusal.body), "the server's refusal is the sentence the dock shows").toEqual({ error: { code: "BAD_REQUEST", message: EXPIRED_APPROVAL_MESSAGE } });
     expect(refused.rec.errors.map((error) => error.message), "the refusal shows the plain sentence once").toEqual([EXPIRED_APPROVAL_MESSAGE]);
     expect(refused.posts).toHaveLength(2);
     expect(refused.rec.dones, "a refused resume cannot settle the canonical run").toEqual([]);

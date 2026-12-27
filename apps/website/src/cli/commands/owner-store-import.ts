@@ -13,7 +13,7 @@ import type { ProjectKeyTransaction } from "@jini-ai/core/contracts/site/project
 
 export type LegacyImportStatus = "new" | "imported" | "already-imported" | "conflict" | "unsupported" | "rejected";
 export type LegacyImportReason = "different-secret" | "label-taken" | "kind" | "owner"
-  | "source-control-unavailable" | "invalid-meta" | "invalid-record" | "context" | "conflict";
+  | "source-control-unavailable" | "unreadable" | "invalid-meta" | "invalid-record" | "context" | "conflict";
 export interface LegacyImportItem {
   id: string; label: string; kind: string; provider: string | null; status: LegacyImportStatus; reason?: LegacyImportReason;
 }
@@ -30,6 +30,9 @@ export const EMPTY_IMPORT: LegacyImportReport = Object.freeze({ applied: false, 
  * they are listed as unsupported too instead of landing as keys nothing can select.
  */
 const PROJECT_KINDS: ReadonlySet<string> = new Set(["vendor", "source-control"]);
+
+/** What the label index compares: a project row, or an entry this import already plans to write. */
+type LabelKey = Pick<VaultSummary, "kind" | "provider" | "label">;
 
 interface ProjectTarget { vault: SecretsVaultService; workspaceId: string; transaction: ProjectKeyTransaction; rows: VaultSummary[] }
 
@@ -48,12 +51,12 @@ type PlannedEntry = { entry: VaultArchiveEntry; item: LegacyImportItem };
  * @example const report = await importLegacyKeys({ snapshot, target }, { apply: false });
  */
 export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyOwnerSnapshot; target: ProjectTarget },
-  { apply = false, mapEntry }: { apply?: boolean; mapEntry?: EntryMapper } = {}): Promise<LegacyImportReport> {
+  { apply = false, mapEntry, unreadable }: { apply?: boolean; mapEntry?: EntryMapper; unreadable?: ReadonlySet<string> } = {}): Promise<LegacyImportReport> {
   const planned: PlannedEntry[] = [];
   const ids = new Set<string>();
   const labels = new Set<string>();
   for (const source of snapshot.entries) {
-    const row = await prepareEntry({ source, target, mapEntry });
+    const row = await prepareEntry({ source, target, mapEntry, unreadable });
     if (row.item.status === "new") reserveEntry({ row, ids, labels });
     planned.push(row);
   }
@@ -67,7 +70,8 @@ export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyO
   return { applied: items.some(item => item.status === "imported"), items, pending: pendingSites({ snapshot }) };
 }
 
-async function prepareEntry({ source, target, mapEntry }: { source: VaultArchiveEntry; target: ProjectTarget; mapEntry?: EntryMapper }): Promise<PlannedEntry> {
+async function prepareEntry({ source, target, mapEntry, unreadable }: { source: VaultArchiveEntry; target: ProjectTarget; mapEntry?: EntryMapper; unreadable?: ReadonlySet<string> }): Promise<PlannedEntry> {
+  if (unreadable?.has(source.id)) return { entry: source, item: { ...itemIdentity({ entry: source }), status: "unsupported", reason: "unreadable" } };
   let entry = source;
   try {
     if (mapEntry) entry = await mapEntry(source);
@@ -133,9 +137,10 @@ async function sameKey({ entry, existing, target }: { entry: VaultArchiveEntry; 
 
 /** The project's vendor/source-control label index (`secrets_vault_group_label`): one label per kind
  * and provider group (every imported row is host-owned and principal-free). A dry run reports it
- * instead of letting the write's rollback fail every row.
+ * instead of letting the write's rollback fail every row. `row` is a project row or an earlier
+ * entry of this same import.
  */
-function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: VaultSummary }): boolean {
+function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: LabelKey }): boolean {
   return row.kind === entry.kind && row.provider === entry.provider && row.label === entry.label;
 }
 

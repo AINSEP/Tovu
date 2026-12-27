@@ -13,7 +13,10 @@ interface ResealCredentialsDeps extends VaultCredentialKeyDeps {
   sealer: Pick<SecretSealerPort, "seal" | "open">; key: RootKeyHandle; previous: Pick<SecretSealerPort, "open">;
   /** Host codec normalizes legacy rows or rotates ordinary rows through Jini, with CAS. */
   resealRecord: (input: { record: VaultRecord; previous: Pick<SecretSealerPort, "open"> }) => Promise<void>;
+  /** Sealed values the column scan does not find; moved in the same transaction as the rest. */
+  alongside?: () => Promise<{ resealed: number; unreadable: number }>;
 }
+const nothingAlongside = async () => ({ resealed: 0, unreadable: 0 });
 const OPTIONAL_ENVELOPES = new Set(["site-assistant", "personal-execution", "media-provider", "publish-peer"]);
 
 /** Lock workspaces in a deterministic order, matching every Jini vault writer and boot normalization. */
@@ -111,7 +114,8 @@ export async function resealVaultCredentialsOpeningUnder(deps: ResealCredentials
       moves.push({ value, previous: deps.previous });
     } else unreadable += 1;
   }
-  const resealed = await deps.kernel.transaction(async () => {
+  const { alongside = nothingAlongside } = deps;
+  return deps.kernel.transaction(async () => {
     await lockWorkspaces({ deps, values });
     const eligible = new Set(await currentValues({ deps, values: moves.map(move => move.value) }));
     let moved = 0;
@@ -119,9 +123,9 @@ export async function resealVaultCredentialsOpeningUnder(deps: ResealCredentials
       if (!eligible.has(value)) continue;
       moved += await resealVaultValue({ deps, value, previous });
     }
-    return moved;
+    const others = await alongside();
+    return { resealed: moved + others.resealed, unreadable: unreadable + others.unreadable };
   });
-  return { resealed, unreadable };
 }
 
 /** Normalize vault records through their owner; unknown columns retain full-envelope verification. */

@@ -1,4 +1,4 @@
-import { createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/observability/web-evidence/playwright";
 import { playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 
 export function createPublicBrowserPool(_required = {}, _optional = {}) {

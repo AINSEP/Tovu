@@ -1,4 +1,5 @@
 /** Warm children delegate Sites management to the original dev host, never own another pool. */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Express, Response } from 'express';
 import { requestLoopbackHttp } from '@jini-ai/platform/net';
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -32,9 +33,12 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
       const suffix = req.originalUrl.slice(prefix.length);
       const target = `${origin}/api/admin/v1/workspaces/${encodeURIComponent(hostWorkspace)}/system/sites${suffix}`;
       const timeoutMs = req.method === 'POST' && /\/activate\/?(?:\?|$)/.test(suffix) ? DEV_WARM_SITE_CONTROL_MS : 55_000;
+      // express.json() leaves `{}` on every request it skips, GET included. The loopback client sends a
+      // GET body unframed, so the host would read it as the start of a second request and answer 400.
+      const relaysBody = !['GET', 'HEAD'].includes(req.method) && req.body !== undefined;
       const reply = await requestLoopbackHttp({ url: target, method: req.method,
         headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' },
-        ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
+        ...(relaysBody ? { body: JSON.stringify(req.body) } : {}),
       }, { certificate: tls.credentials?.cert, timeoutMs });
       sendHostReply({ res, reply, suffix, method: req.method, binding });
     } catch (error) {
@@ -42,7 +46,7 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
         sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, { operation: 'warm-sites:control', message: 'The dev site manager is unavailable. Return to the original dev server.' });
       } catch { /* Keep the original failure path if diagnostics fail. */
         console.warn('tovu dev: warm site management host is unavailable.', '[diagnostic unavailable]');
-        res.status(503).json({ error: 'The dev site manager is unavailable. Return to the original dev server.' });
+        respondToApiError({ res, code: 'SERVICE_UNAVAILABLE', message: 'The dev site manager is unavailable. Return to the original dev server.' }, { status: 503 });
       }
     }
   });

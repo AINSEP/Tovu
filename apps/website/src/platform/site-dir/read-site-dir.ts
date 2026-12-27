@@ -38,8 +38,9 @@ function readJsonFile({ dir, fileName }: { dir: string; fileName: string }, _opt
   let stat: fs.Stats;
   try {
     stat = fs.statSync(filePath);
-  } catch {
-    throw new SiteDirInvalidError({ message: `${fileName} is missing at ${dir}` });
+  } catch (error) {
+    // The cause keeps "no permission" apart from "not there" for whoever logs this.
+    throw Object.assign(new SiteDirInvalidError({ message: `${fileName} is missing at ${dir}` }), { cause: error });
   }
   if (!stat.isFile()) {
     throw new SiteDirInvalidError({ message: `${fileName} at ${dir} is not a regular file` });

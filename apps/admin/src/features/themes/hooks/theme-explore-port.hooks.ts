@@ -64,8 +64,9 @@ export interface ThemeExploreDetailResponse {
 
 export interface ThemeExplorePort {
   getThemeDetail(required: { themeId: string }, optional?: Record<string, never>): Promise<ThemeExploreDetailResponse>;
-  getThemeFile(required: { themeId: string; path: string }, optional?: Record<string, never>): Promise<{ content: string }>;
-  putThemeFile(required: { themeId: string; path: string; content: string }, optional?: Record<string, never>): Promise<{ path: string; bytes: number }>;
+  getThemeFile(required: { themeId: string; path: string }, optional?: Record<string, never>): Promise<{ content: string; hash?: string; supportsExpectedHash?: true }>;
+  /** `expectedHash` is the `hash` of the text the edit started from; the save is refused when the file has changed since. */
+  putThemeFile(required: { themeId: string; path: string; content: string }, optional?: { expectedHash?: string }): Promise<{ path: string; bytes: number; hash?: string }>;
   resetThemeFile(required: { themeId: string; path: string }, optional?: Record<string, never>): Promise<{ content: string | null }>;
   /** Save the theme's current files as its stored original (refused when it already has one). */
   saveThemeOriginal(required: { themeId: string }, optional?: Record<string, never>): Promise<{ saved: true }>;

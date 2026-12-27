@@ -26,9 +26,13 @@
  * and what each validated event means for the visitor. Old loaded bundles keep the legacy wire,
  * which the server still serves to any request without the AG-UI range.
  */
+import { resolvePageHeadersForTurn, type VisitorFrontend } from "./visitor-frontend";
+export type { VisitorFrontend } from "./visitor-frontend";
+import { currentPageSlug } from "./visitor-site-path";
 import { EventType } from "@ag-ui/core";
 import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { decodeApiError } from "@jini-ai/protocol";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
@@ -41,8 +45,8 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
-import { parseToolConfirmation } from "./tool-confirmation";
+import { CUT_OFF_NOTE, NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError, visitorTranslator } from "./site-assistant-errors";
+import { parseToolConfirmation, VISITOR_APPROVAL_WAIT_MS } from "./tool-confirmation";
 import { boundHistoryForRequest, latestUserTurnIndex } from "./visitor-history";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -60,6 +64,8 @@ const IDLE_TIMEOUT_MS = 90_000;
 // Includes framing, heartbeats, tool calls and approval resumes for the same turn.
 const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
+/** The wait ran out on the visitor's confirmation card. */
+const APPROVAL_EXPIRED_REASON = "the confirmation expired";
 /** V1 identity fields are optional so cached hosts can still use the visitor transport. */
 export type VisitorStartRunInput = StartRunInput & { userMessageId?: string; attemptId?: string };
 export type VisitorDuplicateOutcome = DuplicateRunSettlement & { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
@@ -73,7 +79,7 @@ type VisitorRunHandlers = RunHandlers & { onDuplicate?: (outcome: VisitorDuplica
  * @complexity O(n) in the history length.
  */
 export function buildVisitorRunInput(
-  { input, threadId, runId, turnId }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string },
+  { input, threadId, runId, turnId, pageSlug }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string; pageSlug?: string },
   _optional: Record<string, never> = {},
 ): RunAgentInput {
   const history = input.history as ChatMessage[];
@@ -84,6 +90,8 @@ export function buildVisitorRunInput(
       turnId: input.userMessageId ?? turnId ?? history[latest]!.id,
       // An explicit Retry has a new assistant attempt; repeating a POST keeps these fields intact.
       attemptId: input.attemptId ?? input.assistantMessageId ?? runId,
+      // The server treats this as an untrusted hint about what "this page" means.
+      ...(pageSlug === undefined ? {} : { pageSlug }),
     },
     messages: [
       ...boundHistoryForRequest({ prior: history.slice(0, latest) }),
@@ -105,44 +113,11 @@ function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = 
   };
 }
 
-/** The optional page channel of this document (`createVisitorPageControl`), injected by the host. */
-export interface VisitorFrontend {
-  /** All-or-nothing page binding headers for one turn's run; rejects when attach or rebind failed. */
-  headers(required?: { signal?: AbortSignal }): Promise<Record<string, string>>;
-  finish(args: { navigation: boolean; messages?: ChatMessage[] }): void;
-  /** Live-only: a delivered page action goes here and nowhere else (never events or storage). */
-  acceptBrowserInvocation(required: { runId: string; action: ChatPaneAgentToolAction }, optional?: Record<string, never>): void;
-}
-
 /** The only tool call this transport hands to the page; every other tool call name is ignored. */
 const PAGE_ACTION_TOOL_NAME = "tovu.page_action";
 const PAGE_ACTION_CAPABILITIES: ReadonlySet<string> = new Set(PAGE_CAPABILITIES.map(({ id }) => id));
 /** Matches the page bridge's own response cap: a reviewed page action is small. */
 const MAX_PAGE_ACTION_ARGS_CHARS = 96_000;
-
-/**
- * Losing the optional page channel does not make a visitor's question unanswerable: a failed attach
- * or rebind (the page control already closed and forgot that binding) sends this turn without any
- * page header, and a Stop during the attach resolves at once so the caller can recheck its signal.
- */
-async function resolvePageHeadersForTurn(
-  { frontend, signal }: { frontend: VisitorFrontend | undefined; signal: AbortSignal },
-  _optional = {},
-): Promise<Record<string, string>> {
-  if (!frontend || signal.aborted) return {};
-  let onAbort = () => {};
-  const stopped = new Promise<Record<string, string>>((resolve) => { onAbort = () => resolve({}); });
-  signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    const attached = frontend.headers({ signal }).catch((error: unknown) => {
-      console.error("[site-chat] Page actions are unavailable for this message", describeErrorForLog({ err: error }));
-      return {};
-    });
-    return await Promise.race([attached, stopped]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
 
 export interface SiteAssistantTransportOptions {
   readonly frontend?: VisitorFrontend;
@@ -195,15 +170,15 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
       throw new VisitorRunError({ message: "the reply was too large", code: "REPLY_TOO_LARGE" });
     }
   };
-  const flags = { settled: false, failed: false, replied: false, timedOut: false };
+  const flags = { settled: false, failed: false, replied: false, timedOut: "" };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = (): void => {
+  const armIdleTimer = ({ waitMs = idleTimeoutMs, reason = TIMEOUT_REASON }: { waitMs?: number; reason?: string } = {}): void => {
     if (flags.settled) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, idleTimeoutMs);
+    idleTimer = setTimeout(() => { flags.timedOut = reason; controller.abort(); }, waitMs);
   };
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
@@ -230,7 +205,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
     void approvalSlot.current()?.answer({ choice: "cancelled" }, {});
-    if (flags.timedOut) fail({ error: new VisitorRunError({ message: TIMEOUT_REASON, code: "REPLY_TIMEOUT" }) });
+    if (flags.timedOut) fail({ error: new VisitorRunError({ message: flags.timedOut, code: "REPLY_TIMEOUT" }) });
     finish({ expectReply: false });
   };
   controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -295,6 +270,9 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
     submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
   }, {});
   life.setApproval({ approval: { challengeId, ...answer } });
+  // Nothing more arrives while parked, so the turn waits only as long as the card can be answered.
+  // A host whose reply wait is shorter than the card's still reports an ordinary timeout.
+  life.armIdleTimer(args.idleTimeoutMs < VISITOR_APPROVAL_WAIT_MS ? {} : { waitMs: VISITOR_APPROVAL_WAIT_MS, reason: APPROVAL_EXPIRED_REASON });
   args.options.onToolConfirmation?.({ directive });
 }
 
@@ -361,6 +339,20 @@ function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventC
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
+/** End reasons that mean the reply was stopped early: Jini's `output_limit` (a reply cut off by the
+ *  provider's output limit, still a finished turn), each provider's own length reason, and the cap on
+ *  tool turns. */
+const CUT_OFF_REASONS: ReadonlySet<unknown> = new Set(["output_limit", "max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]);
+
+/** The server reports why a reply ended but sends no words for a cut-off one, so say it here. An
+ *  empty reply is left to the "sent no reply" error. */
+function noteCutOffReply({ reason, ctx }: { reason: unknown; ctx: EventContext }, _options = {}): void {
+  if (!CUT_OFF_REASONS.has(reason) || !ctx.life.flags.replied || ctx.life.flags.settled) return;
+  const note = { kind: "text" as const, text: `\n\n${visitorTranslator()(CUT_OFF_NOTE)}` };
+  ctx.life.collected.push(note);
+  ctx.args.handlers.onEvent(note);
+}
+
 type RunFinishedEvent = Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>;
 
 function parkFinishedApproval({ event, ctx }: { event: RunFinishedEvent; ctx: EventContext }): boolean {
@@ -382,9 +374,11 @@ function handleRunFinished({ event, ctx }: { event: RunFinishedEvent; ctx: Event
   const { life } = ctx;
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
   if (parkFinishedApproval({ event, ctx })) return;
+  const reason = (event.result as { reason?: unknown } | undefined)?.reason;
+  noteCutOffReply({ reason, ctx });
   life.finish();
-  // Only "navigation" releases the deferred page action; any other reason is server telemetry.
-  const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
+  // Only "navigation" releases the deferred page action.
+  const navigation = reason === "navigation";
   options.frontend?.finish({ navigation, messages: [
     ...input.history, { id: input.assistantMessageId ?? runId, role: 'assistant', content: assistantContentFromEvents({ events: life.collected }), events: life.collected, runStatus: 'succeeded' },
   ] });
@@ -609,6 +603,7 @@ function resumeApproval(
     });
     return Promise.resolve(false);
   }
+  life.armIdleTimer();
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
 }
 
@@ -631,8 +626,10 @@ function createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTi
     const controller = new AbortController();
     activeRuns.set(runId, controller);
     const latest = input.history[latestUserTurnIndex({ history: input.history })]!;
-    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId() });
-    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
+    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId(),
+      pageSlug: currentPageSlug({ path: globalThis.location?.pathname }) });
+    const { turnId, attemptId } = runInput.forwardedProps as { turnId: string; attemptId: string };
+    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, turnId, attemptId };
     const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, identity, pageRun: { runId: undefined } };
     void performRun({ args, life: createRunLifecycle(args), runInput });
     return { runId };

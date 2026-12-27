@@ -11,7 +11,7 @@
 import { markRouteErrorAnswer } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import type { ErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import type { ErrorReportScope } from "@jini-ai/observability/node";
 
 /** A per-request `WeakMap` that also remembers the admission sets handed to it (one per port). */
 class AdmissionLedger extends WeakMap<ObservabilityPort, WeakSet<object>> {

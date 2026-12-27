@@ -574,9 +574,9 @@ test('Tovu consumes agent and provider subpaths and declares no standalone vendo
     assert.deepEqual(Object.keys(manifest[field] ?? {}).filter(name => name.startsWith('@jini-ai/plugin-') && name !== '@jini-ai/plugin-catalog'), []);
   }
   for (const name of ['@jini-ai/plugin-catalog']) {
-    assert.equal(manifest.dependencies[name], '0.7.46');
+    assert.equal(manifest.dependencies[name], '0.7.57');
     assert.equal(lock.packages[''].dependencies[name], manifest.dependencies[name]);
-    assert.equal(lock.packages[`node_modules/${name}`].version, '0.7.46');
+    assert.equal(lock.packages[`node_modules/${name}`].version, '0.7.57');
     assert.equal(lock.packages[`node_modules/${name}`].dev, undefined);
   }
 });
@@ -660,4 +660,10 @@ test('without an explicit export decision the boot asks this launch environment,
     if (saved === undefined) delete process.env.TOVU_TELEMETRY_FORCE_ENABLE; else process.env.TOVU_TELEMETRY_FORCE_ENABLE = saved;
     await f.close();
   }
+});
+
+test('every declared product event name is lowercase words joined by underscores', () => {
+  const names = Object.keys(PRODUCT_EVENTS);
+  assert.ok(names.length > 0, 'the catalog declares no events');
+  assert.deepEqual(names.filter((name) => !/^[a-z]+(?:_[a-z]+)+$/.test(name)), []);
 });

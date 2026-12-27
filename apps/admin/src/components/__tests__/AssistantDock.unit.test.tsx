@@ -989,13 +989,19 @@ describe("AssistantDock — permanent conversation deletion", () => {
     });
   }
 
+  /** Jini 0.7.48 moved Delete into each row's actions menu, so it takes two clicks to reach. */
+  function clickDeleteConversation() {
+    fireEvent.click(screen.getByTestId("conversation-actions-conv-delete"));
+    fireEvent.click(screen.getByTestId("conversation-delete-conv-delete"));
+  }
+
   it("waits for the in-app dialog, cancels without deletion, then deletes exactly once on confirmation", async () => {
     const nativeConfirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const chats = deleteChats();
     try {
       render(<AssistantDock {...DOCK_DEEP_LINK_OFF} ChatPane={HeaderPane} useChats={() => chats} />);
       fireEvent.click(screen.getByTestId("conversation-trigger"));
-      fireEvent.click(screen.getByTestId("conversation-delete-conv-delete"));
+      clickDeleteConversation();
       const dialog = screen.getByRole("dialog", { name: "Delete conversation" });
       expect(dialog).toHaveClass("confirm-dialog");
       expect(within(dialog).getByText('Delete "Find my posts"? This cannot be undone.')).toBeInTheDocument();
@@ -1005,7 +1011,7 @@ describe("AssistantDock — permanent conversation deletion", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await act(async () => { await Promise.resolve(); });
       expect(chats.remove).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByTestId("conversation-delete-conv-delete"));
+      clickDeleteConversation();
       fireEvent.click(within(screen.getByRole("dialog", { name: "Delete conversation" })).getByRole("button", { name: "Delete conversation" }));
       await waitFor(() => expect(chats.remove).toHaveBeenCalledExactlyOnceWith({ id: "conv-delete" }));
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -1019,7 +1025,7 @@ describe("AssistantDock — permanent conversation deletion", () => {
     const chats = deleteChats();
     const dock = render(<AssistantDock {...DOCK_DEEP_LINK_OFF} ChatPane={HeaderPane} useChats={() => chats} />);
     fireEvent.click(screen.getByTestId("conversation-trigger"));
-    fireEvent.click(screen.getByTestId("conversation-delete-conv-delete"));
+    clickDeleteConversation();
     expect(screen.getByRole("dialog", { name: "Delete conversation" })).toBeInTheDocument();
     expect(chats.remove).not.toHaveBeenCalled();
 
@@ -1033,7 +1039,7 @@ describe("AssistantDock — permanent conversation deletion", () => {
     const chats = deleteChats(null);
     render(<AssistantDock {...DOCK_DEEP_LINK_OFF} ChatPane={HeaderPane} useChats={() => chats} />);
     fireEvent.click(screen.getByTestId("conversation-trigger"));
-    fireEvent.click(screen.getByTestId("conversation-delete-conv-delete"));
+    clickDeleteConversation();
     const dialog = screen.getByRole("dialog", { name: "Delete conversation" });
     expect(within(dialog).getByText('Delete "Untitled"? This cannot be undone.')).toBeInTheDocument();
     fireEvent(dialog, new Event("cancel", { cancelable: true }));

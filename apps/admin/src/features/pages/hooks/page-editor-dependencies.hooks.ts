@@ -51,5 +51,5 @@ export const defaultPageEditorPort: PageEditorPort = {
  *  invalidation) against this workspace's posts. Built once — a stable `load` identity. */
 const loadPreviewEmbedIds = createPreviewEmbedIdsLoader({ path: previewEmbedIdsPath, workspaceId: WORKSPACE_ID, request: authenticatedAdminRequest });
 
-/** `usePreviewEmbedIds` bound to the live port, for `panels.tsx` to hand `PageEditor`. */
+/** `usePreviewEmbedIds` bound to the live port, which `PageEditor` uses by default. */
 export const useLivePreviewEmbedIds: UsePreviewEmbedIds = (args) => usePreviewEmbedIds({ ...args, load: loadPreviewEmbedIds, useEffect, useState });

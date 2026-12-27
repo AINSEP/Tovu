@@ -4,7 +4,7 @@ import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { ToolInputError } from "@jini-ai/core";
-import { openLoopbackSiteServer } from "@jini-ai/diagnostics/web-evidence/published-page";
+import { openLoopbackSiteServer } from "@jini-ai/observability/web-evidence/published-page";
 import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
 import type { OpenOwnSite } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 

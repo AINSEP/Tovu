@@ -50,6 +50,15 @@ describeEachChatDialect("chat history store", stores, (make) => {
     assert.deepEqual(rows.map((r) => [r.id, Number(r.position)]), [["a1", 0], ["u1", 1], ["u2", 2], ["a2", 3]]);
   });
 
+  test("an assistant answer saved with a credential in it keeps only a marker", async () => {
+    const { alice } = make();
+    await alice.create({ id: "c1" });
+    await alice.appendMessage({ conversationId: "c1", message: { id: "a1", role: "assistant", content: "Key tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET", runId: "daemon-1", createdAt: T0 } });
+    const [saved] = await alice.messages({ conversationId: "c1" });
+    assert.match(saved?.content ?? "", /^Key /);
+    assert.doesNotMatch(saved?.content ?? "", /SECRETSECRETSECRETSECRET/);
+  });
+
   test("read repair preserves a later follow-up and request-bound answers", async () => {
     const { kernel, alice } = make(); await alice.create({ id: "c1" });
     const messages: ChatMessage[] = [

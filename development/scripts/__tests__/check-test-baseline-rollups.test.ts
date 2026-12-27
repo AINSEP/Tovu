@@ -35,6 +35,37 @@ test("CLI ignores TAP roll-ups, gates genuine new failures, and captures descrip
   });
 });
 
+test("the two-tier baseline checks failures in both reports and requires both runs to finish", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "route-test-baseline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const baseline = path.join(dir, "baseline.json");
+  const unit = path.join(dir, "test-results.unit.tap");
+  const integration = path.join(dir, "test-results.integration.tap");
+  const run = () => spawnSync(process.execPath, [
+    "--import", "tsx", path.resolve(import.meta.dirname, "../check-test-baseline.ts"), baseline, unit, integration,
+  ], { encoding: "utf8" });
+  const tap = (failure: string) => `TAP version 13\nnot ok 1 - ${failure}\n1..1\n# tests 1\n# fail 1\n# duration_ms 0.1\n`;
+  writeFileSync(baseline, JSON.stringify({ knownFailures: [] }));
+  writeFileSync(unit, tap("unit failure"));
+  assert.match(run().stderr, /ENOENT.*test-results\.integration\.tap/);
+  for (const contents of ["", "TAP version 13\n# tests 1\n    # duration_ms 0.1\n", "# tests 0\n# duration_ms 0.1\n"]) {
+    writeFileSync(integration, contents);
+    const incomplete = run();
+    assert.equal(incomplete.status, 1);
+    assert.match(incomplete.stderr, /test-results\.integration\.tap is empty or unfinished/);
+  }
+  writeFileSync(integration, tap("integration failure"));
+  const failing = run();
+  assert.equal(failing.status, 1);
+  assert.match(failing.stderr, /2 NEW failing test\(s\)/);
+  assert.match(failing.stderr, /\n  - unit failure\n  - integration failure\n/);
+
+  writeFileSync(baseline, JSON.stringify({ knownFailures: ["unit failure", "integration failure"] }));
+  const known = run();
+  assert.equal(known.status, 0, known.stderr);
+  assert.match(known.stdout, /2 failing test\(s\), all in the 2-entry baseline/);
+});
+
 /**
  * @file Coverage for `isFileLevelRollup`, the classifier that stops `check:route-test-baseline`
  * from gating on file-level TAP roll-ups.

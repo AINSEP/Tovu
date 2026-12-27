@@ -12,7 +12,7 @@ import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
  * PUBLIC root at 1280×800, a short settle for late paint, stored at 640px wide.
  *
  * The lazy launch/close lifecycle is the shared headless-capture core (`createLazyBrowser`,
- * `@jini-ai/diagnostics/web-evidence/playwright`), which `web_screenshot_page` uses too; the JPEG
+ * `@jini-ai/observability/web-evidence/playwright`), which `web_screenshot_page` uses too; the JPEG
  * encode is {@link encodeJpeg} below.
  *
  * Cost: one Chromium process (~150–250 MB RSS) is launched lazily for a drain of the service's
@@ -24,7 +24,7 @@ import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
  * capture is `null` and cards show their placeholder; the service's retry delay keeps that from
  * relaunching on every listing.
  */
-import { createLazyBrowser, openPlaywrightRenderBrowser } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { createLazyBrowser, openPlaywrightRenderBrowser } from "@jini-ai/observability/web-evidence/playwright";
 import { playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 import type { SitePreviewCapturePort } from "./site-preview-service.js";
 import { desktopRenderForHost } from '#src/platform/headless-browser/desktop-render';

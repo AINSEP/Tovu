@@ -15,7 +15,8 @@ import { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";
 import { InMemoryContentTypeRepo, NoopContentTypeIndexProvisioner } from "@jini-ai/cms/content-types";
 import { registerContentType } from "#src/features/content-types/write-service";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { createEntry } from "@jini-ai/cms/entries";
+import { createEntry, toEntryOutbox } from "@jini-ai/cms/entries";
+import { randomUUID } from "node:crypto";
 import { memoryWidgetTrash } from "../support/memory-widget-trash.js";
 import { InMemoryPostRepo, createPublicPostReader } from "#src/features/post/index";
 import { updatePost } from "@jini-ai/cms/posts/post-update";
@@ -171,14 +172,14 @@ async function makeHostEntry(
   type = HOST_CONTENT_TYPE,
   bodyJson: unknown = { type: "doc", content: [{ type: "paragraph", content: [] }] }
 ): Promise<{ id: string; version: number }> {
-  const deps = { repo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `ct-${++idCounter}` }, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: new InMemoryOutbox() };
+  const deps = { repo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `ct-${++idCounter}` }, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: new InMemoryOutbox(), clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) };
   const existing = await repos.contentTypeRepo.findByKey({ workspaceId: WORKSPACE_ID, key: type });
   if (!existing) {
     await registerContentType({ deps, input: { actorId: ACTOR.principalId, workspaceId: WORKSPACE_ID, key: type, label: "Page", fields: [] } });
   }
 
   const created = await createEntry({
-    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `entry-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: new InMemoryOutbox() },
+    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `entry-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: new InMemoryOutbox(), clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: ACTOR.principalId,
       actor: { id: ACTOR.principalId, kind: "user" },
@@ -265,7 +266,7 @@ test("Fable adversarial-review fix (2026-07-21, Finding E/REQ-17): a widget_area
     workspaceId: WORKSPACE_ID,
   });
   const areaCreated = await createEntry({
-    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: new InMemoryOutbox() },
+    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: new InMemoryOutbox(), clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: ACTOR.principalId,
       actor: { id: ACTOR.principalId, kind: "user" },
@@ -506,7 +507,7 @@ test("Round-2 external-audit fix (2026-07-21, codex blocker WIDGETS-R2-001): reo
     workspaceId: WORKSPACE_ID,
   });
   const areaCreated = await createEntry({
-    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: new InMemoryOutbox() },
+    deps: { entryRepo: repos.entryRepo, contentTypeRepo: repos.contentTypeRepo, clock: { nowMs: () => Date.parse("2026-07-21T00:00:00.000Z") }, ids: { newId: () => `area-${++idCounter}` }, authorize: PRE_AUTHORIZED, outbox: toEntryOutbox({ outbox: new InMemoryOutbox(), clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: {
       actorId: ACTOR.principalId,
       actor: { id: ACTOR.principalId, kind: "user" },
@@ -572,7 +573,7 @@ test("insertWidgetEmbed rolls back document, version, refs and revision when ref
   const entryRefsRepo = new SqliteEntryRefsRepo({ store: db });
   const memory = makeSharedRepos();
   const deps = makeDeps(memory, { entryRepo, contentTypeRepo, entryRefsRepo });
-  await registerContentType({ deps: { repo: contentTypeRepo, clock: deps.clock, ids: deps.ids, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: deps.outbox },
+  await registerContentType({ deps: { repo: contentTypeRepo, clock: deps.clock, ids: deps.ids, authorize: PRE_AUTHORIZED, indexProvisioner: new NoopContentTypeIndexProvisioner(), outbox: toEntryOutbox({ outbox: deps.outbox, clock: { nowMs: () => Date.now() }, idGen: { newId: () => randomUUID() }, workspaceId: WORKSPACE_ID }) },
     input: { actorId: ACTOR.principalId, workspaceId: WORKSPACE_ID, key: HOST_CONTENT_TYPE, label: "Article", fields: [] } });
   const body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this" }] }, { type: "widgetEmbed", attrs: { placementId: "original-placement", widgetEntryId: "widget-atomic" } }] };
   db.$client.prepare(`INSERT INTO entries (id, workspace_id, type, slug, status, title, fields_json, body_json, created_at, updated_at, version)

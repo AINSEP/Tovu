@@ -35,7 +35,7 @@ function useCollectionEntryEditor(
   props: CollectionEntryEditorProps,
   deps: Pick<CollectionEntryEditorDependencies, "port" | "navigate" | "locale" | "t">,
 ) {
-  return useJiniCollectionEntryEditor({ props, ...collectionEntryEditorHostDeps, ...deps });
+  return useJiniCollectionEntryEditor({ props, ...collectionEntryEditorHostDeps({ locale: deps.locale }), ...deps });
 }
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -137,6 +137,18 @@ async function mountLoaded(opts: Parameters<typeof queueLoad>[0]) {
   ));
   return view;
 }
+
+describe("body placeholder", () => {
+  it("shows the post editor's hint in an empty body, and drops it once there is text", async () => {
+    const { result } = await mountLoaded({ entryId: null });
+    const body = result.current.editor!.view.dom;
+    expect(body.querySelector("p.is-empty")?.getAttribute("data-placeholder")).toBe("Start writing…");
+
+    act(() => { result.current.editor!.commands.setContent("<p>Hello</p>"); });
+    expect(body.querySelector("[data-placeholder]")).toBeNull();
+    expect(JSON.stringify(result.current.editor!.getJSON())).not.toContain("Start writing");
+  });
+});
 
 describe("initial load — new entry (entryId null)", () => {
   it("resolves contentType from the matching key and does NOT call listEntries", async () => {
@@ -480,6 +492,24 @@ describe("injected port (useWiredX conversion coverage)", () => {
       expect(result.current.contentType).toEqual(RECIPE_TYPE);
       expect(result.current.entry).toEqual(ENTRY);
       expect(result.current.title).toBe("My Recipe");
+      expect(localFetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hints in an empty body in the locale the hook was given, without looking the locale up again", async () => {
+    const localFetchMock = vi.fn();
+    vi.stubGlobal("fetch", localFetchMock);
+    try {
+      const port = createFakeCollectionEntryEditorPort({ types: [RECIPE_TYPE], entries: [] });
+      const { result } = renderHook(() =>
+        useCollectionEntryEditor({ contentTypeKey: "recipe", entryId: null }, { port, navigate: vi.fn(), locale: "es", t: ({ key: k }, _optional = {}) => k })
+      , { wrapper });
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+      await waitFor(() => expect(result.current.editor).not.toBeNull());
+
+      expect(result.current.editor!.view.dom.querySelector("p.is-empty")?.getAttribute("data-placeholder")).toBe("Empieza a escribir…");
       expect(localFetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

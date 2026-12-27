@@ -74,6 +74,7 @@ function bundledToolKeywords(_required: Record<string, never>, _optional: Record
 const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
   agent_plugin_ui_ux_design: "design systems component library ui components accessibility WCAG inclusive design keyboard navigation accessible frontend review UI compliance visual design guidance design audit web accessibility audit accessibility testing accessibility remediation",
   "admin.publish_content": "list pending publish items preview unpublished changes waiting to go live review changes that would be published show what is queued without publishing",
+  comments_update_settings: "turn off comments on the site disable site commenting stop accepting new comments",
   content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",
   credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token email service API key transactional email delivery SMTP sender provider credential",
   identity_policy_list_permissions: "view role permissions inspect role permissions role grants role actions audit role access role capabilities role privileges role resource constraints role authorization",

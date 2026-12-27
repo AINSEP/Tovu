@@ -52,6 +52,11 @@
         }
       }
     },
+    "inputExample": {
+      "limit": 10
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "trash bin recycle deleted items browse list recently removed pending expiry files whats what's show empty permanently delete purge",
@@ -116,6 +121,12 @@
         }
       }
     },
+    "inputExample": {
+      "entityType": "post",
+      "entityId": "example-trashed-item"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "recover undelete restore deleted bring back undo removed page post image trash get delete",

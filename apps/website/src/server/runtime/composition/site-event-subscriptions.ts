@@ -13,6 +13,7 @@ import { toSendPipelineDeps } from "../../inbound/admin-http/routes/newsletter/d
 import { createFormsModule } from "./modules/forms.js";
 import { createIntegrationsModule } from "./modules/integrations.js";
 import { subscribeSiteSearchIndexer } from "./modules/site-search.js";
+import { createEntrySitemapHook } from "#src/features/entries/public-pages";
 import type { RouteDeps } from "../../routes/types.js";
 import { startModule } from "./http-app/module-handles.js";
 
@@ -59,6 +60,9 @@ function subscribeWorkspaceEvents(required: { routeDeps: NewsletterRouteDeps }, 
 /** The SEO sitemap-invalidation subscriptions and the site-search indexer, both driven by entry-lifecycle events. @complexity O(1): fixed subscriptions. */
 function subscribeContentEvents(required: { routeDeps: NewsletterRouteDeps }, _optional = {}): void {
   const { routeDeps } = required;
+  routeDeps.sitemapService.registerSitemapCollectHook({
+    hook: createEntrySitemapHook({ seoDeps: routeDeps.seoDeps, entryRepo: routeDeps.entryRepo, contentTypeRepo: routeDeps.contentTypeRepo }),
+  }, {});
   // SPEC-008 (ADR-PIPE-008 Decision §5, T038) — SEO subscribes to the 3 entry-lifecycle events
   // `post.ts`'s `updatePost()` now emits, invalidating that workspace's sitemap cache entry on
   // delivery (idempotent per ADR-009 — a duplicate delivery is a no-op, `invalidateSitemapCache`

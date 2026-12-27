@@ -1,6 +1,6 @@
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
-import { beginStream, writeStreamEvent } from "../stream-response.js";
+import { abortIfAlreadyClosed, beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolAccessRun } from "@jini-ai/daemon";
 import { admittedToolSources } from "@jini-ai/daemon";
@@ -247,7 +247,7 @@ function bindTurnAbort({ res }: { res: Response }, _optional = {}): { abort: Abo
   const abort = new AbortController();
   const onClose = () => { if (!res.writableEnded) abort.abort(); };
   res.once("close", onClose);
-  if ((res.destroyed || res.closed) && !res.writableEnded) abort.abort();
+  abortIfAlreadyClosed({ res, abort });
   return { abort, release: () => { res.off("close", onClose); } };
 }
 

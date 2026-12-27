@@ -5,6 +5,7 @@
  * on its own session; opening it in the browser sets a session cookie the browser sends only to that
  * one sign-in path, then redirects there. From that point it is the same flow the web admin uses.
  */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { createHash, randomBytes } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import {
@@ -43,7 +44,7 @@ export function registerSignInHandoffRoutes({ app, ports }: { app: Express; port
     if (!rejectUnlessSessionCredential({ res, message: "Sign-in links need a signed-in admin session.", permission: "admin.assistant.use" })) return;
     const path = typeof req.body?.path === "string" ? req.body.path : "";
     if (!isHostedMcpSignInLinkPath({ pathname: path }) && !isHostedSignInLinkPath({ pathname: path })) {
-      res.status(400).json({ error: "This is not a sign-in link.", code: "VALIDATION_ERROR", details: { field: "path" } });
+      respondToApiError({ res, code: "VALIDATION_ERROR", message: "This is not a sign-in link." }, { status: 400, details: { field: "path" } });
       return;
     }
     for (const [key, entry] of pending) if (entry.expiresAtMs <= nowMs()) pending.delete(key);

@@ -25,6 +25,7 @@ import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import type { PostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
 import { editorTemplateOptions } from "@jini-ai/admin/shell/lib/editor-template-options.rules";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import { useTrashedRecord } from "@/lib/trashed-record.hooks";
 import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useExternalEntryRefresh } from "@jini-ai/admin/shell/hooks/use-external-entry-refresh.hooks";
@@ -221,7 +222,7 @@ export interface PostEditorController extends PostEditorUiController {
   dirty: boolean;
   /**
    * Template-preview fix (2026-08-11) — `dirty` MINUS the `templateChoice` comparison: whether
-   * title/slug/status/body/`overridesThemePage` differ from what's saved. A post can be `dirty`
+   * title/slug/status/body/byline/featured image/`overridesThemePage` differ from what's saved. A post can be `dirty`
    * (Save button lit) while `contentDirty` is `false` — that's exactly "only the template picker
    * moved" — which is what lets `PostPreview` show a real template-applied render for the pending
    * choice instead of falling all the way back to a rendering of the raw TipTap buffer. Mirrors
@@ -352,6 +353,16 @@ function computeContentDirty(
   return fieldsChanged || JSON.stringify(current.bodyJson) !== JSON.stringify(original.bodyJson);
 }
 
+/** Whether the preview needs the unsaved values: the text differs, or the featured image does. Kept apart
+ *  from {@link computeContentDirty}, which gates autosave: a parked draft carries no image, so an image-only
+ *  change would park a draft identical to the saved post. */
+function computePreviewDirty(
+  { textDirty, featuredMediaId, original }: { textDirty: boolean; featuredMediaId: string | null; original: PostFormState | null },
+  _options: Record<string, never> = {},
+): boolean {
+  return textDirty || (original !== null && featuredMediaId !== original.featuredMediaId);
+}
+
 /**
  * Pending-content preview's debounced auto-submit (moved from `PostPreview`, 2026-08-14 —
  * `PostEditorController.previewFormRef`'s own doc has the "why here, not the view" reasoning). A
@@ -386,6 +397,18 @@ function isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExt
   isDirty: boolean; saving: boolean; deleting: boolean; saveConflict: PostSaveConflict | null; pendingExternalVersion: unknown;
 }): boolean {
   return isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null;
+}
+
+function previewUrlForPost({ post, port, templateChoice }: {
+  post: AdminPost | null; port: PostEditorDependencies["port"]; templateChoice: string | null;
+}) {
+  return post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+}
+
+function postScreenEntry({ post }: { post: AdminPost | null }) {
+  if (!post) return null;
+  const { kind, id, title, slug, status } = post;
+  return { kind, id, title, slug, status };
 }
 
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
@@ -675,7 +698,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   // Tells the assistant which entry "this post" is (`lib/agent-screen-context.ts`) — the saved row,
   // same as `usePageEditor`.
-  useAgentScreenEntry({ entry: savedPost === null ? null : { kind: savedPost.kind, id: savedPost.id, title: savedPost.title, slug: savedPost.slug, status: savedPost.status } });
+  useAgentScreenEntry({ entry: postScreenEntry({ post: savedPost }) });
 
   const publishAt = localDateTimeInputToIso({ value: publishAtInput });
   const { isDirty, confirmLeave } = useDirtyGuard<PostFormState>(
@@ -689,18 +712,25 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // Inlined rather than a second `useDirtyGuard` call so this doesn't register its own redundant
   // `beforeunload` listener for a value nothing reads for that purpose — see `computeContentDirty`
   // above for the comparison itself.
-  const contentDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const textDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const contentDirty = computePreviewDirty({ textDirty, featuredMediaId, original });
 
   // Assistant edits (todos.md:367, 09-24): `content_post_update` and friends publish on the content
   // bus when a tool result or run lands (`AssistantDock.hooks.tsx`), and this editor never re-read
   // its row, so it kept showing — and would have saved over — the old text, with the old slug in
   // the address bar. Same clean/dirty/saving rule the Pages editor applies
   // (`use-external-entry-refresh.hooks.ts`): a clean editor takes the new row; a dirty one is left alone.
+  // A post trashed elsewhere (the assistant, another tab) shows up as a 404 on the same re-read.
+  const trashed = useTrashedRecord({
+    recordId: savedPost?.id ?? null,
+    isDirty: () => isDirty,
+    leave: () => navigate(savedPost?.kind === "page" ? "/pages" : "/posts"),
+  });
   const externalRefresh = useExternalEntryRefresh<AdminPost>({
     routeIdentity: postId,
     saveSettlement,
     loaded: savedPost,
-    fetchLatest: ({ id }, _options = {}) => port.getPost({ id }).then((loaded) => loaded.post),
+    fetchLatest: ({ id }, _options = {}) => trashed.watch({ id, read: port.getPost({ id }).then((loaded) => loaded.post) }),
     isDirty: () => isDirty,
     isSaving: () => saving,
     applyLatest: applyExternalPost,
@@ -735,16 +765,16 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   }
 
   // Standing-draft autosave scheduling — fires a debounced write whenever the working copy actually
-  // differs from what's saved. Deliberately does NOT clear the draft when `contentDirty` goes back
+  // differs from what's saved. Deliberately does NOT clear the draft when `textDirty` goes back
   // to `false` on its own (e.g. the operator edits back to the original value): only a real
   // Save/Publish (`save`'s own `clearStandingDraft` call below) or an explicit Discard
   // (`discardRecoveredDraft`) ever clears a parked draft.
   useEffect(() => {
-    if (!post?.id || !contentDirty) return;
+    if (!post?.id || !textDirty) return;
     autosave.scheduleAutosave(
       buildPostAutosaveDraft(post, { title, slug, bodyJson: bodyJson as Record<string, unknown>, author, showAuthor })
     );
-  }, [post, contentDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
+  }, [post, textDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
 
   // Template-preview URL (moved from `PostEditor.tsx`/`PostPreview`, see `PostEditorController
   // .templatePreviewUrl`'s own doc) and the pending-content-preview's hidden form target (moved from
@@ -752,7 +782,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // loaded, unlike the original's "stable per mount" ref, which existed only because `PostPreview`
   // itself remounts on every tab switch). Both `""` before `post` loads — `PostPreview` never renders
   // that early. `previewFormTarget` itself is built by `loadedPostHandles` above.
-  const templatePreviewUrl = post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+  const templatePreviewUrl = previewUrlForPost({ post, port, templateChoice });
 
   // Pending-content preview (2026-08-12, moved from `PostPreview`; widened 2026-09-09 to a DIRTY
   // draft and 2026-09-11 to a CLEAN draft — see `PostPreview`'s own doc in `PostEditor.tsx`,
@@ -773,7 +803,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // itself is still read fresh via closure for the `active`/`null` check above, same as `postId`
     // is elsewhere in this hook — only the DEPENDENCY entry is narrowed.
     // `previewForm` (2026-10-05): a remounted form + iframe pair must be re-submitted into.
-    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, previewForm]
+    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, author, showAuthor, featuredMediaId, previewForm]
   );
 
   /**
@@ -1063,7 +1093,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     togglePreviewExpanded,
     setStatus,
     message,
-    error,
+    error: trashed.trashedWithEdits ? t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") : error,
     saving,
     confirmingDelete,
     confirmingUnchangedSave,

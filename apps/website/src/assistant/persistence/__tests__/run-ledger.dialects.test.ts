@@ -140,6 +140,21 @@ describeEachChatDialect("ChatRunLedger", (kernel) => ({ kernel, ledger: createCh
     assert.equal(await chatUpdatedAt(kernel), T0 + 5_000, "a refused settle must not touch the conversation");
   });
 
+  test("a credential in the settled reply or the saved progress is stored as a marker", async () => {
+    const { kernel, ledger } = make();
+    const leaked = "tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET";
+    await seed(kernel, [{ id: "a1", content: "", position: 0 }]);
+
+    assert.equal(await ledger.checkpoint({ ...RUN, content: `Key ${leaked}`, events: [{ kind: "text", text: `Key ${leaked}` }] }), true);
+    const progress = await row(kernel, "a1");
+    assert.doesNotMatch(`${progress.content}${progress.events_json}`, /SECRETSECRETSECRETSECRET/);
+
+    assert.equal(await ledger.settle(settlement(`Your key is ${leaked}`)), true);
+    const settled = await row(kernel, "a1");
+    assert.match(settled.content, /^Your key is /);
+    assert.doesNotMatch(`${settled.content}${settled.events_json}`, /SECRETSECRETSECRETSECRET/);
+  });
+
   test("settle refuses another run id, a user row, and an unknown row", async () => {
     const { kernel, ledger } = make();
     await seed(kernel, [

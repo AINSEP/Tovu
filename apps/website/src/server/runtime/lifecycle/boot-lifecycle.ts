@@ -15,6 +15,7 @@
  * 2's round-2 partial-boot-rollback correction).
  */
 
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { BootCriticality, BootModuleResult } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
 
 export interface BootModule {
@@ -59,8 +60,10 @@ async function stopInReverse(modules: readonly BootModule[]): Promise<void> {
   for (let i = modules.length - 1; i >= 0; i -= 1) {
     try {
       await modules[i].stop();
-    } catch {
+    } catch (error) {
       // best-effort: continue unwinding the rest regardless
+      // Name what was left running so the operator can investigate.
+      console.error(`[boot] module "${modules[i].name}" did not stop cleanly: ${describeErrorForLog({ err: error })}`);
     }
   }
 }

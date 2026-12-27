@@ -12,7 +12,7 @@ import { startTestServer } from "../../../__tests__/helpers/http-test-server.js"
 import { applyRequestTracking, createClosingResponder } from "../../../inbound/shared/observability-middleware.js";
 import { createTovuErrorReporter } from "../error-reporter.js";
 
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
@@ -196,7 +196,7 @@ test('provider replacement changes the browser revision, removal withdraws it, a
 test("provider reporter feeds delivery status and diagnostic receipts follow live leases and consent", async () => {
   const warnings: string[] = [];
   const seen: string[] = [];
-  let report!: (value: import("@jini-ai/diagnostics/observability").ProviderTelemetryReport) => void;
+  let report!: (value: import("@jini-ai/observability").ProviderTelemetryReport) => void;
   let allowed = false;
   const { runtime } = fakeRuntime({ installed: ["observability-opentelemetry", "analytics-posthog"], factories: {
     "observability-opentelemetry": { contract: "observability", id: "trace", factory: (_input, options = {}) => {

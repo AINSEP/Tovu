@@ -71,6 +71,8 @@ export default defineConfig({
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   build: {
     outDir: "dist",
+    // Lists the licences of every dependency this bundle inlines; the bundle itself keeps none.
+    license: { fileName: "third-party-licenses.md" },
     cssCodeSplit: false,
     // Library mode, not an app build: this produces one self-mounting script a themed HTML page
     // can `<script defer src="...">`, not an `index.html`-rooted SPA — see `src/main.tsx`'s header.

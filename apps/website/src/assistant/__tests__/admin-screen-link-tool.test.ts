@@ -158,8 +158,9 @@ test("an injected http (not only https) origin is accepted and joined with the p
 
 test("the no-tab fallback resolves the actual Agent Plugins route and validates the tab", () => {
   assert.equal(buildAdminScreenPath({ path: "agent-plugins", tab: "installed" }), "/admin/addons/agent-plugins?tab=installed");
-  assert.equal(buildAdminScreenPath({ path: "addons/agent-plugins", tab: "downloaded" }), "/admin/addons/agent-plugins?tab=downloaded");
-  for (const input of [{ path: "made-up" }, { path: "posts", tab: "drafts" }, { path: "agent-plugins", tab: "ui-ux-design" }]) {
+  assert.equal(buildAdminScreenPath({ path: "addons/agent-plugins", tab: "add" }), "/admin/addons/agent-plugins?tab=add");
+  // The Downloaded tab is gone from Agent Plugins (the site Plugins screen keeps its own), so no link may point at it.
+  for (const input of [{ path: "made-up" }, { path: "posts", tab: "drafts" }, { path: "agent-plugins", tab: "ui-ux-design" }, { path: "agent-plugins", tab: "downloaded" }]) {
     assert.throws(() => buildAdminScreenPath(input), ToolInputError);
   }
 });

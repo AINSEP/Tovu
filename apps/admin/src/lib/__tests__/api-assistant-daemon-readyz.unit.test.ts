@@ -35,7 +35,7 @@ test("a non-JSON response (the dev-proxy-gap fixture) rejects with a clean, oper
   const error = await aiAssistantApi.getAssistantDaemonReadyz().catch((e: unknown) => e);
 
   expect(error).toBeInstanceOf(Error);
-  expect((error as Error).message).toBe("Could not check the assistant's status (unexpected response, HTTP 404).");
+  expect((error as Error).message).toBe("Could not check the assistant's status (unexpected response, HTTP 404). Reload this page; if it keeps happening, restart the site.");
   expect((error as Error).message).not.toMatch(/Unexpected token|JSON/i);
 });
 
@@ -63,7 +63,7 @@ test("a JSON content-type with an unparsable body also rejects cleanly, not with
   const error = await aiAssistantApi.getAssistantDaemonReadyz().catch((e: unknown) => e);
 
   expect(error).toBeInstanceOf(Error);
-  expect((error as Error).message).toBe("Could not check the assistant's status (malformed response, HTTP 200).");
+  expect((error as Error).message).toBe("Could not check the assistant's status (malformed response, HTTP 200). Reload this page; if it keeps happening, restart the site.");
 });
 
 test("a response with no Content-Type header at all rejects the same clean way as a wrong one — the `?? \"\"` fallback side", async () => {
@@ -72,7 +72,7 @@ test("a response with no Content-Type header at all rejects the same clean way a
   const error = await aiAssistantApi.getAssistantDaemonReadyz().catch((e: unknown) => e);
 
   expect(error).toBeInstanceOf(Error);
-  expect((error as Error).message).toBe("Could not check the assistant's status (unexpected response, HTTP 404).");
+  expect((error as Error).message).toBe("Could not check the assistant's status (unexpected response, HTTP 404). Reload this page; if it keeps happening, restart the site.");
 });
 
 // The status check read `/readyz` with a bare `fetch` and no signal, so when long-lived SSE

@@ -516,14 +516,14 @@ test("security: a failing pull or a throwing sign-in port never changes the sign
 });
 
 const desktopProof = "a".repeat(64);
-function ownedSite(initial: "open" | "locked") {
+function ownedSite(initial: "open" | "locked", { send }: { send?: () => Promise<unknown> } = {}) {
   const app = express(), deps = createRouteDeps();
   const localOwnerSignIn = resolveLocalOwnerSignIn({ env: {
     TOVU_DESKTOP_OWNER_SIGNIN: desktopProof, TOVU_DESKTOP_OWNER_PID: String(process.ppid), TOVU_HOST: "127.0.0.1",
   } }, { pathExists: () => false });
   let generation = 0;
   const localAccess = createSiteLocalAccess({ secret: () => "c".repeat(64) });
-  localAccess.bind({ send: async () => ({ url: "http://127.0.0.1:4444", token: ["sample", ++generation].join("-") }) });
+  localAccess.bind({ send: send ?? (async () => ({ url: "http://127.0.0.1:4444", token: ["sample", ++generation].join("-") })) });
   localAccess.apply({ localAccess: initial });
   applyLocalAdmission({ app, localAccess });
   app.use(express.json());
@@ -607,6 +607,19 @@ test("only the Locked owning shell can copy current MCP details with a live owne
     assert.equal(fresh.headers.get("cache-control"), "no-store");
     assert.deepEqual(await fresh.json(), { url: "http://127.0.0.1:4444", token: ["sample", generation].join("-") });
   }
+});
+
+test("connection details that cannot be read answer 503 and log why", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const { app, lock } = ownedSite("open", { send: async () => { throw new Error("desktop control channel closed"); } });
+  const { baseUrl: base, cookie } = await bootAuthenticated(app, t);
+  lock();
+  const launch = (await bootstrap(base, cookie, desktopProof)).headers.getSetCookie()[0]?.split(";")[0];
+  const jar = `${cookie}; ${launch}`;
+  const res = await fetch(`${base}/api/admin/v1/local-access/mcp-connection`, { headers: { cookie: jar, "x-tovu-desktop-owner-signin": desktopProof } });
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });
+  assert.match(warn.mock.calls.map((call) => call.arguments.join(" ")).join("\n"), /desktop control channel closed/);
 });
 
 test("a Locked MFA challenge sets neither launch nor session cookie on either boot path", async (t) => {

@@ -31,11 +31,11 @@ import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { RouteDeps } from "#src/server/routes/types";
-import { observabilityStatusRoute, observabilityTestErrorRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
+import { observabilityStatusRoute, observabilitySelfTestRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
-import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
+import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
 import type { ServerLogFilters } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { registerAdminMailStatusRoute, registerAdminMailProviderRoutes, registerAdminMailDnsRoutes, registerAdminMailTestSendRoute, registerAdminMailActivityRoutes } from "../modules/system-mail.js";
 import { createDnsChangeDepsFactory } from "../dns-change-deps.js";
@@ -48,6 +48,7 @@ import { registerAdminDeploymentOverviewRoute, registerAdminExportSiteRoutes, re
 import { registerAdminSitesRoutes } from "../modules/sites.js";
 import { registerAdminSiteProfileRoute } from "../modules/site.js";
 import { registerAdminDockerfileSourceRoute } from "../../../inbound/admin-http/routes/system/dockerfile-source.js";
+import { registerAdminDeployHistoryRoute } from "../../../inbound/admin-http/routes/system/deploy-history.js";
 import { registerAdminCustomCredentialsRoutes, registerAdminPublishCredentialsRoutes, registerAdminSourceControlCredentialsRoutes } from "../modules/system-credentials.js";
 import { registerAdminCredentialCopyRoutes } from "../modules/system-credential-copy.js";
 import { registerAdminSiteKeyRoutes } from "../../../inbound/admin-http/routes/system/site-key.js";
@@ -77,19 +78,19 @@ export function registerAdminModuleStatusRoute({ errors, app, deps }: { errors: 
 }
 
 /** The `RouteDeps` fields the observability routes read (`tracker` only for the failure report). */
-export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "sendTelemetryTest" | "tracker">;
+export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "runSelfTest" | "tracker">;
 
-/** `GET .../system/observability-status` + `POST .../system/observability/test-error` (Jini specs),
+/** `GET .../system/observability-status` + `POST .../system/observability/self-test` (Jini specs),
  * reported under this product's service name. Both authorize directly (no publish-credential
  * override), as the hand-written routes did; the POST answers its own 403 copy.
  * @complexity O(1) setup.
  */
 export function registerAdminObservabilityStatusRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminObservabilityStatusDeps }, _optional: Record<string, never> = {}): void {
   const options = { authorization: "direct", failure: { operation: "routes/system/observability-status", code: "INTERNAL_ERROR" } } as const;
-  const { workspaceId, authorize, sendTelemetryTest } = deps;
-  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, sendTelemetryTest, observability: deps.observability,
+  const { workspaceId, authorize, runSelfTest } = deps;
+  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, runSelfTest, observability: deps.observability,
     observabilityEnabled: deps.observabilityEnabled, telemetryStatus: deps.telemetryStatus, serviceName: "tovu" } }, options);
-  mountAdminJsonRoute({ errors, app, spec: observabilityTestErrorRoute, deps: { workspaceId, authorize, sendTelemetryTest } }, options);
+  mountAdminJsonRoute({ errors, app, spec: observabilitySelfTestRoute, deps: { workspaceId, authorize, runSelfTest } }, options);
 }
 
 // Tool gaps are owner-only, never RBAC-gated: the spec compares the session principal with the
@@ -200,6 +201,7 @@ function mountSiteAdmin({ app, routeDeps, errors, reporter }: ErrorBoundMountInp
   // module-status route just above; see each route file's own header for why they share it.
   registerAdminDeploymentOverviewRoute({ errors, app, deps: routeDeps });
   registerAdminDockerfileSourceRoute({ errors, app, deps: routeDeps });
+  registerAdminDeployHistoryRoute({ errors, app, deps: routeDeps });
   // Admin "Sites" screen (2026-09-04 sites-switcher decision) — list/create/activate the sites
   // under `sites/<name>/`. `system.read`/`system.write`-gated, same shape as the routes just
   // above; Create/Activate additionally refuse when `TOVU_ENABLE_SITE_SWITCHER` is off (default),

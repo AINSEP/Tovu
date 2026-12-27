@@ -143,7 +143,7 @@ test("a provider plugin whose import/setup stalls is bounded: boot continues, an
   assert.deepEqual(await runtime.loadProviderPlugins({ pluginIds: ["obs-fake"] }, { timeoutMs: 20 }), []);
   assert.match(String(warn.mock.calls[0]?.arguments[0]), /^\[plugin-runtime\] provider plugin 'obs-fake' failed to load\. Its provider remains unavailable\. \(error ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\)$/);
   // Why: the log line carries fixed words; the timeout wording reaches the operator through the incident record.
-  assertReporterDiagnostics({ records, operation: "Load provider plugin", diagnostics: [/provider plugin load timed out after 20 ms/] });
+  assertReporterDiagnostics({ records, operation: "Load provider plugin", diagnostics: [/The provider plugin did not start before its deadline\./] });
   release();
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(events, ["setup"]);

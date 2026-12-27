@@ -10,6 +10,7 @@ import ts from "typescript";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "../byok-message-attachments.js";
 import { createAdminCommandSurface } from "#src/assistant/index";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { createDiskAttachmentStore } from "@jini-ai/daemon/http";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
@@ -59,7 +60,7 @@ test("BYOK attachment refusals stay 400 while preparation faults become redacted
   const code = ts.transpileModule(`${reader.getText(source)}\nreturn (${declaration.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const { reporter, records, reports } = recordingComposedReporter();
   async function attempt(error: Error) {
-    const attach = new Function("prepareByokMessageAttachments", "AttachmentUnavailableError", "sendAdminFailure", code)(async () => { throw error; }, AttachmentUnavailableError, sendAdminFailure);
+    const attach = new Function("prepareByokMessageAttachments", "AttachmentUnavailableError", "sendAdminFailure", "respondToApiError", code)(async () => { throw error; }, AttachmentUnavailableError, sendAdminFailure, respondToApiError);
     let status = 200; let body: unknown;
     const res = { locals: { principal: { id: "owner" } }, status(value: number) { status = value; return res; }, json(value: unknown) { body = value; return res; } };
     const result = await attach({ attachmentIds: ["ref"], messages: [{ role: "user", content: "PRIVATE_BODY" }], principalId: "owner", routeDeps: { siteStoragePaths: { chatAttachmentsDir: "/tmp" } }, res, reporter });
@@ -68,7 +69,8 @@ test("BYOK attachment refusals stay 400 while preparation faults become redacted
   }
   const refusal = await attempt(new AttachmentUnavailableError("Attachment is unavailable. Reattach it before sending."));
   assert.equal(refusal.status, 400);
-  assert.deepEqual(refusal.body, { error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" });
+  // b0743848b2 sends BYOK refusals through the shared envelope: the code and message sit under `error`.
+  assert.deepEqual(refusal.body, { error: { code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." } });
   assert.equal(records.length, 0);
   assert.equal(reports.length, 0);
   const failure = await attempt(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"));

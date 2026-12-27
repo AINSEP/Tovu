@@ -82,7 +82,7 @@ test("a batch runs every item in order with defaults < shared fields < the item'
     { maxChars: 99, themeId: "own", path: "b.css" },
   ]);
   assert.deepEqual(result, {
-    batch: true, outcome: "completed", total: 2, succeeded: 2, failed: 0,
+    batch: true, outcome: "completed", total: 2, succeeded: 2, failed: 0, declined: 0,
     results: [{ index: 0, ok: true, result: { read: "a.css" } }, { index: 1, ok: true, result: { read: "b.css" } }],
   } satisfies BatchResult);
 });
@@ -92,7 +92,7 @@ test("a failing item does not stop the rest, and its error drops the appended sc
   const wrapped = withBatchInput({ registration: fakeRegistration("tool_x", recorder.handler), tool: { toolId: "tool_x" } });
   const result = await invokeRegistration(wrapped, executionContext({ themeId: "t", items: [{ path: "boom" }, { path: "c.css" }] }));
   assert.deepEqual(result, {
-    batch: true, outcome: "partial_failure", total: 2, succeeded: 1, failed: 1,
+    batch: true, outcome: "partial_failure", total: 2, succeeded: 1, failed: 1, declined: 0,
     results: [{ index: 0, ok: false, error: "path 'boom' was not found. Retrying is futile." }, { index: 1, ok: true, result: { read: "c.css" } }],
   });
 });

@@ -1,3 +1,4 @@
+import type { ShareDatabaseSanitizer } from "./share-policy.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { SiteBackupServiceBindings } from "@jini-ai/devops/backup/site/service-bindings";
@@ -20,13 +21,15 @@ const CREDENTIAL_MESSAGES = {
   ),
 };
 
+const REFUSE_UNSANITIZED: ShareDatabaseSanitizer = () => Promise.reject(new Error("A database sanitizer is required for backup (siteBackupSanitize)."));
+
 const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; createdAt: string }) => `Tovu site backup: ${siteName} (${createdAt})`;
 
 /** Tovu's archive format and product text; reusable mechanics live in Jini. The site-aware key
  * lookup binds with the credential stores in `backup-service.ts`. */
 export const TOVU_SITE_BACKUP_POLICY = {
   // Both server compositions supply the request sanitizer. Never process an unfiltered snapshot if a binding is missing.
-  siteBackupSanitize: async () => { throw new Error("A database sanitizer is required for backup."); },
+  siteBackupSanitize: REFUSE_UNSANITIZED,
   siteBackupPlanStore,
   siteBackupFailureLog: (line) => console.warn(line),
   siteBackupNow: () => new Date(),

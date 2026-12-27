@@ -16,7 +16,13 @@
         }
       }
     },
+    "inputExample": {
+      "termId": "example-term"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read one tag or category",
       "search": {
         "keywords": "term tag category details parent taxonomy id read one status",
         "queries": [
@@ -47,7 +53,11 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "List tags and categories",
       "search": {
         "keywords": "tags categories taxonomies topics labels list structure hierarchy inventory terms",
         "queries": [
@@ -86,13 +96,21 @@
           "description": "'post', 'page', or a Collection key (entries of that Collection)."
         },
         "contentId": {
+          "minLength": 1,
           "type": "string",
           "minLength": 1,
           "description": "The id of the item whose tags and categories you want to read."
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read tags on an item",
       "search": {
         "keywords": "assigned tags categories content post page collection item labels list show which does this have terms of",
         "queries": [
@@ -139,7 +157,14 @@
         }
       }
     },
+    "inputExample": {
+      "name": "Topics",
+      "hierarchical": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Create a taxonomy group",
       "search": {
         "keywords": "taxonomy category group tags create new hierarchy flat grouping content labels system",
         "queries": [
@@ -191,7 +216,14 @@
         }
       }
     },
+    "inputExample": {
+      "taxonomyId": "example-taxonomy",
+      "name": "News"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Create a tag or category",
       "search": {
         "keywords": "tag category term topic create new label subcategory taxonomy parent",
         "queries": [
@@ -239,7 +271,14 @@
         }
       }
     },
+    "inputExample": {
+      "termId": "example-term",
+      "newName": "Announcements"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Rename a tag or category",
       "search": {
         "keywords": "tag category term rename edit change name label fix typo",
         "queries": [
@@ -296,7 +335,17 @@
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Add tags to content",
       "search": {
         "keywords": "tag tags label labels categorize category categories assign article post topic add",
         "queries": [
@@ -357,7 +406,25 @@
         }
       }
     },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Remove tags from content",
+      "search": {
+        "keywords": "remove unassign detach take off tag category label term post page collection",
+        "queries": [
+          "Take the Archived tag off this blog post.",
+          "Remove this page’s Events category while keeping the category itself.",
+          "Unassign these labels from the collection item."
+        ]
+      },
       "approval": {
         "class": "edit",
         "confirmation": "direct"
@@ -381,6 +448,84 @@
       "termIds": [
         "example-term"
       ]
+    }
+  },
+  "taxonomy_set_term_assignments": {
+    "id": "taxonomy_set_term_assignments",
+    "description": "Add or remove tags and categories on one piece of content.\nUse when: You want to organize a post, page, or collection entry using existing labels.\nDon't use when: You need a label that does not exist yet. Use taxonomy_create_term.\nArguments: Get the item type and id from its content read tool. Get available term ids from taxonomy_list and assigned ids from taxonomy_get_assigned_terms.\nReturns: Read assignedTermIds after adding labels, or unassignedTermIds and notAssignedTermIds after taking them off.\nSide effects: Changes the supplied assignments only. It leaves the labels and the content itself intact.\nFails when: A term or target is missing, a taxonomy cannot be used on that content, or you lack permission. The whole list is checked before changing assignments.",
+    "purpose": "Add or remove tags and categories on one piece of content.",
+    "inputSchema": {
+      "type": "object",
+      "description": "An item and the labels to add or remove.",
+      "additionalProperties": false,
+      "properties": {
+        "contentType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "'post', 'page', or a Collection key (entries of that Collection)."
+        },
+        "contentId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the content item."
+        },
+        "termIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "One existing tag or category id."
+          },
+          "description": "The labels to add or remove. An empty list leaves assignments unchanged."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "assign",
+            "unassign"
+          ],
+          "description": "assign adds the specified labels. unassign removes them without deleting the labels."
+        }
+      },
+      "required": [
+        "contentType",
+        "contentId",
+        "termIds",
+        "action"
+      ]
+    },
+    "inputExample": {
+      "contentType": "post",
+      "contentId": "example-post",
+      "termIds": [
+        "example-term"
+      ],
+      "action": "assign"
+    },
+    "metadata": {
+      "title": "Change tags and categories",
+      "approval": {
+        "class": "edit",
+        "confirmation": "direct"
+      },
+      "actionVariants": {
+        "inputKey": "action",
+        "values": [
+          "assign",
+          "unassign"
+        ]
+      },
+      "search": {
+        "aliases": [
+          "taxonomy_assign_terms",
+          "taxonomy_unassign_terms"
+        ],
+        "keywords": "add remove assign unassign tags categories labels terms categorize content post page collection",
+        "queries": [
+          "Add the News category to this post.",
+          "Remove the sale tag from this page.",
+          "Change which labels are attached to this collection record."
+        ]
+      }
     }
   },
   "taxonomy_set_term_assignments": {
@@ -486,7 +631,14 @@
         }
       }
     },
+    "inputExample": {
+      "fromTermId": "example-old-term",
+      "intoTermId": "example-term"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Preview a term merge",
       "search": {
         "keywords": "tag category term merge combine duplicate preview impact overlap plan before",
         "queries": [
@@ -534,6 +686,12 @@
         }
       }
     },
+    "inputExample": {
+      "fromTermId": "example-old-term",
+      "intoTermId": "example-term"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Merge these terms",
       "summary": "This moves content to the destination term, removes duplicate assignments, and retires the source term.",

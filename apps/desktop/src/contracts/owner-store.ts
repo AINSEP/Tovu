@@ -42,6 +42,7 @@ export const LEGACY_IMPORT_REFUSALS = {
   'label-taken': 'another project key already uses its name',
   kind: 'this kind of key cannot be a project key yet',
   owner: 'it belongs to another app',
+  unreadable: 'it cannot be read here; save a replacement in Shared Keys',
   'source-control-unavailable': 'the older source-control key has no usable token or its provider is unavailable',
   'invalid-meta': 'its saved settings are invalid',
   'invalid-record': 'its saved record is invalid',
@@ -50,9 +51,12 @@ export const LEGACY_IMPORT_REFUSALS = {
 } as const;
 
 /** The CLI sends reason codes so arbitrary error messages and secret values never enter feedback. */
-export function legacyImportRefusalLines({ report }: { report: LegacyImportReport }, _options = {}): string[] {
+export function legacyImportRefusalLines(
+  { report }: { report: LegacyImportReport },
+  { includeProvider = true }: { includeProvider?: boolean } = {},
+): string[] {
   return report.items.flatMap(item => item.reason === undefined ? [] : [
-    `• ${item.provider ? `${item.label} (${item.provider})` : item.label}: ${LEGACY_IMPORT_REFUSALS[item.reason]}`,
+    `• ${includeProvider && item.provider ? `${item.label} (${item.provider})` : item.label}: ${LEGACY_IMPORT_REFUSALS[item.reason]}`,
   ]);
 }
 

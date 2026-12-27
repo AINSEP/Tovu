@@ -124,6 +124,22 @@ test("with no detector and no test prober, the inventory delegates to the runtim
   } finally { await inventory.dispose({}); }
 });
 
+test("the selected CLI is preferred in the runtime's catalog scan and a cleared selection omits the preference", async () => {
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const scans: (readonly string[] | undefined)[] = [];
+  const inventory = createAssistantAgentInventory({ runtime: { ...runtime,
+    detectAgentsStream(input, options) {
+      scans.push(options?.preferredAgentIds);
+      return runtime.detectAgentsStream(input, options);
+    },
+  } });
+  try {
+    await inventory.listAssistantAgents({ selectedAgentId: "codex" }, { waitForProbe: true });
+    await inventory.rescanAssistantAgents({ selectedAgentId: undefined }, { waitForProbe: true });
+    assert.deepEqual(scans, [["codex"], undefined]);
+  } finally { await inventory.dispose({}); }
+});
+
 test("site inventory retains per-model effort metadata and suffix ownership for the shared picker", async () => {
   const base = AGENT_DEFS.find(def => def.id === "codex");
   assert.ok(base);

@@ -6,6 +6,7 @@ import { Toast } from "@jini-ai/ui";
 import { TabBar } from "@jini-ai/ui/tab-strip";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { PluginProviderSettingsDialog, useProviderSettingsFocus } from "@jini-ai/plugins/react/PluginProviderSettingsDialog";
+import "@jini-ai/admin/screens/plugins/provider-settings-dialog.css";
 import "@jini-ai/admin/shell/components/InstallTabCard/install-tab-card.css";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { translateAdminNavLabel } from "@/lib/admin-nav-i18n";

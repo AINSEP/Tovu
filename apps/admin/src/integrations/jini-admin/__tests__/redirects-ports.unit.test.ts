@@ -27,7 +27,7 @@ describe('redirects host ports', () => {
     expect(en('future_source', { serverLabel: 'future_source' })).toBe('future_source');
   });
   it('keeps HTTP paths, envelopes, encoded ids, regex inputs and partial import outcomes', async () => {
-    const row = { id: 'r/1', workspaceId: 'ws1' };
+    const row = { id: 'r/1', workspaceId: 'ws1', version: 1 };
     const partial = { created: [row], failed: [{ index: 1, code: 'INVALID', message: 'invalid target' }] };
     const calls = vi.fn<(input: Parameters<RedirectsTransportPort['request']>[0]) => unknown>(input => {
       if (input.path.endsWith('/import')) return partial;
@@ -53,7 +53,8 @@ describe('redirects host ports', () => {
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
       { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_create', input: { matchType: 'regex', fromPattern: '^/old$', toTarget: '/new', statusCode: 301, override: true, priority: 7 } } },
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
-      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_update', input: { id: 'r/1', status: 'disabled' } } },
+      { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
+      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_update', input: { id: 'r/1', status: 'disabled', expectedVersion: 1 } } },
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'DELETE' },
       { path: '/workspaces/ws1/redirects/r%2F1/hits', method: 'GET' },
@@ -71,7 +72,7 @@ describe('redirects host ports', () => {
       request: async <T,>(input: Parameters<RedirectsTransportPort['request']>[0]): Promise<T> => send(input) as T,
       url: ({ path }) => path,
     };
-    await expect(fixturePorts({ transport }).redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active' })).resolves.toEqual(rule);
+    await expect(fixturePorts({ transport }).redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active', expectedVersion: 1 })).resolves.toEqual(rule);
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -80,10 +81,33 @@ describe('redirects host ports', () => {
     const send = vi.fn(async () => { throw timeout; });
     const transport: RedirectsTransportPort = { request: send, url: ({ path }) => path };
     const { redirectsApi } = fixturePorts({ transport });
-    await expect(redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active' })).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT' });
+    await expect(redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active', expectedVersion: 1 })).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT' });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([[{ path: '/workspaces/workspace-local/tools/call', method: 'POST',
-      body: { toolId: 'redirects_update', input: { id: 'r1', status: 'active' } } }]]);
+      body: { toolId: 'redirects_update', input: { id: 'r1', status: 'active', expectedVersion: 1 } } }]]);
+  });
+
+  it('rereads a stale redirect and resends just the requested edit with the latest version', async () => {
+    const conflict = new ApiError({ status: 409, message: 'Redirect changed.' }, { code: 'VERSION_CONFLICT' });
+    const row = { id: 'r1', version: 5, priority: 9, status: 'active' };
+    const send = vi.fn<(input: Parameters<RedirectsTransportPort['request']>[0]) => Promise<unknown>>()
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValueOnce({ data: row })
+      .mockResolvedValueOnce({ data: { rule: { ...row, version: 6, status: 'disabled' } } })
+      .mockResolvedValueOnce({ data: { ...row, version: 6, status: 'disabled' } });
+    const transport: RedirectsTransportPort = {
+      request: async <T,>(input: Parameters<RedirectsTransportPort['request']>[0]): Promise<T> => await send(input) as T,
+      url: ({ path }) => path,
+    };
+    const { redirectsApi } = fixturePorts({ transport, workspaceId: 'ws1' });
+    await expect(redirectsApi.updateRedirect({ id: 'r1' }, { status: 'disabled', expectedVersion: 4 }))
+      .resolves.toEqual({ ...row, version: 6, status: 'disabled' });
+    expect(send.mock.calls.map(([input]) => input)).toEqual([
+      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_update', input: { id: 'r1', status: 'disabled', expectedVersion: 4 } } },
+      { path: '/workspaces/ws1/redirects/r1', method: 'GET' },
+      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_update', input: { id: 'r1', status: 'disabled', expectedVersion: 5 } } },
+      { path: '/workspaces/ws1/redirects/r1', method: 'GET' },
+    ]);
   });
 
   it.each(['', 'operator error'])('retains host error fallback and details for message %j', async message => {

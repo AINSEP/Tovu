@@ -167,6 +167,7 @@ test('trash backfill CLI opens dry runs read-only and reports absent domain tabl
       if (sql !== "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?") throw Error('unexpected query');
       return { get: () => undefined };
     } } });`);
+  f.write('apps/website/src/platform/db/sqlite/copy-coordinator.js', 'export const processCopyCoordinator = {};');
   f.write('apps/website/src/platform/db/sqlite/db-ops.js', `export class SqliteDbOpsAdapter {
     constructor() { throw Error('dry run attempted restore capture'); }
   }`);
@@ -281,7 +282,8 @@ test('coverage triage CLI includes complexity-only files absent from both covera
 });
 
 test('web dev CLI attaches to the selected running site and opens its admin URL', t => {
-  const f = fixture(t, ['dev.mjs']);
+  // lib/dependency-cache-stamp.mjs is pure (its filesystem is injected) and only runs when the admin server starts.
+  const f = fixture(t, ['dev.mjs', 'lib/dependency-cache-stamp.mjs']);
   f.write('development/scripts/dev-sites-home.mjs', `const selected = { dir: '/unused-site', dbPath: '/unused-db', warning: undefined,
     running: { app: 'desktop', port: 3123, scheme: 'https' } };
     export const devSitesHome = () => selected;

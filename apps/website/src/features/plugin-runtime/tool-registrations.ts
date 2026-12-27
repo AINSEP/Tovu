@@ -37,7 +37,9 @@ export interface PluginsToolDeps extends OperatorLocaleDeps {
   assertAgentPluginActivationsWritable?: (required: { workspaceRoot: string }) => Promise<void>;
   /** Bind the same lifecycle owner with host effects; no module replacement is needed for failures. */
   setAgentPluginEnabled?: (required: SetAgentPluginEnabledInput) => Promise<SetAgentPluginEnabledResult>;
-  listInstalledAgentPlugins?: (required: { workspaceRoot: string }, optional?: Record<string, never>) => Promise<readonly InstalledAgentPlugin[]>;
+  /** One argument only: the lifecycle lister's optional second parameter is its own concern, and naming it here would
+   * import another plugin family. The shared contract type is enough for the host binding. */
+  listInstalledAgentPlugins?: (required: { workspaceRoot: string }) => Promise<readonly InstalledAgentPlugin[]>;
   /** Bound to the existing remembered-approval store; only enable escalations get reusable keys. */
   nativeApprovalMemory?: RememberedApprovalPort;
   uninstallAgentPlugin?: AgentPluginUninstallToolDeps["uninstallAgentPlugin"];

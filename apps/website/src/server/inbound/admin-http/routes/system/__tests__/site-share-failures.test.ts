@@ -16,7 +16,7 @@ import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { sendSiteShareFailure, requireSavedKeysOwnerSession } from "@jini-ai/cms/admin-http/routes/system/site-share-password";
 import { SiteShareExportFailure } from "@jini-ai/devops/backup/site/share-export-failure";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 
 type Sinks = ReturnType<typeof recordingComposedReporter>;

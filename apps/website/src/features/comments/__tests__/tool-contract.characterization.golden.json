@@ -8,6 +8,9 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comments provider current enabled active service readiness pending status built-in",
@@ -50,12 +53,19 @@
           "description": "Use built-in for site comments or null to disable public comments."
         },
         "expectedRevision": {
+          "minimum": 0,
           "type": "integer",
           "minimum": 0,
           "description": "Current revision from comments_get_provider."
         }
       }
     },
+    "inputExample": {
+      "providerId": "built-in",
+      "expectedRevision": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Change the comments provider",
       "summary": "This changes the service that handles comments on this site.",
@@ -91,12 +101,16 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comment single details text read exact id version moderation status approved spam trash",
@@ -149,6 +163,11 @@
         }
       }
     },
+    "inputExample": {
+      "status": "pending"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comments waiting approval pending moderate moderation review queue unapproved held",
@@ -181,6 +200,9 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "comment settings configuration config current rules how comments work",
@@ -246,6 +268,11 @@
         }
       }
     },
+    "inputExample": {
+      "requireModeration": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment settings configure change require approval turn on off limit rate moderation rules",
@@ -260,6 +287,81 @@
       "approval": {
         "class": "edit",
         "confirmation": "direct"
+      }
+    }
+  },
+  "comments_moderate_comment": {
+    "id": "comments_moderate_comment",
+    "description": "Approve, mark as spam, or restore a comment.\nUse when: You want visitors to see a comment, hide it as spam, or undo a spam or trash decision.\nDon't use when: You want to move a comment to the trash. Use comments_trash_comment, which requires delete permission.\nArguments: Get the comment id and version from comments_get_comment or the moderation queue. Use approve to allow a comment, mark_spam to hide it as spam, or restore to make a spam or trashed comment public again.\nReturns: The id and new status in moderated.\nSide effects: Changes whether the comment is public and records your moderation decision.\nFails when: The action is invalid, the comment is missing, the version is stale, or you lack moderation permission.",
+    "purpose": "Approve, mark as spam, or restore a comment.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commentId",
+        "expectedVersion",
+        "action"
+      ],
+      "properties": {
+        "commentId": {
+          "minLength": 1,
+          "type": "string",
+          "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
+        },
+        "expectedVersion": {
+          "minimum": 0,
+          "type": "integer",
+          "description": "The current comment version from the queue or the single comment read."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional moderator note recorded in the append-only moderation log. Omit or pass null for none."
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "mark_spam",
+            "restore"
+          ],
+          "description": "approve makes the comment visible, mark_spam hides it as spam, and restore makes a spam or trashed comment visible again."
+        }
+      }
+    },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1,
+      "action": "approve"
+    },
+    "metadata": {
+      "title": "Moderate a site comment",
+      "approval": {
+        "class": "edit",
+        "confirmation": "direct"
+      },
+      "actionVariants": {
+        "inputKey": "action",
+        "values": [
+          "approve",
+          "mark_spam",
+          "restore"
+        ]
+      },
+      "search": {
+        "aliases": [
+          "comments_approve_comment",
+          "comments_mark_comment_spam",
+          "comments_restore_comment"
+        ],
+        "keywords": "comment moderate approve accept allow publish spam junk hide restore recover undelete",
+        "queries": [
+          "Approve the pending comment so visitors can see it.",
+          "Mark this comment as spam and hide it.",
+          "Restore this comment from the trash."
+        ]
       }
     },
     "readOnly": false,
@@ -358,12 +460,10 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -376,6 +476,12 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment approve publish allow accept moderation visible pending public",
@@ -412,12 +518,10 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -430,6 +534,12 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment spam junk abusive reported flag hide classify unsolicited",
@@ -466,12 +576,10 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -484,7 +592,15 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Move a comment to Trash",
+      "summary": "This moves the selected comment to the Trash, where it can be restored.",
       "search": {
         "keywords": "comment hide remove delete trash reported abusive",
         "queries": [
@@ -520,12 +636,10 @@
       ],
       "properties": {
         "commentId": {
-          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
-          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -538,6 +652,12 @@
         }
       }
     },
+    "inputExample": {
+      "commentId": "example-comment",
+      "expectedVersion": 1
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "comment undelete bring back recover unspam un-spam",

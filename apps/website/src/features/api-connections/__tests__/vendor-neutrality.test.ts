@@ -46,15 +46,9 @@ const SEAMS = [
 
 /**
  * Lines that may name the vocabulary, matched by exact text, so any NEW hit, even in this file, still
- * fails; an entry whose line is reworded makes the test fail until the entry is removed:
- * - `bundled-catalog.ts` is the host's inventory of bundled plugin ids, so it lists the provider
- *   plugins (`google-login`, `google-workspace`, `google-forms`) by id, as every other provider's.
+ * fails; an entry whose line is reworded makes the test fail until the entry is removed.
  */
-const ALLOWED = new Set([
-  "apps/website/src/features/agent-plugins/bundled-catalog.ts:  \"github\", \"resend\", \"meilisearch\", \"google-login\", \"composio\", \"supabase\", \"higgsfield-media\", \"commerce\", \"stripe\",",
-  "apps/website/src/features/agent-plugins/bundled-catalog.ts:  \"posthog\", \"sentry\", \"opentelemetry\", \"google-workspace\", \"charts-recharts\", \"google-forms\", \"calendly\",",
-  "apps/website/src/features/agent-plugins/bundled-catalog.ts:export const HOST_SOON_AGENT_PLUGINS: ReadonlySet<string> = new Set([\"posthog\", \"opentelemetry\", \"stripe\", \"sentry\", \"google-forms\"]);",
-]);
+const ALLOWED = new Set<string>();
 
 /** Every scannable file under `target` (a file or a folder), skipping installs and build output. */
 function filesUnder(target: string): string[] {
