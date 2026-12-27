@@ -3,7 +3,7 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, listSites, makeSite, openSiteTab, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
+import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, guestUrl, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
 
 /**
  * D5 (SCOPE.md §3.3): a card's lifecycle on the sites home. Every site here is a scratch fixture
@@ -84,11 +84,15 @@ async function readPreviewClock({ app }: { app: ElectronApplication }) {
 async function captureFreshPreview({ app, win, name, port }: {
   app: ElectronApplication; win: LifecycleWindow; name: string; port: number;
 }) {
+  await siteCard(win, name).locator(".jini-site-card__name").click();
+  const workspace = win.locator("section.workspace:not(.is-hidden)");
+  // A tab can reopen on its public surface after restart. Establish a fresh navigation for each sample.
+  await workspace.getByRole("button", { name: "Admin", exact: true }).click();
+  await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toMatch(new RegExp(`^http://127[.]0[.]0[.]1:${port}/admin/`));
   const previous = await previewVersion({ win, name });
-  await openSiteTab(app, win, name);
   await watchPublicGuest({ app, url: `http://127.0.0.1:${port}/` });
-  await win.getByRole("button", { name: "Site", exact: true }).click();
-  await expect.poll(async () => (await readPreviewClock({ app })).readyAt).toBeDefined();
+  await workspace.getByRole("button", { name: "Site", exact: true }).click();
+  await expect.poll(async () => (await readPreviewClock({ app })).readyAt, { timeout: 30_000 }).toBeDefined();
   await expect.poll(async () => {
     const version = await previewVersion({ win, name });
     return version !== null && version !== previous;
