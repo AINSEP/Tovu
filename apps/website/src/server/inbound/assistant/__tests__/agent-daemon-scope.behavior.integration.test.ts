@@ -382,17 +382,26 @@ test("lowering tool access notifies and cancels the affected run before confirmi
     assert.equal(cancellations, 1);
     unsubscribe();
     const notices: unknown[] = [];
+    const statusNotice = () => notices.some(value => typeof value === "object" && value !== null
+      && "label" in value && value.label === "tool_access_changed"
+      && "detail" in value && value.detail === "Stopped because tool access changed.");
+    const chatNotice = () => notices.some(value => typeof value === "object" && value !== null
+      && "type" in value && value.type === "text_delta"
+      && "delta" in value && value.delta === "\n\nStopped because tool access changed.");
+    let noticed!: () => void;
+    const bothNoticed = new Promise<void>(resolve => { noticed = resolve; });
     const replay = await h.scope.lifecycle.stream({ runId, onEvent: event => {
       if (event.kind === "agent") notices.push(event.payload);
+      if (statusNotice() && chatNotice()) noticed();
     } });
     if (replay.kind !== "ok") assert.fail("the live run's notice stream must be readable");
+    // Why: the stop notices are best effort and never delay Stop, so the chat line can land just
+    // after the cleanup wait starts. Both must still reach the live run before cleanup is confirmed.
+    await Promise.race([bothNoticed, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`stop notices missing: ${JSON.stringify(notices)}`)), 2_000).unref())]);
     replay.unsubscribe();
-    assert.ok(notices.some(value => typeof value === "object" && value !== null
-      && "label" in value && value.label === "tool_access_changed"
-      && "detail" in value && value.detail === "Stopped because tool access changed."));
-    assert.ok(notices.some(value => typeof value === "object" && value !== null
-      && "type" in value && value.type === "text_delta"
-      && "delta" in value && value.delta === "\n\nStopped because tool access changed."));
+    assert.equal(answered, false, "both notices arrive while the lowering request is still waiting for cleanup");
+    assert.ok(statusNotice());
+    assert.ok(chatNotice());
     await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
     const reply = await response;
     assert.equal(reply.status, 200);
