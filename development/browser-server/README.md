@@ -1,10 +1,26 @@
 # Browser server launchers
 
-Copy the launcher files to the root of the ZIP staging directory. The payload
-must include the built server, admin assets, runtime dependencies, and the
-existing start script plus its environment loader. Place the matching Node
-runtime at `runtime/bin/node` on macOS and Linux or `runtime/node.exe` on Windows.
-Preserve the executable bits on Unix.
+## Build the archive
+
+Build the server and both browser shells from a locked dependency installation
+on the target OS and architecture. Use the same version of Node for building,
+staging, and packaging. The packager takes an extracted Node distribution
+directory that contains the executable and its license.
+
+```sh
+npm run build
+npm --prefix apps/admin run build
+npm --prefix apps/site-chat run build
+node apps/desktop/scripts/stage-payload.ts --server-only
+node development/scripts/package-browser-server.mjs "$NODE_DISTRIBUTION" "$OUTPUT_DIRECTORY"
+```
+
+The server-only stage checks the same dependency closure as the desktop package.
+The packager writes `browser-server-<platform>-<arch>.zip` without overwriting an
+existing archive. Run the commands separately for macOS, Windows and Linux so
+each archive carries the native dependencies for its target.
+
+## Run the archive
 
 Extract the complete ZIP into a writable directory before launching. On macOS,
 open **Start.command**. On Windows, open **Start.cmd**. On Linux, run

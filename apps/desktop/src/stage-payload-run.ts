@@ -470,18 +470,25 @@ function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: 
  * @throws {StagePayloadError} on every refusal, before or after any staging write.
  * @complexity O(n) in files under the staged tree.
  */
-export function runStagePayload({ repoRoot, desktopDir }: { repoRoot: string; desktopDir: string }, ports: StagePorts): void {
+export function runStagePayload(
+  { repoRoot, desktopDir }: { repoRoot: string; desktopDir: string },
+  ports: StagePorts,
+  { serverOnly = false }: { serverOnly?: boolean } = {},
+): void {
   const layout: StageLayout = {
     repoRoot, desktopDir,
-    outDir: path.join(desktopDir, "staging", "tovu-payload"),
+    outDir: path.join(desktopDir, "staging", serverOnly ? "browser-server-payload" : "tovu-payload"),
   };
   const manifest = assertSourcePreconditions({ layout, ports });
   const staged = stageTree({ layout, ports });
   const { materialized, stripped, targets, pruned } = trimAndVerify({ layout, ports, manifest });
   assertStagedTree({ layout, ports, manifest });
-  stageNpm({ layout, ports });
-  stagePtyHelpers({ layout, ports });
-  stageElectronLicenses({ layout, ports });
+  // The browser distribution reuses the server closure and runs under Node without Electron.
+  if (!serverOnly) {
+    stageNpm({ layout, ports });
+    stagePtyHelpers({ layout, ports });
+    stageElectronLicenses({ layout, ports });
+  }
 
   // `diskBytes`, not `du -sh`: `du` does not exist on Windows, and diskBytes already walks the same
   // on-disk block accounting the strip/prune tallies below use, so all three sizes stay comparable.
@@ -521,7 +528,7 @@ export function stagePayloadCli(
   _options = {},
 ): 0 | 1 {
   try {
-    runStagePayload({ repoRoot: resolveStageRoot({ argv, desktopDir }), desktopDir }, ports);
+    runStagePayload({ repoRoot: resolveStageRoot({ argv, desktopDir }), desktopDir }, ports, { serverOnly: argv.includes("--server-only") });
     return 0;
   } catch (err) {
     if (!(err instanceof StagePayloadError)) throw err;
