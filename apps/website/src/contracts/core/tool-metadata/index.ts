@@ -108,6 +108,19 @@ export const postUpdateSearch = {
   ],
 } as const;
 
+const fsReadFile = fs_files.fs_read_file;
+/** Tovu's fs_read_file also reads by absolute path outside the site roots (site-file-request.ts);
+ * Jini's vocabulary covers only picked folders, so the host names its own absolute-path reads. */
+const fsReadFileSearch = {
+  keywords: `${fsReadFile.search.keywords} absolute path outside site root home folder skill SKILL.md notes`,
+  queries: [
+    ...fsReadFile.search.queries,
+    "Read a file by absolute path outside the site root.",
+    "Open a skill file from my home folder.",
+    "Show me a text file somewhere on my Mac.",
+  ],
+} as const;
+
 /** Callback identifier for an already parked markup review. It is never registered as a callable tool. */
 export const MARKUP_REVIEW_RESPONSE_ID = 'markup_review_response';
 
@@ -153,7 +166,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   } },
   { domain: 'forms', tools: forms },
   { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
-  { domain: 'fs-files', tools: fs_files },
+  { domain: 'fs-files', tools: { ...fs_files, fs_read_file: { ...fsReadFile, search: fsReadFileSearch } } },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },

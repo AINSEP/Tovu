@@ -184,7 +184,7 @@
     "theme_list": "theme themes design appearance skin installed",
     "theme_rescan": "rescan themes refresh themes new theme folder not showing reload themes",
     "fs_list_files": "folder directory local computer machine desktop dropped path browse inside contents list files explore shallow recursive depth cursor pagination",
-    "fs_read_file": "folder directory local computer machine desktop dropped path open view read show file contents text",
+    "fs_read_file": "folder directory local computer machine desktop dropped path open view read show file contents text absolute path outside site root home folder skill SKILL.md notes",
     "fs_write_files": "folder directory local computer machine desktop picked write save create edit change update files",
     "theme_reset_file": "theme file reset restore revert original undo pristine default discard changes modified changed header footer template",
     "theme_rename_file": "theme file rename renaming move name change filename css template stylesheet",
@@ -1775,7 +1775,10 @@
       "Read this file on my computer and tell me what it says.",
       "Show me the contents of a local HTML file.",
       "What does the index.html in that folder contain?",
-      "Read a text file from a directory on my machine."
+      "Read a text file from a directory on my machine.",
+      "Read a file by absolute path outside the site root.",
+      "Open a skill file from my home folder.",
+      "Show me a text file somewhere on my Mac."
     ],
     "fs_write_files": [
       "Save these files into the folder I picked.",
