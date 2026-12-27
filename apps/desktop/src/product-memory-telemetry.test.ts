@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { focusVisibility } from './main/updates/product-telemetry-boot.ts';
-import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import { createNoopTracker } from '@jini-ai/observability';
 import type { TrackerErrorContext } from '@jini-ai/core/contracts/site/diagnostics-observability';
 import { createDesktopResources } from './desktop-resources.ts';
 import { projectMemoryProcesses, startProductMemoryTelemetry } from './product-memory-telemetry.ts';

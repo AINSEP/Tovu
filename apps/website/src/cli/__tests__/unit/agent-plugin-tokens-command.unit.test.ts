@@ -55,11 +55,16 @@ test("malformed token JSON is refused without quoting the input", async () => {
 test("a failed seal reports only plugin IDs and does not report success or retry", async () => {
   const tokens = { supabase: "fixture-value-one", resend: "fixture-value-two" };
   const lines: string[] = [];
+  const reasons: string[] = [];
   const calls: unknown[] = [];
   await storeNewSiteAgentPluginTokens({ site: { dir: "/fixture/created-site", siteId: "site-key-7" }, tokens }, {
     seal: async input => { calls.push(input); throw new Error("seal failed with fixture-value-one"); },
     write: line => { lines.push(line); },
+    warn: line => { reasons.push(line); },
   });
   assert.deepEqual(calls, [{ siteDir: "/fixture/created-site", siteKeyId: "site-key-7", tokens }]);
   assert.deepEqual(lines, ["agent-plugin-tokens: failed supabase,resend\n"]);
+  assert.equal(reasons.length, 1);
+  assert.match(reasons[0]!, /seal failed with/);
+  assert.doesNotMatch(reasons[0]!, /fixture-value/);
 });

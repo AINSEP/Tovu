@@ -1,5 +1,7 @@
 import { TOVU_LEGACY_MCP_ALIASES } from "../../mcp-host-bindings.js";
 import { containAgentPluginStatePath } from "#src/features/agent-plugins/lifecycle";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import os from "node:os";

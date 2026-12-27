@@ -632,6 +632,11 @@ pre.has-copy-btn > code { display: block; overflow-x: auto; }
 .post-detail-body { --prose-link: #60a5fa; }
 :root[data-theme="light"] .post-detail-body { --prose-link: #2563eb; }
 .post-detail-body a:not(.post-mention):not([class*="btn"]) { color: var(--prose-link); text-decoration: underline; text-underline-offset: 3px; }
+/* A page written as HTML has no `.post-detail-body` around it, so its text links need the same look.
+   Only plain links inside running text: menus, cards and anything with its own class stay as they are. */
+.post-detail { --prose-link: #60a5fa; }
+:root[data-theme="light"] .post-detail { --prose-link: #2563eb; }
+.post-detail :is(p, li, dd, td, blockquote, figcaption) a:not([class]):not(nav *) { color: var(--prose-link); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Assigned terms ("filed under" footer, `renderAssignedTermsBlock` in render.ts) — a sibling of
    `.post-detail-body`, not nested in it: that function concatenates `<div class="entry-terms">`

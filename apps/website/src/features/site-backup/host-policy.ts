@@ -20,6 +20,8 @@ const CREDENTIAL_MESSAGES = {
   ),
 };
 
+const REFUSE_UNSANITIZED: ShareDatabaseSanitizer = () => Promise.reject(new Error("site backup needs the request's siteBackupSanitize"));
+
 const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; createdAt: string }) => `Tovu site backup: ${siteName} (${createdAt})`;
 
 /** Tovu's archive format and product text; reusable mechanics live in Jini. The site-aware key

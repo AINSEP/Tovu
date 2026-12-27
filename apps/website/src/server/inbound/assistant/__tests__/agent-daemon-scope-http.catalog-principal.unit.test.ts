@@ -10,7 +10,7 @@ import type { Principal } from "@jini-ai/core";
  */
 async function mounted() {
   const { createToolRegistry } = await import("@jini-ai/core");
-  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/diagnostics/tool-audit/repo.memory");
+  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/observability/tool-audit/repo.memory");
   const { constrainPrincipalToReadOnlyTools } = await import("#src/assistant/read-only-tool-constraint");
   const { mountDaemonCatalog } = await import("./helpers/daemon-catalog.js");
   const registry = createToolRegistry({});
@@ -53,4 +53,28 @@ test("mounted search and describe refuse a caller with no live run and never lea
       assert.ok(!JSON.stringify(body).includes("orbit_"), `${String(token)} must not see any tool`);
     }
   }
+});
+
+test("mounted search: a page tool is listed only for a run whose tab offers it", async t => {
+  const { createToolRegistry } = await import("@jini-ai/core");
+  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/observability/tool-audit/repo.memory");
+  const { mountDaemonCatalog } = await import("./helpers/daemon-catalog.js");
+  const registry = createToolRegistry({});
+  for (const id of ["orbit_read", "page.click", "page.navigate"]) {
+    registry.register({ descriptor: { id, description: `orbitarium ${id}`, inputSchema: { type: "object" } }, handler: async () => "ok", policy: { authorize: () => "allow" } });
+  }
+  // "run:tok-tab" has a tab that can only navigate; "run:tok-background" has no tab at all.
+  const frontendControl = {
+    toolRegistrations: ["page.click", "page.navigate"].map(id => ({ descriptor: { id } })),
+    advertisesTool: ({ runId, toolId }: { runId: string; toolId: string }) => runId === "run:tok-tab" && toolId === "page.navigate",
+  };
+  const principals = new Map<string, Principal>([["tok-tab", { id: "p-tab" }], ["tok-background", { id: "p-background" }]]);
+  const catalog = await mountDaemonCatalog(registry, createInMemoryToolAttemptAuditSink(), { principals, frontendControl });
+  t.after(catalog.dispose);
+
+  const found = async (token: string, limit = "10") => searchIds((await catalog.request("/api/tools/search", { q: "orbitarium", limit }, {}, { token })).body);
+  assert.deepEqual(await found("tok-background"), ["orbit_read"]);
+  assert.deepEqual(await found("tok-tab"), ["orbit_read", "page.navigate"]);
+  // A hidden page tool must not use up a place in a short result list.
+  assert.deepEqual(await found("tok-background", "1"), ["orbit_read"]);
 });

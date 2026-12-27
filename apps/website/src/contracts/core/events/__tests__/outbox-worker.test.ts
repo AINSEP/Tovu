@@ -5,6 +5,8 @@ import { computeDomainOutboxBackoffMs as computeOutboxBackoffMs } from "@jini-ai
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { MAX_OUTBOX_ATTEMPTS } from "@jini-ai/infra/events/outbox";
 import { processOutbox } from "../outbox-worker.js";
+import { freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
+import { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
 import { DEFAULT_OUTBOX_CLAIM_LEASE_MS, DEFAULT_OUTBOX_DELIVERY_TIMEOUT_MS } from "@jini-ai/infra/events/outbox";
 
 /** Copied from `outbox-drainer.test.ts:20-37` — never import test-only helpers across test files. */
@@ -407,7 +409,8 @@ test("processOutbox gives up on a delivery whose handler never settles, records 
 // ---------------------------------------------------------------------------
 
 test("an overrunning delivery is not published again while its handler still runs, and its late success marks the row delivered", async (t) => {
-  const outbox = new InMemoryOutbox();
+  // The production SQL outbox: a late success must settle the row the timeout record left pending.
+  const outbox = new SqliteOutboxAdapter({ store: freshSqliteContentKernel() });
   const bus = new InMemoryEventBus();
   const gate = deferred();
   t.after(() => gate.resolve());
@@ -478,7 +481,8 @@ test("an overrunning delivery whose handler later rejects is recorded as a norma
 });
 
 test("a publish that settles while the timeout is being recorded is still written last, so the row ends delivered", async (t) => {
-  const outbox = new InMemoryOutbox();
+  // The production SQL outbox: a late success must settle the row the timeout record left pending.
+  const outbox = new SqliteOutboxAdapter({ store: freshSqliteContentKernel() });
   const bus = new InMemoryEventBus();
   const gate = deferred();
   t.after(() => gate.resolve());

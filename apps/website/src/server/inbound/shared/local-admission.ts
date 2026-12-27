@@ -1,11 +1,12 @@
 /** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
 import type { IncomingMessage } from "node:http";
-import type { Express, RequestHandler } from "express";
+import type { Express, Request, RequestHandler, Response } from "express";
 import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+import { listenerAddressFor, sendLocalRefusalPage, wantsRefusalPage } from "./local-admission-page.js";
 
 type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
 type Options = { listener?: () => SiteListener; localAccess?: Access };
@@ -129,7 +130,8 @@ export function applyLocalAdmission(
     const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
     if (!routeNeedsAdmission({ path, direct, proxied })) return next();
     const refusal = check(req, path, bound, localAccess);
-    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
-    next();
+    if (!refusal) return next();
+    if (SHELL.test(path) && wantsRefusalPage({ req })) return refuseVisitor({ req, res, status: refusal.status, bound });
+    res.status(refusal.status).json({ code: refusal.code });
   });
 }

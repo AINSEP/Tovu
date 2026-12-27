@@ -91,6 +91,9 @@ const TOVU_ENV_GROUPS = {
     TOVU_DESKTOP_URL: optionalText({ description: "is an origin to attach to instead of starting a server." }),
     TOVU_DESKTOP_SITE_DIR: optionalText({ description: "is the one site directory to open." }),
     TOVU_DESKTOP_SITE_DIRS: optionalText({ description: "is a comma-separated list of site directories to open." }),
+    TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "identifies the desktop process owning the CLI child." }),
+    TOVU_TARGET_ARCH: optionalText({ description: "is the architecture supplied when staging a desktop payload." }),
+    TOVU_TARGET_PLATFORM: optionalText({ description: "is the platform supplied when staging a desktop payload." }),
   } }),
   daemon: defineEnvSchema({ vars: {
     ELECTRON_RUN_AS_NODE: optionalText({ description: "identifies an Electron process running as Node." }),

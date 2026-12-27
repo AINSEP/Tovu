@@ -6,6 +6,7 @@ import test from "node:test";
 import type { PluginManifest } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, createPluginModuleSnapshotLifecycle, PluginSnapshotIntegrityError } from "@jini-ai/plugins/host/node";
 import { pluginHostBinding } from "../../host-binding.js";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "../../site-plugin-vocabulary.js";
 
 /** Exercises Tovu's required import port: existing built-in ABI, immutable site bytes, and
  * containment before executable import. Generic loader/registry behavior is tested by Jini. */

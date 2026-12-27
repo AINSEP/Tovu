@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@/__tests__/render-with-jini-kits";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/render-with-jini-kits";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -146,4 +146,15 @@ test("region moves distinguish repeat placements and re-read the live order afte
   act(() => { expect(commit()).toMatchObject({ status: "moved" }); });
   expect((await session.panel()).placements).toMatchObject([{ placementId: "p2" }, { placementId: "p1" }]);
   expect((await session.prepare(input))()).toMatchObject({ status: "stale" });
+});
+
+test("pressing a placement's title selects it and marks that row only", async () => {
+  const session = mount("/widgets/regions/footer", modulePage(<WidgetRegionEditor regionKey="footer" {...widgetsMount({ useAdminLocaleHook })} />));
+  await session.panel();
+  const rows = document.querySelectorAll(".menu-item-row");
+  fireEvent.click(rows[1]!.querySelector("span")!);
+  expect(await session.panel()).toHaveProperty("selectedPlacementId", "p2");
+  fireEvent.click(rows[0]!.querySelector("span")!);
+  expect(await session.panel()).toHaveProperty("selectedPlacementId", "p1");
+  expect([...rows].map(row => row.getAttribute("aria-current"))).toEqual(["true", null]);
 });

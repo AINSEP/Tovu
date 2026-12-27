@@ -15,6 +15,7 @@ import { writeThemeFile } from "./theme-file-writing.js";
 import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 import { assertCompiledWriteBoundaryUnchanged, applyThemeFileEdit } from "./theme-tool-editing.js";
 import { toThemeToolView } from "./theme-tool-view.js";
+import { assertThemeFileUnchanged, themeFileHash } from "./theme-file-hash.js";
 
 
     export async function theme_write_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
@@ -24,6 +25,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       const content = requireString({ input: input, key: "content" });
       // Only the boolean `true` opts in, the same way `theme_edit_file` reads `replaceAll`.
       const overwriteOversized = input.overwriteOversized === true;
+      const expectedHash = optionalString({ input, key: "expectedHash" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
       return withSchemaOnRejection({ toolId: "theme_write_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
@@ -37,7 +39,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content });
         let previousRevision: { trashedPath: string; note: string } | undefined;
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized,
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
+        assertThemeFileUnchanged(file, { expectedHash });
+        writeThemeFile({ ...file, content }, { overwriteOversized,
           onRevision: ({ trashedPath }) => { previousRevision = { trashedPath,
             note: `Read the previous bytes with theme_read_file at '${trashedPath}' and write them back to '${relativePath}' with theme_write_file to undo.` }; },
         });
@@ -58,6 +62,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
           themeId,
           path: relativePath,
           bytesWritten: Buffer.byteLength(content, "utf8"),
+          contentHash,
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),
@@ -101,7 +106,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
           assertThemeMarkupReviewCurrent(file, manifestReview);
         }
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
+        const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
+        writeThemeFile({ ...file, content: nextContent });
+        const contentHash = themeFileHash(file);
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
         // Checked against the whole file after the edit, the same warning `theme_write_file` returns.
         const warning = [
@@ -114,6 +121,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
           path: relativePath,
           occurrencesReplaced,
           bytesWritten: Buffer.byteLength(nextContent, "utf8"),
+          contentHash,
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { format } from "node:util";
 
-import { installConsoleTee } from "@jini-ai/diagnostics/console-tee";
+import { installConsoleTee } from "@jini-ai/observability/console-tee";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 import type { ServerLogEntry, ServerLogSource } from "@jini-ai/core/contracts/site/platform-server-logs";

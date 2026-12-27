@@ -1,0 +1,79 @@
+import { pluginPreviewMetadata as metadata } from "#src/contracts/core/tool-metadata/index";
+import {
+  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, refuseUnexpectedKeys, requireInputRecord, requireString, requireToolPermission, ToolInputError,
+  type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolRegistration,
+} from "@jini-ai/core";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
+import { PluginHookFailedError } from "@jini-ai/plugins/host";
+import type { PluginBeforeSavePreview } from "./host-binding.js";
+
+/**
+ * @file The chat form of a plugin's "Preview" on a draft: what one enabled plugin's before-save step
+ * would add. Nothing is saved.
+ */
+
+export interface PluginPreviewToolDeps {
+  readonly workspaceId: string;
+  readonly authorize: AuthorizeFn;
+  readonly previewPluginBeforeSave: PluginBeforeSavePreview;
+}
+
+const PREVIEW = "plugins_preview_before_save";
+const PERMISSION = "content.write";
+const text = { type: "string" } as const;
+
+export const pluginPreviewCatalog: readonly AgentToolDefinition[] = [
+  { name: PREVIEW, sideEffects: "none", authorization: { permission: PERMISSION },
+    description: "Show the fields one enabled plugin would add to a draft when it is saved, without saving anything. bodyJson is the draft's document, as the content tools return it.",
+    inputExample: { pluginId: "my-plugin", title: "Draft title", bodyJson: {} },
+    inputSchema: { type: "object", additionalProperties: false, required: ["pluginId", "title", "bodyJson"], properties: {
+      pluginId: text, title: text, bodyJson: { type: "object" }, postId: text, slug: text, metaDescription: text,
+    } } },
+];
+export const pluginPreviewRisk: DerivedRiskByToolId = new Map([[PREVIEW, "none"]]);
+
+function optionalText({ input, key }: { input: Record<string, unknown>; key: string }, _optional = {}): string | undefined {
+  return input[key] === undefined ? undefined : requireString({ input, key });
+}
+
+function readDraft(input: Record<string, unknown>, workspaceId: string) {
+  const { bodyJson } = input;
+  if (typeof bodyJson !== "object" || bodyJson === null || Array.isArray(bodyJson)) throw new ToolInputError({ message: "bodyJson must be the draft's document object." });
+  const metaDescription = optionalText({ input, key: "metaDescription" });
+  return {
+    id: optionalText({ input, key: "postId" }) ?? "preview", workspaceId, title: requireString({ input, key: "title" }),
+    slug: optionalText({ input, key: "slug" }) ?? "", status: "draft" as const, bodyJson: bodyJson as Record<string, unknown>, ext: {},
+    ...(metaDescription === undefined ? {} : { metaDescription }),
+  };
+}
+
+async function preview({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: ToolExecutionContext }, _optional = {}) {
+  const input = requireInputRecord({ input: ctx.input });
+  refuseUnexpectedKeys({ input, allowed: ["pluginId", "title", "bodyJson", "postId", "slug", "metaDescription"] });
+  await requireToolPermission(
+    { authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: PERMISSION },
+    { entityType: "plugin" },
+  );
+  const pluginId = requireString({ input, key: "pluginId" });
+  try {
+    const fields = await deps.previewPluginBeforeSave(pluginId, readDraft(input, deps.workspaceId));
+    if (fields === null) throw new ToolInputError({ message: `Plugin '${pluginId}' is not enabled, so it has nothing to preview.` });
+    return { pluginId, fields };
+  } catch (error) {
+    if (!(error instanceof PluginHookFailedError)) throw error;
+    // The plugin's own error text stays out of the result, as on the screen.
+    throw new ToolInputError({ message: `The plugin '${error.pluginId}' failed on this draft; nothing was saved.` });
+  }
+}
+
+export function buildPluginPreviewRegistrations(deps: PluginPreviewToolDeps, _optional = {}): ToolRegistration[] {
+  return buildDomainRegistrations({
+    domain: "plugin-preview", catalogModule: "features/plugin-runtime/preview-tool.ts", metadata,
+    catalog: indexCatalogById({ catalog: pluginPreviewCatalog }), derivedRisk: pluginPreviewRisk,
+    handlers: { [PREVIEW]: ctx => preview({ deps, ctx }) },
+  });
+}
+
+export function contributePluginPreviewTools(_required: Record<string, never> = {}, _optional = {}): ToolContributor<PluginPreviewToolDeps, unknown> {
+  return { domain: "plugin-preview", build: deps => buildPluginPreviewRegistrations(deps), risk: pluginPreviewRisk };
+}

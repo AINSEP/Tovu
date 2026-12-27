@@ -126,6 +126,23 @@ describe("StorageScreen", () => {
   });
 });
 
+it("warns on the Storage screen while the disk is nearly full, and not otherwise", async () => {
+  const warning = /This site's disk is almost full: 52 MB free\./;
+  const read = vi.spyOn(storageClient, "report").mockResolvedValue(report());
+  try {
+    const open = () => renderWithKits(<Suspense fallback={<p>Opening Storage…</p>}><Storage useAdminLocaleHook={() => "en"} /></Suspense>);
+    open();
+    expect(await screen.findByText(/Logs: 2 kB/, {}, { timeout: 8_000 })).toBeTruthy();
+    expect(screen.queryByText(warning)).toBeNull();
+    cleanup();
+    read.mockResolvedValue({ ...report(), lowSpace: { freeBytes: 52 * 1024 ** 2 } } as StorageReport);
+    open();
+    expect(await screen.findByText(warning)).toHaveAttribute("role", "status");
+  } finally {
+    read.mockRestore();
+  }
+}, 10_000);
+
 it("reports a failed storage read with safe copy and diagnostic class rather than the raw message", async () => {
   const read = vi.spyOn(storageClient, "report").mockRejectedValue(new TypeError("private-path=/srv/site"));
   const log = vi.spyOn(console, "error").mockImplementation(() => {});

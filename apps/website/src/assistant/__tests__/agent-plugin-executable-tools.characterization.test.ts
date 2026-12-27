@@ -35,10 +35,15 @@ test('a policy confirmation card shows exactly the structured ID row (r9/r9b)', 
   const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1]!;
   bound.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { decision: 'cancel' } }, { toolId: 'publish_content_publish' });
   await pending;
-  const labels = [...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
+  // The open card shows the one structured row; the closed technical Details element repeats the input under its field label.
+  const closedParts = /<details[^>]*>[\s\S]*?<\/details>/g;
+  const openHtml = html.replace(closedParts, '');
+  const labels = [...openHtml.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
   assert.deepEqual(labels, ['ID']);
-  const rows = [...html.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map(match => [match[1], match[2]]);
+  const rows = [...openHtml.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map(match => [match[1], match[2]]);
   assert.deepEqual(rows, [['ID', 'post-1']]);
+  const disclosed = [...(html.match(closedParts) ?? []).join('').matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map(match => [match[1], match[2]]);
+  assert.deepEqual(disclosed, [['ID', 'post-1']]);
 });
 
 test('existing extension approval families keep their classes (pinned before G7)', () => {

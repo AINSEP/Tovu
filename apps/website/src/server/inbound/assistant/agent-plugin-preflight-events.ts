@@ -1,4 +1,5 @@
 /** Site-owned plugin consent/state events enter only the daemon's live, principal-bound log. */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { json, type Express } from "express";
 import type { RunLifecycle } from "@jini-ai/daemon";
 import { isTerminalRunState, type RunAgentPayload } from "@jini-ai/protocol";
@@ -22,12 +23,12 @@ export function registerAgentPluginEvents({ app, lifecycle, principalFor }: {
 }, { env = process.env }: { env?: NodeJS.ProcessEnv } = {}): void {
   app.post("/internal/agent-plugin-events", requireAgentDaemonToken({ env }, {}), json({ limit: "1mb" }), (req, res, next) => {
     const parsed = pluginEvent.safeParse(req.body);
-    if (!parsed.success) { res.status(400).json({ error: "invalid plugin event" }); return; }
+    if (!parsed.success) { respondToApiError({ res, code: "BAD_REQUEST", message: "invalid plugin event" }); return; }
     const { runId, principalId, payload } = parsed.data;
     void (async () => {
       const run = await lifecycle.get({ runId });
       if (!run || isTerminalRunState({ state: run.state }) || principalFor({ runId }) !== principalId) {
-        res.status(404).json({ error: "a live owning run is required" }); return;
+        respondToApiError({ res, code: "NOT_FOUND", message: "a live owning run is required" }); return;
       }
       await lifecycle.emit({ runId, input: { event: "agent", data: payload as RunAgentPayload } });
       res.status(202).end();

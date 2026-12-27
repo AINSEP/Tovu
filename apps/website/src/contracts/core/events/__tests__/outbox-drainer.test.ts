@@ -1,5 +1,5 @@
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createNoopTracker } from "@jini-ai/observability";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
 

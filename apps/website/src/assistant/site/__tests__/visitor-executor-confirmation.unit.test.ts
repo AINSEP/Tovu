@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createVisitorExecutor } from "../visitor-executor.js";
 import { VISITOR_TOOL_REFUSAL } from "../visitor-confirmation-gate.js";
 import type { VisitorExecutionPorts } from "../visitor-execution-ports.js";

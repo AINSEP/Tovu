@@ -347,7 +347,7 @@ test("export-site: an accepted output failure polls as a safe incident", async t
   const dir = mkdtempSync(path.join(tmpdir(), "tovu-export-int-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { createNoopObservabilityPort } = await import("@jini-ai/core/contracts/observability");
-  const { createTracker } = await import("@jini-ai/diagnostics/observability/node");
+  const { createTracker } = await import("@jini-ai/observability/node");
   const reports: import("@jini-ai/core/contracts/observability").ErrorReport[] = [];
   const outcomes: import("@jini-ai/core/contracts/observability").OperationTrackingOutcome[] = [];
   const observability: RouteDeps["observability"] = {

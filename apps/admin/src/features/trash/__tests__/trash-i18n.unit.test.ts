@@ -70,6 +70,7 @@ describe("TRASH_DICT: cross-locale key parity", () => {
     "System",
     "AI",
     "Days left",
+    "Kept until deleted",
     "{count} selected",
     "Loading the Trash…",
     "The Tovu API did not respond. Try refreshing the Trash.",

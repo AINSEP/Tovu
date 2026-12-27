@@ -42,9 +42,21 @@ describe("useExternalMcp — lost updates", () => {
     port.saveExternalMcpServer.mockImplementation(({ serverId }: { serverId: string }) => Promise.resolve({ server: server({ serverId, version: 4 }), restartRequired: true }));
     const { result } = renderHook(() => useExternalMcp());
     await result.current.dependencies.port.fetchSources();
-    await result.current.dependencies.port.updateSource!("linear", { enabled: false });
-    await result.current.dependencies.port.updateSource!("linear", { enabled: true });
+    // Form edits (a label here) merge onto this tab's own copy, so the list staying at 3 proves the
+    // second save took its version from the first save's reply.
+    await result.current.dependencies.port.updateSource!("linear", { label: "Linear A" });
+    await result.current.dependencies.port.updateSource!("linear", { label: "Linear B" });
     expect(port.saveExternalMcpServer.mock.calls.map(([{ body }]) => body.expectedVersion)).toEqual([3, 4]);
+  });
+
+  it("a switch flip sends the version of the row as stored now, not the one this tab loaded", async () => {
+    port.listExternalMcpServers.mockResolvedValueOnce({ servers: [server({ version: 3 })] })
+      .mockResolvedValue({ servers: [server({ version: 5 })] });
+    port.saveExternalMcpServer.mockResolvedValue({ server: server({ version: 6 }), restartRequired: true });
+    const { result } = renderHook(() => useExternalMcp());
+    await result.current.dependencies.port.fetchSources();
+    await result.current.dependencies.port.updateSource!("linear", { enabled: false });
+    expect(port.saveExternalMcpServer.mock.calls.map(([{ body }]) => body.expectedVersion)).toEqual([5]);
   });
 
   it("a refused save (409 VERSION_CONFLICT) says nothing was saved instead of the generic failure, and keeps the version it had", async () => {

@@ -9,6 +9,7 @@ import express from "express";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import { AGENT_DAEMON_TOKEN_ENV_VAR, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken } from "#src/assistant/daemon-access";
 import { statementsFor, evaluateDaemonStatements } from "./helpers/daemon-source.js";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 
 /**
  * @file The chain every request to the daemon scope passes before a route sees its body, recorded
@@ -45,7 +46,7 @@ async function harness(t: TestContext) {
     "app.use(requireAgentDaemonToken", "app.use(express.json", "mountToolAccessLowering(", 'app.use(["/api/tools"', "app.post(DELEGATED_TOOL_CALLS_PATH",
   ], "token gate, parser, a site-owned route, the per-run re-resolve and the delegated re-check, in this order");
   await evaluateDaemonStatements(chain, {
-    app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
+    app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller, respondToApiError,
     agentExecutor: {}, // Passed to the site-owned route, outside the parser chain under test.
     toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
     reporter: { record: () => ({ errorId: "ERR-0001-0002-0003-0004" }) },
@@ -106,7 +107,7 @@ test("a credential revoked while the request is in the chain is refused by which
   afterFirstGate.credential.validForLookups = 1;
   const reResolve = await afterFirstGate.post(DELEGATED_TOOL_CALLS_PATH, { body });
   assert.equal(reResolve.status, 404);
-  assert.deepEqual(reResolve.json, { error: "a live run is required" });
+  assert.deepEqual(reResolve.json, { error: { code: "NOT_FOUND", message: "a live run is required" } });
   assert.deepEqual(afterFirstGate.runsEntered, []);
 
   const afterReResolve = await harness(t);
@@ -123,7 +124,7 @@ test("the tool paths need a live run credential: the proxy token passes the firs
   for (const path of [DELEGATED_TOOL_CALLS_PATH, "/api/tools", "/api/components/search"]) {
     const answer = await h.post(path, { token: PROXY_TOKEN, body: JSON.stringify({ runId: "run-x" }) });
     assert.equal(answer.status, 404, path);
-    assert.deepEqual(answer.json, { error: "a live run is required" }, path);
+    assert.deepEqual(answer.json, { error: { code: "NOT_FOUND", message: "a live run is required" } }, path);
   }
   assert.deepEqual(h.delegated, []);
 });

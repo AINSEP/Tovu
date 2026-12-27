@@ -3,8 +3,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { resolveOnPath } from "@jini-ai/agent-runtime";
 import { pathToFileURL } from "node:url";
-import { PEM_PATTERN_NAME } from "@jini-ai/diagnostics/redaction/secrets-only";
-import { createRepoSecretCheck } from "@jini-ai/diagnostics/redaction/repo-secret-scan.node";
+import { PEM_PATTERN_NAME } from "@jini-ai/observability/redaction/secrets-only";
+import { createRepoSecretCheck } from "@jini-ai/observability/redaction/repo-secret-scan.node";
 
 /**
  * @file Repo-scanning static check (same shape as `seal-aad-invariant.ts` in this folder): fails

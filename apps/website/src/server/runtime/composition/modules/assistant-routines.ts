@@ -8,7 +8,7 @@ import { runMigrations as defaultRunMigrations } from "@jini-ai/db/migrate";
 import { ClientFacingError, err, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/contracts/routines";
 import {
-  ROUTINE_AVAILABILITY_REFUSALS, createRoutineCommands, toRunSummary,
+  ROUTINE_AVAILABILITY_REFUSALS, ROUTINE_PAUSED_REFUSAL, createRoutineCommands, toRunSummary,
   type RoutineAccess, type RoutineCommands, type RoutineRefusal,
 } from "#src/features/routines/routine-commands";
 import { drainRoutineHost, openRoutineSidecar, type RoutineTimers } from "#src/features/routines/routine-host";
@@ -17,6 +17,7 @@ import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createRoutineApprovalObserver, type RoutineApprovalObserver } from "#src/features/routines/routine-approval-observer";
 import type { OpenRoutinesSqlite } from "#src/platform/db/sqlite/routines-db";
+import type { AgentPauseGate } from "../agent-pause-gate.js";
 import type { StoreCloseRegistration } from "../site-deps/open-store.js";
 
 /**
@@ -49,6 +50,8 @@ export interface ComposeAssistantRoutinesRequired {
   assistantEnabled: boolean;
   onAssistantToggle?: (listener: (enabled: boolean) => void) => () => void;
   runStarter: RoutineRunHandler;
+  /** Holds agent-created routines after the assistant was switched off; without it Jini holds them all. */
+  agentPauseGate?: Pick<AgentPauseGate, "isAgentWorkAllowed">;
   mountAdminRoute: MountRoutineAdminRoute;
   now: () => number;
   newId: () => string;
@@ -88,6 +91,7 @@ const COPY: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.values(ROUTINE_AVAILABILITY_REFUSALS).map(({ reason, message }) => [reason, message])),
   ROUTINE_NOT_FOUND: "That routine no longer exists.",
   ROUTINE_RUN_ACTIVE: "This routine is already running. Wait for it to finish.",
+  [ROUTINE_PAUSED_REFUSAL.reason]: ROUTINE_PAUSED_REFUSAL.message,
   ROUTINES_FORBIDDEN: "Only the site owner can manage routines.",
   INVALID_SCHEDULE: "That schedule is not valid. Pick a time and try again.",
   STALE_REVISION: "This routine changed in another window. Reload and try again.",
@@ -231,7 +235,8 @@ export async function composeAssistantRoutines(required: ComposeAssistantRoutine
     const { errorId } = reportServerFailure({ error: openError, operation: "routines:store-open" }, { reporter: required.reporter });
     return mountRefusal(required, "error", { errorId });
   }
-  const { service, approvals } = bindRoutineService({ sidecar, holderId, workspaceId, now, newId, timers, log, runStarter: () => required.runStarter }, optional);
+  const { service, approvals } = bindRoutineService({ sidecar, holderId, workspaceId, now, newId, timers, log, runStarter: () => required.runStarter,
+    agentPauseGate: required.agentPauseGate }, optional);
   const handle = await startRoutineHost(required, { service, sidecar, holderId });
   return { ...handle, approvalBindingFor: approvals.bindingFor };
 }
@@ -240,11 +245,13 @@ type OpenSidecar = Extract<Awaited<ReturnType<typeof openRoutineSidecar>>, { ok:
 
 /** Bind the service and its in-process approval projection over the open sidecar. */
 function bindRoutineService(
-  { sidecar, holderId, workspaceId, now, newId, timers, log, runStarter }: Pick<ComposeAssistantRoutinesRequired, "workspaceId" | "now" | "newId" | "timers" | "log"> & { sidecar: OpenSidecar; holderId: string; runStarter: () => RoutineRunHandler },
+  { sidecar, holderId, workspaceId, now, newId, timers, log, runStarter, agentPauseGate }: Pick<ComposeAssistantRoutinesRequired, "workspaceId" | "now" | "newId" | "timers" | "log" | "agentPauseGate">
+    & { sidecar: OpenSidecar; holderId: string; runStarter: () => RoutineRunHandler },
   optional: Pick<ComposeAssistantRoutinesOptional, "monotonicNow" | "createService" | "createRunHandler">,
 ) {
   const { monotonicNow = () => performance.now() } = optional;
-  const createService = optional.createService ?? (({ persistence, holderId: holder }) => new RoutineService({ persistence },
+  const pause = agentPauseGate && { agentWorkAllowed: () => agentPauseGate.isAgentWorkAllowed() };
+  const createService = optional.createService ?? (({ persistence, holderId: holder }) => new RoutineService({ persistence, agentPauseGate: pause },
     { now, monotonicNow, newId, timers, holderId: holder, log: (code, detail) => log({ event: code, error: detail }) }));
   const service = createService({ persistence: sidecar.persistence, holderId });
   const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, policy: { workspaceId } }, { log });

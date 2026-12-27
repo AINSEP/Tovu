@@ -23,12 +23,19 @@ describe("pluginInstallPreviewDisplay", () => {
       title: "FAQ pack (faq-pack)",
       version: "2.0.0",
       tier: "tier-3",
+      // Jini 0.7.48+: always present; null unless a replacement declares a different publisher.
+      publisherNotice: null,
       capabilities: "content.read",
       hooks: "content.entry.beforeSave",
       contentTypes: "—",
       codeNotice: "This plugin runs code with full access to this computer and every site on it.",
       conflicts: null,
     });
+  });
+
+  it("a replacement that declares a different publisher says who it changed from and to", () => {
+    const view = pluginInstallPreviewDisplay({ preview: { ...base, upgradeFrom: "1.0.0", publisherChange: { previousPublisher: "Acme", newPublisher: "Other Co" } }, translate: identity });
+    expect(view.publisherNotice).toBe("The plugin publisher changed from Acme to Other Co.");
   });
 
   it("a code-free (tier-1) package says it has no code and lists its content types instead", () => {

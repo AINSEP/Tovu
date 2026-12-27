@@ -120,7 +120,19 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
 
   const change = ({ localAccess }: Settings) => changeLocalAccess({ localAccess, setMode, setBusy, setNotice });
 
+  const copy = () => copyMcpConnection({ setBusy, setNotice });
   if (!mode) return null;
+  return <LocalAccessControls {...{ t, mode, busy, notice, change, copy }} />;
+}
+
+function LocalAccessControls({ t, mode, busy, notice, change, copy }: {
+  t: (key: string) => string;
+  mode: Mode;
+  busy: boolean;
+  notice: string;
+  change: (input: Settings) => Promise<void>;
+  copy: () => Promise<void>;
+}) {
   return (
     <section className="jini-settings-section" aria-label={t("Local access")}>
       <div className="jini-settings-subsection">
@@ -136,7 +148,7 @@ export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }
           <ModeButton value="open" mode={mode} busy={busy} label={t("Open")} onChange={change} />
           <ModeButton value="locked" mode={mode} busy={busy} label={t("Locked")} onChange={change} />
         </div>
-        {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={() => copyMcpConnection({ setBusy, setNotice })}>{t("Copy MCP connection")}</button>}
+        {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={copy}>{t("Copy MCP connection")}</button>}
         <p className="jini-hint" role="status">{notice ? t(notice) : ""}</p>
       </div>
     </section>

@@ -1,12 +1,12 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
+import { instrumentStorageKernel } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,

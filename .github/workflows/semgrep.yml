@@ -37,9 +37,10 @@ jobs:
       # Host Node runs only the dependency-free adapter. Semgrep runs inside its official image;
       # using docker run avoids Alpine job-container incompatibility with JS-based Actions.
       - name: Test custom rules (blocking)
+        if: ${{ !cancelled() }}
         run: node development/scripts/quality-semgrep.mjs --test --docker
       - name: Resolve PR merge base
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         id: baseline
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -48,18 +49,18 @@ jobs:
           baseline=$(git merge-base "$PR_BASE_SHA" HEAD)
           echo "sha=$baseline" >> "$GITHUB_OUTPUT"
       - name: Diff-aware application scan (report-only)
-        if: ${{ always() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
         continue-on-error: true
         env:
           SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
         run: node development/scripts/quality-semgrep.mjs --docker --baseline-commit "$SEMGREP_BASE"
       - name: Historical migrations (report-only)
-        if: ${{ always() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
         continue-on-error: true
         env:
           SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
         run: node development/scripts/check-immutable-migrations.mjs "$SEMGREP_BASE"
       - name: Manual full scan (report-only)
-        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         continue-on-error: true
         run: node development/scripts/quality-semgrep.mjs --docker

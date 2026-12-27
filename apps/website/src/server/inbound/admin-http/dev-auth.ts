@@ -18,6 +18,7 @@ import { createBootSessionTokenStore } from "@jini-ai/user-management/identity/b
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { isLoopbackAddress } from "@tovu/contracts/local-access";
+import { redactedFailureText } from "#src/platform/failure-text";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import { isSignInFromAgentRun } from "../../runtime/lifecycle/agent-run-caller.js";
 import { acceptsDesktopOwnerCapability, allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, hasProxyMarkerHeaders, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";

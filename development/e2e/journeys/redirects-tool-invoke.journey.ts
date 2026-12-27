@@ -62,8 +62,9 @@ test("redirect create, Disable and Enable match direct HTTP tool calls with one 
     await expectStatus(await settled, 200, label);
     await expect(row.getByText(status === "active" ? "Active" : "Disabled", { exact: true })).toBeVisible();
     expect(calls).toHaveLength(index + 2);
-    expect(calls.at(-1)).toEqual({ toolId: UPDATE, input: { id: saved[0].id, status } });
-    await callTool({ ...http, call: { toolId: UPDATE, input: { id: direct.id, status } } });
+    const expectedVersion = index + 1;
+    expect(calls.at(-1)).toEqual({ toolId: UPDATE, input: { id: saved[0].id, status, expectedVersion } });
+    await callTool({ ...http, call: { toolId: UPDATE, input: { id: direct.id, status, expectedVersion } } });
     const expected = { fromPattern, toTarget, status, version: index + 2 };
     expect(await readRule({ request, id: saved[0].id })).toMatchObject(expected);
     expect(await readRule({ request, id: direct.id })).toMatchObject({ ...expected, fromPattern: directPattern });

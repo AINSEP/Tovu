@@ -78,6 +78,7 @@ test("all 5 deployments tools are registered with input schemas the model needs"
     "deployment_diagnose_static_export",
     "deployment_get_dockerfile",
     "deployment_get_export_status",
+    "deployment_get_publish_history",
     "deployment_set_dockerfile",
     "deployment_trigger_export",
   ]);

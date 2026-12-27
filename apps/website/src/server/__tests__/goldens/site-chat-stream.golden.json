@@ -121,7 +121,7 @@
               },
               {
                 "id": "post-self-hosting",
-                "label": "Self-Hosting — Coming Soon"
+                "label": "Self-Hosting"
               },
               {
                 "id": "post-typography",
@@ -148,7 +148,7 @@
   },
   "provider error": {
     "status": 200,
-    "body": "event: error\ndata: {\"code\":\"provider_error\",\"errorId\":\"<uuid>\",\"message\":\"The assistant couldn't answer right now. Please try again. (error <uuid>)\"}\n\nevent: end\ndata: {\"reason\":\"error\"}\n\n"
+    "body": "event: error\ndata: {\"code\":\"provider_error\",\"errorId\":\"<uuid>\",\"message\":\"The assistant couldn't answer right now. Please try again. (error <uuid>)\"}\n\n"
   },
   "visitor abort": {
     "status": 200,

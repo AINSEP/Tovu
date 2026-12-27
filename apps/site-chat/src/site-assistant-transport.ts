@@ -26,9 +26,11 @@
  * and what each validated event means for the visitor. Old loaded bundles keep the legacy wire,
  * which the server still serves to any request without the AG-UI range.
  */
+import { currentPageSlug } from "./visitor-site-path";
 import { EventType } from "@ag-ui/core";
 import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { decodeApiError } from "@jini-ai/protocol";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
@@ -73,7 +75,7 @@ type VisitorRunHandlers = RunHandlers & { onDuplicate?: (outcome: VisitorDuplica
  * @complexity O(n) in the history length.
  */
 export function buildVisitorRunInput(
-  { input, threadId, runId, turnId }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string },
+  { input, threadId, runId, turnId, pageSlug }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string; pageSlug?: string },
   _optional: Record<string, never> = {},
 ): RunAgentInput {
   const history = input.history as ChatMessage[];
@@ -84,6 +86,8 @@ export function buildVisitorRunInput(
       turnId: input.userMessageId ?? turnId ?? history[latest]!.id,
       // An explicit Retry has a new assistant attempt; repeating a POST keeps these fields intact.
       attemptId: input.attemptId ?? input.assistantMessageId ?? runId,
+      // The server treats this as an untrusted hint about what "this page" means.
+      ...(pageSlug === undefined ? {} : { pageSlug }),
     },
     messages: [
       ...boundHistoryForRequest({ prior: history.slice(0, latest) }),
@@ -200,10 +204,10 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = (): void => {
+  const armIdleTimer = ({ waitMs = idleTimeoutMs, reason = TIMEOUT_REASON }: { waitMs?: number; reason?: string } = {}): void => {
     if (flags.settled) return;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, idleTimeoutMs);
+    idleTimer = setTimeout(() => { flags.timedOut = reason; controller.abort(); }, waitMs);
   };
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
@@ -295,6 +299,9 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
     submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
   }, {});
   life.setApproval({ approval: { challengeId, ...answer } });
+  // Nothing more arrives while parked, so the turn waits only as long as the card can be answered.
+  // A host whose reply wait is shorter than the card's still reports an ordinary timeout.
+  life.armIdleTimer(args.idleTimeoutMs < VISITOR_APPROVAL_WAIT_MS ? {} : { waitMs: VISITOR_APPROVAL_WAIT_MS, reason: APPROVAL_EXPIRED_REASON });
   args.options.onToolConfirmation?.({ directive });
 }
 
@@ -383,8 +390,8 @@ function handleRunFinished({ event, ctx }: { event: RunFinishedEvent; ctx: Event
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
   if (parkFinishedApproval({ event, ctx })) return;
   life.finish();
-  // Only "navigation" releases the deferred page action; any other reason is server telemetry.
-  const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
+  // Only "navigation" releases the deferred page action.
+  const navigation = reason === "navigation";
   options.frontend?.finish({ navigation, messages: [
     ...input.history, { id: input.assistantMessageId ?? runId, role: 'assistant', content: assistantContentFromEvents({ events: life.collected }), events: life.collected, runStatus: 'succeeded' },
   ] });
@@ -609,6 +616,7 @@ function resumeApproval(
     });
     return Promise.resolve(false);
   }
+  life.armIdleTimer();
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
 }
 
@@ -631,8 +639,10 @@ function createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTi
     const controller = new AbortController();
     activeRuns.set(runId, controller);
     const latest = input.history[latestUserTurnIndex({ history: input.history })]!;
-    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId() });
-    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
+    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId(),
+      pageSlug: currentPageSlug({ path: globalThis.location?.pathname }) });
+    const { turnId, attemptId } = runInput.forwardedProps as { turnId: string; attemptId: string };
+    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, turnId, attemptId };
     const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, identity, pageRun: { runId: undefined } };
     void performRun({ args, life: createRunLifecycle(args), runInput });
     return { runId };

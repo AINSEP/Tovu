@@ -9,12 +9,12 @@ import {
   OriginNotVerifiedError,
   type OriginRegistryPort,
 } from "@jini-ai/core/contracts/server/verified-origin";
-import { siteEvidenceAgentToolCatalog, SITE_EVIDENCE_TOOL_ID } from "@jini-ai/diagnostics/web-evidence/agent-tools";
-import { SITE_EVIDENCE_LIMITS, type SiteEvidenceBrowserFactory } from "@jini-ai/diagnostics/web-evidence";
+import { siteEvidenceAgentToolCatalog, SITE_EVIDENCE_TOOL_ID } from "@jini-ai/observability/web-evidence/agent-tools";
+import { SITE_EVIDENCE_LIMITS, type SiteEvidenceBrowserFactory } from "@jini-ai/observability/web-evidence";
 // Browser/privacy rationale: Jini/packages/diagnostics/src/web-evidence/browser-port.ts; serialized DOM rationale: page-structure-script.ts beside it.
 import { collectPageEvidence } from "./collect-page-evidence.js";
 import { playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
-import { openPlaywrightSiteEvidenceBrowser, createRequestRouter, fetchOwnSiteResource, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { openPlaywrightSiteEvidenceBrowser, createRequestRouter, fetchOwnSiteResource, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/observability/web-evidence/playwright";
 
 /**
  * Gate published-page evidence at content.read: headers and request hosts are public observations.
@@ -144,7 +144,7 @@ export function buildSiteEvidenceRegistrations(routeDeps: SiteEvidenceToolDeps, 
   };
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "site-evidence",
-    catalogModule: "@jini-ai/diagnostics/web-evidence/agent-tools",
+    catalogModule: "@jini-ai/observability/web-evidence/agent-tools",
     catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: siteEvidenceDerivedRisk,

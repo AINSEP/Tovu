@@ -215,9 +215,17 @@ describe("media toolbar: tab-aware upload icon button and the Size select", () =
     await user.unhover(importFromUrl);
     await waitFor(() => expect(bubble()).toBeNull());
     for (const [trigger, label] of [[upload, "Upload video"], [importFromUrl, "Import from URL"]] as const) {
-      for (let steps = 0; steps < 20 && document.activeElement !== trigger; steps++) await user.tab();
-      expect(document.activeElement).toBe(trigger);
-      await waitFor(() => expect(bubble()).toHaveTextContent(label));
+      // user-event moves focus, but jsdom does not track the keyboard modality after pointer use.
+      const matches = trigger.matches.bind(trigger);
+      const focusVisible = vi.spyOn(trigger, "matches").mockImplementation(selector =>
+        selector === ":focus-visible" ? document.activeElement === trigger : matches(selector));
+      try {
+        for (let steps = 0; steps < 20 && document.activeElement !== trigger; steps++) await user.tab();
+        expect(document.activeElement).toBe(trigger);
+        await waitFor(() => expect(bubble()).toHaveTextContent(label));
+      } finally {
+        focusVisible.mockRestore();
+      }
     }
   });
 });

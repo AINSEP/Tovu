@@ -1941,7 +1941,7 @@ test("injectFormSubmissionResultIntoHtml: rate-limited reveals the error summary
 test("injectFormSubmissionResultIntoHtml: generic error reveals a generic message", () => {
   const html = contactFormPageHtml();
   const updated = injectFormSubmissionResultIntoHtml({ html, result: { kind: "error", slug: "contact" }, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK });
-  assert.match(updated, /Something went wrong — please try again\./);
+  assert.match(updated, /Your form could not be sent\. Please try again in a moment\./);
 });
 
 test("encodeFormSubmissionResultQuery + decodeFormSubmissionResultFromQuery round-trip every result kind", () => {

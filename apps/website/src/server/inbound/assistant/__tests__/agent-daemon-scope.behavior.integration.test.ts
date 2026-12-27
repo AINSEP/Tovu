@@ -1,5 +1,5 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { daemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { createAgentDaemonIdlePark } from "../agent-daemon-idle-park.js";
 import assert from "node:assert/strict";
@@ -718,9 +718,7 @@ test("an opaque click on an attached tab reads the view through the scope's audi
     // Reading the view is the click's own nested, audited attempt recorded by the site sink.
     assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
-      ["page.find_elements", "owner", "requested", "keys: query"],
-      ["page.find_elements", "owner", "failed", "errorId"],
-      ["page.click", "owner", "failed", null],
+      ["page.click", "owner", "denied", null],
     ]);
     assert.equal(h.scope.hasExchanges(), false);
   } finally { controller.abort(); await h.close(); }
@@ -807,7 +805,7 @@ test("component discovery for a live run answers 503 with the recorded reference
     await until(() => controls.launches.length === 1);
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
     const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
-    const { code, errorId } = await response.json();
+    const { error: { code, details: { errorId } } } = await response.json();
     assert.equal(response.status, 503);
     assert.equal(code, "COMPONENT_CATALOG_UNAVAILABLE");
     assert.match(errorId, /^ERR-/);

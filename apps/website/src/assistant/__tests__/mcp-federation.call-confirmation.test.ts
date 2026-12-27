@@ -160,8 +160,10 @@ function harness(options: { store?: SurfaceExchangeStore; withConfirmer?: boolea
 interface Card {
   readonly exchangeId: string;
   readonly html: string;
-  /** The `<dt>`/`<dd>` rows exactly as the human reads them, unescaped. */
+  /** The `<dt>`/`<dd>` rows open on the card, exactly as the human reads them, unescaped. */
   readonly details: readonly { label: string; value: string }[];
+  /** The rows inside the closed technical Details element: the same arguments under their field labels. */
+  readonly disclosed: readonly { label: string; value: string }[];
 }
 
 function unescapeHtml(text: string): string {
@@ -178,11 +180,13 @@ function readCard(emission: unknown): Card {
   const html = resource.resource.text ?? "";
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the card must carry its exchange id");
-  const details = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((row) => ({
+  const rowsOf = (markup: string) => [...markup.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((row) => ({
     label: unescapeHtml(row[1] ?? ""),
     value: unescapeHtml(row[2] ?? ""),
   }));
-  return { exchangeId: match[1] ?? "", html, details };
+  const closedParts = /<details[^>]*>[\s\S]*?<\/details>/g;
+  const closed = (html.match(closedParts) ?? []).join("");
+  return { exchangeId: match[1] ?? "", html, details: rowsOf(html.replace(closedParts, "")), disclosed: rowsOf(closed) };
 }
 
 function call(
@@ -284,6 +288,10 @@ test("G3 card: the displayed arguments are exactly what is sent — mutating the
     { label: "Tool", value: "execute_sql" },
     { label: "project_id", value: "ppnxclfntfaoocrvipht" },
     { label: "query", value: "drop table g3_smoke_test" },
+  ]);
+  assert.deepEqual(card.disclosed, [
+    { label: "Project ID", value: "ppnxclfntfaoocrvipht" },
+    { label: "Query", value: "drop table g3_smoke_test" },
   ]);
   assert.deepEqual(h.sent, [
     { name: "execute_sql", args: { project_id: "ppnxclfntfaoocrvipht", query: "drop table g3_smoke_test" } },

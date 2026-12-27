@@ -8,7 +8,7 @@ import { EgressRefusedError, type HttpClientPort } from "#src/platform/http/inde
 import { type EgressPolicy } from "@jini-ai/core/contracts/runtime";
 import { classifyAddress } from "@jini-ai/platform/http/guarded";
 import { toolInputPublicNames, type DomainDnsToolDeps } from "@jini-ai/devops/dns/site/tools";
-import { createDomainDnsChecks, readPublicDomain as readDiagnosticDomain, readPublicDnsName as readDiagnosticDnsName, type PublicDnsResolver, type DnsQuery, type DnsRecordType, type TlsStatus } from "@jini-ai/diagnostics/domain-dns";
+import { createDomainDnsChecks, readPublicDomain as readDiagnosticDomain, readPublicDnsName as readDiagnosticDnsName, type PublicDnsResolver, type DnsQuery, type DnsRecordType, type TlsStatus } from "@jini-ai/observability/domain-dns";
 import type { RouteDeps } from "../../routes/types.js";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
 

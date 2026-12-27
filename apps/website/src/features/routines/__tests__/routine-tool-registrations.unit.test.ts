@@ -70,6 +70,15 @@ test("create saves without a card", async () => {
   assert.equal(result.created, true);
 });
 
+test("a routine the assistant creates is recorded as agent-made, whatever the model sends", async () => {
+  const { host, call } = rig();
+  const options: unknown[] = [];
+  // The same commands object the registrations hold, so the replacement is what the tool calls.
+  (host.commands as unknown as { create: unknown }).create = async (_required: unknown, optional: unknown) => { options.push(optional); return { ok: true, routine: ROW }; };
+  await call("routine_create", { ...CREATE_INPUT, createdByKind: "person" });
+  assert.deepEqual(options, [{ createdByKind: "agent" }]);
+});
+
 test("delete opens the card before deleting", async () => {
   const { events, call } = rig();
   const result = await call("routine_delete", { id: "r1", revision: 3 });

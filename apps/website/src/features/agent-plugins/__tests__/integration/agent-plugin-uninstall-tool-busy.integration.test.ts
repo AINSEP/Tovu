@@ -278,9 +278,9 @@ test("Layout B: a busy per-plugin state lock on confirm is a not-removed RESULT 
         restartRequired: false,
         reason: "plugin-busy",
         note:
-          "Nothing was removed: another Tovu process was installing, updating or writing memory for 'operator-plugin' at the " +
-          "same moment, so it was NOT uninstalled. Tell the user nothing was changed and to try again in a moment; if it " +
-          "keeps happening, the server log names the lock file.",
+          "Nothing was removed: another Tovu process was installing, updating or removing a plugin, or writing plugin memory, " +
+          "at the same moment, so 'operator-plugin' was NOT uninstalled. Tell the user nothing was changed and to try again in " +
+          "a moment; if it keeps happening, the server log names the lock file.",
       });
       assert.deepEqual(await snapshotTree(installed.packageRoot), packageBefore, "a busy state lock must leave every package byte in place");
       assert.deepEqual(await readdir(pluginPackagesDir), [installed.archiveDigest]);

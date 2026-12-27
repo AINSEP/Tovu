@@ -64,7 +64,7 @@ function applyToOwnedPartition({ live, readMode, acknowledgementMs }: {
  * Reserve time for the owned stop and exit observation inside the caller’s 30s IPC deadline.
  */
 export function createDesktopLocalAccess({ preferencePath }: { preferencePath: string },
-  { acknowledgementMs = 5_000 }: { acknowledgementMs?: number } = {},
+  { acknowledgementMs = 5_000, reporter }: { acknowledgementMs?: number; reporter?: Pick<ErrorReporter, "record"> } = {},
 ) {
   let mode = readLocalAccess({ preferencePath });
   const live = new Map<OwnedPartition, LocalAccess | undefined>();
@@ -103,7 +103,8 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       }
       // Wait for every child even if one fails, before another queued change can start.
       const results = await Promise.allSettled(Array.from(live.keys(), apply));
-      if (results.some(result => result.status === "rejected")) throw new Error("Local access switch incomplete.");
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) throw new Error("Local access switch incomplete.", { cause: (failed as PromiseRejectedResult).reason });
       return { localAccess };
     }),
   };

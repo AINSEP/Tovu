@@ -1,8 +1,7 @@
 import { Media } from "@jini-ai/admin/screens/media/Media";
-import { renderMediaPanel } from "@/media-panel";
-import type { PanelRouteContext } from "@/panel-contracts";
+import { MediaPanel } from "@/media-panel";
 
-const mount = renderMediaPanel({ query: new URLSearchParams() } as PanelRouteContext);
+const mount = MediaPanel({ tabId: null, itemId: null });
 const { hooks, ...otherRequiredProps } = mount.props;
 const { useMediaHook, ...otherRequiredHooks } = hooks;
 

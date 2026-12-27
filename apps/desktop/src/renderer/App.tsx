@@ -107,6 +107,8 @@ export function App({
   useAddSiteHook?: typeof useAddSite;
   useImportWebsiteHook?: typeof useImportWebsite;
   useImportHandoffHook?: typeof useImportHandoff;
+  useDesktopOpenSiteHook?: typeof useDesktopOpenSite;
+  useDesktopSiteScreenHook?: typeof useDesktopSiteScreen;
   useFindInPageHook?: typeof useFindInPage;
   useZoomHook?: typeof useZoom;
   useRunnerNavigationHook?: typeof useRunnerNavigation;
@@ -133,7 +135,8 @@ function AppProjects({ useDesktopOpenSiteHook = useDesktopOpenSite, state,
   useStartImportedHook = useStartImported,
   useAddSiteHook = useAddSite,
   useImportWebsiteHook = useImportWebsite,
-  useImportHandoffHook = useImportHandoff, ...props
+  useImportHandoffHook = useImportHandoff,
+  useDesktopOpenSiteHook = useDesktopOpenSite, ...props
 }: NonNullable<Parameters<typeof App>[0]> & { state: {
   theme: ReturnType<typeof useTheme>; projectState: ReturnType<typeof useSitesPolling>;
   rescanState: ReturnType<typeof useSiteRescan>; applySiteRecord: ReturnType<typeof useApplySiteRecord>;
@@ -176,7 +179,8 @@ function AppNavigation({ useDesktopSiteScreenHook = useDesktopSiteScreen, state,
   useZoomHook = useZoom,
   useRunnerNavigationHook = useRunnerNavigation,
   useTabCloseAskHook = useTabCloseAsk,
-  useProductScreenHook = useProductScreen
+  useProductScreenHook = useProductScreen,
+  useDesktopSiteScreenHook = useDesktopSiteScreen
 }: Parameters<typeof AppProjects>[0] & { imports: {
   mutations: ReturnType<typeof useProjectMutations>; siteToast: ReturnType<typeof useSiteToast>; added: ReturnType<typeof useAddSite>;
   liveImport: ReturnType<typeof useImportWebsite>; openImportPage: ReturnType<typeof createOpenImportPage>;

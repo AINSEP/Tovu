@@ -31,6 +31,9 @@ export const EMPTY_IMPORT: LegacyImportReport = Object.freeze({ applied: false, 
  */
 const PROJECT_KINDS: ReadonlySet<string> = new Set(["vendor", "source-control"]);
 
+/** What the label index compares: a project row, or an entry this import already plans to write. */
+type LabelKey = Pick<VaultSummary, "kind" | "provider" | "label">;
+
 interface ProjectTarget { vault: SecretsVaultService; workspaceId: string; transaction: ProjectKeyTransaction; rows: VaultSummary[] }
 
 type EntryMapper = (entry: VaultArchiveEntry) => Promise<VaultArchiveEntry>;
@@ -118,7 +121,7 @@ async function planEntry({ entry, target }: { entry: VaultArchiveEntry; target: 
   if (entry.ownerKey !== "tovu") return { ...item, status: "unsupported", reason: "owner" };
   const existing = target.rows.find(row => row.id === entry.id);
   if (existing) return await sameKey({ entry, existing, target }) ? { ...item, status: "already-imported" } : { ...item, status: "conflict", reason: "different-secret" };
-  if (target.rows.some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
+  if ([...target.rows, ...claimed].some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
   return { ...item, status: "new" };
 }
 
@@ -133,9 +136,10 @@ async function sameKey({ entry, existing, target }: { entry: VaultArchiveEntry; 
 
 /** The project's vendor/source-control label index (`secrets_vault_group_label`): one label per kind
  * and provider group (every imported row is host-owned and principal-free). A dry run reports it
- * instead of letting the write's rollback fail every row.
+ * instead of letting the write's rollback fail every row. `row` is a project row or an earlier
+ * entry of this same import.
  */
-function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: VaultSummary }): boolean {
+function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: LabelKey }): boolean {
   return row.kind === entry.kind && row.provider === entry.provider && row.label === entry.label;
 }
 

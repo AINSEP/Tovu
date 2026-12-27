@@ -4,7 +4,7 @@ import { assertSafePublicUrl, createValidatingLookup } from "@jini-ai/platform";
 import { AwsClient } from "aws4fetch";
 
 import { createDeployHostKit as createJiniDeployHostKit } from "@jini-ai/devops/deploy/site/deploy-targets/host-kit";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { trackFetch } from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { DeployFetchTimeouts, SigV4Client } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import type { PluginDeployHostKit as DeployHostKit } from "@jini-ai/devops/deploy";

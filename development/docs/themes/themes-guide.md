@@ -23,11 +23,25 @@ You don't need to learn anything else to restyle a site. The rest of this guide 
 ## 2. What a theme is
 
 A theme is a folder of files that decides how your site looks. Your content (pages, posts,
-menus, media) lives in the database. The theme only decides where that content goes and how it
+menus, media) is stored apart from it. The theme only decides where that content goes and how it
 is styled. Switching themes never changes or deletes content.
 
 Themes live in your site folder under `themes/<tier>/<id>/`. A new site gets a copy of the
 built-in themes on first start. After that, the copies are yours to edit.
+
+### How your content gets into a theme
+
+A **template** is a page file in the theme with an empty slot for your writing. The slot is a
+**marker**, such as `<div data-embed-config='{"type":"content"}'></div>`. When someone visits a
+page or post, Tovu puts its body into that slot, then fills the other markers: header, footer,
+menus, post lists, widgets and media. You pick a template for each page or post in the editor.
+
+### Switching or editing themes
+
+- Your writing stays as it is. Only the templates and styles around it change.
+- If the new theme has no template with the name you picked, the page or post uses that theme's
+  first template instead.
+- Theme edits stay with that theme. Another theme does not pick them up.
 
 ### Tiers
 
@@ -35,7 +49,7 @@ A tier is the format a theme is written in. Pick **static** unless you have a re
 
 | Tier | You write | Code runs? | Use it when |
 |---|---|---|---|
-| **static** | Plain HTML, CSS, JS. One file per page. | Only your own JS, in the browser | Almost always. Every live site today uses it. |
+| **static** | Plain HTML, CSS, JS. One file per page. | Only your own JS, in the browser | Almost always. |
 | **templated** | LiquidJS templates | Template logic only, sandboxed. No JS. | You need loops and conditionals over live data. |
 | **declarative** | JSON block layouts | Nothing | You want a theme that is pure data. Reference only today. |
 | **handlebars** | Handlebars templates | Template logic only, sandboxed | Supported, but no example theme ships. |

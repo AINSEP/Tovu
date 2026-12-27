@@ -3,6 +3,7 @@ import { ASK_CHOICE_ANSWER_TICKET_PARAM } from "@jini-ai/mcp/tools/ask-choice";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
+import { ToolInputError } from '@jini-ai/core';
 import { buildToolIndex, handleToolCall, type McpToolDef } from '@jini-ai/mcp';
 
 import { ASK_CHOICE_TOOL_ID, buildAskChoiceRegistrations } from '../ask-choice-tool.js';

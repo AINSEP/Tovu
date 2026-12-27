@@ -10,9 +10,10 @@ import { resolvePageWidgets } from "@jini-ai/cms/widgets";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { markersOfType, COLLECTION_MARKER_TYPE } from "@jini-ai/cms/widgets/markers";
 import { collectionMarkerKey, splitCollectionMarkerInner, renderEntryList, listingBatchPath, listingKeyOfAttributes, readListingBatch, renderListingMore } from "@jini-ai/cms/listing";
-import { parseCollectionListConfig, humanizeFieldName, entryPublicHref } from "@jini-ai/cms/entries/site/public-list";
+import { parseCollectionListConfig, humanizeFieldName } from "@jini-ai/cms/entries/site/public-list";
 import { formatDateLabel, resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
+import { entryPublicPath } from "#src/features/entries/public-pages";
 import { renderHtmlPageBody } from "../../../http/site/render/page-body.js";
 import { renderStaticRegions } from "../../../http/site/render/content-html.js";
 import { injectSiteAssistantIntoStaticPage } from "../../../http/site/render/site-assistant-mount.js";
@@ -30,7 +31,10 @@ import { finishStaticTierDocument as finishStaticDocument, serveStaticThemeIndex
 const COLLECTION_LIST_COLLABORATORS: CollectionListsCollaborators = {
   listing: { collectionMarkerKey, splitCollectionMarkerInner, renderEntryList, listingBatchPath, listingKeyOfAttributes, readListingBatch, renderListingMore },
   markers: { markersOfType, COLLECTION_MARKER_TYPE },
-  entries: { parseCollectionListConfig, humanizeFieldName, entryPublicHref },
+  entries: {
+    parseCollectionListConfig, humanizeFieldName,
+    entryPublicHref: ({ _typeKey, _slug }: { _typeKey: string; _slug: string }) => entryPublicPath({ type: _typeKey, slug: _slug }),
+  },
   dates: { formatDateLabel, resolveSiteTimeZoneSafely },
 };
 

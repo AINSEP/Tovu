@@ -1,6 +1,6 @@
 import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
-import { MAX_PATH_LENGTH } from "@jini-ai/diagnostics/web-evidence";
-import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/diagnostics/web-evidence/page-body";
+import { MAX_PATH_LENGTH } from "@jini-ai/observability/web-evidence";
+import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/observability/web-evidence/page-body";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
@@ -18,7 +18,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { listToolCatalogEntries } from "#src/assistant/tool-catalog-query";
 import { ADMIN_SCREENS } from "../admin-screens.generated.js";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
-import { SameOriginPathError as PublishedPagePathError } from "@jini-ai/diagnostics/web-evidence";
+import { SameOriginPathError as PublishedPagePathError } from "@jini-ai/observability/web-evidence";
 import { SITE_CAPABILITIES_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-capabilities";
 import { SITE_PROFILE_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-profile";
 import { siteInspectionDerivedRisk } from "@jini-ai/cms/site-inspection/tool-registrations";
@@ -311,9 +311,9 @@ test("fetch_published_page: preserves the collector path error and surfaces the 
   await deps.identityReady;
   await assert.rejects(
     async () => {
-      const { fetchPublishedPage } = await import("@jini-ai/diagnostics/web-evidence/published-page");
+      const { fetchPublishedPage } = await import("@jini-ai/observability/web-evidence/published-page");
       const { RESERVED_SEGMENTS } = await import("@jini-ai/cms/routing/site/reserved-paths");
-      const { trackFetch } = await import("@jini-ai/diagnostics/observability");
+      const { trackFetch } = await import("@jini-ai/observability");
       await fetchPublishedPage({ deps: Object.assign(Object.create(deps), { reservedSegments: RESERVED_SEGMENTS, trackFetch }), input: { path: "//evil.example" } });
     },
     PublishedPagePathError,

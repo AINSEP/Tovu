@@ -13,7 +13,7 @@ import { OWNER_STORE_LEDGER, ownerStoreMigrations } from "@jini-ai/db/owner-stor
 import { SqlSecretsVaultRepo } from "@jini-ai/db/secrets-vault";
 import { AesGcmSecretSealer, EnvOrFileKeyring, generateFileSiteKey } from "@jini-ai/platform/secrets";
 import { SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
-import { type VaultSummary } from "@jini-ai/core/contracts/vault";
+import { type VaultMeta, type VaultSummary } from "@jini-ai/core/contracts/vault";
 import { ownerContext } from "@jini-ai/platform/secrets/legacy-owner";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
@@ -55,11 +55,32 @@ const entry = ({ value, label = "Deployment key", provider = "vercel", id, expec
   meta: { credentialType: "vendor", worksFor: [provider] }, payload: { vendorId: provider, token: value },
 });
 
+/** One row the legacy store is seeded with: any kind, not only the vendor keys `entry` builds. */
+interface LegacySeed { kind: string; label: string; provider: string; meta: VaultMeta; payload: VaultMeta }
+
+/** An older GitHub key as owner.db saved it: a source-control row holding one token. */
+const oldGithubKey = ({ value }: { value: string }): LegacySeed =>
+  ({ kind: "source-control", label: "Old GitHub", provider: "github", meta: {}, payload: { token: value } });
+
+/** The bundled source-control providers are not on disk, so the older key above cannot be mapped to a
+ * project key: the same condition the mapping's own unit test uses. Restored when the test ends.
+ */
+function withoutBundledProviders(t: { after: (hook: () => void) => void }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-owner-no-providers-"));
+  const old = process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = root;
+  t.after(() => {
+    if (old === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+    else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = old;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 /** No production code writes an owner store any more, so the test writes one with the vault directly:
  * WAL, ledger 0000, sealed Tovu-owned entries under owner.key, optional grants to site folders.
  */
 async function legacyOwnerStore({ userDataDir, entries, grants = [] }: {
-  userDataDir: string; entries: ReturnType<typeof entry>[]; grants?: { entryIndex: number; site: string }[];
+  userDataDir: string; entries: LegacySeed[]; grants?: { entryIndex: number; site: string }[];
 }) {
   const filePath = path.join(userDataDir, "owner.db"), keyFilePath = path.join(userDataDir, "owner.key");
   generateFileSiteKey({ keyFilePath });
@@ -151,7 +172,7 @@ test("a legacy store imports only on apply, non-default, reports site copies, an
       provider: store.saved[index]!.provider, status });
     const byId = (items: unknown) => [...(items as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id));
     const dryRun = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
-    assert.ok(dryRun.ok);
+    assert.ok(dryRun.ok, "the credential import preview succeeds");
     assert.equal(dryRun.data.applied, false);
     assert.deepEqual(byId(dryRun.data.items), byId([item(0, "new"), item(1, "new")]));
     assert.deepEqual(dryRun.data.pending, [{ entryId: store.saved[0]!.id, site, reason: "keeps-copy" }]);
@@ -160,11 +181,11 @@ test("a legacy store imports only on apply, non-default, reports site copies, an
     assert.deepEqual(empty.data.entries, [], "a dry run writes nothing");
     // Before: apply took no digest. An apply now names the dry run it confirms.
     const applied = await f.invoke({ action: "import", request: { source: "owner-store", apply: true, expectedDigest: dryRun.data.sourceDigest } });
-    assert.ok(applied.ok);
+    assert.ok(applied.ok, "applying the credential import succeeds");
     assert.equal(applied.data.applied, true);
     assert.deepEqual(byId(applied.data.items), byId([item(0, "imported"), item(1, "imported")]));
     const listed = await f.invoke({ action: "list", request: { store: "project" } });
-    assert.ok(listed.ok);
+    assert.ok(listed.ok, "listing credentials after import succeeds");
     const entries = listed.data.entries as OwnerStoreEntry[];
     assert.deepEqual(entries.map(row => row.id).sort(), store.saved.map(row => row.id).sort(), "imported rows keep their ids");
     assert.ok(entries.every(row => row.isDefault === false), "an import never makes or moves a default");
@@ -178,6 +199,62 @@ test("a legacy store imports only on apply, non-default, reports site copies, an
   } finally { await f.close(); }
 });
 
+test("one older key the import cannot read is reported and skipped; the readable key still imports, on dry run and apply (bug#1053)", async t => {
+  withoutBundledProviders(t);
+  const f = await fixture();
+  const readable = "legacy-mail-secret-1234567890", unreadable = "legacy-github-secret-1234567890";
+  try {
+    const store = await legacyOwnerStore({ userDataDir: f.userDataDir,
+      entries: [entry({ value: readable, label: "Mail key", provider: "resend" }), oldGithubKey({ value: unreadable })] });
+    const before = { db: digest(store.filePath), key: fs.readFileSync(store.keyFilePath, "utf8") };
+    const [savedMail, savedGithub] = store.saved;
+    assert.ok(savedMail && savedGithub, "both imported credentials are saved");
+    const mail = { id: savedMail.id, label: "Mail key", kind: "vendor", provider: "resend" };
+    const github = { id: savedGithub.id, label: "Old GitHub", kind: "source-control", provider: "github", status: "unsupported", reason: "unreadable" };
+    const byId = (items: unknown) => [...(items as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id));
+    const dryRun = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
+    assert.ok(dryRun.ok, "one unreadable key no longer fails the whole import");
+    assert.equal(dryRun.data.applied, false);
+    assert.deepEqual(byId(dryRun.data.items), byId([{ ...mail, status: "new" }, github]));
+    const applied = await f.invoke({ action: "import", request: { source: "owner-store", apply: true, expectedDigest: dryRun.data.sourceDigest } });
+    assert.ok(applied.ok, "applying the credential import succeeds");
+    assert.equal(applied.data.applied, true);
+    assert.deepEqual(byId(applied.data.items), byId([{ ...mail, status: "imported" }, github]));
+    const listed = await f.invoke({ action: "list", request: { store: "project" } });
+    assert.ok(listed.ok, "listing credentials after import succeeds");
+    assert.deepEqual((listed.data.entries as OwnerStoreEntry[]).map(row => row.id), [mail.id], "the unreadable key is never written");
+    assert.equal(digest(store.filePath), before.db, "owner.db is only read");
+    assert.equal(fs.readFileSync(store.keyFilePath, "utf8"), before.key);
+    for (const value of [readable, unreadable]) assert.equal(f.output.join("").includes(value), false);
+  } finally { await f.close(); }
+});
+
+test("a store whose only key is unreadable is settled, never empty: nothing is written and the old store stays untouched (bug#1053)", async t => {
+  withoutBundledProviders(t);
+  const f = await fixture();
+  try {
+    const store = await legacyOwnerStore({ userDataDir: f.userDataDir, entries: [oldGithubKey({ value: "legacy-github-secret-1234567890" })] });
+    const before = { db: digest(store.filePath), key: fs.readFileSync(store.keyFilePath, "utf8") };
+    const [savedGithub] = store.saved;
+    assert.ok(savedGithub, "the readable credential is imported");
+    const unreadable = { id: savedGithub.id, label: "Old GitHub", kind: "source-control", provider: "github", status: "unsupported", reason: "unreadable" };
+    assert.deepEqual(await f.invoke({ action: "status" }), { version: 1, ok: true, action: "status", data: { legacy: "settled", entries: 1, grants: 0 } },
+      "an unreadable key is not new, so the start-up notice stops; only `empty` is ever deleted by the desktop");
+    const dryRun = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
+    assert.ok(dryRun.ok, "the credential import preview succeeds");
+    assert.deepEqual(dryRun.data.items, [unreadable]);
+    const applied = await f.invoke({ action: "import", request: { source: "owner-store", apply: true, expectedDigest: dryRun.data.sourceDigest } });
+    assert.ok(applied.ok, "applying the credential import succeeds");
+    assert.equal(applied.data.applied, false);
+    assert.deepEqual(applied.data.items, [unreadable]);
+    const listed = await f.invoke({ action: "list", request: { store: "project" } });
+    assert.ok(listed.ok, "listing credentials after import succeeds");
+    assert.deepEqual(listed.data.entries, []);
+    assert.equal(digest(store.filePath), before.db, "owner.db is only read");
+    assert.equal(fs.readFileSync(store.keyFilePath, "utf8"), before.key);
+  } finally { await f.close(); }
+});
+
 test("an import whose label is already a project key reports label-taken and writes nothing", async () => {
   const f = await fixture();
   try {
@@ -185,13 +262,13 @@ test("an import whose label is already a project key reports label-taken and wri
     assert.ok(project.ok);
     const store = await legacyOwnerStore({ userDataDir: f.userDataDir, entries: [entry({ value: "legacy-secret-1234567890" })] });
     const dryRun = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
-    assert.ok(dryRun.ok);
+    assert.ok(dryRun.ok, "the credential import preview succeeds");
     const applied = await f.invoke({ action: "import", request: { source: "owner-store", apply: true, expectedDigest: dryRun.data.sourceDigest } });
-    assert.ok(applied.ok);
+    assert.ok(applied.ok, "applying the credential import succeeds");
     assert.deepEqual(applied.data, { applied: false, pending: [], sourceDigest: dryRun.data.sourceDigest, items: [{ id: store.saved[0]!.id, label: "Deployment key", kind: "vendor",
       provider: "vercel", status: "conflict", reason: "label-taken" }] });
     const listed = await f.invoke({ action: "list", request: { store: "project" } });
-    assert.ok(listed.ok);
+    assert.ok(listed.ok, "listing credentials after import succeeds");
     assert.deepEqual(listed.data.entries, [project.data.entry]);
   } finally { await f.close(); }
 });
@@ -201,7 +278,7 @@ test("an apply is bound to the dry run the user confirmed: a source replaced mea
   try {
     await legacyOwnerStore({ userDataDir: f.userDataDir, entries: [entry({ value: "reviewed-secret-1234567890" })] });
     const dryRun = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
-    assert.ok(dryRun.ok);
+    assert.ok(dryRun.ok, "the credential import preview succeeds");
     assert.match(String(dryRun.data.sourceDigest), /^[0-9a-f]{64}$/);
     // Another profile's store (its own owner.key) replaces this one while the confirmation is open.
     const other = path.join(f.home, "other-profile");
@@ -218,7 +295,7 @@ test("an apply is bound to the dry run the user confirmed: a source replaced mea
       assert.equal(JSON.parse(applied.stdout).error.code, "source-changed");
     }
     const listed = await f.invoke({ action: "list", request: { store: "project" } });
-    assert.ok(listed.ok);
+    assert.ok(listed.ok, "listing credentials after import succeeds");
     assert.deepEqual(listed.data.entries, [], "nothing unreviewed is imported");
   } finally { await f.close(); }
 });
@@ -278,7 +355,7 @@ test("a backup import never moves or rewrites the file; empty imports nothing an
     assert.equal(fs.readFileSync(damaged, "utf8"), `{"not":"an envelope ${passphrase}"}`);
     assert.equal(fs.readFileSync(empty, "utf8"), "");
     const listed = await f.invoke({ action: "list", request: { store: "project" } });
-    assert.ok(listed.ok);
+    assert.ok(listed.ok, "listing credentials after import succeeds");
     assert.deepEqual(listed.data.entries, []);
     assert.ok(!f.output.join("").includes(passphrase));
     assert.equal(fs.existsSync(path.join(f.userDataDir, "owner.db")), false);
@@ -326,7 +403,7 @@ test("Shared Keys lists custom and provider rows, replaces them without losing m
     const provider = await f.invoke({ action: "put", request: { entry: { kind: "api-connection", id: "plugin-state:obs:provider.config", label: "Provider", provider: null, expectedRevision: null, meta: { credentialFormat: "agent-plugin-state" }, payload: { value: { settings: { endpoint: "https://example.test" }, secrets: { token: "provider-fixture" } } } } } });
     assert.ok(provider.ok);
     const listed = await f.invoke({ action: "list" });
-    assert.ok(listed.ok);
+    assert.ok(listed.ok, "listing credentials after import succeeds");
     assert.equal((listed.data.entries as OwnerStoreEntry[]).length, 2);
     const store = await openProjectStore({ sitesHome: path.join(f.home, "sites"), home: f.home, appDataDir: f.userDataDir });
     await store.attachments.attach({ siteId: "site-a", siteName: "A", keyId: row.id });

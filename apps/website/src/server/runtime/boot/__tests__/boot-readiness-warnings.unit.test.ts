@@ -150,3 +150,10 @@ test("collectBootReadinessWarnings: with no injected host signals the deployed w
     '[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).',
   ]);
 });
+
+test("warnOnBootReadinessGaps: a check that cannot finish is logged instead of passing silently", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  warnOnBootReadinessGaps({ env: {}, hostSignals: noHostSignals, pathExists: () => { throw new Error("probe failed"); } });
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0]!.arguments[0]), /^\[boot-readiness\] the readiness check did not finish: /);
+});

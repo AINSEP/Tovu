@@ -130,7 +130,7 @@ async function approvals() {
     read: { prompted: false, result: outcome(read as never) },
     write: { prompted: true, rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
       cancelled: outcome(writeCancelled as never), confirmed: outcome(writeConfirmed as never), pluginCalls: fixture.calls.length },
-    deniedPrincipal: { read: await denied('p_acme_office__read_rows'), write: await denied('p_acme_office__append_rows'), pluginCalls: deniedFixture.calls.length },
+    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__append_rows'), pluginCalls: ungrantedFixture.calls.length },
   };
 }
 

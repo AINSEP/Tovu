@@ -94,7 +94,11 @@ export async function startConfirmingCall(fixture: Pick<Awaited<ReturnType<typeo
   const settled = pending.then(() => true);
   while (html === '' && !(await Promise.race([settled, new Promise<false>((resolve) => setImmediate(() => resolve(false)))]))) { /* wait for the card */ }
   const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1] ?? '';
-  const rows = [...html.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map((match) => [match[1], match[2]] as const);
+  const rowsOf = (markup: string) => [...markup.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map((match) => [match[1], match[2]] as const);
+  // The open card, apart from the closed technical Details element that repeats the input under its field labels.
+  const closedParts = /<details[^>]*>[\s\S]*?<\/details>/g;
+  const rows = rowsOf(html.replace(closedParts, ''));
+  const disclosed = rowsOf((html.match(closedParts) ?? []).join(''));
   const answer = (decision: 'confirm' | 'cancel') => fixture.surfaces.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { decision } }, { toolId });
-  return { pending, rows, answer, html };
+  return { pending, rows, disclosed, answer, html };
 }

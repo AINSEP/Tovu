@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, mkdir, writeFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { Request, Response, NextFunction } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -49,6 +52,31 @@ test("deleting a conversation cancels and recovers only its unfinished runs befo
     ["cancel", { runId: "r-active", reason: "conversation-deleted" }, {}], ["recover", { messageId: "active", trigger: "browser" }, {}],
     ["delete", { id: "chat-7" }],
   ]);
+});
+
+test("deleting an owned chat removes its private Codex rollout", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "chat-codex-delete-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sessions = join(root, "ops", "codex-state", "sessions");
+  await mkdir(sessions, { recursive: true });
+  const owned = "00000000-0000-4000-8000-000000000001";
+  const other = "00000000-0000-4000-8000-000000000002";
+  const rollout = (id: string) => `rollout-2026-01-01T01-00-00-${id}.jsonl`;
+  for (const id of [owned, other]) await writeFile(join(sessions, rollout(id)), "{}\n");
+  const route = mountedChat({ deps: {
+    siteStoragePaths: { contentDbPath: join(root, "content.db") },
+    agentSessions: { getSessionId: async ({ conversationId }: { conversationId: string }) => conversationId },
+    chatHistory: () => ({
+      messages: async () => [],
+      get: async ({ id }: { id: string }) => id === owned ? { id } : null,
+      delete: async () => {},
+    }),
+    chatRunLedger: {},
+  } })("delete /api/assistant/chats/:id");
+  await invokeChat({ route, request: { params: { id: other } } });
+  assert.deepEqual((await readdir(sessions)).sort(), [rollout(owned), rollout(other)]);
+  await invokeChat({ route, request: { params: { id: owned } } });
+  assert.deepEqual(await readdir(sessions), [rollout(other)]);
 });
 
 test("a failed run cancellation leaves conversation history intact and reaches the error handler", async () => {

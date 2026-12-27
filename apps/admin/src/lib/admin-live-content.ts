@@ -122,7 +122,7 @@ export function prepareRecoveredPostRestore({ input, read, restore }: {
 }
 
 interface ContentPorts {
-  readScreen(): { path: string; section: string; view?: string } | undefined;
+  readScreen(): { path: string; section: string; view?: string; entry?: { id: string; kind: string } } | undefined;
   readEditor(): AdminContentTarget | null;
   readPath(): string;
   isAttached(): boolean;
@@ -152,8 +152,11 @@ function currentScreen(ports: ContentPorts) {
 
 function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
   if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
-  const { section, view, path, target: editor } = screen;
-  if (!editor || "commands" in editor) return { status: "ok", path, section, view };
+  const { section, view, path, entry, target: editor } = screen;
+  // A screen with no live editor (the media detail dialog) still names the item it has open.
+  if (!editor || "commands" in editor) {
+    return { status: "ok", path, section, view, ...(entry && { entry: { id: entry.id, kind: entry.kind } }) };
+  }
   if ("panel" in editor) {
     const selectedPlacementId = editor.selectedPlacement?.();
     return { status: "ok", path, section, view, panel: { ...editor.panel,

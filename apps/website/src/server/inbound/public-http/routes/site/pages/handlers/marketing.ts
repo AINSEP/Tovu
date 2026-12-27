@@ -13,6 +13,7 @@ import { resolveSiteTitleForRender } from "../render-context/site-title.js";
 import type { StaticMenuMap } from "../render-context/static-menus.js";
 import { buildExtraHead } from "../extra-head.js";
 import { finishStaticTierDocument } from "../static-tier.js";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 // Fixed routes for a static theme's own marketing pages (pricing/docs/blog/…), checked before
 // the post lookup in `resolvePostAfterMarketingCheck` below — a static theme page is never
@@ -48,7 +49,7 @@ type MarketingPageResolution = Awaited<ReturnType<typeof resolveMarketing>>;
 export async function resolveMarketingPageOrOverride({ deps, theme, slug, staticMenus, siteAssistantEnabled }: { /* `null` when the operator turned the theme off — see the early return at the top of the body. */ deps: RouteDeps; theme: DiscoveredTheme | null; slug: string; staticMenus: StaticMenuMap | undefined; siteAssistantEnabled: SiteChatSelection }, { postPreviewsAccess }: { /* Post-previews marker (2026-09-03) — see `renderViaTemplate`'s identically-shaped, identically optional parameter for the full rationale. This function's own only caller (`registerSiteRoutes` below) always supplies it; the parameter stays optional so a future direct caller that has no per-request member context isn't forced to fabricate one. */ postPreviewsAccess?: { resolver: MemberAccessResolver; context: MemberContext } } = {}): Promise<MarketingPageResolution> {
   return resolveMarketing({ theme, slug,
     isStandaloneThemePage: ({ pageId }) => isStandaloneThemePage({ theme: theme!, pageId }),
-    readPost: () => getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } }),
+    readPost: () => getPublishedPostBySlug({ deps: { repo: publicPostRepo(deps) }, input: { workspaceId: deps.workspaceId, slug } }),
     finishStaticTierDocument: input => finishStaticTierDocument({ deps, input: { theme: theme!, ...input, staticMenus, postPreviewsAccess } }, {}),
     postPublicPath,
     resolveSiteTitleForRender: () => resolveSiteTitleForRender(deps),
@@ -65,6 +66,6 @@ export async function resolveMarketingPageOrOverride({ deps, theme, slug, static
  *  already sent its own response and returns from the route handler before this would run. */
 export async function resolvePostAfterMarketingCheck({ deps, slug, marketingResolution }: { deps: RouteDeps; slug: string; marketingResolution: Exclude<MarketingPageResolution, { kind: "responded" }> }, _optional = {}): Promise<PostRecord> {
   return resolvePost({ marketingResolution,
-    readPost: () => getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } }),
+    readPost: () => getPublishedPostBySlug({ deps: { repo: publicPostRepo(deps) }, input: { workspaceId: deps.workspaceId, slug } }),
   });
 }

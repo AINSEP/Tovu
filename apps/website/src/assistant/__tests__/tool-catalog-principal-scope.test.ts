@@ -74,6 +74,25 @@ test("an unknown or missing bearer fails closed and never serves the unfiltered 
   }
 });
 
+test("hiding page tools from search keeps the server's start-up read out of the audited describe", () => {
+  const reads: string[] = [];
+  const catalog: ToolCatalogQuery = {
+    search: (_input, { limit = 10 } = {}) => HITS.slice(0, limit),
+    describe: ({ id }) => { reads.push(`describe:${id}`); return HITS.find(hit => hit.id === id) ?? null; },
+    describeForStartup: ({ id }) => { reads.push(`startup:${id}`); return HITS.find(hit => hit.id === id) ?? null; },
+  };
+  const principalByRunId = new Map<string, Principal>([["run-full", FULL]]);
+  const runCredentials = { resolveCaller: ({ token }: { token: string }) => (token === "tok-full" ? { runId: "run-full", principalId: FULL.id } : undefined) };
+  const catalogFor = createToolCatalogFor({
+    catalog, registry: createToolRegistry({}), resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }),
+    pageTools: { control: { toolRegistrations: [{ descriptor: { id: "site_write" } }], advertisesTool: () => false }, runCredentials },
+  });
+  const scoped = catalogFor({ request: new Request("http://localhost:7456/api/tools/search", { headers: { authorization: "Bearer tok-full" } }) });
+  assert.deepEqual(scoped.search({ query: "probe" }).map(hit => hit.id), ["site_read"]);
+  assert.equal(scoped.describeForStartup?.({ id: "site_read" })?.id, "site_read");
+  assert.deepEqual(reads, ["startup:site_read"]);
+});
+
 test("a bearer whose tracked run ended no longer has a discovery principal", () => {
   const principalByRunId = new Map([["run-live", { id: "owner" }]]);
   const resolvePrincipal = discoveryPrincipalResolver({

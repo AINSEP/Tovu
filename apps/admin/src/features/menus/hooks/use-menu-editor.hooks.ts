@@ -2,7 +2,9 @@ import type { MenuOrder } from "@/lib/admin-live-content";
 import { useAdminDetailPanel, recordPaths } from "@/lib/admin-detail-panel.hooks";
 import { useRouteGuardedMenuEditor as jiniUseRouteGuardedMenuEditor } from "@jini-ai/admin/screens/menus/hooks/use-route-guarded-menu-editor.hooks";
 import { BEFORE_LINK_NAVIGATION_EVENT } from "@jini-ai/admin/browser";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
+import { useTrashedRecord } from "@/lib/trashed-record.hooks";
 import { useMenuEditor, type MenuEditorController } from "@jini-ai/admin/screens/menus/hooks/use-menu-editor.hooks";
 import { navigate as realNavigate } from "@jini-ai/admin/shell/lib/router";
 
@@ -27,8 +29,14 @@ export function useWiredMenuEditor({ menuId }: { menuId: string | null }, _optio
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
   const navigate = useCallback((routePath: string, options?: { replace?: boolean }) => options === undefined ? realNavigate({ routePath }) : realNavigate({ routePath }, options), []);
-  const controller = useMenuEditor({ menuId, dependencies: { port: defaultMenusPort, navigate, t, kit: menusHostKit } });
+  const [{ kit, isDirty }] = useState(createDirtyTracker);
+  const controller = useMenuEditor({ menuId, dependencies: { port: defaultMenusPort, navigate, t, kit } });
   const { menu, items, mode, loading, saving } = controller;
+  const trashedWithEdits = useLeaveTrashedMenu({
+    recordId: menuId !== null && !loading ? menu?.id ?? null : null,
+    isDirty,
+    leave: () => navigate("/menus"),
+  });
   useAdminDetailPanel({ paths: recordPaths({ base: "/menus", row: menu }),
     panel: menu && menuId && !loading
       ? { kind: "menu", id: menu.id, version: menu.version, mode, order: menuOrder(items) } : null }, {
@@ -40,7 +48,30 @@ export function useWiredMenuEditor({ menuId }: { menuId: string | null }, _optio
       return true;
     },
   });
-  return controller;
+  if (!trashedWithEdits) return controller;
+  return { ...controller, error: t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") };
+}
+
+/** The screen's controller keeps its dirty flag to itself, so read it from the guard the kit injects. */
+function createDirtyTracker(): { kit: typeof menusHostKit; isDirty(): boolean } {
+  let dirty = false;
+  const useTrackedDirtyGuard: typeof menusHostKit.useDirtyGuard = (values, options) => {
+    const guard = menusHostKit.useDirtyGuard(values, options);
+    dirty = guard.isDirty;
+    return guard;
+  };
+  return { kit: { ...menusHostKit, useDirtyGuard: useTrackedDirtyGuard }, isDirty: () => dirty };
+}
+
+/** Re-reads the open menu when the assistant changes content; true when it is gone but edits remain. */
+function useLeaveTrashedMenu(menu: Parameters<typeof useTrashedRecord>[0], _optional = {}): boolean {
+  const { trashedWithEdits, watch } = useTrashedRecord(menu);
+  const id = menu.recordId;
+  const recheck = useCallback(() => {
+    if (id) watch({ id, read: defaultMenusPort.getMenu({ id }) });
+  }, [id, watch]);
+  useContentRefreshSubscription({ resource: "menus", onRefresh: recheck });
+  return trashedWithEdits;
 }
 
 // The sidebar never calls the header; bind the dirty check while mounted and let the router own Back too.

@@ -1,6 +1,6 @@
 {
   "crossSiteReads": {
-    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal.",
+    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal; trashMore says when entries were left out.",
     "siteInput": {
       "type": "string",
       "description": "Optional. Another local site's name from sites_list; reads that site instead of this one."
@@ -243,7 +243,7 @@
     "settings_list_ui_locales": "supported available languages locale codes admin interface menus labels Portuguese pt-BR options UI Spanish Italian Polish German English switch change language translation",
     "settings_set_value": "change set update setting settings option config configuration timezone time zone date format site setting turn on turn off enable disable agent plugins plugin mode auto ask first off change model switch to opus sonnet gpt effort thinking level chat agent runtime",
     "settings_clear_value": "reset setting back to default clear override undo setting",
-    "settings_reset": "setting settings reset all defaults wipe clear everything bulk namespace",
+    "settings_reset": "setting settings reset all defaults wipe everything bulk namespace",
     "settings_register_definitions": "setting settings definition definitions register schema rename change type deprecate add new remove",
     "plugins_set_enabled": "plugin plugins agent plugin agent-plugin agent-plugins enable disable turn on off activate deactivate switch on switch off extension addon add-on skill skills capability use it install it already installed not active inactive",
     "plugins_list": "plugin plugins extensions installed available list have installed my",
@@ -367,7 +367,7 @@
     "files_copy": "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private custom overwrite rename save document markdown pdf docx brand",
     "page.find_elements": "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate",
     "page.click": "click activate open bring up show me inspect published handle admin UI",
-    "page.navigate": "open bring up show me go to navigate navigation admin UI screen panel page editor take me",
+    "page.navigate": "open page navigate to page by name go to screen bring up panel show me a page show editor take me to page plugin screen show me navigation admin UI",
     "site_export_static": "export static site html css javascript assets zip download",
     "forms_list_providers": "forms collection provider providers settings external embedded public answers validation",
     "site_update_check": "update upgrade new version available latest release check outdated",
@@ -382,6 +382,7 @@
     "routine_delete": "routine delete remove cancel scheduled recurring job",
     "email_template_rename": "rename change email template name",
     "media_where_used": "media asset references usage where used image posts pages widgets",
+    "media_set_captions": "video captions subtitles vtt webvtt caption track language add remove",
     "site_export_static_options": "static export theme options active available themes",
     "sites_get_config": "get read sites config settings home roots database placement",
     "sites_update_config": "change update sites settings config roots databases",
@@ -406,6 +407,48 @@
     "taxonomy_unassign_terms": "remove unassign detach take off tag category label term post page collection"
   },
   "queries": {
+    "system_get_deployment_overview": [
+      "Are we in production mode?"
+    ],
+    "system_get_site_key_status": [
+      "Is my site key healthy, and where does it come from?"
+    ],
+    "assistant_get_key_status": [
+      "Does the visitor chat have its AI key?"
+    ],
+    "publish_content_list_peers": [
+      "Which other sites are connected as destinations?"
+    ],
+    "assistant_get_subagents_status": [
+      "Are subagents enabled?"
+    ],
+    "newsletter_import_subscriptions": [
+      "Import all of these members as newsletter subscribers."
+    ],
+    "settings_reset": [
+      "Reset all the language settings to their defaults."
+    ],
+    "plugins_preview_before_save": [
+      "What would that plugin add to this draft?"
+    ],
+    "theme_save_original": [
+      "Save this theme as its original."
+    ],
+    "fs_files_get_custom_root": [
+      "Which extra folder have I given access to?"
+    ],
+    "deployment_verify_publish_credential": [
+      "Check that my publishing host accepts the saved key."
+    ],
+    "skills_list": [
+      "Which skills are installed?"
+    ],
+    "skills_set_enabled": [
+      "Turn off one of my skills"
+    ],
+    "skills_uninstall": [
+      "Uninstall a skill I added"
+    ],
     "library_save_attachment": [
       "Save this generated Markdown document to the private Library.",
       "Save the BRAND.md text you wrote to the Library.",
@@ -435,7 +478,8 @@
       "Is my site set up to publish?",
       "Before pushing changes live, is publishing connected?",
       "Can this computer publish changes to the live site?",
-      "Where does this local site publish to?"
+      "Where does this local site publish to?",
+      "Why is my site not updating after I publish?"
     ],
     "publish_content_plan_pull": [
       "Pull the live site's content down to my computer.",
@@ -507,6 +551,8 @@
     "credential_save": [
       "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
       "Save a new API credential through a secure human form.",
+      "Save this API key.",
+      "Save this credential.",
       "Set up my hosting account with a hosting API token before deploying an app.",
       "Add a provider token so this site can use my hosting account.",
       "Rotate the token on an existing saved account without changing the username.",
@@ -559,6 +605,8 @@
       "Archive my content and database into a repository."
     ],
     "identity_policy_list_permissions": [
+      "What permissions exist?",
+      "Which permissions exist for this policy?",
       "What access does this policy grant?",
       "Show the permission rows and resource constraints for this policy.",
       "What can this role do after its policies are attached?",
@@ -1523,7 +1571,8 @@
       "How do I disable a plugin we don't want running?",
       "Why won't this plugin enable — is it invalid or incompatible?",
       "Will enabling this plugin change our database schema?",
-      "Can you toggle this plugin off?"
+      "Can you toggle this plugin off?",
+      "Disable the comments plugin."
     ],
     "search_agent_plugin_local": [
       "Is there a plugin for deploying to my hosting provider?",
@@ -2103,6 +2152,7 @@
       "What do I need to set up SMTP?"
     ],
     "mail_configure_provider": [
+      "Set up outgoing mail.",
       "Set up a mail provider without switching to it yet.",
       "Replace my email provider's API key.",
       "Save the SMTP password for my site's email."
@@ -2247,6 +2297,9 @@
     ],
     "email_template_rename": [
       "Rename my welcome email template"
+    ],
+    "media_set_captions": [
+      "Add English captions to my video"
     ],
     "media_where_used": [
       "Which pages use this image?"
@@ -2422,6 +2475,62 @@
     ]
   },
   "approvals": {
+    "system_get_deployment_overview": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_site_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_key_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "publish_content_list_peers": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "assistant_get_subagents_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "newsletter_import_subscriptions": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "settings_reset": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "plugins_preview_before_save": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "theme_save_original": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "fs_files_get_custom_root": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "deployment_verify_publish_credential": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_list": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "skills_set_enabled": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "skills_uninstall": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
     "load_agent_plugin": {
       "class": "read",
       "confirmation": "direct"
@@ -4067,9 +4176,9 @@
       "confirmation": "plan",
       "input": "human-form"
     },
-    "observability_send_test_error": {
-      "class": "edit",
-      "confirmation": "direct"
+    "observability_clear_trace": {
+      "class": "delete",
+      "confirmation": "policy"
     },
     "image_transform": {
       "class": "edit",
@@ -4144,6 +4253,10 @@
       "confirmation": "direct"
     },
     "email_template_rename": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "media_set_captions": {
       "class": "edit",
       "confirmation": "direct"
     },
@@ -4275,17 +4388,131 @@
       "class": "edit",
       "confirmation": "policy",
       "rule": "page-control"
+    },
+    "deployment_get_publish_history": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "members_enable": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_run_self_test": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_read_timings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_slowest": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_warning_settings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_change_warning_settings": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_read_examples": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_trace_spans": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_launches": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_ai_runs": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_ai_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error_groups": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error_occurrences": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_error": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_crashes": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_resource_samples": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_resource_series": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_process_memory": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_freezes": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_warnings": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_jobs": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_job_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_startup_steps": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_page_paints": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_page_paint_totals": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_export_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_losses": {
+      "class": "read",
+      "confirmation": "direct"
     }
   },
   "policyConfirmationIds": [
-    "members_delete",
-    "page.click",
-    "page.drag",
+    "agent_plugins_update",
     "backup_execute_restore",
     "change_sets_revert",
     "collections_content_type_tombstone",
     "comments_purge_comment",
+    "comments_set_provider",
     "comments_trash_comment",
+    "commerce_resolve_unknown",
+    "consent_publish_settings",
+    "consent_update_settings",
     "content_post_delete",
     "custom_credential_delete",
     "custom_credential_make_request",
@@ -4297,42 +4524,55 @@
     "deployment_ops_set_secret",
     "deployment_ops_unset_secret",
     "external_mcp_delete",
+    "files_copy",
+    "fs_write_files",
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "image_transform",
+    "mail_clear_captured",
+    "mail_remove_suppression",
+    "mail_send_test",
+    "mail_set_provider",
+    "media_delete_provider_credential",
     "media_purge_asset",
     "media_trash_asset",
+    "members_delete",
+    "newsletter_import_subscriptions",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "agent_plugins_update",
+    "observability_clear_trace",
+    "page.click",
+    "page.drag",
+    "plugin_source_delete",
     "plugins_uninstall",
     "publish_content_execute_pull",
     "publish_content_publish",
     "redirects_tombstone",
+    "search_reindex",
+    "search_set_provider",
     "settings_clear_value",
+    "settings_reset",
     "settings_set_value",
+    "site_restart",
+    "site_storage_cleanup",
+    "site_update_apply",
+    "sites_delete_trashed_site",
+    "sites_set_home",
+    "sites_update_config",
+    "skills_uninstall",
     "source_control_delete_credential",
     "source_control_execute_commit",
     "taxonomy_execute_merge_term",
+    "theme_duplicate",
+    "theme_restore_held_back",
+    "theme_set_active",
     "theme_trash",
     "theme_trash_file",
-    "theme_set_active",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
-    "webhooks_delete_subscription",
-    "widgets_trash_instance",
-    "plugin_source_delete",
-    "consent_update_settings",
-    "consent_publish_settings",
-    "mail_set_provider",
-    "mail_remove_suppression",
-    "mail_clear_captured",
-    "mail_send_test",
-    "search_reindex",
-    "search_set_provider",
-    "comments_set_provider",
     "visitor_tool_configure",
     "site_restart",
     "fs_write_files",
@@ -4374,6 +4614,8 @@
     }
   },
   "redeemableIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "members_delete",
     "credential_save",
     "external_mcp_save",
@@ -4405,6 +4647,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4457,6 +4700,8 @@
     "markup_review_response"
   ],
   "exchangeOnlyIds": [
+    "newsletter_import_subscriptions",
+    "settings_reset",
     "assistant_tool_access",
     "members_delete",
     "credential_save",
@@ -4489,6 +4734,7 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
+    "observability_clear_trace",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4530,7 +4776,8 @@
     "routine_delete",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "skills_uninstall"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
@@ -4549,7 +4796,8 @@
       "identity_role_delete",
       "identity_policy_delete",
       "sites_delete_trashed_site",
-      "media_delete_provider_credential"
+      "media_delete_provider_credential",
+      "skills_uninstall"
     ],
     "alwaysForbiddenToolIds": [
       "workspace_delete",

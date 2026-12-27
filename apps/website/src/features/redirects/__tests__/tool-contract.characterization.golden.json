@@ -36,6 +36,11 @@
         }
       }
     },
+    "inputExample": {
+      "status": "active"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "List site redirect rules",
       "search": {
@@ -78,6 +83,11 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "Read a redirect rule",
       "search": {
@@ -119,6 +129,11 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "title": "Check redirect traffic totals",
       "search": {
@@ -199,6 +214,14 @@
         }
       }
     },
+    "inputExample": {
+      "matchType": "exact",
+      "fromPattern": "/old-about",
+      "toTarget": "/about",
+      "statusCode": 301
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Create a URL redirect",
       "search": {
@@ -289,9 +312,20 @@
           "minimum": 0,
           "maximum": 1000,
           "description": "Tie-breaker within an equal-specificity band — higher wins. 0-1000. Omit to default to 0."
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule's version from redirects_list or redirects_get. The change is refused if the rule was edited since."
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect",
+      "status": "disabled"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Edit a URL redirect",
       "search": {
@@ -334,8 +368,14 @@
         }
       }
     },
+    "inputExample": {
+      "id": "example-redirect"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Trash a redirect rule",
+      "summary": "This moves the selected redirect rule to the Trash, where it can be restored.",
       "search": {
         "keywords": "url link redirect delete remove trash retire restore undo",
         "queries": [
@@ -429,6 +469,18 @@
         }
       }
     },
+    "inputExample": {
+      "rules": [
+        {
+          "matchType": "exact",
+          "fromPattern": "/old-about",
+          "toTarget": "/about",
+          "statusCode": 301
+        }
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "title": "Import multiple URL redirects",
       "search": {

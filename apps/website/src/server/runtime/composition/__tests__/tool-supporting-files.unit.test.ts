@@ -46,7 +46,7 @@ test("real installed plugin reads supporting references, resources and examples,
   const descriptor = fixture.registry.list({})[0]!;
   // Jini 0.7.43 writes the description as its fixed tool contract; the supporting-file guidance is the
   // `file` argument's own description and the tool's purpose.
-  assert.ok(descriptor.description!.split("\n").includes("Arguments: Optional skill/file. Defaults to 'ui-ux-design'."));
+  assert.ok(descriptor.description!.split("\n").includes("Arguments: skill/file. Defaults to 'ui-ux-design'."));
   assert.equal(descriptor.purpose, "Read Ui Ux Design guidance and supporting files.");
   const schema = descriptor.inputSchema as { properties: { file: { description: string } } };
   assert.ok(schema.properties.file.description.startsWith("Optional supporting text file relative to the chosen skill folder"));

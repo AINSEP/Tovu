@@ -3,6 +3,7 @@ import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-w
 import type { StaticExportOptions } from "@jini-ai/devops/backup/site/static-export-selection";
 import type { SiteImportPage, SiteImportView } from "@jini-ai/core/contracts/site/site-import-history";
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { decodeApiError } from "@jini-ai/protocol";
 import { usersApi } from "@/features/users/api/users-api";
 import { authApi } from "@/features/auth/api/auth-api";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
@@ -83,19 +84,21 @@ async function readDownloadRefusal({ href }: { href: string }, _options?: Record
   // Acknowledged in between: the GET is the zip itself; let the browser's own download fetch it.
   if (response?.ok) return null;
   // Old servers may return a non-JSON refusal; its HTTP status is still useful.
-  const body = (await orFallback({ work: () => response?.json(), fallback: null, step: "Decode share download refusal" }) ?? {}) as { code?: unknown; message?: unknown; credentialWarnings?: unknown };
+  const body = (await orFallback({ work: () => response?.json(), fallback: null, step: "Decode share download refusal" }) ?? {}) as { credentialWarnings?: unknown };
   return {
     status: response?.status ?? head.status,
     ...downloadRefusalDetails(body),
   };
 }
 
-/** Preserve only the public refusal fields; malformed warning payloads remain an empty list. */
-function downloadRefusalDetails(body: { code?: unknown; message?: unknown; credentialWarnings?: unknown }) {
+/** Preserve only the public refusal fields, from the shared envelope or the older flat one; malformed warning payloads remain an empty list. */
+function downloadRefusalDetails(body: { credentialWarnings?: unknown }) {
+  const { code, message, details } = decodeApiError({ body }, { fallbackMessage: "" });
+  const warnings = (details as { credentialWarnings?: unknown } | undefined)?.credentialWarnings ?? body.credentialWarnings;
   return {
-    ...(typeof body.code === "string" ? { code: body.code } : {}),
-    ...(typeof body.message === "string" && body.message ? { message: body.message } : {}),
-    credentialWarnings: Array.isArray(body.credentialWarnings) ? body.credentialWarnings as CredentialWarning[] : [],
+    ...(code === undefined ? {} : { code }),
+    ...(message ? { message } : {}),
+    credentialWarnings: Array.isArray(warnings) ? warnings as CredentialWarning[] : [],
   };
 }
 

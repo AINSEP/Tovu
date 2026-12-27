@@ -56,7 +56,7 @@ export async function runDesktopBoot({ ports }: { ports: DesktopBootPorts }, _op
 
   ports.registerAppWideIpc();
   ports.applyDockIcon();
-  // App-wide Settings is available in attach mode too; own-server mode replaces this below.
+  // Attach and own-server mode each replace this below: their windows have no tabs to route to.
   ports.installAppWideMenu();
   // Not awaited: the updater's first check waits on its own timer, and a failure to load it must
   // never block or fail the boot.

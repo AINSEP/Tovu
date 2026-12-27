@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
@@ -173,11 +174,10 @@ async function resolveTurnInputsOrRespond(
     principalId: authed.id,
   });
   if (!credential) {
-    res.status(400).json({
-      error:
-        "no usable BYOK credential — supply 'byok' with a supported protocol, a non-empty apiKey, and a model, or save one first in Settings",
-      code: "VALIDATION_ERROR",
-    });
+    respondToApiError({
+      res, code: "VALIDATION_ERROR",
+      message: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again.",
+    }, { status: 400 });
     return null;
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
@@ -198,7 +198,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
   if (attachmentIds === undefined) return true;
   const refs = readAttachmentRefs({ value: attachmentIds });
   if (!refs) {
-    res.status(400).json({ error: "Invalid message attachments", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid message attachments" }, { status: 400 });
     return false;
   }
   try {
@@ -207,7 +207,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
     if (!last) throw new Error("assistant attachment preparation has no message");
     messages[messages.length - 1] = { ...last, content: last.content + prepared.notice, images: prepared.images };
   } catch (error) {
-    if (error instanceof AttachmentUnavailableError) res.status(400).json({ error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" });
+    if (error instanceof AttachmentUnavailableError) respondToApiError({ res, code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." }, { status: 400 });
     else sendAdminFailure({ res, error, reporter }, { operation: "assistant-byok:attachments", message: "The attachment could not be prepared." });
     return false;
   }

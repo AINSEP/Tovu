@@ -111,7 +111,7 @@ export async function renderViaTemplate({ deps, theme, post, staticMenus }: { de
     }),
     renderHtmlPageBody,
     finishStaticTierDocument: ({ input }, optional) => finishStaticTierDocument({ deps, input: { ...input, theme } }, optional),
-    postPublicPath,
+    postPublicPath: publicPath === undefined ? postPublicPath : () => publicPath,
     resolveFeaturedImageForRender: ({ post }) => resolveFeaturedImageForRender({ deps, post }),
     injectSiteAssistantIntoStaticPage,
     renderCommentsMarkers: ({ html, entry }) => renderCommentsMarkers({ html,

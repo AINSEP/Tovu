@@ -40,6 +40,44 @@ test('loads metadata; import feedback counts imported keys and mentions kept sit
   assert.equal(f.reads(), 5, 'a cancelled import does not refresh; every completed one does');
 });
 
+const unreadableText = 'it cannot be read here; save a replacement in Shared Keys';
+const refused = (id: string, label: string, status: 'unsupported' | 'conflict', reason: 'unreadable' | 'different-secret' | 'owner') =>
+  ({ id, label, kind: 'source-control' as const, provider: 'github', status, reason });
+
+test('an import that refused every remaining key names each one and why, not only "Nothing new to import."', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();
+  const reply: OwnerStoreReply<'import'> = { version: 1, ok: true, action: 'import', data: { applied: false, pending: [],
+    items: [refused('g', 'Old GitHub', 'unsupported', 'unreadable'), refused('d', 'Deploy', 'conflict', 'different-secret')] } };
+  await act(async () => { await hook.current().run({ action: async () => reply }); });
+  assert.equal(hook.current().message, ['Nothing new to import.', 'Not imported:', `• Old GitHub: ${unreadableText}`,
+    '• Deploy: a different key already uses its id'].join('\n'));
+});
+
+test('after "Imported N keys." the keys that stayed behind are named with their reason, labels only', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();
+  const items = [{ id: 'm', label: 'Mail', kind: 'vendor' as const, provider: 'resend', status: 'imported' as const },
+    refused('g', 'Old GitHub', 'unsupported', 'unreadable')];
+  const pending: LegacyImportPending[] = [{ entryId: 'm', site: '/sites/blog', reason: 'keeps-copy' }];
+  for (const [kept, text] of [[[], 'Imported 1 key.'], [pending, 'Imported 1 key. Sites that had copies keep them.']] as const) {
+    await act(async () => { await hook.current().run({ action: async () => ({ version: 1, ok: true, action: 'import',
+      data: { applied: true, pending: [...kept], items } }) }); });
+    assert.equal(hook.current().message, `${text}\nNot imported:\n• Old GitHub: ${unreadableText}`);
+    assert.ok(!hook.current().message.includes('github'), 'only the label is shown, not the provider');
+  }
+});
+
+test('a long list of refused keys names the first five and counts the rest', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();
+  const items = Array.from({ length: 7 }, (_, index) => refused(`k${index}`, `Key ${index}`, 'unsupported', 'owner'));
+  await act(async () => { await hook.current().run({ action: async () => ({ version: 1, ok: true, action: 'import', data: { applied: false, pending: [], items } }) }); });
+  const lines = hook.current().message.split('\n');
+  assert.deepEqual(lines.slice(0, 2), ['Nothing new to import.', 'Not imported:']);
+  assert.deepEqual(lines.slice(2), [0, 1, 2, 3, 4].map(index => `• Key ${index}: it belongs to another app`).concat('• and 2 more'));
+});
+
 test('same-turn double submit performs one action and one refresh', async t => {
   const f = fixture();
   const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();

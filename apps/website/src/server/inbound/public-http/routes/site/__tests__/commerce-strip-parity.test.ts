@@ -77,6 +77,13 @@ const LATER_COLUMNS: Record<string, ReadonlyArray<{ before: string | null; class
 // transfer catalog in copy order before `before`; `form_receiver_pulls` is classified but never
 // copied (`database-transfer/exclusions.ts` says why). a8bce53c8 (0018), 6bee1800b (0019).
 const LATER_TABLES: Record<string, { before: string | null; classes: Record<string, string> }> = {
+  // 0044 (agent pause hold): a copy keeps the hold, so agent-made work stays paused until a person approves the resume.
+  // The golden's first table is the tool-attempt audit trail; copy order is by name among independent tables, so the hold leads it.
+  agent_pause_holds: { before: "agent_tool_attempts", classes: { workspace_id: "plain-text", held_since: "plain-text" } },
+  // 0048: the journal of queued blob deletions.
+  blob_gc_journal: { before: "change_set_items", classes: { workspace_id: "plain-text", storage_key: "plain-text", sha256: "plain-text",
+    kind: "plain-text", reason: "plain-text", journaled_at: "utc-timestamp-text", attempts: "plain-integer",
+    next_attempt_at: "utc-timestamp-text", last_error: "plain-text" } },
   form_delivery_jobs: { before: "form_submissions", classes: { job_id: "plain-text", workspace_id: "plain-text", submission_id: "plain-text",
     binding_id: "plain-text", adapter_id: "plain-text" } },
   form_delivery_plans: { before: "form_submissions", classes: { workspace_id: "plain-text", submission_id: "plain-text", form_id: "plain-text" } },

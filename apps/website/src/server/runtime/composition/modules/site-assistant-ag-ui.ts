@@ -1,4 +1,5 @@
 import type { Interrupt } from "@ag-ui/core";
+import { readPageSlug } from "#src/assistant/site/current-page";
 import { readVisitorAttemptId } from "#src/assistant/site/visitor-turn-dedupe";
 
 /**
@@ -44,7 +45,7 @@ export function selectVisitorChatWire({ accept }: { accept: string | undefined }
 }
 
 export type VisitorChatInput =
-  | { ok: true; message: string; rawHistory: unknown; turnId: string | null; attemptId: string | null; wireIds?: { threadId: string; runId: string } }
+  | { ok: true; message: string; rawHistory: unknown; turnId: string | null; attemptId: string | null; wireIds?: { threadId: string; runId: string }; pageSlug?: string }
   | { ok: false; status: 400 | 413; code: "VALIDATION" | "TOO_LARGE"; diagnostic: string };
 
 function boundedId(value: unknown): string | null {
@@ -69,9 +70,11 @@ function readAgUiInput({ body, readTurnId, maxMessageChars }: { body: Record<str
   if (!live.ok) return live;
   // Prior entries are passive context: `resolveBoundedHistory` drops malformed ones one at a time
   // and applies the count/character limits, exactly as it does for the legacy `history` field.
-  // Only bounded message/attempt correlators are read; client tools/context/state are not authority.
+  // Only bounded message/attempt correlators and the page hint are read; client tools/context/state are not authority.
   const forwarded = body.forwardedProps && typeof body.forwardedProps === "object" ? body.forwardedProps : {};
-  return { ok: true, message: live.message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), attemptId: readVisitorAttemptId({ body: forwarded }), wireIds: { threadId, runId } };
+  const pageSlug = readPageSlug({ value: (forwarded as { pageSlug?: unknown }).pageSlug });
+  return { ok: true, message: live.message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), attemptId: readVisitorAttemptId({ body: forwarded }), wireIds: { threadId, runId },
+    ...(pageSlug === null ? {} : { pageSlug }) };
 }
 
 /**

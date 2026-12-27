@@ -93,6 +93,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
   resetAssistantDaemonSingletonForTests(); ensureToolExecToken({ env: {} }, {});
   const parent = new Parent();
   const reason = "The assistant service still holds an older copy of this site. Restart the site or the app.";
+  const action = "Retry your message. If it keeps failing, restart the site.";
   parent.refusalReason = reason;
   const log = t.mock.method(console, "error", () => {});
   const warning = t.mock.method(console, "warn", () => {});
@@ -104,7 +105,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
   try {
     assert.equal(await fetchAgentDaemon({ req: { method: "POST", originalUrl: "/api/runs" } as Request, res }), null);
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action: "Retry your message. If it keeps failing, restart the site." });
+    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action });
     assert.equal(log.mock.calls.length, 0);
     await assert.rejects(prepareAssistantPageBinding({
       activate: (input: { signal?: AbortSignal | undefined }) => activateAssistantDaemon({ ...input, endpoint: "/api/frontend-sessions/activate" }, {
@@ -114,7 +115,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
           return globalThis.Response.json(capture.jsonBody, { status: capture.statusCode });
         },
       }),
-    }), { message: `${reason}\nDetails: HTTP 503; AGENT_DAEMON_UNAVAILABLE` }, "the chat binding retains the server reason and its HTTP/code diagnostic");
+    }), { message: `${reason} ${action}\nDetails: HTTP 503; AGENT_DAEMON_UNAVAILABLE` }, "the chat binding retains the server reason, its recovery action and its HTTP/code diagnostic");
     await shutdownAssistantDaemon();
     assert.deepEqual(warning.mock.calls.map(call => call.arguments[0]), [
       `[daemon-supervisor] desktop scope withdrawal unavailable: ${reason}`,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { RoutinePausedError } from "@jini-ai/daemon";
 import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/contracts/routines";
 import { createRoutineCommands, ROUTINE_AVAILABILITY_REFUSALS } from "../routine-commands.js";
 
@@ -103,6 +104,26 @@ test("create stamps the creator from the trusted actor and ignores any owner in 
   assert.equal("creatorId" in required, false);
   assert.equal("owner" in required, false);
   assert.deepEqual(required.target, { mode: "create_each_run" });
+});
+
+test("the creator kind comes only from the trusted host argument, never from the body", async () => {
+  const h = makeHarness();
+  const draft = { name: "N", prompt: "P", schedule: SCHEDULE, createdByKind: "agent" } as never;
+  await h.commands.create({ actor: OWNER, draft });
+  await h.commands.create({ actor: OWNER, draft }, { createdByKind: "agent" });
+  const [fromBody, fromHost] = h.calls.create as Array<{ optional: Record<string, unknown> }>;
+  assert.equal("createdByKind" in fromBody!.optional, false);
+  assert.equal(fromHost!.optional.createdByKind, "agent");
+});
+
+test("running a held agent-made routine is refused in plain words", async () => {
+  const h = makeHarness();
+  h.seed();
+  h.service.runNow = async () => { throw new RoutinePausedError({}); };
+  const result = await h.commands.runNow({ actor: OWNER, id: "r1" });
+  if (result.ok) assert.fail("held work must not run");
+  assert.equal(result.reason, "ROUTINE_PAUSED");
+  assert.match(result.message, /resume paused work/);
 });
 
 test("create uses the composition target even when the body names another project", async () => {

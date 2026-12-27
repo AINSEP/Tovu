@@ -285,10 +285,12 @@
       "timeoutMs": null,
       "metadata": {
         "search": {
-          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback email API mail delivery provider key",
           "queries": [
             "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
             "Save a new API credential through a secure human form.",
+            "Save this API key.",
+            "Save this credential.",
             "Set up my hosting account with a hosting API token before deploying an app.",
             "Add a provider token so this site can use my hosting account.",
             "Rotate the token on an existing saved account without changing the username.",
@@ -318,10 +320,12 @@
       },
       "nativeMetadata": {
         "search": {
-          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback email API mail delivery provider key",
           "queries": [
             "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
             "Save a new API credential through a secure human form.",
+            "Save this API key.",
+            "Save this credential.",
             "Set up my hosting account with a hosting API token before deploying an app.",
             "Add a provider token so this site can use my hosting account.",
             "Rotate the token on an existing saved account without changing the username.",
@@ -838,23 +842,15 @@
           "table leads"
         ],
         [
-          "Connection ref",
-          "conn-1"
-        ],
-        [
-          "Table",
-          "leads"
-        ],
-        [
-          "Values",
-          "a"
+          "Not shown above",
+          "connectionRef, values"
         ]
       ],
       "card": {
         "uri": "ui://approval",
         "mimeType": "text/html",
-        "sha256": "051b74ee63ee23c122af8e121fd59057fba7bc35183e88da565c76aed628266f",
-        "markup": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'\">\n<title>P acme office append rows?</title>\n</head>\n<body>\n<main class=\"mcpui-surface\">\n<h1 class=\"mcpui-title\">P acme office append rows?</h1>\n<dl class=\"mcpui-details\">\n  <dt>Account</dt><dd>alice@acme.test</dd>\n  <dt>Affects</dt><dd>table leads</dd>\n</dl>\n<details class=\"mcpui-detail-disclosure mcpui-technical-details\"><summary aria-expanded=\"false\">Details</summary><dl class=\"mcpui-details\">\n  <dt>Input<span class=\"mcpui-hint\">Technical name: p_acme_office__append_rows</span></dt><dd><dl class=\"mcpui-detail-group\"><div class=\"mcpui-detail-row\"><dt>Connection ref</dt><dd>conn-1</dd></div><div class=\"mcpui-detail-row\"><dt>Table</dt><dd>leads</dd></div><div class=\"mcpui-detail-row\"><dt>Values</dt><dd>a</dd></div></dl><details class=\"mcpui-detail-disclosure mcpui-detail-raw\"><summary aria-expanded=\"false\">View raw</summary><pre class=\"mcpui-code\">{\n  &quot;connectionRef&quot;: &quot;conn-1&quot;,\n  &quot;table&quot;: &quot;leads&quot;,\n  &quot;values&quot;: [\n    &quot;a&quot;\n  ]\n}</pre></details></dd>\n</dl></details>\n<div class=\"mcpui-actions\">\n  <button type=\"button\" class=\"mcpui-button mcpui-button-primary\" data-mcpui-action=\"confirm\" data-agent-private disabled>Confirm</button>\n  <button type=\"button\" class=\"mcpui-button\" data-mcpui-action=\"cancel\" data-agent-private>Cancel</button>\n</div>\n<p class=\"mcpui-status\" id=\"mcpui-status\" role=\"status\" aria-live=\"polite\" data-state=\"idle\"></p>\n</main>\n</body>\n</html>"
+        "sha256": "93f3ab7b1b7aa017a524a5a23b5e7d0ae42f32d7841f175bde9fc5f97ff48ef5",
+        "markup": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'\">\n<title>P acme office append rows?</title>\n</head>\n<body>\n<main class=\"mcpui-surface\">\n<h1 class=\"mcpui-title\">P acme office append rows?</h1>\n<dl class=\"mcpui-details\">\n  <dt>Account</dt><dd>alice@acme.test</dd>\n  <dt>Affects</dt><dd>table leads</dd>\n  <dt>Not shown above</dt><dd>connectionRef, values</dd>\n</dl>\n<details class=\"mcpui-detail-disclosure mcpui-technical-details\"><summary aria-expanded=\"false\">Details</summary><dl class=\"mcpui-details\">\n  <dt>Input<span class=\"mcpui-hint\">Technical name: p_acme_office__append_rows</span></dt><dd><dl class=\"mcpui-detail-group\"><div class=\"mcpui-detail-row\"><dt>Connection ref</dt><dd>conn-1</dd></div><div class=\"mcpui-detail-row\"><dt>Table</dt><dd>leads</dd></div><div class=\"mcpui-detail-row\"><dt>Values</dt><dd>a</dd></div></dl><details class=\"mcpui-detail-disclosure mcpui-detail-raw\"><summary aria-expanded=\"false\">View raw</summary><pre class=\"mcpui-code\">{\n  &quot;connectionRef&quot;: &quot;conn-1&quot;,\n  &quot;table&quot;: &quot;leads&quot;,\n  &quot;values&quot;: [\n    &quot;a&quot;\n  ]\n}</pre></details></dd>\n</dl></details>\n<div class=\"mcpui-actions\">\n  <button type=\"button\" class=\"mcpui-button mcpui-button-primary\" data-mcpui-action=\"confirm\" data-agent-private disabled>Confirm</button>\n  <button type=\"button\" class=\"mcpui-button\" data-mcpui-action=\"cancel\" data-agent-private>Cancel</button>\n</div>\n<p class=\"mcpui-status\" id=\"mcpui-status\" role=\"status\" aria-live=\"polite\" data-state=\"idle\"></p>\n</main>\n</body>\n</html>"
       },
       "cancelled": {
         "status": "completed",
@@ -875,7 +871,7 @@
       },
       "pluginCalls": 2
     },
-    "deniedPrincipal": {
+    "ungrantedPrincipal": {
       "read": {
         "status": "completed",
         "output": {

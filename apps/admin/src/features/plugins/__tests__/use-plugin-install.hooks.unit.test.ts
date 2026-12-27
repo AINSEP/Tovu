@@ -73,9 +73,9 @@ describe("folder install hook — refusal copy, late results and input plumbing"
 
   it.each([
     ["a non-API failure", new Error("socket hang up"), "Failed to preview plugin."],
-    ["an unknown code with a known status", new ApiError({ message: "bad", status: 400 }, { code: "SOMETHING_NEW" }), "Invalid plugin package. Check its manifest, integrity and folder."],
+    ["an unknown code with a known status", new ApiError({ message: "bad", status: 400 }, { code: "SOMETHING_NEW" }), "bad (SOMETHING_NEW)"],
     ["a known status without a code", new ApiError({ message: "conflict", status: 409 }), "Installation conflicts with an existing plugin. Check its version and replacement option."],
-    ["an unknown code and status", new ApiError({ message: "boom", status: 500 }, { code: "SOMETHING_NEW" }), "Failed to preview plugin."],
+    ["an unknown code and status", new ApiError({ message: "boom", status: 500 }, { code: "SOMETHING_NEW" }), "boom (SOMETHING_NEW)"],
   ])("maps %s on preview to operator copy", async (_name, failure, expected) => {
     const { port, result } = setup();
     vi.spyOn(port, "preview").mockRejectedValue(failure);

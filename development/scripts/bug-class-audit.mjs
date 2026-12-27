@@ -5,7 +5,7 @@
 //
 // Usage:
 //   node development/scripts/bug-class-audit.mjs [--repo name=dir ...] [--out dir]
-// Defaults: tovu=/Users/la/Programming/Tovu, jini=/Users/la/Programming/tovu-integration-clones/ui-jini,
+// Defaults: tovu=<this checkout>, jini=<the Jini folder beside it>,
 //           out=<Tovu>/ADS-memory/.local-artifacts/extraction-survey/<today>/bug-classes
 // Read-only on the repos (git ls-files + file reads). Writes one TSV per check + summary.md into --out.
 // TSV columns: repo, file, line, symbol, detail.
@@ -94,11 +94,11 @@ import { createRequire } from "node:module";
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const repoArgs = argv.flatMap((a, i) => (a === "--repo" ? [argv[i + 1]] : []));
+const TOVU = path.resolve(import.meta.dirname, "../..");
 const REPOS = (repoArgs.length ? repoArgs : [
-  "tovu=/Users/la/Programming/Tovu",
-  "jini=/Users/la/Programming/tovu-integration-clones/ui-jini",
+  `tovu=${TOVU}`,
+  `jini=${path.resolve(TOVU, "../Jini")}`,
 ]).map((s) => { const [name, dir] = s.split("="); return { name, dir: path.resolve(dir) }; });
-const TOVU = "/Users/la/Programming/Tovu";
 const today = new Date().toLocaleDateString("en-CA"); // local date, matches the survey folder names
 const OUT = path.resolve(opt("--out") ?? path.join(TOVU, "ADS-memory/.local-artifacts/extraction-survey", today, "bug-classes"));
 const ts = createRequire(path.join(TOVU, "package.json"))("typescript");

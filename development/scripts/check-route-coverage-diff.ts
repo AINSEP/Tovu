@@ -1,4 +1,9 @@
 /**
+ * The original two-tier design is recorded below. Jini now evaluates each tier against
+ * its own V8 branch total. No records still fail both tiers. If all available records
+ * have zero branches, both tiers pass vacuously. Otherwise, a missing tier fails at 0%.
+ */
+/**
  * `src/server/routes/**` changed-file branch-coverage gate — job 2 of 2 (see
  * `check-route-coverage-floor.ts`'s header for job 1 and the shared audit/report context).
  *

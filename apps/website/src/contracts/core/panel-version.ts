@@ -31,7 +31,7 @@ export function withPanelVersion(
         const bound = build((current, menuId) => {
           if (menuId !== undefined && menuId !== input.menuId) return;
           if (current !== version) throw new ToolInputError({
-            message: "This item changed since it was opened. Reload it and read get_page_context again. Nothing was changed.",
+            message: "This item changed since it was opened, so nothing was changed. Open it again to see the latest version, then retry.",
           });
         }).find(item => item.descriptor.id === toolId);
         if (!bound) throw new ToolInputError({ message: "This action is no longer available. Reload the admin panel." });

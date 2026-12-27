@@ -91,8 +91,8 @@ test.describe("SPEC-046 AC6/REQ-7 — real per-IP rate limiting on the public ch
         // clear "the fixture assumption changed" signal — rather than making the next test's "11th"
         // claim silently false by letting a real model call consume more of the budget than expected.
         expect(response.status()).toBe(503);
-        const body = (await response.json()) as { code?: string };
-        expect(body.code).toBe("NOT_CONFIGURED");
+        const body = (await response.json()) as { error?: { code?: string } };
+        expect(body.error?.code).toBe("NOT_CONFIGURED");
       }
       const restored = await admin.put(PIN_VISITOR_CREDENTIAL_PATH, { data: PIN_VISITOR_CREDENTIAL });
       expect(restored.ok(), `restore visitor key: ${await restored.text()}`).toBe(true);
@@ -113,10 +113,10 @@ test.describe("SPEC-046 AC6/REQ-7 — real per-IP rate limiting on the public ch
     const delay = Number(retryAfter);
     expect(delay).toBeLessThanOrEqual(300);
     const body = await response.json();
-    expect(body.code).toBe("RATE_LIMIT_EXCEEDED");
-    expect(body.details.retryAfterSeconds).toBe(delay);
+    expect(body.error.code).toBe("RATE_LIMIT_EXCEEDED");
+    expect(body.error.details.retryAfterSeconds).toBe(delay);
 
-    // The transport's `!response.ok` branch (`site-assistant-transport.ts`) reads `body.error` off
+    // The transport's `!response.ok` branch (`site-assistant-transport.ts`) decodes the error off
     // the failed fetch and calls `handlers.onError` with it, which is what `ChatPane` renders here —
     // this proves that plumbing actually renders a visitor-legible message, not just that the route
     // itself replies with the right JSON (already covered above without a browser at all).

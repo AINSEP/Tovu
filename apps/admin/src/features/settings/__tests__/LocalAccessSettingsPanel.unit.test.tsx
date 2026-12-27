@@ -2,6 +2,7 @@ import { DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
 import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it, vi } from "vitest";
 import { kit } from "../SettingsUi";
+import { LocalAccessSettingsPanel } from "../LocalAccessSettingsPanel";
 
 afterEach(() => {
   vi.restoreAllMocks();

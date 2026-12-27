@@ -89,7 +89,9 @@ test("theme_list_files normalizes theme_id to themeId end to end and reports the
 
 /** The daemon checks the published input schema before the handler runs, and answers with this text plus
  * the failing fields and the contract to resend against. */
-const INVALID_ARGUMENTS = "Invalid command arguments. Resend the corrected input shown in the command contract.";
+const invalidArguments = (issue: string) => `Invalid command arguments. ${issue} Resend the corrected input shown in the command contract.`;
+const MISSING_THEME_ID = invalidArguments('Missing required field "/themeId".');
+const THEME_ID_NOT_A_STRING = invalidArguments('Field "/themeId" has the wrong type. Expected string and received number.');
 
 function assertRefusedByContract(result: unknown) {
   const { ok, error } = result as { ok: boolean; error?: { code: string; message: string; details?: {
@@ -97,7 +99,7 @@ function assertRefusedByContract(result: unknown) {
     issues: { path: string; kind: string; expectedType?: string; schema: { obtainFrom?: string } }[];
   } } };
   assert.equal(ok, false);
-  assert.deepEqual([error?.code, error?.message], ["BAD_REQUEST", INVALID_ARGUMENTS]);
+  assert.deepEqual([error?.code, error?.message], ["BAD_REQUEST", MISSING_THEME_ID]);
   assert.equal(error?.details?.stage, "invalid_command_arguments");
   assert.equal(error.details.command.id, "theme_list_files");
   assert.deepEqual(error.details.issues.map(({ path, kind, expectedType, schema }) => ({ path, kind, expectedType, obtainFrom: schema.obtainFrom })),
@@ -197,7 +199,7 @@ test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malf
         assert.equal(parsed.error.code, "BAD_REQUEST");
         if (input.themeId === "nope") assert.match(parsed.error.message, /theme 'nope' was not found/);
         else {
-          assert.equal(parsed.error.message, INVALID_ARGUMENTS);
+          assert.equal(parsed.error.message, input.themeId === 42 ? THEME_ID_NOT_A_STRING : MISSING_THEME_ID);
           assert.deepEqual(parsed.error.details?.issues.map(issue => issue.path), ["/themeId"]);
         }
       }

@@ -9,6 +9,19 @@ import '@/styles/local-cli-policy.css';
 
 type RuntimeSnapshot = Pick<AdminDeploymentOverview, 'mode'>;
 
+interface TovuExecutionPolicy {
+  allowed: boolean;
+  /** A saved Local CLI choice is waiting for the runtime read. Optional: Jini's Settings binding
+   * types the policy by the fields it reads, and this one is only for Tovu's own adapter. */
+  undecided?: boolean;
+  config: ExecutionConfig;
+  readAllowedForSend: () => Promise<boolean>;
+  visibility: string;
+  note: string | null;
+  preserveChange: (next: ExecutionConfig) => ExecutionConfig;
+  subtitleKey: string;
+}
+
 /** Tovu's deployment policy shared by every execution entry point; all host IO is injectable.
  * A failed read leaves the gate closed. Cleanup prevents a late response changing another mount.
  * No execution-setting write occurs here: the displayed fallback is not a preference migration. */
@@ -17,8 +30,9 @@ export function useTovuExecutionPolicy(
   { desktop = isDesktopAdmin({}), loadRuntime = deploymentApi.getDeploymentOverview }: {
     desktop?: boolean; loadRuntime?: () => Promise<RuntimeSnapshot>;
   } = {},
-) {
+): TovuExecutionPolicy {
   const [mode, setMode] = useState<RuntimeSnapshot['mode']>();
+  const [settled, setSettled] = useState(false);
   const loader = useRef(loadRuntime);
   const pending = useRef<Promise<RuntimeSnapshot | undefined> | null>(null);
   useEffect(() => {
@@ -26,10 +40,11 @@ export function useTovuExecutionPolicy(
     let live = true;
     pending.current = loader.current().then(
       (snapshot) => {
-        if (live) setMode(snapshot.mode);
+        if (live) { setMode(snapshot.mode); setSettled(true); }
         return snapshot;
       },
-      () => undefined, // Unknown capability stays hidden; a reload can retry discovery.
+      // Unknown capability stays hidden; a reload can retry discovery.
+      () => { if (live) setSettled(true); return undefined; },
     );
     return () => { live = false; };
   }, [desktop]);
@@ -37,6 +52,7 @@ export function useTovuExecutionPolicy(
   const effective = effectiveExecutionConfig({ config, allowed });
   return {
     allowed,
+    undecided: !desktop && !settled && config.mode === 'local-cli',
     config: effective,
     readAllowedForSend: async () => {
       const snapshot = await pending.current;

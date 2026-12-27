@@ -10,7 +10,7 @@ import { createRateLimiter, resolveClientIp } from '#src/contracts/core/rate-lim
 import { resolveSiteConsentOrigin } from '../../inbound/public-http/middleware/site-consent.js';
 import { currentCredential } from '../../inbound/admin-http/dev-auth.js';
 import { TELEMETRY_CONSENT } from './telemetry-consent.js';
-import { receiveBrowserDiagnostics } from '@jini-ai/diagnostics/browser-diagnostics';
+import { receiveBrowserDiagnostics } from '@jini-ai/observability/browser-diagnostics';
 
 /** Require a same-origin browser POST; never trust a caller's chosen upstream URL. O(1). */
 function sameOrigin({ request }: { request: Request }, _options = {}): boolean {

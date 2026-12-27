@@ -58,17 +58,14 @@ function li({ kids }: { kids: Node[] }, _optional = {}): Node {
 function ul({ items }: { items: Array<string | Node> }, _optional = {}): Node {
   return { type: "bulletList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
 }
-function ol({ items }: { items: string[] }, _optional = {}): Node {
-  return { type: "orderedList", content: items.map((i) => li({ kids: [p({ kids: [i] })] })) };
+function ol({ items }: { items: Array<string | Node> }, _optional = {}): Node {
+  return { type: "orderedList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
 }
 function quote({ lines }: { lines: string[] }, _optional = {}): Node {
   return { type: "blockquote", content: lines.map((l) => p({ kids: [l] })) };
 }
 function code({ text }: { text: string }, _optional = {}): Node {
   return { type: "codeBlock", content: [t({ text })] };
-}
-function hr(): Node {
-  return { type: "horizontalRule" };
 }
 function doc({ kids }: { kids: Node[] }, _optional = {}): JsonObject {
   return { type: "doc", content: kids };
@@ -114,18 +111,18 @@ function seededPost(
   };
 }
 
-// --- The original welcome post (a route test depends on id "post-home" / slug "welcome") ---
+// --- The welcome post a new site starts with, written for its owner ---
+//
+// A route test depends on id "post-home" / slug "welcome".
 
 const welcomeDoc: JsonObject = doc({ kids: [
-  p({ kids: ["This editor is now using a real ", t({ text: "TipTap" }, { marks: ["bold"] }), " document with styled prose instead of an empty demo box."] }),
-  p({ kids: ["Use it to pressure-test the shell before we fill in the rest of the CMS."] }),
-  ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "Bold" }, { marks: ["bold"] }), t({ text: " and " }), t({ text: "italic" }, { marks: ["italic"] }), t({ text: " formatting should be obvious immediately." })] })] }),
-    "Lists, quotes, and code blocks should round-trip through the API.",
-    "Switch themes in Appearance to verify the frontend actually changes.",
+  p({ kids: ["This is your first post. It is listed on your Blog page. To change it, open ", t({ text: "Posts" }, { marks: ["bold"] }), " in the admin and choose Welcome to Tovu. When you no longer need it, delete it."] }),
+  h({ level: 2, text: "Three things to do first" }),
+  ol({ items: [
+    li({ kids: [p({ kids: ["Change the text on your home page: open ", t({ text: "Pages" }, { marks: ["bold"] }), " and edit Home."] })] }),
+    li({ kids: [p({ kids: ["Pick a look for your site: open ", t({ text: "Themes" }, { marks: ["bold"] }), " and choose ", t({ text: "Activate" }, { marks: ["bold"] }), "."] })] }),
+    li({ kids: [p({ kids: ["Write your first post: open ", t({ text: "Posts" }, { marks: ["bold"] }), ", create a post and publish it."] })] }),
   ] }),
-  quote({ lines: ["Build the skateboard first, but make sure it actually rolls."] }),
-  code({ text: "console.log('Tovu shell is live');" }),
 ] });
 
 // --- Content-owned homepage (`post.ts`'s `ROOT_SLUG`) ---
@@ -135,7 +132,7 @@ const welcomeDoc: JsonObject = doc({ kids: [
 // always falling back to the active theme's own `index.html` — the theme's stock `basic` demo
 // page describes a fictional product named "Basic", which is misleading as a brand-new site's
 // front door. Kept deliberately short and honest (unlike the fictional stock demo) rather than
-// duplicating `welcomeDoc`'s longer walkthrough, which stays reachable at its own `/welcome` slug.
+// duplicating `welcomeDoc`'s first steps, which stay reachable at its own `/welcome` slug.
 
 const rootDoc: JsonObject = doc({ kids: [
   p({ kids: ["This is your home page. The heading, buttons, cards and latest posts around this text come from your theme; this paragraph is yours to change under Pages in the admin."] }),
@@ -156,13 +153,13 @@ const blogDoc: JsonObject = doc({ kids: [
 // --- Site explainer pages (content, not theme-baked) ---
 
 const aboutDoc = doc({ kids: [
-  p({ kids: ["Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control, in a single folder you can copy, back up, or hand to someone else."] }),
+  p({ kids: ["Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control."] }),
   h({ level: 2, text: "The idea" }),
-  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. The whole site — the database, your uploads, your themes, and your plugins — lives in one directory. Move it, version it in git, or export it as a standalone binary. Nothing phones home."] }),
+  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. By default the whole site — the database, your uploads, your themes, and your plugins — lives in one folder that you can back up or move while the site is stopped. Tovu sends no usage statistics or crash reports unless you turn that on; the desktop app does check GitHub for new versions."] }),
   ul({ items: [
     "No lock-in and no per-seat pricing.",
-    "One portable SQLite file today; Postgres-ready behind the same interface.",
-    "An audited change-set gateway, so every edit can be reviewed and reverted.",
+    "A SQLite database by default, or Postgres if you choose it.",
+    "Edits the assistant makes to your posts and pages are recorded, so it can undo them.",
   ] }),
   h({ level: 2, text: "Why it reads like this" }),
   p({ kids: ["The page you're reading is itself content rendered through a theme. Change the theme in the admin and this same text re-skins instantly — because in Tovu, ", t({ text: "content is data and the theme is arrangement" }, { marks: ["italic"] }), "."] }),
@@ -170,79 +167,97 @@ const aboutDoc = doc({ kids: [
 ] });
 
 const themesDoc = doc({ kids: [
-  p({ kids: ["A theme decides how your site looks and how its content is arranged. Tovu themes come in three tiers — three levels of power — so you trade exactly as much safety for capability as you need, and never more."] }),
-  h({ level: 2, text: "Three kinds of theme" }),
-  p({ kids: ["The same content renders through whichever theme you choose. What changes from tier to tier is how much a theme is allowed to do."] }),
+  p({ kids: ["A theme decides how your site looks and how its content is arranged. Tovu themes come in tiers, which differ in how much a theme is allowed to do."] }),
+  h({ level: 2, text: "Kinds of theme" }),
+  p({ kids: ["The same content renders through whichever theme you choose. What changes from tier to tier is how much a theme can do."] }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "Declarative" }, { marks: ["bold"] }), t({ text: " — the default, and all most sites ever need. Pure data: design tokens, JSON templates, and a sanitized stylesheet. No code runs, so it is safe to install from anyone. CSS alone goes a long way — gradients, transitions, and animation are all on the table." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "Templated" }, { marks: ["bold"] }), t({ text: " — for designers who outgrow fixed blocks. It adds real arranging logic — loops, conditionals, reusable includes — through Liquid, a sandboxed template language. Expressive, but it still cannot run JavaScript, so a templated theme stays safe to share." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "Code" }, { marks: ["bold"] }), t({ text: " — full power for developers: real JavaScript and component frameworks like Astro or Next, plus motion libraries like Framer Motion or GSAP. Anything you can build, you can ship." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "Static" }, { marks: ["bold"] }), ": plain HTML, CSS and JavaScript, with every file editable. New sites start on one, Tovu Starter. Its scripts run in your visitors' browsers, so use static themes from authors you trust."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Declarative" }, { marks: ["bold"] }), ": pure data, meaning design tokens, JSON templates and a stylesheet. No code runs, so it is safe to install from anyone."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Templated" }, { marks: ["bold"] }), ": adds loops and conditions through Liquid, a sandboxed template language. It cannot run code on your server."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Handlebars" }, { marks: ["bold"] }), ": the same idea with the Handlebars template language."] })] }),
+    li({ kids: [p({ kids: [t({ text: "Code" }, { marks: ["bold"] }), ": planned for full JavaScript and frameworks. It is not built yet."] })] }),
   ] }),
-  p({ kids: [t({ text: "Declarative themes ship today; templated and code themes are how Tovu grows — without ever forcing that power on a site that doesn't want it." }, { marks: ["italic"] })] }),
-  h({ level: 2, text: "The trade you are making" }),
-  p({ kids: ["The tiers run in a straight line from safe to powerful. A declarative theme does less, but you can install one from a stranger without a second thought. A code theme can do anything — which means it runs JavaScript on your machine, so you install it the way you'd add a dependency: from an author you trust."] }),
-  p({ kids: ["We will always tell you which tier a theme is before you install it, and we will never dress a code theme up as ", t({ text: "safe" }, { marks: ["italic"] }), ". That honesty is the whole point — ", t({ text: "you" }, { marks: ["italic"] }), " choose the ceiling."] }),
   h({ level: 2, text: "What ships in a theme" }),
-  p({ kids: ["Every theme starts with the same two files, then its own tier decides the rest — a themeable ", t({ text: "declarative" }, { marks: ["bold"] }), "/", t({ text: "templated" }, { marks: ["bold"] }), "/", t({ text: "code" }, { marks: ["bold"] }), " theme arranges JSON template blocks; a ", t({ text: "static" }, { marks: ["bold"] }), " theme (Tovu's fully hand-editable HTML/CSS/JS tier) ships whole pages instead."] }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "theme.json" }, { marks: ["code"] }), t({ text: " — the manifest: id, version, fonts, and the theme's " }), t({ text: "tier" }, { marks: ["code"] }), t({ text: "." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "tokens.json" }, { marks: ["code"] }), t({ text: " — design tokens: color, type, spacing, radii." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "templates/" }, { marks: ["code"] }), t({ text: " — declarative/templated/code tiers: how the page is arranged (home, entry, …)." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "render/pages/, render/partials/" }, { marks: ["code"] }), t({ text: " — the static tier: full page HTML plus nav/footer partials, every byte editable." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "css/theme.css" }, { marks: ["code"] }), t({ text: " — a sanitized stylesheet. No imports from foreign origins." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "theme.json" }, { marks: ["code"] }), ": the manifest, with the theme's id, version, fonts and tier."] })] }),
+    li({ kids: [p({ kids: [t({ text: "tokens.json" }, { marks: ["code"] }), ": design tokens for color, type, spacing and radii."] })] }),
+    li({ kids: [p({ kids: [t({ text: "render/pages/" }, { marks: ["code"] }), ": the templates, which arrange each kind of page."] })] }),
+    li({ kids: [p({ kids: [t({ text: "render/partials/" }, { marks: ["code"] }), ": shared pieces such as navigation and footer."] })] }),
+    li({ kids: [p({ kids: [t({ text: "css/theme.css" }, { marks: ["code"] }), ": the stylesheet."] })] }),
+  ] }),
+  code({ text: "themes/static/tovu-starter/\n  theme.json           # id, version, fonts, tier\n  tokens.json\n  render/\n    pages/index.html   # templates and pages, full HTML\n    partials/nav.html  # nav, footer, ...\n  css/theme.css\n  scripts/" }),
+  h({ level: 2, text: "How your content gets into a theme" }),
+  p({ kids: ["A template has an empty slot for your writing. When someone visits a page or post, Tovu puts its body into that slot, then fills in the menus, header, footer and any widgets or media. You pick a template for each page or post in the editor."] }),
+  h({ level: 2, text: "Switching and editing" }),
+  ul({ items: [
+    li({ kids: [p({ kids: ["To switch, open ", t({ text: "Themes" }, { marks: ["bold"] }), " in the admin and choose ", t({ text: "Activate" }, { marks: ["bold"] }), ". Your writing stays as it is. If the new theme has no template with the name you picked, the page or post uses that theme's first template."] })] }),
+    li({ kids: [p({ kids: ["To edit, open a theme there, change a file and save. ", t({ text: "Reset file" }, { marks: ["bold"] }), " puts that file back the way it came."] })] }),
+    li({ kids: [p({ kids: ["Each site keeps its own copy of its themes, so your edits survive an upgrade of Tovu."] })] }),
+  ] }),
+  h({ level: 2, text: "Make your own" }),
+  ol({ items: [
+    li({ kids: [p({ kids: ["In ", t({ text: "Themes" }, { marks: ["bold"] }), ", use ", t({ text: "Duplicate" }, { marks: ["bold"] }), " on the theme closest to what you want."] })] }),
+    li({ kids: [p({ kids: ["Change the colors and fonts in ", t({ text: "tokens.json" }, { marks: ["code"] }), ", then the layout in ", t({ text: "render/" }, { marks: ["code"] }), " and the styles in ", t({ text: "css/theme.css" }, { marks: ["code"] }), "."] })] }),
+    li({ kids: [p({ kids: ["Activate your copy when you are happy with it."] })] }),
   ] }),
   h({ level: 2, text: "Where behavior comes from" }),
-  p({ kids: ["Whatever the tier, a theme gains new capability the same safe way — from a ", t({ text: "plugin" }, { marks: ["bold"] }), ", the trusted plane where code lives with its permissions shown up front. A theme never has to become dangerous just to earn a feature."] }),
-  p({ kids: ["When a design needs one — a newsletter box, a pricing table, a live search — the theme can ship as a ", t({ text: "bundle" }, { marks: ["bold"] }), " that declares the plugins it needs and installs them in one consented step, instead of leaving you to hunt them down. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), " and ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
-  h({ level: 2, text: "Trying it" }),
-  p({ kids: ["Every page here renders through the active theme — because in Tovu, ", t({ text: "content is data and the theme is arrangement" }, { marks: ["italic"] }), ". Switch between Tovu Official, Column, and Signal in the admin's Appearance section and watch this exact page change shape."] }),
-  code({ text: "themes/\n  tovu-official/           # declarative/templated/code tier\n    theme.json           # id, version, fonts, tier\n    tokens.json\n    templates/{home,entry}.json\n    css/theme.css" }),
-  code({ text: "themes/\n  basic/                   # static tier\n    theme.json           # id, version, fonts, tier\n    tokens.json\n    render/\n      pages/index.html   # every page, full HTML\n      partials/nav.html  # nav, footer, ...\n    css/theme.css\n    scripts/" }),
+  p({ kids: ["Whatever the tier, new behavior comes from a ", t({ text: "plugin" }, { marks: ["bold"] }), ", which is code you turn on yourself. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), " and ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
 ] });
 
 const pluginsDoc = doc({ kids: [
-  p({ kids: ["If a theme is arrangement, a plugin is capability. When a site needs something new — a word counter, an SEO panel, a custom block — a plugin provides it."] }),
-  h({ level: 2, text: "The split that keeps you safe" }),
-  p({ kids: ["Most themes are data — you can install one from a stranger without a second thought — and the rare theme that carries its own code is clearly marked before you install it (see ", link({ text: "How Themes Work", href: "/how-themes-work" }), " for the tiers). Plugins are the trusted plane where capability always lives. Keeping those planes separate is the whole security model: you add a plugin the way you'd add a dependency — deliberately, with its permissions shown up front."] }),
+  p({ kids: ["A theme decides how your site looks. A plugin adds something your site can do."] }),
+  h({ level: 2, text: "Two kinds of plugin" }),
   ul({ items: [
-    "Plugins declare exactly what they touch: content fields, a few typed hooks, and admin surfaces.",
-    "A plugin can extend a post with its own data, but it never runs raw migrations against your database.",
-    "Capabilities are permission-scoped, so the blast radius is always visible.",
+    li({ kids: [p({ kids: ["Site plugins change how the site itself works. You find them under ", t({ text: "Plugins" }, { marks: ["bold"] }), " in the admin."] })] }),
+    li({ kids: [p({ kids: ["Agent plugins give the assistant extra guidance and tools. You find them under ", t({ text: "Agent Plugins" }, { marks: ["bold"] }), "."] })] }),
   ] }),
-  h({ level: 2, text: "Themes and plugins together" }),
-  p({ kids: ["A good-looking theme sometimes needs a capability its components don't cover. Rather than making you download a theme and then go hunt for the right plugin, a ", t({ text: "theme bundle" }, { marks: ["bold"] }), " can declare the plugins it needs and install them in one consented step. The theme stays code-free; the behavior lives in the plugin."] }),
-  quote({ lines: ["Plugins power it; themes arrange it."] }),
+  h({ level: 2, text: "Site plugins that come with Tovu" }),
+  ul({ items: [
+    li({ kids: [p({ kids: ["Word Count counts the words in a post each time you save it."] })] }),
+    li({ kids: [p({ kids: ["Content Analyzer gives a post a search-engine score from 0 to 100 each time you save it."] })] }),
+    li({ kids: [p({ kids: ["Recharts draws charts."] })] }),
+  ] }),
+  h({ level: 2, text: "Adding your own" }),
+  p({ kids: ["When Tovu runs on your own computer, the ", t({ text: "Plugins" }, { marks: ["bold"] }), " page has an ", t({ text: "Add a plugin" }, { marks: ["bold"] }), " tab that takes a ZIP file or a folder. You review it first, and it is installed switched off. On a hosted site this is unavailable unless whoever runs the server allows it."] }),
+  h({ level: 2, text: "Only turn on what you trust" }),
+  p({ kids: ["A site plugin is code. Once you turn it on it has full server access: it can run code on your site and change its database."] }),
+  p({ kids: ["An agent plugin lets the assistant use its guidance and tools. Each action still follows your access settings."] }),
+  h({ level: 2, text: "Themes and plugins" }),
+  p({ kids: ["Choosing a theme does not install or turn on any plugin. You do that yourself. To write a plugin, see ", link({ text: "The Plugin API", href: "/plugin-api" }), "."] }),
 ] });
 
 const pluginApiDoc = doc({ kids: [
-  p({ kids: ["The plugin API is small on purpose. A plugin is a prebuilt module plus a signed manifest that declares what it extends. This page sketches the surface — the full contract lives in the SDK."] }),
+  p({ kids: ["A site plugin is a folder of built code with a manifest, ", t({ text: "jini.plugin.json" }, { marks: ["code"] }), " (the older name ", t({ text: "tovu.plugin.json" }, { marks: ["code"] }), " also works), and an entry file, ", t({ text: "server/index.mjs" }, { marks: ["code"] }), ". The manifest names the plugin, declares what it uses and lists a hash for each file, which Tovu checks before loading it."] }),
   h({ level: 2, text: "A hook" }),
-  p({ kids: ["Plugins subscribe to typed hooks. The v1 walking-skeleton ships one, so you can see the shape:"] }),
+  p({ kids: ["A plugin attaches to typed hooks. There is one today, which runs before a post or page is saved. In this example ", t({ text: "countWords" }, { marks: ["code"] }), " is a function you write yourself:"] }),
   code({ text: "import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from \"@tovu/sdk\";\n\nexport default definePlugin({\n  setup(sdk) {\n    sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, (entry) => ({\n      wordCount: countWords(entry.bodyJson),\n    }));\n  },\n});" }),
-  h({ level: 2, text: "Extension fields, not schema changes" }),
-  p({ kids: ["A plugin never owns your schema. It writes into a namespaced ", t({ text: "ext" }, { marks: ["code"] }), " bag keyed by plugin id, so two plugins can never collide and uninstalling one never corrupts your tables."] }),
+  h({ level: 2, text: "Storing your own data" }),
+  p({ kids: ["To keep data with a post, write fields under ", t({ text: "ext.{pluginId}" }, { marks: ["code"] }), ". Declare each field in the manifest; a field you did not declare is refused. Because every plugin has its own name there, two plugins do not overwrite each other."] }),
   ul({ items: [
-    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), t({ text: " — a setup(sdk) function that attaches your hooks. The plugin's id and capabilities live in its manifest." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "content.entry.beforeSave" }, { marks: ["code"] }), t({ text: " — the first typed hook; more land as the surface grows." })] })] }),
-    li({ kids: [p({ kids: [t({ text: "ext.{pluginId}" }, { marks: ["code"] }), t({ text: " — where a plugin's data lives, namespaced and safe." })] })] }),
+    li({ kids: [p({ kids: [t({ text: "definePlugin(...)" }, { marks: ["code"] }), ": takes a setup function that attaches your hooks. The plugin's id and capabilities live in its manifest."] })] }),
+    li({ kids: [p({ kids: [t({ text: "content.entry.beforeSave" }, { marks: ["code"] }), ": the hook that runs before a save."] })] }),
+    li({ kids: [p({ kids: [t({ text: "ext.{pluginId}" }, { marks: ["code"] }), ": where your plugin's fields are kept."] })] }),
   ] }),
-  p({ kids: [t({ text: "This is a preview of a thin slice; the API is not yet stable." }, { marks: ["italic"] })] }),
+  p({ kids: ["A plugin runs with full server access, so these fields are the supported way to store data, not a sandbox. See ", link({ text: "How Plugins Work", href: "/how-plugins-work" }), "."] }),
+  p({ kids: [t({ text: "The API is not stable yet." }, { marks: ["italic"] })] }),
 ] });
 
 const selfHostingDoc = doc({ kids: [
-  p({ kids: [t({ text: "Coming soon." }, { marks: ["bold"] }), t({ text: " Managed self-hosting is on the roadmap. This page is a placeholder so we can describe what it will be." })] }),
-  h({ level: 2, text: "What we're building" }),
-  p({ kids: ["Today you run Tovu yourself: one binary, one folder, your machine. That will always work and will always be free. The coming service adds a managed path for people who want the ownership model without running a server."] }),
+  p({ kids: ["You can run Tovu yourself. Your site lives in one folder on a machine you control."] }),
+  h({ level: 2, text: "Ways to run it" }),
   ul({ items: [
-    "One-click deploy of your Tovu folder to a host you control.",
-    "Automatic backups of the single site folder — database, uploads, themes, and plugins.",
-    "A painless move from SQLite to Postgres when you outgrow a file, with no rewrite.",
-    "Bring-your-own-domain and TLS, handled for you.",
+    li({ kids: [p({ kids: ["The desktop app for Mac and Windows, from the ", link({ text: "releases page", href: "https://github.com/AINSEP/Tovu/releases/latest" }), "."] })] }),
+    li({ kids: [p({ kids: ["From the source code, with Node.js 24 or newer: run ", t({ text: "npm install" }, { marks: ["code"] }), ", then ", t({ text: "npm start" }, { marks: ["code"] }), "."] })] }),
+    li({ kids: [p({ kids: ["With Docker, using the ", t({ text: "Dockerfile" }, { marks: ["code"] }), " and ", t({ text: "docker-compose.yml" }, { marks: ["code"] }), " in the source code. Set an admin password and a site key first."] })] }),
   ] }),
-  h({ level: 2, text: "What won't change" }),
-  p({ kids: ["The important part: it stays ", t({ text: "your" }, { marks: ["italic"] }), " site. Managed hosting is a convenience layer over the same portable folder — export to a standalone binary and walk away at any time. No lock-in is the point, not a feature we can quietly remove."] }),
-  hr(),
-  p({ kids: [t({ text: "Want to be notified when self-hosting opens? That signup form is one of the pages still to build." }, { marks: ["italic"] })] }),
+  h({ level: 2, text: "Putting it online" }),
+  p({ kids: ["Tovu is a server that keeps running and writes to its disk, so an online host has to allow a long-running program and a disk that is kept between restarts. The ", t({ text: "tovu deploy config" }, { marks: ["code"] }), " command writes setup files for some hosting services."] }),
+  p({ kids: ["Set up your domain name and HTTPS certificate with your host. Tovu does not issue certificates."] }),
+  p({ kids: ["If you only need the public pages, you can publish a static copy from ", t({ text: "Deployment" }, { marks: ["bold"] }), " in the admin. Features that need the server, such as form submissions, do not work on a static copy."] }),
+  h({ level: 2, text: "Keeping a copy and moving" }),
+  p({ kids: ["Under ", t({ text: "Import & Export" }, { marks: ["bold"] }), " you can export your site as a ", t({ text: ".tovu.zip" }, { marks: ["code"] }), " file and make a new site from it. Export a copy before big changes."] }),
+  p({ kids: ["A site keeps its data in a SQLite file unless you choose otherwise. A new site can use Postgres instead: create it with ", t({ text: "tovu init --storage postgres" }, { marks: ["code"] }), "."] }),
+  p({ kids: ["A managed hosting service is not available yet."] }),
 ] });
 
 // --- Generic sample content (deliberately NOT about Tovu — a theming stress test) ---
@@ -281,7 +296,7 @@ export const seededPosts: PostRecord[] = [
   seededPost({ id: "post-themes", title: "How Themes Work", slug: "how-themes-work", body: themesDoc }),
   seededPost({ id: "post-plugins", title: "How Plugins Work", slug: "how-plugins-work", body: pluginsDoc }),
   seededPost({ id: "post-plugin-api", title: "The Plugin API", slug: "plugin-api", body: pluginApiDoc }),
-  seededPost({ id: "post-self-hosting", title: "Self-Hosting — Coming Soon", slug: "self-hosting", body: selfHostingDoc }),
+  seededPost({ id: "post-self-hosting", title: "Self-Hosting", slug: "self-hosting", body: selfHostingDoc }),
   seededPost({ id: "post-typography", title: "Field Notes: The Weight of Type", slug: "the-weight-of-type", body: typographyDoc }),
   seededPost({ id: "post-mornings", title: "Slow Mornings", slug: "slow-mornings", body: morningsDoc }),
   // Content-owned homepage — see `rootDoc`'s own comment above. `kind: "page"` (not "post") is

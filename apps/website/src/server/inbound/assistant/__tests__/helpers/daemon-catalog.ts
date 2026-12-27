@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import ts from "typescript";
 import type { Principal, ToolRegistry } from "@jini-ai/core";
-import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
+import { createToolCatalogFor, discoveryPrincipalResolver, type PageToolControl } from "#src/assistant/tool-catalog-principal-scope";
 import { toolCatalogRoutes } from "@jini-ai/daemon/http";
 import type { ServerRoute } from "@jini-ai/core/contracts/server";
 import { daemonRouteHost } from "../../../../../platform/express/jini-routes.js";
@@ -20,7 +20,10 @@ type CatalogBody = { hits: { id: string }[]; id: string; description: string };
  * a request sends `DEFAULT_TOKEN` unless it passes `token` (`null` sends no bearer at all).
  */
 export const DEFAULT_TOKEN = "catalog-token";
-export async function mountDaemonCatalog(registry: ToolRegistry, auditSink: ToolAttemptAuditSink, { principals = new Map<string, Principal>([[DEFAULT_TOKEN, { id: "catalog-member" }]]) }: { principals?: ReadonlyMap<string, Principal> } = {}) {
+export async function mountDaemonCatalog(registry: ToolRegistry, auditSink: ToolAttemptAuditSink, {
+  principals = new Map<string, Principal>([[DEFAULT_TOKEN, { id: "catalog-member" }]]),
+  frontendControl = { toolRegistrations: [], advertisesTool: () => false },
+}: { principals?: ReadonlyMap<string, Principal>; frontendControl?: PageToolControl } = {}) {
   const runId = "catalog-run";
   const host = createDaemonSiteTools({ baseUrl: "https://fixture.invalid", token: "fixture", localRegistry: { list: () => [] },
     contextFor: () => ({}), audit: { sink: auditSink, workspaceId: "ws-daemon-catalog" } }, {
@@ -38,7 +41,7 @@ export async function mountDaemonCatalog(registry: ToolRegistry, auditSink: Tool
   const { reporter, errors } = createRouteIncidentReporter();
   await evaluateDaemonStatements([mount], {
     reporter,
-    siteTools: host, toolCatalogRoutes, createToolCatalogFor, discoveryPrincipalResolver, runCredentials, principalByRunId, app: {}, routeHost: daemonRouteHost({ context, parserLimitBytes: 1024 * 1024, errors }),
+    siteTools: host, toolCatalogRoutes, createToolCatalogFor, discoveryPrincipalResolver, runCredentials, principalByRunId, frontendControl, app: {}, routeHost: daemonRouteHost({ context, parserLimitBytes: 1024 * 1024, errors }),
     mountJiniRoutes: ({ routes }: { routes: readonly ServerRoute[] }) => { for (const route of routes) { assert.equal(handlers.has(route.path), false); handlers.set(route.path, route.handler); } },
   });
   return {

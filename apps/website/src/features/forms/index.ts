@@ -124,9 +124,9 @@ export function updateFormDefinition({ deps, input }: UpdateFormDefinitionRequir
 }
 
 /** Status changes go through the audited gateway; permanent removal belongs to Trash purge. */
-export function setFormDefinitionStatus({ deps, input }: SetFormDefinitionStatusRequired, _optional = {}) {
+export function setFormDefinitionStatus({ deps, input }: SetFormDefinitionStatusRequired, optional: { expectedVersion?: number } = {}) {
   const { idempotencyKey, ...values } = input;
-  return setPackageFormDefinitionStatus({ deps: packageDeps(deps), input: values }, { idempotencyKey, outbox: deps.outbox });
+  return setPackageFormDefinitionStatus({ deps: packageDeps(deps), input: values }, { idempotencyKey, outbox: deps.outbox, ...optional });
 }
 
 export interface SubmitFormDeps extends Omit<PackageSubmitDeps, "dispatcher" | "logger" | "transaction"> {

@@ -24,7 +24,7 @@ export function isVisitorNetworkFailure({ error }: { error: unknown }): boolean 
 
 /** Failures are worded here, before either widget has a translator to pass in, so this reads the
  *  page language itself. Without a page (server-side tests) it stays English. */
-function visitorTranslator(): ReturnType<typeof createSiteChatI18n>["t"] {
+export function visitorTranslator(): ReturnType<typeof createSiteChatI18n>["t"] {
   const page = typeof document === "undefined" ? ({ documentElement: { lang: "en" } } as Document) : document;
   return createSiteChatI18n({ document: page }).t;
 }

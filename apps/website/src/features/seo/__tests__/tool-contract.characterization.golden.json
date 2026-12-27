@@ -16,7 +16,13 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read a page’s search metadata",
       "search": {
         "keywords": "SEO meta title description tags page preview snippet canonical structured data social sharing",
         "queries": [
@@ -57,7 +63,13 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page"
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Audit a page’s SEO",
       "search": {
         "keywords": "SEO search score audit page visibility diagnostics missing metadata title description issues results ranking google not showing up indexed problems",
         "queries": [
@@ -223,7 +235,15 @@
         }
       }
     },
+    "inputExample": {
+      "entryId": "example-page",
+      "expectedVersion": 1,
+      "title": "About the example team"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Edit one page’s SEO",
       "search": {
         "keywords": "SEO meta title description override page tags hide noindex robots canonical indexing exclude google search engines index",
         "queries": [
@@ -258,7 +278,11 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
+      "title": "Read site SEO defaults",
       "search": {
         "keywords": "SEO settings current site wide defaults meta social sharing robots title template",
         "queries": [
@@ -379,7 +403,13 @@
         }
       }
     },
+    "inputExample": {
+      "titleTemplate": "%s | Example Studio"
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Change site SEO defaults",
       "search": {
         "keywords": "SEO settings change update site wide defaults meta social robots sharing template sitemap",
         "queries": [
@@ -412,7 +442,11 @@
       "required": [],
       "properties": {}
     },
+    "inputExample": {},
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
+      "title": "Rebuild the site sitemap",
       "search": {
         "keywords": "sitemap refresh search engine rebuild regenerate crawl stale cache update google index submit",
         "queries": [

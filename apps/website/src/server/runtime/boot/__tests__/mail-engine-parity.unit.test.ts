@@ -132,7 +132,7 @@ test("parity: indexed batch keys, original hashes, redirect headers and ordered 
     { suppression: { workspaceId: "ws", normalizedAddress: "second@example.com", lane: "transactional" } },
     { reserve: { workspaceId: "ws", idempotencyKey: "parity:1", recipient: "second@example.com", payloadHash: "31fd30c15a95e1e50e186051386eced86cc80cf049613f30b27ffcab62553216", lane: "transactional", providerId: "parity" }, options: { reclaimUnknown: false } },
     { send: { message: { ...second, to: { email: "owner@example.com" }, headers: { "X-Original-To": "second@example.com" } }, options: { ...OPTIONS, idempotencyKey: "parity:1" } } },
-    { mark: { workspaceId: "ws", idempotencyKey: "parity:1", recipient: "second@example.com", outcome: "failed", errorCode: "fixture_refused" } }, { observe: refused },
+    { mark: { workspaceId: "ws", idempotencyKey: "parity:1", recipient: "second@example.com", outcome: "failed", errorCode: "fixture_refused", errorMessage: "second refused" } }, { observe: refused },
   ]);
 });
 

@@ -10,7 +10,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { MessageBoxOptions } from "electron";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { DesktopProductTelemetry } from "../../product-telemetry.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import {

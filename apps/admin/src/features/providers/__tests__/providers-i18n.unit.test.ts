@@ -62,7 +62,7 @@ describe("PROVIDERS_DICT: cross-locale key parity", () => {
     const source = readFileSync(`${jiniRoot}/${file}`, "utf8");
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t") {
+      if (ts.isCallExpression(node) && isProvidersTranslation(node.expression)) {
         const input = node.arguments[0];
         const property = input && ts.isObjectLiteralExpression(input)
           ? input.properties.find((property) => ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === "key")
@@ -85,6 +85,13 @@ describe("PROVIDERS_DICT: cross-locale key parity", () => {
     }
   });
 });
+
+/** Jini's extracted tabs use the injected translator through `deps.t`. */
+function isProvidersTranslation(expression: ts.Expression): boolean {
+  if (ts.isIdentifier(expression)) return expression.text === "t";
+  return ts.isPropertyAccessExpression(expression) && expression.name.text === "t"
+    && ts.isIdentifier(expression.expression) && expression.expression.text === "deps";
+}
 
 describe("t", () => {
   it("falls back to the English source string for a locale/key with no dictionary entry", () => {

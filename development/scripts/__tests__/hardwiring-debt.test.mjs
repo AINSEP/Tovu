@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { collectHardwiring } from '../check-hardwiring.mjs';
 
-// Shares the existing standalone hardwiring suite: registry releases without the new inspector
-// exports keep this informational gate separate from the required npm test command.
+// Runs in the root test command: the published @jini-ai/devops now has the inspector exports. New
+// findings are the nightly audit's job; this only stops the list naming debt that is already gone.
 
 test('the hardwiring report contains no stale debt rows after ownership fixes land', async () => {
   const { api, violations } = await collectHardwiring();

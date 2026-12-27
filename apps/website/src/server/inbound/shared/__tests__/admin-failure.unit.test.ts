@@ -10,7 +10,7 @@ import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter, type RecordFailureOptions } from "@jini-ai/core/errors/reporter";
 import { routeErrorOutcome } from "@jini-ai/core/contracts/server";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
-import { createTracker, runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import { createTracker, runWithErrorReportScope } from "@jini-ai/observability/node";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 import { adminFailureResponse, failureReporterOf, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
 import type { Request, Response } from "express";

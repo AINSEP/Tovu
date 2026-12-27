@@ -83,3 +83,17 @@ test('without an injected sender or token the default fetch carries the environm
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('a failed lowering keeps the status and reason as the cause and logs it once, JSON reply or not', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  for (const [reply, reason] of [
+    [() => new Response('<html>bad gateway</html>', { status: 502 }), 'tool access lowering refused (502)'],
+    [() => Response.json({ error: { code: 'BUSY', message: 'cleanup still running' } }, { status: 503 }), 'tool access lowering refused (503): BUSY: cleanup still running'],
+  ] as const) {
+    warn.mock.resetCalls();
+    await assert.rejects(lowerAssistantToolAccess({ agentIds: ['claude'] }, { isReady: () => true, token: () => 'tok-a', daemonUrl: () => 'http://d', send: async () => reply() }),
+      error => error instanceof ToolAccessLoweringError && error.cause instanceof Error && error.cause.message === reason);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.ok(String(warn.mock.calls[0]!.arguments[1]).startsWith(reason), "the warning retains the original access refusal reason");
+  }
+});

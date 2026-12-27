@@ -1,5 +1,5 @@
 import type { RoutineRow, RoutineRunSummary } from "@jini-ai/core/contracts/site/routines";
-import type { Routine, RoutineCreateInput, RoutineRun, RoutineService, RoutineStore, RoutineUpdateInput } from "@jini-ai/daemon";
+import { RoutinePausedError, type Routine, type RoutineCreateInput, type RoutineRun, type RoutineService, type RoutineStore, type RoutineUpdateInput } from "@jini-ai/daemon";
 import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/contracts/routines";
 
 /**
@@ -41,6 +41,8 @@ export const ROUTINE_AVAILABILITY_REFUSALS: Readonly<Record<NotReady, Readonly<{
 
 const FORBIDDEN: RoutineRefusal = { ok: false, status: 403, reason: "ROUTINES_FORBIDDEN", message: "Only the site owner can manage routines." };
 const NOT_FOUND: RoutineRefusal = { ok: false, status: 404, reason: "ROUTINE_NOT_FOUND", message: "That routine no longer exists." };
+export const ROUTINE_PAUSED_REFUSAL: RoutineRefusal = { ok: false, status: 503, reason: "ROUTINE_PAUSED",
+  message: "This routine is paused because the assistant created it and was switched off since. Ask the assistant to resume paused work, then confirm." };
 
 /** The routine fields a caller may set. Owner, creator, target and context-free identity fields are absent on purpose. */
 const DRAFT_FIELDS = ["name", "prompt", "schedule", "skillId", "agentId", "model", "context", "enabled"] as const;
@@ -139,8 +141,13 @@ function makeReadCommands({ store, service, gate }: Pick<RoutineCommandsRequired
       const refusal = await gate(actor);
       if (refusal) return refusal;
       if (!(await store.get({ id }, {}))) return NOT_FOUND;
-      const { projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
-      return { ok: true as const, run: { projectId, conversationId, agentRunId } };
+      try {
+        const { projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
+        return { ok: true as const, run: { projectId, conversationId, agentRunId } };
+      } catch (error) {
+        if (error instanceof RoutinePausedError) return ROUTINE_PAUSED_REFUSAL;
+        throw error;
+      }
     },
     async listRuns({ actor, id }: { actor: RoutineActor; id: string }, { cursor, limit }: { cursor?: string | null; limit?: number } = {}) {
       const refusal = await gate(actor);
@@ -167,13 +174,15 @@ export function createRoutineCommands(required: RoutineCommandsRequired, optiona
 
   return {
     ...makeReadCommands({ store, service, gate }),
-    async create({ actor, draft }: { actor: RoutineActor; draft: RoutineDraft }, _optional = {}) {
+    // `createdByKind` is a host-trusted argument, not a draft field: agent-made routines are held after the
+    // assistant has been switched off, so a request body must not be able to choose it.
+    async create({ actor, draft }: { actor: RoutineActor; draft: RoutineDraft }, { createdByKind }: { createdByKind?: "agent" } = {}) {
       const refusal = await gate(actor);
       if (refusal) return refusal;
       const { name, prompt, schedule, ...rest } = pick(draft, DRAFT_FIELDS);
       // Creator is stamped once, here, from the authenticated actor; the body's owner/creator/target are never read.
       const input = { name, prompt, schedule, target } as RoutineCreateInput;
-      const routine = await store.create(input, { ...(rest as object), creatorId: actor.principalId });
+      const routine = await store.create(input, { ...(rest as object), creatorId: actor.principalId, ...(createdByKind ? { createdByKind } : {}) });
       return settled({ kind: "create", routine });
     },
     async update({ actor, id, patch }: { actor: RoutineActor; id: string; patch: RoutinePatch }, { expectedRevision }: { expectedRevision?: number } = {}) {

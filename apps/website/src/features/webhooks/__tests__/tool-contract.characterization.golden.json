@@ -8,6 +8,8 @@
       "required": [],
       "properties": {}
     },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks endpoint endpoints callback callbacks integration integrations outgoing notification configured",
@@ -50,6 +52,12 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "limit": 10
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks delivery deliveries fired sent failed failure retry retries attempts log history",
@@ -107,6 +115,15 @@
         }
       }
     },
+    "inputExample": {
+      "label": "Post notifications",
+      "targetUrl": "https://example.com/webhooks/site",
+      "topics": [
+        "post.published"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks endpoint callback integration connect notify subscribe outgoing form submission submitted fires",
@@ -175,6 +192,17 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "label": "Post notifications",
+      "targetUrl": "https://example.com/webhooks/site",
+      "topics": [
+        "post.published"
+      ],
+      "expectedVersion": 3
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook subscription edit update label target url topics endpoint"
@@ -218,6 +246,12 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "paused": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks pause stop disable suspend integration",
@@ -259,6 +293,11 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications"
+    },
+    "readOnly": false,
+    "sideEffects": "deletes-durable-state",
     "metadata": {
       "title": "Delete this webhook subscription",
       "summary": "This permanently removes the selected webhook subscription and stops its deliveries.",

@@ -1,9 +1,10 @@
 import { createRecoveryAgentToolCatalog } from "@jini-ai/db/recovery/agent-tools";
 
 /** Host binding (K3): the catalog's guidance names this host's own backup tools, its `.tovu.zip`
- * export screen and its restore-point read tools, which the engine catalog cannot know. */
+ * export screen and its restore-point read tools, which the engine catalog cannot know. The engine
+ * no longer adds the publishing sentence itself, so it is part of the host's guidance here. */
 export const recoveryAgentToolCatalog = createRecoveryAgentToolCatalog({
-  backupWorkflowGuidance: "For private full-site repository backups, call source_control_get_capabilities to discover installed hosts (including disabled ones), then site_backup_plan → site_backup_push. Portable .tovu.zip exports are available under Admin → Sites → Export.",
+  backupWorkflowGuidance: "For private full-site repository backups, call source_control_get_capabilities to discover installed hosts (including disabled ones), then site_backup_plan → site_backup_push. Portable .tovu.zip exports are available under Admin → Sites → Export. Rendered static output commits are a separate publishing workflow.",
   restorePointIdSource: "content_read.backup_restore_point or content_read.database_restore_point",
 }, { resolveDeepLinkCitation: "INV-04" });
 

@@ -1,5 +1,5 @@
 /** Explicit shell signals: never DOM text, URLs, site identifiers, arguments or content. */
-import { installGlobalErrorReporting, type GlobalErrorTarget } from '@jini-ai/diagnostics/observability';
+import { installGlobalErrorReporting, type GlobalErrorTarget } from '@jini-ai/observability';
 import type { ShellTelemetryPayload, ShellTelemetryBridge } from '../contracts/product-telemetry.js';
 import { shellIncidentReporter } from './shell-incident-reporter.js';
 
@@ -12,7 +12,7 @@ export function reportShellTelemetry({ payload }: { payload: ShellTelemetryPaylo
 
 /** Install once at renderer boot, before React mounts. Suppress the native console event so it
  * cannot bypass the incident reporter's redaction.
- * The listener lifecycle and caps are `@jini-ai/diagnostics`'; this binds them to the shell's `error` payload.
+ * The listener lifecycle and caps are `@jini-ai/observability`'s; this binds them to the shell's `error` payload.
  * @returns Teardown for host/tests. @complexity O(n) capped error text, two listeners only.
  */
 export function installShellErrorReporting({ target }: { target: GlobalErrorTarget }, {

@@ -128,18 +128,26 @@ test("site restart → GET publishes the new Claude pair before the last CLI fin
 });
 
 test("availability and rescan read the API inventory, preserving models, capabilities and discoveryPending without a daemon", async () => {
-  let reads = 0; let rescans = 0;
+  const reads: (string | undefined)[] = [];
+  const rescans: (string | undefined)[] = [];
   const agents = [{ id: "codex", models: [{ id: "model-a", label: "Model A" }], supportsImages: true, discoveryPending: true }];
-  const routeDeps = { workspaceId: "site-a", assistantAgentInventory: {
-    listAssistantAgents: async () => { reads++; return agents; },
-    rescanAssistantAgents: async () => { rescans++; return agents; },
+  let choice = "codex";
+  const routeDeps = { workspaceId: "site-a", executionSettingsReady: Promise.resolve(), getEffective: async (input: unknown) => {
+    assert.deepEqual(input, { deps: { repo: undefined }, namespace: "core.execution", key: "localCli.agentId",
+      scopeContext: { workspaceId: "site-a", principalId: "owner" } });
+    return { value: choice };
+  }, assistantAgentInventory: {
+    listAssistantAgents: async ({ selectedAgentId }: { selectedAgentId?: string }) => { reads.push(selectedAgentId); return agents; },
+    rescanAssistantAgents: async ({ selectedAgentId }: { selectedAgentId?: string }) => { rescans.push(selectedAgentId); return agents; },
   } } as unknown as Parameters<typeof respondWithEnrichedAgentList>[0]["routeDeps"];
   for (const method of ["GET", "GET", "POST"]) {
     const result = response();
     await respondWithEnrichedAgentList({ req: req(method), res: result.res, routeDeps, liveModels: {} as never }, {});
     assert.deepEqual(result.body(), { agents });
+    choice = "";
   }
-  assert.equal(reads, 2); assert.equal(rescans, 1);
+  assert.deepEqual(reads, ["codex", undefined]);
+  assert.deepEqual(rescans, [undefined]);
 });
 
 test("known-failed latch still fails /api/agents without waking or reading the inventory", async () => {

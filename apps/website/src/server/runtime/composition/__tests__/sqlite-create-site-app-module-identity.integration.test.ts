@@ -212,6 +212,31 @@ test("createSiteApp() on a SQLite composition adds no second copy of the serving
   assert.equal(deliveries[0].status, "pending");
 });
 
+test("createSiteApp() leaves nothing subscribed to the site's plugin contributions; the serving app stays subscribed", async (t) => {
+  const { deps } = await bootSqliteSite(t);
+  await deps.pluginRuntimeReady;
+  const contributions = deps.pluginContributions;
+  assert.ok(contributions, "precondition: the composition supplies the site-wide plugin contributions");
+  let subscribed = 0;
+  const subscribe = contributions.subscribe.bind(contributions);
+  t.mock.method(contributions, "subscribe", (...args: Parameters<typeof subscribe>) => {
+    subscribed += 1;
+    const unsubscribe = subscribe(...args);
+    return () => { subscribed -= 1; unsubscribe(); };
+  });
+  const settle = async () => { await Promise.allSettled([...(deps.siteAppBootWork ?? [])]); };
+
+  for (let build = 0; build < 3; build += 1) {
+    deps.createSiteApp({ consentAudit: true });
+    await settle();
+  }
+  assert.equal(subscribed, 0, "each listener left here keeps one finished app's whole tool registry in memory");
+
+  createApp(deps, { activateAssistantFederation: true });
+  await settle();
+  assert.equal(subscribed, 1, "the serving app still follows plugin changes");
+});
+
 test("createSiteApp() exposes its BYOK boot pass on siteAppBootWork until it settles, so tovu export can await it", async (t) => {
   const { deps } = await bootSqliteSite(t);
   assert.equal(deps.siteAppBootWork?.size, 0);

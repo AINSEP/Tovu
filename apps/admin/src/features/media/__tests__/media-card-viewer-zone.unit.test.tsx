@@ -78,6 +78,7 @@ it("Media shows the owner's calendar date and preserves the upload instant", () 
     fileInputRef: { current: null },
     selectedFileName: "",
     onFileChange: vi.fn(),
+    takeFiles: vi.fn(),
     upload: vi.fn(async () => {}),
     editingId: null,
     setEditingId: vi.fn(),

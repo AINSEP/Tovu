@@ -8,7 +8,7 @@ import { resolveAgentPluginLayout } from '../../../agent-plugins/layout.js';
 import { PluginInstallError } from '@jini-ai/plugins/host/node';
 import { AgentPluginNotInstalledError, AgentPluginHostIncompatibleError, AgentPluginUpdateError, AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError } from '@jini-ai/agent-plugins/lifecycle';
 import type { PluginInstallPreview } from '@jini-ai/plugins/host/node';
-import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import { createNoopTracker } from '@jini-ai/observability';
 
 function foreign(h = harness()) {
   const bound = bindPluginManagementTools({ deps: h.deps, surfaces: { surfaceExchanges: h.surfaceExchanges } });

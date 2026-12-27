@@ -14,6 +14,7 @@ import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
 import { liveChatIdentity, readChatAlwaysOn } from "./assistant-live-chats.js";
+import { SITE_MCP_SERVER_NAME } from "#src/assistant/mcp-injection";
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
@@ -93,7 +94,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
-    ...(ports.liveChat ? { liveChat: ports.liveChat } : {}),
+    liveChat: ports.liveChat,
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
@@ -199,7 +200,7 @@ async function prepareCliLaunch(ports: RunPorts, { def, allowed }: { def: Return
     try {
       await ensureJsonAgentInstall({ agentId: def.id, allowed, files, spec: { command: bridgeInjection.command,
         args: [...(bridgeInjection.args ?? [])], env: { ...bridgeInjection.env } },
-        ctx: { home: (env.HOME ?? env.USERPROFILE ?? homedir()), platform, serverName: 'jini' } }, {});
+        ctx: { home: (env.HOME ?? env.USERPROFILE ?? homedir()), platform, serverName: SITE_MCP_SERVER_NAME } }, {});
     } catch (error) {
       await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${def.name}'s connector could not be installed safely in its personal settings. Choose another available agent for this message.`,
         startup: { stage: ports.runState.startupStage, error }, startupMessage: ports.startupMessage }, {}); return false;

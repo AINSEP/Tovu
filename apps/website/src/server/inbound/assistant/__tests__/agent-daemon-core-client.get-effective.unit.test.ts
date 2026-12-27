@@ -28,3 +28,10 @@ test('daemon getEffective sends the setting coordinate over the RPC, without the
   assert.deepEqual(read, { value: 'short', sourceLayer: 'user', defVersion: 1 });
   assert.deepEqual(sent, [{ operation: 'getEffective', input: coordinate }]);
 });
+
+test('a refused site RPC names the status and the site reason', async () => {
+  const client = createDaemonCoreClient({ baseUrl: 'http://127.0.0.1:1234', token: 'fixture-private-rpc' }, { fetch: async () =>
+    Response.json({ code: 'FORBIDDEN', message: 'the capability expired' }, { status: 403 }) });
+  await assert.rejects(client.readPlaybook(), (error: unknown) => error instanceof DaemonCoreError
+    && error.message.includes('site retained-state RPC refused (403): FORBIDDEN: the capability expired'));
+});

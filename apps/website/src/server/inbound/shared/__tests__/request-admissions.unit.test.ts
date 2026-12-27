@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import type { ErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import type { ErrorReportScope } from "@jini-ai/observability/node";
 import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
 
 test("missing scopes and foreign admission maps never suppress a failure report", () => {

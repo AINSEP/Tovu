@@ -259,7 +259,7 @@ async function changingFixture({ preview = false, failAtBoot = false } = {}) {
   } };
 }
 
-test('a failed construction policy retries after one minute and keeps ordinary declarations', async () => {
+test('a failed construction policy retries on every request until it loads and keeps ordinary declarations', async () => {
   const f = await changingFixture({ failAtBoot: true });
   const first = await dispatchJsonRequest(f.app, 'GET', '/assets');
   assert.equal(first.status, 200);
@@ -267,32 +267,37 @@ test('a failed construction policy retries after one minute and keeps ordinary d
   assert.doesNotMatch((first.body as { head: string }).head, /optional.js/);
   assert.deepEqual(await f.deps.cookieConsent!.exportAssets!(), ['/ordinary.js']);
   assert.equal(await siteReceiptAllowsAnalytics({ deps: f.deps, proof: { receiptId: 'unread', policyVersion: 'unread' } }), false);
-  assert.equal(f.counts().reads, 1);
+  // With no policy loaded yet every document read retries (no minute backoff): boot, the readiness step and
+  // the asset build of /assets, the export asset list, and the receipt check each read once.
+  assert.equal(f.counts().reads, 5);
   f.set({ failing: false, enabled: true, now: 59_999 });
-  await dispatchJsonRequest(f.app, 'GET', '/assets');
-  assert.equal(f.counts().reads, 1);
-  f.set({ now: 60_000 });
   const recovered = await dispatchJsonRequest(f.app, 'GET', '/assets');
-  assert.match((recovered.body as { body: string }).body, /id="jini-consent"/);
-  assert.equal(f.counts().reads, 2);
+  assert.match((recovered.body as { body: string }).body, /id="jini-consent"/, 'the banner returns on the first request after the store answers');
+  assert.equal(f.counts().reads, 6);
+  // Once a policy has loaded, the existing once-a-minute refresh window applies again.
+  f.set({ now: 60_000 });
+  await dispatchJsonRequest(f.app, 'GET', '/assets');
+  assert.equal(f.counts().reads, 6);
 });
 
-test('context requests share the failed-policy retry window and recover at the minute boundary', async () => {
+test('context requests answer 503 while no policy has loaded and recover on the first request after it does', async () => {
   const f = await changingFixture({ failAtBoot: true });
   assert.equal(f.counts().reads, 1);
   const first = await dispatchJsonRequest(f.app, 'GET', '/_consent/context');
   const second = await dispatchJsonRequest(f.app, 'GET', '/_consent/context');
   assert.equal(first.status, 503);
   assert.equal(second.status, 503);
-  assert.equal(f.counts().reads, 1);
+  // Boot read plus two reads per request (the readiness step, then the context route) while no policy has loaded.
+  assert.equal(f.counts().reads, 5);
   f.set({ failing: false, enabled: true, now: 59_999 });
-  assert.equal((await dispatchJsonRequest(f.app, 'GET', '/_consent/context')).status, 503);
-  assert.equal(f.counts().reads, 1);
-  f.set({ now: 60_000 });
   const recovered = await dispatchJsonRequest(f.app, 'GET', '/_consent/context');
   assert.equal(recovered.status, 200);
   assert.equal((recovered.body as { enabled: boolean }).enabled, true);
-  assert.equal(f.counts().reads, 2);
+  assert.equal(f.counts().reads, 6);
+  // A loaded policy refreshes at most once a minute, counted from the read that loaded it.
+  f.set({ now: 60_000 });
+  assert.equal((await dispatchJsonRequest(f.app, 'GET', '/_consent/context')).status, 200);
+  assert.equal(f.counts().reads, 6);
 });
 
 test('off snapshots refresh settings and plugin declarations on the existing minute boundary', async () => {

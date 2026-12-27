@@ -1,4 +1,6 @@
-      - name: Snapshot HTML before deploy
+        if: ${{ !cancelled() }}
+
+      - name: Snapshot HTML before deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         continue-on-error: true
         run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
 
@@ -8,14 +10,14 @@
 
       # Only this one package is downloaded (the Fly plugin ships in it as fly/); npm pack checks the
       # registry integrity.
-      - name: Fetch the pinned Fly plugin
+      - name: Fetch the pinned Fly plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         env:
           AGENT_PLUGINS_VERSION: "<<PLACEHOLDER: exact @jini-ai/agent-plugins version>>"
         run: |
           npm pack "@jini-ai/agent-plugins@${AGENT_PLUGINS_VERSION}" --pack-destination "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/plugin-fly" && tar -xzf "$RUNNER_TEMP"/jini-ai-agent-plugins-*.tgz -C "$RUNNER_TEMP/plugin-fly"
 
-      - name: Generate Fly config from the plugin
+      - name: Generate Fly config from the plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";

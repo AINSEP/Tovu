@@ -167,7 +167,12 @@ describe("useAssistantChats.persistUserTurn", () => {
     const { result } = await mountWith(port);
 
     await act(async () => {
-      await expect(result.current.persistUserTurn({ conversationId: "fake-seed", message: userTurn("u1", "hello") })).resolves.toBeUndefined();
+      // Jini chat 0.7.47: the turn still resolves, and now reports why the write was lost instead of `undefined`.
+      await expect(result.current.persistUserTurn({ conversationId: "fake-seed", message: userTurn("u1", "hello") })).resolves.toEqual({
+        outcome: "permanent",
+        reason: "400 Bad Request",
+        code: "HTTP_400",
+      });
     });
   });
 });

@@ -37,9 +37,11 @@ it("a renamed built-in connection has a badge and Tools, and no Remove control",
   for (const values of Object.values(COMMON_I18N)) expect(values["Built-in"]).toBeTruthy();
 });
 
+// Jini 0.7.50 lists a connection on Secrets only when it stores something (an env name, a token or a sign-in), so
+// the user connection carries an env name; its name matching the desktop app's must not hide it.
 it("Secrets excludes the source flag and still includes a user connection with the desktop name", async () => {
   const base: AdminExternalMcpServer = { serverId: "host-tools", version: 1, label: "Renamed host", transport: "stdio", authMode: "none", enabled: true, command: "host-launcher", url: null, args: [], allowedToolNames: [], writeAllowedToolNames: [], writeGrantsUpdatedByPrincipalId: null, writeGrantsUpdatedAt: null, envNames: [], oauth: { providerId: null, grant: null, clientId: null, scopes: [], status: "disconnected", expiresAt: null, tokenEnvName: null, hasStoredToken: false } };
-  const port = createFakeOtherCredentialsPort({ listExternalMcpServers: async () => ({ servers: [{ ...base, builtIn: true }, { ...base, serverId: "user-server", label: "Tovu Desktop", builtIn: false }] }) });
+  const port = createFakeOtherCredentialsPort({ listExternalMcpServers: async () => ({ servers: [{ ...base, builtIn: true }, { ...base, serverId: "user-server", label: "Tovu Desktop", builtIn: false, envNames: ["KEY"] }] }) });
   const t = (key: string) => key;
   const { result } = renderHook(() => useOtherCredentials({ hooks, deps, port, t, locale: "en", filter: { query: "", category: "all" } }), { wrapper: ({ children }) => <FetchQueryProvider>{children}</FetchQueryProvider> });
   await waitFor(() => expect(result.current.groups).toBeDefined());
