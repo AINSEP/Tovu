@@ -62,7 +62,11 @@ interface FloorsFile {
 }
 
 /**
- * Same source-aware convention exclusions as the route gate, applied to an area's prefix.
+ * Same exclusion rules `isMeasurableRouteFile` applies, lifted off its hardcoded route prefix:
+ * co-located test files, and this repo's established type-only convention basenames. A type-only
+ * file has no executable lines, so counting it would drag every percentage toward zero for reasons
+ * unrelated to testing. The filename only selects candidates for source inspection. A type-only file under a name not in this set is not recognized and would
+ * read as a false failure — add it here if one appears.
  */
 export function isMeasurableAreaFile({ relPath, prefix }: { relPath: string; prefix: string }, optional: { readSource?: CoverageSourceReader } = {}): boolean {
   const normalized = relPath.split(path.sep).join("/");

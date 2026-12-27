@@ -98,7 +98,14 @@ export function hasRuntimeCoverageSource({ file }: { file: string }, {
   return !analyzeSource({ file, text: readSource({ file }) }).typeOnly;
 }
 
-/** Route scope is host policy; convention files are excluded only after reading their source. */
+/** True for files either gate should evaluate: source under the route prefixes above, excluding test
+ *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and files proven type-only under this repo's established
+ *  convention basenames (`deps.ts` / `execution-deps.ts` / `types.ts` — the 2026-08-16 audit
+ *  read three of these and confirmed every export is `export type`, so they can never produce a
+ *  measurable line/branch/func number; all 17 of the audit's "zero coverage, non-issue" files match
+ *  this exact basename set). Dependency adapters with runtime code stay measurable. A future type-only file under a different name would not be recognized
+ *  by this heuristic and would need adding here, or it will read as a false failure on the diff gate.
+ */
 export function isMeasurableRouteFile({ relPath }: { relPath: string }, optional: { readSource?: CoverageSourceReader } = {}): boolean {
   const normalized = relPath.split(path.sep).join("/");
   const isRoutePath = MEASURABLE_ROUTE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
