@@ -34,7 +34,8 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createEarlySessionCapture } from "./early-run-session.js";
 import { readProcessStart } from "./attempt-process-identity.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
+import { type Logger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { createSiteLog } from "#src/platform/server-logs/site-log";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createTovuErrorReporter } from "../../runtime/composition/error-reporter.js";
@@ -274,7 +275,7 @@ function scopeDiagnostics({ siteId, tracker, diagnostics, createErrorReporter }:
   diagnostics: ReturnType<typeof createSiteLog>["diagnostics"];
   createErrorReporter: SiteScopeOptions["createErrorReporter"];
 }) {
-  const logger = createConsoleLogger({ prefix: `[agent-daemon site=${siteId}]` }, { diagnostics });
+  const logger = createServerLogger({ event: "assistant.scope", prefix: `[agent-daemon site=${siteId}]` }, { diagnostics });
   const reporter = (createErrorReporter ?? createScopeReporter)({ siteId, tracker, logger });
 
   return { logger, reporter };

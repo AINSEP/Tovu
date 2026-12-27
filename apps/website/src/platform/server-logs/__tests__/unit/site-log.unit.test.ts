@@ -52,6 +52,8 @@ test("a logger's diagnostics record is filed with its error described, without a
     });
     const [entry] = readLogFileTail({ filePath: site.filePath }) ?? [];
     assert.equal(entry?.level, "warn");
+    const { event, errorCode } = JSON.parse(fs.readFileSync(site.filePath, "utf8"));
+    assert.deepEqual({ event, errorCode }, { event: "assistant.scope", errorCode: "EBUSY" });
     assert.match(entry?.message ?? "", /\[scope\] incident .*run-1.*EBUSY/);
     assert.equal(output.printed.length, 0);
   } finally { fs.rmSync(site.siteDir, { recursive: true, force: true }); }

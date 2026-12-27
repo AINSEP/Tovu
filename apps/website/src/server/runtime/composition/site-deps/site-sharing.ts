@@ -27,7 +27,7 @@ import { resolveShareDelivery } from "#src/features/site-backup/share-hosting";
 import { resolveShareDirectory } from "../site-paths.js";
 import { resolveSiteTimeZone } from "@jini-ai/cms/settings/site/site-timezone";
 import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/site-timezone-fallback";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { rewriteArchiveMedia } from "#src/server/runtime/composition/site-portability";
 import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 import { selectArtifactStoreProvider } from "@jini-ai/platform/object-store/site/artifact-provider";
@@ -88,7 +88,7 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
           context: async () => {
             const context = await routeDeps.staticSiteContext();
             const creationZone = createSiteCreationTimeZone({ dir: resolvedSiteBinding.dir });
-            const timeZone = await resolveSiteTimeZone({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }), creationTimeZone: { read: () => creationZone.read() ?? Intl.DateTimeFormat().resolvedOptions().timeZone } }, { workspaceId });
+            const timeZone = await resolveSiteTimeZone({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createServerLogger({ event: "site.sharing" }) }), creationTimeZone: { read: () => creationZone.read() ?? Intl.DateTimeFormat().resolvedOptions().timeZone } }, { workspaceId });
             return { ...context, timeZone };
           },
         },

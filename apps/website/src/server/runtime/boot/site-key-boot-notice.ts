@@ -121,11 +121,15 @@ function safely({ log, lines }: { log: (line: string) => void; lines: readonly s
  * than the one that was actually checked. Nothing here reads key material.
  */
 export function siteKeyBootNoticeLines(status: SiteKeyStatus): readonly string[] {
+  const keyPath = status.keyFilePath.trim();
+  // An environment-only probe has no file target. Give recovery instructions that also work
+  // from an installed desktop app, where there is no source checkout or launcher command.
+  const file = keyPath && keyPath !== "." ? `key file at ${keyPath}` : undefined;
   const source = status.source === "env"
-    ? `${status.envVarName ?? "TOVU_SITE_KEY"} environment variable` : `key file at ${status.keyFilePath}`;
+    ? `${status.envVarName ?? "TOVU_SITE_KEY"} environment variable` : file ?? "configured key file";
   const cause = status.invalid
     ? `the ${source} is present but not usable (${status.reason ?? "unreadable"})`
-    : `TOVU_SITE_KEY is not set and there is no key file at ${status.keyFilePath}`;
+    : `TOVU_SITE_KEY is not set and there is no ${file ?? "configured key file"}`;
 
   return [
     "",
@@ -136,10 +140,15 @@ export function siteKeyBootNoticeLines(status: SiteKeyStatus): readonly string[]
     "     credential — a deploy, a saved API key, a custom credential request — will fail,",
     "     far from this cause.",
     "",
-    "     If you run Tovu from a source checkout: start it with `npm run desktop` or",
-    "     `npm run dev` from the repo root. Only those load the repo's .env (`electron .`",
-    "     inside apps/desktop does not). Then check the file defines TOVU_SITE_KEY.",
-    `     Otherwise restore the original site key at ${status.keyFilePath}, or set TOVU_SITE_KEY.`,
+    ...(file ? [
+      "     If you run Tovu from a source checkout: start it with `npm run desktop` or",
+      "     `npm run dev` from the repo root. Only those load the repo's .env (`electron .`",
+      "     inside apps/desktop does not). Then check the file defines TOVU_SITE_KEY.",
+      `     Otherwise restore the original site key at ${status.keyFilePath}, or set TOVU_SITE_KEY.`,
+    ] : [
+      "     Open Secrets → Site key to check this site's key.",
+      "     Restore the original key before using credentials already saved for this site.",
+    ]),
     "     New local sites create their own site key automatically when they start.",
     "",
     "     Credentials already stored are sealed under whatever key was in place when they were",

@@ -35,9 +35,9 @@ import { startServingWebhookDeliveryWorker, type WebhookDeliveryWorker } from ".
 import { startDomainBindingSweeper, type DomainBindingSweeper } from "@jini-ai/devops/dns";
 import { nodeWebhookDeliveryScheduler } from "@jini-ai/integrations/webhooks";
 import { startSiteSearchMaintenance, type SiteSearchMaintenance } from "./modules/site-search.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "http.serving" });
 
 // The factory holds the previous watch handle so a new serve replaces it synchronously.
 const startThemeWatcher = createThemeWatcher({ onError: reportThemeWatchError });

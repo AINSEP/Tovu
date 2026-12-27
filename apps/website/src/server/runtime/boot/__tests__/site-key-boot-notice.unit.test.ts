@@ -110,6 +110,16 @@ test("a damaged environment key without probe details still names the variable a
   assert.ok(lines.includes(`     Otherwise restore the original site key at ${KEY_FILE}, or set TOVU_SITE_KEY.`));
 });
 
+test("a missing file target gives desktop recovery steps without launcher commands", () => {
+  for (const keyFilePath of ["", " ", "."]) {
+    const text = siteKeyBootNoticeLines(status({ keyFilePath })).join("\n");
+    assert.match(text, /no configured key file/);
+    assert.match(text, /Secrets → Site key/);
+    assert.match(text, /Restore the original key/);
+    assert.doesNotMatch(text, /key file at|npm run|electron/);
+  }
+});
+
 test("production is silent — the readiness gate has already refused the boot", () => {
   const lines = run({ mode: () => "production" });
   assert.deepEqual(lines, [], "warning immediately before process.exit(1) helps nobody");

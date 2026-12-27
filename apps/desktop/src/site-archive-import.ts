@@ -4,6 +4,7 @@
  * archive's bytes (the verifier buffers up to 300 MiB) and the code it runs is the same code the
  * packaged app already ships for `tovu serve`.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import type { CliMode } from "./tovu-server.ts";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -171,8 +172,9 @@ export async function tidyInterruptedImports(
     leftovers ||= readDir(tmpdir()).some(name => name.startsWith("tovu-import-db-"));
     if (leftovers) await runImportChild({ request: { tidy: true }, repoRoot, cliMode }, optional);
   } catch (error) {
-    // Nothing for the owner to do at launch, but the log must say why leftovers are still there.
-    console.warn(`[site-import] leftovers from an interrupted import were not removed: ${error instanceof Error ? error.message : String(error)}`);
+    // No folder yet, or a child that could not start: nothing to report at launch.
+    // Keep the cause in the log so a later cleanup can explain why leftovers are still there.
+    console.warn(`[site-import] leftovers from an interrupted import were not removed: ${describeErrorForLog({ err: error })}`);
   }
 }
 
