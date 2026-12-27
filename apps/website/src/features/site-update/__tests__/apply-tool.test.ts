@@ -123,6 +123,18 @@ test("failed update preparation does not expose upstream details", async () => {
   assert.deepEqual(fake.calls, []);
 });
 
+test("a host with a supervisor reports install support without starting an update", async () => {
+  const { deps, fake, surfaceExchanges, finished } = setup();
+  const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find(
+    (registration) => registration.descriptor.id === "site_update_check",
+  );
+  assert.ok(check);
+  const result = (await invoke(check, {})) as { canInstall: boolean };
+  assert.equal(result.canInstall, true);
+  assert.deepEqual(fake.calls, []);
+  assert.deepEqual(finished, []);
+});
+
 test("confirm: the approved version is handed to the durable supervisor, which applies it with a plain-words step log", async () => {
   const { tool, fake, surfaceExchanges, finished } = setup();
   const { ui, pending } = await raiseCard(tool, { toVersion: "1.3.0" });
@@ -148,7 +160,7 @@ test("the approval is for the version on the card: a feed that moves on while th
   const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((registration) => registration.descriptor.id === "site_update_check");
   assert.ok(check);
   assert.deepEqual(await invoke(check, {}), {
-    checked: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
+    checked: true, canInstall: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
     message: "Version 1.4.0 is available: Surprise.",
     availability: { kind: "available", runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise." },
   });
