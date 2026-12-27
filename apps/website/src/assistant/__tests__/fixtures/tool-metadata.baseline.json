@@ -519,7 +519,8 @@
       "Is my site set up to publish?",
       "Before pushing changes live, is publishing connected?",
       "Can this computer publish changes to the live site?",
-      "Where does this local site publish to?"
+      "Where does this local site publish to?",
+      "Why is my site not updating after I publish?"
     ],
     "publish_content_plan_pull": [
       "Pull the live site's content down to my computer.",
@@ -1611,7 +1612,8 @@
       "How do I disable a plugin we don't want running?",
       "Why won't this plugin enable — is it invalid or incompatible?",
       "Will enabling this plugin change our database schema?",
-      "Can you toggle this plugin off?"
+      "Can you toggle this plugin off?",
+      "Disable the comments plugin."
     ],
     "search_agent_plugin_local": [
       "Is there a plugin for deploying to my hosting provider?",
