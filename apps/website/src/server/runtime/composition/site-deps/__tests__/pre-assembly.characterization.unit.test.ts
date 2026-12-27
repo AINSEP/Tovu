@@ -26,7 +26,7 @@ test("B24: the call keeps the moved statements' place in assembleRouteDepsPhase"
 
 test("B24: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "composePreAssembly").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["adminSurfaceHandlersReady","siteAppBootWork","seoDeps","sitemapService","resolveRouteDeps","routeDepsBuilt","siteConsentReady","pluginExports","agentPluginMcp"]);
+  assert.deepEqual(declared, ["adminSurfaceHandlersReady","siteAppBootWork","seoDeps","sitemapService","resolveRouteDeps","routeDepsBuilt","siteConsentReady","bundledSourceRoot","pluginExports","agentPluginMcp"]);
 });
 
 test("B24: later-built inputs are only read lazily", () => {
