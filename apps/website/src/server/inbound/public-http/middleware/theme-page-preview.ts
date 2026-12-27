@@ -9,7 +9,7 @@ import {
 } from "@jini-ai/cms/public-http/middleware/theme-page-preview";
 
 import { findTheme, renderStaticPage, renderStaticPartial, type DiscoveredTheme } from "#src/features/theme/index";
-import { listPublishedPosts } from "#src/features/post/index";
+import { listPublishedPosts } from "@jini-ai/cms/posts/post-read";
 import { authorizeThemeSetPermission } from "../../admin-http/routes/themes/explore.js";
 import { requireAdminSession } from "../../admin-http/dev-auth.js";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
@@ -18,7 +18,7 @@ import { renderSite } from "../http/site/render-site.js";
 import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRender } from "../routes/site/pages/render-context/media-metadata.js";
 import { resolveWidgetsForRender, resolveHtmlEmbedsForRender } from "../routes/site/pages/render-context/widgets.js";
 import { resolveSiteTitleForRender, resolveSiteTimeZoneForRender } from "../routes/site/pages/render-context/site-title.js";
-import { publicPostRepo } from "#src/features/post/index";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /**
  * @file Express adapter for the theme Explore preview routes (`/theme-explore/{themeId}/{pageId}`,

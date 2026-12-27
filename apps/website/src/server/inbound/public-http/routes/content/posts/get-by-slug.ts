@@ -9,7 +9,7 @@ import type { MemberContext } from "@jini-ai/user-management/members/types";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { mountPublicJsonRoute } from "../../../../admin-http/admin-json-route-ports.js";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
-import { publicPostRepo } from "#src/features/post/index";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /**
  * @file `GET /api/content/v1/workspaces/:workspaceId/posts/:slug`: the host binding of Jini's

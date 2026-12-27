@@ -10,7 +10,7 @@ import type { MemberAccessDecision, MemberContext } from "@jini-ai/user-manageme
 import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
 import { MEMBER_SESSION_COOKIE } from "../../../../http/members.js";
 import type { RouteDeps } from "#src/server/routes/types";
-import { publicPostRepo } from "#src/features/post/index";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /** No cookie-parser middleware is mounted. All request cookies use the shared reader,
  * matching dev-auth without an unguarded decodeURIComponent copy. */
