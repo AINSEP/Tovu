@@ -165,7 +165,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
           <path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" />
         </svg>
       </button>
-      <span className="admin-topbar-title">Tovu</span>
+      <span className="admin-topbar-title" translate="no">Tovu</span>
     </div>
   );
 }

@@ -72,6 +72,20 @@ function sinkKind(node: ts.Node): string | undefined {
   return undefined;
 }
 
+/** The shell's single exact wordmark is a product name. Other visible copy still needs a dictionary. */
+function isShellWordmark({ file, node, text }: { file: string; node: ts.Node; text: string }): boolean {
+  // Limit the exception to the marked wordmark and one name so it cannot hide new prose.
+  if (file !== "App.chrome.tsx" || !ts.isJsxText(node) || !/^\p{L}[\p{L}\p{N}]*$/u.test(text)) return false;
+  const element = node.parent;
+  // Fragments and arbitrary JSX children have no opening element with wordmark attributes.
+  if (!ts.isJsxElement(element) || element.openingElement.tagName.getText() !== "span") return false;
+  const attributes = element.openingElement.attributes.properties;
+  const hasAttribute = (name: string, value: string) => attributes.some((attribute) =>
+    ts.isJsxAttribute(attribute) && attribute.name.getText() === name
+    && attribute.initializer && ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === value);
+  return hasAttribute("className", "admin-topbar-title") && hasAttribute("translate", "no");
+}
+
 /** Parse copy at JSX sinks without executing application modules. O(source length) time/space.
  * Punctuation/numbers are not prose; exact brands/protocols use site-specific baseline entries. */
 export function findLiteralCopy({ file, source }: { file: string; source: string }, _options = {}): LiteralCopy[] {
@@ -84,7 +98,7 @@ export function findLiteralCopy({ file, source }: { file: string; source: string
       const value = ts.isJsxAttribute(node) ? node.initializer : node;
       for (const part of value ? literalParts(value) : []) {
         const text = part.text.replace(/\s+/g, " ").trim();
-        if (/\p{L}/u.test(text)) {
+        if (/\p{L}/u.test(text) && !isShellWordmark({ file, node: part.node, text })) {
           findings.push({ file, line: parsed.getLineAndCharacterOfPosition(part.node.getStart(parsed)).line + 1, kind, text });
         }
       }
