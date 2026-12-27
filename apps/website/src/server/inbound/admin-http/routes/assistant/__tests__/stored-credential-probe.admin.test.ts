@@ -261,3 +261,17 @@ test("a typed key never opens either host store, even if both saved switches are
   assert.equal(counters.adminReads, 0, "a typed key opened the admin store");
   assert.equal(counters.siteReads, 0, "a typed key opened the site store");
 });
+
+test("separately stored provider keys still use the signed-in principal and the matching endpoint", async () => {
+  const { deps, counters } = buildDeps({ admin: { apiKey: "matching-key", baseUrl: GOOGLE } });
+  deps.separateProviderKeys = async ({ principalId }) => {
+    assert.equal(principalId, PRINCIPAL);
+    return true;
+  };
+
+  assert.deepEqual(await resolveProbeCredential({ deps, input: {
+    requestedBaseUrl: GOOGLE, typedKey: "", useStoredCredential: false,
+    useAdminStoredCredential: true, principalId: PRINCIPAL,
+  } }), { ok: true, apiKey: "matching-key", baseUrl: GOOGLE });
+  assert.deepEqual(counters, { adminReads: 1, siteReads: 0 });
+});
