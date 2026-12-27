@@ -18,7 +18,7 @@ CLIPS = (
          "A visitor can ask a question without leaving the page.", "Chat panel", "Ask a question", "Open"),
         ("Stay with\nthe question.", "Show the answer next to the page.",
          "Read the reply while keeping the original page in view.", "Conversation", "Reply appears", "Read"),
-        ("Continue\nthe conversation.", "Ask a follow-up in the same thread.",
+        ("Keep the\nthread going.", "Ask a follow-up in the same thread.",
          "Use a follow-up to clarify an answer or ask for the next step.", "Conversation", "Follow-up question", "Send"),
     )),
     ("pages", "Pages", "#D1BAFF", (
