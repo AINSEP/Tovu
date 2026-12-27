@@ -197,7 +197,7 @@ test("send-campaign: a freezeAudience failure after the 202 is logged, not turne
   assert.equal(((await res.json()) as { data: CampaignRecord }).data.status, "sending");
 
   await waitFor(async () => logged.length, (count) => count > 0);
-  assert.deepEqual(logged, ["freezeAudience/claimBatch failed after authorizeSend for campaign camp-1: members directory offline"]);
+  assert.deepEqual(logged, [JSON.stringify({ level: "error", event: "newsletter.delivery", errorCode: null, message: "freezeAudience/claimBatch failed after authorizeSend for campaign camp-1: members directory offline" })]);
   const after = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: "camp-1" });
   assert.equal(after?.status, "sending");
   assert.equal(after?.audienceSnapshotId, null);
