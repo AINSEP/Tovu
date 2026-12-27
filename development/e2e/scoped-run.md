@@ -25,3 +25,21 @@ record skips and setup failures separately from passes.
 Optional media for owner review: landing-page animation and screenshots, one short
 tutorial per agent plugin, and a vertical 9:16 cutdown of each tutorial. Scope and
 estimate these separately before recording.
+
+## Desktop release hand checks
+
+Run against the packaged macOS candidate with a disposable site. Record the
+candidate revision, OS, and pass or fail evidence for each row before signing off.
+
+| Check | Expected result |
+| --- | --- |
+| Toolbar layout | Back and Forward sit next to the URL. Verify that the controls and URL stay readable at the minimum window width. |
+| History across surfaces | Navigate from a public page into admin. Back returns to the public page and Forward returns to the same admin page. |
+| Reload | With both a Back and a Forward entry available, reload the current page. Both entries still lead to the same destinations. |
+| Keyboard history | With the page focused, Cmd+[ goes back and Cmd+] goes forward. Confirm the URL and displayed page after each shortcut. |
+| Native menus | History is present and its navigation actions follow the toolbar state. Help has no custom entries. |
+| Restart click-through | Restart the site from its card, then open the public page and admin again. Both load from the restarted server and the card preview refreshes. |
+
+Record a screenshot or short recording for layout and menu checks. For navigation
+and restart, record the steps taken and the resulting page or error. Keep rows
+pending when a packaged candidate or the required display is unavailable.
