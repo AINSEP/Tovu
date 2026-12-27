@@ -287,8 +287,7 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
   assert.equal(row.status, "delivered");
   const spans = exporter.getFinishedSpans().filter(span => span.name === "webhook.delivery.batch");
   assert.equal(spans.length, 1);
-  assert.equal(spans[0].attributes.processed, 1);
-  assert.equal(spans[0].attributes.delivered, 1);
+  assert.equal(spans[0].attributes["operation.outcome"], "completed");
   assertSpanOmits(spans[0], ["example.com", "shared-secret", "private-consent-receipt"]);
   await worker.stop();
 });

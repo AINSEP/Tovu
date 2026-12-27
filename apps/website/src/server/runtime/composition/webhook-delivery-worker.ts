@@ -98,16 +98,11 @@ export function startServingWebhookDeliveryWorker(
     name: "webhook.delivery.batch",
     run: async span => {
       const result = await processDueDeliveries({ deps: deliveryDeps }, { signal, isAgentEnabled });
-      // A pass can return normally after scheduling retries. Record the delivery outcome separately
-      // from a thrown worker failure, using counts that carry no subscription or payload data.
-      span.setOutcome({
-        outcome: signal.aborted ? "cancelled" : result.failed > 0 ? "delivery_failed" : "completed",
-        failed: !signal.aborted && result.failed > 0,
-        attributes: {
-          processed: result.processed, delivered: result.delivered, failed: result.failed,
-          dead: result.dead, paused: result.paused ?? 0,
-        },
-      });
+      // Retries are represented by a normal return. Preserve that distinction in the exported
+      // outcome; the provider only exports its standard operation attributes.
+      const outcome = signal.aborted ? "cancelled" : "completed";
+      const failed = !signal.aborted && result.failed > 0;
+      span.setOutcome({ outcome: failed ? "delivery_failed" : outcome, failed });
     },
   });
   return startWebhookDeliveryWorker({ processDue }, workerOptional);
