@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "citation-review",
+  "version": "1.0.0",
+  "description": "Review a page or post for factual claims, supporting evidence and opportunities to add citations. Return an evidence coverage score and an editorial checklist.",
+  "license": "Apache-2.0",
+  "keywords": ["citability", "fact checking", "claims", "sources", "citations", "editorial review"],
+  "extensions": {
+    "jini": {
+      "id": "editorial/citation-review",
+      "provides": ["citation-review"],
+      "displayName": "Citation review",
+      "summary": "Find unsupported claims and show which sources would make a page easier to cite."
+    }
+  }
+}

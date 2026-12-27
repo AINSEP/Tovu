@@ -21,7 +21,7 @@
  * Not seeded on: `shadcn-ui` (split from ui-ux-design 2026-11-19) is React/Tailwind app guidance built
  * around shell and package installs, which Tovu chat refuses; no core product path runs through it.
  */
-export const BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED: ReadonlySet<string> = new Set(["github", "site-import", "tovu-theme", "how-tovu-works", "ui-ux-design", "kuinetic"]);
+export const BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED: ReadonlySet<string> = new Set(["github", "site-import", "tovu-theme", "how-tovu-works", "ui-ux-design", "kuinetic", "citation-review"]);
 
 /** Agent plugins ship as subpaths of ONE Jini package (owner, 11-02: no per-plugin npm packages). */
 const JINI_AGENT_PLUGINS = "@jini-ai/agent-plugins";
