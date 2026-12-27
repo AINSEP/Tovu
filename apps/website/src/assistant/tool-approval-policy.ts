@@ -1,4 +1,4 @@
-import { spendsCredits, type ConnectionIdentity } from "./mcp-federation/metered-server-policy.js";
+import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
 import { applyApprovalPolicy, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireHumanConfirm } from '../contracts/core/human-confirm.js';
