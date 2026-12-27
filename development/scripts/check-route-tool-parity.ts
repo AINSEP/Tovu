@@ -124,7 +124,9 @@ function panelScreenIds({ panels }: { panels: string }, _optional = {}): Set<str
 }
 
 function pageContexts({ problems }: { problems: string[] }, _optional = {}): Map<string, "route" | "entity" | "selection"> {
-  const panels = readSource({ file: `${ADMIN}/panels.tsx` });
+  // The registry is `panels.tsx` plus the groups split out of it (`panels-commerce.tsx`).
+  const panelFiles = readdirSync(path.join(repoRoot, ADMIN)).filter(name => /^panels(?:-[\w-]+)?\.tsx$/.test(name)).sort();
+  const panels = panelFiles.map(name => readSource({ file: `${ADMIN}/${name}` })).join("\n");
   const pages = readSource({ file: `${ADMIN}/lib/agent-pages.ts` });
   if (!/buildAgentScreens\(\{ panels: ADMIN_PANELS \}/.test(pages)) problems.push("page context manifest is not wired to ADMIN_PANELS");
   checkLiveContextProvider({ problems });

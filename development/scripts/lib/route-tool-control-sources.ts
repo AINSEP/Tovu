@@ -196,7 +196,7 @@ function jsxActions(node: Opening): string[] {
   const interactive = CONTROL_TAG.test(tag) || HOST_CONTROLS.has(tag) || hasControlRole || attrs.some(a => a.name.getText() === "contentEditable");
   if (!interactive && !actions.length) {
     // Tovu owns the mount, even when the controls themselves render in a shared package.
-    if (node.getSourceFile().fileName.endsWith("/panels.tsx") && /^[A-Z]/.test(tag)
+    if (isPanelRegistry(node.getSourceFile().fileName) && /^[A-Z]/.test(tag)
       && !/^(Placeholder|Suspense|SelectedAdminPanel|PanelRouteLoading|IntegrationsRedirect)$/.test(tag)) return [tag];
     return [];
   }
@@ -205,6 +205,11 @@ function jsxActions(node: Opening): string[] {
   if (/^[A-Z]/.test(tag) && actions.length) return actions.map(a => tag + "." + a.getText());
   const label = ts.isJsxElement(node.parent) ? node.parent.children.filter(ts.isJsxText).map(c => c.text).join("") : "";
   return [node.getText() + label];
+}
+
+/** The admin panel registry: `panels.tsx` and the groups split out of it (`panels-commerce.tsx`). */
+function isPanelRegistry(file: string): boolean {
+  return /\/panels(?:-[\w-]+)?\.tsx$/.test(file);
 }
 
 function propertyActions(node: ts.PropertyAssignment, file: string): string[] {
@@ -216,7 +221,7 @@ function propertyActions(node: ts.PropertyAssignment, file: string): string[] {
     return [node.getText()];
   }
   if (key === "suggestions" && file.startsWith("apps/site-chat/")) return [node.getText()];
-  if (file.endsWith("/panels.tsx") && key === "id" && ts.isStringLiteral(node.initializer)) return [node.getText()];
+  if (isPanelRegistry(file) && key === "id" && ts.isStringLiteral(node.initializer)) return [node.getText()];
   if (file.startsWith("apps/desktop/") && key === "role" && /Menu|close/.test(node.initializer.getText())) return [node.getText()];
   return [];
 }
