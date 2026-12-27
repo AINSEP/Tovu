@@ -105,8 +105,9 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
       // select returns void. Keep the lock until the new pane commits.
       pending.current = "selecting";
     } catch (error) {
+      if (!isCurrent()) return;
       // The cleanup has its own report. Only the known conflict needs distinct recovery copy.
-      if (isCurrent()) setError(isForkConflict({ error })
+      setError(isForkConflict({ error })
         ? "The transcript changed. Reload the conversation. (CONFLICT)"
         : "Couldn't open the new chat. Please try again.");
     } finally {
