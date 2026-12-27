@@ -6,14 +6,21 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { mediaProviderDeleteMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
 import { requireChatDeleteGrant } from "../../contracts/core/chat-delete-grant.js";
-import type { MediaProviderDeletePorts } from "../media-generation/provider-card-host.js";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import type { ForgetRemovedEntity } from "@jini-ai/cms/trash";
-import type { StaticPublishToolDeps } from "#src/features/deployments/index";
+import type { StaticPublishToolDeps } from "@jini-ai/devops/deploy/site/publish-tool-deps";
 
 /** Host binding (K3): the custom-credential guidance names this host's own read tool, which the engine catalog cannot know. */
 export const PERMANENT_DELETE_SPECS = createPermanentDeleteSpecs({ customCredentialIdSource: "content_read.custom_credential" });
 export const permanentDeleteAgentToolCatalog = createPermanentDeleteAgentToolCatalog({ specs: PERMANENT_DELETE_SPECS });
+
+/** The media-provider removal this tool needs; media generation's provider host supplies it. */
+export interface MediaProviderDeletePorts {
+  workspaceId: string;
+  authorize: AuthorizeFn;
+  prepareRemoval(required: { providerId: string }): Promise<{ providerId: string; remove(): Promise<void> }>;
+}
 
 /** Extra host ports read by the injected adapter, beyond the existing domains' deps slices. */
 export interface PermanentDeleteHostDeps {

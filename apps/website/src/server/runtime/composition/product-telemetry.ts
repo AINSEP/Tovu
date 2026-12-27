@@ -1,6 +1,6 @@
 /** Install-level telemetry for Tovu's desktop processes, independent of every site's providers. */
 import { readFileSync, statSync } from 'node:fs';
-import { TOVU_SITE_PLUGIN_MANIFEST_READ } from '#src/features/plugin-runtime/site-plugin-vocabulary';
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from '#src/contracts/core/site-plugin-vocabulary';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';

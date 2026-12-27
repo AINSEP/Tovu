@@ -8,7 +8,7 @@ import type { ClaimMode, DeclarativeContentTypesPort, PluginSdkBinding, PluginTi
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
 import type { RunTier2CallRequired } from "@jini-ai/plugins/host/worker";
 import { PLUGIN_CONTRIBUTION_CAPABILITIES, PLUGIN_MANIFEST_FILENAME } from "@jini-ai/plugins/host";
-import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "./site-plugin-vocabulary.js";
+import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "../../contracts/core/site-plugin-vocabulary.js";
 import { SHARED_EXTENSION_CAPABILITIES } from "@jini-ai/core/extension-capability-vocabulary";
 import { declarativeContentTypes as declaredTypes } from "./declarative-content-types.js";
 import type { DeclaredContentTypeDefinitionPlan, DeclaredContentTypeWritePorts, DeclaredContentTypeDefinition } from "@jini-ai/plugins/host";

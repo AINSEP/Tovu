@@ -178,7 +178,7 @@ import { contributeMediaGenerationTools } from "#src/features/media-generation/t
 import { bindMediaProviderDelete, mediaProviderHost } from "#src/features/media-generation/provider-card-host";
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
-import { operatorVideoNote } from "#src/features/media/import-video-conversion";
+import { operatorVideoNote } from "#src/features/media-import/import-video-conversion";
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { createMembersToolContributor } from "@jini-ai/user-management/members/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";

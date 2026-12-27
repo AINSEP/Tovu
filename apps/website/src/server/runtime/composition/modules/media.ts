@@ -1,5 +1,5 @@
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
-import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/platform/secrets/media-provider-credentials";
 import { adminRouteMountOptions, type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createHash } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
@@ -28,7 +28,7 @@ import type { MediaAssetLookups, MediaErrorMapping } from "@jini-ai/cms/admin-ht
 import { mediaTrashRoute } from "@jini-ai/cms/admin-http/routes/media/trash";
 import { mediaUpdateRoute } from "@jini-ai/cms/admin-http/routes/media/update";
 import type { MediaRecord } from "@jini-ai/cms/media";
-import { createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
+import { createConvertingUploader, type VideoImportOptions } from "#src/features/media-import/import-video-conversion";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";

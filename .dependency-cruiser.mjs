@@ -770,7 +770,7 @@ const REVIEWED_TOOL_REGISTRATION_IMPORTS = {
     "features/post/post-tool-policy.ts",
     "features/pages/tool-host.ts",
     "features/members/mail-transport.ts",
-    "features/media/import-video-conversion.ts",
+    "features/media-import/import-video-conversion.ts",
   ],
   "assistant/tool-registrations.ts": [
     // Dispatch assembles these handler ports, including the host-side deployment operation.

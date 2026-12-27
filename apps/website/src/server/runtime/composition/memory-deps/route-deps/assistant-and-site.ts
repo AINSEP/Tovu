@@ -1,5 +1,5 @@
 import { createContentRevertRegistry } from "../../content-revert-registry.js";
-import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
 import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/provider-credential-store.memory";

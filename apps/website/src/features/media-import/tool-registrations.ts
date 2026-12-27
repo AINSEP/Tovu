@@ -2,7 +2,7 @@ import type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/
 import { bindMediaImportTools } from "@jini-ai/cms/media/site-import/bindings";
 import { UPLOAD_CAPS, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { EgressRefusedError } from "#src/platform/http/index";
-import { createConvertingUploader, createConvertingStagedUploader } from "../media/import-video-conversion.js";
+import { createConvertingUploader, createConvertingStagedUploader } from "./import-video-conversion.js";
 import { resolveSiteFileRequest } from "../fs-files/site-file-request.js";
 import { openFsFileForRead, withLocalStream } from "../fs-files/fs-files.js";
 import { FsFilePathError } from "@jini-ai/platform/fs/guarded-reader";

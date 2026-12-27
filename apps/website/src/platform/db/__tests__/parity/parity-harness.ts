@@ -1,4 +1,4 @@
-import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
 import { createHostMediaProviderRegistry } from "#src/features/media-generation/host-media-providers";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";

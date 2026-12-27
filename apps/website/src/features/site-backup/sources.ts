@@ -20,7 +20,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
 import { listSitePluginPackage, PluginPackagePathError } from "@jini-ai/plugins/host/node";
-import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/contracts/core/site-plugin-vocabulary";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { excludedSharePath, validateSharePath } from "./share-file-policy.js";
 import { checkShareLimits } from "./share-policy.js";

@@ -3,7 +3,7 @@ import { prepareArchiveExtensions as prepareExtensions, type ArchiveExtensionsDe
 import type { ArchivePlugin } from "@jini-ai/devops/backup/site/archive-manifest";
 import type { PlannedDiskFile } from "@jini-ai/devops/backup/site/sources";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
-import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES } from "#src/features/plugin-runtime/site-plugin-vocabulary";
+import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES } from "#src/contracts/core/site-plugin-vocabulary";
 import { runtimeToArchivePath } from "./archive-paths.js";
 import { collectSiteBackupFiles, readPlannedFile, type SiteBackupSources } from "./sources.js";
 
