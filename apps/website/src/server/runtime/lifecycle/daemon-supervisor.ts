@@ -17,6 +17,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
  * that might expose secrets. Registry ownership and production tree cleanup belong to the
  * Node adapter; this host supplies the site-scoped registry path and launch identity.
  */
+import { logSlowReadiness } from "./slow-readiness-log.js";
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
 import { isDaemonLifecycleLogQuiet } from "./daemon-lifecycle-log.js";
@@ -735,14 +736,6 @@ export function ensureAssistantDaemonStarted(): DaemonSupervisorActionResult {
   const supervisor = singleton;
   void prepareStart?.().then(() => supervisor.ensureReady({}, {})).catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
   return { ok: true };
-}
-
-/** A first message waits on this gate, so a slow one says which half was slow: the boot seeders
- * or the child's own start. A warm child answers at once and adds nothing to the log. */
-function logSlowReadiness({ askedAt, preparedAt, outcome }: { askedAt: number; preparedAt: number; outcome: string }): void {
-  const doneAt = performance.now();
-  if (doneAt - askedAt < 2_000) return;
-  console.log(`[daemon-supervisor] agent daemon ${outcome} after ${Math.round(doneAt - askedAt)}ms: preparation ${Math.round(preparedAt - askedAt)}ms, start ${Math.round(doneAt - preparedAt)}ms`);
 }
 
 /** The shared demand gate: seeders first, then Jini's single-flight 30s discovery deadline.
