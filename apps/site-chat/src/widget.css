@@ -334,8 +334,9 @@
   overflow-y: auto;
   /* The bottom keeps Jini's reservation for `.jini-chat-pane__controls`, an absolute overlay over
      this list's bottom edge (its live height is `--jini-chat-controls-height`). A flat 12px here
-     hid a long answer's tail under the composer with no way to scroll to it (owner, 2026-10-13). */
-  padding: 12px 16px calc(var(--jini-chat-controls-height, 240px) + 24px);
+     hid a long answer's tail under the composer. The extra space keeps the 40px jump button
+     clear of the newest bubble above the composer. */
+  padding: 12px 16px calc(var(--jini-chat-controls-height, 240px) + 56px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -440,11 +441,21 @@
   padding: 0 14px;
 }
 
+.tovu-site-assistant .jini-chat-pane .jini-composer-send:enabled:hover {
+  background: color-mix(in oklab, var(--primary) 85%, var(--fg));
+}
+
+.tovu-site-assistant .jini-chat-pane .jini-composer-send:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .tovu-site-assistant .jini-chat-pane .jini-composer-send:disabled {
-  background: var(--primary);
-  color: var(--primary-ink);
-  opacity: 0.5;
-  cursor: default;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .tovu-site-assistant .jini-composer-input {
