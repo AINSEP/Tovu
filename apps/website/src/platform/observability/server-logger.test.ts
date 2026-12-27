@@ -31,6 +31,6 @@ test("private diagnostics retain the original error without leaking sink failure
   assert.equal(JSON.parse(info.mock.calls[0]!.arguments[0]).errorCode, null);
   assert.equal(failure.mock.callCount(), 1);
   assert.deepEqual(JSON.parse(failure.mock.calls[0]!.arguments[0]), {
-    level: "error", event: "diagnostics.sink", errorCode: null, error: "TypeError",
+    level: "error", event: "diagnostics.sink", errorCode: null, message: "Diagnostics sink failed", error: "TypeError",
   });
 });

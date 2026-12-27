@@ -16,6 +16,7 @@
  */
 
 import type { ServerLogEntry, ServerLogLevel, ServerLogMetadata, ServerLogSource } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { readStructuredRecord, type ServerLogFields } from "./structured-record.js";
 
 interface ServerLogAppendInput {
   readonly level: ServerLogLevel;
@@ -91,13 +92,17 @@ export function createLogBuffer(required: CreateLogBufferRequired, optional: Cre
   return {
     append(input) {
       seq += 1;
-      const entry: ServerLogEntry = {
+      const structured = readStructuredRecord(input);
+      const entry: ServerLogEntry & ServerLogFields = {
         ...optional.metadata?.(),
         seq,
         at: now().toISOString(),
         level: input.level,
         source: input.source,
-        message: capMessage({ message: required.redact({ text: input.message }), maxLength: maxMessageLength }),
+        event: structured?.event ?? "console",
+        errorCode: structured?.errorCode ?? null,
+        // Redact the decoded message as well, since JSON escaping can hide a literal from the console tee.
+        message: capMessage({ message: required.redact({ text: structured?.message ?? input.message }), maxLength: maxMessageLength }),
       };
       items.push(entry);
       bytes += entry.message.length;

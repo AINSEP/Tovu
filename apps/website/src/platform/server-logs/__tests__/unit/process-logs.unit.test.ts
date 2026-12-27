@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { inspect } from "node:util";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 
 import { attachServerLogFile, getServerLogBuffer, installServerLogCapture, isServerLogCaptureInstalled, readProcessServerLogs } from "../../index.js";
 
@@ -79,4 +80,25 @@ test("file reads merge out-of-order timestamps stably and tolerate an absent com
   rmSync(server);
   rmSync(daemon);
   assert.deepEqual(readProcessServerLogs(), { entries: [], capturing: false });
+});
+
+test("a captured logger event keeps its error code as a field in the persisted line", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "structured-logs-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "server.log");
+  t.mock.method(console, "warn", () => {});
+  t.after(attachServerLogFile({ filePath }));
+  t.after(installServerLogCapture());
+  const before = existsSync(filePath) ? readFileSync(filePath, "utf8").split("\n").filter(Boolean).length : 0;
+
+  createServerLogger({ event: "store.open" }).warn({ message: "Open failed\nRetry scheduled" }, {
+    error: Object.assign(new Error("private details"), { code: "ENOENT" }),
+  });
+
+  const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean).slice(before);
+  assert.equal(lines.length, 1);
+  const { level, event, errorCode, message } = JSON.parse(lines[0]!);
+  assert.deepEqual({ level, event, errorCode, message }, {
+    level: "warn", event: "store.open", errorCode: "ENOENT", message: "Open failed\nRetry scheduled Error(ENOENT)",
+  });
 });

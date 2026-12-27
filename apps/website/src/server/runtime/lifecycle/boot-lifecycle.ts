@@ -63,7 +63,7 @@ async function stopInReverse(modules: readonly BootModule[]): Promise<void> {
     try {
       await modules[i].stop();
     } catch (error) {
-      // Keep unwinding the rest, but name what was left running.
+      // Best-effort: continue unwinding the rest regardless. Name what was left running.
       bootLogger.error({ message: "A module did not stop cleanly" }, { error, meta: { module: modules[i].name } });
     }
   }
