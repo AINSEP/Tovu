@@ -48,7 +48,8 @@ export function openSitesHomeWindow(wiring: SitesHomeWindowWiring, _optional = {
     admitGuestPartition: ({ partition }) => desktopPartitions.admitGuestPartition({ partition }),
     readWindowBounds, writeWindowBounds, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }),
     registerPreviewGuest: ({ window, webContents: contents }) => livePreviewGuests.register({ owner: window, guest: contents as WebContents }),
-    openExternal: ({ url }) => void shell.openExternal(url),
+    // The OS may refuse to open a link; that is logged (without the URL, which can carry a token), never thrown.
+    openExternal: ({ url }) => { shell.openExternal(url).catch((failure: unknown) => console.error(`tovu desktop: could not open a link in the browser: ${failure instanceof Error ? failure.message : String(failure)}`)); },
     relayFindResults, registerSpellCheck: ({ webContents }) => registerSpellCheckContextMenu({ labels: SPELLCHECK_MENU_LABELS, webContents, menuBuilder: Menu }),
     showErrorBox: ({ title, message }) => dialog.showErrorBox(title, message), logError: ({ message }) => console.error(message),
     setExitCode: ({ code }) => { process.exitCode = code; }, quit: () => app.quit(),

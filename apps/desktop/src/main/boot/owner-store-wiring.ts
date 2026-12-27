@@ -48,8 +48,10 @@ export function createDesktopOwnerStore(
    * keys is kept and the existing native notice says an import is available.
    */
   const settleLegacyOwnerStoreOnStart = (): void => {
-    void settleLegacyOwnerStoreOnStartIn({ userDataDir: app.getPath("userData"), settle: (input) => settleLegacyOwnerStore({ ...input, run: runOwnerStore }),
-      removeFile: ({ filePath }) => fs.rmSync(filePath, { force: true }), showNotice, warn: ({ message }) => console.warn(message) });
+    settleLegacyOwnerStoreOnStartIn({ userDataDir: app.getPath("userData"), settle: (input) => settleLegacyOwnerStore({ ...input, run: runOwnerStore }),
+      removeFile: ({ filePath }) => fs.rmSync(filePath, { force: true }), showNotice, warn: ({ message }) => console.warn(message) })
+      // Start-up cleanup only: a failure is logged, never fatal, and the next start settles again.
+      .catch((failure: unknown) => console.warn(`tovu desktop: legacy owner store settle failed: ${failure instanceof Error ? failure.message : String(failure)}`));
   };
   return { ownerStore, settleLegacyOwnerStoreOnStart };
 }

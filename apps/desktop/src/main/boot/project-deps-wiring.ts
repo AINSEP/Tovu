@@ -176,12 +176,14 @@ export type ProjectDeps = ReturnType<typeof buildProjectDeps>;
 
 /** Rescan, then sweep stale previews — see `site-discovery.ts`'s `startDesktopSiteDiscovery`. */
 export function startSitesHomeDiscovery(projectDeps: ProjectDeps): void {
-  void startDesktopSiteDiscovery({
+  const report = ({ failure }: { failure: unknown }): void => console.warn(`tovu desktop: ${failure instanceof Error ? failure.message : String(failure)}`);
+  startDesktopSiteDiscovery({
     scan: () => rescanSites(projectDeps),
-    report: ({ failure }) => console.warn(`tovu desktop: ${failure instanceof Error ? failure.message : String(failure)}`),
+    report,
     // Hygiene runs after discovery settles, so it sees the fullest tracked list; cleanup,
     // never correctness. See sweepSitePreviewsOnBoot's own doc.
     sweep: () => sweepSitePreviewsOnBootIn({ projectsPath: projectDeps.ctx.projectsPath, readTrackedSites,
       sweepOrphanedPreviews: ({ trackedDirs }) => sweepOrphanedPreviews({ userDataDir: app.getPath("userData"), trackedSiteDirs: trackedDirs }), warn: ({ message }) => console.warn(message) }),
-  });
+  // A scan failure is reported above; this catches the sweep, which is hygiene and must never crash boot.
+  }).catch((failure: unknown) => report({ failure }));
 }
