@@ -411,6 +411,36 @@ function postScreenEntry({ post }: { post: AdminPost | null }) {
   return { kind, id, title, slug, status };
 }
 
+/** An empty identity keeps autosave, refresh, and persisted-only panels off until Save. */
+function createDraftPost(): AdminPost {
+  return {
+    id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled",
+    bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+    bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
+  };
+}
+
+/**
+ * An explicit overwrite refreshes only the basis version. Applying the returned
+ * content would discard the working copy, and the caller preserves the attempted status.
+ */
+async function overwritePostVersion({ recovery, read, save, unavailable }: {
+  recovery: ReturnType<typeof useSettlementGeneration>;
+  read: () => Promise<{ post: AdminPost }>;
+  save: (expectedVersion: number) => Promise<void>;
+  unavailable: () => void;
+}): Promise<void> {
+  const generation = recovery.next();
+  const fresh = await read().then(({ post }) => post, () => null);
+  // Navigation or a newer Save owns the editor once this recovery is obsolete.
+  if (!recovery.isCurrent({ generation })) return;
+  if (!fresh) {
+    unavailable();
+    return;
+  }
+  await save(fresh.version);
+}
+
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
   const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
@@ -656,12 +686,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // read, or a fast post-load racing a slow presentation-settings load could default to "" before
     // the real list arrives. Costs one extra GET per post switch (presentation settings re-fetched
     // even though it rarely changes) — an acceptable trade for a local admin panel.
-    // An empty route identity is a local working copy. Its empty id keeps autosave,
-    // external refresh and persisted-only panels off until the first explicit Save.
-    const row: Promise<{ post: AdminPost }> = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: {
-      id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled", bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
-      bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
-    } satisfies AdminPost });
+    const row = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: createDraftPost() });
     Promise.all([row, port.getPresentation()])
       .then(([{ post }, presentation]) => {
         if (cancelled) return;
@@ -952,26 +977,11 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     await runSave({ statusOverride: statusOverride, expectedVersion: post?.id ? post.version : undefined });
   }
 
-  /**
-   * The operator's explicit overwrite after a conflict — see {@link PostEditorController.saveOverwritingConflict}.
-   *
-   * Re-reads the row purely for its current `version`: the response's title/slug/body are
-   * deliberately NOT applied to the working copy, because doing so is exactly the "your typed work
-   * disappeared" outcome this whole path exists to avoid. `attemptedStatus` replays the ORIGINAL
-   * intent, so a rejected Publish retries as a publish rather than quietly downgrading to a draft.
-   */
-  async function saveOverwritingConflict(): Promise<void> {
-    const attemptedStatus = saveConflict?.attemptedStatus;
-    const generation = recoverySettlement.next();
-    const fresh = await port.getPost({ id: entryId }).then(({ post: p }) => p, () => null);
-    // Navigation or a newer Save owns the editor before this recovery read has settled.
-    if (!recoverySettlement.isCurrent({ generation })) return;
-    if (!fresh) {
-      setError(t("could not re-read the current version — your changes are still here, try again"));
-      return;
-    }
-    await runSave({ statusOverride: attemptedStatus, expectedVersion: fresh.version });
-  }
+  const saveOverwritingConflict = () => overwritePostVersion({
+    recovery: recoverySettlement, read: () => port.getPost({ id: entryId }),
+    save: expectedVersion => runSave({ statusOverride: saveConflict?.attemptedStatus, expectedVersion }),
+    unavailable: () => setError(t("could not re-read the current version — your changes are still here, try again")),
+  });
 
   /** Hides the conflict banner without saving — see {@link PostEditorController.dismissSaveConflict}. */
   function dismissSaveConflict(): void { setSaveConflict(null); }
