@@ -16,8 +16,11 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 /**
  * Every plugin id Tovu ships: Tovu's own `content/agent-plugins` plus `SELECTED_AGENT_PLUGIN_PACKAGES`.
- * Keep the expected inventory in sync whenever a bundled plugin is added or retired.
+ * Each cutover edits this list in the same commit as its selection rows and deletions. Since the
+ * plugins wave (11-02) only how-tovu-works and tovu-theme stay in content; every other id, the
+ * charts-recharts face and slide-design included, comes from `@jini-ai/agent-plugins/<id>`.
  */
+// The inventory also includes site-specific additions made after that package split.
 const EXPECTED_BUNDLED_AGENT_PLUGIN_IDS = [
   'calendly', 'charts-recharts', 'cloudflare', 'commerce', 'composio', 'fly', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
   'higgsfield-media', 'how-tovu-works', 'jev', 'kuinetic', 'meilisearch', 'netlify', 'opentelemetry', 'page-freshness', 'posthog',
