@@ -38,6 +38,7 @@
     {"id": "citation-review", "enabledByDefault": true, "note": "Offers editorial provenance review when publishing."},
     {"id": "indexnow", "enabledByDefault": true, "note": "Prepares search index notifications for published URLs."},
     {"id": "crawler-review", "enabledByDefault": true, "note": "Reviews crawler policy against public traffic summaries."},
+    {"id": "page-freshness", "enabledByDefault": true, "note": "Offers page freshness review from the first boot."},
     {"id": "how-tovu-works", "enabledByDefault": true, "note": "Enriches the core read-only site guide from the first boot; disabling it retains minimal cards."}
   ],
   "retired": [
