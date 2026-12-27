@@ -1,6 +1,6 @@
 import { bindProcessIncidents } from "../../server/runtime/composition/error-reporter.js";
 import { processBuildConstants } from "../../server/runtime/composition/build-constants.js";
-import { parsePortValue } from "@jini-ai/cli";
+import { parsePort } from "./serve-port.js";
 import { reportSitesSyncWarning } from "../../platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../platform/site-dir/site-databases.js";
 import { claimServingSite, claimSiteRunning } from "../../platform/site-dir/site-running.js";
@@ -73,13 +73,6 @@ const consoleLogger = createServerLogger({ event: "server.lifecycle" });
  */
 
 const DEFAULT_PORT = 3000;
-
-/** behavior.spec.md §4: `--port` must be an integer in 1..65535 — out-of-range/non-integer is VALIDATION, not a fall-through. */
-function parsePort({ raw }: { raw: string | number }, _options = {}): number {
-  return parsePortValue({ raw }, { invalid: ({ reason, value }) => new ValidationError({ message: reason === "not-integer"
-    ? `--port must be an integer between 1 and 65535 (got "${raw}")`
-    : `--port must be between 1 and 65535 (got ${value})` }) });
-}
 
 /** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
 function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPort: number | undefined): number {
