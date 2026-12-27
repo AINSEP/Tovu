@@ -6,7 +6,7 @@
   "schedule": ["* 0-5 * * 1"],
   "updateNotScheduled": false,
   "automerge": false,
-  "dependencyDashboard": false,
+  "dependencyDashboard": {"enabled": false},
   "vulnerabilityAlerts": {"enabled": false},
   "prConcurrentLimit": 2,
   "prHourlyLimit": 0,
