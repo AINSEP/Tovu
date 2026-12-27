@@ -67,7 +67,9 @@ test("the warning names the env var, the key file, and the launcher that loads .
   assert.ok(text.includes(KEY_FILE), "the operator must be told where a key file would go");
   assert.match(text, /npm run desktop/);
   assert.match(text, /repo root/i);
-  assert.match(text, /npm run dev/, "the other launcher needs its own line — it DOES load .env");
+  assert.match(text, /npm run dev/, "the other launcher loads .env too");
+  assert.match(text, /from a source checkout/i);
+  assert.doesNotMatch(text, /If this was started by the desktop app/, "an installed desktop app has no npm launcher to relaunch");
 });
 
 test("the warning says the failure will arrive far from this cause", () => {

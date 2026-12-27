@@ -17,8 +17,8 @@ import {
  * the timing of late and eager reads, the two timer sources, the deadline and reconnect edges,
  * and the effects at watch end. Each test pins ONE predicate of today's behaviour, and names in
  * its title the case id whose mutation it must fail on (`cloud-results/run-finalizer-a.md` holds
- * the mutation run). Nothing here states what the behaviour should be; C9 and C10 pin suspected
- * defects F1 and F2 as they are.
+ * the mutation run). Nothing here states what the behaviour should be; C9 and C10 are the
+ * regression tests of the fixed defects F1 and F2.
  */
 
 const RUN = "run-1";
@@ -297,7 +297,7 @@ test("C8 an ended watch neither releases the pin nor removes a successor that sh
   assert.equal(counts.releases, 1);
 });
 
-test("C9 (pins F1) after a new attempt's first watch is replaced, its cancel goes to the previous daemon's client", async () => {
+test("C9 after a new attempt's first watch is replaced, its cancel still goes to the daemon that launched it", async () => {
   const message = runningMessage("run-old");
   const base = recoveryLedgerFixture({ message, now: () => 20_000 }, {}).ledger;
   const held = deferred<void>();
@@ -336,8 +336,7 @@ test("C9 (pins F1) after a new attempt's first watch is replaced, its cancel goe
   await until(() => attemptsEnded === 1, "the first watch cleans up under a live successor");
   await ledger.durable!.cancel({ runId: attempt, reason: "user" }, {});
   assert.equal(await finalizer.recover({ messageId: "answer", trigger: "browser" }, {}), "finalized");
-  // F1: the attempt was launched on the current daemon, but the first watch's cleanup forgot that.
-  assert.deepEqual(cancels, ["previous daemon: run-old", `previous daemon: ${attempt}`]);
+  assert.deepEqual(cancels, ["previous daemon: run-old", `current daemon: ${attempt}`]);
   successor.push(end(attempt));
   await until(() => finalizer.activeCount() === 0, "the successor ends");
 });
@@ -347,23 +346,40 @@ for (const [style, reject] of [
   ["a non-Error value", async () => { throw "database is locked"; }],
   ["a rejected promise", () => Promise.reject(new Error("database is locked"))],
 ] as const) {
-  test(`C10 (pins F2) a settle rejected with ${style} leaves the row running and unwatched until a later watch settles it`, async (t) => {
+  test(`C10 a settle rejected once with ${style} is tried again and settles the row`, async (t) => {
     const message = runningMessage();
     const base = recoveryLedgerFixture({ message, now: () => 1_000 }, {}).ledger;
     let settles = 0;
     const ledger: ChatRunLedger = { ...base, durable: undefined, settle: async (input) => ++settles === 1 ? reject() : base.settle(input) };
     const { daemon } = scriptedDaemon({ open: () => ended(text(RUN, "Done"), end(RUN)) });
     const error = t.mock.method(console, "error", () => undefined);
-    const finalizer = createAssistantRunFinalizer({ ledger, daemon, scheduler: manualScheduler().scheduler, checkpointIntervalMs: 0 });
+    const warning = t.mock.method(console, "warn", () => undefined);
+    const scheduler = manualScheduler({ auto: (entry) => entry.delayMs === 7 }).scheduler;
+    const finalizer = createAssistantRunFinalizer({ ledger, daemon, scheduler, reconnectDelayMs: 7, checkpointIntervalMs: 0 });
+    finalizer.watch({ principalId: "owner", conversationId: "chat", message: { ...message } });
+    await until(() => finalizer.activeCount() === 0, "the watch ends");
+    assert.equal(message.runStatus, "succeeded");
+    assert.equal(message.content, "Done");
+    assert.equal(settles, 2);
+    assert.equal(warning.mock.callCount(), 1);
+    assert.equal(error.mock.callCount(), 0);
+  });
+
+  test(`C10 a settle that keeps rejecting with ${style} stops after three tries and is logged`, async (t) => {
+    const message = runningMessage();
+    const base = recoveryLedgerFixture({ message, now: () => 1_000 }, {}).ledger;
+    let settles = 0;
+    const ledger: ChatRunLedger = { ...base, durable: undefined, settle: async () => { settles += 1; return reject(); } };
+    const { daemon } = scriptedDaemon({ open: () => ended(text(RUN, "Done"), end(RUN)) });
+    const error = t.mock.method(console, "error", () => undefined);
+    t.mock.method(console, "warn", () => undefined);
+    const scheduler = manualScheduler({ auto: (entry) => entry.delayMs === 7 }).scheduler;
+    const finalizer = createAssistantRunFinalizer({ ledger, daemon, scheduler, reconnectDelayMs: 7, checkpointIntervalMs: 0 });
     finalizer.watch({ principalId: "owner", conversationId: "chat", message: { ...message } });
     await until(() => finalizer.activeCount() === 0, "the failed watch ends");
     assert.equal(message.runStatus, "running");
-    assert.equal(settles, 1);
+    assert.equal(settles, 3);
     assert.equal(error.mock.callCount(), 1);
-    finalizer.watch({ principalId: "owner", conversationId: "chat", message: { ...message } });
-    await until(() => finalizer.activeCount() === 0, "the later watch ends");
-    assert.equal(message.runStatus, "succeeded");
-    assert.equal(message.content, "Done");
   });
 }
 
