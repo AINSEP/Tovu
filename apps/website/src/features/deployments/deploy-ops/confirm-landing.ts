@@ -5,6 +5,7 @@
  * can be matched to it: a healthy read of any other run says nothing about this one. Every other
  * outcome leaves the row as it is.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { DeployOpsRegistry, DeployOpsStatus, LoadedDeployOps } from '@jini-ai/devops/deploy';
 import type { PublishHistoryEntry, PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 
@@ -60,8 +61,11 @@ function observed(ledger: Ledger, loaded: LoadedDeployOps): LoadedDeployOps {
     status: async (ctx, input) => {
       const status = await module.status(ctx, input);
       // A ledger failure must not hide the provider's answer. No raw error: it can carry row data.
-      await confirm(ledger, { platform, target: input.target, runId: input.runId, status })
-        .catch(() => { console.warn("[deploy-ops] could not record a confirmed deploy"); });
+      await orFallback({
+        work: () => confirm(ledger, { platform, target: input.target, runId: input.runId, status }),
+        fallback: undefined,
+        step: "record confirmed deployment",
+      }, { observe: () => console.warn("[deploy-ops] could not record a confirmed deploy") });
       return status;
     },
     ...(deploy ? { deploy: async (ctx, input) => {

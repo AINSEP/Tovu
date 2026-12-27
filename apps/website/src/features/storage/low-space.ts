@@ -3,6 +3,7 @@
  * which both copy the database first, so the owner is told while there is still room to act.
  * It only adds a field to the report: nothing is refused or cleaned because of it.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { statfs } from "node:fs/promises";
 import type { SiteStorageReport } from "./measure.js";
 
@@ -21,7 +22,7 @@ export async function withLowSpaceWarning(
   { stat = statfs }: { stat?: VolumeStat } = {},
 ): Promise<SiteStorageReport> {
   // A warning must never be what makes the storage report fail.
-  const volume = await stat(report.siteDir).catch(() => undefined);
+  const volume = await orFallback({ work: () => stat(report.siteDir), fallback: undefined, step: "storage free-space probe" });
   if (volume === undefined) return report;
   const freeBytes = volume.bavail * volume.bsize;
   const databaseBytes = report.databases.find(database => database.category === "content-database")?.mainBytes ?? 0;

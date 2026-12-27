@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { memberLoginCallbackUrl } from "@jini-ai/user-management/member-login/oidc-login";
@@ -11,10 +12,14 @@ type ReadFile = (required: { plugin: TrustedPluginPackage; filename: string }) =
 
 /** The sign-in provider this plugin declares for this key card, or undefined. Most plugins declare none. */
 async function loginProviderFor({ plugin, target, readFile }: { plugin: TrustedPluginPackage; target: string; readFile: ReadFile }, _options = {}): Promise<string | undefined> {
-  try {
-    const parsed = parseLoginProviders({ raw: await readFile({ plugin, filename: LOGIN_PROVIDERS_FILENAME }) });
-    return parsed.ok ? parsed.descriptors.find(provider => provider.credentialCardTarget === target)?.id : undefined;
-  } catch { return undefined; }
+  return orFallback({
+    work: async () => {
+      const parsed = parseLoginProviders({ raw: await readFile({ plugin, filename: LOGIN_PROVIDERS_FILENAME }) });
+      return parsed.ok ? parsed.descriptors.find(provider => provider.credentialCardTarget === target)?.id : undefined;
+    },
+    fallback: undefined,
+    step: "optional plugin login provider manifest",
+  });
 }
 
 /** Show a sign-in provider's key card the redirect URI the server will actually send, so nobody has to

@@ -1,4 +1,5 @@
 /** @file Why a loopback service refused a request, as text that is safe to log or show the model. */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
@@ -25,8 +26,12 @@ export function refusalReason({ text }: { text: string }, _options = {}): string
  * unreadable body yields an empty reason so that the caller still reports the status.
  * @complexity O(1), at most 4 KiB. */
 export async function responseRefusalReason({ response }: { response: Response }, _options = {}): Promise<string> {
-  try {
-    const { text } = await readFetchResponseText({ response, maxResponseBytes: MAX_REFUSAL_BYTES, result: "details", onLimit: "truncate" });
-    return refusalReason({ text });
-  } catch { return ""; }
+  return orFallback({
+    work: async () => {
+      const { text } = await readFetchResponseText({ response, maxResponseBytes: MAX_REFUSAL_BYTES, result: "details", onLimit: "truncate" });
+      return refusalReason({ text });
+    },
+    fallback: "",
+    step: "loopback refusal body",
+  });
 }

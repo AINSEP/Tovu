@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { SiteConsentService } from "@jini-ai/cookie-consent/site/service";
 import type { ExportReport } from "@tovu/contracts/export-report";
 
@@ -14,9 +15,11 @@ export async function addConsentWarnings({ report, deps }: { report: ExportRepor
   const { siteConsent, ownerPrincipalId } = deps;
   if (!siteConsent || !ownerPrincipalId) return report;
   // An export must never fail because its advice could not be read; the service logs the cause.
-  const problems = await Promise.resolve(ownerPrincipalId)
-    .then(principalId => siteConsent.deploymentWarnings({ principalId, permission: "system.publish" }))
-    .catch(() => [{ message: "Cookie consent could not be checked for this copy. Open the Cookie Consent screen to review it." }]);
+  const problems = await orFallback({
+    work: async () => siteConsent.deploymentWarnings({ principalId: await ownerPrincipalId, permission: "system.publish" }),
+    fallback: [{ message: "Cookie consent could not be checked for this copy. Open the Cookie Consent screen to review it." }],
+    step: "export consent readiness",
+  });
   const consentWarning = [report.consentWarning, ...problems.map(problem => problem.message)].filter(Boolean).join(" ");
   return consentWarning ? { ...report, consentWarning } : report;
 }
