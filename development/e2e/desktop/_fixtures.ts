@@ -1,6 +1,7 @@
 import { makeDirectoryTreeWritable } from '@jini-ai/platform/fs';
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import type { SiteRecord } from "../../../apps/desktop/src/contracts/project.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -422,8 +423,8 @@ export async function clickAppMenuItem(app: ElectronApplication, label: string):
 }
 
 /** The sites list exactly as the renderer gets it from main (status, port, origin). */
-export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
-  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
+export async function listSites(win: Page): Promise<SiteRecord[]> {
+  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<SiteRecord[]> } }).tovuRunner.listSites());
 }
 
 /** True when something answers HTTP on `port` on loopback. */
