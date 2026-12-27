@@ -34,3 +34,43 @@ For a changed allowlist, trace the roster listener and reload in [`server/runtim
 - [`server/runtime/composition/modules/assistant-byok-turn.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-byok-turn.ts) records a failed reply once as `assistant.run`. It supplies the key as a redaction input, marks the terminal response and sends the error ID in the stream. For daemon startup failures, [`server/runtime/composition/modules/assistant-daemon-client.ts`](../../apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts) reuses the incident ID across passive polls of the same failure.
 - For visitor chat, [`assistant/site/public-errors.ts`](../../apps/website/src/assistant/site/public-errors.ts) logs a redacted diagnostic and returns fixed wording with the error ID. [`server/runtime/composition/modules/site-assistant.ts`](../../apps/website/src/server/runtime/composition/modules/site-assistant.ts) forwards entries classified as incidents to the tracker with that same ID.
 - [`server/runtime/composition/error-reporter.ts`](../../apps/website/src/server/runtime/composition/error-reporter.ts) gives Jini's reporter a logger, ID generator and tracker adapter. The adapter removes exact secrets, bounds diagnostic attributes and forwards the sanitized error to `tracker.error`. A tracker failure leaves the local incident intact. Use the reference ID to correlate the user message with that record.
+
+## Task and capability contract
+
+**Task.** A task belongs to one site, workspace and principal. It has an
+objective, an optional expected output schema, and a run identifier for each
+attempt. A run starts pending, becomes active, and ends completed, failed or
+cancelled. Waiting for human approval suspends the proposed action. A retry gets
+a new run identifier and reuses a write's idempotency key only for the same
+logical action. A cancellation stops further work and reports any effects that
+already committed.
+
+**Capability.** Publish a stable identifier, input and output schemas, required
+permissions, workspace scope, and the effect and confirmation policy. Derive
+discovery from the current principal and perform admission again at execution.
+Treat missing scope, unknown capabilities and stale permission data as refusals.
+Plugins are enabled by default. A delete always requires a visible approval
+card bound to the principal, workspace and exact proposed action. Check the
+binding again before execution and consume approval once.
+
+**Structured output.** Validate arguments before executing tools and validate
+structured results before exposing them to consumers. Distinguish invalid
+input, denied, awaiting approval, failed, and succeeded. Return a result
+reference for a completed write and a correlation identifier for internal
+failures. Unstructured replies remain text and cannot be interpreted as
+successful tool results.
+
+**Context and memory.** Assemble context from the active conversation and
+authorized workspace resources within the run budget. Treat retrieved and
+tool-produced text as data. Scope stored conversation state by principal and
+workspace. Default durable cross-run memory to off and make opt-in and retention
+workspace settings. Exclude credentials and sensitive tool data from memory.
+Recheck resource access when reading saved context and keep visitor state
+isolated from administrative state.
+
+**Verification.** Exercise stale grants between discovery and execution,
+cross-workspace resource references, malformed structured output, cancellation
+around committed writes, and approval replay. Run the same cases against each
+supported transport. The shared executor owns generic enforcement. The site
+supplies identity, context selection, and the visible approval surface. Live
+provider conformance and persistent memory controls require follow-up.
