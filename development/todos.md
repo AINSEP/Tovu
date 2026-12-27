@@ -829,7 +829,8 @@ query-performance indexes, not a search subsystem, and do not satisfy the first 
 - [ ] Add plugin observability and fault isolation
 
 ### 10) HTTP/API Server
-- [ ] Decide Fastify vs Hono migration path — no decision made; Express remains
+- [x] Decide the HTTP framework migration path. Keep Express and evaluate Fastify first when
+      migration is justified. See [HTTP framework decision](../docs/architecture/server-and-routes.md#http-framework-decision).
 - [ ] Add request validation and response schema enforcement — ad hoc per-route validation only; no
       schema library adopted (see §24's open Zod evaluation)
 - [ ] Add rate limiting and security headers — per-feature rate limiting exists
