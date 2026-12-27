@@ -1,7 +1,6 @@
 import { makeDirectoryTreeWritable } from '@jini-ai/platform/fs';
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from "@playwright/test";
-import type { SiteRecord } from "../../../apps/desktop/src/contracts/project.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
