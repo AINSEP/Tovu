@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { watchParentDeath } from "@jini-ai/sidecar";
 import { journeyAdminBundle } from "./journey-admin-bundle.mjs";
+import { readPrebuiltJourneyFrontends } from "./prebuilt-journey-frontends.mjs";
 
 // Run inside Playwright's webServer process. Clear owner site/DB/daemon overrides BEFORE loading
 // any application code; retain HOME/PATH and Claude's authentication for the real Local CLI.
@@ -27,6 +28,8 @@ if (target !== "pin-api") {
 
 // `outboundTestOrigins`: harness-written, read only by the `api-site-import` target below.
 const { site, env, apiCwd, outboundTestOrigins } = JSON.parse(readFileSync(manifestPath, "utf8"));
+// The workflow opts into fresh bundles before the isolated server spends its readiness budget.
+const usePrebuiltFrontends = process.env.TOVU_E2E_PREBUILT_FRONTENDS === "1";
 // Capture the runner's shared build owner before clearing inherited site overrides below.
 const adminBuildOwner = process.env.TOVU_E2E_ISOLATED_JOURNEYS
   ? JSON.parse(process.env.TOVU_E2E_ISOLATED_JOURNEYS).runtimeDir : site.runtimeDir;
@@ -41,9 +44,13 @@ Object.assign(process.env, env);
 delete process.env.CLAUDECODE;
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const adminDist = ["packaged", "soak"].includes(target) ? undefined : await journeyAdminBundle({ runtimeDir: adminBuildOwner, repoRoot });
+const sourceRuntime = !["packaged", "soak"].includes(target);
+const prebuilt = sourceRuntime && usePrebuiltFrontends ? readPrebuiltJourneyFrontends({ repoRoot }) : undefined;
+const adminDist = sourceRuntime
+  ? prebuilt?.adminDist ?? await journeyAdminBundle({ runtimeDir: adminBuildOwner, repoRoot })
+  : undefined;
 if (adminDist) process.env.TOVU_ADMIN_DIST = adminDist;
-if (!["packaged", "soak"].includes(target)) process.env.TOVU_SITE_CHAT_DIST = path.join(adminBuildOwner, "site-chat-dist");
+if (sourceRuntime) process.env.TOVU_SITE_CHAT_DIST = prebuilt?.siteChatDist ?? path.join(adminBuildOwner, "site-chat-dist");
 if (target === "soak") {
   // Compiled serve and its daemon must use the same site layout, not fixture DB overrides.
   delete process.env.TOVU_CHAT_DB;
@@ -65,7 +72,7 @@ if (target === "soak") {
   });
   serve.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 } else if (target === "api" || target === "pin-api" || target === "api-site-import" || target === "api-with-site-chat") {
-  if (target === "api-with-site-chat") {
+  if (target === "api-with-site-chat" && !prebuilt) {
     // The migrated public-widget pins test build output. Build once before any test can start,
     // matching the old site-assistant config; no Jini package/dist build is performed.
     // Use the same three configs/order as site-chat's build:local script. React alone leaves

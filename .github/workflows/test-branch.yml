@@ -83,6 +83,7 @@ jobs:
           node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
           development/e2e/__tests__/journey-site-cleanup-reporter.unit.test.ts
           development/e2e/__tests__/bug-pin-site-plan.unit.test.ts
+          development/e2e/__tests__/prebuilt-journey-frontends.unit.test.mjs
       # Warm the exact build once before the shards start. Never cache a passing verdict.
       - &sdk-cache
         uses: actions/cache@v4
@@ -295,6 +296,8 @@ jobs:
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TOVU_E2E_PREBUILT_FRONTENDS: "1"
     steps:
       - uses: actions/checkout@v4
         id: checkout
@@ -319,13 +322,20 @@ jobs:
       - id: chat
         if: ${{ !cancelled() }}
         run: npm ci --prefix apps/site-chat
+      # Vite builds can outlast Playwright's readiness deadline. Build both shipped bundles once.
+      - name: Build the admin frontend
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
+        run: npm run admin:build
+      - name: Build the site assistant frontend
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.chat.outcome == 'success' }}
+        run: npm --prefix apps/site-chat run build
       - *browser-cache
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
-      # Each browser step reports on its own: one red step must not hide the ones after it.
+      # Each browser step reports on its own, including missing frontend artifacts after a failed build.
       - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run test:e2e:attachment-picker -- --project=chromium
       - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
