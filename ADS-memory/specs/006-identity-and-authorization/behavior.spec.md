@@ -187,9 +187,10 @@ different workspaces (they are distinct principals; INV-01 keeps them isolated).
 ### 5.2 How Duplicates Are Handled
 
 WHEN a **user-creation** request would create a duplicate `username` within a workspace, the system
-shall reject it with `RESOURCE_CONFLICT` (409, `details.field = "username"`) and create no row. This
-rule applies to user creation only; **API-key issuance does not create a `username`** and is never
-subject to this constraint (it is gated instead by the INV-07 issuance clamp, § 1.3).
+shall reject it with `RESOURCE_CONFLICT` (409, `details.field = "username"`) and create no row.
+A username rename checks the same workspace reservation. A normalized name held by a different
+active or disabled user returns `RESOURCE_CONFLICT`. A trashed holder returns
+`USERNAME_IN_TRASH` (AC-28). API-key issuance acts on machine principals without usernames.
 
 ### 5.3 Idempotency vs. Deduplication
 
@@ -271,7 +272,7 @@ deleted `roles`/`policies` id (INV-09).
 | `resource_type='post'` grant evaluated with no `entityType` | IF `entityType` is absent while `resource_type` is non-null, THEN the authorizer shall deny (fail-closed) — EC-06, AC-14. | Yes |
 | Non-null uninterpretable `constraint_json` | THEN the authorizer shall deny reason `unconstrained_deny`; the grant is NOT treated as unconstrained — EC-06, AC-09. | Yes |
 | Owner `*` after a feature registers a new permission `x.write` | WHEN `authorize(owner, "x.write")` is evaluated, THEN it shall return `allowed=true`; the same check for `editor` shall deny unless explicitly granted — AC-16. | Yes |
-| Admin attaches built-in `owner` policy to a key | THEN issuance shall be rejected `GRANT_EXCEEDS_ISSUER` — EC-10, AC-15. | Yes |
+| Issuance selects a policy containing the owner wildcard | THEN issuance shall return 400 `VALIDATION_ERROR` and create no key — AC-26. | Yes |
 | Admin holds `content.write` only for `resource_type='post'`, attaches unconstrained `content.write` | THEN issuance shall be rejected `GRANT_EXCEEDS_ISSUER` (conditional hold cannot be widened) — EC-11, AC-15. | Yes |
 | Owner (effective `*`) issues a key attaching any valid policy | THEN issuance shall succeed (the `*` hold satisfies the clamp) — AC-15. | Yes |
 | Demoted/revoked caller replays a previously-successful command id | THEN `authorize()` runs before idempotency and returns 403; no `DUPLICATE_COMMAND`/`changeSetId` disclosed — EC-08, INV-04. | Yes |
