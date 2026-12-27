@@ -41,13 +41,13 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
   private readonly inner: JiniSqliteDbOpsAdapter;
   private readonly copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy">;
   private readonly filePath: string;
-  private readonly live: ContentDb["$client"];
+  private readonly live: ContentDb;
 
   /** `copies` is the coordinator shared with the database-copy retention pass and migration publication. */
   constructor(deps: { db: ContentDb; filePath: string; copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy"> }) {
     this.copies = deps.copies;
     this.filePath = deps.filePath;
-    this.live = deps.db.$client;
+    this.live = deps.db;
     this.inner = new JiniSqliteDbOpsAdapter({
       // `$client` is the raw better-sqlite3 handle Drizzle already returns. The package takes the
       // driver connection directly rather than an object with a `$client` property, so Drizzle's
