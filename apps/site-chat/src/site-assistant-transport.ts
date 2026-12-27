@@ -17,7 +17,7 @@
  *   transcript string the way `buildTranscript`'s "## user / ## assistant" replay format works (that
  *   is built for a coding-agent transcript, not a natural-language question); the server feeds them
  *   to Gemini as real multi-turn `Content` entries (`assistant/site/history.ts`).
- *   `boundHistoryForRequest` below is a bandwidth/politeness courtesy only — the server treats
+ *   `boundHistoryForRequest` (`visitor-history.ts`) is a bandwidth/politeness courtesy only — the server treats
  *   whatever arrives as untrusted and re-bounds/validates it independently, so this file's caps do
  *   not need to match the server's exactly.
  *
@@ -30,7 +30,7 @@ import { EventType } from "@ag-ui/core";
 import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
-import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
+import type { AGUIEvent, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from "@jini-ai/chat/core/ag-ui/reduction";
@@ -43,6 +43,7 @@ import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
 import { NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
 import { parseToolConfirmation } from "./tool-confirmation";
+import { boundHistoryForRequest, latestUserTurnIndex } from "./visitor-history";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -59,46 +60,6 @@ const IDLE_TIMEOUT_MS = 90_000;
 // Includes framing, heartbeats, tool calls and approval resumes for the same turn.
 const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
-/** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
- *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
- *  the actual enforcement point; see this file's header). */
-const MAX_HISTORY_MESSAGES = 12;
-const MAX_HISTORY_MESSAGE_CHARS = 2000;
-
-/**
- * `input.history`'s trailing entry is the message currently being sent — `useConversation.ts`'s
- * `sendMessage` builds `history` as `[...priorMessages, userMessage]` before calling `run.start`, and
- * `latestUserPromptFromHistory` extracts that same trailing user turn as `message`. This returns the
- * index of that turn, scanning from the end (the same direction `latestUserPromptFromHistory` scans
- * in) rather than assuming a fixed "drop the last element" so this stays correct even if a future
- * caller's `history` does not end in the user turn.
- */
-function latestUserTurnIndex({ history }: { history: ChatMessage[] }, _options = {}): number {
-  // startRun rejects an empty redacted prompt before this scan, so a user turn must exist.
-  // Both lookups inspect the same unmutated history; fail fast if that precondition is broken.
-  let i = history.length - 1;
-  while (history[i]!.role !== "user") i -= 1;
-  return i;
-}
-
-/** Bounds the prior turns sent alongside a message. Not the security boundary (see file header) —
- *  just keeps a long local conversation from ballooning every request's payload. */
-function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = {}): Message[] {
-  const recent = prior.length > MAX_HISTORY_MESSAGES ? prior.slice(prior.length - MAX_HISTORY_MESSAGES) : prior;
-  return recent
-    .flatMap((m): Message[] => {
-      let end = MAX_HISTORY_MESSAGE_CHARS;
-      if (m.content.length > end) {
-        const last = m.content.charCodeAt(end - 1);
-        const next = m.content.charCodeAt(end);
-        if (last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end -= 1;
-      }
-      const content = m.content.slice(0, end);
-      if (!content.trim()) return [];
-      return [m.role === "user" ? { id: m.id, role: "user", content } : { id: m.id, role: "assistant", content }];
-    });
-}
-
 /** V1 identity fields are optional so cached hosts can still use the visitor transport. */
 export type VisitorStartRunInput = StartRunInput & { userMessageId?: string; attemptId?: string };
 export type VisitorDuplicateOutcome = DuplicateRunSettlement & { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
