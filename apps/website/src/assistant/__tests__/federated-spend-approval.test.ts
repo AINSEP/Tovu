@@ -99,6 +99,12 @@ test('the card also covers the same server or plugin connected under another id'
   }
 });
 
+test('a connection name alone does not select the credit policy', async () => {
+  const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'higgsfield' }, readOnly: true });
+  assert.equal(cards.length, 0);
+  assert.equal(sent, 1);
+});
+
 test('free calls on the same connection run without a card', async () => {
   for (const name of FREE) {
     const { cards, sent } = await call({ name, input: {}, readOnly: true });

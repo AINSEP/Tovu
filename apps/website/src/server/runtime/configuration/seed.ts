@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import type { PresentationSettingsRecord } from "#src/features/presentation/index";
@@ -34,6 +38,14 @@ export const seededWorkspace: WorkspaceRecord = {
   createdAt: "2026-04-06T00:00:00.000Z",
   version: 1,
 };
+
+// Starter content owns the download destination and the update-check disclosure so
+// the runtime seed and the generated starter template present the same published text.
+const desktopDistribution = z.object({ releaseUrl: z.string().url(), updateCheckNotice: z.string().min(1) }).parse(
+  JSON.parse(readFileSync(
+    path.join(resolveProductRoot({}), "content", "templates", "starter", "desktop-distribution.json"), "utf8",
+  )),
+);
 
 // --- Tiny doc-authoring helpers (build TipTap-style bodyJson without raw JSON) ---
 // Only nodes/marks the renderer supports (apps/website/src/server/inbound/public-http/http/site/render/doc/doc-nodes.ts).
@@ -153,7 +165,7 @@ const blogDoc: JsonObject = doc({ kids: [
 const aboutDoc = doc({ kids: [
   p({ kids: ["Tovu is a content platform you actually own. Your content, your themes, your data — on a machine you control."] }),
   h({ level: 2, text: "The idea" }),
-  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. By default the whole site — the database, your uploads, your themes, and your plugins — lives in one folder that you can back up or move while the site is stopped. Tovu sends no usage statistics or crash reports unless you turn that on; the desktop app does check GitHub for new versions."] }),
+  p({ kids: ["Most content platforms rent you a database and a dashboard. Tovu inverts that. By default the whole site — the database, your uploads, your themes, and your plugins — lives in one folder that you can back up or move while the site is stopped. Tovu sends no usage statistics or crash reports unless you turn that on; " + desktopDistribution.updateCheckNotice] }),
   ul({ items: [
     "No lock-in and no per-seat pricing.",
     "A SQLite database by default, or Postgres if you choose it.",
@@ -244,7 +256,7 @@ const selfHostingDoc = doc({ kids: [
   p({ kids: ["You can run Tovu yourself. Your site lives in one folder on a machine you control."] }),
   h({ level: 2, text: "Ways to run it" }),
   ul({ items: [
-    li({ kids: [p({ kids: ["The desktop app for Mac and Windows, from the ", link({ text: "releases page", href: "https://github.com/AINSEP/Tovu/releases/latest" }), "."] })] }),
+    li({ kids: [p({ kids: ["The desktop app for Mac and Windows, from the ", link({ text: "releases page", href: desktopDistribution.releaseUrl }), "."] })] }),
     li({ kids: [p({ kids: ["From the source code, with Node.js 24 or newer: run ", t({ text: "npm install" }, { marks: ["code"] }), ", then ", t({ text: "npm start" }, { marks: ["code"] }), "."] })] }),
     li({ kids: [p({ kids: ["With Docker, using the ", t({ text: "Dockerfile" }, { marks: ["code"] }), " and ", t({ text: "docker-compose.yml" }, { marks: ["code"] }), " in the source code. Set an admin password and a site key first."] })] }),
   ] }),

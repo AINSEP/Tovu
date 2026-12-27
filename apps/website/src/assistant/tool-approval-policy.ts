@@ -1,3 +1,4 @@
+import { spendsCredits, type ConnectionIdentity } from "./mcp-federation/metered-server-policy.js";
 import { applyApprovalPolicy, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireHumanConfirm } from '../contracts/core/human-confirm.js';
@@ -117,26 +118,6 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
 
 /** `spend` is a remote call that uses up the connected account's paid credits. */
 export type FederatedApprovalClass = ToolApprovalClass | 'spend';
-
-/** No MCP hint declares cost, so each vendor's spending tools are listed here. A connection matches by
- * the server it reaches or the plugin that provisioned it, never by the name an operator gave it.
- * `paid` covers every `generate` tool (image, video, audio, 3D, batch, studio) and the named editors and
- * purchase, including ones only an operator can allow. `priceOnly` tools document `params.get_cost: true`
- * as a quote that submits nothing. */
-const METERED_SERVERS = [{
-  host: 'mcp.higgsfield.ai', pluginId: 'higgsfield-media',
-  paid: /(^|_)generate(_|$)|^(dubbing|create_voice_from_confirmed_audio|motion_control|outpaint_image|reframe|remove_background|upscale(_image|_video)?|canvas_run|confirm_billing_purchase)$/,
-  priceOnly: new Set(['generate_image', 'generate_video', 'generate_3d', 'generate_audio', 'dubbing']),
-}];
-
-type ConnectionIdentity = { sourceHost?: string | undefined; provisionedByPluginId?: string | undefined };
-
-function spendsCredits({ connection, name, args }: { connection: ConnectionIdentity; name: string; args: Record<string, unknown> }, _options = {}): boolean {
-  const server = METERED_SERVERS.find(entry => entry.host === connection.sourceHost || entry.pluginId === connection.provisionedByPluginId);
-  if (!server?.paid.test(name)) return false;
-  const params = { value: args.params };
-  return !(server.priceOnly.has(name) && isNonArrayRecord(params) && params.value.get_cost === true);
-}
 
 /** A remote declaration can add friction, never grant admission or permissions. MCP has no standard
  * publish hint: use the advertised behavior (description/remote name) and actual selected action,
