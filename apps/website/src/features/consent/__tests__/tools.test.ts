@@ -179,8 +179,7 @@ for (const { name, enabled, alreadyPublished, warning, ...rest } of PUBLISH_CARD
   const confirm = f.answer('consent_publish_settings');
   await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
   const card = JSON.stringify(surfaces);
-  const warning = enabled ? 'Visitors will be asked for their consent.' : 'The banner will be off. Optional declared scripts will be held.';
-  assert.ok(card.includes(warning), card);
+  assert.ok(card.includes(warning), `The approval card should include: ${warning}`);
   assert.equal((await f.store.read({})).published?.config.enabled, enabled);
 });
 
