@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { pct } from "@jini-ai/devops/checks/coverage";
-import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage } from "../route-coverage-lib.js";
+import { hasRuntimeCoverageSource, isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage } from "../route-coverage-lib.js";
 
 /**
  * @file Direct coverage for `isIntegrationTestFile` and `isMeasurableRouteFile` — the canonical
@@ -53,41 +53,80 @@ test("isIntegrationTestFile: normalizes backslash path separators before matchin
  * the third entry.
  */
 test("isMeasurableRouteFile: true for a real public-http route file (regression for the 2026-09-03 unmeasured-prefix gap)", () => {
-  assert.equal(isMeasurableRouteFile("apps/website/src/server/inbound/public-http/routes/site/pages.ts"), true);
+  assert.equal(isMeasurableRouteFile({ relPath: "apps/website/src/server/inbound/public-http/routes/site/pages.ts" }), true);
+});
+
+test("coverage includes executable dependency adapters despite their deps.ts basename", () => {
+  for (const file of [
+    "apps/website/src/server/inbound/admin-http/routes/users/deps.ts",
+    "apps/website/src/server/inbound/admin-http/routes/newsletter/deps.ts",
+    "apps/website/src/server/inbound/public-http/routes/members/deps.ts",
+  ]) {
+    assert.equal(isMeasurableRouteFile({ relPath: file }), true, file);
+  }
+});
+
+test("loadRouteCoverage retains counters for an executable deps.ts adapter", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "route-deps-coverage-"));
+  const fixture = path.join(dir, "lcov.info");
+  const file = "apps/website/src/server/inbound/public-http/routes/members/deps.ts";
+  try {
+    writeFileSync(fixture, [`SF:${file}`, "LF:12", "LH:9", "BRF:8", "BRH:3", "FNF:4", "FNH:2", "end_of_record"].join("\n"));
+    assert.deepEqual(loadRouteCoverage({ lcovPath: fixture }), [{ file, lf: 12, lh: 9, brf: 8, brh: 3, fnf: 4, fnh: 2 }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("isMeasurableRouteFile: existing behavior preserved — an admin-http route still matches", () => {
   assert.equal(
-    isMeasurableRouteFile("apps/website/src/server/inbound/admin-http/routes/newsletter/list-campaigns.ts"),
+    isMeasurableRouteFile({ relPath: "apps/website/src/server/inbound/admin-http/routes/newsletter/list-campaigns.ts" }),
     true
   );
 });
 
 test("isMeasurableRouteFile: existing behavior preserved — a co-located __tests__/ path never matches", () => {
   assert.equal(
-    isMeasurableRouteFile(
-      "apps/website/src/server/inbound/public-http/routes/site/__tests__/helpers.ts"
-    ),
+    isMeasurableRouteFile({ relPath: "apps/website/src/server/inbound/public-http/routes/site/__tests__/helpers.ts" }),
     false
   );
 });
 
 test("isMeasurableRouteFile: existing behavior preserved — a type-only types.ts basename never matches", () => {
-  assert.equal(isMeasurableRouteFile("apps/website/src/server/routes/types.ts"), false);
+  assert.equal(isMeasurableRouteFile({ relPath: "apps/website/src/server/routes/types.ts" }), false);
 });
 
 test("isMeasurableRouteFile: excludes test suffixes outside __tests__", () => {
   for (const suffix of ["test", "spec"]) {
-    assert.equal(isMeasurableRouteFile(`apps/website/src/server/routes/pages.${suffix}.ts`), false);
+    assert.equal(isMeasurableRouteFile({ relPath: `apps/website/src/server/routes/pages.${suffix}.ts` }), false);
   }
 });
 
 test("isMeasurableRouteFile: legacy prefix, type-only basenames and sibling prefixes", () => {
-  assert.equal(isMeasurableRouteFile("apps/website/src/server/routes/pages.ts"), true);
+  assert.equal(isMeasurableRouteFile({ relPath: "apps/website/src/server/routes/pages.ts" }), true);
   for (const base of ["deps.ts", "execution-deps.ts"]) {
-    assert.equal(isMeasurableRouteFile(`apps/website/src/server/routes/${base}`), false);
+    assert.equal(isMeasurableRouteFile({ relPath: `apps/website/src/server/routes/${base}` }, { readSource: () => "export type Deps = { siteId: string };" }), false);
   }
-  assert.equal(isMeasurableRouteFile("apps/website/src/server/routes-legacy/pages.ts"), false);
+  assert.equal(isMeasurableRouteFile({ relPath: "apps/website/src/server/routes-legacy/pages.ts" }), false);
+});
+
+test("convention filenames keep runtime imports, factories and side effects in coverage", () => {
+  for (const basename of ["deps.ts", "execution-deps.ts", "types.ts"]) {
+    const file = `apps/website/src/server/routes/${basename}`;
+    for (const text of ["import 'runtime';", "export const deps = () => ({ siteId: 'site' });", "console.log('boot');"]) {
+      assert.equal(isMeasurableRouteFile({ relPath: file }, { readSource: () => text }), true, `${basename}: ${text}`);
+    }
+    assert.equal(isMeasurableRouteFile({ relPath: file }, {
+      readSource: () => "import type { Site } from 'site'; export interface Deps { site: Site }",
+    }), false, basename);
+  }
+});
+
+test("coverage source reads fail closed and ordinary files need no convention check", () => {
+  const failure = new Error("source unavailable");
+  const readSource = () => { throw failure; };
+  assert.throws(() => hasRuntimeCoverageSource({ file: "deps.ts" }, { readSource }), error => error === failure);
+  assert.equal(hasRuntimeCoverageSource({ file: "pages.ts" }, { readSource }), true);
 });
 
 test("loadLcov normalizes records and counters; loadRouteCoverage filters source rows", () => {
@@ -108,7 +147,7 @@ test("loadLcov normalizes records and counters; loadRouteCoverage filters source
       { file: "apps/admin/src/example.ts", lf: 7, lh: 5, brf: 0, brh: 0, fnf: 2, fnh: 1 },
       { file: "apps/website/src/server/routes/__tests__/helpers.ts", lf: 1, lh: 1, brf: 0, brh: 0, fnf: 0, fnh: 0 },
     ]);
-    assert.deepEqual(loadRouteCoverage(fixture), [route]);
+    assert.deepEqual(loadRouteCoverage({ lcovPath: fixture }), [route]);
     assert.equal(pct({ hit: 3, found: 8 }), 37.5);
     assert.equal(pct({ hit: 0, found: 0 }), 100);
     const missing = path.join(dir, "missing.info");
