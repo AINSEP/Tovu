@@ -1560,15 +1560,17 @@ Every site gets a permanent UUID, generated once (owner confirmed 11-06: "Update
 
 ## Admin UI consistency check (owner 2026-10-22, small)
 
-## Cookie Consent — THOROUGH TEST before it loses its SOON tag (owner 2026-10-22 night)
-Nav shows SOON until this passes. Test end-to-end, in Chrome, on a real site, light + dark, desktop + 375px:
-- [ ] Banner on first visit; optional scripts/cookies inert before a choice; privacy link opens the real published Privacy Policy page (auto-created/linked per site, 9ff4f9ee8).
-- [ ] Reject / Accept / per-category Save / Do Not Sell each SAVE FROM THE BANNER UI (JS) — the save bug (form.action shadowed → POST /[object RadioNodeList]) is fixed in Jini 0ca4d2a1; verify after the Jini release lands in Tovu.
-- [ ] Choice persists across reload + other pages; server receipt written (<siteDir>/consent-receipts) and server HTML respects it; GPC denies analytics/marketing.
-- [ ] Reopen via "Cookie preferences" pill and change the choice; policy-version change re-asks; 180-day expiry.
-- [ ] Compact banner look (one Do-Not-Sell control, equal Reject/Accept); owner Custom CSS allowlist (refuses low-contrast schemes like #767676 on white — owner OK'd); admin preview = real banner.
-- [ ] Default ON for every site without an owner choice; explicit OFF wins; static export: only an EXPLICIT owner "on" blocks it (8051f4a17) — check a static deploy of a default-on site ships without a banner.
-- [ ] Cached pages from before consent turned on (public max-age 60 + swr 300) — decide if that window matters.
+## Cookie consent browser verification
+
+Verified on a disposable site served by the production CLI. Consent was explicitly enabled, and an analytics script fixture wrote a marker cookie only when it ran.
+
+- [x] The banner appears on the first visit. The optional script and its cookie stay absent before a choice and after Reject. The Privacy Policy link opens the generated public page.
+- [x] Reject, Accept all, and per-category Save each return a successful receipt from the browser. Accepted analytics runs the optional script. Global Privacy Control keeps it blocked even after Accept all.
+- [x] A choice survives reload and navigation to another page, and a durable receipt is written. Cookie settings reopens the controls and saves a changed choice.
+- [x] The controls fit at desktop and 375 px widths. The mobile check also exercised the theme's dark mode.
+- [x] With consent enabled, the public homepage contains the loader. A fresh loader response is cacheable and sets no cookies. Matching conditional requests return HTTP 304.
+- [ ] A cached homepage from before activation can lack the loader. The origin advertises 60 seconds of freshness plus 300 seconds of stale-while-revalidate. A production cache check and a decision on invalidating existing cached pages remain.
+- [ ] Check regional Do Not Sell, policy-version changes, expiry, custom appearance and admin preview parity, and static exports. The current default is off until an owner enables consent.
 
 ## Cookie banner nits (Chrome check 2026-10-23)
 - Reopened preferences panel has no "Accept all" (only checkboxes + Save); "Reject non-essential" wraps to two lines there. Jini @jini-ai/cms consent UI.
