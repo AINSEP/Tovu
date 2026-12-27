@@ -110,7 +110,7 @@ import { createSitesWorkspace } from "../shared-sites.ts";
 import path from "node:path";
 import { app, BrowserWindow, dialog, shell, Menu, ipcMain, webContents, type WebContents } from "electron";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
-import { ensureDesktopTerms } from "./boot/desktop-terms.ts";
+import { confirmDesktopTerms } from "./boot/desktop-terms.ts";
 import { createElectronUrlCapturePool } from "@jini-ai/desktop-host/electron";
 
 import { DEFAULT_STOP_GRACE_MS } from "../tovu-server.ts";
@@ -616,9 +616,6 @@ function resolveStartupSiteDirs(ctx: SiteOpenCtx): Promise<string[]> {
     resolveOrInitSiteDir } });
 }
 
-/** The Tovu mark on the macOS dock tile — see `dock-icon.ts`. */
-function applyDockIcon(): void { applyDockIconWith({ dock: app.dock, iconPath: APP_ICON_PATH, log: ({ message }) => console.log(message) }); }
-
 /** Reap every `tovu serve` a PREVIOUS launch left running, above the boot-mode split — see
  *  `own-server-boot.ts`'s `reconcileOrphansOnBoot` for why every mode runs it. */
 function reconcileOrphansOnBoot(): Promise<void> {
@@ -796,37 +793,16 @@ function bootAttachMode({ url }: { url: string }): void {
   openSingleWindow({ ports: singleWindowPorts({ openWindow: () => { createWindow({ url }, { title: "Tovu" }); } }) });
 }
 
-function confirmDesktopTerms(): Promise<boolean> {
-  return ensureDesktopTerms({
-    policyPath: path.join(app.getAppPath(), "desktop-terms.json"),
-    receiptPath: path.join(app.getPath("userData"), "desktop-terms-agreement.json"),
-    ports: {
-      open: ({ url }) => shell.openExternal(url),
-      choose: async ({ version }) => {
-        const { response } = await dialog.showMessageBox({
-          type: "info", title: "Terms of Service", message: "Review the Terms of Service",
-          detail: `Version ${version}. Select Agree to continue using this app.`,
-          buttons: ["Read Terms", "Agree", "Quit"], defaultId: 0, cancelId: 2,
-        });
-        // Closing the native dialog is treated the same as selecting Quit.
-        return (["read", "agree", "quit"] as const)[response] ?? "quit";
-      },
-    },
-  });
-}
-
 /** The launch, in order — see `boot-sequence.ts`'s `runDesktopBoot` for why each step sits where it does. */
 async function bootDesktop(): Promise<void> {
   // Native terms must settle before starting background services or showing project windows.
-  if (app.isPackaged && !await confirmDesktopTerms()) {
-    app.quit();
-    return;
-  }
+  if (!await confirmDesktopTerms({ app, dialog, shell })) return;
   await runDesktopBoot({ ports: {
     armQuitSignals,
     initializeProductTelemetry,
     registerAppWideIpc,
-    applyDockIcon,
+    // The app mark on the macOS dock tile is applied during boot.
+    applyDockIcon: () => applyDockIconWith({ dock: app.dock, iconPath: APP_ICON_PATH, log: ({ message }) => console.log(message) }),
     installAppWideMenu,
     startUpdaterInBackground: () => { updateHistory.launched(); desktopUpdater.startInBackground(); },
     reconcileOrphansOnBoot,

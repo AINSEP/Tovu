@@ -1,3 +1,5 @@
+import path from "node:path";
+import type { App, Dialog, Shell } from "electron";
 import { readFile } from "node:fs/promises";
 import { isNonArrayRecord } from "@jini-ai/core/registration-kit";
 import { writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
@@ -83,4 +85,30 @@ export async function ensureDesktopTerms({ policyPath, receiptPath, ports }: {
     }
     await ports.open({ url: terms.url });
   }
+}
+
+export async function confirmDesktopTerms({ app, dialog, shell }: {
+  app: Pick<App, "isPackaged" | "getAppPath" | "getPath" | "quit">;
+  dialog: Pick<Dialog, "showMessageBox">;
+  shell: Pick<Shell, "openExternal">;
+}): Promise<boolean> {
+  if (!app.isPackaged) return true;
+  const accepted = await ensureDesktopTerms({
+    policyPath: path.join(app.getAppPath(), "desktop-terms.json"),
+    receiptPath: path.join(app.getPath("userData"), "desktop-terms-agreement.json"),
+    ports: {
+      open: ({ url }) => shell.openExternal(url),
+      choose: async ({ version }) => {
+        const { response } = await dialog.showMessageBox({
+          type: "info", title: "Terms of Service", message: "Review the Terms of Service",
+          detail: `Version ${version}. Select Agree to continue using this app.`,
+          buttons: ["Read Terms", "Agree", "Quit"], defaultId: 0, cancelId: 2,
+        });
+        // Closing the native dialog is treated the same as selecting Quit.
+        return (["read", "agree", "quit"] as const)[response] ?? "quit";
+      },
+    },
+  });
+  if (!accepted) app.quit();
+  return accepted;
 }

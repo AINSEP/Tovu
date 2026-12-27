@@ -18,7 +18,7 @@ import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
  * that might expose secrets. Registry ownership and production tree cleanup belong to the
  * Node adapter; this host supplies the site-scoped registry path and launch identity.
  */
-import { logSlowReadiness } from "./slow-readiness-log.js";
+import { ensureWithReadinessTiming } from "./slow-readiness-log.js";
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
 import { isDaemonLifecycleLogQuiet } from "./daemon-lifecycle-log.js";
@@ -761,18 +761,7 @@ export async function ensureAssistantDaemonReady(
   if (shutdownRequested) throw new Error("shutting down");
   if (delegated) { await delegated.ready(); return; }
   if (!singleton) throw new Error("the assistant daemon lifecycle is not configured");
-  const askedAt = performance.now();
-  let preparedAt = askedAt;
-  let outcome = "failed";
-  try {
-    await prepareStart?.();
-    preparedAt = performance.now();
-    signal?.throwIfAborted();
-    await singleton.ensureReady({}, { signal });
-    outcome = "ready";
-  } finally {
-    logSlowReadiness({ askedAt, preparedAt, outcome });
-  }
+  await ensureWithReadinessTiming({ prepareStart, signal, ensureReady: () => singleton!.ensureReady({}, { signal }) });
   // Our identity-matched child is live, so a latch from an earlier slow readiness wait is stale.
   clearAssistantDaemonFailure();
 }

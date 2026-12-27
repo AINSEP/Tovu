@@ -6,3 +6,23 @@ export function logSlowReadiness({ askedAt, preparedAt, outcome }: { askedAt: nu
   if (doneAt - askedAt < 2_000) return;
   console.log(`[daemon-supervisor] agent daemon ${outcome} after ${Math.round(doneAt - askedAt)}ms: preparation ${Math.round(preparedAt - askedAt)}ms, start ${Math.round(doneAt - preparedAt)}ms`);
 }
+
+/** Report time spent preparing the daemon separately from time spent waiting for its child. */
+export async function ensureWithReadinessTiming({ prepareStart, ensureReady, signal }: {
+  prepareStart?: () => Promise<void>;
+  ensureReady: () => Promise<unknown>;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const askedAt = performance.now();
+  let preparedAt = askedAt;
+  let outcome = "failed";
+  try {
+    await prepareStart?.();
+    preparedAt = performance.now();
+    signal?.throwIfAborted();
+    await ensureReady();
+    outcome = "ready";
+  } finally {
+    logSlowReadiness({ askedAt, preparedAt, outcome });
+  }
+}
