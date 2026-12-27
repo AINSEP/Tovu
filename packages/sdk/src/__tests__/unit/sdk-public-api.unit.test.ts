@@ -64,6 +64,8 @@ test("hooks v2 §3.1: HOOK_POINTS has exactly one entry, content.entry.beforeSav
       name: "content.entry.beforeSave",
       kind: "filter",
       capability: "hooks.attach",
+      owner: "content",
+      signature: "(entry: Readonly<ContentEntryDraft>, ctx: HookContext) => ExtPatch | Promise<ExtPatch>",
       since: "0.1.0",
       description: "Runs before a content entry is saved; may write into the plugin's own ext.{pluginId} namespace.",
     },

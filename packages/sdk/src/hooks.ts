@@ -44,6 +44,8 @@ export const HOOK_POINTS = Object.freeze([
     name: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
     kind: "filter",
     capability: "hooks.attach",
+    owner: "content",
+    signature: "(entry: Readonly<ContentEntryDraft>, ctx: HookContext) => ExtPatch | Promise<ExtPatch>",
     since: "0.1.0",
     description: "Runs before a content entry is saved; may write into the plugin's own ext.{pluginId} namespace.",
   } as const),
