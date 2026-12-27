@@ -36,6 +36,7 @@ Settings → Privacy → Local access sets Open or Locked for all Desktop sites.
 | Credential 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
 | Desktop MCP 401/403 | Check URL and port in a native client. In Locked, Copy MCP connection under Local access and use its bearer to retry. 403 may be structural. |
 | External MCP expired | `external_mcp_reauth_prompt` |
+| Database warning, schema drift or pending migrations | Load the `database-health` skill from this plugin. |
 
 ## Pitfalls
 - Ask only when two readings lead to different lasting effects. Why: it re-asked about requested writes.

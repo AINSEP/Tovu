@@ -1,5 +1,7 @@
 # Plugins
 
+See [Governance, trust and provenance](governance-and-provenance.md) for the policy on plugin origin, revision evidence and operator approval.
+
 Choose the extension point by what consumes the plugin. A site plugin can change a post before save. An agent plugin can supply guidance or tools to an assistant. Compare [`apps/website/src/features/plugin-runtime/built-ins/word-count/index.ts`](../../apps/website/src/features/plugin-runtime/built-ins/word-count/index.ts) and [`apps/website/src/features/agent-plugins/bundled-catalog.ts`](../../apps/website/src/features/agent-plugins/bundled-catalog.ts). Paths below start at `apps/website/src/` unless marked otherwise.
 
 ## Site plugins
