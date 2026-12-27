@@ -148,7 +148,7 @@ export function siteKeyBootNoticeLines(status: SiteKeyStatus): readonly string[]
       "     defines TOVU_SITE_KEY.",
       `     Otherwise restore the original site key at ${keyPath}, or set TOVU_SITE_KEY.`,
     ] : [
-      "     Open Settings → Secrets to check this site's key.",
+      "     Open Secrets → Site key to check this site's key.",
       "     Restore the original key before using credentials already saved for this site.",
     ]),
     "     New local sites create their own site key automatically when they start.",

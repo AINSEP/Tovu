@@ -112,7 +112,7 @@ test("a missing file target gives desktop recovery steps without launcher comman
   for (const keyFilePath of ["", " ", "."]) {
     const text = siteKeyBootNoticeLines(status({ keyFilePath })).join("\n");
     assert.match(text, /no configured key file/);
-    assert.match(text, /Settings → Secrets/);
+    assert.match(text, /Secrets → Site key/);
     assert.match(text, /Restore the original key/);
     assert.doesNotMatch(text, /key file at|npm run|electron/);
   }
