@@ -9,7 +9,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { bindSiteConsentService } from '../site-consent.js';
 import { registerAdminConsentRoutes } from '../modules/consent.js';
 import { registerAdminSiteShareRoutes } from "#src/server/runtime/composition/modules/system-site-shares";
-import { registerSiteImportRoutes, type SiteImportIncident } from "@jini-ai/cms/admin-http/routes/system/site-imports";
+import { registerSiteImportRoutes, siteImportListRouteSpec, type SiteImportIncident } from "@jini-ai/cms/admin-http/routes/system/site-imports";
 import type { FailureOptions } from "#src/server/inbound/shared/admin-failure";
 import { ImportHistoryUnavailable, mapSqliteError } from "@jini-ai/devops/backup/site/import-index/errors";
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
@@ -326,18 +326,22 @@ export function registerAdminSiteImportRoutes(
     ownerSessionMessage: "Open owner setup in your signed-in browser; passwords are never submitted through an agent tool.",
     originRefusalMessage: "Import owner setup failed: submit this form from the same signed-in Tovu site.",
     maxArchiveBytes: SHARE_LIMITS.maxArchiveBytes, uploadDeadlineMs, uploadIdleMs, setTimeout, clearTimeout,
-    mount: ({ method, path, handle }) => { app[method](path, (req, res) => handle({
-      workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
-      authorize: params => authorizeOrRespond({ res, authorize: deps.authorize, params }),
-      requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
-      noStore: headers => { res.set(headers); }, json: (body, status) => res.status(status).json(body),
-      failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
-      body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),
-      origin: () => req.get("origin"), protocol: () => req.protocol, host: () => req.get("host"),
-      parseZip: options => new Promise<void>((resolve, reject) => express.raw(options)(req, res, error => error ? reject(error) : resolve())),
-      parseForm: options => new Promise<void>((resolve, reject) => express.urlencoded(options)(req, res, error => error ? reject(error) : resolve())),
-      isBuffer: Buffer.isBuffer, onClose: callback => { res.once("close", callback); }, onAborted: callback => { req.once("aborted", callback); },
-      writableEnded: () => res.writableEnded, destroy: () => { req.destroy(); }, setIdleTimeout: (milliseconds, callback) => { req.setTimeout(milliseconds, callback); },
-    })); },
+    mount: ({ method, path, handle }) => {
+      // Copy updates require a staging backend, which this host does not provide.
+      if (method === "post" && path === siteImportListRouteSpec.path + "/:importId/update") return;
+      app[method](path, (req, res) => handle({
+        workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
+        authorize: params => authorizeOrRespond({ res, authorize: deps.authorize, params }),
+        requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
+        noStore: headers => { res.set(headers); }, json: (body, status) => res.status(status).json(body),
+        failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
+        body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),
+        origin: () => req.get("origin"), protocol: () => req.protocol, host: () => req.get("host"),
+        parseZip: options => new Promise<void>((resolve, reject) => express.raw(options)(req, res, error => error ? reject(error) : resolve())),
+        parseForm: options => new Promise<void>((resolve, reject) => express.urlencoded(options)(req, res, error => error ? reject(error) : resolve())),
+        isBuffer: Buffer.isBuffer, onClose: callback => { res.once("close", callback); }, onAborted: callback => { req.once("aborted", callback); },
+        writableEnded: () => res.writableEnded, destroy: () => { req.destroy(); }, setIdleTimeout: (milliseconds, callback) => { req.setTimeout(milliseconds, callback); },
+      }));
+    },
   });
 }
