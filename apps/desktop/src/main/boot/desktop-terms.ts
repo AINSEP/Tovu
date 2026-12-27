@@ -33,12 +33,16 @@ function parseTermsRelease(required: { value: unknown }, _optional = {}): TermsR
   if (typeof version !== "string" || version.trim() === "" || typeof url !== "string") {
     throw new Error("The desktop terms configuration needs a version and an HTTPS address.");
   }
+  return { version, url: termsDocumentUrl({ url }) };
+}
+
+function termsDocumentUrl({ url }: { url: string }, _optional = {}): string {
   const parsed = URL.parse(url);
   // Only open a web document from the release configuration, without embedded sign-in credentials.
   if (parsed?.protocol !== "https:" || parsed.username || parsed.password) {
     throw new Error("The desktop terms configuration needs an HTTPS address without credentials.");
   }
-  return { version, url: parsed.href };
+  return parsed.href;
 }
 
 async function isAccepted({ receiptPath, terms }: { receiptPath: string; terms: TermsRelease }, _optional = {}): Promise<boolean> {
@@ -50,8 +54,8 @@ async function isAccepted({ receiptPath, terms }: { receiptPath: string; terms: 
     if (error instanceof SyntaxError) return false;
     throw error;
   }
-  return typeof receipt === "object" && receipt !== null && "version" in receipt && "url" in receipt
-    && receipt.version === terms.version && receipt.url === terms.url;
+  const candidate = { value: receipt };
+  return isNonArrayRecord(candidate) && candidate.value.version === terms.version && candidate.value.url === terms.url;
 }
 
 /** Resolve the local desktop agreement before launching windows, workers, or background services. */
