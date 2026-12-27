@@ -150,7 +150,9 @@ test("an unknown themeId (a shape rejection decorated with the tool's schema) is
 });
 
 test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malformed, missing and unknown theme ids", { timeout: 5000 }, async () => {
-  for (const input of [{ theme_id: "plain" }, { themeId: 42 }, {}, { themeId: "nope" }]) {
+  // Some runtimes serialize the argument object into a single input field. An empty
+  // object in that envelope still needs the same missing-theme guidance as a plain object.
+  for (const input of [{ theme_id: "plain" }, { themeId: 42 }, {}, { input: "{}" }, { themeId: "nope" }]) {
     const { run, ...deps } = await buildDelegatedToolDeps();
     const app = express();
     app.use(express.json());
