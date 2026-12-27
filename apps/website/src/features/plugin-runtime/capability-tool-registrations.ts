@@ -2,6 +2,7 @@ import { type ToolRegistry, type ToolRegistration } from "@jini-ai/core";
 import { createPluginCapabilityTools, type PluginCapabilityToolDeps as JiniPluginCapabilityToolDeps, type PluginCapabilityToolText } from "@jini-ai/plugins/host";
 import { HOOK_CONTENT_ENTRY_BEFORE_SAVE } from "@tovu/sdk";
 import { pluginRuntimeToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
+import { TOVU_SITE_PLUGIN_IDENTITY_READ } from '../../contracts/core/site-plugin-vocabulary.js';
 import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/assistant-tool-approval-policy";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginBeforeSavePreview } from "#src/features/plugin-runtime/host-binding";
@@ -54,7 +55,7 @@ const CAPABILITY_TOOL_MESSAGES: PluginCapabilityToolText = {
 export type PluginCapabilityToolDeps = JiniPluginCapabilityToolDeps<PostRecord, Parameters<PluginBeforeSavePreview>[1]>;
 
 export const pluginCapabilityTools = createPluginCapabilityTools<PostRecord, Parameters<PluginBeforeSavePreview>[1], 'plugin-capability-result'>({
-  identityNamespace: "tovu",
+  ...TOVU_SITE_PLUGIN_IDENTITY_READ,
   beforeSaveHook: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
   text: CAPABILITY_TOOL_MESSAGES,
   catalog: { domain: "plugin-capability", catalogModule: "features/plugin-runtime/capability-tool-registrations.ts", metadata: toolMetadata },

@@ -10,6 +10,12 @@ import { PLUGIN_SDK_SPECIFIER, pluginManifestFilenames, type PluginManifestReadO
 /** Manifest read policy: the canonical manifest first, then the legacy Tovu manifest name. */
 export const TOVU_SITE_PLUGIN_MANIFEST_READ = { legacyManifestFilenames: ["tovu.plugin.json"] } as const satisfies PluginManifestReadOptions;
 
+/** Identity read policy: the portable `extensions.jini` publisher id first, then the legacy
+ * `extensions.tovu` key. Why: the bundled provider plugins publish their id under `extensions.jini`,
+ * while packages built before the rename still carry `extensions.tovu`; discovery, admission and
+ * capability-tool search must read both the same way, or a bundled provider loses its publisher id. */
+export const TOVU_SITE_PLUGIN_IDENTITY_READ = { identityNamespace: "jini", legacyIdentityNamespace: "tovu" } as const;
+
 /** The legacy SDK bare specifier; the bundled backing package keeps this workspace name for `require.resolve`. */
 export const TOVU_LEGACY_PLUGIN_SDK_SPECIFIER = "@tovu/sdk";
 
