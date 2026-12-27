@@ -432,7 +432,7 @@ test("a registry contributor colliding with a legacy DOMAIN_SLICES id is handled
   const rows = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined,
     options: { contributions, reporter, batchableTools: [] } }).filter((r) => r.descriptor.id === DEMO_CHOICES_TOOL_ID);
   assert.equal(rows.length, 1, "one tool id must resolve to exactly one handler");
-  assert.ok(!rows[0]!.descriptor.description.startsWith("fake tool"), "the legacy demo-choices registration keeps the id");
+  assert.ok(!(rows[0]!.descriptor.description ?? "").startsWith("fake tool"), "the legacy demo-choices registration keeps the id");
   assert.deepEqual(incidents(), [{ step: "Duplicate command", message: "Duplicate command 'assistant_demo_choices': kept demo-choices, skipped domain impersonator" }]);
 });
 
