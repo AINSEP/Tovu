@@ -41,8 +41,8 @@
     "native": ["node:http#default"],
     "reason": "Composition owns the Unix-socket daemon transport under the existing assistant operation."
   },
-  "apps/website/src/platform/db/kernel/drivers/sqlite.ts": {
-    "native": ["better-sqlite3#default"],
+  "apps/website/src/platform/db/kernel/drivers/sqlite-driver.ts": {
+    "native": ["better-sqlite3"],
     "reason": "The SQLite driver injects native access behind the composed database port."
   },
   "apps/desktop/src/admin-dev-proxy.ts": {

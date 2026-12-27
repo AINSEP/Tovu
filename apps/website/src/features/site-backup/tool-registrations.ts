@@ -50,6 +50,10 @@ export const siteBackupAgentToolCatalog: AgentToolDefinition[] = [
   staticOptionsTool,
 ];
 
+/** The refusal codes a timed-link start can return to the model: the codes site_share_create
+ * documents, plus the share size caps. Any other failure reads as UNAVAILABLE. */
+const TIMED_LINK_REFUSAL_CODES = ["INVALID_INPUT", "BUSY", "UNSAFE_FILE", "CANCELLED", "LIMIT_EXCEEDED", "INSUFFICIENT_STORAGE", "UNAVAILABLE"] as const;
+
 /** Jini handles the default and polling variants. For a timed Tovu link use the
  * same backend as POST site-shares, which rechecks the destination at creation. */
 function withShareExpiry({ registration, deps }: { registration: ToolRegistration; deps: TovuSiteBackupDeps }): ToolRegistration {
@@ -75,7 +79,8 @@ function withShareExpiry({ registration, deps }: { registration: ToolRegistratio
         return await backend.create({ principalId, signal: ctx.signal, expiresInDays: choice.days });
       } catch (error) {
         ctx.signal.throwIfAborted();
-        return { ok: false, code: error instanceof SiteShareRefusal ? error.code : "UNAVAILABLE",
+        const code = TIMED_LINK_REFUSAL_CODES.find(known => error instanceof SiteShareRefusal && error.code === known) ?? "UNAVAILABLE";
+        return { ok: false, code,
           message: "Could not create a timed link. Check storage and expiry options in Export Site." };
       }
     },
