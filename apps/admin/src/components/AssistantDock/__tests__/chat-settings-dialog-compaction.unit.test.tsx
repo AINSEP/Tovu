@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
-import { ApiError } from "../../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../../lib/admin-http/assistant-live-chats-api";
 import { ApiError } from "../../../lib/admin-http/request";
 import { settingsApi } from "../../../lib/admin-http/settings-api";
