@@ -95,7 +95,33 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     ...(getPluginHost === undefined ? {} : { lookup: getPluginHost }),
     ...optionalInputs,
   });
-  return core;
+  return { ...core, ...shareInFlightAttach({ core }), beforeSaveHook: core.beforeSaveHook, previewPluginBeforeSave: core.previewPluginBeforeSave };
+}
+
+/** An enable saves the activation row before it attaches, so the activation poll can see the row and
+ * ask for the same plugin while that attach is still loading. The core lets the newest attach win and
+ * fails the older one, which turned the owner's enable into PLUGIN_SETUP_FAILED and removed the row.
+ * A caller that arrives while the same plugin is attaching now waits for that attach instead. A
+ * disable forgets it, so the next enable loads afresh.
+ * @complexity O(1) per call; at most one in-flight entry per plugin.
+ */
+function shareInFlightAttach({ core }: { core: Pick<PluginRuntimeCoreBindings, "onPluginEnabled" | "onPluginDisabled"> }): Pick<PluginRuntimeCoreBindings, "onPluginEnabled" | "onPluginDisabled"> {
+  const attaching = new Map<string, Promise<void>>();
+  return {
+    onPluginEnabled: (pluginId) => {
+      const running = attaching.get(pluginId);
+      if (running) return running;
+      const attach: Promise<void> = core.onPluginEnabled(pluginId).finally(() => {
+        if (attaching.get(pluginId) === attach) attaching.delete(pluginId);
+      });
+      attaching.set(pluginId, attach);
+      return attach;
+    },
+    onPluginDisabled: (pluginId) => {
+      attaching.delete(pluginId);
+      return core.onPluginDisabled(pluginId);
+    },
+  };
 }
 
 /** Tovu's exact runtime wording (tool names, manifest file name, route prefix). */
