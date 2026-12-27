@@ -32,6 +32,13 @@ test("the gateway's toolId names the tool in gateway form, and the gateway itsel
   assert.deepEqual(scan("execute_delegated_tool toolId: 'menus_list'").gatewayForm.map(({ id }) => id), ["menus_list"]);
 });
 
+test("the gateway catches unknown literal IDs even outside familiar tool domains", () => {
+  const result = scan('execute_delegated_tool({ "toolId": "retired.feature", "input": {} })');
+  assert.deepEqual(result.unknownCalls.map(({ token }) => token), ["retired.feature"]);
+  assert.deepEqual(scan('execute_delegated_tool({toolId: "content_read.menu"})').unknownCalls, []);
+  assert.deepEqual(scan('execute_delegated_tool({toolId: "old_string"})').unknownCalls.map(({ token }) => token), ["old_string"]);
+});
+
 test("an id is never found inside a longer id, and a dotted id is matched whole", () => {
   assert.deepEqual(scan("See theme_list_files.").named.map(({ id }) => id), ["theme_list_files"]);
   assert.deepEqual(scan("Read content_read.menu now. Then theme_list.").named.map(({ id }) => id).sort(), ["content_read.menu", "theme_list"]);
