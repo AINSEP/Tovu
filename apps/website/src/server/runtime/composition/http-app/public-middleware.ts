@@ -19,7 +19,7 @@ import { parsePublicJsonBody } from "../../../inbound/shared/json-body-parsers.j
 import { applySiteHttpBaseline } from "../../../inbound/shared/site-http-baseline.js";
 import { applyTrustProxy } from "../../../inbound/shared/trust-proxy.js";
 import { applySiteServingGate } from "../../../inbound/public-http/middleware/site-serving-gate.js";
-import { createPublicPageSecurityHeaders } from "../../../inbound/public-http/middleware/public-page-security-headers.js";
+import { createPublicPageSecurityHeaders, isAdminPath } from "../../../inbound/public-http/middleware/public-page-security-headers.js";
 import { applyPublishedWebMcp } from '../../../inbound/public-http/middleware/published-webmcp.js';
 import { applySiteCookieConsent } from '../../../inbound/public-http/middleware/site-cookie-consent.js';
 import { applyAdminBrowserAnalytics } from '../browser-analytics.js';
@@ -45,7 +45,10 @@ export function applyPublicMiddleware(
   applyTrustProxy({ app });
   if (options.siteListener) applyLocalAdmission({ app, listener: options.siteListener });
   (options.applyDevCors ?? applyDevCors)(app);
-  applySiteHttpBaseline({ app, clock: routeDeps.clock });
+  applySiteHttpBaseline({ app, clock: routeDeps.clock }, {
+    // The admin controls its own page headers and still shares the site-wide request quota.
+    shouldSetPageHeaders: (input) => !isAdminPath(input),
+  });
   // Registered as early as possible — ahead of the serving gate below and every route module — so
   // a request the gate rejects, or a 404 that matches no route at all, is still measured. See
   // `observability-middleware.ts`'s own file header for the full reasoning and for why this is the
