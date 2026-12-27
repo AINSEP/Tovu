@@ -84,8 +84,8 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "trash_empty", reason: "already empties the whole Trash in one call" },
   { toolId: "deployment_ops_unset_secret", reason: `removes a live secret; ${ASKS}` },
   // Server restart, site switch and whole-site actions.
-  { toolId: "sites_update_config", reason: `changes discovery and storage settings; ${ASKS}` },
-  { toolId: "sites_set_home", reason: `changes where new sites can be created; ${ASKS}` },
+  { toolId: "sites_update_config", reason: SINGLETON },
+  { toolId: "sites_set_home", reason: SINGLETON },
   { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
   { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
   { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },

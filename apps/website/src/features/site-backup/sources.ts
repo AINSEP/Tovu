@@ -38,7 +38,7 @@ const MIB = 1024 * 1024;
 /** This tool's own caps, checked before anything is uploaded, so one call cannot hold an unbounded
  *  number of blob uploads open against the site's own request budget. The host's per-file limit is
  *  not here: the host's plugin declares it (`SiteBackupHostLimit`). */
-export const SITE_BACKUP_LIMITS = { maxTotalBytes: 1024 * MIB, maxFiles: 3000 } as const;
+export const SITE_BACKUP_LIMITS = { maxTotalBytes: 5 * 1024 * MIB, maxFiles: 10_000 } as const;
 
 /** Where the manifest lives inside the backup folder. */
 export const SITE_BACKUP_MANIFEST_PATH = "tovu-backup.json";

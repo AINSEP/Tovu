@@ -19,7 +19,7 @@ const SCAN_EVERY_ENTRY: BundledExportFilePolicy = async () => "scan";
 const SHARE_ZIP_HOST: ShareZipHost = {
   limits: SHARE_LIMITS,
   archiveTooLargeMessage: "Share exceeds the 300 MiB ZIP archive cap.",
-  manifestTooLargeMessage: "Share manifest exceeds 2 MiB.",
+  manifestTooLargeMessage: "Share manifest exceeds 8 MiB.",
   checkShareLimits, requireShareSecretFree, claimSharePath, buildArchiveManifest, runtimeToArchivePath, archiveSecretScanPath, readPlannedFile, staticDownloadLayout,
   // The bundled-file policy is injected per export by the host composition root (share backend's
   // `createBundledFilePolicy`); a caller that supplies none scans every entry, never skips one.

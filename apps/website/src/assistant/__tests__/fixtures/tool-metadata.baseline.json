@@ -3934,12 +3934,12 @@
       "confirmation": "direct"
     },
     "sites_update_config": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "sites_set_home": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "sites_start_site": {
       "class": "edit",
@@ -4116,8 +4116,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "sites_update_config",
-    "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back"
@@ -4227,8 +4225,6 @@
     "site_update_apply",
     "site_storage_cleanup",
     "routine_delete",
-    "sites_update_config",
-    "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back",
@@ -4306,8 +4302,6 @@
     "site_update_apply",
     "site_storage_cleanup",
     "routine_delete",
-    "sites_update_config",
-    "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back"

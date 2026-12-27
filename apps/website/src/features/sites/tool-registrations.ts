@@ -1,4 +1,3 @@
-import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
 import { sitesAdminMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
@@ -334,34 +333,17 @@ async function admitSettings({ deps, ctx, permission }: { deps: SitesAdminToolDe
   await requireSitesAdminPermission({ deps, ctx, permission });
 }
 
-function settingsConfirmation({ action, prepared }: { action: SitesSettingsAction; prepared: Record<string, unknown> }, _optional = {}): HumanConfirmSpec {
+function settingsHandler({ deps, action }: { deps: SitesAdminToolDeps; action: SitesSettingsAction }, _optional = {}): ToolHandler {
   const home = action === "home";
-  return {
-    toolId: home ? SET_HOME : UPDATE_CONFIG, errorCode: "SITES_SETTINGS",
-    title: home ? "Change the local Sites home?" : "Change local Sites settings?",
-    description: "These settings change where the host can discover or create local sites.",
-    details: Object.entries(prepared).map(([label, value]) => ({ label, value: JSON.stringify(value) ?? "" })),
-    confirmLabel: "Save Sites settings",
+  return async ctx => {
+    await admitSettings({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+    const input = structuredClone(requireInputRecord({ input: ctx.input }));
+    refuseUnexpectedKeys({ input, allowed: home ? ["path"] : ["sitesHome", "siteRoots", "databases"] });
+    if (!Object.keys(input).length) throw new ToolInputError({ message: "Provide the Sites settings to change." });
+    const prepared = deps.validateSettings({ action, input });
+    ctx.signal.throwIfAborted();
+    return deps.saveSettings({ action, input: prepared }, { signal: ctx.signal });
   };
-}
-
-function settingsHandler({ deps, surfaces, action }: { deps: SitesAdminToolDeps; surfaces: ChatDeleteSurfaceDeps; action: SitesSettingsAction }, _optional = {}): ToolHandler {
-  const home = action === "home";
-  return approvalToolHandler({ surfaces,
-    prepare: async ({ ctx }) => {
-      await admitSettings({ deps, ctx, permission: SITES_WRITE_PERMISSION });
-      const input = structuredClone(requireInputRecord({ input: ctx.input }));
-      refuseUnexpectedKeys({ input, allowed: home ? ["path"] : ["sitesHome", "siteRoots", "databases"] });
-      if (!Object.keys(input).length) throw new ToolInputError({ message: "Provide the Sites settings to change." });
-      return deps.validateSettings({ action, input });
-    },
-    describe: ({ prepared }) => settingsConfirmation({ action, prepared }),
-    run: async ({ ctx, prepared }) => {
-      await admitSettings({ deps, ctx, permission: SITES_WRITE_PERMISSION });
-      ctx.signal.throwIfAborted();
-      return deps.saveSettings({ action, input: prepared }, { signal: ctx.signal });
-    },
-  }, { flag: "saved" });
 }
 
 function lifecycleHandler({ deps, action }: { deps: SitesAdminToolDeps; action: Exclude<SitesLifecycleAction, "delete"> }, _optional = {}): ToolHandler {
@@ -413,8 +395,8 @@ export function buildSitesAdminRegistrations(
         await admitSettings({ deps, ctx, permission: "system.read" });
         return deps.getConfig({}, { signal: ctx.signal });
       },
-      [UPDATE_CONFIG]: settingsHandler({ deps, surfaces, action: "config" }),
-      [SET_HOME]: settingsHandler({ deps, surfaces, action: "home" }),
+      [UPDATE_CONFIG]: settingsHandler({ deps, action: "config" }),
+      [SET_HOME]: settingsHandler({ deps, action: "home" }),
       sites_start_site: lifecycleHandler({ deps, action: "start" }),
       sites_stop_site: lifecycleHandler({ deps, action: "stop" }),
       sites_trash_site: lifecycleHandler({ deps, action: "trash" }),

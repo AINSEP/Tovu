@@ -322,7 +322,7 @@ test("a live signal lets the share encode", { timeout: 120000 }, async () => {
 // this runtime's own tag), so it pads the manifest; the site name is capped at 200 characters.
 test("a manifest over 2 MiB is refused before encoding", { timeout: 120000 }, async () => {
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 2 MiB."));
+  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 8 MiB."));
   assert.equal(calls.length, 0);
 });
 
@@ -339,7 +339,7 @@ test("the file cap counts the manifest itself after every entry is scanned", { t
   const bufferedFiles = [SETTINGS, ...Array.from({ length: SHARE_LIMITS.maxFiles - 2 }, (_, index) => ({ path: `themes/f${index}`, content: Buffer.from("x") }))];
   const progress = { filesDone: 0, filesTotal: SHARE_LIMITS.maxFiles, bytesDone: 0, bytesTotal: 0 };
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports."));
+  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 10,000-file cap. Reduce the site or wait for streaming exports."));
   assert.deepEqual({ scanned: progress.filesDone, encoded: calls.length }, { scanned: SHARE_LIMITS.maxFiles, encoded: 0 });
 });
 

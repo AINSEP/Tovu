@@ -11,12 +11,11 @@ test("site transfer preserves the agent pause while leaving blob cleanup work on
 test("archive naming cannot change the file cap", () => {
   const check = (path: string, mib: number) => checkShareLimits({ files: [{ path, bytes: mib * 1024 * 1024 }] });
   for (const path of ["themes/example.pdf", "media/example.png", "media/blob"]) {
-    assert.throws(() => check(path, 65), /64 MiB ordinary-file cap/);
+    assert.throws(() => check(path, 101), /100 MiB ordinary-file cap/);
   }
   for (const path of ["media/example.pdf", "media/example.docx", "media/example.txt"]) {
-    assert.doesNotThrow(() => check(path, 64));
-    assert.throws(() => check(path, 64 + 1 / (1024 * 1024)), /64 MiB ordinary-file cap/);
-    assert.throws(() => check(path, 100), /64 MiB ordinary-file cap/);
-    assert.throws(() => check(path, 101), /64 MiB ordinary-file cap/);
+    assert.doesNotThrow(() => check(path, 100));
+    assert.throws(() => check(path, 100 + 1 / (1024 * 1024)), /100 MiB ordinary-file cap/);
+    assert.throws(() => check(path, 101), /100 MiB ordinary-file cap/);
   }
 });

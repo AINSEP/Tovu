@@ -6,6 +6,7 @@ import {
   refuseDedicatedSettingReset as refuseResetWithPolicies, set as setWithPolicies,
   type SiteSettingsSetFn, type SiteSettingsWritePolicies,
 } from "@jini-ai/cms/settings/site/site-title-write";
+import { MAIL_PROVIDER_NAMESPACE, MAIL_TEST_MODE_KEY, parseMailTestMode } from "@jini-ai/cms/settings/site/mail-provider";
 
 import type { VisitorToolsHostContract } from "@jini-ai/cms/settings/site/visitor-tools-contract";
 
@@ -60,6 +61,10 @@ export const set: SiteSettingsSetFn = async (required, optional = {}) => {
   const { namespace, key, value } = required.input;
   if (namespace === DISPOSABLE_RETENTION.namespace && key === DISPOSABLE_RETENTION.key && parseDisposableRetentionDays({ value }) === undefined) {
     throw new ValueValidationFailedError("Enter a whole number of days, or 0 to turn off automatic cleanup.");
+  }
+  // An unrecognised shape reads back as "off", which would silently send real mail.
+  if (namespace === MAIL_PROVIDER_NAMESPACE && key === MAIL_TEST_MODE_KEY && parseMailTestMode({ value }).mode !== (value as { mode?: unknown } | null)?.mode) {
+    throw new ValueValidationFailedError('Mail test mode is {"mode":"off"}, {"mode":"capture"} or {"mode":"redirect","to":"an email address"}.');
   }
   return setWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES }, optional);
 };
