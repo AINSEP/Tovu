@@ -76,11 +76,12 @@ async function delegatedHarness() {
 }
 
 /** The refusal names the bad field (never its value) plus the command contract; the per-field detail repeats it. */
-function assertInvalidArgument(result: Awaited<ReturnType<typeof delegatedToolExecuteRoute.handle>>, field: string) {
+function assertInvalidArgument(result: Awaited<ReturnType<typeof delegatedToolExecuteRoute.handle>>, field: "kind" | "status") {
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.error.code, "BAD_REQUEST");
-  assert.equal(result.error.message, `Invalid command arguments. Field "/${field}" does not meet the input requirements. Resend the corrected input shown in the command contract.`);
+  const values = field === "kind" ? '["post","page"]' : '["draft","published"]';
+  assert.equal(result.error.message, `Invalid command arguments. Field "/${field}" does not meet the input requirements: it must be one of ${values}. Resend the corrected input shown in the command contract.`);
   const { command: _command, ...perField } = (result.error as unknown as { details: { command: unknown } }).details;
   assert.match(JSON.stringify(perField), new RegExp(field));
 }

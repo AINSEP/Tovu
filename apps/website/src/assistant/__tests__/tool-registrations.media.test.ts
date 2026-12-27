@@ -245,6 +245,7 @@ test("a tool result is an explicit model-facing view: workspaceId/timestamps dro
   assert.deepEqual(Object.keys(found).sort(), [
     "alt",
     "caption",
+    "captions",
     "createdBy",
     "credit",
     "cssClass",
@@ -262,6 +263,7 @@ test("a tool result is an explicit model-facing view: workspaceId/timestamps dro
   assert.equal("createdAt" in found, false);
   assert.equal("updatedAt" in found, false);
   assert.equal(found.status, "active");
+  assert.equal(found.captions, null);
   // Owner-approved z3 list contract: only safe origin metadata reaches the model.
   assert.deepEqual(found.source, { kind: "upload" });
   // c321cd0ca / @jini-ai/cms 0.4.2: every media tool view names the principal that created the asset.

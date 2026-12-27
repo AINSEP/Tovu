@@ -272,7 +272,7 @@ test("members_list refuses a bad limit and an unknown afterId with the real reas
   // -5 and 0 are repaired to the nearest bound by the declared clamp (below); only a non-integer is refused.
   // -0.5 is also under the declared minimum of 1, so its refusal names that second fault too.
   const wrongType = 'Field "/limit" has the wrong type. Expected integer and received number.';
-  for (const [limit, faults] of [[1.5, wrongType], [2.5, wrongType], [-0.5, `${wrongType} Field "/limit" does not meet the input requirements.`]] as const) {
+  for (const [limit, faults] of [[1.5, wrongType], [2.5, wrongType], [-0.5, `${wrongType} Field "/limit" does not meet the input requirements: it must be at least 1.`]] as const) {
     const result = await call(harness, "members_list", { limit });
     assert.equal(result.ok, false);
     if (result.ok) return;
