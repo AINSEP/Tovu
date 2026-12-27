@@ -18,7 +18,7 @@
  * differs from its package's plugin name, and a `jini-*.json` contribution that names a payload file
  * the folder does not carry. Production boot only warns (`bootstrap.ts`).
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -137,7 +137,26 @@ function addSelectedPackages({ repoRoot, selection, composed, packagesRoot }, { 
       throw new Error(`Agent plugin '${pluginId}' is both in content/agent-plugins and in a selected package; keep one copy.`);
     }
     renameSync(path.join(packagesRoot, pluginId), target);
+    projectBundledAgentPluginMcp({ pluginDir: target });
   }
+}
+
+/** Apply the site's MCP projection to a copied package. A desktop OAuth proxy takes a credential
+ * supplied by the desktop host on each call. Site federation provisions every declared stdio server,
+ * so carrying such a proxy here would start it without its host's credential broker.
+ * @complexity O(n) in desktop OAuth declarations, plus reading and writing the copied config.
+ */
+export function projectBundledAgentPluginMcp({ pluginDir }, _optional = {}) {
+  const manifest = JSON.parse(readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
+  const desktopOAuth = Object.values(manifest.extensions?.difm?.oauth ?? {});
+  if (desktopOAuth.length === 0) return;
+  const file = path.join(pluginDir, 'mcp.json');
+  if (!existsSync(file)) return;
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  const removed = desktopOAuth.filter(connection => config.mcpServers?.[connection?.proxyServer]?.type === 'stdio');
+  if (removed.length === 0) return;
+  for (const { proxyServer } of removed) delete config.mcpServers[proxyServer];
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
 
 /** Plugin folders of a composed root: directories that hold a `plugin.json` (skips `__tests__`).
