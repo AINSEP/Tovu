@@ -77,9 +77,11 @@ provider conformance and persistent memory controls require follow-up.
 
 ## External MCP access to site tools
 
-The first external transport should be an authenticated HTTP endpoint on the
-admin listener. Use the shared MCP transport and the existing access-token
-validator, then resolve the token to a principal and workspace. Keep the
+Set `ADMIN_MCP_HTTP=on` on a serving process with the admin assistant enabled
+to mount the stateless Streamable HTTP endpoint at `/api/admin/v1/mcp`.
+Send an admin API key as a Bearer credential. The endpoint uses the shared
+transport and resolves the key to its principal in the serving workspace.
+The pilot publishes `content_read.workspace` for keys with `workspace.manage`. Keep the
 per-launch desktop bridge credentials scoped to their child processes. Access
 tokens and connection IDs must stay out of tool inputs and diagnostics.
 
@@ -98,6 +100,6 @@ on this surface until that approval flow is implemented and verified.
 
 The shared MCP package owns transport and catalog bridging. The host supplies
 token verification, workspace resolution and presentation of approval cards.
-Before mounting the endpoint, test revocation between listing and calling,
-cross-workspace isolation, and rejection of a call that requires a missing
-approval. Verify protocol interoperability with an independent client.
+The pilot tests revocation, cross-workspace isolation, lack of a grant, and
+write refusal using an independent MCP client. Before enabling writes, test
+that a missing or replayed approval leaves the site unchanged.

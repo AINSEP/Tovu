@@ -42,6 +42,7 @@ function optionalPort({ description, allowZero }: { description: string; allowZe
 // `HOST`/`JINI_BIND_HOST`) are never unioned or aliased across groups.
 const TOVU_ENV_GROUPS = {
   website: defineEnvSchema({ vars: {
+    ADMIN_MCP_HTTP: optionalText({ description: "enables external read-only admin MCP when set to on." }),
     PORT: optionalPort({ description: "must be a whole number from 1 to 65535 when set (the website listener port).", allowZero: false }),
     TOVU_START_AUTO_PORT: optionalText({ description: "is the launcher's explicit auto-port request; '1' turns it on." }),
     TOVU_HOST: optionalText({ description: "is the address the website listener binds to." }),

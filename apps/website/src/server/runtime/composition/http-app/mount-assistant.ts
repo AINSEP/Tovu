@@ -4,6 +4,7 @@
  * handed in by `createApp`. Registration order is behaviour. Moved verbatim out of `app.ts`.
  */
 
+import { registerAdminMcp } from "../modules/admin-mcp.js";
 import { createAssistantModule } from "../modules/assistant.js";
 import { createAssistantChatsModule } from "../modules/assistant-chats.js";
 import { createAssistantSettingsModule } from "../modules/assistant-settings.js";
@@ -48,6 +49,11 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // the SAME field, so a second, separate read here could never end up disagreeing with what that
   // response reports.
   const adminAssistantEnabled = routeDeps.adminAssistantEnabled;
+  // The machine endpoint is an opt-in on serving apps with the admin assistant enabled.
+  if (adminAssistantEnabled && options.activateAssistantFederation && process.env.ADMIN_MCP_HTTP === "on") {
+    registerAdminMcp({ router: internalRouter, deps: routeDeps, surface: byokAssistantModule.toolSurface, reporter });
+  }
+
 
   // ADR-049: the admin assistant's tool-execution/run surface, composed from the published
   // `@jini-ai/core` + `@jini-ai/daemon` + `@jini-ai/node-host` kernel — see `src/assistant/`.
