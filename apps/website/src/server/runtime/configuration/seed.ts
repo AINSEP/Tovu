@@ -111,9 +111,7 @@ function seededPost(
   };
 }
 
-// --- The welcome post a new site starts with, written for its owner ---
-//
-// A route test depends on id "post-home" / slug "welcome".
+// --- The original welcome post (a route test depends on id "post-home" / slug "welcome") ---
 
 const welcomeDoc: JsonObject = doc({ kids: [
   p({ kids: ["This is your first post. It is listed on your Blog page. To change it, open ", t({ text: "Posts" }, { marks: ["bold"] }), " in the admin and choose Welcome to Tovu. When you no longer need it, delete it."] }),

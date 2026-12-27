@@ -411,8 +411,7 @@ async function readDaemonRefusal({ response }: { response: globalThis.Response }
   try {
     const text = await readSmallBody({ reader });
     if (text === undefined) return undefined;
-    const body = JSON.parse(text) as { code?: unknown; error?: { code?: unknown } } | null;
-    const code = body?.code ?? body?.error?.code;
+    const { code } = decodeApiError({ body: JSON.parse(text) });
     return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
   } catch {
     return undefined;

@@ -33,7 +33,8 @@ export interface Watch extends CheckpointWatch {
   retainedEvents: AgentEvent[];
   /** The daemon's position of the last applied frame; a reconnect asks for what follows it. */
   replayCursor?: string;
-  /** Split-echo-line memory for the current replay; reset with `events` when a replay restarts. */
+  /** Split-echo-line memory for the current connection; reset with `events` on every replay.
+   * A cursor-based resume continues that replay and keeps the existing carry. */
   frameCarry?: RunFrameCarry;
   failed: boolean;
 }

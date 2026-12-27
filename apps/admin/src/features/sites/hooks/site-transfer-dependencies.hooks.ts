@@ -91,7 +91,8 @@ async function readDownloadRefusal({ href }: { href: string }, _options?: Record
   };
 }
 
-/** Preserve only the public refusal fields, from the shared envelope or the older flat one; malformed warning payloads remain an empty list. */
+/** Preserve only the public refusal fields; malformed warning payloads remain an empty list.
+ * Accepts the shared envelope and the older flat response. */
 function downloadRefusalDetails(body: { credentialWarnings?: unknown }) {
   const { code, message, details } = decodeApiError({ body }, { fallbackMessage: "" });
   const warnings = (details as { credentialWarnings?: unknown } | undefined)?.credentialWarnings ?? body.credentialWarnings;
