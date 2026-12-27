@@ -17,7 +17,10 @@ import { describeError, observeAdminDto, observeCapabilityTools, observeDeclarat
  */
 
 const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
-const FIXTURE_SHA256 = "6fd502d4676ca2eaa0c873ba55f2f3d5268db72e3b218d38290c088d060b347a";
+// Re-pinned for the reviewed edits since the recording: a6a49c29 (plugins_set_enabled copy drops the ADR
+// reference) and capabilityTools only, for c5127235 (Jini 0.7.33 adds inputExample and usageNotes to
+// capability descriptors) and bd06693b (Jini 0.7.44 keeps the evaluator's diagnostic out of a refusal).
+const FIXTURE_SHA256 = "0e08d10036b5cd7372c72fc881f7b9985221ad2f2a02f901777346e2ec35a7a5";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 

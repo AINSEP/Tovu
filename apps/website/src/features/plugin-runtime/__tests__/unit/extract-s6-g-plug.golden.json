@@ -1004,6 +1004,7 @@
       {
         "id": "plugin_capability_word_count",
         "description": "Reads content metrics and other data the installed 'Word Count' plugin has already computed and stored for one existing post or page. This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled. Plugin discovery: tovu/word-count word count reading-time content-metrics. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Word Count' was enabled), plus a note explaining why, rather than failing the call.",
+        "usageNotes": "Use the actual entry ID from the host's content catalog.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -1017,6 +1018,9 @@
               "description": "The post/page id to read this plugin's computed field(s) for, as returned by content_post_search, content_post_list, or content_post_get."
             }
           }
+        },
+        "inputExample": {
+          "postId": "example-entry"
         },
         "readOnly": true,
         "sideEffects": "none",
@@ -1030,6 +1034,7 @@
       {
         "id": "plugin_capability_content_analyzer",
         "description": "Runs the installed 'Content Analyzer' plugin on one existing post or page right now and returns its fresh result (nothing is saved). Analyze this post's SEO: overall content score 0-100 from title length, meta description length, image alt text, heading order, a single H1, word count and subheadings — recomputed every time the post is saved while this plugin is enabled. Word count of the post's body text (headings excluded), measured by the SEO content analyzer on every save. Estimated reading time in minutes (word count / 200, rounded up) for this post, from the SEO content analyzer. Readability of this post: Flesch reading ease 0-100 (higher is easier to read), from the SEO content analyzer. Plain-English SEO and readability summary of this post — score, word count, reading time, readability, and what to fix (title, meta description, headings, alt text) — use it to analyze this page for the owner. Full content analysis report as JSON: every SEO check with its numbers, readability grade, reading time, and a table of contents of the post's headings with anchors. Plugin discovery: tovu/content-analyzer seo accessibility content analysis content-analysis. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. JSON-valued fields (such as a report) come back already parsed.",
+        "usageNotes": "Use the actual entry ID from the host's content catalog.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -1044,6 +1049,9 @@
             }
           }
         },
+        "inputExample": {
+          "postId": "example-entry"
+        },
         "readOnly": true,
         "sideEffects": "none",
         "metadata": {
@@ -1056,6 +1064,7 @@
       {
         "id": "plugin_capability_read_time",
         "description": "Reads content metrics and other data the installed 'Read Time' plugin has already computed and stored for one existing post or page. The 'Read Time' plugin's 'ext.read-time.minutes' value (integer), written whenever a post is saved while this plugin is enabled. Plugin discovery: unknown/read-time. Requires an existing postId — call content_post_search, content_post_list, or content_post_get first if you do not already have one. Returns null for any field this plugin has not written yet for that post (for example, one never saved since 'Read Time' was enabled), plus a note explaining why, rather than failing the call.",
+        "usageNotes": "Use the actual entry ID from the host's content catalog.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -1069,6 +1078,9 @@
               "description": "The post/page id to read this plugin's computed field(s) for, as returned by content_post_search, content_post_list, or content_post_get."
             }
           }
+        },
+        "inputExample": {
+          "postId": "example-entry"
         },
         "readOnly": true,
         "sideEffects": "none",
@@ -1179,7 +1191,7 @@
       },
       "permissionDenied": {
         "status": "failed",
-        "error": "principal 'principal-1' is not authorized for 'content.read' (nope)"
+        "error": "You are not allowed to do this. Required permission: content.read."
       }
     },
     "authorizeCalls": [
