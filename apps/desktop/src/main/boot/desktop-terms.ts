@@ -1,0 +1,81 @@
+import { readFile } from "node:fs/promises";
+import { writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
+
+interface TermsRelease {
+  version: string;
+  url: string;
+}
+
+type TermsChoice = "read" | "agree" | "quit";
+
+interface DesktopTermsPorts {
+  choose: (terms: TermsRelease) => Promise<TermsChoice>;
+  open: (input: { url: string }) => Promise<void>;
+}
+
+async function readOptionalJson({ filePath }: { filePath: string }, _optional = {}): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  } catch (error) {
+    // An absent policy means this build has no configured agreement. Other read errors must surface.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+function parseTermsRelease({ value }: { value: unknown }, _optional = {}): TermsRelease {
+  // Release configuration is optional, but a supplied document must have a reviewable version and address.
+  if (typeof value !== "object" || value === null || !("version" in value) || !("url" in value)) {
+    throw new Error("The desktop terms configuration is invalid.");
+  }
+  const { version, url } = value;
+  if (typeof version !== "string" || version.trim() === "" || typeof url !== "string") {
+    throw new Error("The desktop terms configuration needs a version and an HTTPS address.");
+  }
+  const parsed = URL.parse(url);
+  // Only open a web document from the release configuration, without embedded sign-in credentials.
+  if (parsed?.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("The desktop terms configuration needs an HTTPS address without credentials.");
+  }
+  return { version, url: parsed.href };
+}
+
+async function isAccepted({ receiptPath, terms }: { receiptPath: string; terms: TermsRelease }, _optional = {}): Promise<boolean> {
+  let receipt: unknown;
+  try {
+    receipt = await readOptionalJson({ filePath: receiptPath });
+  } catch (error) {
+    // A corrupted receipt cannot prove consent. Offer the agreement again so it can be repaired.
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  return typeof receipt === "object" && receipt !== null && "version" in receipt && "url" in receipt
+    && receipt.version === terms.version && receipt.url === terms.url;
+}
+
+/** Resolve the local desktop agreement before launching windows, workers, or background services. */
+export async function ensureDesktopTerms({ policyPath, receiptPath, ports }: {
+  policyPath: string;
+  receiptPath: string;
+  ports: DesktopTermsPorts;
+}, _optional = {}): Promise<boolean> {
+  const config = await readOptionalJson({ filePath: policyPath });
+  // Development and release builds without an owner-approved agreement have no first-run prompt.
+  if (config === undefined) return true;
+  const terms = parseTermsRelease({ value: config });
+  // An existing receipt applies only to this edition of the agreement in this desktop profile.
+  if (await isAccepted({ receiptPath, terms })) return true;
+
+  // Reading opens the user's browser and brings them back to the same explicit choice.
+  for (;;) {
+    const choice = await ports.choose(terms);
+    // Closing or declining must leave no receipt and stop launch.
+    if (choice === "quit") return false;
+    // Only an explicit Agree click can persist acceptance.
+    if (choice === "agree") {
+      await writeJsonFileAtomicAsync({ filePath: receiptPath, data: terms }, { createParent: true, mode: 0o600 });
+      return true;
+    }
+    await ports.open({ url: terms.url });
+  }
+}
