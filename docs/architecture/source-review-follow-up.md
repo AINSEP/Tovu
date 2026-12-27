@@ -29,3 +29,18 @@ The static theme containment check counted a bare tag rule under a feature condi
 - Seed content drift and static theme guard checks.
 
 The commit inventory is a sampling frame. A complete review of the skipped historical commits, including prose, content and design changes, remains open.
+
+## Error handling and dependency audit
+
+Reviewed the integrated revision `96192ad268`.
+
+| Finding | Current evidence |
+| --- | --- |
+| Run-store failure reported as invalid JSON | The tool-execution integration test forces a store failure and verifies HTTP 500 for execution and catalog reads. It passed. |
+| Provider proxy streams upstream error text | The installed shared route reports the provider error to the host and sends a fixed message with a request ID. |
+| Memory dependency failures reported as bad requests | The installed memory routes report store failures through the host with a fixed message and request ID. Input validation retains its own response. |
+| Four failing integration cases | The original case names were unavailable. The cases still need to be identified before their status can be verified. |
+| Effective-settings request returns HTTP 400 | The route requires a namespace and the client rejects a blank namespace before sending the request. The admin integration checks passed. |
+| Type-only circular dependencies | The dependency report still shows loops through type-only imports, including federation and newsletter examples. A tracker issue records the follow-up. |
+| Missing boot failure cause | The desktop boot reporter records the original error and returns an incident reference. The boot failure tests passed. |
+| Legacy site-share error module | The module and its references are gone. |
