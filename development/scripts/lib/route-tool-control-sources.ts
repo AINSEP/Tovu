@@ -87,11 +87,9 @@ export function withoutQueryString({ target }: { target: string }, _optional = {
   for (let index = 0; index < target.length; index += 1) {
     const char = target[index];
     if (depth === 0 && char === "?") return target.slice(0, index);
-    if (char === "$" && target[index + 1] === "{") {
-      depth += 1;
-      index += 1;
-    } else if (depth > 0 && char === "{") depth += 1;
-    else if (depth > 0 && char === "}") depth -= 1;
+    // `${` opens an interpolation; inside one, braces nest and `}` closes the innermost.
+    if (char === "{" && (depth > 0 || target[index - 1] === "$")) depth += 1;
+    if (char === "}" && depth > 0) depth -= 1;
   }
   return target;
 }
