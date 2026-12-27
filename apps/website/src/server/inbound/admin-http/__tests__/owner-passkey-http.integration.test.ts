@@ -20,13 +20,18 @@ import { freshSqliteContentKernel } from '#src/platform/db/kernel/__tests__/dial
 test('real HTTP/browser TOTP enrollment and passkey registration/login withhold cookies until factor completion', { timeout: 30000 }, async t => {
   const kernel = freshSqliteContentKernel();
   t.after(() => kernel.close());
+  // Browser startup and identity seeding are independent. Overlap setup while keeping the
+  // existing deadline for the whole HTTP ceremony.
+  const browserReady = chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}), headless: true, args: ['--no-sandbox'] });
+  t.after(() => browserReady.then(browser => browser.close(), () => undefined));
+  const pageReady = browserReady.then(browser => browser.newPage());
   let now = Date.now();
   const clock = { nowMs: () => now, nowIso: () => new Date(now).toISOString() };
-  const original = createRouteDeps(); await original.identityReady;
+  const original = createRouteDeps();
   const identity = createSqliteIdentityRouteDeps({ db: kernel, workspaceId: 'synthetic-http-site', clock,
     idGen: { newId: () => randomUUID() }, permissionGrants: createPermissionGrantRegistry(),
     ownerCredentials: { username: 'synthetic-owner', password: 'synthetic-password' } });
-  await identity.identityReady;
+  const [page] = await Promise.all([pageReady, original.identityReady, identity.identityReady]);
   const repo = identity.principalRepo;
   const principalRepo = { ...createSettingsPrincipalLookup({ repo }),
     findById: repo.findById.bind(repo), list: repo.list.bind(repo), save: repo.save.bind(repo) };
@@ -43,9 +48,7 @@ test('real HTTP/browser TOTP enrollment and passkey registration/login withhold 
   t.after(() => new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done())));
   const address = server.address(); assert.ok(address && typeof address !== 'string');
   deps.derivedPublicOrigin = `http://localhost:${address.port}`; deps.passkeyOrigin = undefined;
-  const browser = await chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}), headless: true, args: ['--no-sandbox'] });
-  t.after(() => browser.close());
-  const page = await browser.newPage(); await page.goto(deps.derivedPublicOrigin);
+  await page.goto(deps.derivedPublicOrigin);
   const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable');
   await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
