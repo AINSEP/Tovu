@@ -47,6 +47,8 @@ find the existing one first.
    first CI execution; the job summary records actual journey seconds. It runs only on desktop
    tags, `release/*` refs, and manual dispatches with a desktop tag. A branch push runs the gate without signing or creating a release.
 4. Download the draft release's artifacts and smoke-test each one before publishing.
+   Complete the [desktop release hand checks](../../development/e2e/scoped-run.md#desktop-release-hand-checks)
+   on the packaged macOS candidate and record the results with the release evidence.
    Run the desktop journeys against the downloaded packaged app from the repo root:
    `TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app`.
    The harness uses fresh user data and sites and logs the app path/version. Run on each
