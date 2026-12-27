@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createRedirect, redirectMatcher, type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
+import { createRedirect, RedirectConflictError, redirectMatcher, type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { InMemoryOriginSettingRepo, OriginRegistry } from "@jini-ai/core/contracts/server/verified-origin";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
@@ -36,7 +36,11 @@ test("postgres: concurrent creation checks the active redirect again after the f
     const { record } = await createRedirect({ deps: redirectDeps(repoA, "redirect-a"), input: { ...input, toTarget: "/first" } });
     const refused = assert.rejects(
       createRedirect({ deps: redirectDeps(repoB, "redirect-b"), input: { ...input, toTarget: "/second" } }),
-      { name: "RedirectConflictError", message: "an active exact rule for '/old' already exists" },
+      (error: unknown) => {
+        assert.ok(error instanceof RedirectConflictError);
+        assert.equal(error.message, "an active exact rule for '/old' already exists");
+        return true;
+      },
     );
     // Observe rejection immediately, including when the competing create fails before acquiring the lock.
     void refused.catch(() => {});
