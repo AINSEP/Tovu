@@ -96,7 +96,6 @@ export function mountAdminRoot(
   root.render(
     <StrictMode>
       <AdminRecoveryBoundary
-        title="Tovu Admin could not open." retryLabel="Try opening admin again"
         operation="admin.root.render" reportFailure={({ error }) => ({ errorId: report(error) })}
       >
         <AdminProviders useAdminSessionHook={useAdminSessionHook} queryProvider={queryProvider} />

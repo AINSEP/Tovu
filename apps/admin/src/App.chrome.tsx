@@ -15,6 +15,7 @@ import "./styles/native-domain-dialogs.css";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
+import { FORM_RECIPIENT_NOTICE } from "./features/dashboard/dashboard-i18n";
 import { t as tApp } from "./app-i18n";
 import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
 
@@ -131,7 +132,7 @@ export function ChatDockAside(props: {
     >
       <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
       {/* The aside stays mounted so opening and closing still has a stable focus target. */}
-      <AdminRecoveryBoundary operation="admin.shell.dock.render" title="The admin assistant could not open.">
+      <AdminRecoveryBoundary operation="admin.shell.dock.render">
         {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
         <AssistantDock
           query={props.query}
@@ -164,7 +165,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
           <path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" />
         </svg>
       </button>
-      <span className="admin-topbar-title">Tovu</span>
+      <span className="admin-topbar-title" translate="no">Tovu</span>
     </div>
   );
 }
@@ -245,8 +246,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         see the announcement either way — see `screenshot.announced`'s own comment above. */}
     {screenshot.announced ? (
       <AdminRecoveryBoundary
-        operation="admin.shell.screenshot.render" title="The screenshot notice could not open."
-        recovery={{ kind: "dismiss", label: "Dismiss screenshot notice", dismiss: screenshot.dismiss }}
+        operation="admin.shell.screenshot.render"
+        recovery={{ kind: "dismiss", dismiss: screenshot.dismiss }}
       >
         <ScreenshotConsentToast dismiss={screenshot.dismiss} dockT={dockT} />
       </AdminRecoveryBoundary>
@@ -254,8 +255,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
     {/* The boundary and dialog both belong to this request. A newer request starts with a fresh view. */}
     {openPublishRequest ? (
       <AdminRecoveryBoundary
-        key={openPublishRequest.requestId} operation="admin.shell.publish.render" title="The Publish dialog could not open."
-        recovery={{ kind: "dismiss", label: "Close Publish dialog", dismiss: closePublishRequest }}
+        key={openPublishRequest.requestId} operation="admin.shell.publish.render"
+        recovery={{ kind: "dismiss", dismiss: closePublishRequest }}
       >
         <PublishContentDialog
           key={openPublishRequest.requestId}
@@ -266,7 +267,7 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
           t={(key) => dashboardT({ key })}
           kit={{ Dialog }}
           hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
-          deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
+          deps={{ formRecipientNotice: dashboardT({ key: FORM_RECIPIENT_NOTICE }) }}
         />
       </AdminRecoveryBoundary>
     ) : null}

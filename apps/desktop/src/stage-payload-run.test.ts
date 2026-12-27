@@ -136,6 +136,26 @@ function refusal(run: () => void, message: string | RegExp): void {
   });
 }
 
+test("the browser server stage uses the host target without creating Electron resources", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  const { ports, calls } = harness(fx);
+  const status = stagePayloadCli({
+    argv: ["--repo-root", fx.repo, "--server-only"], desktopDir: fx.desktop,
+    ports: { ...ports, stderr: { write: (message) => assert.fail(message) } },
+  });
+  const payload = path.join(fx.desktop, "staging", "browser-server-payload");
+  assert.equal(status, 0);
+  assert.ok(existsSync(path.join(payload, "dist", "cli.js")));
+  assert.deepEqual(calls.closure, [payload]);
+  assert.deepEqual(calls.prune, [[{ platform: "darwin", arch: "arm64" }]]);
+  assert.equal(calls.npm, undefined);
+  assert.equal(calls.pty, undefined);
+  assert.equal(calls.electron, undefined);
+  assert.equal(existsSync(fx.outDir), false);
+  assert.equal(existsSync(path.join(fx.desktop, "staging", "licenses")), false);
+});
+
 test("stages the payload, the dependency closure and the Jini packages, and reports every tally", (t) => {
   const fx = fixture();
   t.after(fx.cleanup);

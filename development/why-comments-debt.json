@@ -14812,6 +14812,22 @@
     {
       "id": "d96a17ea251f",
       "reason": "e8aa35cc0 (feat-p5) deleted the Tovu SiteImportRegistry subclass whose constructor shape (`new SiteImportRegistry({ directory }, { log })`) this documented; Jini's class is constructed directly in site-import-backend.ts with a different signature, so the instruction is obsolete."
+    },
+    {
+      "id": "2f6c744f5172",
+      "reason": "The desktop journey now observes eligible webview contents. It has no window type for a hidden capture window."
+    },
+    {
+      "id": "4393756b32fd",
+      "reason": "The preview path now captures the live guest. The restart journey verifies a fresh cached image and that the card displays a decoded image."
+    },
+    {
+      "id": "c02cb29c5011",
+      "reason": "The hidden-window URL heuristic describes the retired capture path. The current probe observes the child webview's public load."
+    },
+    {
+      "id": "a3d0184f305c",
+      "reason": "Restart checks now require a fresh public navigation and cache version from the new live guest. Guest invalidation and cancellation have focused unit coverage."
     }
   ]
 }

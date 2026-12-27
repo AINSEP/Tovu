@@ -48,11 +48,12 @@ describe("TovuServerRestartingBanner", () => {
     render(<TovuServerRestartingBanner reconnect={reconnect} />);
     expect(screen.queryByRole("status")).toBeNull();
 
+    document.documentElement.lang = "de";
     let done!: Promise<boolean>;
     act(() => {
       done = reconnect.waitUntilReachable();
     });
-    expect(screen.getByRole("status").textContent).toContain("Server restarting");
+    expect(screen.getByRole("status")).toHaveTextContent("Der Server wird neu gestartet.");
 
     await act(async () => {
       release(true);

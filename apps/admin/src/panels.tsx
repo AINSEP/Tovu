@@ -1356,8 +1356,8 @@ export const ADMIN_PANELS: readonly TovuAdminPanel[] = PANELS.map(panel => ({
   ...panel,
   render: (ctx: PanelRenderContext, options: Record<string, never> = {}) => (
     <AdminRecoveryBoundary
-      key={panel.id} title="This admin panel could not open." operation="admin.panel.render"
-      recovery={{ kind: "reload", label: "Reload this page" }}
+      key={panel.id} operation="admin.panel.render"
+      recovery={{ kind: "reload" }}
     >
       <Suspense fallback={<PanelRouteLoading useAdminLocaleHook={ctx.useAdminLocaleHook} />}>
         <SelectedAdminPanel panel={panel} ctx={ctx} options={options} />
