@@ -25,7 +25,7 @@
  * ## What "constrained" means here
  *
  * A theme passes an element (`img`/`video`/`iframe`) only if its CSS contains at least one rule,
- * OUTSIDE any `@media` block, whose selector list includes that BARE tag name (comma-split,
+ * outside conditional or scoped grouping rules, whose selector list includes that BARE tag name (comma-split,
  * exact match — `.wrap img` or `.hero-media img` do NOT count; they only cap images already
  * inside a specific container, not every image the theme might ever render), declaring
  * `max-width: 100%`. Two things are deliberately excluded even though a naive substring match
@@ -82,7 +82,7 @@
  *        self-test affordance `check-embed-marker-drift.ts`'s `--dir` already established, used by
  *        this script's own unit tests)
  * Exit codes: 0 = every discovered theme's stylesheet(s) constrain `img`, `video`, AND `iframe` via
- *             at least one unconditional (non-`@media`) bare-tag `max-width: 100%` rule.
+ *             at least one unconditional bare-tag `max-width: 100%` rule.
  *             1 = at least one theme is missing at least one.
  */
 import fs from "node:fs";
@@ -102,9 +102,8 @@ interface CssRule {
   selectors: string[];
   /** Raw declaration text between this rule's `{` and its matching `}`. */
   body: string;
-  /** True if this rule sits inside one or more `@media` blocks — see this file's header for why
-   * that disqualifies it from the general (unconditional) containment check. */
-  insideMedia: boolean;
+  /** True if an enclosing rule limits where this declaration applies. */
+  insideLimitedGroup: boolean;
 }
 
 /** Same same-length blank-out approach `check-embed-marker-drift.ts` uses for HTML comments,
@@ -125,9 +124,9 @@ function splitSelectors(prelude: string): string[] {
 
 /**
  * Hand-rolled brace-depth scan producing one {@link CssRule} per ordinary (non-at-rule) rule
- * block, tagged with whether an `@media` ancestor wraps it. At-rules that are NOT `@media`
- * (`@font-face`, `@keyframes`, `@supports`, ...) still push a stack frame so brace depth stays
- * correct, but are never themselves treated as `insideMedia` — only a real `@media` ancestor is.
+ * block, tagged with whether a conditional or scoped ancestor wraps it. Other at-rules still
+ * push a stack frame to preserve nesting depth. In particular, an unconditional cascade layer
+ * can supply the general containment rule.
  * Quoted strings are skipped char-for-char so a declaration value containing a literal `{`/`}`
  * (e.g. `content: "{"`) cannot desync the brace count.
  *
@@ -136,7 +135,7 @@ function splitSelectors(prelude: string): string[] {
 export function parseCssRules(css: string): CssRule[] {
   const stripped = stripCssComments(css);
   const rules: CssRule[] = [];
-  type Frame = { kind: "media" } | { kind: "other-at" } | { kind: "rule"; index: number; bodyStart: number };
+  type Frame = { kind: "limited-group" } | { kind: "other-at" } | { kind: "rule"; index: number; bodyStart: number };
   const stack: Frame[] = [];
   let bufStart = 0;
   const n = stripped.length;
@@ -153,10 +152,12 @@ export function parseCssRules(css: string): CssRule[] {
   const openFrame = (_required: Record<string, never>, _options = {}): void => {
     const prelude = stripped.slice(bufStart, i).trim();
     if (prelude.startsWith("@")) {
-      stack.push(/^@media\b/i.test(prelude) ? { kind: "media" } : { kind: "other-at" });
+      // A conditional or scoped group can leave some elements without any cap.
+      const limited = /^@(media|supports|container|scope|starting-style)\b/i.test(prelude);
+      stack.push({ kind: limited ? "limited-group" : "other-at" });
     } else {
       const index = rules.length;
-      rules.push({ selectors: splitSelectors(prelude), body: "", insideMedia: stack.some((f) => f.kind === "media") });
+      rules.push({ selectors: splitSelectors(prelude), body: "", insideLimitedGroup: stack.some((frame) => frame.kind === "limited-group") });
       stack.push({ kind: "rule", index, bodyStart: i + 1 });
     }
   };
@@ -203,7 +204,7 @@ const MAX_WIDTH_FULL = /max-width\s*:\s*100%/i;
 export function findUnconstrainedElements(css: string): ReplacedElement[] {
   const constrained = new Set<ReplacedElement>();
   for (const rule of parseCssRules(css)) {
-    if (rule.insideMedia) continue;
+    if (rule.insideLimitedGroup) continue;
     if (!MAX_WIDTH_FULL.test(rule.body)) continue;
     for (const selector of rule.selectors) {
       if ((REPLACED_ELEMENTS as readonly string[]).includes(selector)) constrained.add(selector as ReplacedElement);

@@ -88,3 +88,19 @@ test("REGRESSION: the shipped tovu-theme stylesheet passes the replaced-element 
     `expected tovu-theme's theme.css to declare img/video/iframe constraints, got: ${JSON.stringify(finding)}`,
   );
 });
+
+test("conditional and scoped groups cannot supply general containment", () => {
+  const css = `
+    @layer media {
+      @supports (width: 100cqw) { img { max-width: 100%; } }
+      @container (width > 640px) { video { max-width: 100%; } }
+      @scope (.article) { iframe { max-width: 100%; } }
+    }
+  `;
+  assert.deepEqual(findUnconstrainedElements(css), ["img", "video", "iframe"]);
+});
+
+test("a bare rule in an unconditional cascade layer supplies general containment", () => {
+  const css = `@layer media { img, video, iframe { max-width: 100%; } }`;
+  assert.deepEqual(findUnconstrainedElements(css), []);
+});

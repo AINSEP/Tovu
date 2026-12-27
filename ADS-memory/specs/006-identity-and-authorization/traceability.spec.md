@@ -74,7 +74,7 @@ was missing, so AC-33 attaches to the existing REQ-08/REQ-01 pair.
 | AC-25 (REQ-08/REQ-02/INV-07) | Machine authority isolated to one clamped issuance: (a) ISSUE_API_KEY to a non-grantless api_key principal → VALIDATION_ERROR; (b) ASSIGN_ROLE/ATTACH_POLICY targeting an api_key/system principal → VALIDATION_ERROR (v0.5.4, F-053-01) | P1 | pending | pending | pending | pending | PENDING |
 | AC-26 (REQ-08/INV-07) | Issuance snapshot immutability: key snapshots source policy P into an is_frozen copy; later WRITE_POLICY_PERMISSION widening P does NOT grow the key (authorize stays denied); WRITE_POLICY_PERMISSION on a frozen policy is refused (v0.5.5, F-054-01) | P1 | pending | pending | pending | pending | PENDING |
 | REQ-15 (0.6.0) | ENABLE_PRINCIPAL: re-activate a disabled kind='user' principal; human-only | — | pending | pending | pending | pending | PENDING |
-| REQ-16 (0.6.0) | UPDATE_USER: edit email only; username/password out of scope | — | pending | pending | pending | pending | PENDING |
+| REQ-16 (0.1.14 amendment) | UPDATE_USER: email and username edits with the documented permission, owner and reservation checks | — | pending | pending | pending | pending | PENDING |
 | REQ-17 (0.6.0) | RESET_USER_PASSWORD: admin override, owner-only gate, revokes active sessions | — | pending | pending | pending | pending | PENDING |
 | REQ-18 (0.6.0) | UPDATE_ROLE/UPDATE_POLICY: rename/re-describe non-built-in, non-frozen targets | — | pending | pending | pending | pending | PENDING |
 | REQ-19 (0.6.0) | DELETE_ROLE/DELETE_POLICY: hard-delete non-built-in, non-frozen, zero-reference targets | — | pending | pending | pending | pending | PENDING |
@@ -117,14 +117,14 @@ was missing, so AC-33 attaches to the existing REQ-08/REQ-01 pair.
 | EC-07 | Admin demoted after issuing key → key retains power until revoked (documented asymmetry) | pending | pending | PENDING |
 | EC-08 | Demoted/revoked caller replays command id → 403 before idempotency; no leak | pending | pending | PENDING |
 | EC-09 | Migrated site with `user-local` change_sets → disabled principal seeded; history not rewritten | pending | pending | PENDING |
-| EC-10 | Admin mints key with owner-only powers → GRANT_EXCEEDS_ISSUER | pending | pending | PENDING |
+| EC-10 | Issuance selects a non-wildcard permission the issuer lacks unconstrained → GRANT_EXCEEDS_ISSUER | pending | pending | PENDING |
 | EC-11 | Conditional (scoped) hold cannot be delegated/widened → GRANT_EXCEEDS_ISSUER | pending | pending | PENDING |
 | EC-12 | CLI/core mutation w/ no session/key → resolves owner principal; never unauth/ungated | pending | pending | PENDING |
 | EC-13 | Session past absolute expires_at → 401, treated as revoked, no authorize() | pending | pending | PENDING |
 | EC-14 (0.6.0) | ENABLE_PRINCIPAL on disabled legacy user-local (kind='system') → VALIDATION_ERROR | pending | pending | PENDING |
 | EC-15 (0.6.0) | DELETE_ROLE/DELETE_POLICY races a concurrent ASSIGN_ROLE/ATTACH_POLICY → exactly one wins | pending | pending | PENDING |
 | EC-16 (0.6.0) | RESET_USER_PASSWORD on a user with zero active sessions → idempotent no-op revoke | pending | pending | PENDING |
-| EC-17 (0.6.0) | UPDATE_USER with empty/absent email → stored as null, not empty string | pending | pending | PENDING |
+| EC-17 (0.6.0) | Explicit empty email clears it. Omission preserves email in HTTP PATCH and clears it in the legacy email setter | pending | pending | PENDING |
 
 ---
 
