@@ -53,8 +53,6 @@ function controllerFixture(overrides: Partial<SitesController> = {}): SitesContr
     creating: false,
     createdName: null,
     createdAdminLogin: null,
-    pluginTokens: { fields: [], setToken: vi.fn(), tokensForCreate: () => undefined, displayNames: ({ pluginIds }) => [...pluginIds], clear: vi.fn() },
-    createdTokens: null,
     activate: vi.fn(),
     activatingName: null,
     t: fakeT,
@@ -451,14 +449,12 @@ describe("Sites — the ported database picker tells the truth about what it can
     expect(screen.getByText(/Tovu creates every site's content database as SQLite today/)).toBeTruthy();
   });
 
-  it("keeps unselected vendors' credential fields hidden", () => {
+  it("does not render unsupported vendor fields", () => {
     renderSites({}, "new");
     for (const label of ["Provider name", "Connection string or API endpoint"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
-    // 564fea48e removed Supabase's inert URL/key fields: its working path is the optional inline
-    // token field, so a URL/key input here would be a regression, not a preview.
-    for (const label of ["Supabase project URL", "Supabase API key"]) {
+    for (const label of ["Supabase project URL", "Supabase API key", "Paste an access token"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
     expect(screen.queryByText("Shown for what's coming. It isn't stored anywhere yet.")).toBeNull();

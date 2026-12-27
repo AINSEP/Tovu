@@ -1,12 +1,10 @@
 import { Icon } from "@jini-ai/ui";
-import { useEffect, useState } from "react";
 import type { RowMenuItem } from "@jini-ai/admin/react";
 import type { AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import type { LocalSitesController } from "@jini-ai/admin/screens/sites/use-local-sites.hooks";
 
 import type { TabBarTab } from "@jini-ai/ui/tab-strip";
-import { NO_SWITCH_TARGET_KEY, SERVING_CHAT_WARNING_KEY, siteRegistration, siteRowState, siteRowStateDisplay } from "./rules";
-import type { CreateSitePluginTokenField, CreateSitePluginTokensController } from "./hooks/use-create-site-plugin-tokens.hooks";
+import { siteRegistration, siteRowState, siteRowStateDisplay } from "./rules";
 
 import { type Translate, resolveActiveTabId, interpolate } from '@jini-ai/core/text';
 /**
@@ -21,7 +19,7 @@ import { type Translate, resolveActiveTabId, interpolate } from '@jini-ai/core/t
  * `activationOutlook`, …) — testable without React and reused by more than this one screen's markup.
  * What lives here instead is logic that is specific to how `Sites.tsx` itself is laid out (which
  * props a given button's `disabled` depends on, which prefix a row's agent handles use, and which
- * onboarding radio discloses its fields): moving it
+ * actions a card exposes): moving it
  * into `rules.ts` would make that file's own tests couple to `Sites.tsx`'s prop shapes for no reason.
  */
 
@@ -225,56 +223,6 @@ export function resolveDatabaseOptionClassName(args: { selected: boolean; availa
   return args.selected ? "site-db-option is-selected" : "site-db-option";
 }
 
-/** The picker markup consumes these decisions directly; availability and selection are distinct. */
-export interface SiteDatabaseDisclosure extends SiteDatabaseOption {
-  inputId: string;
-  disclosureId: string;
-  selected: boolean;
-  disabled: boolean;
-  ariaDisabled: boolean | undefined;
-  ariaExpanded: boolean | undefined;
-  ariaControls: string | undefined;
-  className: string;
-  statusClassName: string;
-  statusLabel: string;
-  tokenField: CreateSitePluginTokenField | null;
-  showCustomFields: boolean;
-  onSelect: () => void;
-}
-
-/**
- * Admin's database disclosures, using its existing token controller rather than a second token
- * lifecycle. Hosted content databases remain unavailable in production: injected options exercise
- * the selected states without promising provisioning that `initSite` cannot deliver.
- *
- * Leaving Supabase clears its hidden token, and leaving the form clears all tokens, so a later
- * SQLite create cannot send a credential from an earlier disclosure. Empty still means connect
- * later; the token controller remains the owner of normalization and submission.
- * Derive disclosures here so their branching stays out of markup. No installed Supabase plugin
- * means no token field; other plugins do not acquire a parallel standalone section.
- * SQLite has no fields: there is nothing to configure, which is the point of it.
- * @complexity O(p + d) time, O(d) space for p plugins and the fixed three database options.
- */
-export function useCreateSiteDatabase(
-  { t, pluginTokens }: { t: Translate; pluginTokens: CreateSitePluginTokensController },
-  { options = resolveSiteDatabaseOptions({ t }) }: { options?: readonly SiteDatabaseOption[] } = {},
-): { options: SiteDatabaseDisclosure[] } {
-  const [database, setDatabase] = useState<SiteDatabaseOption["id"]>("sqlite");
-  const { setToken, clear } = pluginTokens;
-  useEffect(() => () => clear(), [clear]);
-  const supabase = pluginTokens.fields.find((field) => field.pluginId === "supabase") ?? null;
-
-  return { options: options.map((option) => ({
-    ...resolveDatabaseDisclosure({ option, selected: option.available && database === option.id, supabase, t }),
-    onSelect: () => {
-      // Refuse DOM-forced selection too: a disabled attribute alone is not the boundary.
-      if (!option.available) return;
-      if (option.id !== "supabase") setToken({ pluginId: "supabase", value: "" });
-      setDatabase(option.id);
-    },
-  })) };
-}
-
 /** One option's availability presentation: an unavailable backend is disabled and says so.
  *  @complexity O(1). */
 function resolveDatabaseAvailability({ available, t }: { available: boolean; t: Translate }) {
@@ -286,36 +234,15 @@ function resolveDatabaseAvailability({ available, t }: { available: boolean; t: 
   };
 }
 
-/** Which fields a selected option discloses. No installed Supabase plugin means no token field, so
- *  Supabase then has nothing to disclose; custom always has its own fields.
- *  @complexity O(1). */
-function resolveDatabaseFieldsDisclosure(
-  { option, selected, supabase }: { option: SiteDatabaseOption; selected: boolean; supabase: CreateSitePluginTokenField | null }, _optional = {},
-) {
-  const hasDisclosure = option.id === "custom" || (option.id === "supabase" && supabase !== null);
-  const disclosureId = `site-db-${option.id}-fields`;
-  return {
-    disclosureId,
-    ariaExpanded: hasDisclosure ? selected : undefined,
-    ariaControls: hasDisclosure ? disclosureId : undefined,
-    tokenField: selected && option.id === "supabase" ? supabase : null,
-    showCustomFields: selected && option.id === "custom",
-  };
-}
-
-/** Everything one database option renders except its select handler.
- *  @complexity O(1). */
-function resolveDatabaseDisclosure(
-  { option, selected, supabase, t }: { option: SiteDatabaseOption; selected: boolean; supabase: CreateSitePluginTokenField | null; t: Translate }, _optional = {},
-): Omit<SiteDatabaseDisclosure, "onSelect"> {
-  return {
+/** Only the provisioned backend is selected. Other options explain their availability. */
+export function resolveSiteDatabaseCards({ t }: { t: Translate }) {
+  return resolveSiteDatabaseOptions({ t }).map((option) => ({
     ...option,
     inputId: `site-db-${option.id}`,
-    selected,
-    className: resolveDatabaseOptionClassName({ selected, available: option.available }),
+    selected: option.available,
+    className: resolveDatabaseOptionClassName({ selected: option.available, available: option.available }),
     ...resolveDatabaseAvailability({ available: option.available, t }),
-    ...resolveDatabaseFieldsDisclosure({ option, selected, supabase }),
-  };
+  }));
 }
 
 /** Both a local supervised child and a foreign lease feed the existing card lifecycle owner. */
@@ -370,8 +297,7 @@ type SiteCardMenuAction = "make-default" | "switch" | "trash";
  * One visible lifecycle action (Start, or Stop for a live process) plus Open for a ready admin;
  * every other action lives in the overflow menu and is LEFT OUT when it does not apply, instead of
  * rendering disabled. The rules are the same ones the old disabled states encoded: the serving
- * site is never started, trashed, switched to or re-made default, and is stopped only by handing
- * its address to another running site; a live process is never trashed; Make default waits while
+ * site has no lifecycle action or menu actions. A live process is never trashed. Make default waits while
  * another activation is in flight.
  * @param input - The card's site, snapshot, busy/activating names, the capability flag, and
  *   `managed` (whether a local-sites controller is wired at all).
@@ -388,35 +314,18 @@ export function resolveSiteCardView(
   const local = resolveLocalSiteCard({ site, snapshot, busyName });
   const lifecycle = managed && local.enabled;
   return {
-    lifecycle: resolveCardLifecycleButton({ local, lifecycle, stopServing: snapshot.stopServing }),
+    lifecycle: resolveCardLifecycleButton({ local, lifecycle }),
     openUrl: lifecycle || local.external ? local.openUrl : null,
     menu: resolveSiteCardMenu({ site, snapshot, local, lifecycle, switchingEnabled, activatingName }),
     ...(local.serving ? { disabledMenuTitleKey: "Stop or remove isn't available for the site you're using." } : {}),
-    ...resolveServingCardNote({ local, lifecycle, stopServing: snapshot.stopServing }),
   };
 }
 
 type LocalSiteCard = ReturnType<typeof resolveLocalSiteCard>;
-type StopServing = AdminSitesSnapshot["stopServing"];
 
-/** The serving card's one sentence: why it has no Stop, or that Stop would cut off a running chat.
- *  Spread into the view, so a card with nothing to say carries no key at all. @complexity O(1). */
-function resolveServingCardNote({ local, lifecycle, stopServing }: { local: LocalSiteCard; lifecycle: boolean; stopServing: StopServing }, _optional = {}): { noteKey?: string } {
-  if (!lifecycle || !local.serving || stopServing?.available !== true) return {};
-  if (stopServing.target === null) return { noteKey: NO_SWITCH_TARGET_KEY };
-  return stopServing.chatRunning ? { noteKey: SERVING_CHAT_WARNING_KEY } : {};
-}
-
-/** The one visible lifecycle button, or `null` for an external process, a card without local
- *  management, or a serving site with no other site to take over. A live process gets a secondary
- *  Stop; on the serving site that Stop hands its address over. @complexity O(1). */
-function resolveCardLifecycleButton({ local, lifecycle, stopServing }: { local: LocalSiteCard; lifecycle: boolean; stopServing: StopServing }, _optional = {}) {
-  if (!lifecycle) return null;
-  if (local.serving) {
-    if (stopServing?.available !== true || stopServing.target === null) return null;
-    return { action: "stop-serving" as const, labelKey: "Stop", className: "btn-secondary", disabled: local.disabled };
-  }
-  if (local.external) return null;
+function resolveCardLifecycleButton({ local, lifecycle }: { local: LocalSiteCard; lifecycle: boolean }) {
+  // The current listener and externally managed processes have no local lifecycle route.
+  if (!lifecycle || local.serving || local.external) return null;
   return { action: local.action, labelKey: local.actionLabel, className: local.action === "stop" ? "btn-secondary" : "btn-primary", disabled: local.disabled };
 }
 
