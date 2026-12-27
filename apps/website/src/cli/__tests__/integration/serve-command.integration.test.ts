@@ -63,6 +63,16 @@ const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
  */
 const TSX_LOADER = require.resolve("tsx");
 
+/** A fresh server build lets Cloud runs exercise the packaged entry without compiling TS on every spawn. */
+function cliLaunchArgs(): string[] {
+  // The normal source suite remains independent of generated output, which may be absent or stale.
+  if (process.env.TEST_SERVE_COMPILED !== "1") return ["--import", TSX_LOADER, CLI_MAIN];
+  const entry = path.resolve(import.meta.dirname, "../../../../../../dist/src/cli/main.js");
+  // An explicitly requested artifact must be exercised, even if a build step was missed.
+  if (!fs.existsSync(entry)) throw new Error("Build the server before running the compiled CLI integration tests.");
+  return [entry];
+}
+
 function mkTempParent(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-"));
 }
@@ -106,7 +116,7 @@ async function getFreePort(): Promise<number> {
  * than the scaled default at rest and needs a stable ceiling more than proportional headroom.
  */
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
     env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
@@ -120,7 +130,7 @@ function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string): 
   // npm test supplies a relative TSX_TSCONFIG_PATH. Like the loader path above, it must resolve
   // in the parent's cwd before a foreign-cwd child starts; otherwise tsx fails before CLI boot.
   if (serveEnv.TSX_TSCONFIG_PATH) serveEnv.TSX_TSCONFIG_PATH = path.resolve(serveEnv.TSX_TSCONFIG_PATH);
-  return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: serveEnv, cwd }) as ChildProcessWithoutNullStreams;
+  return spawn(process.execPath, [...cliLaunchArgs(), "serve", ...args], { env: serveEnv, cwd }) as ChildProcessWithoutNullStreams;
 }
 
 /**
