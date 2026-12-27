@@ -9,12 +9,13 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { buildRegistrations as buildCommerceStatusTools, buildCommerceCatalogRegistrations } from "@jini-ai/commerce/tools";
 import { buildCommerceResolutionRegistrations, type CommerceResolutionToolsRequired } from "@jini-ai/commerce/payments/tools";
 import { createCommerceWorker, traceSettlementPass } from "./commerce-worker.js";
+import { createCommerceAttentionReader } from "./commerce-attention.js";
 import { tableExists, withKernelSessionLock, kernelSessionPoolMax, type KyselyKernel } from "@jini-ai/db/kernel";
 import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
 import { createCommerceServer, readCommerceConfiguration, CommerceUnavailableError, createOrderPaymentProjector, readOwnedCommerceOrder, type PayOrderDeps } from "@jini-ai/commerce";
 import { commerceOrderRepoFor, commerceOrderPaymentRepoFor, commercePriceProviderRefRepoFor, commercePriceRepoFor, commerceProductRepoFor, commerceStorefrontFor, commerceConfigurationKey, readCommerceDrain, selectCommerceDrain, type CommerceConfiguration } from "@jini-ai/commerce/repo";
-import { createPaymentsService, createPaymentsOperator, createKernelProviderRegistry, createProviderContexts, createWebhookReceiver, createInboxWorker, createOutboxRelay, paymentError, type KernelProviderRegistry, LedgerConstraintError, type LedgerTx, type LedgerKeyScope, type QuarantineRecord, type PaymentsAlertPort, type PaymentScope, type ProviderContextPort, type WebhookReceiver } from "@jini-ai/commerce/payments/kernel";
+import { createPaymentsService, createPaymentsOperator, createKernelProviderRegistry, createProviderContexts, createWebhookReceiver, createInboxWorker, createOutboxRelay, paymentError, type KernelProviderRegistry, LedgerConstraintError, type PaymentsAlertPort, type PaymentScope, type ProviderContextPort, type WebhookReceiver } from "@jini-ai/commerce/payments/kernel";
 import { migrateCommercePayments, sqlPaymentsLedger } from "@jini-ai/commerce/payments/ledger/sql";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { migrateCommerceDatabase } from "#src/platform/db/migrations/index";
@@ -392,53 +393,6 @@ async function warmCommerceRuntime(context: {
     else if (storage.storageReady) await storage.ensurePaymentSchema();
     if (storage.storageReady) { await resolve(); await worker.kick(); }
   } catch (error) { warn(`Commerce is unavailable; the rest of the site remains online. Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`); }
-}
-
-async function quarantinedOrder({ tx, scope, row }: { tx: LedgerTx; scope: LedgerKeyScope; row: QuarantineRecord }, required: Pick<ComposeCommerceRequired, "siteId">): Promise<string | null> {
-  const payment = row.paymentId ? await tx.getPayment({ ...scope, id: row.paymentId }) : null;
-  if (payment) return payment.siteId === required.siteId ? payment.reference : null;
-  if (row.subject !== 'order-projection') return null;
-  // Only this host's projection quarantine carries a trusted site identity.
-  try {
-    const evidence = JSON.parse(row.evidenceJson) as { siteId?: unknown; reference?: unknown };
-    return evidence.siteId === required.siteId && typeof evidence.reference === 'string' ? evidence.reference : null;
-  } catch { return null; }
-}
-
-/** This site's unknown-payment references, paging past other sites' rows so they cannot use up the ten-row budget. */
-async function siteUnknownReferences({ tx, scope, unconfirmedBefore }: { tx: LedgerTx; scope: LedgerKeyScope; unconfirmedBefore: number }, required: Pick<ComposeCommerceRequired, "siteId">): Promise<string[]> {
-  const found: string[] = [];
-  for (let after: { updatedAt: number; id: string } | undefined; ;) {
-    const page = await tx.listUnknownPayments({ updatedBefore: Number.MAX_SAFE_INTEGER, unconfirmedBefore, limit: 10 }, after ? { scope, after } : { scope });
-    for (const row of page) if (row.siteId === required.siteId) found.push(row.reference);
-    const last = page.at(-1);
-    if (found.length >= 10 || page.length < 10 || !last) return found.slice(0, 10);
-    after = { updatedAt: last.updatedAt, id: last.id };
-  }
-}
-
-function createCommerceAttentionReader(required: ComposeCommerceRequired, { storage, ledger, sharedDeps }: {
-  storage: ReturnType<typeof createCommerceStorage>; ledger: ReturnType<typeof sqlPaymentsLedger>;
-  sharedDeps: ReturnType<typeof createCommerceSharedDeps>;
-}) {
-  /** Four bounded scans on demand, plus at most twenty quarantined-payment lookups; never polls. */
-  return async function needsAttention(): Promise<string[]> {
-    if (!storage.storageReady) return [];
-    const result = new Set<string>();
-    await ledger.transaction({ fn: async tx => {
-      for (const mode of ['test', 'live'] as const) {
-        const scope = { workspaceId: required.workspaceId, mode };
-        const references = await siteUnknownReferences({ tx, scope, unconfirmedBefore: sharedDeps.now() - 25 * 60 * 60_000 }, required);
-        references.forEach(reference => result.add(reference));
-        const quarantine = await tx.listQuarantine(scope, { unresolvedOnly: true, limit: 10 });
-        for (const row of quarantine) {
-          const orderId = await quarantinedOrder({ tx, scope, row }, required);
-          if (orderId) result.add(orderId);
-        }
-      }
-    } });
-    return [...result].slice(0, 10);
-  };
 }
 
 function createCommerceStatusReader(required: ComposeCommerceRequired, { resolve, isActive, poolProblem }: {
