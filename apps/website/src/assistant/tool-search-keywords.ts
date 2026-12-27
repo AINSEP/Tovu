@@ -73,6 +73,7 @@ function bundledToolKeywords(_required: Record<string, never>, _optional: Record
  * changes live. Index these phrases alongside the portable descriptions and keyword declarations. */
 const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
   "admin.publish_content": "list pending publish items preview unpublished changes waiting to go live review changes that would be published show what is queued without publishing",
+  comments_update_settings: "turn off comments on the site disable site commenting stop accepting new comments",
   content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",
   credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token",
   "page.navigate": "open page open screen open settings open editor open menu open plugin open dashboard show admin show screen show page show editor bring up an admin panel go to section switch tabs no link needed",
