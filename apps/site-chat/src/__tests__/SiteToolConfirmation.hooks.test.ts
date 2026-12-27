@@ -34,7 +34,7 @@ test('hook discards expiry, repeated clicks and teardown without posting an appr
   assert.equal(decisions.length, 1);
 });
 
-for (const allow of [true, false]) test(`failed React decision allow=${allow} keeps the prompt for an explicit retry`, async t => {
+for (const [allow, rejects] of [[true, false], [false, false], [true, true], [false, true]] as const) test(`failed React decision allow=${allow} rejects=${rejects} keeps the prompt for an explicit retry`, async t => {
   const { dom, restore } = installDom();
   const root = createRoot(dom.window.document.getElementById('root')!);
   let control!: ReturnType<typeof useSiteToolConfirmation>;
@@ -42,7 +42,10 @@ for (const allow of [true, false]) test(`failed React decision allow=${allow} ke
   const decisions: unknown[] = [];
   const confirm = (input: unknown) => {
     decisions.push(input);
-    return decisions.length === 1 ? new Promise<boolean>(resolve => { settle = resolve; }) : Promise.resolve(true);
+    if (decisions.length > 1) return Promise.resolve(true);
+    return new Promise<boolean>((resolve, reject) => {
+      settle = ok => rejects ? reject(new Error("transport failed")) : resolve(ok);
+    });
   };
   function Host() {
     control = useSiteToolConfirmation({ confirm });
