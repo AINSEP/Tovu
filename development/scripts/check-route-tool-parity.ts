@@ -95,13 +95,17 @@ const readSource = ({ file }: { file: string }): string => readFileSync(path.joi
 const hooks = readSource({ file: `${ADMIN}/App.hooks.ts` });
 const chrome = readSource({ file: `${ADMIN}/App.chrome.tsx` });
 const liveContent = readSource({ file: `${ADMIN}/lib/admin-live-content.ts` });
+const capabilityExecutors = readSource({ file: `${ADMIN}/lib/admin-capability-executors.ts` });
+// The `"admin."` executors live in their own module; the bridge serves them only if `App.hooks.ts`
+// builds that map and hands it to the bridge's `executors`.
+const adminExecutorsWired = /buildAdminCapabilityExecutors\(\{ contentEl \}\)/.test(hooks) && /executors: \{ \.\.\.executors,/.test(hooks);
 
 function frontendExecutorIsWired({ id }: { id: string }, _optional = {}): boolean {
   if (id.startsWith("page.")) return /page:\s*createDriverPagePort\(\{ driver: pageDriver \}\)/.test(hooks);
   if (id.startsWith("chat.")) return /createBridge\s*=\s*createFrontendSessionBridge/.test(hooks)
     && /agentBridge=\{agentBridge\}/.test(chrome);
-  if (id === "admin.publish_content") return hooks.includes("capabilityId === PUBLISH_CONTENT_CAPABILITY.id");
-  if (id === "admin.capture_screenshot") return hooks.includes("capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID");
+  if (id === "admin.publish_content") return adminExecutorsWired && capabilityExecutors.includes("capabilityId === PUBLISH_CONTENT_CAPABILITY.id");
+  if (id === "admin.capture_screenshot") return adminExecutorsWired && capabilityExecutors.includes("capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID");
   return hooks.includes("...contentExecutors") && liveContent.includes(`${id}: execute`);
 }
 
