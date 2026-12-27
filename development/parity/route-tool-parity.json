@@ -1484,8 +1484,10 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
+      "tools": [
+        "system_read_server_logs"
+      ],
+      "note": "Reads the same captured buffer with the same filters and permission."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
       "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
