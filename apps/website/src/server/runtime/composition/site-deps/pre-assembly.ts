@@ -23,6 +23,7 @@ import { composeAgentPluginMcp } from "../agent-plugin-service-ports.js";
 import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/runtime";
 import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { createTovuReadyLoginProviderList } from "#src/features/member-login/bindings";
+import { loadBundledLoginProviders } from "../member-login-bundled.js";
 import { createSeoDeps } from "#src/features/seo/index";
 import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/settings";
 import { reportPrivacyDefaultsFailure } from "#src/features/consent/privacy-defaults-reporter";
@@ -72,7 +73,8 @@ export function composePreAssembly(required: ComposePreAssemblyRequired, _option
     ensurePrivacyDefaults: () => ensureSiteConsentPrivacy({ deps: routeDepsBuilt }),
     reportPrivacyDefaultsFailure,
   });
-  const pluginExports = createPluginExportRuntime({ workspaceId: workspaceId, embedConsentOff: () => routeDeps().cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ), listProviders: createTovuReadyLoginProviderList({ sourceRoot: bundledAgentPluginsDir(), loadContributions: agentPluginLifecycle.loadPluginContributions, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer } }) });
+  const bundledSourceRoot = bundledAgentPluginsDir();
+  const pluginExports = createPluginExportRuntime({ workspaceId: workspaceId, embedConsentOff: () => routeDeps().cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ), listProviders: createTovuReadyLoginProviderList({ loadBundledProviders: () => loadBundledLoginProviders({ sourceRoot: bundledSourceRoot }), loadContributions: agentPluginLifecycle.loadPluginContributions, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer } }) });
   // ONE composed MCP port: routeDeps.mcp and the sign-in grant share its projections and classifier.
   const agentPluginMcp = composeAgentPluginMcp({ repo: externalMcpServerRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, clock });
   return { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteConsentReady, pluginExports, agentPluginMcp };
