@@ -118,7 +118,7 @@ async function getFreePort(): Promise<number> {
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
     timeout: Math.ceil(timeoutMs),
   });
@@ -126,7 +126,7 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string): ChildProcessWithoutNullStreams {
-  const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env };
+  const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env };
   // npm test supplies a relative TSX_TSCONFIG_PATH. Like the loader path above, it must resolve
   // in the parent's cwd before a foreign-cwd child starts; otherwise tsx fails before CLI boot.
   if (serveEnv.TSX_TSCONFIG_PATH) serveEnv.TSX_TSCONFIG_PATH = path.resolve(serveEnv.TSX_TSCONFIG_PATH);
