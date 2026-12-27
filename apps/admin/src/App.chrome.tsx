@@ -15,6 +15,7 @@ import "./styles/native-domain-dialogs.css";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
+import { FORM_RECIPIENT_NOTICE } from "./features/dashboard/dashboard-i18n";
 import { t as tApp } from "./app-i18n";
 import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
 
@@ -266,7 +267,7 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
           t={(key) => dashboardT({ key })}
           kit={{ Dialog }}
           hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
-          deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
+          deps={{ formRecipientNotice: dashboardT({ key: FORM_RECIPIENT_NOTICE }) }}
         />
       </AdminRecoveryBoundary>
     ) : null}
