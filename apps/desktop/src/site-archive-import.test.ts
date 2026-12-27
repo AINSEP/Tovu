@@ -337,10 +337,10 @@ test("startup tidy logs why leftovers could not be removed", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   await tidyInterruptedImports({ appData: "/profile", repoRoot: REPO_ROOT, cliMode: "source" }, {
     readDir: () => ["0.upload.zip"], baseEnv: { PATH: "/usr/bin" },
-    spawnFn: () => { throw new Error("spawn ENOENT"); },
+    spawnFn: () => { throw Object.assign(new Error("spawn failed"), { code: "ENOENT" }); },
   });
   assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
-    ["[site-import] leftovers from an interrupted import were not removed: spawn ENOENT"],
+    ["[site-import] leftovers from an interrupted import were not removed: Error(ENOENT)"],
   ]);
 });
 
