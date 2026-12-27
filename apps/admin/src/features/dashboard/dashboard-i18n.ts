@@ -1,4 +1,5 @@
 import { createDashboardTranslator } from "@jini-ai/admin/screens/dashboard/dashboard-i18n";
+import { mergeLocaleOverlays } from "@jini-ai/core/text";
 import { COMMON_I18N } from "../../lib/i18n-common";
 /**
  * @file Host binding of the Dashboard dictionary (`DASHBOARD_DICT`, in `@jini-ai/admin`) to THIS
@@ -30,14 +31,17 @@ const formRecipientNotice: Record<string, string> = {
   uk: "Одержувачі сповіщень від форм залишаються на відповідному сайті. Під час копіювання форми одержувачі не копіюються.",
   tr: "Form bildirimi alıcıları kendi sitelerinde kalır. Bir form kopyalandığında alıcıları kopyalanmaz.",
   th: "ผู้รับการแจ้งเตือนของแบบฟอร์มจะอยู่ในเว็บไซต์เดิม เมื่อคัดลอกแบบฟอร์ม ระบบจะไม่คัดลอกผู้รับไปด้วย",
-  hi: "फ़ॉर्म सूचनाओं के प्राप्तकर्ता अपने-अपने साइट पर बने रहते हैं। फ़ॉर्म की प्रतिलिपि बनाने पर उसके प्राप्तकर्ता कॉपी नहीं होते।",
+  hi: "फ़ॉर्म सूचनाओं के प्राप्तकर्ता अपनी-अपनी साइट पर बने रहते हैं। फ़ॉर्म की प्रतिलिपि बनाने पर उसके प्राप्तकर्ता कॉपी नहीं होते।",
   ur: "فارم کی اطلاعات کے وصول کنندگان اپنی اپنی سائٹ پر رہتے ہیں۔ فارم کی نقل بنانے سے اس کے وصول کنندگان نقل نہیں ہوتے۔",
   bn: "ফর্মের বিজ্ঞপ্তি প্রাপকেরা নিজ নিজ সাইটে থাকেন। ফর্ম অনুলিপি করলে তার প্রাপকদের অনুলিপি হয় না।",
 };
 
+// Export the host overlay so the dictionary audit verifies it alongside the shared dashboard copy.
+export const FORM_RECIPIENT_I18N = Object.fromEntries(Object.entries(formRecipientNotice).map(([locale, text]) => [
+  locale,
+  { [FORM_RECIPIENT_NOTICE]: text },
+]));
+
 export const t = createDashboardTranslator({
-  commonDictionary: Object.fromEntries(Object.entries(COMMON_I18N).map(([locale, labels]) => [
-    locale,
-    { ...labels, [FORM_RECIPIENT_NOTICE]: formRecipientNotice[locale] ?? FORM_RECIPIENT_NOTICE },
-  ])),
+  commonDictionary: mergeLocaleOverlays({ base: COMMON_I18N }, { overlays: [FORM_RECIPIENT_I18N] }),
 });
