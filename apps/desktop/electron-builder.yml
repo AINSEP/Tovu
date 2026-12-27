@@ -13,6 +13,7 @@ directories:
 # `applyDockIcon()` silently falling back (`src/main/windows/dock-icon.ts` swallows that error).
 files:
   - package.json
+  - desktop-terms.json
   - "bin/tovu-desktop.ts"
   - "dist/**"
   - "src/**"
