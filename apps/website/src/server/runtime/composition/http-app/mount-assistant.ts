@@ -49,10 +49,6 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // the SAME field, so a second, separate read here could never end up disagreeing with what that
   // response reports.
   const adminAssistantEnabled = routeDeps.adminAssistantEnabled;
-  // The machine endpoint is an opt-in on serving apps with the admin assistant enabled.
-  if (adminAssistantEnabled && options.activateAssistantFederation && process.env.ADMIN_MCP_HTTP === "on") {
-    registerAdminMcp({ router: internalRouter, deps: routeDeps, surface: byokAssistantModule.toolSurface, reporter });
-  }
 
 
   // ADR-049: the admin assistant's tool-execution/run surface, composed from the published
@@ -140,7 +136,10 @@ function bootAssistantByok(
   byokAssistantModule.registerAdminToolCallRoute({ app, errors });
 
   // Export/inspection apps keep federation cold; only serving composition binds process listeners.
-  if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+  if (options.activateAssistantFederation) {
+    byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+    registerAdminMcp({ router: internalRouter, deps: routeDeps, surface: byokAssistantModule.toolSurface, reporter });
+  }
 
   return byokAssistantModule;
 }

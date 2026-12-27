@@ -23,9 +23,9 @@ type CredentialDeps = Parameters<typeof currentCredential>[0]["deps"];
 type McpDeps = CredentialDeps & Pick<RouteDeps, "authorize">;
 
 function isExportable({ descriptor }: { descriptor: ToolDescriptor }, _optional = {}): boolean {
-  return descriptor.id === WORKSPACE_READ_TOOL && isReadOnlyTool({ descriptor })
-    && descriptor.sideEffects === "none" && !descriptor.requiresConfirmation
-    && !descriptor.metadata?.mcpSource && descriptor.inputSchema !== undefined;
+  // Only the first-party workspace reader has an external discovery grant.
+  if (descriptor.id !== WORKSPACE_READ_TOOL || descriptor.metadata?.mcpSource || descriptor.inputSchema === undefined) return false;
+  return isReadOnlyTool({ descriptor }) && descriptor.sideEffects === "none" && !descriptor.requiresConfirmation;
 }
 
 function workspaceSurface({ tools, surface, principalId }: {
@@ -62,10 +62,12 @@ function workspaceSurface({ tools, surface, principalId }: {
 /** Bind the shared stateless transport to the site's existing machine identity and workspace policy. */
 export function registerAdminMcp({ router, deps, surface, reporter }: {
   router: Router;
-  deps: McpDeps;
+  deps: McpDeps & Pick<RouteDeps, "adminAssistantEnabled">;
   surface: RequestSurface;
   reporter: ErrorReporter;
 }, _optional = {}): void {
+  // The machine endpoint requires both the existing assistant switch and explicit opt-in.
+  if (!deps.adminAssistantEnabled || process.env.ADMIN_MCP_HTTP !== "on") return;
   const limiter = createRateLimiter({ clock: deps.clock, profile: { windowSeconds: 60, max: 60, burst: 0 } });
   router.all(MCP_PATH, async (req, res, next) => {
     res.set("Cache-Control", "no-store");

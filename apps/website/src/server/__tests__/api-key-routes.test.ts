@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 import { loginAsOwner } from "./helpers/http-test-server.js";
@@ -643,5 +643,5 @@ test("admin MCP scopes tools to a workspace grant and rechecks an API key on eac
     cookie, "content-type": "application/json",
   }, body: "{}" });
   assert.equal(revoked.status, 204);
-  await assert.rejects(client.listTools(), /401/);
+  await assert.rejects(client.listTools(), { name: StreamableHTTPError.name, code: 401 });
 });
