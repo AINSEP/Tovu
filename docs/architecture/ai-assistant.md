@@ -74,3 +74,30 @@ around committed writes, and approval replay. Run the same cases against each
 supported transport. The shared executor owns generic enforcement. The site
 supplies identity, context selection, and the visible approval surface. Live
 provider conformance and persistent memory controls require follow-up.
+
+## External MCP access to site tools
+
+The first external transport should be an authenticated HTTP endpoint on the
+admin listener. Use the shared MCP transport and the existing access-token
+validator, then resolve the token to a principal and workspace. Keep the
+per-launch desktop bridge credentials scoped to their child processes. Access
+tokens and connection IDs must stay out of tool inputs and diagnostics.
+
+Use the same principal-aware catalog and executor for listing and calling
+tools. Recheck token status, workspace scope and tool permission for each
+call, including calls within an existing connection. The initial catalog
+should expose only authorized read capabilities. A client-provided confirmation
+field or an MCP client acknowledgement cannot substitute for the site's
+approval card.
+
+Add writes only after the admin can display a pending action to the authorized
+human and bind their approval to the exact invocation. The MCP caller can
+poll an opaque, scoped operation reference for completion. Expire pending
+actions and recheck permissions at execution. Keep delete tools unavailable
+on this surface until that approval flow is implemented and verified.
+
+The shared MCP package owns transport and catalog bridging. The host supplies
+token verification, workspace resolution and presentation of approval cards.
+Before mounting the endpoint, test revocation between listing and calling,
+cross-workspace isolation, and rejection of a call that requires a missing
+approval. Verify protocol interoperability with an independent client.
