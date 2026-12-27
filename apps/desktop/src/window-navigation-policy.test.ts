@@ -20,6 +20,8 @@ import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-nav
 import * as signInLinks from "@tovu/contracts/hosted-sign-in-links";
 import { createAppWindow } from "./main/windows/app-window.ts";
 import { openSignInInBrowser } from "./main/windows/sign-in-browser-handoff.ts";
+import { bindWindowSessionFetch } from "./main/boot/site-session-fetch.ts";
+import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
 import { handSitePagesToBrowser } from "./main/windows/admin-link-handoff.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -37,6 +39,8 @@ import {
 import type { ElectronNavigableContents as NavigableContents, WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// The sign-in handoff reaches the window session through the tracked fetch adapter.
+const signInFetchPorts = { bindWindowSessionFetch, desktopOperations: { trackOperation: () => NOOP_OPERATION_TRACKER } };
 
 const APP_ORIGIN = "http://127.0.0.1:4567";
 
@@ -371,7 +375,7 @@ function registeredSignInGuest(current = `${APP_ORIGIN}/admin`, { mintStatus = 2
   const start = source.indexOf("function registerGuestNavigationPolicy(");
   const registrar = source.slice(start, source.indexOf("\n}\n", start) + 2);
   runInNewContext(`${stripTypeScriptTypes(registrar)}; registerGuestNavigationPolicy();`, {
-    app, URL, SELFTEST: false, openSignInInBrowser,
+    app, URL, SELFTEST: false, openSignInInBrowser, ...signInFetchPorts,
     BrowserWindow: class { constructor() { windows.push(this); } static fromWebContents() { return { isDestroyed: () => false }; } },
     dialog: { showMessageBox: async (_parent: unknown, options: { detail: string }) => { dialogs.push(options.detail); } },
     desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
@@ -421,7 +425,7 @@ function registeredSignInAppWindow() {
   const create = runInNewContext(`${stripTypeScriptTypes(composition)}; createWindow;`, {
     createAppWindow, BrowserWindow: Window, SPEECH_PRELOAD_PATH: "/speech.cjs", SELFTEST: false,
     shell: { openExternal: async (url: string) => { opened.push(url); } },
-    desktopPartitions: { assertPartitionHeld() {} }, trackAppWindow() {}, openSignInInBrowser,
+    desktopPartitions: { assertPartitionHeld() {} }, trackAppWindow() {}, openSignInInBrowser, ...signInFetchPorts,
     desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
     dialog: { showMessageBox: async () => undefined },
   }) as (required: { url: string }) => Window;

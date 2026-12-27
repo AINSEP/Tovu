@@ -5,7 +5,7 @@ import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-co
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
-import { lockedSessionMessage, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
+import { isLocalAccessLocked, LOCKED_SESSION_MESSAGE, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ContextType, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
 import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigation";
@@ -132,7 +132,7 @@ export function useAdminSession(_required: Record<string, never> = {}, {
       })
       .catch((error: unknown) => {
         if (sessionEpoch.current !== readEpoch) return;
-        setLockedMessage(lockedSessionMessage({ error }));
+        setLockedMessage(isLocalAccessLocked({ error }) ? LOCKED_SESSION_MESSAGE : undefined);
         setUser(null);
         setEffectivePermissions([]);
       })

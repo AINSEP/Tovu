@@ -12,6 +12,7 @@
  * idle, no open or transitioning window for the site, size ≤ 2 GiB, one child at a time, and a
  * 24-hour per-site cooldown.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { StorageCapabilities } from "../../storage/storage-report-cli.ts";
 
 type Tri = boolean | "unknown";
@@ -34,10 +35,16 @@ interface IdleCompactionOptional {
   readonly maxBytes?: number;
   readonly cooldownMs?: number;
   readonly tickMs?: number;
+  /** Receives a scheduled tick's failure; the next tick is still armed. Defaults to a redacted log line. */
+  readonly onTickFailure?: (required: { error: unknown }) => void;
 }
 interface IdleCompactionTrigger { tick(): Promise<"ran" | "skipped">; dispose(): void }
 
 const GiB = 2 ** 30;
+
+function logTickFailure({ error }: { error: unknown }): void {
+  console.error("[storage] Idle compaction tick failed", describeErrorForLog({ err: error }));
+}
 
 async function pickSite(deps: IdleCompactionRequired, opts: Required<IdleCompactionOptional>): Promise<string | undefined> {
   const sites = await deps.trackedSites();
@@ -59,10 +66,10 @@ async function pickSite(deps: IdleCompactionRequired, opts: Required<IdleCompact
  */
 export function createStorageIdleCompaction(
   deps: IdleCompactionRequired,
-  { idleThresholdSeconds = 600, maxBytes = 2 * GiB, cooldownMs = 24 * 3_600_000, tickMs = 60_000 }: IdleCompactionOptional = {},
+  { idleThresholdSeconds = 600, maxBytes = 2 * GiB, cooldownMs = 24 * 3_600_000, tickMs = 60_000, onTickFailure = logTickFailure }: IdleCompactionOptional = {},
 ): IdleCompactionTrigger | undefined {
   if (deps.capabilities.state !== "ok" || !deps.capabilities.operations.has("compact")) return undefined;
-  const opts = { idleThresholdSeconds, maxBytes, cooldownMs, tickMs };
+  const opts = { idleThresholdSeconds, maxBytes, cooldownMs, tickMs, onTickFailure };
   let child = false;
   let disposed = false;
   const tick = async (): Promise<"ran" | "skipped"> => {
@@ -88,7 +95,7 @@ export function createStorageIdleCompaction(
   };
   let handle: unknown;
   const arm = (): void => {
-    if (!disposed) handle = deps.setTimeout(() => { void tick().finally(arm); }, delayMs());
+    if (!disposed) handle = deps.setTimeout(() => { void tick().finally(arm).catch((error: unknown) => onTickFailure({ error })); }, delayMs());
   };
   arm();
   return { tick, dispose: () => { disposed = true; deps.clearTimeout(handle); } };

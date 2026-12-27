@@ -161,7 +161,7 @@ import { createTovuErrorReporter } from "../../../website/src/server/runtime/com
 import { resolveJiniVersion } from "../../../website/src/server/runtime/composition/build-constants.ts";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
-import { bindDesktopSiteFetch, declineBackgroundClientCertificate } from "./boot/site-session-fetch.ts";
+import { bindDesktopSiteFetch, bindWindowSessionFetch, declineBackgroundClientCertificate } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
 import type { ProjectIpcDeps } from "../project-ipc.types.ts";
 import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
@@ -738,7 +738,7 @@ function createWindow({ url }: { url: string }, { title, partition }: { title?: 
   return createAppWindow(
     { url, createBrowserWindow: (options) => new BrowserWindow(options), preloadPath: SPEECH_PRELOAD_PATH, openExternal: ({ url: target }) => void shell.openExternal(target),
       openExternalSignIn: ({ url: target, contents }) => void openSignInInBrowser({ url: target,
-        fetch: (input, init) => contents.session.fetch(input, init), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
+        fetch: bindWindowSessionFetch({ contents, operations: desktopOperations }), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
         reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
           if (SELFTEST || contents.isDestroyed()) return;
           const parent = BrowserWindow.fromWebContents(contents);
@@ -938,7 +938,7 @@ function registerGuestNavigationPolicy(): void {
       const target = new URL(url);
       if (!isSupervisedGuestUrl({ raw: url }) || !isSameOrigin({ candidate: url, reference: contents.getURL() }) ||
           !(isHostedMcpSignInLinkPath({ pathname: target.pathname }) || isHostedSignInLinkPath({ pathname: target.pathname }))) return void shell.openExternal(url);
-      void openSignInInBrowser({ url, fetch: (input, init) => contents.session.fetch(input, init), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
+      void openSignInInBrowser({ url, fetch: bindWindowSessionFetch({ contents, operations: desktopOperations }), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
         reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
           if (SELFTEST || contents.isDestroyed()) return;
           const parent = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);

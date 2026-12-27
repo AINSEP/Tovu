@@ -100,7 +100,7 @@ export function buildSiteBackupRegistrations(
         return await deps.siteShareBackend.staticOptions({});
       } catch (error) {
         if (!(error instanceof SiteShareRefusal) || error.code !== "UNAVAILABLE") throw error;
-        return { ok: false, code: error.code, message: "This site has no static exporter configured. Open Sites and check the Export Site tab." };
+        return { ok: false, code: "UNAVAILABLE", message: "This site has no static exporter configured. Open Sites and check the Export Site tab." };
       }
     } },
   });
