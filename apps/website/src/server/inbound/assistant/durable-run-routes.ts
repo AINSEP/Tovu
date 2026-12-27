@@ -16,32 +16,36 @@ export function registerCredentialRunIntake(
   _optional = {},
 ): void {
   app.post("/api/runs", async (req, res, next) => {
-    const body = (req.body ?? {}) as { contextRef?: unknown };
-    // This route precedes the ordinary daemon route too, so headless starts use the same guard.
-    if (typeof body.contextRef !== "string") { next(); return; }
-    let detected: unknown;
     try {
-      const sanitized = redactAdminRunContextRef({ contextRef: body.contextRef }, {});
-      detected = (JSON.parse(sanitized) as { secretRedacted?: unknown }).secretRedacted;
-      body.contextRef = sanitized;
-    } catch {
-      res.status(400).json({ error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" });
-      return;
-    }
-    if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
-      res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
-      return;
-    }
-    next();
+      const body = (req.body ?? {}) as { contextRef?: unknown };
+      // This route precedes the ordinary daemon route too, so headless starts use the same guard.
+      if (typeof body.contextRef !== "string") { next(); return; }
+      let detected: unknown;
+      try {
+        const sanitized = redactAdminRunContextRef({ contextRef: body.contextRef }, {});
+        detected = (JSON.parse(sanitized) as { secretRedacted?: unknown }).secretRedacted;
+        body.contextRef = sanitized;
+      } catch {
+        res.status(400).json({ error: "The run context must be a JSON object.", code: "VALIDATION_ERROR" });
+        return;
+      }
+      if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
+        res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+        return;
+      }
+      next();
+    } catch (error) { next(error); }
   });
   app.post("/api/runs/:runId/messages", async (req, res, next) => {
-    const { text } = (req.body ?? {}) as { text?: unknown };
-    const detected = typeof text === "string" && redactUserText({ text }).secretRedacted;
-    if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
-      res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
-      return;
-    }
-    next();
+    try {
+      const { text } = (req.body ?? {}) as { text?: unknown };
+      const detected = typeof text === "string" && redactUserText({ text }).secretRedacted;
+      if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
+        res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+        return;
+      }
+      next();
+    } catch (error) { next(error); }
   });
 }
 

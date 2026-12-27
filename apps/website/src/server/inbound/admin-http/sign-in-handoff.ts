@@ -55,16 +55,16 @@ export function registerSignInHandoffRoutes({ app, ports }: { app: Express; port
   });
 
   app.get(SIGN_IN_HANDOFF_PATH, async (req: Request, res: Response, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    const key = digest(String(req.params.token ?? ""));
-    const entry = pending.get(key);
-    pending.delete(key);
-    if (!entry || entry.expiresAtMs <= nowMs()) {
-      res.status(400).type("text/plain").send("This sign-in link has expired or was already used. Start the sign-in again from Tovu.");
-      return;
-    }
     try {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      const key = digest(String(req.params.token ?? ""));
+      const entry = pending.get(key);
+      pending.delete(key);
+      if (!entry || entry.expiresAtMs <= nowMs()) {
+        res.status(400).type("text/plain").send("This sign-in link has expired or was already used. Start the sign-in again from Tovu.");
+        return;
+      }
       await ports.setPathScopedSession({ res, principalId: entry.principalId, path: entry.path, ttlMs: SIGN_IN_HANDOFF_SESSION_TTL_MS });
       res.redirect(302, entry.path);
     } catch (error) { next(error); }

@@ -7,6 +7,7 @@ import type { Express, NextFunction, Request, Response } from "express";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "./admin-request-auth.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { mountJsonRoute } from "@jini-ai/http-kit";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { createPasswordStatusRoute, currentUserRoute, bootSessionRoute, localBootSessionRoute, logoutRoute, mfaLoginRoute, OwnerAuthFailure, passwordLoginRoute, type AuthRequest, type AuthSessionOptions } from "@jini-ai/user-management/admin-http/auth";
 import { beginOwnerLogin, completeOwnerLogin, getEffectivePermissions, login } from "@jini-ai/user-management/server";
@@ -142,8 +143,8 @@ export function registerMcpConnectionRoute(
   { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess }: AuthRouteOptions = {},
 ): void {
   app.get("/api/admin/v1/local-access/mcp-connection", async (req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
     try {
+      res.setHeader("Cache-Control", "no-store");
       const locked = () => localAccess.owned() && localAccess.mode() === "locked";
       if (req.method !== "GET" || !locked() || !localAccess.hasCookie({ req })
         || !acceptsDesktopOwnerCapability({ req }, { localOwnerSignIn })
@@ -152,7 +153,7 @@ export function registerMcpConnectionRoute(
         res.status(403).json({ code: "FORBIDDEN", error: "Open this site as the owner in Tovu Desktop." });
         return;
       }
-      const connection = await localAccess.connection().catch(() => undefined);
+      const connection = await orFallback({ work: () => localAccess.connection(), fallback: undefined, step: "Read the local MCP connection" });
       if (!connection || !locked()) {
         res.status(503).json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });
         return;
