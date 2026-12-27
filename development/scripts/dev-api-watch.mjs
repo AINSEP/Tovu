@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 
-/** Exclude plugin snapshots and generated contracts from tsx's dependency watcher, source maps off.
+/** Exclude disposable plugin imports from tsx's dependency watcher at every storage location, source maps off.
  * The generic glob covers custom roots; the absolute glob also covers paths outside the checkout.
  * @returns tsx CLI arguments. @complexity O(1).
  */
