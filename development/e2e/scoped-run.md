@@ -43,3 +43,23 @@ candidate revision, OS, and pass or fail evidence for each row before signing of
 Record a screenshot or short recording for layout and menu checks. For navigation
 and restart, record the steps taken and the resulting page or error. Keep rows
 pending when a packaged candidate or the required display is unavailable.
+
+## Card preview timing
+
+Use the release candidate on a real desktop with a disposable public site. Test
+cold and warm loads, a page with slow fonts and images, rapid same-site
+navigation, and switching away before a capture finishes. Include the slowest
+supported desktop available for the check.
+
+Record monotonic timestamps for the last eligible guest navigation event,
+the first visually complete frame, capture start and finish, and card update.
+Use a fixture with a visible marker that changes when its images and fonts are
+ready. Record a screen capture to check that the preview actually contains
+the marker. Count missing, early and superseded captures separately.
+
+Compare the median and 95th percentile of event-to-complete-frame and
+event-to-card-update durations. Report the sample count for each scenario.
+The current debounce is 1.5 seconds after an eligible event. The capture path
+reads the live guest and has no separate paint-settle timer. Keep the debounce
+until the measurements show what can change without storing an incomplete or
+superseded frame.
