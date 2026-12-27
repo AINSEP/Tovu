@@ -96,8 +96,9 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
     await win.getByRole("tab", { name: SITE }).click();
     await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toBe(postUrl);
 
-    // Closing the tab unmounts the guest; reopening comes back signed in with the draft intact.
+    // Close the tab while leaving its server running so reopen exercises the same site session.
     await win.getByRole("button", { name: `Close ${SITE}` }).click();
+    await win.getByRole("dialog").getByRole("button", { name: "Keep running", exact: true }).click();
     await expect(win.locator("webview")).toHaveCount(0);
     await openSiteTab(app, win, SITE);
     expect((await guestFetch(app, "/api/admin/v1/auth/me")).status).toBe(200);
