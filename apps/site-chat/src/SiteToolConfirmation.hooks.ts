@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { VISITOR_APPROVAL_WAIT_MS, type AnswerToolConfirmation } from './tool-confirmation';
 import type { ToolConfirmationDirective } from '@jini-ai/core/contracts/site/client-directives';
 
@@ -31,7 +32,10 @@ export function useSiteToolConfirmation({ confirm }: { confirm: AnswerToolConfir
     try { ok = await confirm({ challengeId: prompt.challengeId, allow }); }
     // Handle a rejected transport promise like a false result. Keep the
     // live card and its localized retry notice, rather than leaving every later click locked out.
-    catch { ok = false; }
+    catch (error) {
+      console.warn('[site-chat] Approval decision could not be sent', describeErrorForLog({ err: error }));
+      ok = false;
+    }
     finally { inFlight.current = false; }
     if (current.current !== prompt) return;
     ok ? receive({ directive: null }) : setSendFailed(true);

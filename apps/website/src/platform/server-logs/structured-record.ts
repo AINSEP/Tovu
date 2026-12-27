@@ -26,6 +26,15 @@ function isRecord(value: unknown, level: ServerLogLevel): value is ServerLogFiel
     && (record.error === undefined || typeof record.error === "string");
 }
 
+function parseJson(message: string): unknown {
+  try {
+    return JSON.parse(message) as unknown;
+  } catch {
+    // Console output can contain partial JSON, especially from a child process that just exited.
+    return undefined;
+  }
+}
+
 /** Keep older console messages readable and promote captured logger fields before writing the file. */
 export function readStructuredRecord(
   { message, level }: { message: string; level: ServerLogLevel },
@@ -33,13 +42,14 @@ export function readStructuredRecord(
 ): CapturedRecord | undefined {
   // Ordinary console output is common, and unusually large lines should go straight to the cap.
   if (!message.startsWith('{"level":') || message.length > 65_536) return undefined;
+  const record = parseJson(message);
+  if (!isRecord(record, level)) return undefined;
   try {
-    const record: unknown = JSON.parse(message);
-    if (!isRecord(record, level)) return undefined;
     const details = [record.message, record.meta === undefined ? undefined : JSON.stringify(record.meta), record.error];
     return { event: record.event, errorCode: record.errorCode, message: details.filter(Boolean).join(" ") };
-  } catch {
-    // Console output can contain partial JSON, especially from a child process that just exited.
+  } catch (error) {
+    // Deeply nested meta parses but overflows the stringifier; keep such a line as plain text.
+    if (!(error instanceof RangeError)) throw error;
     return undefined;
   }
 }
