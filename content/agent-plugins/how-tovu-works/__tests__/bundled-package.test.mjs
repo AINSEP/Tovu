@@ -14,7 +14,7 @@ import { forceRemove } from '../../../../apps/website/src/features/agent-plugins
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
 
-test('seeding exposes both skills through the installed plugin guidance tool', async (t) => {
+test('seeding exposes the skills through the installed plugin guidance tool', async (t) => {
   const siteDir = await mkdtemp(path.join(tmpdir(), 'plugin-authoring-'));
   t.after(() => forceRemove(siteDir));
   const sourceRoot = path.join(siteDir, 'bundled');
@@ -30,7 +30,13 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   assert.ok(source);
   assert.equal(source.id, 'agent_plugin_how_tovu_works');
   assert.equal(source.defaultSkillName, 'how-tovu-works');
-  assert.deepEqual(source.skills.map(skill => skill.name).sort(), ['build-agent-plugin', 'how-tovu-works']);
+  assert.deepEqual(source.skills.map(skill => skill.name).sort(), ['build-agent-plugin', 'database-health', source.defaultSkillName]);
+  const health = source.skills.find(skill => skill.name === 'database-health');
+  assert.ok(health);
+  assert.match(health.markdown, /database_get_health/);
+  assert.match(health.markdown, /database_get_schema_state/);
+  assert.match(health.markdown, /database_list_pending_migrations/);
+  assert.match(health.markdown, /Keep the health check read-only/);
   assert.equal(source.archiveDigest, outcome.archiveDigest);
   const authoring = source.skills.find(skill => skill.name === 'build-agent-plugin');
   assert.match(authoring.markdown, /kind:"plugin-provider"/);
@@ -38,6 +44,7 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   // Why: a client's uploaded image became widget instances, leaving the page editor's HTML and
   // Interactive tabs blank; the skill must say designed pages live in page HTML and are pages, not posts.
   const guidance = source.skills.find(skill => skill.name === 'how-tovu-works');
+  assert.match(guidance.markdown, /Load the `database-health` skill from this plugin/);
   // Why: tool failures reached owners as transport text such as "HTTP 400: BAD_REQUEST".
   assert.match(guidance.markdown, /never put HTTP statuses, error codes or tool names in a reply/);
   assert.match(guidance.markdown, /keeping any ERR- id/);
@@ -126,11 +133,11 @@ test('the playbook routes each moved request to its tool', async () => {
   assert.match(section(await readPlaybookBody(), 'Pitfalls'), /Ask through `assistant_ask_choice`/);
 });
 
-test('version 0.2.0 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
+test('the current revision seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
   const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-upgrade-'));
   t.after(() => forceRemove(siteDir));
   const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   const layout = resolveAgentPluginLayout({ siteDir, env: {} });
   const lifecycle = createTovuAgentPluginLifecycle({ layout });
   const oldRoot = path.join(siteDir, 'old');
