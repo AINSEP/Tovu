@@ -694,10 +694,12 @@ function uiProblems({ file, ui, tools }: { file: unknown; ui: UiInventory; tools
   return problems;
 }
 
-// JSX edits change control fingerprints without necessarily adding an uncovered action.
+// Count legacy gaps by audit row on surfaces outside the admin.
 function uiGapCounts(gaps: Record<string, unknown>): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const ref of Object.values(gaps)) {
+  for (const [id, ref] of Object.entries(gaps)) {
+    // Admin debt is tracked by the discovered source fingerprint so it cannot fund a new control.
+    if (id.startsWith("apps/admin/")) continue;
     if (typeof ref === "string") counts.set(ref, (counts.get(ref) ?? 0) + 1);
   }
   return counts;
@@ -709,10 +711,17 @@ function uiDebtProblems({ file, base }: { file: unknown; base: unknown }): strin
   if (!isRecord(base) || !isRecord(base.knownGaps)) return ["Base parity file must contain reviewed UI gaps"];
 
   const allowed = uiGapCounts(base.knownGaps);
-  const problems: string[] = [];
+  const problems = adminUiGapProblems({ current: file.knownGaps, base: base.knownGaps });
   for (const [ref, count] of uiGapCounts(file.knownGaps)) {
     const previous = allowed.get(ref) ?? 0;
     if (count > previous) problems.push(`new UI gap: ${ref} (base ${previous}, live ${count})`);
   }
   return problems;
+}
+
+/** A new control cannot inherit the allowance of a different control in the same audit row. */
+function adminUiGapProblems({ current, base }: { current: Record<string, unknown>; base: Record<string, unknown> }, _optional = {}): string[] {
+  return Object.entries(current)
+    .filter(([id, row]) => id.startsWith("apps/admin/") && base[id] !== row)
+    .map(([id, row]) => `new UI gap: ${id} (audit row ${String(row)})`);
 }
