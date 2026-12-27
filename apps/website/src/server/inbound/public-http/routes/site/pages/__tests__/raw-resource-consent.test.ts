@@ -26,8 +26,8 @@ test("raw external scripts and frames need explicit effective consent while the 
 });
 
 test("SVG scripts using href or xlink:href are subject to the same consent policy", async () => {
-  const local = '<script href="/assets/chart.js"></script>';
-  const remote = '<script href="//remote.example/href.js"></script><script xlink:href="//remote.example/xlink.js"></script>';
+  const local = '<script href="/assets/chart.js"></script><script type="application/ecmascript">local()</script>';
+  const remote = '<script href="//remote.example/href.js"></script><script type="application/ecmascript" xlink:href="//remote.example/xlink.js"></script>';
   const result = await gateRawExternalResources({
     html: `<svg>${remote}${local}</svg>`, origin: () => "https://site.example",
     readPolicy: async () => true, readConsent: async () => null,
