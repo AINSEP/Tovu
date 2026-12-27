@@ -717,6 +717,8 @@ test("external_mcp_oauth_connect: delegates to the wired OAuth service with an a
   }
 });
 
+const CONNECTED_DEVICE_NOTE = "Tools this connection allows that are not in your tool list yet are available from your next message. Do not reconnect it.";
+
 test("external_mcp_oauth_poll_device: delegates to the wired OAuth service", async () => {
   const pollCalls: Array<{ serverId: string }> = [];
   const oauth: Pick<ExternalMcpOAuthService, "pollDeviceAuthorization"> = {
@@ -729,7 +731,7 @@ test("external_mcp_oauth_poll_device: delegates to the wired OAuth service", asy
 
   const out = await call(tool(externalMcpRegistrations(deps), "external_mcp_oauth_poll_device"), { input: { id: "higgsfield" } });
 
-  assert.deepEqual(out, { status: "connected" });
+  assert.deepEqual(out, { status: "connected", note: CONNECTED_DEVICE_NOTE });
   assert.deepEqual(pollCalls, [{ serverId: "higgsfield" }]);
 });
 
@@ -861,7 +863,7 @@ test("external_mcp_oauth_poll_device: only the 'connected' transition notifies r
 
   assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "pending" });
   assert.equal(notified, 0, "a pending poll changes no roster");
-  assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "connected" });
+  assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "connected", note: CONNECTED_DEVICE_NOTE });
   assert.equal(notified, 1, "the connection becomes usable here, so every runtime must hear it once");
 });
 

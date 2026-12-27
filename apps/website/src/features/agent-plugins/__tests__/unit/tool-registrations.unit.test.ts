@@ -22,6 +22,7 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, mock } from "node:test";
+import { CONNECTED_TOOLS_NOTE } from "../fixtures/connection-service-ports.js";
 
 import { createToolRegistry, ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
@@ -699,7 +700,7 @@ test("the registered connect handler resolves a real installed plugin and reuses
     assert.ok(connect);
     assert.deepEqual(await invokeFixtureHandler(connect, { ...fakeCtx({ pluginId: "supabase" }),
       emitSurface: async () => assert.fail("saved sign-in and approved access must not open another card"),
-    }), { status: "connected" });
+    }), { status: "connected", note: CONNECTED_TOOLS_NOTE });
     const after = (await repo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "supabase" }))!;
     assert.deepEqual([after.enabled, after.allowedToolNames, after.writeAllowedToolNames, after.writeGrantsUpdatedByPrincipalId],
       [approved.enabled, approved.allowedToolNames, approved.writeAllowedToolNames, approved.writeGrantsUpdatedByPrincipalId]);
