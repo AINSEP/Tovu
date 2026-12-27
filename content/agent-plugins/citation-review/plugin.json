@@ -2,13 +2,26 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "citation-review",
   "version": "1.0.0",
-  "description": "Review a page or post for factual claims, supporting evidence and opportunities to add citations. Return an evidence coverage score and an editorial checklist.",
+  "description": "Review a page or post for factual claims, supporting evidence and opportunities to add citations. Return an evidence coverage score and an editorial checklist. Prepare an editorial provenance declaration and review originality against supplied sources.",
   "license": "Apache-2.0",
-  "keywords": ["citability", "fact checking", "claims", "sources", "citations", "editorial review"],
+  "keywords": [
+    "citability",
+    "fact checking",
+    "claims",
+    "sources",
+    "citations",
+    "editorial review",
+    "editorial provenance",
+    "human authorship",
+    "originality",
+    "editorial disclosure"
+  ],
   "extensions": {
     "jini": {
       "id": "editorial/citation-review",
-      "provides": ["citation-review"],
+      "provides": [
+        "citation-review"
+      ],
       "displayName": "Citation review",
       "summary": "Find unsupported claims and show which sources would make a page easier to cite."
     }
