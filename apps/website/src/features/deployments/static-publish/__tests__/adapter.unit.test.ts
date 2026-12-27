@@ -13,6 +13,7 @@ import { createApp, createRouteDeps } from "#src/server/runtime/composition/app"
 import type { RouteDeps } from "#src/server/routes/types";
 
 import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { publishOutputDir as computePublishOutputDir } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import { readStaticPublishConfig, toDeployFile } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import type { HostDeployPublishInput } from "@jini-ai/devops/deploy/site/deploy-targets/types";
@@ -888,14 +889,23 @@ test("publishStaticSite: a form receiver that cannot be prepared stops the publi
 
   const warnings: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
-  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }),
+  const sinks = recordingComposedReporter();
+  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }), reporter: sinks.reporter,
     formDestination: port(async () => ({ save: async () => { throw Object.assign(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "EIO" }); } })) }, input);
   assert.equal(stillPublished.ok, true);
-  const warning = warnings.find(args => args[0] === "[static-publish] the form receiver key could not be saved; the next publish will replace it");
-  assert.ok(warning);
-  assert.match(String(warning[1]), /Error/);
-  assert.match(String(warning[1]), /EIO/);
+  // Jini logs one fixed sentence naming the incident; the save error itself goes only to the host's
+  // redacting reporter, so neither its text nor the key reaches the warning.
+  const warning = warnings.find(args => String(args[0]).startsWith("[static-publish] The form receiver key could not be saved. The next publish will replace it."));
+  assert.ok(warning, `the failed save is warned about, got: ${JSON.stringify(warnings)}`);
+  const reference = /\(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/.exec(String(warning[0]))?.[1];
+  assert.ok(reference, "the warning names the recorded incident");
+  assert.equal(sinks.records.length, 1, "one host record for the failed save");
+  const record = JSON.stringify(sinks.records[0]);
+  assert.match(record, new RegExp(reference));
+  assert.match(record, /Error/);
+  assert.match(record, /EIO/);
   assert.doesNotMatch(JSON.stringify(warning), /boom|SECRETSECRETSECRETSECRET/);
+  assert.doesNotMatch(record, /SECRETSECRETSECRETSECRET/);
 });
 
 test("publishStaticSite: a connection changed after domain review is refused before export, and registry refusals are logged", async (t) => {
