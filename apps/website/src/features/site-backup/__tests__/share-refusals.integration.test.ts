@@ -490,7 +490,7 @@ test("share caps reject one extra file or byte at the first violated limit", () 
   const ofCount = (count: number) => Array.from({ length: count }, (_, index) => ({ path: `themes/test/${index}.html`, bytes: 1 }));
   assert.equal(checkShareLimits({ files: ofCount(2000) }), undefined);
   assert.throws(() => checkShareLimits({ files: ofCount(2001) }), {
-    code: "LIMIT_EXCEEDED", message: "Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports.",
+    code: "LIMIT_EXCEEDED", message: "Share exceeds the 10,000-file cap. Reduce the site or wait for streaming exports.",
   });
   const maxExpanded = 300 * 1024 * 1024;
   const files = [{ path: "content.db", bytes: maxExpanded }];

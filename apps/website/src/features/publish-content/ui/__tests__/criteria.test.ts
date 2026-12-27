@@ -167,7 +167,7 @@ test("decode rejects the empty string", () => {
 });
 
 test("decode rejects a value over the size cap", () => {
-  const huge = encodeURIComponent(JSON.stringify({ items: ["x".repeat(5000)] }));
+  const huge = encodeURIComponent(JSON.stringify({ items: ["x".repeat(9000)] }));
   assert.equal(decodePublishCriteriaFromQuery({ raw: huge }), null);
 });
 

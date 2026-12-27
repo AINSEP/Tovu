@@ -46,7 +46,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import { validateRuntimeSelection } from "@jini-ai/agent-runtime";
 import { DEDICATED_SETTINGS_WRITERS, set } from "./settings-write-policies.js";
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
-import { CHAT_EXECUTION_KEYS } from "@jini-ai/cms/settings/site/chat-execution-write";
+import { CHAT_EXECUTION_KEYS, prepareChatExecutionWrite } from "@jini-ai/cms/settings/site/chat-execution-write";
 import { settingsConfirmWrite, type SettingsConfirmWriteCopy } from "@jini-ai/cms/settings/site/settings-confirm-write";
 
 import type { AssistantAgentInventory } from "#src/assistant/agents";
@@ -64,12 +64,15 @@ const FORM_ROUTING_SETTINGS: readonly AgentSettingWriteRule[] = [
   { namespace: FORMS_NAMESPACE, key: "receiver", reason: "Changes which receiver collects your published site's form submissions" },
 ];
 
-/** Which mail provider sends and whether mail is redirected/captured change where every email goes;
- * only the approval-gated `mail_set_provider` tool (never rememberable) may change the provider. */
+/** Which mail provider sends changes where every email goes; only the approval-gated
+ * `mail_set_provider` tool (never rememberable) may change the provider. */
 const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
   { namespace: "core.mail", key: "provider", reason: "The mail provider changes only through mail_set_provider, which needs a human approval every time." },
-  { namespace: "core.mail", key: "testMode", reason: "Mail test mode (redirect/capture) is an operator setting the assistant cannot change." },
 ];
+
+/** Model and effort are ordinary picker choices: they stay listed below so the picker's own checks
+ * run on every write, but they open no card. */
+const CARDLESS_CHAT_KEYS: ReadonlySet<string> = new Set(["localCli.model", "localCli.reasoning"]);
 
 /** Host-owned assistant configuration: changes are possible only after a human card.
  * Credentials are not settings: core.execution intentionally omits byok.apiKey; provider
@@ -115,10 +118,14 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
       ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))],
     setValue: routeDeps.set ?? set,
     confirmationSettings: TOVU_CONFIRMATION_SETTINGS,
-    confirmWrite: (request, options) =>
-      request.namespace === CREDENTIAL_MESSAGE_POLICY.namespace && request.key === CREDENTIAL_MESSAGE_POLICY.key && request.value === true
-        ? Promise.resolve(true)
-        : confirm(request, options),
+    confirmWrite: async (request, options) => {
+      if (request.namespace === CREDENTIAL_MESSAGE_POLICY.namespace && request.key === CREDENTIAL_MESSAGE_POLICY.key && request.value === true) return true;
+      if (request.namespace === "core.execution" && CARDLESS_CHAT_KEYS.has(request.key)) {
+        await prepareChatExecutionWrite({ deps: routeDeps, request, validateRuntimeSelection });
+        return true;
+      }
+      return confirm(request, options);
+    },
   }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
 }
 

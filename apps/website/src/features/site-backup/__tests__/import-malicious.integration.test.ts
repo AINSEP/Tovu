@@ -280,8 +280,8 @@ test("B malicious ZIP matrix: no registered/partial site and no mutation to an e
       const record = m.files.find((file: any) => file.path === media.name); record.bytes = wrong.length; record.sha256 = createHash("sha256").update(wrong).digest("hex");
     }));
   } });
-  cases.push({ name: "2 MiB manifest cap", make: () => pack(items.map(item => item.name === "manifest.json" ? { ...item, bytes: Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1, 32) } : item)) });
-  cases.push({ name: "2,000 entry cap", make: () => pack(Array.from({ length: 2001 }, (_, i) => ({ name: "uploads/file-" + i, bytes: Buffer.alloc(0) }))) });
+  cases.push({ name: "manifest cap", make: () => pack(items.map(item => item.name === "manifest.json" ? { ...item, bytes: Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1, 32) } : item)) });
+  cases.push({ name: "entry cap", make: () => pack(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, i) => ({ name: "uploads/file-" + i, bytes: Buffer.alloc(0) }))) });
   cases.push({ name: "declared ZIP bomb", make: async () => {
     const bytes = await pack(items), entry = centralEntries(bytes)[0]!;
     bytes.writeUInt32LE(SHARE_LIMITS.maxExpandedBytes + 1, entry.central + 24); return bytes;

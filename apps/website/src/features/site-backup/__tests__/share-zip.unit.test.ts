@@ -339,7 +339,7 @@ test("the file cap counts the manifest itself after every entry is scanned", { t
   const bufferedFiles = [SETTINGS, ...Array.from({ length: SHARE_LIMITS.maxFiles - 2 }, (_, index) => ({ path: `themes/f${index}`, content: Buffer.from("x") }))];
   const progress = { filesDone: 0, filesTotal: SHARE_LIMITS.maxFiles, bytesDone: 0, bytesTotal: 0 };
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports."));
+  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 10,000-file cap. Reduce the site or wait for streaming exports."));
   assert.deepEqual({ scanned: progress.filesDone, encoded: calls.length }, { scanned: SHARE_LIMITS.maxFiles, encoded: 0 });
 });
 

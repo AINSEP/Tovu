@@ -30,15 +30,13 @@ export const sitesAdminMetadata = {
     title: "Update Sites settings",
     summary: "Changes local site discovery roots, the Sites home, or database placement.",
     search: { keywords: "change update sites settings config roots databases" },
-    approval: { class: "escalation", confirmation: "plan" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
+    approval: { class: "edit", confirmation: "direct" },
   },
   sites_set_home: {
     title: "Set the Sites home folder",
     summary: "Changes the folder where new local sites are created.",
     search: { keywords: "set choose sites home folder directory new sites" },
-    approval: { class: "escalation", confirmation: "plan" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
+    approval: { class: "edit", confirmation: "direct" },
   },
   sites_start_site: {
     search: { keywords: "start run boot local site supervisor" },
