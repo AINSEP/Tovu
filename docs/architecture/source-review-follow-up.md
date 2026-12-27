@@ -44,3 +44,9 @@ Reviewed the integrated revision `96192ad268`.
 | Type-only circular dependencies | The dependency report still shows loops through type-only imports, including federation and newsletter examples. A tracker issue records the follow-up. |
 | Missing boot failure cause | The desktop boot reporter records the original error and returns an incident reference. The boot failure tests passed. |
 | Legacy site-share error module | The module and its references are gone. |
+
+## Consent and hosted form verification
+
+- Existing full-document theme pages receive a consent loader when consent is enabled. The HTTP checks passed for a page without a loader, a page with an older loader tag, and consent turned off.
+- The shared settings catalog reports secret definitions as unwritable. The write handler also rejects secret settings and directs callers to their credential-entry flow.
+- The hosted form adapter passed three local checks for consent-gated markup, direct embedding with consent disabled, and static export. The Cloud network denied access to the provider, so an external form was not exercised.
