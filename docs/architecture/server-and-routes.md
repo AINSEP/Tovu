@@ -52,3 +52,28 @@ raw-body signature verification, multipart uploads, static assets, and
 streaming responses with client disconnects. Compare latency and memory
 under the same workload. Keep the Express entry point available for rollback
 until the candidate passes those checks.
+
+## JSON route schemas and OpenAPI generation
+
+Use the shared HTTP adapter's route specification as the source of truth.
+For each migrated JSON operation, declare schemas for path and query parameters,
+the request body, and the actual serialized responses by status. Start with
+one read-only operation whose wire behavior is covered by the OpenAPI contract
+fixtures. Use Zod 4 for the canary and emit OpenAPI 3.1 schemas from those same
+declarations. Keep the existing per-feature fragments until their operations
+have migrated.
+
+The shared mount should validate after authentication, workspace admission,
+and body parsing, before calling the handler. Keep the existing client error
+envelope. Validate responses after projection and before writing headers. Send a
+correlated internal error on invalid output and keep the response data out of
+diagnostic records. Validate without coercing output or silently dropping fields.
+For raw uploads, signed webhooks, streams, and downloads, retain the existing
+transport handling and document their content separately.
+
+Generate the contract offline from declarations without booting the site.
+Sort paths and methods for reproducible output, reject duplicate operation
+IDs, and check the generated contract with the existing status and disclosure
+checks. Add positive and negative request and response fixtures for the canary
+before extending coverage. Shared validation and generation belong in the
+HTTP adapter. The site supplies operation definitions and deployment metadata.
