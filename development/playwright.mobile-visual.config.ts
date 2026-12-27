@@ -21,7 +21,8 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const PHONE = { ...devices["iPhone SE"], defaultBrowserType: undefined, deviceScaleFactor: 1, viewport: { width: 375, height: 667 } };
 const LARGE_PHONE = { ...PHONE, viewport: { width: 414, height: 896 } };
 
-export default createIsolatedJourneySite({ suite: "journeys-mobile" }, { database: "sqlite" }).then((site) => defineConfig({
+// Serve the admin from the site listener so fixture login uses the normal origin and host checks.
+export default createIsolatedJourneySite({ suite: "journeys-mobile" }, { database: "sqlite", serveAdminFromApi: true }).then((site) => defineConfig({
   testDir: "./e2e/journeys",
   testMatch: /mobile-visual\.visual\.ts$/,
   globalSetup: "./e2e/journeys/mobile-visual.setup.ts",
