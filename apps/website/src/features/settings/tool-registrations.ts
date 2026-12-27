@@ -47,6 +47,7 @@ import { validateRuntimeSelection } from "@jini-ai/agent-runtime";
 import { DEDICATED_SETTINGS_WRITERS, set } from "./settings-write-policies.js";
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
 import { CHAT_EXECUTION_KEYS, prepareChatExecutionWrite } from "@jini-ai/cms/settings/site/chat-execution-write";
+import { MAIL_PROVIDER_NAMESPACE, MAIL_TEST_MODE_KEY } from "@jini-ai/cms/settings/site/mail-provider";
 import { settingsConfirmWrite, type SettingsConfirmWriteCopy } from "@jini-ai/cms/settings/site/settings-confirm-write";
 
 import type { AssistantAgentInventory } from "#src/assistant/agents";
@@ -74,6 +75,15 @@ const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
  * run on every write, but they open no card. */
 const CARDLESS_CHAT_KEYS: ReadonlySet<string> = new Set(["localCli.model", "localCli.reasoning"]);
 
+/** Only a redirect is a send, so capture, off and clearing open no card (see `confirmWrite`). */
+const MAIL_TEST_MODE = { namespace: MAIL_PROVIDER_NAMESPACE, key: MAIL_TEST_MODE_KEY };
+
+/** A redirect without an address is left to the write check, which refuses it. @complexity O(1). */
+function isMailRedirect({ value }: { value: unknown }): boolean {
+  const next = value as { mode?: unknown; to?: unknown } | null | undefined;
+  return next?.mode === "redirect" && typeof next.to === "string";
+}
+
 /** Host-owned assistant configuration: changes are possible only after a human card.
  * Credentials are not settings: core.execution intentionally omits byok.apiKey; provider
  * credentials, OAuth state and external-MCP grants use their own repositories. */
@@ -89,6 +99,7 @@ export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   ...FORM_ROUTING_SETTINGS,
   ...AGENT_BEHAVIOR_SWITCHES.map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
   { ...CREDENTIAL_MESSAGE_POLICY, reason: "Disables the rule that blocks chat messages containing credentials" },
+  { ...MAIL_TEST_MODE, reason: "Sends all site email, including sign-in links, to one address" },
 ];
 
 /** The settings card's wording (`settingsConfirmWrite` builds the card; the words are the host's). */
@@ -124,6 +135,7 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
         await prepareChatExecutionWrite({ deps: routeDeps, request, validateRuntimeSelection });
         return true;
       }
+      if (request.namespace === MAIL_TEST_MODE.namespace && request.key === MAIL_TEST_MODE.key && !isMailRedirect({ value: request.value })) return true;
       return confirm(request, options);
     },
   }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
