@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/__tests__/pages-tool-host.fixture";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -22,6 +22,7 @@ import { discoverAllBuiltInThemes, type DiscoveredTheme } from "../../theme/inde
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { buildPagesRegistrations } from "@jini-ai/cms/pages/tool-registrations";
 import { type PagesToolDeps } from "#src/features/pages/tool-host";
+import { type PageThemeDeps } from "../../theme/index.js";
 import { PageConcurrentEditError, PageNotFoundError } from "@jini-ai/cms/pages/html-document-store";
 import { type PagesHtmlDocumentStorePort } from "@jini-ai/core/contracts/site/page-html-store";
 
@@ -39,7 +40,7 @@ const clock = { nowMs: () => Date.parse("2026-08-05T00:00:00.000Z") };
 const WS = "ws-1";
 
 function harness(
-  themeDeps: Pick<PagesToolDeps, "themes" | "themesDir" | "resolveActiveThemeId"> = {},
+  themeDeps: PageThemeDeps = {},
   storeFactory?: PagesToolDeps["pagesHtmlStore"],
 ) {
   const repo = new InMemoryPostRepo({}, { initialRows: [] });

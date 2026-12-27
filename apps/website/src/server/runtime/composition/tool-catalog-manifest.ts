@@ -82,7 +82,7 @@ import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-mana
 import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
-import { contributeThemeSetPagePublishedTools } from "#src/features/theme/index";
+import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/features/theme/index";
 import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
 import { contributeAgentPluginConnectTools, contributeAgentPluginSearchTools } from "#src/features/agent-plugins/tool-registrations";
 import { contributeCommentsTools } from "#src/features/comments/tool-registrations";
@@ -637,7 +637,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
-  contributions.contributors.register({ contribution: contributeSitePagesTools({}) });
+  contributions.contributors.register({ contribution: contributeSitePagesTools<AssistantToolRegistryDeps>({ readTheme: readPageTheme }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
 }
