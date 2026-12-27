@@ -142,12 +142,24 @@ test("availability and rescan read the API inventory, preserving models, capabil
   assert.equal(reads, 2); assert.equal(rescans, 1);
 });
 
-test("known-failed latch still fails /api/agents without waking or reading the inventory", async () => {
+test("known daemon failure leaves inventory reads and rescans available", async () => {
   recordAssistantDaemonFailure({ reasonCode: "crash cap" });
-  const result = response();
-  await respondWithEnrichedAgentList({ req: req(), res: result.res, routeDeps: {} as never, liveModels: {} as never }, {});
-  assert.equal(result.status(), 503);
-  assert.equal((result.body() as { code: string }).code, "AGENT_DAEMON_KNOWN_FAILED");
+  const before = [{ id: "codex", discoveryPending: true }];
+  const after = [{ id: "codex", discoveryPending: false }];
+  const routeDeps = { workspaceId: "site-a", assistantAgentInventory: {
+    listAssistantAgents: async () => before,
+    rescanAssistantAgents: async () => after,
+  } } as unknown as Parameters<typeof respondWithEnrichedAgentList>[0]["routeDeps"];
+
+  const initial = response();
+  await respondWithEnrichedAgentList({ req: req(), res: initial.res, routeDeps, liveModels: {} as never }, {});
+  assert.equal(initial.status(), 200);
+  assert.deepEqual(initial.body(), { agents: before });
+
+  const rescan = response();
+  await respondWithEnrichedAgentList({ req: req("POST"), res: rescan.res, routeDeps, liveModels: {} as never }, {});
+  assert.equal(rescan.status(), 200);
+  assert.deepEqual(rescan.body(), { agents: after });
 });
 
 test("a parked page stream refuses without a session; an explicit wake reaches the real bind-token response", async (t) => {

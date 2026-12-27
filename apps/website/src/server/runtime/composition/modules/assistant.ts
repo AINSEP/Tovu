@@ -76,7 +76,7 @@ import { registerAdminChatAttachmentReadRoute } from "./assistant-attachment-rea
 import type { RouteDeps } from "#src/server/routes/types";
 
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-import { DAEMON_NOT_RESPONDING, assistantDaemonIdentityHeaders, daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
+import { DAEMON_NOT_RESPONDING, assistantDaemonIdentityHeaders, daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, type DaemonCallOptions } from "./assistant-daemon-client.js";
 import type { ServerModuleHandle } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
@@ -350,7 +350,7 @@ export async function respondWithEnrichedAgentList(
   { req, res, routeDeps, liveModels }: { req: Request; res: Response; routeDeps: AssistantRouteDeps; liveModels: LiveModelDiscovery },
   _options = {},
 ): Promise<void> {
-  if (respondIfDaemonKnownFailed(res)) return;
+  // The API owns inventory and rescans even after the run daemon exhausts its restart budget.
   const inventory = routeDeps.assistantAgentInventory;
   if (!inventory) { res.status(503).json({ error: "the agent inventory is not configured", code: "AGENT_DAEMON_UNAVAILABLE" }); return; }
   const agents = await (req.method === "POST" ? inventory.rescanAssistantAgents({}, {}) : inventory.listAssistantAgents({}, {}));
