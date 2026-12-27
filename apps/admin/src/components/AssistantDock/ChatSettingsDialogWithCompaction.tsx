@@ -16,6 +16,9 @@ function switchFailure({ error, fallback }: { error: unknown; fallback: string }
   return redactSecretShapes({ text }).text;
 }
 
+/** What the control shows for a failed write: fixed words, so the server's own text stays out of the dialog. */
+const SWITCH_SAVE_FAILED = "Could not save the change. Try again.";
+
 /** One on/off switch's port, on the site's workspace ledger (a missing value reads as on, like the
  * server). Loads on first open; hidden (undefined) until then or when the read fails.
  * @complexity O(1): one read on first open, one write per change. */
@@ -42,9 +45,9 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     try {
       await settingsApi.setSetting({ namespace, key: settingKey, scope: "workspace", valueJson: next });
       setOn(next);
-    } catch {
-      // The request layer owns diagnostics. Keep the switch error to the recovery action.
-      setError("Could not save the change. Try again.");
+    } catch (error) {
+      console.warn(switchFailure({ error, fallback: "Could not save the change." }));
+      setError(SWITCH_SAVE_FAILED);
     } finally { setBusy(false); }
   };
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
