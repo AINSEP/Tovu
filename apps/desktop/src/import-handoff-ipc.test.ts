@@ -6,9 +6,6 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { registerHandoffForwarding, type HandoffIpcMain, type HandoffWindow } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_ADDRESS_MAX, IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest, type ImportHandoffRequest } from "./contracts/import-handoff.ts";
@@ -20,7 +17,6 @@ function registerImportHandoffIpc({ ipcMain, isTrustedSender, sitesHomeWindows }
   registerHandoffForwarding({ ipcMain, isTrustedSender, windows: sitesHomeWindows, channels: IMPORT_HANDOFF_CHANNELS, parse: importHandoffRequest, senderRefused: IMPORT_HANDOFF_SENDER_REFUSED });
 }
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN = "http://127.0.0.1:4100/admin/import-export?tab=import";
 
 type Handler = (event: unknown, raw: unknown) => unknown;

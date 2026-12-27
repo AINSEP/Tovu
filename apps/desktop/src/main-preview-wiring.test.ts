@@ -15,12 +15,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { startDesktopSiteDiscovery } from "./site-discovery.ts";
 import { bindPreviewStore, writePreview } from "./site-preview-store.ts";
 import { readMainWiring } from "./test-support/main-source.test-support.ts";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const source = readMainWiring("main/boot/project-deps-wiring.ts");
 

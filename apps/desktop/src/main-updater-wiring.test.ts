@@ -7,12 +7,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const source = readMainSources();
 
 function block(anchor: string, end: string): string {

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { installDesktopLogFile } from "./desktop-log-file.ts";
 import { readMainSources } from "./test-support/main-source.test-support.ts";
 

@@ -3,7 +3,6 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { lastWindowQuitDialog } from "@jini-ai/desktop-host/shutdown";
 import { desktopCopy } from "../../desktop-i18n.ts";
 import { readMainSources } from "../../test-support/main-source.test-support.ts";

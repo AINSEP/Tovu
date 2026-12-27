@@ -29,14 +29,10 @@ import { bindDesktopSiteExit } from "./project-ipc.site-lifecycle.ts";
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { resolveDesktopRoots } from "./packaged-paths.ts";
 import { readMainSources } from "./test-support/main-source.test-support.ts";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const rawSource = readMainSources();
 const source = rawSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
