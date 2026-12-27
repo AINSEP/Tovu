@@ -18,7 +18,9 @@ function tokensToCss(tokens: Record<string, string>): string {
   const decls = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens })]
     .map(([name, value]) => `${name}: ${value};`)
     .join(" ");
-  return `:root { ${decls} }\n  body { font-family: var(--font-body, system-ui, sans-serif); }`;
+  // The block sits inside <style>, which the HTML parser ends at the first "</style" anywhere in it.
+  // `\/` is a CSS escape for "/", so a token value still reads the same to CSS.
+  return `:root { ${decls} }\n  body { font-family: var(--font-body, system-ui, sans-serif); }`.replace(/<\/(?=style)/gi, "<\\/");
 }
 
 /**
