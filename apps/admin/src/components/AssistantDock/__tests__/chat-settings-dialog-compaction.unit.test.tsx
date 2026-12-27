@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
 import { ApiError } from "../../../lib/admin-http/request";
 import { assistantLiveChatsApi } from "../../../lib/admin-http/assistant-live-chats-api";
+import { ApiError } from "../../../lib/admin-http/request";
 import { settingsApi } from "../../../lib/admin-http/settings-api";
 import { ChatSettingsDialogWithCompaction } from "../ChatSettingsDialogWithCompaction";
 
@@ -66,10 +67,29 @@ it("shows Stop on exit as off by default and writes it on at workspace scope", a
   await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({ namespace: "core.assistant-live-chats", key: "stop_on_exit", scope: "workspace", valueJson: true }));
 });
 
-it("says why a switch could not be saved", async () => {
+it("keeps the switch unchanged and gives recovery copy when a settings change is refused", async () => {
   vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
   vi.spyOn(settingsApi, "setSetting").mockRejectedValue(new ApiError({ message: "You cannot change workspace settings.", status: 403 }));
   render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
-  fireEvent.click(await toggle());
-  expect(await screen.findByText("You cannot change workspace settings.")).toBeInTheDocument();
+  const box = await toggle();
+  fireEvent.click(box);
+  expect(await screen.findByText("Could not save the change. Try again.")).toBeInTheDocument();
+  expect(box).toBeChecked();
+  expect(screen.queryByText("You cannot change workspace settings.")).not.toBeInTheDocument();
+});
+
+it("keeps an unsuccessful setting change and its private backend detail out of the control", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  vi.spyOn(settingsApi, "setSetting").mockRejectedValue(new ApiError({
+    message: "The private storage description must stay on the server.",
+    status: 500,
+  }, { code: "INTERNAL_ERROR" }));
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  const box = await toggle();
+
+  fireEvent.click(box);
+
+  expect(await screen.findByText("Could not save the change. Try again.")).toBeInTheDocument();
+  expect(box).toBeChecked();
+  expect(screen.queryByText(/private storage description/)).not.toBeInTheDocument();
 });
