@@ -72,7 +72,9 @@ for (const phase of ["domain", "derived"] as const) {
     if (phase === "domain") catalog.contributors.register({ contribution: { ...source, build: () => rows } });
     else catalog.derivedContributors.register({ contribution: { ...source, derive: () => rows } });
 
-    const result = buildAssistantToolRegistrations(deps({}), { options: { contributions: catalog, reporter } });
+    // No batch tools: default read batching wraps each handler in an `items` adapter, and this
+    // pin is about which owner's handler survives the collision, compared by identity.
+    const result = buildAssistantToolRegistrations(deps({}), { options: { contributions: catalog, reporter, batchableTools: [] } });
     assert.deepEqual(result.filter(row => [id, "pin_sibling"].includes(row.descriptor.id)).map(row => row.handler),
       [first.handler, sibling.handler]);
     assert.equal(record.mock.callCount(), 2);
