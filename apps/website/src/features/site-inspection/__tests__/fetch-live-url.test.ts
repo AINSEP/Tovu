@@ -41,7 +41,7 @@ test("an unpublished site returns a local preview instruction without making a l
   const { deps, calls } = fake([]);
   const registration = buildSiteInspectionRegistrations({
     workspaceId: "w", authorize: async () => ({ allowed: true, reason: "matched" }),
-  } as unknown as Parameters<typeof buildSiteInspectionRegistrations>[0], deps)
+  } as unknown as Parameters<typeof buildSiteInspectionRegistrations>[0], { httpClient: deps.httpClient, listKnownOrigins: async () => [] })
     .find(tool => tool.descriptor.id === "fetch_live_url");
   assert.ok(registration);
 

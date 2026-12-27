@@ -106,8 +106,6 @@ test("retirement saves and revises the rename before removal at the renamed vers
   const saveIfVersion = repo.saveIfVersion.bind(repo);
   const appendRevision = repo.appendRevision.bind(repo);
   const remove = removeVia(repo);
-  const saveIfVersion = repo.saveIfVersion.bind(repo);
-  repo.save = async (post) => { trace.push(`save:${post.slug}:${post.version}`); await save(post); };
   // The rename is a conditional save on the version read before it (Jini's retire primitive).
   repo.saveIfVersion = async (required) => {
     const outcome = await saveIfVersion(required);

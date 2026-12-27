@@ -103,12 +103,6 @@ const LATER_TABLES: Record<string, { before: string | null; classes: Record<stri
     purpose: "plain-text", sealed_secret: "plain-text", expires_at: "plain-integer", attempts: "plain-integer" } },
   owner_passkeys: { before: null, classes: { workspace_id: "plain-text", credential_id: "plain-text", principal_id: "plain-text",
     public_key: "plain-text", counter: "plain-integer", rp_id: "plain-text" } },
-  // 7c1784a90 (0044): one row per workspace while its agents are paused.
-  agent_pause_holds: { before: "agent_tool_attempts", classes: { workspace_id: "plain-text", held_since: "plain-text" } },
-  // 0048: blobs waiting for garbage collection, with their retry state.
-  blob_gc_journal: { before: "change_set_items", classes: { workspace_id: "plain-text", storage_key: "plain-text", sha256: "plain-text",
-    kind: "plain-text", reason: "plain-text", journaled_at: "utc-timestamp-text", attempts: "plain-integer",
-    next_attempt_at: "utc-timestamp-text", last_error: "plain-text" } },
 };
 
 // Classified but never copied (`member_magic_tokens` is a login table in `database-transfer/exclusions.ts`),

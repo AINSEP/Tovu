@@ -296,7 +296,7 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop
         run: node scripts/smoke-bridge.ts --platform-dir release
-      - if: runner.os == 'macOS'
+      - if: ${{ success() && steps.package.outcome == 'success' && runner.os == 'macOS' }} # ci-guard-exception check-skipped: the native speech contract runs on the verified macOS build.
         name: Native speech helper contract
         working-directory: apps/desktop
         run: npm run smoke:speech-helper

@@ -113,11 +113,13 @@ jobs:
         run: npm run typecheck
 
       - name: Verify the bundled chart provider pin
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-chart-provider-pin
         continue-on-error: true
         run: node --import tsx --test apps/website/src/server/runtime/composition/__tests__/recharts-package-pin.unit.test.ts
 
       - name: Check embed markers
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-embed-marker-drift
         continue-on-error: true
         run: |
@@ -167,6 +169,7 @@ jobs:
         run: npm run check:boundaries
 
       - name: Check architecture citations
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-architecture-citations
         continue-on-error: true
         run: node --import tsx development/scripts/check-architecture-citations.ts

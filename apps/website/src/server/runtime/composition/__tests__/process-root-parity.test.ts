@@ -320,6 +320,7 @@ test("the daemon construction seam and real BYOK root expose identical installed
   const { byok, byokOwnerIds, daemon } = await withEmptyAgentPluginsDir(() =>
     withOneInstalledSkill(async (routeDeps) => ({
       byok: await buildByokRole(routeDeps, await ownerDesktopView(routeDeps)),
+      byokOwnerIds: await buildByokOwnerToolIds(routeDeps),
       daemon: await buildDaemonRole(routeDeps),
     }))
   );

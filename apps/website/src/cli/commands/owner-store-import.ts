@@ -13,7 +13,7 @@ import type { ProjectKeyTransaction } from "@jini-ai/core/contracts/site/project
 
 export type LegacyImportStatus = "new" | "imported" | "already-imported" | "conflict" | "unsupported" | "rejected";
 export type LegacyImportReason = "different-secret" | "label-taken" | "kind" | "owner"
-  | "source-control-unavailable" | "invalid-meta" | "invalid-record" | "context" | "conflict";
+  | "source-control-unavailable" | "unreadable" | "invalid-meta" | "invalid-record" | "context" | "conflict";
 export interface LegacyImportItem {
   id: string; label: string; kind: string; provider: string | null; status: LegacyImportStatus; reason?: LegacyImportReason;
 }
@@ -51,12 +51,12 @@ type PlannedEntry = { entry: VaultArchiveEntry; item: LegacyImportItem };
  * @example const report = await importLegacyKeys({ snapshot, target }, { apply: false });
  */
 export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyOwnerSnapshot; target: ProjectTarget },
-  { apply = false, mapEntry }: { apply?: boolean; mapEntry?: EntryMapper } = {}): Promise<LegacyImportReport> {
+  { apply = false, mapEntry, unreadable }: { apply?: boolean; mapEntry?: EntryMapper; unreadable?: ReadonlySet<string> } = {}): Promise<LegacyImportReport> {
   const planned: PlannedEntry[] = [];
   const ids = new Set<string>();
   const labels = new Set<string>();
   for (const source of snapshot.entries) {
-    const row = await prepareEntry({ source, target, mapEntry });
+    const row = await prepareEntry({ source, target, mapEntry, unreadable });
     if (row.item.status === "new") reserveEntry({ row, ids, labels });
     planned.push(row);
   }
@@ -70,7 +70,8 @@ export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyO
   return { applied: items.some(item => item.status === "imported"), items, pending: pendingSites({ snapshot }) };
 }
 
-async function prepareEntry({ source, target, mapEntry }: { source: VaultArchiveEntry; target: ProjectTarget; mapEntry?: EntryMapper }): Promise<PlannedEntry> {
+async function prepareEntry({ source, target, mapEntry, unreadable }: { source: VaultArchiveEntry; target: ProjectTarget; mapEntry?: EntryMapper; unreadable?: ReadonlySet<string> }): Promise<PlannedEntry> {
+  if (unreadable?.has(source.id)) return { entry: source, item: { ...itemIdentity({ entry: source }), status: "unsupported", reason: "unreadable" } };
   let entry = source;
   try {
     if (mapEntry) entry = await mapEntry(source);

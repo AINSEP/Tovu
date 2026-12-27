@@ -344,6 +344,10 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
           postRepo: deps.postRepo,
           workspaceId: deps.workspaceId,
           listPublishedPosts,
+          rankByText: createPublishedTextRanker({ workspaceId: deps.workspaceId, postSearch: deps.postSearch }, {
+            siteSearch: deps.siteSearch,
+            reportError: ({ error }) => { siteReporter.record({ error, step: "site-search", operation: "assistant.visitor-search" }); },
+          }),
           searchPublishedText: visitorTextSearch({ deps, reportError }),
           taxonomy: { taxonomies: deps.taxonomyRepo, terms: deps.termRepo },
           memberAccess: { resolvePostMemberAccess, decide: memberResolver.decide.bind(memberResolver) },

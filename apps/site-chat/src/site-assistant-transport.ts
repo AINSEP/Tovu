@@ -43,8 +43,8 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError } from "./site-assistant-errors";
-import { parseToolConfirmation } from "./tool-confirmation";
+import { CUT_OFF_NOTE, NO_REPLY_REASON, VisitorRunError, isVisitorNetworkFailure, visitorFacingError, visitorTranslator } from "./site-assistant-errors";
+import { parseToolConfirmation, VISITOR_APPROVAL_WAIT_MS } from "./tool-confirmation";
 import { boundHistoryForRequest, latestUserTurnIndex } from "./visitor-history";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -62,6 +62,8 @@ const IDLE_TIMEOUT_MS = 90_000;
 // Includes framing, heartbeats, tool calls and approval resumes for the same turn.
 const MAX_TURN_RESPONSE_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_REASON = "the site took too long to respond";
+/** The wait ran out on the visitor's confirmation card. */
+const APPROVAL_EXPIRED_REASON = "the confirmation expired";
 /** V1 identity fields are optional so cached hosts can still use the visitor transport. */
 export type VisitorStartRunInput = StartRunInput & { userMessageId?: string; attemptId?: string };
 export type VisitorDuplicateOutcome = DuplicateRunSettlement & { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
@@ -199,7 +201,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
       throw new VisitorRunError({ message: "the reply was too large", code: "REPLY_TOO_LARGE" });
     }
   };
-  const flags = { settled: false, failed: false, replied: false, timedOut: false };
+  const flags = { settled: false, failed: false, replied: false, timedOut: "" };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
@@ -234,7 +236,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
     void approvalSlot.current()?.answer({ choice: "cancelled" }, {});
-    if (flags.timedOut) fail({ error: new VisitorRunError({ message: TIMEOUT_REASON, code: "REPLY_TIMEOUT" }) });
+    if (flags.timedOut) fail({ error: new VisitorRunError({ message: flags.timedOut, code: "REPLY_TIMEOUT" }) });
     finish({ expectReply: false });
   };
   controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -368,6 +370,20 @@ function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventC
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
+/** End reasons that mean the reply was stopped early: Jini's `output_limit` (a reply cut off by the
+ *  provider's output limit, still a finished turn), each provider's own length reason, and the cap on
+ *  tool turns. */
+const CUT_OFF_REASONS: ReadonlySet<unknown> = new Set(["output_limit", "max_tokens", "MAX_TOKENS", "length", "max_tool_turns"]);
+
+/** The server reports why a reply ended but sends no words for a cut-off one, so say it here. An
+ *  empty reply is left to the "sent no reply" error. */
+function noteCutOffReply({ reason, ctx }: { reason: unknown; ctx: EventContext }, _options = {}): void {
+  if (!CUT_OFF_REASONS.has(reason) || !ctx.life.flags.replied || ctx.life.flags.settled) return;
+  const note = { kind: "text" as const, text: `\n\n${visitorTranslator()(CUT_OFF_NOTE)}` };
+  ctx.life.collected.push(note);
+  ctx.args.handlers.onEvent(note);
+}
+
 type RunFinishedEvent = Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>;
 
 function parkFinishedApproval({ event, ctx }: { event: RunFinishedEvent; ctx: EventContext }): boolean {
@@ -389,6 +405,8 @@ function handleRunFinished({ event, ctx }: { event: RunFinishedEvent; ctx: Event
   const { life } = ctx;
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
   if (parkFinishedApproval({ event, ctx })) return;
+  const reason = (event.result as { reason?: unknown } | undefined)?.reason;
+  noteCutOffReply({ reason, ctx });
   life.finish();
   // Only "navigation" releases the deferred page action.
   const navigation = reason === "navigation";

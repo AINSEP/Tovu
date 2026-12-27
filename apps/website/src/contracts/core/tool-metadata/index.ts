@@ -198,7 +198,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   } },
   { domain: 'forms', tools: forms },
   { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
-  { domain: 'fs-files', tools: { ...fs_files, fs_read_file: { ...fsReadFile, search: fsReadFileSearch } } },
+  { domain: 'fs-files', tools: { ...fs_files, ...fsCustomRootMetadata, fs_read_file: { ...fsReadFile, search: fsReadFileSearch } } },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },

@@ -120,6 +120,7 @@ export interface SiteAssistantToolDeps {
    *  of the published-post search pool). */
   readonly maxResults?: number;
   /** Ordered, anonymous search hits. Null indicates that no index is available. */
+  readonly rankByText?: RankPublishedPosts;
   readonly searchPublishedText?: (input: { query: string }) => Promise<readonly string[] | null>;
 
 }
@@ -232,8 +233,12 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
      * that is a real feature, not a tweak here.
      * Published index hits now supplement the local scan after the same anonymous visibility check.
      */
-    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
+    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<PublicSearchResult> {
       const query = typeof input?.query === "string" ? input.query.trim().slice(0, 256) : "";
+      if (query && deps.rankByText) {
+        const ranked = await searchPageText({ deps, rank: deps.rankByText, query, limit });
+        if (ranked) return ranked;
+      }
       const [entries, indexed] = await Promise.all([
         readAnonymousPublishedPosts({ deps }),
         query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
