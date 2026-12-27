@@ -41,8 +41,8 @@ test("launch lands on Websites with every section present and the tracked site's
     await expect(win.locator("h1.main__title")).toHaveText("Websites");
     await expect(win.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
     await expect(siteCard(win, SITE)).toBeVisible();
-    for (const label of ["Rescan", "Add Tovu Website", "Create website"]) {
-      await expect(win.getByRole("button", { name: new RegExp(label) })).toBeVisible();
+    for (const label of ["Rescan", "Import", "Create website"]) {
+      await expect(win.getByRole("button", { name: label, exact: true })).toBeVisible();
     }
     // The version under "Tovu" (bbc903a0d) changes every release; masked like the cards.
     await expect(win).toHaveScreenshot("sites-home.png", { mask: [win.locator(".card"), win.locator(".topnav__version")] });
