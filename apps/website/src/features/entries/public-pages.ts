@@ -16,7 +16,7 @@ import {
 import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject } from "@jini-ai/core/primitives";
-import type { SeoHostBindings } from "#src/features/seo/index";
+type EntrySeoDeps = Parameters<typeof getEntryMeta>[0]["deps"];
 
 /**
  * First address segments whose two-segment paths another route answers, so no entry can live there.
@@ -137,7 +137,7 @@ export function toEntryPageRecord({ entry, contentType }: { entry: EntryRecord; 
  * The SEO bindings read posts by id and address them at `/slug`. These serve the entry's own record
  * and address instead, so its title, canonical, robots and social tags come from the same evaluator.
  */
-export function entryPageSeoDeps({ seoDeps, record, path }: { seoDeps: SeoHostBindings; record: PublicPostRecord; path: string }, _optional: Record<string, never> = {}): SeoHostBindings {
+export function entryPageSeoDeps<SeoDeps extends EntrySeoDeps>({ seoDeps, record, path }: { seoDeps: SeoDeps; record: PublicPostRecord; path: string }, _optional: Record<string, never> = {}): SeoDeps {
   return {
     ...seoDeps,
     postRepo: { ...seoDeps.postRepo, findById: async () => record },
@@ -147,7 +147,7 @@ export function entryPageSeoDeps({ seoDeps, record, path }: { seoDeps: SeoHostBi
 
 /** Adds entry pages to the sitemap, on the same noindex and canonical answers their own heads give. */
 export function createEntrySitemapHook(
-  { seoDeps, entryRepo, contentTypeRepo }: { seoDeps: SeoHostBindings; entryRepo: EntryListPort; contentTypeRepo: ContentTypeListPort },
+  { seoDeps, entryRepo, contentTypeRepo }: { seoDeps: EntrySeoDeps; entryRepo: EntryListPort; contentTypeRepo: ContentTypeListPort },
   _optional: Record<string, never> = {},
 ): { priority: number; handle: (ctx: { workspaceId: string; baseUrl: string }) => Promise<{ loc: string; lastmod: string }[]> } {
   return {

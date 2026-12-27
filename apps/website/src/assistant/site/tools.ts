@@ -221,6 +221,17 @@ async function searchPageText(
   };
 }
 
+/** A full index page can omit public body matches because visibility is checked after ranking. */
+function localPublishedMatches({ entries, query, indexed }: {
+  entries: readonly PostRecord[]; query: string; indexed: readonly string[] | null;
+}): readonly PostRecord[] {
+  if (!query) return entries;
+  const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
+  const term = query.toLowerCase();
+  return entries.filter(entry => entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term)
+    || (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)));
+}
+
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
   const limit = deps.maxResults ?? DEFAULT_MAX_RESULTS;
 
@@ -248,13 +259,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
         const entry = byId.get(id);
         return entry ? [entry] : [];
       });
-      // The index caps hits before anonymous filtering. A full page can omit public body matches.
-      const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
-      const term = query.toLowerCase();
-      const localMatches = term ? entries.filter(entry =>
-        entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term) ||
-        (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)),
-      ) : entries;
+      const localMatches = localPublishedMatches({ entries, query, indexed });
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];
       const results = matched.slice(0, limit).map(toSummary);

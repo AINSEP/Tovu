@@ -83,20 +83,26 @@ const REDIRECT_FAILURES: Readonly<Record<string, ServerApiError>> = {
 const EDIT_RESULT_UNKNOWN = "The redirect edit did not return a result.";
 const CHECK_REDIRECT_LIST = "Check the redirect list before submitting again.";
 
+function redirectValidationError({ error }: Pick<ToolExecutionResult, "error">) {
+  const code = /^REDIRECTS_[A-Z_]+(?=:)/.exec(error ?? "")?.[0] ?? "";
+  return REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION!;
+}
+
+function failedValidation({ error }: Pick<ToolExecutionResult, "error">): Result<CallOutput> {
+  if (error?.startsWith(`${VERSION_CONFLICT_CODE}:`)) {
+    return ok({ value: routeReply({ status: 409, body: { error: {
+      code: VERSION_CONFLICT_CODE, message: "This redirect changed since it was read. Read it again before updating.",
+    } } }) });
+  }
+  return err({ error: redirectValidationError({ error }) });
+}
+
 function failedCall({ result }: { result: ToolExecutionResult }, _optional = {}): Result<CallOutput> {
   if (result.status === "denied" || result.status === "confirmation-denied") {
     return err({ error: REDIRECT_FAILURES.REDIRECTS_FORBIDDEN! });
   }
   // The model result may include input and recovery guidance. Only use its allowlisted code.
-  if (result.errorKind === "validation") {
-    if (result.error?.startsWith(`${VERSION_CONFLICT_CODE}:`)) {
-      return ok({ value: routeReply({ status: 409, body: { error: {
-        code: VERSION_CONFLICT_CODE, message: "This redirect changed since it was read. Read it again before updating.",
-      } } }) });
-    }
-    const code = /^REDIRECTS_[A-Z_]+(?=:)/.exec(result.error ?? "")?.[0] ?? "";
-    return err({ error: REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION! });
-  }
+  if (result.errorKind === "validation") return failedValidation(result);
   return err({ error: { code: "SERVICE_UNAVAILABLE",
     message: `${EDIT_RESULT_UNKNOWN} ${CHECK_REDIRECT_LIST}` } });
 }

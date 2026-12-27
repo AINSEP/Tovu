@@ -101,19 +101,26 @@ function formField({ node, prefix }: { node: Element; prefix: string }): Declare
  * submit action is published for them: the visitor presses Send. The same form placed twice gets
  * numbered handles. O(n) over the parsed document. */
 function tovuFormFields({ html }: { html: string }): Declared[] {
-  const fields: Declared[] = [];
-  const placed = new Map<string, number>();
   const root = parse(html, { sourceCodeLocationInfo: true }).childNodes.find(node => 'tagName' in node) as Element | undefined;
-  for (const form of root ? formElements(root) : []) {
-    const slug = form.tagName === 'form' ? attr({ element: form, name: TOVU_FORM_HOOK }) : undefined;
-    if (slug === undefined) continue;
-    const nth = (placed.get(slug) ?? 0) + 1;
-    placed.set(slug, nth);
-    const prefix = `visitor-form_${agentHandleSegment({ value: slug })}${nth > 1 ? `-${nth}` : ''}`;
-    for (const node of formElements(form)) {
-      const field = formField({ node, prefix });
-      if (field) fields.push(field);
-    }
+  if (!root) return [];
+  const placed = new Map<string, number>();
+  return Array.from(formElements(root)).flatMap(form => fieldsForTovuForm({ form, placed }));
+}
+
+function fieldsForTovuForm({ form, placed }: { form: Element; placed: Map<string, number> }): Declared[] {
+  const slug = form.tagName === 'form' ? attr({ element: form, name: TOVU_FORM_HOOK }) : undefined;
+  if (slug === undefined) return [];
+  const nth = (placed.get(slug) ?? 0) + 1;
+  placed.set(slug, nth);
+  const prefix = `visitor-form_${agentHandleSegment({ value: slug })}${nth > 1 ? `-${nth}` : ''}`;
+  return declaredFields({ form, prefix });
+}
+
+function declaredFields({ form, prefix }: { form: Element; prefix: string }): Declared[] {
+  const fields: Declared[] = [];
+  for (const node of formElements(form)) {
+    const field = formField({ node, prefix });
+    if (field) fields.push(field);
   }
   return fields;
 }

@@ -26,6 +26,8 @@
  * and what each validated event means for the visitor. Old loaded bundles keep the legacy wire,
  * which the server still serves to any request without the AG-UI range.
  */
+import { resolvePageHeadersForTurn, type VisitorFrontend } from "./visitor-frontend";
+export type { VisitorFrontend } from "./visitor-frontend";
 import { currentPageSlug } from "./visitor-site-path";
 import { EventType } from "@ag-ui/core";
 import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
@@ -111,44 +113,11 @@ function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = 
   };
 }
 
-/** The optional page channel of this document (`createVisitorPageControl`), injected by the host. */
-export interface VisitorFrontend {
-  /** All-or-nothing page binding headers for one turn's run; rejects when attach or rebind failed. */
-  headers(required?: { signal?: AbortSignal }): Promise<Record<string, string>>;
-  finish(args: { navigation: boolean; messages?: ChatMessage[] }): void;
-  /** Live-only: a delivered page action goes here and nowhere else (never events or storage). */
-  acceptBrowserInvocation(required: { runId: string; action: ChatPaneAgentToolAction }, optional?: Record<string, never>): void;
-}
-
 /** The only tool call this transport hands to the page; every other tool call name is ignored. */
 const PAGE_ACTION_TOOL_NAME = "tovu.page_action";
 const PAGE_ACTION_CAPABILITIES: ReadonlySet<string> = new Set(PAGE_CAPABILITIES.map(({ id }) => id));
 /** Matches the page bridge's own response cap: a reviewed page action is small. */
 const MAX_PAGE_ACTION_ARGS_CHARS = 96_000;
-
-/**
- * Losing the optional page channel does not make a visitor's question unanswerable: a failed attach
- * or rebind (the page control already closed and forgot that binding) sends this turn without any
- * page header, and a Stop during the attach resolves at once so the caller can recheck its signal.
- */
-async function resolvePageHeadersForTurn(
-  { frontend, signal }: { frontend: VisitorFrontend | undefined; signal: AbortSignal },
-  _optional = {},
-): Promise<Record<string, string>> {
-  if (!frontend || signal.aborted) return {};
-  let onAbort = () => {};
-  const stopped = new Promise<Record<string, string>>((resolve) => { onAbort = () => resolve({}); });
-  signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    const attached = frontend.headers({ signal }).catch((error: unknown) => {
-      console.error("[site-chat] Page actions are unavailable for this message", describeErrorForLog({ err: error }));
-      return {};
-    });
-    return await Promise.race([attached, stopped]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
 
 export interface SiteAssistantTransportOptions {
   readonly frontend?: VisitorFrontend;

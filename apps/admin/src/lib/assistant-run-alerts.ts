@@ -48,8 +48,13 @@ export async function alertRunFinished({ status }: { status: RunOutcome }, {
       tagPrefix: "tovu-assistant",
     });
   } catch (error) {
-    logger.warn({ message: "[run-alerts] The end-of-run alert could not be raised." }, { meta: { reason: error instanceof Error ? error.message : String(error) } });
+    warnAlertFailure({ error, logger });
   }
+}
+
+function warnAlertFailure({ error, logger }: { error: unknown; logger: Pick<typeof adminLogger, "warn"> }) {
+  logger.warn({ message: "[run-alerts] The end-of-run alert could not be raised." },
+    { meta: { reason: error instanceof Error ? error.message : String(error) } });
 }
 
 /** How a run that closed without a saved terminal status ended. `undefined` means "say nothing":

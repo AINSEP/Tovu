@@ -108,6 +108,12 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
   next();
 };
 
+function usesDirectAdmission({ supervisedDev, owned, local, bound }: {
+  supervisedDev: boolean; owned: boolean; local: boolean; bound: SiteListener;
+}): boolean {
+  return supervisedDev || owned || (local && isLoopbackAddress({ address: bound.address }));
+}
+
 /** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */
 function refuseVisitor({ req, res, status, bound }: { req: Request; res: Response; status: number; bound: SiteListener }): void {
   const address = status === 403 ? listenerAddressFor({ req, bound }) : undefined;
@@ -133,7 +139,7 @@ export function applyLocalAdmission(
     if (admitted.has(req)) return next();
     const path = req.path;
     const bound = listener?.() ?? socketListener(req);
-    const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
+    const direct = usesDirectAdmission({ supervisedDev, owned: localAccess.owned(), local, bound });
     if (!routeNeedsAdmission({ path, direct, proxied })) return next();
     const refusal = check(req, path, bound, localAccess);
     if (!refusal) return next();

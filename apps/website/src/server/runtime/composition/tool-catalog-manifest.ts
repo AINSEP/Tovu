@@ -1,10 +1,8 @@
+import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
-import { bindSitesAdminTools, listToolSiteTrash } from "./modules/sites.js";
-import { buildSitesAdminRegistrations, sitesAdminDerivedRisk } from "#src/features/sites/tool-registrations";
-import { bindHeldBackTools } from "./modules/theme-held-back.js";
+import { listToolSiteTrash } from "./modules/sites.js";
 import { processBuildRelease } from "./build-release.js";
-import { bindMediaUsage } from "./modules/media.js";
 import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
@@ -73,7 +71,7 @@ import { planMailDeliveryCaptureClear } from "./mail-capture-clear-planner.js";
 import { createStorageToolContributor } from "#src/features/storage/tool-registrations";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } from "./modules/storage-routes.js";
-import { accessRisk, buildAccessTools, buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
+import { buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
@@ -86,7 +84,7 @@ import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/featur
 import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
 import { contributeAgentPluginConnectTools, contributeAgentPluginSearchTools } from "#src/features/agent-plugins/tool-registrations";
 import { contributeCommentsTools } from "#src/features/comments/tool-registrations";
-import { buildMediaProviderDeleteRegistrations, contributePermanentDeleteTools, mediaProviderDeleteRisk } from "#src/features/permanent-delete/tool-registrations";
+import { contributePermanentDeleteTools } from "#src/features/permanent-delete/tool-registrations";
 import { buildPermanentDeleteDeps } from "./permanent-delete-deps.js";
 import { bindTrashUserForTool } from "./trash-user-tool-port.js";
 import { contributeContentDuplicationTools } from "@jini-ai/cms/content-duplication/tool-registrations";
@@ -136,7 +134,7 @@ import { contributePostPreviewTools } from "#src/features/post/preview-tool";
 import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
-import { buildHeldBackRegistrations, contributeThemesTools, heldBackDerivedRisk } from "#src/features/theme/tool-registrations";
+import { contributeThemesTools } from "#src/features/theme/tool-registrations";
 import { contributeSetActiveThemeTools } from "#src/features/theme/set-active-theme-tool";
 import { contributePreviewSwitcherTools } from "#src/features/theme/preview-switcher-tools";
 import { contributeDuplicateThemeTools } from "#src/features/theme/duplicate-theme-tool";
@@ -147,8 +145,7 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
-import { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "#src/features/media/tool-registrations";
-import { buildMediaUsageRegistrations, contributeMediaTools, mediaUsageRisk, type MediaConversionPorts } from "#src/features/media/tool-registrations";
+import { contributeMediaTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";
@@ -157,7 +154,7 @@ import { contributeImageTransformTools, buildImageTransformAgentToolCatalog } fr
 import { createMediaConversionPorts, createMediaVideoToolPorts } from "./media-video-ports.js";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { contributeMediaGenerationTools } from "#src/features/media-generation/tool-registrations";
-import { bindMediaProviderDelete, mediaProviderHost } from "#src/features/media-generation/provider-card-host";
+import { mediaProviderHost } from "#src/features/media-generation/provider-card-host";
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
 import { operatorVideoNote } from "#src/features/media-import/import-video-conversion";
@@ -466,20 +463,6 @@ export function installFirstPartyToolContributors(
 }
 
 const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTitle: "Clean up this site's storage?", confirmLabel: "Clean up" };
-
-/** The new admin operations use the existing host dependency bag at invocation. */
-function installAdminParityTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
-  contributions.contributors.register({ contribution: { domain: "external-mcp-grants", risk: accessRisk, build: buildAccessTools } });
-  contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
-    build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
-  contributions.contributors.register({ contribution: { domain: "media-captions", risk: mediaCaptionsRisk, build: deps => buildMediaCaptionsRegistrations(deps) } });
-  contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
-    build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
-  contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,
-    build: (deps, surfaces) => buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }), surfaces }) } });
-  contributions.contributors.register({ contribution: { domain: "media-provider-delete", risk: mediaProviderDeleteRisk,
-    build: (deps, surfaces) => buildMediaProviderDeleteRegistrations({ deps: bindMediaProviderDelete({ deps }), surfaces }) } });
-}
 
 function installSitesListTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   const sitesList = contributeSitesListTools();

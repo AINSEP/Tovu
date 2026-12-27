@@ -399,6 +399,18 @@ function isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExt
   return isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null;
 }
 
+function previewUrlForPost({ post, port, templateChoice }: {
+  post: AdminPost | null; port: PostEditorDependencies["port"]; templateChoice: string | null;
+}) {
+  return post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+}
+
+function postScreenEntry({ post }: { post: AdminPost | null }) {
+  if (!post) return null;
+  const { kind, id, title, slug, status } = post;
+  return { kind, id, title, slug, status };
+}
+
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
   const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
@@ -686,7 +698,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   // Tells the assistant which entry "this post" is (`lib/agent-screen-context.ts`) — the saved row,
   // same as `usePageEditor`.
-  useAgentScreenEntry({ entry: savedPost === null ? null : { kind: savedPost.kind, id: savedPost.id, title: savedPost.title, slug: savedPost.slug, status: savedPost.status } });
+  useAgentScreenEntry({ entry: postScreenEntry({ post: savedPost }) });
 
   const publishAt = localDateTimeInputToIso({ value: publishAtInput });
   const { isDirty, confirmLeave } = useDirtyGuard<PostFormState>(
@@ -770,7 +782,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // loaded, unlike the original's "stable per mount" ref, which existed only because `PostPreview`
   // itself remounts on every tab switch). Both `""` before `post` loads — `PostPreview` never renders
   // that early. `previewFormTarget` itself is built by `loadedPostHandles` above.
-  const templatePreviewUrl = post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+  const templatePreviewUrl = previewUrlForPost({ post, port, templateChoice });
 
   // Pending-content preview (2026-08-12, moved from `PostPreview`; widened 2026-09-09 to a DIRTY
   // draft and 2026-09-11 to a CLEAN draft — see `PostPreview`'s own doc in `PostEditor.tsx`,

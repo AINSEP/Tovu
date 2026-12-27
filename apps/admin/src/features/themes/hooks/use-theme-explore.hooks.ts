@@ -804,6 +804,11 @@ function openUnreadableFile({ path, setSelected, setPendingSelection, setSource,
   setLoadedFile(null);
 }
 
+/** A save is based on the loaded bytes. Forward the version only when it belongs to that buffer. */
+function expectedThemeFileVersion({ savedSource, version }: { savedSource: string; version: { content: string; hash?: string | undefined } }) {
+  return version.content === savedSource && version.hash !== undefined ? { expectedHash: version.hash } : {};
+}
+
 export function useThemeExplore(
   { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
   { pageId, fileId }: ThemeExploreOptions = {},
@@ -1112,8 +1117,7 @@ export function useThemeExplore(
     setSaving(true);
     setError(null);
     try {
-      const { content: basis, hash: expectedHash } = savedVersionRef.current;
-      const options = basis === savedSource && expectedHash !== undefined ? { expectedHash } : {};
+      const options = expectedThemeFileVersion({ savedSource, version: savedVersionRef.current });
       const written = await write.mutate({ input: () => port.putThemeFile({ themeId, path: selectedPath, content: source }, options) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
       const current = openFileRef.current;
       if (current.themeId !== themeId) return;

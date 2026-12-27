@@ -225,7 +225,9 @@ describe("row-action split: Installed carries the toggle, Downloaded carries Rem
         .mockResolvedValueOnce(jsonResponse(AC11_PLUGINS_RESPONSE))
         .mockResolvedValueOnce(jsonResponse({
           error: reason, code: "PLUGIN_LOAD_FAILED", details: { reason: "PLUGIN_SETUP_FAILED" },
-        }, 500));
+        }, 500))
+        // A refused write refreshes the list because the server may have applied part of the change.
+        .mockResolvedValueOnce(jsonResponse(AC11_PLUGINS_RESPONSE));
 
       render(<Plugins {...HOST_PLUGIN_SCREEN} tabId="downloaded" />);
       await user.click(await screen.findByRole("button", { name: "Enable Valid Site Plugin" }));

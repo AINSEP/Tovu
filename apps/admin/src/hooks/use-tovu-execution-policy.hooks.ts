@@ -22,6 +22,13 @@ interface TovuExecutionPolicy {
   subtitleKey: string;
 }
 
+function deployedLocalCliNote({ allowed, mode, config, locale }: {
+  allowed: boolean; mode: RuntimeSnapshot["mode"] | undefined; config: ExecutionConfig; locale: string;
+}) {
+  return !allowed && mode === 'production' && config.mode === 'local-cli'
+    ? t({ locale, key: DEPLOYED_LOCAL_CLI_NOTE }) : null;
+}
+
 /** Tovu's deployment policy shared by every execution entry point; all host IO is injectable.
  * A failed read leaves the gate closed. Cleanup prevents a late response changing another mount.
  * No execution-setting write occurs here: the displayed fallback is not a preference migration. */
@@ -59,7 +66,7 @@ export function useTovuExecutionPolicy(
       return localCliAllowed({ mode: snapshot?.mode ?? mode, desktop });
     },
     visibility: allowed ? 'available' : 'hidden',
-    note: !allowed && mode === 'production' && config.mode === 'local-cli' ? t({ locale: locale, key: DEPLOYED_LOCAL_CLI_NOTE }) : null,
+    note: deployedLocalCliNote({ allowed, mode, config, locale }),
     // The shared tab reports its entire projected config on every field edit. Restore only mode.
     preserveChange: (next: ExecutionConfig) => preserveSavedExecutionMode({ saved: config, next, allowed }),
     subtitleKey: allowed ? 'Choose Local CLI or BYOK.' : 'Use your own API credentials',

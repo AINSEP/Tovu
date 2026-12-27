@@ -6,7 +6,7 @@
  * outcome leaves the row as it is.
  */
 import type { DeployOpsRegistry, DeployOpsStatus, LoadedDeployOps } from '@jini-ai/devops/deploy';
-import type { PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
+import type { PublishHistoryEntry, PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 
 export interface LandingPorts {
   loadDeployOps: (ctx: { workspaceId: string }) => Promise<DeployOpsRegistry>;
@@ -34,11 +34,15 @@ function keepingDeployIds({ store, runIds }: Ledger): PublishHistoryStore {
   };
 }
 
+function matchesLanding({ row, platform, target }: { row: PublishHistoryEntry; platform: string; target: string }) {
+  return row.kind === "deploy" && row.target === platform && row.projectName === target;
+}
+
 /** O(destinations), and only on a healthy read. */
 async function confirm({ store, workspaceId }: Ledger, { platform, target, runId, status }: Read): Promise<void> {
   if (status.state !== "healthy") return;
   const rows = await store.listDestinationHistory({ workspaceId });
-  const row = rows.find(r => r.kind === "deploy" && r.target === platform && r.projectName === target);
+  const row = rows.find(row => matchesLanding({ row, platform, target }));
   // Without a requested run, some platforms name the deployment they read as the first item.
   if (row?.status !== "started" || !row.deploymentId || row.deploymentId !== (runId ?? status.items[0]?.id)) return;
   const url = row.url || (status.url?.startsWith("https://") ? status.url : "");

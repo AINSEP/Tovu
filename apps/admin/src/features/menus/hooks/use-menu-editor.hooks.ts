@@ -32,14 +32,14 @@ export function useWiredMenuEditor({ menuId }: { menuId: string | null }, _optio
   const [{ kit, isDirty }] = useState(createDirtyTracker);
   const controller = useMenuEditor({ menuId, dependencies: { port: defaultMenusPort, navigate, t, kit } });
   const { menu, items, mode, loading, saving } = controller;
+  const shown = loadedMenu({ menu, menuId, loading });
   const trashedWithEdits = useLeaveTrashedMenu({
-    recordId: menuId !== null && !loading ? menu?.id ?? null : null,
+    recordId: shown?.id ?? null,
     isDirty,
     leave: () => navigate("/menus"),
   });
   useAdminDetailPanel({ paths: recordPaths({ base: "/menus", row: menu }),
-    panel: menu && menuId && !loading
-      ? { kind: "menu", id: menu.id, version: menu.version, mode, order: menuOrder(items) } : null }, {
+    panel: shown ? { kind: "menu", id: shown.id, version: shown.version, mode, order: menuOrder(items) } : null }, {
     order: items,
     move({ itemId, direction }) {
       const paths = menuPaths(items, itemId, direction);
@@ -50,6 +50,10 @@ export function useWiredMenuEditor({ menuId }: { menuId: string | null }, _optio
   });
   if (!trashedWithEdits) return controller;
   return { ...controller, error: t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") };
+}
+
+function loadedMenu({ menu, menuId, loading }: Pick<MenuEditorController, "menu" | "loading"> & { menuId: string | null }) {
+  return menuId !== null && !loading ? menu : null;
 }
 
 /** The screen's controller keeps its dirty flag to itself, so read it from the guard the kit injects. */
