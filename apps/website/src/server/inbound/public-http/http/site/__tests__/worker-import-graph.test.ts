@@ -4,8 +4,9 @@ import fs from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import ts from "typescript";
+import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { importSpecifiers } from "../../../../../../__tests__/support/import-specifiers.js";
 
 /**
@@ -27,6 +28,16 @@ import { importSpecifiers } from "../../../../../../__tests__/support/import-spe
 
 const require = createRequire(import.meta.url);
 const SITE_DIR = path.join(import.meta.dirname, "..");
+
+/**
+ * Where each graph-loading child writes its own V8 profile. The child loads whole route graphs through
+ * tsx's CJS hook and exercises none of it; letting its profile land in the runner's aggregation
+ * directory merges a never-run CJS copy (esbuild's `__copyProps` getters and every export getter) into
+ * the coverage of each route file it loaded, an artifact no behaviour test can ever cover.
+ * See `childProcessCoverageEnv` for why the variable must be redirected rather than deleted.
+ */
+const GRAPH_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "worker-import-graph-coverage-"));
+after(() => fs.rmSync(GRAPH_COVERAGE_DIR, { recursive: true, force: true }));
 
 /** Conservatively inspect both Node export conditions, including source imports with .js suffixes.
  * Declaration candidates are denied: stopping at types could hide the executable's deferred imports.
@@ -143,7 +154,7 @@ function loadWorkerGraph(workerFile: string): { entryError: string; modules: str
     try { require(${JSON.stringify(path.resolve(SITE_DIR, workerFile))}); } catch (error) { entryError = String(error.message); }
     process.stdout.write(JSON.stringify({ entryError, modules: Object.keys(require.cache), rootBarrelImports }), () => process.exit(0));
   `;
-  const out = execFileSync(process.execPath, ["-e", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
+  const out = execFileSync(process.execPath, ["-e", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 120_000, env: childProcessCoverageEnv(GRAPH_COVERAGE_DIR) });
   return JSON.parse(out) as { entryError: string; modules: string[]; rootBarrelImports: string[] };
 }
 

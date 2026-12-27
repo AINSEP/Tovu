@@ -124,7 +124,7 @@ async function handleFormSubmit(
  * unexpected submit failure so typed refusals still use the package's flash and retry pages.
  * The facade is request-local and leaves Express's response methods and middleware intact.
  */
-function formSubmitResponse(
+export function formSubmitResponse(
   { res, unexpected }: { res: Response; unexpected: () => { error: unknown } | undefined },
   _optional = {},
 ): Response {

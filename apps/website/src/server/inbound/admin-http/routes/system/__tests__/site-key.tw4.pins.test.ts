@@ -266,6 +266,30 @@ test("generate preserves every shared-writer result and missing-result guard", a
   assert.equal((await f.post({ verb: "generate" })).body.error, "SITE_META_UNREADABLE"); assert.deepEqual(f.events, []);
 });
 
+test("a key-writer outcome this route does not know fails closed as a reported 500 and writes nothing", async t => {
+  const f = await fixture({ t });
+  // Not in the declared union: what a newer shared writer could return before this route learns it.
+  f.setEnsure({ value: { action: "rotate", fingerprint: "fingerprint", perSiteFilePath: "/fixture/key" } as unknown as SiteKeyEnsureOutcome });
+  const result = await f.post({ verb: "generate" });
+  assert.equal(result.status, 500);
+  assert.equal(result.body.code, "INTERNAL_ERROR");
+  assert.equal("keyFilePath" in result.body, false, "no path or fingerprint is invented for an unrecognised outcome");
+  assert.deepEqual(f.events, ["ensure"]);
+  assert.deepEqual(f.recoveryWrites, []);
+});
+
+test("generate on a site with no site id has nowhere to write a key and says the site metadata is unreadable", async t => {
+  const f = await fixture({ t }, { scanClosedSite: true });
+  // A valid metadata file with neither id: no per-site key file can be named, and no key is active.
+  writeFileSync(join(f.dir, ".site-meta.json"), "{}");
+  f.setEnsure({ value: { action: "production-noop" } });
+  const result = await f.post({ verb: "generate" });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.error, "SITE_META_UNREADABLE");
+  assert.deepEqual(f.events, ["ensure"]);
+  assert.deepEqual(readFileSync(join(f.dir, ".site-meta.json"), "utf8"), "{}", "the metadata is left as found");
+});
+
 test("generate delegates production-noop and production mode to the active environment key", async t => {
   const f = await fixture({ t }); process.env.TOVU_SITE_KEY = randomBytes(32).toString("hex");
   f.setEnsure({ value: { action: "production-noop" } });
@@ -448,6 +472,16 @@ describe("start fresh — refusals and the preview a confirm step shows", () => 
     assert.deepEqual(f.events, ["check", "check", "check", "check"]);
     assert.deepEqual(f.recoveryWrites, []);
     assert.deepEqual(f.savedPoints, []);
+  });
+
+  test("the preview says how many people keep two-step sign-in they can no longer use, in the plural from two", async t => {
+    const f = await fixture({ t });
+    const hex = "6e".repeat(32);
+    f.currentKey({ hex });
+    f.meta({ fingerprint: fingerprintSiteKeyHex({ hex }) });
+    f.setCheck({ value: { sealed: 0, opens: 0, storageSecret: "absent", signIn: { opens: 0, lockedPeople: 3 } } });
+    assert.equal(((await get({ base: f.base })).body as { detail: string }).detail,
+      "Every saved credential can be unlocked; nothing will be removed. Two-step sign-in stays on for 3 people. Their authenticator codes will no longer work, so they need a recovery code, a passkey or the owner reset to sign in.");
   });
 
   test("the confirm sentence names one credential in the singular and lists every webhook whose secret changes", () => {

@@ -33,9 +33,12 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
       const suffix = req.originalUrl.slice(prefix.length);
       const target = `${origin}/api/admin/v1/workspaces/${encodeURIComponent(hostWorkspace)}/system/sites${suffix}`;
       const timeoutMs = req.method === 'POST' && /\/activate\/?(?:\?|$)/.test(suffix) ? DEV_WARM_SITE_CONTROL_MS : 55_000;
+      // express.json() leaves `{}` on every request it skips, GET included. The loopback client sends a
+      // GET body unframed, so the host would read it as the start of a second request and answer 400.
+      const relaysBody = !['GET', 'HEAD'].includes(req.method) && req.body !== undefined;
       const reply = await requestLoopbackHttp({ url: target, method: req.method,
         headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' },
-        ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
+        ...(relaysBody ? { body: JSON.stringify(req.body) } : {}),
       }, { certificate: tls.credentials?.cert, timeoutMs });
       sendHostReply({ res, reply, suffix, method: req.method, binding });
     } catch (error) {

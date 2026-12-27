@@ -8,7 +8,7 @@ import express from "express";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { registerAdminDeployHistoryRoute } from "#src/server/inbound/admin-http/routes/system/deploy-history";
+import { deployHistoryRoute, registerAdminDeployHistoryRoute } from "#src/server/inbound/admin-http/routes/system/deploy-history";
 
 /** Deploy rows reach the admin route and the assistant, and "started" is never shown as live. */
 const WS = "ws-history";
@@ -43,6 +43,17 @@ test("deploy history lists only deploys, newest first, as accepted rather than l
 
 test("deploy history needs system.read", async () => {
   assert.equal((await get(await seeded(), [])).statusCode, 403);
+});
+
+test("the deploy history handler refuses to read the store when it is handed no authorizer", async () => {
+  const store = await seeded();
+  let reads = 0;
+  const countingStore = { list: async (...args: Parameters<typeof store.list>) => { reads++; return store.list(...args); } };
+  await assert.rejects(
+    async () => deployHistoryRoute.handle({ input: {}, deps: { workspaceId: WS, publishHistoryStore: countingStore } } as never, { signal: new AbortController().signal }),
+    /deploy-history route has no authorizer/,
+  );
+  assert.equal(reads, 0, "no deploy row is read without an authorization decision");
 });
 
 test("the assistant reads deploys and static publishes from the same history", async () => {

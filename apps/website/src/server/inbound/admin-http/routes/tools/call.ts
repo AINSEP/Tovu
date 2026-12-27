@@ -148,7 +148,7 @@ async function handleRedirect({ call, context, deps, signal }: {
   return ok({ value: { data: result.output, executionId: result.executionId } });
 }
 
-const toolCallRoute = defineJsonRoute<CallInput, CallOutput, AdminToolCallDeps, OperatorPrincipalRecord>({
+export const toolCallRoute = defineJsonRoute<CallInput, CallOutput, AdminToolCallDeps, OperatorPrincipalRecord>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/tools/call",
   parse: parseCall,

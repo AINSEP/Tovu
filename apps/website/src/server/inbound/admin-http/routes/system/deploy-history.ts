@@ -10,7 +10,7 @@ type AdminDeployHistoryDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "pub
 type HandlerDeps = Pick<RouteDeps, "workspaceId" | "publishHistoryStore">;
 
 /** `GET .../system/deploy-history`: the app deploys this site has asked a host for, newest first. */
-const deployHistoryRoute = defineJsonRoute<object, { deploys: PublishHistoryRow[] }, HandlerDeps, OperatorPrincipalRecord>({
+export const deployHistoryRoute = defineJsonRoute<object, { deploys: PublishHistoryRow[] }, HandlerDeps, OperatorPrincipalRecord>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/system/deploy-history",
   parse: () => ok({ value: {} }),
