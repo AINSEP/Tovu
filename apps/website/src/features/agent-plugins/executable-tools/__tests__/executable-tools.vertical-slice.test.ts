@@ -61,7 +61,7 @@ for (const [name, description, input, sideEffects] of [
       module: { async invoke() { ran = true; return {}; }, describeAffectedResources: () => [] },
     }] });
     const call = await startConfirmingCall(fixture, `p_acme_office__${name}`, input);
-    assert.ok(call.html);
+    assert.ok(call.html, "the approval call carries the card markup");
     assert.equal(ran, false);
     call.answer('cancel');
     await call.pending;

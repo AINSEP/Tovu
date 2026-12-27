@@ -626,7 +626,7 @@ test("admin MCP scopes tools to a workspace grant and rechecks an API key on eac
   t.after(() => client.close());
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(({ name }) => name).sort(), ["content_read.workspace"]);
-  assert.ok(tools.every(({ annotations }) => annotations?.readOnlyHint === true));
+  assert.ok(tools.every(({ annotations }) => annotations?.readOnlyHint === true), "every published tool is marked read-only");
   const read = await client.callTool({ name: "content_read.workspace", arguments: { workspaceId } });
   assert.equal(read.isError ?? false, false);
   assert.match(JSON.stringify(read.content), /workspace-local/);
