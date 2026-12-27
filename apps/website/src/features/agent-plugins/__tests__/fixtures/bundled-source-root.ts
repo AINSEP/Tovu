@@ -3,6 +3,7 @@ import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { projectBundledAgentPluginPolicy } from "../../../../../../../development/scripts/project-bundled-agent-plugin-policy.js";
 import { projectBundledAgentPluginMcp } from "../../../../../../../development/scripts/project-bundled-agent-plugin-mcp.js";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 import { RETIRED_BUNDLED_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "../../bundled-catalog.js";
@@ -30,7 +31,10 @@ async function copyPlugins(root: string, pluginIds: Iterable<string>): Promise<v
     if (RETIRED_BUNDLED_AGENT_PLUGINS.has(pluginId)) continue;
     const pluginDir = path.join(root, pluginId);
     await cp(agentPluginSourceDir({ pluginId }), pluginDir, { recursive: true });
-    if (SELECTED_AGENT_PLUGIN_PACKAGES.has(pluginId)) projectBundledAgentPluginMcp({ pluginDir });
+    if (SELECTED_AGENT_PLUGIN_PACKAGES.has(pluginId)) {
+      projectBundledAgentPluginMcp({ pluginDir });
+      projectBundledAgentPluginPolicy({ repoRoot: REPO_ROOT, pluginDir, pluginId });
+    }
   }
 }
 
@@ -88,6 +92,7 @@ export function processComposedBundledSourceRootSync(): string {
     const pluginDir = path.join(root, pluginId);
     cpSync(agentPluginSourceDir({ pluginId }), pluginDir, { recursive: true });
     projectBundledAgentPluginMcp({ pluginDir });
+    projectBundledAgentPluginPolicy({ repoRoot: REPO_ROOT, pluginDir, pluginId });
   }
   process.once("exit", () => rmSync(root, { recursive: true, force: true }));
   processRootSync = root;

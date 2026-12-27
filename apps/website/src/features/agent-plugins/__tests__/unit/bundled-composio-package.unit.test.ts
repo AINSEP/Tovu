@@ -7,7 +7,7 @@ import { mcpServerTrustClassifier } from "../../lifecycle.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { packAgentPluginDirectory } from "../../lifecycle.js";
-import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
+import { processComposedBundledSourceRoot } from "../fixtures/bundled-source-root.js";
 
 /**
  * @file The `composio` bundled Agent Plugin's package is VALID, INSTALLABLE, and says the specific
@@ -20,7 +20,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
  * plan verified against the live server on 2026-09-27, plus the grants the skill must NOT recommend.
  */
 
-const PACKAGE_ROOT = agentPluginSourceDir({ pluginId: "composio" });
+const PACKAGE_ROOT = path.join(await processComposedBundledSourceRoot(), "composio");
 const SKILL_PATH = path.join(PACKAGE_ROOT, "skills", "composio", "SKILL.md");
 
 async function readPackageJson(relativePath: string): Promise<unknown> {
