@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { AgentPluginMemoryPanel } from "@jini-ai/admin/screens/plugins/AgentPluginMemoryPanel";
 import { useAgentPluginConfirmation } from "@jini-ai/admin/screens/plugins/AgentPlugins.hooks";
 import { useAgentPluginTab } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-tab.hooks";
@@ -16,11 +18,18 @@ import { useWiredAgentPluginMemory } from "./hooks/use-agent-plugin-memory.hooks
 import { useWiredAgentPlugins } from "./hooks/use-agent-plugins.hooks";
 import { defaultAgentPluginSurfacesPort } from "./hooks/agent-plugin-surfaces-dependencies.hooks";
 import { defaultAgentPluginInstallPort } from "./hooks/agent-plugin-install-dependencies.hooks";
-import { isApiError, pluginRules } from "./rules";
+import { agentPluginDisplayName, isApiError, pluginRules } from "./rules";
 import { agentPluginsScreenPort } from "./agent-plugin-uninstall-port";
 
+/** The shared inspector supplies the selected installed row and unmounts when it closes. */
+function PluginDetailsWithScreenEntry(props: ComponentProps<typeof AgentPluginDetailsModal>) {
+  const { plugin } = props;
+  useAgentScreenEntry({ entry: { id: plugin.pluginId, kind: "agent-plugin", title: agentPluginDisplayName(plugin) } });
+  return <AgentPluginDetailsModal {...props} />;
+}
+
 export const AgentPlugins = bindAgentPlugins(createAgentPluginsBinding({
-  DetailsModal: AgentPluginDetailsModal, useHostAdminSurfaceFrame,
+  DetailsModal: PluginDetailsWithScreenEntry, useHostAdminSurfaceFrame,
   kit: { AgentPluginMemoryPanel },
   hooks: { useAgentPluginConfirmationHook: useAgentPluginConfirmation, useAgentPluginTabHook: useAgentPluginTab,
     useAdminThemeBoundaryHook: useAdminThemeBoundary, useAgentPluginsHook: useWiredAgentPlugins,

@@ -2313,8 +2313,9 @@
     },
     "context:agent-plugins|/addons/agent-plugins": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-AGENT-PLUGINS-ADDONS-AGENT-PLUGINS",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:ai-assistant": {
@@ -2361,14 +2362,16 @@
     },
     "context:collections|/collections/:contentTypeKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:collections|/collections/:contentTypeKey/:entryId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY-ENTRYID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:comments": {
@@ -2415,8 +2418,9 @@
     },
     "context:email|/email/templates/:templateId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-EMAIL-EMAIL-TEMPLATES-TEMPLATEID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:forms": {
@@ -2428,14 +2432,16 @@
     },
     "context:forms|/forms/:formId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:forms|/forms/:formId/submissions": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID-SUBMISSIONS",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:import-export": {
@@ -2454,8 +2460,9 @@
     },
     "context:integrations|/addons/integrations/:subscriptionId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-INTEGRATIONS-ADDONS-INTEGRATIONS-SUBSCRIPTIONID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:library": {
@@ -2495,8 +2502,9 @@
     },
     "context:menus|/menus/:menuId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-MENUS-MENUS-MENUID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:newsletter": {
@@ -2690,14 +2698,16 @@
     },
     "context:widget-regions|/widgets/:widgetId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-WIDGETID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widget-regions|/widgets/regions/:regionKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-REGIONS-REGIONKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widgets": {
@@ -2709,14 +2719,16 @@
     },
     "context:widgets|/widgets/:widgetId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-WIDGETID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widgets|/widgets/regions/:regionKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-REGIONS-REGIONKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:workspace": {
@@ -3628,8 +3640,11 @@
     "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/original` })|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Save current theme as reset baseline",
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL",
+      "toolId": "theme_save_original",
+      "input": {
+        "themeId": "example"
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/page/publish` })|cbe01f10b7bd#publish": {
@@ -3974,7 +3989,7 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#a:674cc99f911a": "tool:page.navigate",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:3e97efe8e56d": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:5debe804ede9": "tool:page.navigate",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:5ea473a64768": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:5ea473a64768": "tool:theme_save_original",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:9d7644a5a819": "tool:theme_reset_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:cf578b066815": "tool:theme_set_page_published",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:393e17255c1f": "tool:page.click",
@@ -4158,7 +4173,11 @@
     "apps/admin/src/features/settings/DisposableRetentionPanel.tsx#form:02c30b01b108": "tool:settings_set_value",
     "apps/admin/src/features/settings/DisposableRetentionPanel.tsx#input:b2b7d0bc72cd": "tool:settings_set_value",
     "apps/admin/src/features/settings/ProviderKeysSetting.tsx#input:0d1f6369d557": "tool:settings_set_value",
-    "apps/admin/src/features/themes/Themes.tsx#ThemeGridCard.onRequestDelete:cec4e2399b50": "tool:trash_item"
+    "apps/admin/src/features/themes/Themes.tsx#ThemeGridCard.onRequestDelete:cec4e2399b50": "tool:trash_item",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:1eb1c5813a70": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:7a1c48b60912": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:743cbb107c48": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:470ace475753": "tool:page.click"
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",
@@ -4285,7 +4304,6 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:11f8791d8a23": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:32be03634efa": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:8569f9e8edc8": "A89",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:3a873ffa305f": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#InfoTip:075880aed4b3": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#InfoTip:559c9735cc61": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ThemeExploreFullscreenDialog.onBackdropClick:30800fd660fe": "A86",
@@ -4295,12 +4313,9 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#ThemeExploreShowAllToggle:58c71bd65976": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:30af9ff5d83f": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:da8b192cd630": "A05",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:350f06c1295c": "A86",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:3b398ef7030d": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:795415ff132c": "A81",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:c9b73d9ab814": "A81",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:ca83d1964947": "A86",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:dfd83621c961": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#dialog:8f34720e433e": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:ffdccb619675": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onChange:319c650cceec": "A86",
