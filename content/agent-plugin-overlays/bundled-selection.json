@@ -35,6 +35,9 @@
     {"id": "google-forms", "package": "@jini-ai/agent-plugins/google-forms", "soon": true, "note": "Soon (owner, 2026-11-10): the assistant face of a provider plugin the owner has not tested. Only a label shown in the plugin list and search, like a manifest-flagged one; it never blocks or switches anything. Remove the flag once tested; a manifest flag still wins."},
     {"id": "calendly", "package": "@jini-ai/agent-plugins/calendly"},
     {"id": "tovu-theme", "enabledByDefault": true, "note": "Owner 2026-10-08: site-import hands its theme step to this skill, so it must be on wherever site-import is. It only ever edits a duplicated theme until the owner approves switching to it."},
+    {"id": "citation-review", "enabledByDefault": true, "note": "Offers editorial provenance review when publishing."},
+    {"id": "indexnow", "enabledByDefault": true, "note": "Prepares search index notifications for published URLs."},
+    {"id": "crawler-review", "enabledByDefault": true, "note": "Reviews crawler policy against public traffic summaries."},
     {"id": "how-tovu-works", "enabledByDefault": true, "note": "Enriches the core read-only site guide from the first boot; disabling it retains minimal cards."}
   ],
   "retired": [
