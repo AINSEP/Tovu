@@ -1,6 +1,7 @@
 import { MEMBER_SENDER_NOT_CONFIGURED_MESSAGE } from "#src/features/members/sign-in-copy";
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createTovuReadyLoginProviderList, loginCredentialPorts } from "#src/features/member-login/bindings";
+import { loadBundledLoginProviders } from "../member-login-bundled.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
@@ -132,7 +133,8 @@ export function createMemberOidcRouteDeps(required: { admin: MembersRouteDeps; p
   const kernel = admin.contentKernel;
   if (!kernel || !members.origin) return undefined;
   const credentials = { repo: admin.customCredentialSetRepo, sealer: admin.siteAssistantSecretSealer };
-  const listProviders = createTovuReadyLoginProviderList({ sourceRoot: bundledAgentPluginsDir(),
+  const sourceRoot = bundledAgentPluginsDir();
+  const listProviders = createTovuReadyLoginProviderList({ loadBundledProviders: () => loadBundledLoginProviders({ sourceRoot }),
     loadContributions: admin.agentPluginLifecycle.loadPluginContributions, credentials });
   return { members, listProviders,
     protocol: { clock: members.clock, randomBytesFn: ({ byteLength }) => randomBytes(byteLength),

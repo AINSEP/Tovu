@@ -13,7 +13,7 @@ import type { AssistantDockState } from "@jini-ai/admin/shell/components/Assista
 
 describe("AssistantDock — useAssistantDockStateHook", () => {
   it("passes its props to the injected hook and renders the view from the state that hook returned", () => {
-    const fakeDock = { marker: "fake-dock-state" };
+    const fakeDock = { marker: "fake-dock-state", voiceInput: { composerHandle: { current: null } } };
     const useAssistantDockStateHook = vi.fn(() => fakeDock) as unknown as AssistantDockProps["useAssistantDockStateHook"];
     const props = { query: null, principalId: "owner-1", useConversationDeepLink: vi.fn() };
 

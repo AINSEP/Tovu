@@ -159,7 +159,14 @@ test("ROUTE: a failure the redaction layer already ID-tagged keeps its 422 TOOL_
 
   const result = await h.call("throws_plain");
 
-  assert.deepEqual(result, { ok: false, error: { code: "TOOL_EXECUTION_FAILED", message: `Error ${FIXED_ID}: upstream returned 502` } });
+  assert.deepEqual(result, {
+    ok: false,
+    error: {
+      code: "TOOL_EXECUTION_FAILED",
+      message: `Error ${FIXED_ID}: upstream returned 502`,
+      requestId: FIXED_ID,
+    },
+  });
 });
 
 test("describeDelegatedInternalError: a non-Error, empty-message, or missing error falls back to naming the tool", () => {

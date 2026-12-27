@@ -6,6 +6,7 @@ import { createAnalyticsForwardLimiter } from "@jini-ai/analytics";
 import { analyticsIngestRoute, type AnalyticsIngestBeaconRouteDeps } from "@jini-ai/analytics/public-http/routes/analytics-ingest";
 import type { AnalyticsIngestRouteDeps as IngestDeps } from "@jini-ai/analytics/site/jini-adapters";
 
+import { PAGEVIEW_SCRIPT, PAGEVIEW_SCRIPT_PATH } from "#src/features/analytics/pageview-client";
 import { mountPublicRawRoute } from "../../../admin-http/admin-raw-route-ports.js";
 
 type AnalyticsIngestRouteDeps = IngestDeps<Request>;
@@ -26,6 +27,11 @@ const boundPerRequest = (): never => { throw new Error("bound per request by req
  * createApp wires this public route separately from admin RouteDeps.
  */
 export function registerAnalyticsIngestRoute({ app, deps, errors }: { app: Express; deps: AnalyticsIngestRouteDeps; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): void {
+  app.get(PAGEVIEW_SCRIPT_PATH, (req, res) => {
+    // A static export has no server to receive page views, so its copy of the sender does nothing.
+    const script = req.get("x-tovu-static-export") === "1" ? "/* Page views are not recorded on a static copy of the site. */\n" : PAGEVIEW_SCRIPT;
+    res.set("cache-control", "public, max-age=3600").type("application/javascript").send(script);
+  });
   // One cap per route for every request's vendor calls: a beacon flood sheds vendor calls, never local hits.
   const mounted: AnalyticsIngestBeaconRouteDeps = {
     ingest: deps,

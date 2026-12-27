@@ -109,6 +109,16 @@ describe("Trash screen", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Restore" })).toBeDisabled());
   });
 
+  it("shows a collection entry label and sends its canonical kind on restore", async () => {
+    const user = userEvent.setup();
+    const port = createFakeTrashPort({ items: [item({ entityType: "entry", entityId: "entry-1", title: "Recipe" })] });
+    renderRealTrash(port);
+    expect(await screen.findByText("Collection entry")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: 'Select "Recipe"' }));
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(port.restoreCalls).toEqual([{ items: [{ entityType: "entry", entityId: "entry-1" }] }]));
+  });
+
   it("select-all toggles every visible row and Load more appends the next page", async () => {
     const user = userEvent.setup();
     const port = createFakeTrashPort({ items: [item()], nextCursor: "next-page", retentionDays: 30 });
@@ -144,10 +154,10 @@ describe("Trash screen", () => {
     // Bug d2 refines that: it states the current window (for items trashed now) and always pairs it with the per-row days.
     expect(descriptions[0].textContent).toBe("Items moved to Trash now are permanently deleted after 14 days. Items trashed earlier keep the date shown on their row. Each item shows how many days it has left.");
     const info = within(screen.getByRole("heading", { level: 1 })).getByLabelText(
-      "Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.",
+      "Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.",
     );
     expect(info).toHaveAttribute("data-agent-element", "trash-coverage-info");
-    expect(screen.queryByText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).not.toBeInTheDocument();
     expect(screen.getByText("The Trash is empty.")).toBeInTheDocument();
   });
 
@@ -155,20 +165,20 @@ describe("Trash screen", () => {
     const user = userEvent.setup();
     render(<Trash useTrashHook={() => controller({ items: [] })} />);
 
-    await user.click(screen.getByLabelText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them."));
-    expect(screen.getByText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them."));
+    expect(screen.getByText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).toBeInTheDocument();
   });
 
   it("opens the exceptions with Tab and closes with Escape while keeping icon focus", async () => {
     const user = userEvent.setup();
     render(<Trash useTrashHook={() => controller({ items: [] })} />);
-    const info = screen.getByLabelText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.");
+    const info = screen.getByLabelText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.");
 
     await user.tab();
     expect(document.activeElement).toBe(info);
-    expect(screen.getByText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).toBeInTheDocument();
+    expect(screen.getByText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    expect(screen.queryByText("Deleted items wait here so you can restore them until their days run out. Collection entries aren't kept in Trash. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deleted items wait here so you can restore them until their days run out. Deleted theme files go to the theme's own trash — ask the assistant to restore them.")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(info);
   });
 
@@ -177,8 +187,8 @@ describe("Trash screen", () => {
     render(<Trash useTrashHook={() => controller({ locale: "es", items: [] })} />);
 
     expect(screen.getByText("Cada elemento muestra cuántos días le quedan.")).toBeInTheDocument();
-    await user.click(screen.getByLabelText("Los elementos eliminados esperan aquí para que puedas restaurarlos hasta que se agoten sus días. Las entradas de colecciones no se guardan en la papelera. Los archivos de temas eliminados van a la papelera del propio tema; pide al asistente que los restaure."));
-    expect(screen.getByText("Los elementos eliminados esperan aquí para que puedas restaurarlos hasta que se agoten sus días. Las entradas de colecciones no se guardan en la papelera. Los archivos de temas eliminados van a la papelera del propio tema; pide al asistente que los restaure.")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Los elementos eliminados esperan aquí para que puedas restaurarlos hasta que se agoten sus días. Los archivos de temas eliminados van a la papelera del propio tema; pide al asistente que los restaure."));
+    expect(screen.getByText("Los elementos eliminados esperan aquí para que puedas restaurarlos hasta que se agoten sus días. Los archivos de temas eliminados van a la papelera del propio tema; pide al asistente que los restaure.")).toBeInTheDocument();
   });
 
   it("renders a row with its kind, actor and days remaining", () => {

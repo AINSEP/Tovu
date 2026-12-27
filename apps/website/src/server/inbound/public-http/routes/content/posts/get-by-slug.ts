@@ -9,6 +9,7 @@ import type { MemberContext } from "@jini-ai/user-management/members/types";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { mountPublicJsonRoute } from "../../../../admin-http/admin-json-route-ports.js";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /**
  * @file `GET /api/content/v1/workspaces/:workspaceId/posts/:slug`: the host binding of Jini's
@@ -22,7 +23,7 @@ const boundPerRequest = (): never => { throw new Error("bound per request by req
 export const registerContentPostGetRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps }, _options = {}) => {
   const mounted: ContentPostGetRouteDeps = {
     workspaceId: deps.workspaceId,
-    postRepo: deps.postRepo,
+    postRepo: publicPostRepo(deps),
     readPresentationSettings: ({ workspaceId }) => getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId } }),
     isPresentationSettingsNotFound: (error): error is Error => error instanceof PresentationSettingsNotFoundError,
     sessionToken: boundPerRequest,

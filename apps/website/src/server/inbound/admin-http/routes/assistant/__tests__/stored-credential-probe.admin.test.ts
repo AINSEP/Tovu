@@ -43,7 +43,7 @@ function buildDeps(rows: StoredRows) {
   const now = new Date().toISOString();
   function vaultFor(personal: boolean) {
     const vault = new InMemoryVaultRepo({});
-    vault.findOne = async input => {
+    const read: NonNullable<typeof vault.findOne> = async input => {
       if (personal) counters.adminReads += 1;
       else counters.siteReads += 1;
       assert.equal(input.workspaceId, WORKSPACE);
@@ -57,6 +57,11 @@ function buildDeps(rows: StoredRows) {
         meta: { baseUrl: row.baseUrl, model: null, ...(personal ? { protocol: "google", maxTokens: null } : {}) },
         sealed: { keyId: "v1", ciphertext: JSON.stringify({ apiKey: row.apiKey }), nonce: "fixture", alg: "aes-256-gcm" },
         last4: null, tokenLength: null, createdAt: now, updatedAt: now };
+    };
+    vault.findOne = read;
+    vault.list = async input => {
+      const row = await read(input);
+      return row ? [row] : [];
     };
     return vault;
   }
@@ -255,4 +260,18 @@ test("a typed key never opens either host store, even if both saved switches are
   assert.deepEqual(result, { ok: true, apiKey: "typed-key", baseUrl: "https://example.test/v1" });
   assert.equal(counters.adminReads, 0, "a typed key opened the admin store");
   assert.equal(counters.siteReads, 0, "a typed key opened the site store");
+});
+
+test("separately stored provider keys still use the signed-in principal and the matching endpoint", async () => {
+  const { deps, counters } = buildDeps({ admin: { apiKey: "matching-key", baseUrl: GOOGLE } });
+  const separateProviderKeys: NonNullable<AssistantExecutionRouteDeps["separateProviderKeys"]> = async ({ principalId }) => {
+    assert.equal(principalId, PRINCIPAL);
+    return true;
+  };
+
+  assert.deepEqual(await resolveProbeCredential({ deps: { ...deps, separateProviderKeys }, input: {
+    requestedBaseUrl: GOOGLE, typedKey: "", useStoredCredential: false,
+    useAdminStoredCredential: true, principalId: PRINCIPAL,
+  } }), { ok: true, apiKey: "matching-key", baseUrl: GOOGLE });
+  assert.deepEqual(counters, { adminReads: 1, siteReads: 0 });
 });

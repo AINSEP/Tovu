@@ -18,6 +18,6 @@ function withExplicitMaxTokens({ patch }: { patch: AdminExecutionCredentialPatch
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */
 export const defaultAdminExecutionCredentialPort: AdminExecutionCredentialPort = {
-  loadAdminExecutionCredential,
+  loadAdminExecutionCredential: () => loadAdminExecutionCredential(),
   saveAdminExecutionCredential: ({ patch }, _options = {}) => saveAdminExecutionCredential(withExplicitMaxTokens({ patch })),
 };

@@ -1,6 +1,6 @@
 import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconnect";
 import { decodeApiError } from "@jini-ai/protocol";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { redactPageMessage, redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
@@ -8,6 +8,7 @@ import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
+import { errorIdOfBody, withNextAction } from "./next-action";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
@@ -182,8 +183,13 @@ export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminA
 
 /** A host that makes no sites answers the import history read this way. The Import tab says so
  * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * A plugin that cannot start returns PLUGIN_LOAD_FAILED with a reason for the row. A page
+ * failure would cover that reason with a generic notice.
  * @complexity O(path length). */
 function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
+  if (method === "PATCH" && status === 500 && code === "PLUGIN_LOAD_FAILED") {
+    return /^\/workspaces\/[^/]+\/plugins\/[^/?]+$/.test(path);
+  }
   return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
 }
 
@@ -217,7 +223,7 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     resolveBasePath: ({ basePath }) => basePath ?? BASE,
     isUpstreamRefused: ({ response }) => response.headers.get(UPSTREAM_REFUSED_HEADER) === UPSTREAM_REFUSED_VALUE,
     decodeApiError: (required, optional) => decodeApiError(required, optional),
-    createError: (required, optional) => new ApiError(required, optional),
+    createError: (required, optional) => new ApiError({ ...required, message: withNextAction({ message: required.message, body: optional?.body }) }, optional),
     isRequestError: (required): required is { error: ApiError } => required.error instanceof ApiError,
     messages: {
       timeout: timeoutApiMessage,
@@ -232,6 +238,8 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     },
     getFailureGeneration: () => adminFailureChannel.getGeneration(),
     reportFailure: ({ error, path, method, generation, basePath, failureEntry }) => {
+      // Diagnostic uploads are best effort, so their delivery failures should stay in the collector.
+      if (basePath === BASE && method === "POST" && path === "/telemetry") return;
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
       if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
@@ -259,6 +267,11 @@ export const request = adminHttp.request;
  *  every native screen; paths are relative to the explicitly selected local API prefix. */
 export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
 
+
+/** Screen diagnostics need to mask short credential values as well as host-specific keys. */
+export function redactAdminErrorText({ text }: { text: string }, _optional = {}): string {
+  return redactPageMessage({ text: redactSecretShapes({ text }).text, limit: 4096 });
+}
 
 /**
  * Shared translation from a thrown request error to operator-facing copy — the "opt-out by
@@ -293,15 +306,19 @@ export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
  * would be a regression, not a fix — see the audit fix's own instruction to preserve each
  * screen's existing per-code copy rather than picking one.
  *
- * @complexity O(1) — one `instanceof` check, no iteration.
- * @overallScore 100
+ * The diagnostic form includes the wire code and redacts the combined text before display.
+ * @complexity O(1) by default, O(n) in the diagnostic text length otherwise.
  */
-export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
-  if (e instanceof ApiError) return e.message || fallback;
-  return fallback;
+export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, { includeCode = false }: { includeCode?: boolean } = {}): string {
+  if (!(e instanceof ApiError)) return fallback;
+  const message = e.message || fallback;
+  if (!includeCode) return message;
+  const safeMessage = redactAdminErrorText({ text: message });
+  const safeCode = e.code && redactAdminErrorText({ text: e.code });
+  return safeCode ? `${safeMessage} (${safeCode})` : safeMessage;
 }
 
 /** The server incident reference, available only on a host API error with a string id. */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+  return error instanceof ApiError ? errorIdOfBody({ body: error.body }) : undefined;
 }

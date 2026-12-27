@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type test from 'node:test';
-import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import type { ToolExecutionContext, ToolExecutionOptions, ToolRegistration } from '@jini-ai/core';
 import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { createSystemClock } from '@jini-ai/platform/system';
 import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
@@ -25,7 +25,8 @@ export interface ThemeBatchFixture {
   /** The same registrations before batch `items` wrapped their schemas: what an inner handler is registered with. */
   unbatched: ToolRegistration[];
   /** Runs one tool by id as the owner. */
-  run(toolId: string, input: unknown): Promise<unknown>;
+  run(toolId: string, input: unknown, options?: ToolExecutionOptions): Promise<unknown>;
+  answer(toolId: string, decision?: "confirm" | "cancel"): void;
   read(file: string): string;
   write(file: string, content: string): void;
 }
@@ -44,14 +45,18 @@ export function themeBatchFixture(t: test.TestContext, { files }: { files: Recor
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
     idGenerator: { newId: () => 'approval' }, defaultChannel: 'mcp-ui' });
   t.after(() => { controller.abort(); fs.rmSync(root, { recursive: true, force: true }); });
-  const unbatched = buildThemesRegistrations(deps)
+  const unbatched = buildThemesRegistrations(deps, { surfaceExchanges: store })
     .map(registration => applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: store } }));
   const registrations = applyBatchInputs({ registrations: unbatched });
-  const run = (toolId: string, input: unknown) => {
+  const run = (toolId: string, input: unknown, options: ToolExecutionOptions = {}) => {
     const ctx: ToolExecutionContext = { executionId: 'exec', run: { id: 'run' }, principal: { id: 'owner' }, input, signal: controller.signal };
-    return registrations.find(r => r.descriptor.id === toolId)!.handler(ctx, {});
+    return registrations.find(r => r.descriptor.id === toolId)!.handler(ctx, options);
   };
-  return { deps, root, themeDir, registrations, unbatched, run, read: file => fs.readFileSync(path.join(themeDir, file), 'utf8'), write: (file, content) => fs.writeFileSync(path.join(themeDir, file), content) };
+  const answer: ThemeBatchFixture["answer"] = (toolId, decision = "confirm") => {
+    const result = store.deliver({ exchangeId: 'approval', principalId: 'owner', params: { decision } }, { toolId });
+    if (!result.ok) throw new Error('The test could not answer the open approval.');
+  };
+  return { deps, root, themeDir, registrations, unbatched, run, answer, read: file => fs.readFileSync(path.join(themeDir, file), 'utf8'), write: (file, content) => fs.writeFileSync(path.join(themeDir, file), content) };
 }
 
 export const edit = (path: string, oldString: string, newString: string) => ({ themeId: 'copy', path, oldString, newString });

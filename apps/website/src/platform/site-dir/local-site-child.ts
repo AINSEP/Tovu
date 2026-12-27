@@ -129,14 +129,20 @@ export async function runLocalSiteChild(
   }, WATCHDOG_MS);
   watchdog.unref();
   if (parentGone({ proc, ownerPid })) { timers.clearInterval({ handle: watchdog }); await reap(); return; }
-  if (!proc.env.TOVU_ADMIN_DIST) {
-    const { runtimeDir, repoRoot } = requireLocalAdminBuildPaths(proc, timers, watchdog);
-    proc.env.TOVU_ADMIN_DIST = await buildAdminBundle({
-      runtimeDir, repoRoot,
-    }, { env: proc.env });
-  }
+  await ensureAdminBundle({ proc, timers, watchdog, buildAdminBundle });
   if (ownerLost) return;
   await importEntry({ specifier: siteEntry });
+}
+
+/** Build the shared admin bundle when the launcher supplied none. */
+async function ensureAdminBundle({ proc, timers, watchdog, buildAdminBundle }: {
+  proc: LocalSiteChildProcess; timers: WatchdogTimers; watchdog: WatchdogHandle; buildAdminBundle: NonNullable<LocalSiteChildOptional["buildAdminBundle"]>;
+}): Promise<void> {
+  if (proc.env.TOVU_ADMIN_DIST) return;
+  const { runtimeDir, repoRoot } = requireLocalAdminBuildPaths(proc, timers, watchdog);
+  proc.env.TOVU_ADMIN_DIST = await buildAdminBundle({
+    runtimeDir, repoRoot,
+  }, { env: proc.env });
 }
 
 function requireLocalAdminBuildPaths(proc: LocalSiteChildProcess, timers: WatchdogTimers, watchdog: WatchdogHandle) {

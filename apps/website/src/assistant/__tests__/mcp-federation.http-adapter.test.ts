@@ -586,7 +586,7 @@ test("run cancellation reaches the outbound fetch through the canonical session 
   }) as typeof fetch });
   const session = await connectMcpHttpSession({ exchange, spec: SPEC, requestTimeoutMs: 5_000 });
   const pending = session.callTool({ name: "generate_image", arguments: {} }, { signal: controller.signal });
-  const rejected = assert.rejects(pending, { message: "mcp-federation: the request was aborted" });
+  const rejected = assert.rejects(pending, { message: "Stopped waiting for the server: the request was aborted" });
   try {
     await Promise.race([remoteStarted, rejected]);
     controller.abort();

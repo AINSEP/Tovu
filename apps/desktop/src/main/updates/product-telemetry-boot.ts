@@ -5,7 +5,7 @@
  * this only sequences.
  */
 import type { MessageBoxOptions } from "electron";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { installProcessErrorReporting } from "../../../../website/src/server/runtime/boot/process-error-guards.ts";
 import { resolveTovuObservabilityExport } from "../../../../website/src/server/runtime/composition/observability-export.ts";
@@ -21,7 +21,7 @@ import { registerProductTelemetryIpc } from "../../product-telemetry-ipc.ts";
 import { startProductMemoryTelemetry } from "../../product-memory-telemetry.ts";
 import { startVisibleInterval } from "@jini-ai/ui/visible-interval";
 import type { VisibilitySource } from "@jini-ai/ui/visible-interval";
-import { refreshProductMenu, SHARING_SAVE_ERROR } from "./settings-menu.ts";
+import { logSharingFailure, refreshProductMenu, SHARING_SAVE_ERROR } from "./settings-menu.ts";
 import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/preferences";
 
 /** What `main.ts` held in `desktopProduct` and `productDisposers`; `before-quit` drains both. */
@@ -241,7 +241,10 @@ export function armFirstProductConsent<W extends ConsentWindow>({ app, dialog, m
           state.product.consentChanged(saved);
           refreshProductMenu({ menu, preferencePath }, { readSharing });
         },
-      }).catch(() => dialog.showErrorBox("Tovu", SHARING_SAVE_ERROR));
+      }).catch((error: unknown) => {
+        logSharingFailure({ error });
+        dialog.showErrorBox("Tovu", SHARING_SAVE_ERROR);
+      });
     };
     window.once("show", offer);
     window.webContents.once("did-finish-load", offer);

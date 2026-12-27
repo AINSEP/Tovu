@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { sql } from "kysely";
 import { CURRENT_SRC, PARITY_DIALECTS, assertPostgresVaultPlanIndexed, countingKernel, explainPlan, loadParityModules, migratedParityFixture, parityDeps,
   type ParityModules, type RecordedStatement } from "./parity-harness.js";
 
@@ -35,6 +36,8 @@ for (const dialect of PARITY_DIALECTS) {
     let d: ReturnType<typeof parityDeps>;
     before(async () => {
       fixture = await migratedParityFixture(dialect);
+      // Refresh statistics after migration so the planner can distinguish selectivity in the small fixture.
+      if (dialect === "pglite") await fixture.kernel.execute(sql`ANALYZE secrets_vault`);
       counting = countingKernel(fixture.kernel);
       d = parityDeps(mods, { ...fixture, kernel: counting.kernel });
     });

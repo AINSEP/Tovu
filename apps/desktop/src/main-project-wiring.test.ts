@@ -29,16 +29,12 @@ import { bindDesktopSiteExit } from "./project-ipc.site-lifecycle.ts";
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { resolveDesktopRoots } from "./packaged-paths.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const MAIN_PATH = path.join(__dirname, "main", "index.ts");
-const rawSource = fs.readFileSync(MAIN_PATH, "utf8");
+const rawSource = readMainSources();
 const source = rawSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
 
 /** The sites-home deps literal `buildProjectDeps` returns, up to its own closing `};`. */
@@ -85,7 +81,8 @@ test("the deps carry the transitions store, or every start and stop reports the 
 
 test("the deps carry a scan root and the recently-opened list for the scan to read", () => {
   const depsBlock = projectDepsBlock();
-  assert.match(depsBlock, /siteScanRoots: SITE_SCAN_ROOTS/);
+  assert.match(depsBlock, /^\s*siteScanRoots,$/m);
+  assert.match(source, /const projectWiring: ProjectWiring = \{[^;]*siteScanRoots: SITE_SCAN_ROOTS,/);
   assert.match(depsBlock, /recentSiteDirs: \(\) => existingRecentSiteDirs\(\{ statePath: sitesCtx\.statePath \}, \{ workspace: sharedSites \}\)/);
 });
 
@@ -151,8 +148,8 @@ test("the bound supervisor callback cleans up park and crash exits and warns onc
   ]);
   assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.incidentId, errorId);
-  assert.match(source, /setInterval\([\s\S]*?30_000\)/);
-  assert.match(source, /clearInterval\(siteMaintenanceTimer\)/);
+  assert.match(source, /siteMaintenanceTimer = startPeriodicWork\(\{ ms: 30_000, run:/, "the maintenance scheduler keeps its 30-second cadence");
+  assert.match(source, /siteMaintenanceTimer\?\.cancel\(\)/, "site lifecycle cleanup cancels the maintenance scheduler");
 });
 
 test("quitting stops a running archive import inside the awaited quit drain", () => {

@@ -11,7 +11,9 @@ export interface ContentReadCard {
   readonly approvalOrder?: number;
   readonly permission: string;
   readonly orPermission?: string;
-  readonly get?: { readonly toolId: string; readonly idProperty?: string };
+  /** `selectorNote` says which listed value is the selector, for a list whose rows also carry another
+   *  id that reads like one. */
+  readonly get?: { readonly toolId: string; readonly idProperty?: string; readonly selectorNote?: string };
   readonly list?: { readonly toolId: string };
   /** Read-one through the list member (see this file's header). Only for a list that returns the
    *  whole set; a list that reports `truncated: true` makes a miss inconclusive, and says so. */
@@ -65,7 +67,7 @@ export const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     // identity_user_list caps at 200 and reports `truncated`; a miss past the cap says so.
     listLookup: lookupIn({ idProperty: "principalId", itemsKey: "users" }, { idField: "principalId" }),
   },
-  // MOVE: media_list_assets returns the complete workspace media set, including trashed assets.
+  // media_list_assets is paged (trashed assets included); the lookup follows its nextCursor.
   { resource: "media_asset", approval: DIRECT_READ, permission: "media.read", list: { toolId: "media_list_assets" }, listLookup: lookupIn({ idProperty: "mediaId", itemsKey: "media" }) },
   { resource: "member", approval: DIRECT_READ, permission: "member.manage", get: { toolId: "members_get_by_id", idProperty: "memberId" }, list: { toolId: "members_list" } },
   { resource: "menu", approval: DIRECT_READ, permission: "admin.menus.read", get: { toolId: "menus_get_menu", idProperty: "menuId" }, list: { toolId: "menus_list_menus" } },
@@ -106,7 +108,7 @@ export const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     get: { toolId: "widgets_get_instance", idProperty: "widgetInstanceId" },
     list: { toolId: "widgets_list_instances" },
   },
-  { resource: "widget_region", approval: DIRECT_READ, permission: "widgets.read", get: { toolId: "widgets_get_region", idProperty: "regionKey" }, list: { toolId: "widgets_list_regions" } },
+  { resource: "widget_region", approval: DIRECT_READ, permission: "widgets.read", get: { toolId: "widgets_get_region", idProperty: "regionKey", selectorNote: "Pass the listed regionKey, not areaEntryId or any other UUID." }, list: { toolId: "widgets_list_regions" } },
   // v1 has exactly one addressable workspace; the host list calls the same read owner and
   // the host get adapter accepts only that workspaceId. No other database rows are disclosed.
   { resource: "workspace", approval: DIRECT_READ, permission: "workspace.manage", get: { toolId: "workspace_get", idProperty: "workspaceId" }, list: { toolId: "workspace_list" } },

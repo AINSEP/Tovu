@@ -3,7 +3,7 @@
  * package passes plain messages; the host owns the console channel, the prefix and the redaction options,
  * so each log line stays byte-identical to the pre-extraction one. */
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { resolveSitePath } from "@jini-ai/diagnostics/web-evidence/site-path-policy";
+import { resolveSitePath } from "@jini-ai/observability/web-evidence/site-path-policy";
 import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import type { ConsentServicePorts } from '@jini-ai/cookie-consent/site/service';

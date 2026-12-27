@@ -49,6 +49,9 @@ const COMING_SOON_TEMPLATE: Record<string, string> = {
   tr: "{label} yakında kullanıma sunulacak.",
   th: "{label} จะพร้อมใช้งานเร็ว ๆ นี้",
   it: "{label} sarà disponibile a breve.",
+  hi: "{label} जल्द ही उपलब्ध होगा।",
+  ur: "{label} جلد دستیاب ہوگا۔",
+  bn: "{label} শীঘ্রই আসছে।",
 };
 
 /** "X is coming soon." in the caller's locale — `label` here is already translated (by
@@ -77,6 +80,9 @@ const UNKNOWN_SECTION_PREFIX: Record<string, string> = {
   tr: "Bilinmeyen bölüm",
   th: "ส่วนที่ไม่รู้จัก",
   it: "Sezione sconosciuta",
+  hi: "अज्ञात अनुभाग",
+  ur: "نامعلوم سیکشن",
+  bn: "অজানা বিভাগ",
 };
 
 const copy = {

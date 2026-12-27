@@ -20,6 +20,7 @@ const CONFIRMATION_COPY: Readonly<Record<string, { title: string; summary: strin
   list_categories: { title: "Allow listing categories?", summary: "List published categories." },
   'page.fill': { title: 'Allow filling this field?', summary: 'Fill the reviewed field on this page.' },
   'page.select_option': { title: 'Allow changing this selection?', summary: 'Change the reviewed selection on this page.' },
+  'page.set_checked': { title: 'Allow changing this box?', summary: 'Tick or untick the reviewed checkbox, radio or switch on this page.' },
   'page.click': { title: 'Allow this action?', summary: 'Activate the reviewed control on this page.' },
   'page.navigate': { title: 'Allow navigation?', summary: 'Open a published public page.' },
   'page.scroll_to': { title: 'Allow scrolling?', summary: 'Scroll to public content.' },

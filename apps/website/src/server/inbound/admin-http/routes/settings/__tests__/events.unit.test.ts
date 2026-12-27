@@ -22,6 +22,10 @@ import { registerAdminSettingsEventsRoute, type SettingsEventsDeps } from "#src/
 const WS = "ws";
 const PATH = "/api/admin/v1/workspaces/:workspaceId/settings/events";
 const CONNECTED = ": connected\n\n";
+const RESUMED = 'event: settings-resume\ndata: {"replayed":true}\n\n';
+const FRESH = 'id: 0\nevent: settings-resume\ndata: {"replayed":false}\n\n';
+// Opening against an empty workspace at global head 10 searches backward for a visible id.
+const EMPTY_WORKSPACE_LOOKUP = [5, 2, 1, 0];
 
 function revision(seq: number, overrides: Partial<SettingRevisionRecord> = {}): SettingRevisionRecord {
   return {
@@ -183,7 +187,7 @@ test("an HTTP/1.1 stream opens 200 with keep-alive SSE headers and a connected c
     "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive", "X-Accel-Buffering": "no",
   } });
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.res.frames, [CONNECTED, FRESH]);
 });
 
 test("an HTTP/2 stream omits the Connection header", async (t) => {
@@ -198,7 +202,7 @@ test("an HTTP/2 stream omits the Connection header", async (t) => {
 test("a fresh subscriber starts at the ledger head", async (t) => {
   const h = await open(t);
   await h.advance(1_000);
-  assert.deepEqual(h.ledger.pageReads, [10]);
+  assert.deepEqual(h.ledger.pageReads, [...EMPTY_WORKSPACE_LOOKUP, 10]);
 });
 
 test("Last-Event-ID resumes from its position and beats afterRevision", async (t) => {
@@ -216,14 +220,14 @@ test("afterRevision resumes when no Last-Event-ID is sent, including from zero",
 test("a resume point past the head is clamped to the head", async (t) => {
   const h = await open(t, { headers: { "last-event-id": "99" } });
   await h.advance(1_000);
-  assert.deepEqual(h.ledger.pageReads, [10]);
+  assert.deepEqual(h.ledger.pageReads, [...EMPTY_WORKSPACE_LOOKUP, 10]);
 });
 
 test("negative, non-numeric and non-string resume points start at the head", async (t) => {
   for (const query of [{ afterRevision: "-1" }, { afterRevision: "soon" }, { afterRevision: ["3"] }]) {
     const h = await open(t, { query });
     await h.advance(1_000);
-    assert.deepEqual(h.ledger.pageReads, [10]);
+    assert.deepEqual(h.ledger.pageReads, [...EMPTY_WORKSPACE_LOOKUP, 10]);
     h.req.emit("close");
     t.mock.timers.reset();
   }
@@ -234,7 +238,7 @@ test("negative, non-numeric and non-string resume points start at the head", asy
 test("a visible change emits its workspace-scoped id, not the ledger head", async (t) => {
   const h = await open(t, { query: { afterRevision: "5" }, prepare: (ledger) => { ledger.rows = [revision(7)]; ledger.head = 12; } });
   await h.advance(1_000);
-  assert.deepEqual(h.res.frames, [CONNECTED, "id: 7\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme"]}\n\n']);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED, "id: 7\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme"]}\n\n']);
   await h.advance(1_000);
   assert.deepEqual(h.ledger.pageReads, [5, 12]);
 });
@@ -246,7 +250,7 @@ test("a page with nothing visible emits nothing but still advances to the head",
   });
   await h.advance(1_000);
   await h.advance(1_000);
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED]);
   assert.deepEqual(h.ledger.pageReads, [5, 10]);
 });
 
@@ -302,7 +306,7 @@ test("a poll still in flight makes the next interval skip instead of re-reading 
   h.ledger.hold = null;
   release();
   await flush();
-  assert.deepEqual(h.res.frames, [CONNECTED, "id: 6\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme"]}\n\n']);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED, "id: 6\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme"]}\n\n']);
   await h.advance(1_000);
   assert.deepEqual(h.ledger.pageReads, [4, 10]);
 });
@@ -317,7 +321,7 @@ test("a stream closed while its poll is in flight writes nothing when the poll r
   h.req.emit("close");
   release();
   await flush();
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED]);
 });
 
 // ---- theme preview channel ----
@@ -358,7 +362,7 @@ test("theme preview is not requested unless themePreview is exactly 1", async (t
   const h = await open(t, { grants: ["settings.read", "theme.set"], query: { themePreview: "true" } });
   assert.deepEqual(h.authorizeCalls, ["owner:ws:settings.read:setting-value"]);
   await h.advance(1_000);
-  assert.deepEqual(h.ledger.pageReads, [10]);
+  assert.deepEqual(h.ledger.pageReads, [...EMPTY_WORKSPACE_LOOKUP, 10]);
 });
 
 // ---- keepalive, re-authorization, cleanup ----
@@ -366,7 +370,7 @@ test("theme preview is not requested unless themePreview is exactly 1", async (t
 test("an idle stream sends a keepalive comment every 25 seconds", async (t) => {
   const h = await open(t);
   await h.advance(25_000);
-  assert.deepEqual(h.res.frames, [CONNECTED, ": keepalive\n\n"]);
+  assert.deepEqual(h.res.frames, [CONNECTED, FRESH, ": keepalive\n\n"]);
 });
 
 test("re-authorization keeps a stream whose grant still holds", async (t) => {
@@ -431,8 +435,8 @@ test("closing both request and response stops every interval", async (t) => {
   h.req.emit("close");
   h.res.emit("close");
   await h.advance(60_000);
-  assert.deepEqual(h.ledger.pageReads, []);
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.ledger.pageReads, EMPTY_WORKSPACE_LOOKUP);
+  assert.deepEqual(h.res.frames, [CONNECTED, FRESH]);
   assert.equal(h.authorizeCalls.length, 1);
 });
 
@@ -448,15 +452,15 @@ test("injected timers are used, and a callback firing after close does nothing",
   assert.equal(cleared.length, 3);
   for (const work of callbacks.values()) work();
   await flush();
-  assert.deepEqual(h.ledger.pageReads, []);
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.ledger.pageReads, EMPTY_WORKSPACE_LOOKUP);
+  assert.deepEqual(h.res.frames, [CONNECTED, FRESH]);
   assert.equal(h.authorizeCalls.length, 1);
 });
 
 test("an empty feedTimers object falls back to the global interval functions", async (t) => {
   const h = await open(t, { deps: { feedTimers: {} } });
   await h.advance(1_000);
-  assert.deepEqual(h.ledger.pageReads, [10]);
+  assert.deepEqual(h.ledger.pageReads, [...EMPTY_WORKSPACE_LOOKUP, 10]);
 });
 
 // ---- TW4 emission characterization: recorded before extracting the wire writer ----
@@ -467,7 +471,7 @@ test("a settings frame contains only visible namespace names and the examined wo
     ledger.rows = [revision(2), revision(3, { scope: "user", principalId: "other" }), revision(4, { settingId: "s-mail" })];
   } });
   await h.advance(1_000);
-  assert.deepEqual(h.res.frames, [CONNECTED, "id: 4\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme","site.mail"]}\n\n']);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED, "id: 4\n", "event: settings-changed\n", 'data: {"namespaces":["site.theme","site.mail"]}\n\n']);
 });
 
 test("an unresolvable batch advances the cursor without emitting an empty settings frame", async (t) => {
@@ -476,7 +480,7 @@ test("an unresolvable batch advances the cursor without emitting an empty settin
   } });
   await h.advance(1_000);
   await h.advance(1_000);
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED]);
   assert.deepEqual(h.ledger.pageReads, [0, 10]);
 });
 
@@ -510,7 +514,7 @@ test("closing the response during a held visible batch suppresses all settings f
   h.res.emit("close");
   release();
   await flush();
-  assert.deepEqual(h.res.frames, [CONNECTED]);
+  assert.deepEqual(h.res.frames, [CONNECTED, RESUMED]);
 });
 
 test("a definition namespace change keeps emitting the cached old namespace (reported, not fixed)", async (t) => {

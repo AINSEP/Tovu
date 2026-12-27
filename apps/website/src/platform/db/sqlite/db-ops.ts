@@ -4,6 +4,7 @@ import { SqliteDbOpsAdapter as JiniSqliteDbOpsAdapter } from "@jini-ai/db/sqlite
 
 import { schemaErasedKernel } from "../content-kernel.js";
 import { readKernelWatermark } from "@jini-ai/db/watermark/kernel";
+import { restoreKeepingDisconnections } from "./keep-disconnected-computers.js";
 import { WRITE_WATERMARK_TABLES } from "../write-watermark-tables.js";
 import type { ContentDb } from "./content-db.js";
 import type { CopyCoordinator } from "@jini-ai/db/sqlite";
@@ -40,11 +41,13 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
   private readonly inner: JiniSqliteDbOpsAdapter;
   private readonly copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy">;
   private readonly filePath: string;
+  private readonly live: ContentDb;
 
   /** `copies` is the coordinator shared with the database-copy retention pass and migration publication. */
   constructor(deps: { db: ContentDb; filePath: string; copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy"> }) {
     this.copies = deps.copies;
     this.filePath = deps.filePath;
+    this.live = deps.db;
     this.inner = new JiniSqliteDbOpsAdapter({
       // `$client` is the raw better-sqlite3 handle Drizzle already returns. The package takes the
       // driver connection directly rather than an object with a `$client` property, so Drizzle's
@@ -96,10 +99,16 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
    * atomic under POSIX rename semantics, and the running process keeps serving from its own
    * descriptor on the now-unlinked old inode until it reopens the path fresh.
    *
+   * Computers disconnected since the restore point was taken stay disconnected.
+   *
    * @complexity O(db size) — one file copy, one rename, two best-effort unlinks.
    */
   async restoreFromArtifact(required: { artifactRef: string }): Promise<{ restartRequired: boolean }> {
     // Held for the whole delegated restore (access, copy, rename), so no pruner removes the artifact mid-read.
-    return this.copies.holdCopy({ path: required.artifactRef, work: () => this.inner.restoreFromArtifact(required) });
+    const restore = (source: { artifactRef: string }) => this.inner.restoreFromArtifact(source);
+    // An in-memory database has no file to install.
+    const work = this.filePath === ":memory:" ? () => restore(required)
+      : () => restoreKeepingDisconnections({ live: this.live, filePath: this.filePath, artifactRef: required.artifactRef, restore });
+    return this.copies.holdCopy({ path: required.artifactRef, work });
   }
 }

@@ -3,6 +3,7 @@ import { MAX_CONVERSATION_TITLE_LENGTH, type ChatMessage } from "@jini-ai/chat/c
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeAssistantChatsPort } from "@/hooks/assistant-chats-dependencies.hooks";
 import { buildForkSeed, FORK_SUMMARY_LIMITS, FORK_UNAVAILABLE, summarizeUpToMessage } from "../fork-from-message";
+import { HttpError } from "@/lib/assistant-chats";
 import { useForkFromMessage } from "../hooks/fork-from-message.hooks";
 
 const line = (id: string, content: string, role: ChatMessage["role"] = "user"): ChatMessage => ({ id, role, content });
@@ -151,6 +152,40 @@ describe("fork action", () => {
     await act(() => fork);
     expect(await port.listConversations()).toEqual([]);
     expect(port.saved.size).toBe(0);
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it("reports a typed save failure and logs the cleanup failure without credentials", async () => {
+    const { result, port, select } = mountFork();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const saveError = new HttpError({ status: 409, statusText: "Conflict" }, {
+      code: "CONFLICT", body: { error: "The private storage description must stay on the server." },
+    });
+    const cleanupError = new HttpError({ status: 503, statusText: "Service Unavailable" }, {
+      code: "UNAVAILABLE", body: { error: "Storage unavailable. Authorization: Bearer sample-secret-token" },
+    });
+    vi.spyOn(port, "saveMessage").mockRejectedValueOnce(saveError);
+    vi.spyOn(port, "deleteConversation").mockRejectedValueOnce(cleanupError);
+
+    await act(() => result.current.onForkFromMessage(input));
+
+    expect(result.current.error).toBe("The transcript changed. Reload the conversation. (CONFLICT)");
+    expect(select).not.toHaveBeenCalled();
+    expect(log.mock.calls.flat().join(" ")).toContain("Storage unavailable.");
+    expect(log.mock.calls.flat().join(" ")).toContain("UNAVAILABLE");
+    expect(log.mock.calls.flat().join(" ")).not.toContain("sample-secret-token");
+  });
+
+  it("keeps unexpected server details out of the fork recovery message", async () => {
+    const { result, port, select } = mountFork();
+    vi.spyOn(port, "saveMessage").mockRejectedValueOnce(new HttpError({
+      status: 500, statusText: "Internal Server Error",
+    }, { code: "INTERNAL_ERROR", body: { error: "The private storage description must stay on the server." } }));
+
+    await act(() => result.current.onForkFromMessage(input));
+
+    expect(result.current.error).toBe("Couldn't open the new chat. Please try again.");
+    expect(await port.listConversations()).toEqual([]);
     expect(select).not.toHaveBeenCalled();
   });
 

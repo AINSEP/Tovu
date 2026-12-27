@@ -45,6 +45,7 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   assert.match(guidance.markdown, /never make widgets the page's main content/);
   assert.match(guidance.markdown, /A post is a dated article/);
   assert.match(guidance.markdown, /When unsure, use a page/);
+  assert.match(guidance.markdown, /create a new form, use a unique slug and create a separate definition/);
 });
 
 test('the site guide contributions point to packaged explanations', async () => {

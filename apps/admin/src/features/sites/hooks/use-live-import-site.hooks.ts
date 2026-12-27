@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminLocalSiteState } from "@jini-ai/core/contracts/site/admin-sites";
 import { describeApiError } from "@/lib/admin-http/request";
 
@@ -47,11 +47,28 @@ export function liveImportAdminUrl({ adminUrl, address }: { adminUrl: string; ad
   return url.toString();
 }
 
-const sleep = ({ ms }: { ms: number }, _optional = {}) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+function sleep({ ms, signal }: { ms: number; signal: AbortSignal }): Promise<void> {
+  return new Promise((resolve) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      resolve();
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
 
 /** A site is ready for import only when it is running and has an admin address. @complexity O(1). */
-function hasRunningAdmin({ state }: { state: AdminLocalSiteState | undefined }, _optional = {}): boolean {
-  return Boolean(state?.status === "running" && state.adminUrl);
+function runningAdminUrl({ state }: { state: AdminLocalSiteState | undefined }, _optional = {}): string | null {
+  return state?.status === "running" && state.adminUrl ? state.adminUrl : null;
+}
+
+function retryPause({ wait, signal }: { wait?: (required: { ms: number }) => Promise<void>; signal: AbortSignal }) {
+  return wait ?? (({ ms }: { ms: number }) => sleep({ ms, signal }));
 }
 
 /**
@@ -60,16 +77,20 @@ function hasRunningAdmin({ state }: { state: AdminLocalSiteState | undefined }, 
  * @complexity O(attempts) list reads.
  */
 async function startAndWait(
-  { port, name, wait, attempts }: { port: SitesPort; name: string; wait: (required: { ms: number }, optional?: Record<string, never>) => Promise<void>; attempts: number },
+  { port, name, wait, attempts, signal }: { port: SitesPort; name: string; wait?: (required: { ms: number }) => Promise<void>; attempts: number; signal: AbortSignal },
   _optional = {},
 ): Promise<string | null> {
+  const pause = retryPause({ wait, signal });
   let state = (await port.manageLocalSite?.({ name, action: "start", confirmed: true })) as AdminLocalSiteState | undefined;
-  for (let tries = 0; !hasRunningAdmin({ state }); tries += 1) {
+  for (let tries = 0; ; tries += 1) {
+    const adminUrl = runningAdminUrl({ state });
+    if (adminUrl) return adminUrl;
     if (tries >= attempts || state?.status === "crashed") return null;
-    await wait({ ms: 1000 });
+    signal.throwIfAborted();
+    await pause({ ms: 1000 });
+    signal.throwIfAborted();
     state = (await port.listSites()).localSites?.find((site) => site.name === name);
   }
-  return state?.adminUrl ?? null;
 }
 
 function liveImportFailureReason(failure: unknown, t: Translate): string {
@@ -84,31 +105,37 @@ function liveImportFailureReason(failure: unknown, t: Translate): string {
  */
 export function useLiveImportSite(
   { port, t }: { port: SitesPort; t: Translate },
-  { wait = sleep, attempts = 120 }: { wait?: (required: { ms: number }, optional?: Record<string, never>) => Promise<void>; attempts?: number } = {},
+  { wait, attempts = 120 }: { wait?: (required: { ms: number }, optional?: Record<string, never>) => Promise<void>; attempts?: number } = {},
 ): LiveImportSiteController {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A ref, not `creating`: a second press can land before React re-renders with the first one.
-  const busy = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => { pending.current?.abort(); }, []);
 
   const start = useCallback(async (address: string) => {
-    if (busy.current || !validWebsiteAddress({ address: address })) return;
-    busy.current = true;
+    if (pending.current || !validWebsiteAddress({ address: address })) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    pending.current = controller;
     setCreating(true);
     setError(null);
     let made: string | null = null;
     try {
       const taken = (await port.listSites()).sites.map((site) => site.name);
+      signal.throwIfAborted();
       made = (await port.createSite({ name: liveImportSiteName({ address, taken }) })).site.name;
-      const adminUrl = await startAndWait({ port, name: made, wait, attempts });
+      const adminUrl = await startAndWait({ port, name: made, wait, attempts, signal });
+      signal.throwIfAborted();
       if (adminUrl) port.openSite?.({ url: liveImportAdminUrl({ adminUrl, address }) });
       else setError(interpolate({ template: t(NOT_STARTED), vars: { name: made } }));
     } catch (failure) {
+      if (signal.aborted) return;
       const reason = liveImportFailureReason(failure, t);
       setError(made === null ? reason : `${interpolate({ template: t(NOT_STARTED), vars: { name: made } })} ${reason}`);
     } finally {
-      busy.current = false;
-      setCreating(false);
+      pending.current = null;
+      if (!signal.aborted) setCreating(false);
     }
   }, [port, t, wait, attempts]);
 

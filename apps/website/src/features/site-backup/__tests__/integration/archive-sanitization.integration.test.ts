@@ -20,6 +20,7 @@ import { prepareShareContent } from "../../share-preparation.js";
 import { rewriteArchiveMedia } from "../../../../server/runtime/composition/site-portability.js";
 import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import { buildArchiveManifest } from "../../archive-manifest.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 const stamp = "2026-10-31T00:00:00Z";
 const bearer = "Authorization: Bearer " + "exampleCredentialValue987654321";
@@ -123,7 +124,7 @@ test("production preparation retains credential-looking media", { timeout: 12000
   db.$client.prepare("INSERT INTO asset_blobs(id,workspace_id,sha256,storage_key,created_by_principal,created_at,status) VALUES ('blob','ws',?,?,'source',?,'active')").run(hash, key, stamp);
   db.$client.prepare("INSERT INTO media(id,workspace_id,title,alt,caption,credit,source_sha256,status,created_at,updated_at,version) VALUES ('image','ws','Image','','','',?,'active',?,?,1)").run(hash, stamp, stamp);
   const prepared = await prepareShareContent({ snapshotRoot: root,
-    sources: { siteDir: root, themesDir: path.join(root, "themes"), skillsDir: path.join(root, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: root }, { env: {} }), tovuVersion: "test" },
+    sources: { siteDir: root, themesDir: path.join(root, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: root }, { env: {} }), tovuVersion: "test" },
     sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia, imageTransformer: { transform: async () => assert.fail("not raster") },
     blobStore: { get: async () => fs.readFile(path.join(root, "blob")), sizeOf: async () => (await fs.stat(path.join(root, "blob"))).size },
     dbOps: { getCapabilities: async () => ({ restorePoint: { kind: "file-snapshot", costClass: "cheap" } }), captureRestorePoint: async () => {

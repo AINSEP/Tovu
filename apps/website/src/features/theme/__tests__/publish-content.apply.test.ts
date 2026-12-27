@@ -406,7 +406,7 @@ test("round trip: a destination still equal to its original plans 'applied', and
   const report = await planImport({ bundle: bundleOf(entity), deps: planDeps(fixture) });
   assert.deepEqual(report.rows, [
     // Named by its theme.json `name` (`PackedEntity.displayLabel`), not the tree key.
-    { entityType: "theme-files", entityId: "static/basic", entityLabel: "Basic", outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null },
+    { entityType: "theme-files", entityId: "static/basic", entityLabel: "Basic", destinationVersion: 0, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null },
   ]);
 
   await handlerFor(fixture.deps).apply({ entity, expectedVersion: 0, principalId: OPERATOR_ID, idempotencyKey: "key-rt" });

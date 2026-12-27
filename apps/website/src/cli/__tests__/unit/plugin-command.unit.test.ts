@@ -1,6 +1,6 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
-import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/contracts/core/site-plugin-vocabulary";
 /** Owner-approved folder-install plan: command shape, explicit consent and byte-only authoring. */
 import assert from "node:assert/strict";
 import test from "node:test";

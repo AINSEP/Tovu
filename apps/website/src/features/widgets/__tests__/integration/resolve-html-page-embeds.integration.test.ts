@@ -362,23 +362,21 @@ test('resolveHtmlPageEmbeds: a "post-author" marker, filled later by static-rend
 
 test('resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs the "unknown embed type" warning — the menu/partial carve-out must not silence a real author mistake', async () => {
   const entryRepo = new InMemoryEntryRepo();
+  // The host's report port receives the warning; the author-written type text is not logged, only how
+  // many occurrences degrade.
   const warnings: unknown[][] = [];
-  const originalWarn = console.warn;
-  console.warn = (...args: unknown[]) => warnings.push(args);
+  const report = { warn: (...args: unknown[]) => { warnings.push(args); } };
 
-  try {
-    const resolved = await resolveHtmlPageEmbeds({
-      deps: { host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo },
-      input: { workspaceId: WORKSPACE_ID, html: `<div data-embed-config='{"type":"widgt","id":"x1"}'></div>` },
-    });
+  const resolved = await resolveHtmlPageEmbeds({
+    deps: { host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, report },
+    input: { workspaceId: WORKSPACE_ID, html: `<div data-embed-config='{"type":"widgt","id":"x1"}'></div><div data-embed-config='{"type":"widgt","id":"x2"}'></div>` },
+  });
 
-    assert.equal(resolved.size, 0);
-    assert.equal(warnings.length, 1, "an actual unknown type must still warn exactly once");
-    assert.equal(warnings[0]?.[0], "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder");
-    assert.equal((warnings[0][1] as { type: string }).type, "widgt");
-  } finally {
-    console.warn = originalWarn;
-  }
+  assert.equal(resolved.size, 0);
+  assert.deepEqual(warnings, [[
+    { message: "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" },
+    { meta: { occurrences: 2 } },
+  ]], "an actual unknown type must still warn exactly once");
 });
 
 test('resolveHtmlPageEmbeds: a "widget" embed with no id key never throws and resolves nothing for that occurrence', async () => {

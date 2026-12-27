@@ -1,6 +1,7 @@
-import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { isolatedCatalogHome } from "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import type { Express } from "express";
@@ -72,6 +73,11 @@ const VARIANTS: Variant[] = [
   { name: "consentAudit", build: () => createApp(withCookieConsent(createRouteDeps()), { consentAudit: true }) },
   { name: "stopForIdle", build: () => createApp(createRouteDeps(), { stopForIdle: () => undefined }) },
 ];
+
+// The snapshot pins the source site's routes. A developer or browser job may have built the
+// frontends in this checkout, so point the test process at its own absent build directories.
+process.env.TOVU_ADMIN_DIST = path.join(isolatedCatalogHome, "route-table-admin-dist");
+process.env.TOVU_SITE_CHAT_DIST = path.join(isolatedCatalogHome, "route-table-site-chat-dist");
 
 const tables = Object.fromEntries(VARIANTS.map((variant) => [variant.name, routeTable(variant.build())]));
 

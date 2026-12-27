@@ -4,7 +4,7 @@ import test from "node:test";
 import type { UUID } from "@jini-ai/core/primitives";
 import { ForbiddenError } from "@jini-ai/cms/core";
 import { ToolInputError } from "@jini-ai/core";
-import type { RenderBrowser, RenderContext } from "@jini-ai/diagnostics/web-evidence/playwright";
+import type { RenderBrowser, RenderContext } from "@jini-ai/observability/web-evidence/playwright";
 import type { HttpRequest } from "#src/platform/http/index";
 import { playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 
@@ -13,9 +13,9 @@ import {
   type OriginRegistryPort,
   type VerifiedOrigin,
 } from "@jini-ai/core/contracts/server/verified-origin";
-import { siteEvidenceAgentToolCatalog, SITE_EVIDENCE_TOOL_ID } from "@jini-ai/diagnostics/web-evidence/agent-tools";
-import { SITE_EVIDENCE_LIMITS } from "@jini-ai/diagnostics/web-evidence";
-import type { ObservePageRequest, PageObservation, SiteEvidenceBrowserFactory } from "@jini-ai/diagnostics/web-evidence";
+import { siteEvidenceAgentToolCatalog, SITE_EVIDENCE_TOOL_ID } from "@jini-ai/observability/web-evidence/agent-tools";
+import { SITE_EVIDENCE_LIMITS } from "@jini-ai/observability/web-evidence";
+import type { ObservePageRequest, PageObservation, SiteEvidenceBrowserFactory } from "@jini-ai/observability/web-evidence";
 import {
   buildSiteEvidenceRegistrations,
   contributeSiteEvidenceTools,

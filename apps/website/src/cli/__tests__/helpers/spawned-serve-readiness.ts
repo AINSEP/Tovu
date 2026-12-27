@@ -6,7 +6,7 @@ import type { Readable } from "node:stream";
 export const FETCH_POLL_TIMEOUT_MS = 2_000;
 
 // A cold serve boot can outlast 20 seconds inside a CI shard, even around a load factor of 1.
-const BASE_READY_BUDGET_MS = 45_000;
+export const BASE_READY_BUDGET_MS = 45_000;
 const OUTPUT_TAIL_CHARS = 8_000;
 
 export function loadFactor(): number {

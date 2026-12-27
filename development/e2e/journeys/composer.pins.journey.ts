@@ -7,6 +7,7 @@ import { type Page } from "../support/bug-pin-fixtures.js";
 import { type Route } from "../support/bug-pin-fixtures.js";
 import { loginAsAdmin } from "../support/bug-pin-auth.js";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
+import { assistantJourneyApi, journeyJson } from "../support/assistant-journey-state.js";
 import { type AdminChatDriver } from "../support/admin-chat-driver.js";
 import { startFakeModelServer } from "../harness/fake-model-server.js";
 import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
@@ -417,6 +418,14 @@ async function runMatrixCase(
     await expect(chat.ui.errors).toHaveCount(0);
   });
 }
+/** Real uploads need the assistant daemon. Await its normal activation before timing upload UI. */
+async function openUploadChat(page: Page): Promise<AdminChatDriver> {
+  await journeyJson({ api: assistantJourneyApi({ page }), url: "/api/frontend-sessions/activate", method: "POST", status: 204 });
+  const chat = createAdminChatDriver({ page });
+  await chat.open();
+  return chat;
+}
+
 function registerAttachmentTypeMatrix() {
   // With no usable assistant the chat disables its composer, picker included, and a CI runner has no
   // assistant CLI. A ready API-key setup keeps the composer live; uploads still hit the real daemon.
@@ -457,8 +466,7 @@ function registerAttachmentTypeMatrix() {
   });
 
   test("text, code, and config files all upload through the picker and classify as 'file'", async ({ page }) => {
-    const chat = createAdminChatDriver({ page });
-    await chat.open();
+    const chat = await openUploadChat(page);
     // One upload must start at the visible action: setting the hidden input alone cannot catch
     // a menu item whose input.click() wiring was removed.
     const markdown = TEXT_CODE_CONFIG_MATRIX[0]!;
@@ -475,8 +483,7 @@ function registerAttachmentTypeMatrix() {
   test("real images classify as 'image', a binary non-image and odd filenames still classify as 'file'", async ({
     page,
   }) => {
-    const chat = createAdminChatDriver({ page });
-    await chat.open();
+    const chat = await openUploadChat(page);
     for (const matrixCase of IMAGE_BINARY_AND_NAME_MATRIX) await runMatrixCase({ chat, matrixCase });
 
     // The unicode/emoji filename case, run separately: `data-attachment-name` now exposes the exact
@@ -509,9 +516,23 @@ test.describe("Bug pin: admin-composer-attachment-picker", { tag: "@isolated-sit
 test.describe("admin composer — attachment file picker excludes no file type", () => {
   registerAttachmentTypeMatrix();
 
+  test("the attachment preview displays a decoded image", async ({ page }) => {
+    const chat = await openUploadChat(page);
+
+    const name = "preview.png";
+    await chat.attach({ files: [{ name, mimeType: "image/png", buffer: PNG_1PX }] });
+    await chat.ui.attachmentChip({ name }).getByRole("button", { name: `Open ${name}`, exact: true }).click();
+
+    const dialog = page.getByRole("dialog", { name: `${name} preview`, exact: true });
+    const image = dialog.getByRole("img", { name, exact: true });
+    await expect(image).toBeVisible();
+    // A visible image element can still contain a failed or pending download.
+    await expect(image).toHaveJSProperty("naturalWidth", 1);
+    await expect(image).toHaveJSProperty("naturalHeight", 1);
+  });
+
   test("a zero-byte attachment is rejected by the daemon, with no chip added", async ({ page }) => {
-    const chat = createAdminChatDriver({ page });
-    await chat.open();
+    const chat = await openUploadChat(page);
 
     // Passes the client-side size pre-check (0 bytes is never `> maxAttachmentBytes`), so this is
     // a REAL round trip to the daemon, which rejects it itself: `handleAttachmentUpload`

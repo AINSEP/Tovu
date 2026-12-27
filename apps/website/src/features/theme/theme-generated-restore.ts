@@ -2,7 +2,9 @@ import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ThemeManifest } from "./render-contract.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
-import { ThemePathError } from "./theme-files.js";
+import { loadTheme } from "./theme.js";
+import { validateThemeFileWrite, writeThemeFile } from "./theme-file-writing.js";
+import { readThemeFile, ThemePathError } from "./theme-files.js";
 import { resolveThemeFileWriteScope } from "./theme-file-policy.js";
 import { listThemeFiles } from "./theme-file-listing.js";
 
@@ -12,8 +14,8 @@ import { listThemeFiles } from "./theme-file-listing.js";
  * classifies `generated-readonly` for this manifest — from its catalog original, as one operation.
  * Never partial: every existing generated file is removed first, then every catalog generated file is
  * recopied, so the live tree ends up an EXACT copy of the catalog's generated output rather than a
- * merge of old and new. `theme.json` and everything under `build.sourceDir` are untouched — this
- * restores only the region {@link resolveThemeFileWriteScope} already refuses to write, the other half
+ * merge of old and new. The manifest keeps its live settings and adopts the restored output's
+ * verified artifact hashes. Everything under `build.sourceDir` is untouched — this restores the region {@link resolveThemeFileWriteScope} already refuses to write, the other half
  * of ADR-020 §5's "restored atomically" (per-file reset still covers the source, unchanged).
  *
  * "One operation" here means indivisible from the CALLER's perspective — enumerate both sides fully
@@ -32,7 +34,7 @@ import { listThemeFiles } from "./theme-file-listing.js";
  * `rmSync`/`copyFileSync` per generated file.
  */
 export function restoreBuiltThemeGeneratedTree(
-  required: { themeDir: string; themesRoot: string; manifest: Pick<ThemeManifest, "id" | "tier" | "build"> },
+  required: { themeDir: string; themesRoot: string; manifest: Pick<ThemeManifest, "id" | "tier" | "build" | "apiVersion"> },
   _optional: Record<string, never> = {}
 ): { restoredFiles: string[] } {
   const { themeDir, themesRoot, manifest } = required;
@@ -54,6 +56,7 @@ export function restoreBuiltThemeGeneratedTree(
   const catalogRoot = join(themesRoot, THEME_CATALOG_DIR);
   const catalogGenerated = listThemeFiles({ themeDir: catalogDir, themesRoot: catalogRoot }).filter((relativePath) => isGenerated({ relativePath }));
 
+  const manifestWrite = prepareRestoredArtifactManifest({ ...required, catalogDir });
   for (const relativePath of liveGenerated) {
     rmSync(join(themeDir, relativePath), { force: true });
   }
@@ -63,5 +66,48 @@ export function restoreBuiltThemeGeneratedTree(
     copyFileSync(join(catalogDir, relativePath), dest);
   }
 
+  if (manifestWrite) writeThemeFile(manifestWrite);
   return { restoredFiles: catalogGenerated };
+}
+
+/** The stored original supplies the hashes and its own bytes must still pass the normal loader.
+ * The live manifest owns the site's metadata and source layout. Only the artifact map is replaced. */
+function prepareRestoredArtifactManifest(
+  { themeDir, themesRoot, manifest, catalogDir }: Parameters<typeof restoreBuiltThemeGeneratedTree>[0] & { catalogDir: string },
+  _optional = {},
+) {
+  const original = loadTheme({ themeDir: catalogDir, id: manifest.id, source: "built-in" }, { packageThemesDir: null });
+  const artifactHashes = verifiedRestoredHashes({ original, manifest });
+  if (!artifactHashes || JSON.stringify(manifest.build?.artifactHashes) === JSON.stringify(artifactHashes)) return undefined;
+  const file = { themeDir, themesRoot, relativePath: "theme.json" };
+  const current = JSON.parse(readThemeFile(file)) as { build: Record<string, unknown> };
+  const content = `${JSON.stringify({ ...current, build: { ...current.build, artifactHashes } }, null, 2)}
+`;
+  const write = { ...file, content };
+  validateThemeFileWrite(write);
+  return write;
+}
+
+function verifiedRestoredHashes(
+  { original, manifest }: { original: ReturnType<typeof loadTheme>; manifest: Parameters<typeof restoreBuiltThemeGeneratedTree>[0]["manifest"] },
+  _optional = {},
+): Readonly<Record<string, string>> | undefined {
+  const build = original.manifest.build;
+  const hashes = build?.artifactHashes;
+  const originalHasHashes = Object.keys(hashes ?? {}).length > 0;
+  const liveHasHashes = Object.keys(manifest.build?.artifactHashes ?? {}).length > 0;
+  // Older copies with no recorded hashes on either side still support a file-only restore.
+  if (!originalHasHashes && !liveHasHashes) return undefined;
+  if (original.status !== "valid" || !sameCompiledLayout({ catalog: original.manifest, live: manifest })) {
+    throw new ThemePathError({ message: "The stored original does not have a verified build with the same layout." });
+  }
+  return hashes;
+}
+
+function sameCompiledLayout(
+  { catalog, live }: { catalog: ThemeManifest; live: Parameters<typeof restoreBuiltThemeGeneratedTree>[0]["manifest"] },
+  _optional = {},
+): boolean {
+  return catalog.build?.source === "compiled" && catalog.build.sourceDir === live.build?.sourceDir &&
+    catalog.apiVersion === live.apiVersion;
 }

@@ -5,15 +5,10 @@ import { describeCredentialByLabel, resolveCustomCredentialByLabel,
   type CustomCredentialResolveDeps } from "../custom-credentials/index.js";
 import type { LoadPluginContributions } from "../agent-plugins/lifecycle.js";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { readAgentPluginPortableExtension } from "@jini-ai/agent-plugins/manifest";
 import { parseLoginProviders, type LoginProviderPreset } from "@jini-ai/user-management/server";
-import { loadBundledLoginProviders as loadBundled, loadLoginProviders as admitLoginProviders, fingerprint, LOGIN_PROVIDERS_FILENAME } from "@jini-ai/user-management/member-login/providers";
-import { bundledContributionSources } from "../agent-plugins/bundled-contribution-sources.js";
-import { loadPluginContributionsFromSource, type PluginContributionDefinition } from "../agent-plugins/lifecycle.js";
+import { loadLoginProviders as admitLoginProviders, fingerprint, LOGIN_PROVIDERS_FILENAME } from "@jini-ai/user-management/member-login/providers";
+import type { PluginContributionDefinition } from "../agent-plugins/lifecycle.js";
 import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
-import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../agent-plugins/identity-read-policy.js";
 
 const contribution: PluginContributionDefinition<LoginProviderPreset, LoginProvider> = {
   filename: LOGIN_PROVIDERS_FILENAME, contribution: "member login providers", kind: "data", parse: parseLoginProviders,
@@ -21,16 +16,6 @@ const contribution: PluginContributionDefinition<LoginProviderPreset, LoginProvi
     sha256Hex: ({ text }) => createHash("sha256").update(text).digest("hex") }) }),
   onReadError: ({ error }) => (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined,
 };
-
-export function loadBundledLoginProviders(required: { sourceRoot: string }, _options = {}) {
-  return loadBundled({ ...required, bundledContributionSources, loadPluginContributionsFromSource, parseLoginProviders,
-    sha256Hex: ({ text }) => createHash("sha256").update(text).digest("hex"),
-    readManifest: async ({ plugin }) => JSON.parse(await readFile(path.join(plugin.packageRoot, "plugin.json"), "utf8")),
-    // Bundled presets ship under the canonical Jini publisher id; N-1 installs still carry `tovu/<id>`.
-    acceptsManifest: ({ manifest, plugin }) => [`jini/${plugin.pluginId}`, `tovu/${plugin.pluginId}`]
-      .includes(String(readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id)),
-  });
-}
 
 export function loadLoginProviders(required: { workspaceId: string; loadContributions: LoadPluginContributions; bundledProviders: readonly LoginProvider[] }, _options = {}) {
   return admitLoginProviders({ workspaceId: required.workspaceId, bundledProviders: required.bundledProviders,
@@ -55,12 +40,14 @@ export function loginCredentialPorts(required: { credentials: CustomCredentialRe
  * @complexity O(p + c) admitted providers and their credential metadata reads.
  */
 export function createTovuReadyLoginProviderList(required: {
-  sourceRoot: string; loadContributions: LoadPluginContributions; credentials: CustomCredentialResolveDeps;
+  /** The bundled presets, read afresh on each call; composition binds where the bundled plugins live. */
+  loadBundledProviders: () => Promise<readonly LoginProvider[]>;
+  loadContributions: LoadPluginContributions; credentials: CustomCredentialResolveDeps;
 }, _optional: Record<string, never> = {}) {
   const ports = loginCredentialPorts({ credentials: required.credentials });
   return createReadyLoginProviderList({
     listAdmitted: async ({ workspaceId }) => {
-      const bundledProviders = await loadBundledLoginProviders({ sourceRoot: required.sourceRoot });
+      const bundledProviders = await required.loadBundledProviders();
       return loadLoginProviders({ workspaceId, bundledProviders, loadContributions: required.loadContributions });
     },
     hasCredentials: ({ workspaceId, provider }) => hasLoginCredentials({ deps: ports, workspaceId, provider }),

@@ -270,3 +270,19 @@ test('without an injected spawn the compiled CLI runs as a real child with an is
   assert.equal(existsSync(seen.env.TOVU_SITE_DIR ?? ''), false, 'the isolated scratch site is removed afterwards');
   assert.equal(warnings.mock.callCount(), 0, 'the dropped relocation is not logged');
 });
+
+test('a failed command keeps its fixed reply and records which stage failed, without request or output text', async () => {
+  const records: { operation: string; step: string; message: string }[] = [];
+  const reporter: NonNullable<OwnerStoreCliOptions['reporter']> = { record: ({ error, operation, step }) => {
+    records.push({ operation, step, message: (error as Error).message });
+    return { errorId: 'ERR-0000-0000-0000-0001' };
+  } };
+  const run = (f: ReturnType<typeof fixture>) => runOwnerStoreCli({ repoRoot, userDataDir, action: 'put', fields: { entry } }, { ...f.options, reporter, timeoutMs: 20 });
+  for (const f of [fixture({ spawnError: true }), fixture({ output: `not json ${secret}` }), fixture({ hang: true })]) {
+    const result = await run(f);
+    assert.equal(result.ok, false);
+  }
+  assert.deepEqual(records.map(record => record.step), ['spawn', 'reply-format', 'timeout'].map(stage => `Run the shared-key command (${stage})`));
+  assert.ok(records.every(record => record.operation === 'desktop.owner-store.cli'));
+  assert.ok(!JSON.stringify(records).includes(secret));
+});

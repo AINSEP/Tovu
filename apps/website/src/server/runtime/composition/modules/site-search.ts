@@ -26,6 +26,8 @@ import { readSearchProviderSetting, writeSearchProviderSetting } from "@jini-ai/
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
 import { SqliteMediaRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
+import { sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
 import { mediaPublicPath, mediaUrlKey } from "@jini-ai/cms/media/site/public-path";
 import type { MediaRecord } from "@jini-ai/cms/media";
 import { createMediaSearchAccessPort, createMediaSearchSource, isPublicSearchImage, unionSearchAccessPorts, type MediaSearchPorts } from "@jini-ai/search/site/media-search-source";
@@ -437,7 +439,8 @@ const SEARCH_INDEX_TABLES: SearchIndexTables = {
   retired: "search_index_retired",
 };
 
-const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row }) });
+// Older site schemas have no featured column. Preserve it when a row already supplies one.
+const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row: { featured: undefined, ...row } }) });
 /** The public URL a search hit links to: the sanitized public rendition, or the SVG passthrough. */
 function mediaSearchPublicPath({ record }: { readonly record: MediaRecord }, _optional = {}): string {
   const contentType = record.source.contentType ?? "";
@@ -486,7 +489,12 @@ export function bindSiteSearchPorts(required: SiteSearchBindings, _optional: Rec
     sources: [...createCmsSearchDocumentSources({ kernel, now, ...cmsSearchRules }), createMediaSearchSource(media)],
     ...createSqlSearchIndexStore({ kernel: schemaErasedKernel({ store: kernel }), now, tables: SEARCH_INDEX_TABLES }),
     // Each port drops collections it does not own, so the union keeps both rules fail-closed.
-    access: unionSearchAccessPorts({ ports: [createCmsSearchAccessPort({ kernel, now, ...cmsSearchRules }), createMediaSearchAccessPort(media)] }),
+    // The agent-work pause hides an assistant-scheduled post from every public read; search must too,
+    // or its title and text stay findable while the page itself answers 404.
+    access: unionSearchAccessPorts({ ports: [
+      createCmsSearchAccessPort({ kernel, now, ...cmsSearchRules }, { agentHold: sqlAgentPauseHoldStore({ kernel: kernel as KyselyKernel<unknown> }) }),
+      createMediaSearchAccessPort(media),
+    ] }),
     installId: () => deriveInstallationId({ keyring: required.keyring, workspaceId }),
     resolveCredential: async ({ label }) => {
       const resolved = await required.resolveCredentialByLabel({ workspaceId, label });

@@ -118,7 +118,7 @@ test('an agent that cannot run, with no qualified other agent, fails the run wit
 test('a signed-out agent gets the sign-in reason, while an agent missing from the inventory is not treated as signed out', async () => {
   const signedOut = fakeRun({ inventory: [agent('cli', 'Cli', { authStatus: 'missing' })] });
   assert.equal(await choose(signedOut), null);
-  assert.deepEqual(signedOut.failures, ["Cli isn't signed in. Sign in once, then send again."]);
+  assert.deepEqual(signedOut.failures, ["Cli isn't signed in. Open a terminal on the computer running the assistant and sign in with the CLI. Then send your message again."]);
   const unlisted = fakeRun({ inventory: [] });
   assert.equal(await choose(unlisted), 'cli');
   assert.deepEqual(unlisted.failures, []);

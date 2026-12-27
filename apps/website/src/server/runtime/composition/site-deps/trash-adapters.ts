@@ -1,3 +1,7 @@
+import { createCollectionEntryTrashAdapter } from "./entry-trash-adapter.js";
+import { ENTRY_TRASH_TYPE } from "#src/features/trash/entry-trash";
+import { createWebhookTrashAdapter } from "./webhook-trash-adapter.js";
+import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
 import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import { tableExists } from "@jini-ai/db/kernel";
 import { MediaStillReferencedError } from "@jini-ai/cms/media";
@@ -25,6 +29,7 @@ import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/u
 import { outboxEventValues } from "@jini-ai/db/events";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { withFollowUps } from "@jini-ai/cms/trash";
+import { announcePostRestores } from "../announced-post-restore.js";
 import type { composePluginRuntime } from "../plugin-runtime.js";
 import type { followProviderActivations } from "@jini-ai/agent-plugins/site/provider-plugin-link";
 import type { SiteStore } from "../open-site-store.js";
@@ -66,7 +71,11 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
   const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, trashFollowUpHooks } = required;
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
-    [POST_ENTITY_TYPE, createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) })],
+    [POST_ENTITY_TYPE, announcePostRestores({
+      adapter: createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) }),
+      postRepo: () => postRepo(),
+      outbox: new SqliteOutboxAdapter({ store: kernel }),
+    })],
     [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: schemaErasedKernel({ store: kernel }), tables: REDIRECT_TABLES })],
     [COMMENT_ENTITY_TYPE, createCommentTrashAdapter(kernel)],
     [PLUGIN_ENTITY_TYPE, pluginTrashAdapter],
@@ -112,6 +121,8 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
     // written once and driven entirely by each entry's own registration, so this line never changes
     // as G2-G4 add more entries.
     ...[...trashRegistry.values()].map((entry) => {
+      if (entry.entityType === ENTRY_TRASH_TYPE) return [entry.entityType, createCollectionEntryTrashAdapter({ kernel })] as const;
+      if (entry.entityType === WEBHOOK_TRASH_TYPE) return [entry.entityType, createWebhookTrashAdapter({ kernel })] as const;
       const tableAdapter = createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES });
       const adapter = entry.entityType === "member"
         ? createMemberTrashAdapter({ adapter: tableAdapter, db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" } })

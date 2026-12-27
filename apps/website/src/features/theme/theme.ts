@@ -43,7 +43,7 @@ export interface DiscoveredTheme {
   dir: string;
   tokens: ThemeTokens;
   /**
-   * Light-mode token overrides (static tier only), from an optional `tokens.light.json` sibling to
+   * Light-mode token overrides, from an optional `tokens.light.json` sibling to
    * `tokens.json`. Empty object when the theme ships no light variant — a static theme is not
    * required to support both modes, and an empty `:root[data-theme="light"] {}` override block is
    * harmless (it overrides nothing, so the page just stays on its dark values).
@@ -92,13 +92,22 @@ function readBundledTemplateFallback(
   { manifest, packageThemesDir }: { manifest: ThemeManifest; packageThemesDir: string | null },
   _options: Record<string, never> = {}
 ): DiscoveredTheme | undefined {
-  if (packageThemesDir === null || manifest.tier !== "static" || manifest.build?.source === "compiled") return undefined;
-  // Manifest ids are authored data: never let one select a path outside the package catalog.
-  if (!/^[a-zA-Z0-9_-]+$/.test(manifest.id)) return undefined;
+  if (packageThemesDir === null || !inheritsBundledTemplate({ manifest })) return undefined;
   const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, manifest.id);
   if (!existsSync(join(themeDir, "theme.json"))) return undefined;
   const bundled = loadTheme({ themeDir, id: manifest.id, source: "built-in" }, { packageThemesDir: null });
-  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion ? bundled : undefined;
+  return isCompatibleOriginal({ bundled, manifest }) ? bundled : undefined;
+}
+
+/** Only an authored static theme inherits a package original. */
+function inheritsBundledTemplate({ manifest }: { manifest: ThemeManifest }): boolean {
+  if (manifest.tier !== "static" || manifest.build?.source === "compiled") return false;
+  // Manifest ids are authored data: never let one select a path outside the package catalog.
+  return /^[a-zA-Z0-9_-]+$/.test(manifest.id);
+}
+
+function isCompatibleOriginal({ bundled, manifest }: { bundled: DiscoveredTheme; manifest: ThemeManifest }): boolean {
+  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion;
 }
 
 /**
@@ -144,8 +153,9 @@ function loadThemeAssets(required: { themeDir: string; siteManifest: ThemeManife
   const { themeDir, siteManifest, packageThemesDir } = required;
   const errors: string[] = [];
   // The static tier's whole on-disk layout — light tokens, pages/, root partials — loaded in one
-  // call rather than as branches threaded through the tier-agnostic loading below. Empty for every
-  // other tier, so nothing here needs to re-test which tier this is.
+  // call rather than as branches threaded through the tier-agnostic loading below. HTML assets
+  // remain empty for every other tier, so nothing here needs to re-test which tier this is.
+  // All tiers can supply a light palette.
   const { tokensLight, pages: sitePages, partials, errors: staticErrors } = loadStaticTierAssets({
     themeDir,
     tier: siteManifest.tier,

@@ -68,13 +68,20 @@ function toValues({ workspaceId, entry }: { workspaceId: UUID; entry: PublishHis
     credential_id: entry.credentialId ?? null,
     config_fields_json: entry.configFields === undefined ? null : JSON.stringify(entry.configFields),
     published_at: entry.publishedAt,
+    ...sourceValues({ entry }),
+    triggered_by: entry.triggeredBy,
+  };
+}
+
+/** The optional repository coordinates a publish recorded, stored as NULL when absent. */
+function sourceValues({ entry }: { entry: PublishHistoryEntry }) {
+  return {
     owner: entry.owner ?? null,
     repo: entry.repo ?? null,
     base_path: entry.basePath ?? null,
     deployment_id: entry.deploymentId ?? null,
     commit_sha: entry.commitSha ?? null,
     branch: entry.branch ?? null,
-    triggered_by: entry.triggeredBy,
   };
 }
 

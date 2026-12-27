@@ -1,6 +1,7 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
@@ -272,7 +273,8 @@ test("PUT over an oversized file with overwriteOversized: true replaces it", asy
     body: JSON.stringify({ path: "css/huge.css", content: "body{}", overwriteOversized: true }),
   });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { path: "css/huge.css", bytes: 6 });
+  // The write answers with the new file's sha-256 (a04ef8f8ae), so a caller can pass it back as the next write's guard.
+  assert.deepEqual(await res.json(), { path: "css/huge.css", bytes: 6, hash: createHash("sha256").update("body{}").digest("hex") });
   assert.equal(fs.readFileSync(target, "utf8"), "body{}");
 });
 

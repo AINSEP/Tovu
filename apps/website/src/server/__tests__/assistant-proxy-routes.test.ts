@@ -927,7 +927,7 @@ test("run start rejects malformed and non-object context envelopes before reachi
     });
     assert.equal(response.status, 400, contextRef);
     assert.deepEqual(await response.json(), {
-      error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR",
+      error: { code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" },
     });
   }
   assert.deepEqual(recorded, []);
@@ -980,7 +980,7 @@ test("a non-JSON activation refusal still reports the daemon's status and a stru
   assert.deepEqual(await response.json(), {
     error: "The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.",
     code: "FRONTEND_ACTIVATION_FAILED",
-    detail: 'GET /api/active: HTTP 503; {"status":503}',
+    detail: 'GET /api/active: HTTP 503; {"message":"The daemon returned invalid JSON."}',
   });
 });
 
@@ -1006,7 +1006,7 @@ test("an attachment upload without a content type is forwarded as octet-stream; 
   });
   process.env.JINI_AGENT_DAEMON_URL = liveOrigin;
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), { error: "The assistant is not responding. Send your message again; if it keeps failing, restart the site.", code: "BAD_GATEWAY" });
+  assert.deepEqual(await response.json(), { error: { code: "BAD_GATEWAY", message: "The assistant is not responding. Send your message again; if it keeps failing, restart the site." } });
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], `[assistant] agent daemon unreachable at ${vacantOrigin}`);
   assert.equal(recorded.length, 1, "nothing reached the live stand-in daemon");

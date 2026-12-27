@@ -1,5 +1,5 @@
 /**
- * @file Regression test for the 2026-09-18 stale-preload incident: `dist/preload/preload.mjs` — the
+ * @file Regression test for the 2026-09-18 stale-preload incident: `dist/preload/preload.cjs` — the
  * COMPILED ESM file Electron loads in the unsandboxed, context-isolated sites-home window
  * (`preload.mts` is source; the sandboxed site-admin preload is a separate CommonJS bundle)
  * — was two days older than `src/preload/preload.mts` when
@@ -33,16 +33,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { shellStalenessFailure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
+
+import { runEmittedPreload } from "./emitted-preload.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(__dirname, "..", "..");
 
 const PRELOAD_SHELL: StalenessShell = {
   relative: path.join("dist", "preload"),
-  marker: "preload.mjs",
+  marker: "preload.cjs",
   buildWith: "npm run build:preload",
 };
 
@@ -56,8 +58,8 @@ function mtimeMsOrZero(p: string): number {
   }
 }
 
-test("dist/preload/preload.mjs is not older than its own source (the 2026-09-18 stale-bridge incident)", () => {
-  const builtAt = mtimeMsOrZero(path.join(desktopDir, "dist", "preload", "preload.mjs"));
+test("dist/preload/preload.cjs is not older than its own source (the 2026-09-18 stale-bridge incident)", () => {
+  const builtAt = mtimeMsOrZero(path.join(desktopDir, "dist", "preload", "preload.cjs"));
   const sourceAt = mtimeMsOrZero(path.join(desktopDir, "src", "preload", "preload.mts"));
 
   const failure = shellStalenessFailure({ builtAt, sourceAt, shell: PRELOAD_SHELL });
@@ -78,7 +80,7 @@ test("the staleness predicate itself refuses the exact incident shape (build old
 
 
 test("the compiled preload exposes every current source bridge method regardless of mtimes", async (t) => {
-  const builtPath = path.join(desktopDir, "dist", "preload", "preload.mjs");
+  const builtPath = path.join(desktopDir, "dist", "preload", "preload.cjs");
   if (!fs.existsSync(builtPath)) {
     t.skip("preload has not been built in this checkout");
     return;
@@ -87,17 +89,16 @@ test("the compiled preload exposes every current source bridge method regardless
   // maps them to .ts; tsx's register() here loaded them a second way and wrote a second coverage image
   // over contracts/sections.ts and workspace-chat.ts (coverage-runner-split.test.ts guards that).
   const exposed = new Map<string, Record<string, unknown>>();
-  t.mock.module("electron", {
-    namedExports: {
-      contextBridge: { exposeInMainWorld: (name: string, bridge: Record<string, unknown>) => exposed.set(name, bridge) },
-      ipcRenderer: {}, webFrame: {}, webUtils: {},
-    },
-  });
+  const electron = {
+    contextBridge: { exposeInMainWorld: (name: string, bridge: Record<string, unknown>) => exposed.set(name, bridge) },
+    ipcRenderer: {}, webFrame: {}, webUtils: {},
+  };
+  t.mock.module("electron", { namedExports: electron });
   await import("./preload.mts");
   const expected = new Map(exposed);
   assert.deepEqual([...expected.keys()].sort(), ["tovuOwnerStore", "tovuRunner", "tovuTelemetry", "tovuVoice"]);
   exposed.clear();
-  await import(pathToFileURL(builtPath).href);
+  runEmittedPreload(electron);
   assert.deepEqual([...exposed.keys()].sort(), [...expected.keys()].sort());
   for (const [name, sourceBridge] of expected) {
     const builtBridge = exposed.get(name)!;

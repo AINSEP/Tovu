@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/__tests__/pages-tool-host.fixture";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import Ajv from "ajv";
 import { EMBED_MARKER_TARGET_KEYS, parseEmbedMarkerConfig, parseGalleryConfig } from "@jini-ai/cms/widgets/markers";
 import { createPost } from "@jini-ai/cms/posts/post-create";
@@ -21,6 +22,7 @@ import { discoverAllBuiltInThemes, type DiscoveredTheme } from "../../theme/inde
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { buildPagesRegistrations } from "@jini-ai/cms/pages/tool-registrations";
 import { type PagesToolDeps } from "#src/features/pages/tool-host";
+import { type PageThemeDeps } from "../../theme/index.js";
 import { PageConcurrentEditError, PageNotFoundError } from "@jini-ai/cms/pages/html-document-store";
 import { type PagesHtmlDocumentStorePort } from "@jini-ai/core/contracts/site/page-html-store";
 
@@ -38,7 +40,7 @@ const clock = { nowMs: () => Date.parse("2026-08-05T00:00:00.000Z") };
 const WS = "ws-1";
 
 function harness(
-  themeDeps: Pick<PagesToolDeps, "themes" | "themesDir" | "resolveActiveThemeId"> = {},
+  themeDeps: PageThemeDeps = {},
   storeFactory?: PagesToolDeps["pagesHtmlStore"],
 ) {
   const repo = new InMemoryPostRepo({}, { initialRows: [] });
@@ -89,9 +91,10 @@ test('page authoring tools show a valid gallery marker and describe its required
     const config = JSON.parse(match[1]!);
     assert.equal(config.type, 'gallery');
     assert.deepEqual(parseGalleryConfig({ config }).errors, []);
-    const mediaMatch = /<div data-embed-config='([^']*"type":"media"[^']*)'/.exec(description);
-    assert.ok(mediaMatch, `${name} must include usable Media HTML`);
-    assert.deepEqual(JSON.parse(mediaMatch[1]), { type: 'media', content: { mode: 'media', items: [{ slug: 'photo-slug', alt: 'Description' }], layout: 'grid' } });
+    // b24b0c46 put the single-asset marker ({"type":"media","id":...}) ahead of this one, so read every Media marker.
+    const mediaConfigs = [...description.matchAll(/<div data-embed-config='([^']*"type":"media"[^']*)'/g)].map((match) => JSON.parse(match[1]!));
+    assert.ok(mediaConfigs.some((config) => isDeepStrictEqual(config, { type: 'media', content: { mode: 'media', items: [{ slug: 'photo-slug', alt: 'Description' }], layout: 'grid' } })),
+      `${name} must include usable Media HTML: ${JSON.stringify(mediaConfigs)}`);
     assert.match(description, /grid\|carousel\|masonry/);
     assert.match(description, /alt/);
     assert.match(description, /lightbox/);
@@ -110,7 +113,10 @@ test("pages_write_html and pages_write_region name every embed marker type the r
       assert.ok(description.includes(`{"type":"${type}"`), `${name} must document the '${type}' embed marker`);
     }
     assert.match(description, /\{"type":"form","id":"<form id or slug>"\}/, `${name} must show the form marker's target`);
-    assert.match(description, /forms_list_definitions/, `${name} must point at where a form's id comes from`);
+    assert.match(description, /content_read\.form_definition/, `${name} must point at where a form's id comes from`);
+    assert.match(description, /forms_create_definition/, `${name} must say how to create a missing form`);
+    assert.match(description, /content_read\.plugin/, `${name} must point at the plugin export inventory`);
+    assert.doesNotMatch(description, /\b(?:forms_list_definitions|plugins_list)\b/, `${name} must use the served read cards`);
   }
 });
 

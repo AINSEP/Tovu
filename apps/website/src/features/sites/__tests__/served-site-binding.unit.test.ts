@@ -145,6 +145,27 @@ test("sites_duplicate_site: a source that exists only under the cwd's sites/ is 
   assert.deepEqual(calls, []);
 });
 
+test("sites_list: a Trash list cut at its limit says so", async (t) => {
+  const fixture = setupTrees(t);
+  const rows = Array.from({ length: 51 }, (_, index) => ({ id: `t${index}`, name: `n${index}`, displayName: `N${index}` }));
+  const handler = handlerFor(
+    buildSitesListRegistrations({
+      workspaceId: WORKSPACE_ID,
+      authorize: async () => ({ allowed: true, reason: "test" }),
+      siteBinding: fixture.binding,
+      listSites: fixture.listFixtureSites,
+      readPersistedActiveSite: () => null,
+      listTrashForTools: () => rows,
+    }),
+    "sites_list",
+  );
+
+  const result = (await handler(ctxFor({}))) as { trash: unknown[]; trashMore?: string };
+
+  assert.equal(result.trash.length, 50);
+  assert.match(result.trashMore ?? "", /Sites screen/);
+});
+
 test("sites_list: sites[] comes from the served tree, not the cwd's", async (t) => {
   const fixture = setupTrees(t);
   const { served, binding } = fixture;

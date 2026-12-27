@@ -238,6 +238,7 @@ test('SiteWorkspace: Back and Forward enable from the guest\'s live history and 
 });
 
 test('SiteWorkspace: Reload on a healthy guest reloads that same guest past the cache, and shows its loading state again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const view = await renderWorkspaces(t);
   const guest = view.container.querySelector('webview')!;
   const calls: string[] = [];
@@ -250,6 +251,14 @@ test('SiteWorkspace: Reload on a healthy guest reloads that same guest past the 
   // The load-failure state resets on soft loads as well as remounts (`loadResetKey`), so a reload
   // is a fresh load that has not finished yet.
   assert.ok(view.container.querySelector('.workspace__overlay--loading'));
+
+  // The first load cleared its watchdog. A reload on the same element must arm a fresh one.
+  act(() => t.mock.timers.tick(7999));
+  assert.ok(view.container.querySelector('.workspace__overlay--loading'));
+  act(() => t.mock.timers.tick(1));
+  await settle();
+  assert.equal(view.container.querySelector('.workspace__overlay--loading'), null);
+  assert.ok(view.byText({ text: 'Start site' }));
 });
 
 test('SiteWorkspace: both recovery panels retry by remounting the guest, and the new guest is still listened to', async (t) => {

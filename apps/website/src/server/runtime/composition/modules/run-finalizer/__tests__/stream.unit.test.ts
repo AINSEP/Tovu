@@ -67,3 +67,47 @@ test("a successful replay clears an earlier connection's failure and checkpoints
   assert.equal(watch.terminal, true);
   assert.deepEqual(watch.retainedEvents, [{ kind: "text", text: "earlier partial" }]);
 });
+
+const at = (cursor: string, body: string): string => `id: ${cursor}\n${body}`;
+
+/** A watch whose daemon answers each connection with the next response and records where it asked to resume. */
+function watchReconnecting(...responses: Response[]): { watch: Watch; asked: (string | undefined)[] } {
+  const asked: (string | undefined)[] = [];
+  const watch = watchOver("");
+  Object.assign(watch.daemon, {
+    openEvents: async (_run: unknown, options: { afterCursor?: string } = {}) => { asked.push(options.afterCursor); return responses.shift()!; },
+  });
+  return { watch, asked };
+}
+
+test("a reconnect resumes after the last applied frame and checkpoints only the new frames", async () => {
+  const projections: unknown[] = [];
+  const checkpointer: Checkpointer = { onFrame: ({ watch }) => { projections.push(structuredClone(watch.events)); } };
+  const { watch, asked } = watchReconnecting(
+    new Response(at("1", text(RUN, "first ")), { status: 200 }),
+    new Response(at("2", text(RUN, "second")) + at("3", end(RUN, "succeeded")), { status: 200 }),
+  );
+  const reader = createStreamReader({ checkpointer });
+
+  assert.deepEqual(await reader.read({ watch }), { kind: "dropped" });
+  assert.deepEqual(await reader.read({ watch }), { kind: "ended", status: "succeeded" });
+  assert.deepEqual(asked, [undefined, "1"]);
+  assert.deepEqual(watch.events, [{ kind: "text", text: "first " }, { kind: "text", text: "second" }]);
+  assert.equal(projections.length, 2, "the first frame was not replayed and saved again");
+});
+
+test("a refused resume position is forgotten, so the next connection replays from the start", async () => {
+  const checkpointer: Checkpointer = { onFrame: () => {} };
+  const { watch, asked } = watchReconnecting(
+    new Response(at("7", text(RUN, "partial")), { status: 200 }),
+    new Response(null, { status: 409 }),
+    new Response(at("9", text(RUN, "whole reply")) + at("10", end(RUN, "succeeded")), { status: 200 }),
+  );
+  const reader = createStreamReader({ checkpointer });
+
+  await reader.read({ watch });
+  assert.deepEqual(await reader.read({ watch }), { kind: "dropped" });
+  assert.deepEqual(await reader.read({ watch }), { kind: "ended", status: "succeeded" });
+  assert.deepEqual(asked, [undefined, "7", undefined]);
+  assert.deepEqual(watch.events, [{ kind: "text", text: "whole reply" }]);
+});

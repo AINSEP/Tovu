@@ -1,4 +1,9 @@
+import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
+import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "@tovu/contracts/agent-behavior";
+import { EXECUTION_PROVIDER_KEYS_KEY, EXECUTION_PROVIDER_KEYS_NAMESPACE } from "@tovu/contracts/execution-provider-keys";
+import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import { withVisitorAssistantSettings } from "./visitor-assistant-settings-tools.js";
+import { withSiteTitleFacts, type SiteTitleReadDeps } from "./site-title-read-tools.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
@@ -36,20 +41,22 @@ import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from 
  */
 import type { ToolContributor } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
-import { buildSettingsRegistrations as buildCmsSettingsRegistrations, AGENT_WRITE_CONFIRMATION_SETTINGS, settingsDerivedRisk, type AgentSettingWriteRule } from "@jini-ai/core/settings";
+import { buildSettingsRegistrations as buildCmsSettingsRegistrations, AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, settingsDerivedRisk, type AgentSettingWriteRule } from "@jini-ai/core/settings";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { validateRuntimeSelection } from "@jini-ai/agent-runtime";
 import { DEDICATED_SETTINGS_WRITERS, set } from "./settings-write-policies.js";
+import { buildSettingsResetRegistrations, settingsResetRisk } from "./reset-tool.js";
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
-import { CHAT_EXECUTION_KEYS } from "@jini-ai/cms/settings/site/chat-execution-write";
+import { CHAT_EXECUTION_KEYS, prepareChatExecutionWrite } from "@jini-ai/cms/settings/site/chat-execution-write";
+import { MAIL_PROVIDER_NAMESPACE, MAIL_TEST_MODE_KEY } from "@jini-ai/cms/settings/site/mail-provider";
 import { settingsConfirmWrite, type SettingsConfirmWriteCopy } from "@jini-ai/cms/settings/site/settings-confirm-write";
 
 import type { AssistantAgentInventory } from "#src/assistant/agents";
 import type { SettingsToolDeps as SiteSettingsToolDeps } from "@jini-ai/cms/settings/site/tool-deps";
 
 /** The settings tools' deps bound to this host's full chat-picker inventory. */
-export type SettingsToolDeps = SiteSettingsToolDeps<AssistantAgentInventory> & { assistantSettingsReady?: Promise<unknown> };
+export type SettingsToolDeps = SiteSettingsToolDeps<AssistantAgentInventory> & SiteTitleReadDeps & { assistantSettingsReady?: Promise<unknown> };
 
 /** Where visitors' form answers go: delivery bindings send every new submission to outside
  * destinations, and the receiver collects a static site's submissions. Both always ask, because a
@@ -60,12 +67,24 @@ const FORM_ROUTING_SETTINGS: readonly AgentSettingWriteRule[] = [
   { namespace: FORMS_NAMESPACE, key: "receiver", reason: "Changes which receiver collects your published site's form submissions" },
 ];
 
-/** Which mail provider sends and whether mail is redirected/captured change where every email goes;
- * only the approval-gated `mail_set_provider` tool (never rememberable) may change the provider. */
+/** Which mail provider sends changes where every email goes; only the approval-gated
+ * `mail_set_provider` tool (never rememberable) may change the provider. */
 const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
   { namespace: "core.mail", key: "provider", reason: "The mail provider changes only through mail_set_provider, which needs a human approval every time." },
-  { namespace: "core.mail", key: "testMode", reason: "Mail test mode (redirect/capture) is an operator setting the assistant cannot change." },
 ];
+
+/** Model and effort are ordinary picker choices: they stay listed below so the picker's own checks
+ * run on every write, but they open no card. */
+const CARDLESS_CHAT_KEYS: ReadonlySet<string> = new Set(["localCli.model", "localCli.reasoning"]);
+
+/** Only a redirect is a send, so capture, off and clearing open no card (see `confirmWrite`). */
+const MAIL_TEST_MODE = { namespace: MAIL_PROVIDER_NAMESPACE, key: MAIL_TEST_MODE_KEY };
+
+/** A redirect without an address is left to the write check, which refuses it. @complexity O(1). */
+function isMailRedirect({ value }: { value: unknown }): boolean {
+  const next = value as { mode?: unknown; to?: unknown } | null | undefined;
+  return next?.mode === "redirect" && typeof next.to === "string";
+}
 
 /** Host-owned assistant configuration: changes are possible only after a human card.
  * Credentials are not settings: core.execution intentionally omits byok.apiKey; provider
@@ -73,10 +92,16 @@ const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
 export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   ...AGENT_WRITE_CONFIRMATION_SETTINGS,
   ...ASSISTANT_EXECUTION_APPROVAL_SETTINGS.filter(rule => rule.key !== "localCli.agentId"),
+  { namespace: EXECUTION_PROVIDER_KEYS_NAMESPACE, key: EXECUTION_PROVIDER_KEYS_KEY, reason: "Changes whether your saved provider keys are selected automatically" },
   ...CHAT_EXECUTION_KEYS.map(key => ({ namespace: "core.execution", key, reason: "Changes your chat agent, model or thinking effort for the next turn" })),
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: CHAT_AGENT_PLUGINS_KEY, reason: "Changes your Agent plugins mode (Auto / Ask first / Off)" },
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, reason: "Lets the assistant control your own Chrome browser, including sites you are logged into (Claude in Chrome)" },
+  // Clearing an override can also shorten retention, so require a fresh confirmation for any change.
+  { ...DISPOSABLE_RETENTION, reason: "Changes when automatic cleanup removes old diagnostic logs and temporary export files (0 turns cleanup off)" },
   ...FORM_ROUTING_SETTINGS,
+  ...AGENT_BEHAVIOR_SWITCHES.filter(({ confirm }) => confirm).map(({ key, label }) => ({ namespace: AGENT_BEHAVIOR_NAMESPACE, key, reason: label })),
+  { ...CREDENTIAL_MESSAGE_POLICY, reason: "Disables the rule that blocks chat messages containing credentials" },
+  { ...MAIL_TEST_MODE, reason: "Sends all site email, including sign-in links, to one address" },
 ];
 
 /** The settings card's wording (`settingsConfirmWrite` builds the card; the words are the host's). */
@@ -90,6 +115,13 @@ const SETTINGS_CONFIRM_COPY: SettingsConfirmWriteCopy = {
   labels: { plugin: "Plugin", pluginVersion: "Plugin version", setting: "Setting", scope: "Scope", resultingSelection: "Resulting chat selection" },
 };
 
+/** What the assistant's generic setting tools may never write or clear. */
+function assistantDeniedSettings(routeDeps: SettingsToolDeps): readonly AgentSettingWriteRule[] {
+  return [...(routeDeps.extraDeniedSettings ?? []), { namespace: "core.consent", reason: "Cookie consent changes require consent_update_settings and consent_publish_settings with a human confirmation card." }, { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, reason: ASSISTANT_SUBAGENTS_WRITE_REASON }, { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE, reason: ASSISTANT_PERMANENT_DELETES_WRITE_REASON }, ...MAIL_SETTINGS_WRITE_DENIALS,
+    // `settings_clear_value` calls the package's `clear`, which would restore the built-in default.
+    ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))];
+}
+
 /** Personal grants belong to the person: a saved plugin grant must never silently flip Ask first
  * to Auto, clear an Off override, or grant control of the person's logged-in Chrome. Every access
  * change below uses a fresh common card, including execution settings and privacy/instructions. */
@@ -97,16 +129,24 @@ const SETTINGS_CONFIRM_COPY: SettingsConfirmWriteCopy = {
  * Card parameters carry only a decision, never replacement setting coordinates or values.
  * @complexity O(t) registration construction; one bounded card exchange per protected write. */
 export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
-  // The chat-selection how-to lives in this tool's search metadata: descriptions stay the catalog's verbatim.
+  const confirm = settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY });
+  // The chat-selection how-to lives in search metadata. Host title facts and visitor settings extend the catalog copy.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
-    extraDeniedSettings: [...(routeDeps.extraDeniedSettings ?? []), { namespace: "core.consent", reason: "Cookie consent changes require consent_update_settings and consent_publish_settings with a human confirmation card." }, { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, reason: ASSISTANT_SUBAGENTS_WRITE_REASON }, { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE, reason: ASSISTANT_PERMANENT_DELETES_WRITE_REASON }, ...MAIL_SETTINGS_WRITE_DENIALS,
-      // `settings_clear_value` calls the package's `clear`, which would restore the built-in default.
-      ...DEDICATED_SETTINGS_WRITERS.map(({ namespace, key, reason }) => ({ namespace, key, reason }))],
+    extraDeniedSettings: assistantDeniedSettings(routeDeps),
     setValue: routeDeps.set ?? set,
     confirmationSettings: TOVU_CONFIRMATION_SETTINGS,
-    confirmWrite: settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY }),
-  }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
+    confirmWrite: async (request, options) => {
+      if (request.namespace === CREDENTIAL_MESSAGE_POLICY.namespace && request.key === CREDENTIAL_MESSAGE_POLICY.key && request.value === true) return true;
+      if (request.namespace === "core.execution" && CARDLESS_CHAT_KEYS.has(request.key)) {
+        await prepareChatExecutionWrite({ deps: routeDeps, request, validateRuntimeSelection });
+        return true;
+      }
+      if (request.namespace === MAIL_TEST_MODE.namespace && request.key === MAIL_TEST_MODE.key && !isMailRedirect({ value: request.value })) return true;
+      return confirm(request, options);
+    },
+  }).map(registration => withSiteTitleFacts({ registration, deps: routeDeps }))
+    .map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
 }
 
 /**
@@ -119,7 +159,14 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
  * files fixed first rather than converting directly).
  */
 export function contributeSettingsTools(): ToolContributor<SettingsToolDeps, AssistantSurfaceDeps> {
-  return { domain: "settings", build: buildSettingsRegistrations, risk: settingsDerivedRisk };
+  return {
+    domain: "settings",
+    build: (deps, surfaces) => [
+      ...buildSettingsRegistrations(deps, surfaces),
+      ...buildSettingsResetRegistrations({ deps, surfaces, denied: [...AGENT_WRITE_DENIED_SETTINGS, ...assistantDeniedSettings(deps)] }),
+    ],
+    risk: new Map([...settingsDerivedRisk, ...settingsResetRisk]),
+  };
 }
 
 /**

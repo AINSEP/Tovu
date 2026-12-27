@@ -3,16 +3,18 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { prepareShareContent } from "../share-preparation.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection } from "../share-policy.js";
 import { importFixture } from "./import.fixture.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 async function preparation(t: TestContext) {
   const h = await importFixture(t), siteDir = path.join(h.root, "source");
   fs.mkdirSync(siteDir);
-  const sources = { siteDir, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "test" };
+  const sources = { siteDir, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "test" };
   const projection: ShareDatabaseProjection = { bytes: Buffer.from("projected"), media: [] };
   const enrich = (value: ShareDatabaseProjection): ShareDatabaseProjection => ({ ...value, archiveMedia: [...new Map(value.media.map(row => [row.storageKey, row])).values()].map(row => ({ ...row, sha256: row.sha256 ?? "", id: row.storageKey, slug: row.storageKey, workspaceId: "ws", kind: value.documents?.some(doc => doc.storageKey === row.storageKey) ? "document" : "media", originalFilename: null })) });
   const ports: Parameters<typeof prepareShareContent>[0] = { snapshotRoot: h.root, sources, sanitize: async () => enrich(projection), rewriteMedia: async ({ bytes }) => bytes, imageTransformer: { transform: async () => assert.fail("not raster") },
@@ -29,7 +31,9 @@ test("preparation reports failed snapshot without sanitizing or reading media", 
 });
 test("preparation without settings regenerates portable defaults and preserves watermark", async t => {
   const h = await preparation(t), result = await prepareShareContent(h.ports);
-  assert.deepEqual(result.site, { name: "source", folderName: "source" });
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(result.site, { name: "source", folderName: "source", copyId });
   assert.equal(result.database!.watermarkAtCapture, 7);
   assert.deepEqual(result.bufferedFiles?.map(f => [f.path, JSON.parse(f.content.toString())]), [["settings.json", { name: "source", template: {} }]]);
   assert.equal(result.totalBytes, 9 + result.bufferedFiles!.reduce((n, f) => n + f.content.length, 0));

@@ -82,7 +82,7 @@ export function productTelemetryMenu({ preference, save, changed, onError }: {
   preference: ProductTelemetryPreference;
   save: (required: { patch: Partial<Pick<ProductConsent, 'crashes' | 'usage'>> }) => ProductTelemetryPreference;
   changed: (required: { preference: ProductTelemetryPreference }) => void;
-  onError: () => void;
+  onError: (required: { error: unknown }) => void;
 }, _options = {}): ConsentMenuItem[] {
   return (['crashes', 'usage'] as const).map(key => ({
     type: 'checkbox' as const, label: key === 'crashes' ? CRASHES_LABEL : USAGE_LABEL,
@@ -90,7 +90,7 @@ export function productTelemetryMenu({ preference, save, changed, onError }: {
     click(item: { checked: boolean }) {
       let saved: ProductTelemetryPreference;
       try { saved = save({ patch: { [key]: item.checked } }); }
-      catch { item.checked = !item.checked; onError(); return; }
+      catch (error) { item.checked = !item.checked; onError({ error }); return; }
       item.checked = saved[key];
       changed({ preference: saved });
     } }));

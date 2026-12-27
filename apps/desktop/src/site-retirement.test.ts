@@ -18,6 +18,7 @@ import { sitePartition } from "./desktop-auth.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { bindDesktopRetirement, bindTrackedAgainRetirement, createSiteRetirement, type SiteRetirementPort } from "./site-retirement.ts";
 import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
@@ -196,7 +197,7 @@ test("capture refuses a path that is not a folder, and absence is unknown unless
 });
 
 test("production binding is not NO_RETIREMENT", () => {
-  const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
+  const source = readMainSources();
   const start = source.indexOf("function buildProjectDeps(");
   const body = source.slice(start, source.indexOf("\n}\n", start));
   assert.match(body, /retirement: desktopRetirement\.port/);

@@ -66,7 +66,7 @@ function fakeHome(overrides: Partial<SitesHomePorts<FakeHomeWindow>> = {}) {
   };
   const ports: SitesHomePorts<FakeHomeWindow> = {
     rendererPath: RENDERER_PATH,
-    sitesPreloadPath: "/app/dist/preload/preload.mjs",
+    sitesPreloadPath: "/app/dist/preload/preload.cjs",
     guestPreloadPath: "/app/dist/speech/preload-speech.cjs",
     userDataDir: "/user-data",
     fileExists: ({ filePath }) => filePath === RENDERER_PATH,
@@ -120,7 +120,7 @@ test("options: unsandboxed sites preload with the webview tag, the owner's 480x6
   const home = fakeHome();
   assert.deepEqual(sitesHomeWindowOptions({ ports: home.ports, boundsPath: "/user-data/window-bounds.json" }), {
     width: 1360, height: 900, minWidth: 480, minHeight: 600, title: "Tovu", show: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false, preload: "/app/dist/preload/preload.mjs", webviewTag: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: "/app/dist/preload/preload.cjs", webviewTag: true },
   });
 });
 
@@ -299,4 +299,25 @@ test("a process loss and load rejection for one shell reuse the reference after 
   assert.equal(duplicate?.errorId, errorId);
   assert.deepEqual(prompts, [errorId]);
   assert.equal(reports.length, 1);
+});
+
+test("a reset before the queued prompt opens shows only the current recovery", async () => {
+  const firstId = "ERR-0000-0000-0000-0001";
+  const secondId = "ERR-0000-0000-0000-0002";
+  const { reporter } = createRecordingReporter({ ids: [firstId, secondId], iso: "2026-11-28T00:00:00Z" });
+  const prompts: string[] = [];
+  const retries: string[] = [];
+  const recover = createWindowRecovery<FakeHomeWindow>({
+    reporter,
+    askToRetry: async ({ errorId }) => { prompts.push(errorId); return true; },
+  });
+  const { window } = fakeHome();
+
+  recover({ window, retry: () => retries.push(firstId), error: new Error("first load failed"), operation: "window.load", step: "Load window" });
+  recover.reset({ window });
+  recover({ window, retry: () => retries.push(secondId), error: new Error("next load failed"), operation: "window.load", step: "Load window" });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(prompts, [secondId]);
+  assert.deepEqual(retries, [secondId]);
 });

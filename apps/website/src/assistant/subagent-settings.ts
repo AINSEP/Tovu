@@ -1,7 +1,8 @@
-import { validateNativePermissionSnapshot, InvalidNativePermissionsError } from "@jini-ai/agent-runtime/native-permissions";
+import { validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { readEffectiveFailClosed, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY, CLI_CAPABILITY_KEYS, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps } from "./runtime-preferences.js";
 
 /** Fresh, owner/site-scoped launch snapshot in the existing ledger. Legacy booleans are read only
  * when no owner snapshot exists. Invalid persisted permissions and read failures deny access.
@@ -22,17 +23,11 @@ export async function readAssistantCliPermissions(required: {
 }
 
 /** Validates a persisted owner snapshot: the master flag and every known capability must be booleans.
- * @throws Error("Invalid CLI permissions") for any malformed snapshot, so the caller denies access.
+ * @throws InvalidNativePermissionsError for any malformed snapshot, so the caller denies access.
  * @complexity O(c) for the fixed capability list.
  */
 function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCliPermissions {
-  let validated: AssistantCliPermissions;
-  try {
-    validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
-  } catch (error) {
-    if (error instanceof InvalidNativePermissionsError) throw new Error("Invalid CLI permissions", { cause: error });
-    throw error;
-  }
+  const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
   const { enabled, capabilities } = validated;
   const { byAgent, userMcpDefaultOn } = required.value as Partial<AssistantCliPermissions> & { userMcpDefaultOn?: unknown };
   // Site-level saves before 2026-11-10 persisted personal MCP false as the default, whatever the
@@ -71,4 +66,22 @@ export async function readAssistantSubagentsEnabled(required: {
       return setting === null ? true : setting.value === true;
     },
     denied: () => false }, optional);
+}
+
+/** The one "subagents" answer for Agent behavior. It is kept as two saved values (the owner's permission
+ * grant and each person's "Prefer subagents" preference), so it is on only when both are. Reads both,
+ * changes neither; an environment lock or hosted site can still turn a run's subagents off.
+ * @throws When the permission grant cannot be read, rather than reporting a false "off".
+ * @complexity O(1), a fixed number of effective-setting resolutions. */
+export async function readSubagentsBehavior(
+  { deps, permissionsReady, ownerPrincipalId, principalId }: {
+    deps: AssistantRuntimePreferenceDeps; permissionsReady: Promise<void>; ownerPrincipalId: string; principalId: string;
+  },
+  _optional = {},
+): Promise<{ on: boolean; permissionAllowed: boolean; preferSubagents: boolean }> {
+  const permissions = await readAssistantCliPermissions({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective,
+    settingsReady: permissionsReady, workspaceId: deps.workspaceId, principalId: ownerPrincipalId }, { readFailure: "throw" });
+  const { preferSubagents } = await readAssistantRuntimePreferences({ deps, principalId });
+  const permissionAllowed = permissions.capabilities.subagents;
+  return { on: permissionAllowed && preferSubagents, permissionAllowed, preferSubagents };
 }

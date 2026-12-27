@@ -1,7 +1,8 @@
 import { ToolInputError } from "@jini-ai/core";
-import { federatedApprovalClassFor } from "../tool-approval-policy.js";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
+import { ExternalMcpReauthRequiredError } from "../../features/external-mcp/external-mcp-oauth.js";
+import { federatedApprovalClassFor, type FederatedApprovalClass } from "../tool-approval-policy.js";
 import { approvalClassAsks } from "../assistant-tool-approval-policy.js";
-import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, federatedCallConfirmationForAction, federatedToolRequiresWriteGrant, writeShapedInputNames } from "@jini-ai/mcp/federation";
 import type { ToolRegistration, ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -61,7 +62,7 @@ import type { AdmittedFederatedTool, FederatedRegistrationResult } from "@jini-a
 
 /** Jini's mandatory-per-call flag also controls deletion styling; retain the actual host action
  * separately so a publication card never claims the server declared permanent deletion. */
-export type FederatedPolicyConfirmationRequest = FederatedCallConfirmationRequest & { readonly approvalClass?: ToolApprovalClass };
+export type FederatedPolicyConfirmationRequest = FederatedCallConfirmationRequest & { readonly approvalClass?: FederatedApprovalClass };
 
 /** What `federate` needs from a composition root. A narrow slice of `RouteDeps`, deliberately —
  * federation touches no repo, no clock, no id generator, and asking for the whole bag would imply
@@ -175,7 +176,7 @@ interface FederatedRegistrationParams {
 
 /** Tovu's CMS publication/trash approval policy, evaluated against the descriptors as enumerated. */
 interface HostApprovalPolicy {
-  readonly classify: (required: { name: string; input: unknown }) => ToolApprovalClass;
+  readonly classify: (required: { name: string; input: unknown }) => FederatedApprovalClass;
   readonly needsApproval: (required: { name: string; input: unknown }) => boolean;
 }
 
@@ -183,9 +184,9 @@ interface HostApprovalPolicy {
 type PolicyFederationDeps = FederationDeps & { readonly confirmCall: NonNullable<FederationDeps["confirmCall"]> };
 
 /** @complexity O(t) to index the t enumerated tools; each classification is O(1) in the tool count. */
-function createHostApprovalPolicy({ tools }: { tools: readonly RemoteToolDescriptor[] }): HostApprovalPolicy {
+function createHostApprovalPolicy({ tools, config }: Pick<FederatedRegistrationParams, "tools" | "config">): HostApprovalPolicy {
   const toolByName = new Map(tools.map(tool => [tool.name, structuredClone(tool)]));
-  const classify: HostApprovalPolicy["classify"] = ({ name, input }) => federatedApprovalClassFor({ ...toolByName.get(name), input });
+  const classify: HostApprovalPolicy["classify"] = ({ name, input }) => federatedApprovalClassFor({ ...toolByName.get(name), input }, { connection: config });
   return { classify, needsApproval: ({ name, input }) => approvalClassAsks({ class: classify({ name, input }) }) };
 }
 
@@ -253,15 +254,24 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
     // The package still owns admission, frozen transport arguments, liveness and authorization.
     // This host adapter adds the owner's CMS publication/trash policy until Jini has a policy port.
     const args = federatedArguments({ input: ctx.input });
-    const stop = await askHostPolicy({ ...required, ctx, options, args });
-    if (stop) return stop.result;
-    return registration.handler({ ...ctx, input: args }, options);
+    try {
+      const stop = await askHostPolicy({ ...required, ctx, options, args });
+      if (stop) return stop.result;
+      return await registration.handler({ ...ctx, input: args }, options);
+    } catch (error) {
+      if (!(error instanceof ExternalMcpReauthRequiredError)) throw error;
+      // A caller can act on this refusal across the tool boundary. Use fixed copy so the
+      // connection label and the provider error cannot become part of the model-facing message.
+      throw new ToolInputError({
+        message: `The connection needs authorization. Ask the operator to reconnect it in ${EXTERNAL_MCP_SCREEN}. Do not retry this tool.`,
+      }, { cause: error });
+    }
   } };
 }
 
 /** Adapts the admitted surface without listing again; Jini preserves its frozen-arguments and trust gates. */
 export function buildFederatedMcpRegistrations(params: FederatedRegistrationParams): FederatedRegistrationResult {
-  const policy = createHostApprovalPolicy({ tools: params.tools });
+  const policy = createHostApprovalPolicy({ tools: params.tools, config: params.config });
   const deps: PolicyFederationDeps = { ...params.deps, confirmCall: policyConfirmCall({ policy, hostDeps: params.deps }) };
   const built = buildJiniRegistrations({ ...params, deps: toJiniFederationDeps({ deps }) });
   return { ...built, registrations: built.registrations.map((registration, index) => withHostPolicy({

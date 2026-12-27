@@ -372,7 +372,7 @@ it("propagates the expired preview conflict so the caller can ask for a fresh pr
       : jsonResponse({ error: "wrong apply request" }, 400),
   ));
   await expect(applyChatCleanup({ previewToken: "expired" })).rejects.toMatchObject({
-    name: "HttpError", message: "409 Conflict", status: 409, code: "PREVIEW_EXPIRED", body,
+    name: "HttpError", message: "Preview expired", status: 409, code: "PREVIEW_EXPIRED", body,
   });
 });
 

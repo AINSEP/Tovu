@@ -1,6 +1,6 @@
 import { runResetOwnerCommand } from "./commands/reset-owner.js";
 import { Command } from "commander";
-import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/contracts/core/site-plugin-vocabulary";
 import { runPluginInstallCommand } from "./commands/plugin/install.js";
 import { runPluginIntegrityCommand } from "@jini-ai/plugins/host/node";
 

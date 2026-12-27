@@ -39,6 +39,8 @@ export type AgentResumeResult =
   | { resumed: false; reason: "assistant-off" | "not-held" | Extract<HumanConfirmOutcome, { confirmed: false }>["reason"] };
 
 export interface AgentPauseGate {
+  /** When the pause began, or null when nothing is held: what public reads filter on. */
+  heldSince(required: { workspaceId: string }): Promise<string | null>;
   /**
    * Records the hold NOW if the switch is off, without waiting for a worker to ask. The composition
    * calls it at boot: the switch is read once per process, so boot IS the off-transition, and the
@@ -64,6 +66,7 @@ export function createAgentPauseGate(
   const { store, workspaceId, assistantEnabled, clock } = required;
   const hold = () => store.hold({ workspaceId, sinceIso: clock.nowIso() });
   return {
+    heldSince: (query) => store.heldSince(query),
     async recordSwitchState() {
       if (!assistantEnabled()) await hold();
     },

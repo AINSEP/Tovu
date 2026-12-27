@@ -1,5 +1,5 @@
 import { isSurfaceCallbackPermitted } from '@jini-ai/daemon/http';
-import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
+import { MARKUP_REVIEW_RESPONSE_ID, nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 // Membership is derived from each owning domain's reviewed metadata.
 // Credential forms submit secrets only to an already parked, principal-bound exchange.
 // See the owning tool metadata and handlers for each card's rationale.
@@ -37,7 +37,10 @@ import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
  *
  * ADR-053 Decision 6 requires widening this surface only by deliberate per-tool review.
  */
-export const MCP_UI_REDEEMABLE_TOOL_IDS: ReadonlySet<string> = nativeToolMetadata.redeemableIds;
+export const MCP_UI_REDEEMABLE_TOOL_IDS: ReadonlySet<string> = new Set([
+  ...nativeToolMetadata.redeemableIds,
+  MARKUP_REVIEW_RESPONSE_ID,
+]);
 
 /**
  * The one rule both halves of the redemption path apply (the daemon route and Tovu's proxy):
@@ -66,7 +69,7 @@ export function isMcpUiToolCallPermitted({ toolName, answersAnExchange }: { tool
   // only the click answering that parked call is accepted, never a fresh execution.
   return isSurfaceCallbackPermitted({
     admitted: native || toolName.startsWith("mcp__") || isPluginToolId({ toolName }),
-    exchangeOnly: !native || nativeToolMetadata.exchangeOnlyIds.has(toolName),
+    exchangeOnly: !native || toolName === MARKUP_REVIEW_RESPONSE_ID || nativeToolMetadata.exchangeOnlyIds.has(toolName),
     answersAnExchange,
   }, { typedAnswer, acceptsTypedAnswer: toolName === "assistant_ask_choice" });
 }

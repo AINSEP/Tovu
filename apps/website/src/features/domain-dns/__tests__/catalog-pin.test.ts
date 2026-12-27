@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { ToolInputError } from "@jini-ai/core";
-import { DomainDnsInputError, readPublicDomain as readDiagnosticDomain, readPublicDnsName as readDiagnosticDnsName } from "@jini-ai/diagnostics/domain-dns";
+import { DomainDnsInputError, readPublicDomain as readDiagnosticDomain, readPublicDnsName as readDiagnosticDnsName } from "@jini-ai/observability/domain-dns";
 import { domainDnsAgentToolCatalog, toolInputPublicNames } from "@jini-ai/devops/dns/site/tools";
 
 /** The host's binding: the diagnostics validators, wrapped so refusals surface as ToolInputError. */

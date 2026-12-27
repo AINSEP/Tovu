@@ -1,4 +1,5 @@
 /** Host behavior shared by JSON and raw mounts, independent of admin authentication. */
+import { decodeApiError } from "@jini-ai/protocol";
 import type { Request, RequestHandler, Response } from "express";
 import type { JsonRoutePorts, RouteMountOptions } from "@jini-ai/http-kit";
 import { markRouteErrorAnswer, type OriginContext, type RouteErrorPorts, type RouteHostContext, type RouteInputContext, type RouteRequestFacts, type ServerApiError } from "@jini-ai/core/contracts/server";
@@ -22,10 +23,10 @@ export function writeRefusal({ res, error }: { res: Response; error: RouteRefusa
   res.status(status).json(body);
 }
 
-/** The `ServerApiError` a refusal's flat body names (its `code`, its `error` sentence). */
+/** The `ServerApiError` a refusal's body names, in the shared envelope or the older flat shape. */
 function refusalApiError({ body }: { body: unknown }, _optional: Record<string, never> = {}): ServerApiError {
-  const fields = typeof body === "object" && body !== null ? body as { code?: unknown; error?: unknown } : {};
-  return { code: typeof fields.code === "string" ? fields.code : "REFUSED", message: typeof fields.error === "string" ? fields.error : "" };
+  const { code, message } = decodeApiError({ body }, { fallbackMessage: "" });
+  return { code: code ?? "REFUSED", message };
 }
 
 /** Returned parse/handler failures answer like thrown refusals: `{ error: <message>, code, details? }`.

@@ -133,6 +133,8 @@ export default defineConfig({
   // Vite hashes plugin names into its optimizer config hash. Installed Jini upgrades must
   // invalidate prebundles even when npm leaves the lockfile/dependency ranges unchanged.
   plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, react()],
+  // Lists the licences of every dependency the bundle inlines; the bundle itself keeps none.
+  build: { license: { fileName: "third-party-licenses.md" } },
   resolve: {
     // The `@jini-ai/*` deps are `file:` links into a sibling Jini checkout, and three of them
     // (`admin`, `chat`, `ui`) carry their OWN `node_modules/react`. Without

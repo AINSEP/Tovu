@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAgentDef } from '@jini-ai/agent-runtime';
+import { translateRunFrame } from '#src/contracts/core/assistant-run-events';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY } from '@tovu/contracts/assistant-subagents-policy';
@@ -10,7 +11,15 @@ test('setup distinguishes an uninstalled CLI from an installed CLI that needs a 
   assert.equal(assistantToolSetupMessage({ name: 'Codex', reason: 'not_installed' }),
     "Codex isn't installed. Install it or pick another agent.");
   assert.equal(assistantToolSetupMessage({ name: 'Codex', reason: 'not_signed_in' }),
-    "Codex isn't signed in. Sign in once, then send again.");
+    "Codex isn't signed in. Open a terminal on the computer running the assistant and sign in with the CLI. Then send your message again.");
+});
+
+test('a signed-out Local CLI run keeps its recovery instructions in the chat error and saved status', () => {
+  const message = assistantToolSetupMessage({ name: 'Example CLI', reason: 'not_signed_in' });
+  const frame = translateRunFrame({ kind: 'error', raw: JSON.stringify({ payload: { message } }) });
+  const expected = "Example CLI isn't signed in. Open a terminal on the computer running the assistant and sign in with the CLI. Then send your message again.";
+  assert.equal(frame.error?.message, expected);
+  assert.deepEqual(frame.events, [{ kind: 'status', label: expected }]);
 });
 
 test('setup explains the applicable host lock and names the requested tool switches', () => {

@@ -36,7 +36,7 @@
 :where(.jini-consent-page) .jini-notice.jini-notice-warning { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); margin: 0.6rem 0; }
 :where(.jini-consent-page) .jini-notice.jini-notice-warning label { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.85rem; color: var(--fg-2); cursor: pointer; }
 :where(.jini-consent-page) .jini-notice.jini-notice-warning > .jini-btn-secondary + .jini-btn-secondary,
-:where(.jini-consent-page) .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-left: var(--space-2); }
+:where(.jini-consent-page) .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-inline-start: var(--space-2); }
 
 :where(.jini-consent-page) :is(.jini-btn-primary, .jini-btn-secondary) {
   border-radius: var(--r-sm); padding: 0.5rem 0.95rem; cursor: pointer;

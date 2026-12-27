@@ -9,6 +9,7 @@
  * fires, and a late timer classifies the catch-up if the message never arrives. No HTTP endpoint or
  * renderer bridge reaches this; the parent channel is the only input.
  */
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { errorMessageOf } from "@jini-ai/core/primitives";
 import { isRoutineReconcileMessage } from "@tovu/contracts/routines";
 
@@ -42,10 +43,11 @@ export function installRoutineWakeReceiver(
   const onMessage = (message: unknown): void => {
     if (!isRoutineReconcileMessage({ value: message })) return;
     const fail = (error: unknown): void => {
-      try {
+      // A hint must never crash the serving child through its reporting callback.
+      orFallbackSync({ work: () => {
         if (onError) onError({ error });
         else log?.({ event: "routine-wake-reconcile-failed", error: errorMessageOf({ error }) });
-      } catch { /* A hint must never crash the serving child through its reporting callback. */ }
+      }, fallback: undefined, step: "Report a routine wake failure" });
     };
     try {
       void reconcile({ reason: "wake" }, {}).catch(fail);

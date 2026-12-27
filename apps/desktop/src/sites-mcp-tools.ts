@@ -62,6 +62,7 @@ import { readTrackedSites, type BeforeAddedRows, type TrackedSiteRow } from "./t
 import type { DesktopSiteOpen, SiteLifecycleStatus, SitePowerInput, SitePowerReceipt } from "./contracts/project.ts";
 import { SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
+import type { PageHistoryDirection } from "./main/windows/page-window-menu.ts";
 
 /** One `tools/call` arguments bag, as received off the wire — untrusted until a handler validates
  *  it field by field. */
@@ -84,6 +85,7 @@ interface ToolContext {
   siteRef?: (required: { siteDir: string; createdAt: string; siteId?: string | null }, optional?: {}) => string;
   readSiteState?: (required: { row: TrackedSiteRow }, optional?: {}) => SiteLifecycleStatus;
   readScreen?: (required: Record<string, never>, optional?: {}) => object;
+  navigatePage?: (required: { direction: PageHistoryDirection }, optional?: {}) => boolean;
   openSiteTab?: (required: DesktopSiteOpen, optional?: {}) => Promise<void>;
   powerSite?: (required: SitePowerInput, optional?: { assertCurrent?: () => void }) => Promise<unknown>;
   powerReceipt?: (required: { id: string; operationId: string }, optional?: {}) => SitePowerReceipt | undefined;
@@ -299,6 +301,17 @@ function getPageContext(args: ToolArgs, context: ToolContext): ToolHandlerResult
   return { structured: { ...screen, receipt }, text: JSON.stringify(receipt) };
 }
 
+function navigatePageWindow(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const { direction } = args ?? {};
+  if (direction !== "back" && direction !== "forward") {
+    throw new SitePowerRefusal({ guidance: "Choose back or forward." });
+  }
+  if (!context.navigatePage?.({ direction: direction === "back" ? "goBack" : "goForward" })) {
+    throw new SitePowerRefusal({ guidance: "Focus a standalone site window before moving through its history." });
+  }
+  return { structured: { direction, requested: true }, text: `Requested ${direction} in the focused site window.` };
+}
+
 async function openTrackedSite(args: ToolArgs, context: ToolContext): Promise<ToolHandlerResult> {
   const siteDir = resolveSiteRef({ args, context });
   if ((context.classifySiteDir ?? classifySiteDirSafely)({ dir: siteDir }) !== "site") {
@@ -418,6 +431,12 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
       required: ["id", "action", "expectedState", "operationId"], additionalProperties: false },
     annotations: { title: "Manage desktop site power", readOnlyHint: false }, handler: requestSitePower,
   },
+  {
+    name: "page_window_history",
+    description: "Go back or forward in the focused standalone site window using its native History menu action. Use get_page_context to check where it landed.",
+    inputSchema: { type: "object", properties: { direction: { enum: ["back", "forward"] } }, required: ["direction"], additionalProperties: false },
+    annotations: { title: "Navigate standalone site history", readOnlyHint: false }, handler: navigatePageWindow,
+  },
 ]);
 
 const LEGACY_TOOL_NAMES: ReadonlySet<string> = new Set(["list_sites", "add_site_pointer", "reveal_site_folder"]);
@@ -469,6 +488,7 @@ const UNEXPECTED_TOOL_GUIDANCE: ReadonlyMap<string, string> = new Map([
   ["site_open", "Could not open the project tab. Open the site in Projects."],
   ["get_page_context", "Could not read desktop context. Focus a Tovu window and try again."],
   ["site_power", "Could not look up the site for this power action. Refresh Projects before trying again."],
+  ["page_window_history", "Could not move through the focused site window's history."],
 ]);
 
 function unexpectedToolFailure(

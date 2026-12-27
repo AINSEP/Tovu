@@ -94,7 +94,7 @@ for (const status of ["failed", "succeeded", "canceled"] as const) {
       if (status === "failed") {
         assert.equal(notices.filter(event => event.label.includes("Run failed")).length, 1);
         assert.match(JSON.stringify(notices), /Check what finished before trying again/);
-        const detail = "Check what finished before trying again. Details: exit code 1, resumable no.";
+        const detail = "Check what finished before trying again. The agent stopped with exit code 1.";
         assert.deepEqual(notices, [
           { kind: "status", label: "Run failed — the agent process exited without answering", detail },
           { kind: "status", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", code: "run_terminal_permanent_failure", detail },

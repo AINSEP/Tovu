@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { type FetchQueryEnvironmentPort } from "@jini-ai/ui/fetch-query";
+import { FetchQueryProvider as BuiltinFetchQueryProvider, type FetchQueryEnvironmentPort } from "@jini-ai/ui/fetch-query";
 import { FetchQueryProvider as TanStackFetchQueryProvider } from "@jini-ai/ui/fetch-query/tanstack";
 import { AdminFetchQueryAdapterContext } from "@jini-ai/admin/shell/lib/fetch-query/adapter-context";
 
@@ -25,8 +25,15 @@ export const adminEnvironment: FetchQueryEnvironmentPort = {
 
 /** Admin composition only: Jini owns the adapter and every section keeps its existing hooks.
  * @example <FetchQueryProvider><App /></FetchQueryProvider> */
-export function FetchQueryProvider({ children }: { children: ReactNode }, _options = {}) {
-  return <AdminFetchQueryAdapterContext.Provider value="tanstack">
-    <TanStackFetchQueryProvider environment={adminEnvironment}>{children}</TanStackFetchQueryProvider>
+type FetchQueryProviderProps = {
+  children?: ReactNode;
+  adapter?: "tanstack" | "builtin";
+  environment?: FetchQueryEnvironmentPort;
+};
+
+export function FetchQueryProvider({ children, adapter = "tanstack", environment = adminEnvironment }: FetchQueryProviderProps, _options = {}) {
+  const Provider = adapter === "builtin" ? BuiltinFetchQueryProvider : TanStackFetchQueryProvider;
+  return <AdminFetchQueryAdapterContext.Provider value={adapter}>
+    <Provider environment={environment}>{children}</Provider>
   </AdminFetchQueryAdapterContext.Provider>;
 }

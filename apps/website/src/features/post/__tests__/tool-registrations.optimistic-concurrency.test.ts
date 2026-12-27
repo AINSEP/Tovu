@@ -246,7 +246,7 @@ for (const removal of ["delete", "trash"] as const) {
   });
 }
 
-test("a version conflict reaches the model as an actionable BAD_REQUEST, NOT a redacted INTERNAL_ERROR", async () => {
+test("a version conflict reaches the model as an actionable CONFLICT, NOT a redacted INTERNAL_ERROR", async () => {
   const { postRepo, routeDeps, run } = await delegatedHarness();
 
   const first = await delegatedToolExecuteRoute.handle({
@@ -262,14 +262,16 @@ test("a version conflict reaches the model as an actionable BAD_REQUEST, NOT a r
 
   assert.equal(stale.ok, false, JSON.stringify(stale));
   if (stale.ok) return;
-  assert.equal(stale.error.code, "BAD_REQUEST", "a conflict redacted to INTERNAL_ERROR tells the model nothing");
+  // Jini's delegated-tool route answers a version conflict with the CONFLICT code and the text after the `VERSION_CONFLICT:` prefix.
+  assert.equal(stale.error.code, "CONFLICT", "a conflict redacted to INTERNAL_ERROR tells the model nothing");
   assert.equal(
     stale.error.message,
-    "VERSION_CONFLICT: post 'p1' was modified by another save (expected version 1, current version 2). " +
+    "post 'p1' was modified by another save (expected version 1, current version 2). " +
       "Someone else saved this post after you read it, so your edit was NOT applied and nothing was overwritten. " +
       "Re-read the post with content_post_get, reapply your change on top of the body you get back, and resend with " +
       "that row's `version` as `expectedVersion`. Do not resend this call unchanged."
   );
+  assert.equal((stale.error as { details?: { kind?: string } }).details?.kind, "conflict");
 
   assert.equal((await storedPost(postRepo)).title, "Operator A's document");
 });
@@ -289,8 +291,8 @@ test("a numeric-string expectedVersion is normalized without bypassing the concu
   });
   assert.equal(stale.ok, false, JSON.stringify(stale));
   if (stale.ok) return;
-  assert.equal(stale.error.code, "BAD_REQUEST");
-  assert.match(stale.error.message, /^VERSION_CONFLICT: post/);
+  assert.equal(stale.error.code, "CONFLICT");
+  assert.match(stale.error.message, /^post 'p1' was modified by another save/);
   assert.equal((await storedPost(postRepo)).title, "Normalized save");
 });
 
@@ -306,7 +308,7 @@ test("a malformed expectedVersion reaches the model as a DIFFERENT, shape-flavou
   assert.equal(res.ok, false, JSON.stringify(res));
   if (res.ok) return;
   assert.equal(res.error.code, "BAD_REQUEST");
-  assert.equal(res.error.message, "Invalid command arguments. Resend the corrected input shown in the command contract.");
+  assert.equal(res.error.message, 'Invalid command arguments. Field "/expectedVersion" has the wrong type. Expected integer and received string. Resend the corrected input shown in the command contract.');
   const { command: _command, ...perField } = (res.error as unknown as { details: { command: unknown } }).details;
   assert.match(JSON.stringify(perField), /expectedVersion/);
   // NOT a bare `!includes("VERSION_CONFLICT")` — the schema this rejection is decorated with quotes

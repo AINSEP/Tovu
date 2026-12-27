@@ -30,12 +30,15 @@ const pickerAgents: DetectedAgent[] = [{
   reasoningOptions: [{ id: "medium", label: "Medium" }],
 }];
 
+/** What the caller is told when the person declines, or when the card closes without a valid yes
+ *  (aborted run, changed plugin identity or runtime selection): Jini's receipt, not an error. */
+const DECLINED = { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." };
 
-function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }) {
+function fixture(namespace: string, key: string, schema: SettingDefinitionRecord["schema"] = { type: "string" }, { secret = false } = {}) {
   const definition: SettingDefinitionRecord = {
     settingId: "setting-1", version: 1, workspaceId: namespace.startsWith("site.") ? "ws-1" : null,
     namespace, key, ownerKind: namespace.startsWith("site.") ? "site" : "core", ownerId: null,
-    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret: false,
+    schema, defaultValue: schema.type === "boolean" ? false : schema.type === "number" ? 0 : key === "localCli.agentId" ? "new" : "default", scopes: 6, secret,
     status: "active", aliasOfNamespace: null, aliasOfKey: null, coercionTag: null,
     createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
   };
@@ -72,6 +75,16 @@ for (const toolId of ["settings_set_value", "settings_clear_value"]) {
     assert.equal(listed.data[0]!.agentWritable, false);
   });
 }
+
+test("the tool lists a secret setting without offering to write it", async () => {
+  const f = fixture("core.presentation", "fixtureSecret", { type: "string" }, { secret: true });
+  const { data } = await f.call("settings_list_definitions", {}) as {
+    data: Array<{ namespace: string; key: string; agentWritable: boolean }>;
+  };
+  const listed = data.find(({ namespace, key }) => namespace === "core.presentation" && key === "fixtureSecret");
+  assert.ok(listed, "The settings tool appears in the catalog");
+  assert.equal(listed.agentWritable, false);
+});
 
 test("normal setting runs directly and both writes are durable, not readOnly", async () => {
   const f = fixture("core.presentation", "timezone");
@@ -148,7 +161,7 @@ for (const status of ["missing", "unknown", undefined] as const) {
     const f = await chatFixture();
     const revoke = () => { f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, authStatus: status }] }; };
     if (!afterCard) revoke();
-    await assert.rejects(f.call(toolId, { namespace: "core.execution", key: "localCli.model", scope: "user", ...(toolId === "settings_set_value" ? { value: "model-a" } : {}) }, {
+    await assert.rejects(f.call(toolId, { namespace: "core.execution", key: afterCard ? "localCli.agentId" : "localCli.model", scope: "user", ...(toolId === "settings_set_value" ? { value: afterCard ? "new" : "model-a" } : {}) }, {
       emitSurface: async () => { revoke(); await f.answer("confirm", toolId).emitSurface(); },
     }), /Credentials.*not ready/);
     assert.equal(f.cards(), afterCard ? 1 : 0);
@@ -162,7 +175,7 @@ for (const toolId of ["settings_set_value", "settings_clear_value"]) for (const 
     assert.equal(principalId, "caller");
     return { allowed: permission !== "admin.assistant.use" || entitled, reason: "test" };
   };
-  await assert.rejects(f.call(toolId, { namespace: "core.execution", key: "localCli.model", scope: "user", ...(toolId === "settings_set_value" ? { value: "model-a" } : {}) }, {
+  await assert.rejects(f.call(toolId, { namespace: "core.execution", key: afterCard ? "localCli.agentId" : "localCli.model", scope: "user", ...(toolId === "settings_set_value" ? { value: afterCard ? "new" : "model-a" } : {}) }, {
     emitSurface: async () => { entitled = false; await f.answer("confirm", toolId).emitSurface(); },
   }), /admin.assistant.use/);
   assert.equal(f.cards(), afterCard ? 1 : 0);
@@ -182,11 +195,13 @@ test("chat clear binds the inherited result even if both inherited choices are v
   const f = await chatFixture();
   f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, models: [...pickerAgents[0]!.models, { id: "model-b", label: "Model B" }] }] };
   await seedChat(f, "localCli.model", "model-a", "workspace");
-  await seedChat(f, "localCli.model", "model-a");
-  await assert.rejects(f.call("settings_clear_value", { namespace: "core.execution", key: "localCli.model", scope: "user" }, {
+  await assert.rejects(f.call("settings_clear_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user" }, {
     emitSurface: async () => { await seedChat(f, "localCli.model", "model-b", "workspace"); await f.answer("confirm", "settings_clear_value").emitSurface(); },
-  }), /human did not confirm/);
-  assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "model-setting", principalId: "caller" }))?.state, "set");
+  }), {
+    name: "ToolInputError",
+    message: "settings_clear_value: the chat's agent, model or effort selection changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
+  assert.equal(await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "setting-1", principalId: "caller" }), null);
 });
 
 test("chat Default consent is invalidated when its concrete model changes", async () => {
@@ -196,24 +211,27 @@ test("chat Default consent is invalidated when its concrete model changes", asyn
       f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, defaultModelResolution: { status: "resolved", id: "model-b", source: "cli", resolvedAt: "now", launchFingerprint: "changed" } }] };
       await f.answer().emitSurface();
     },
-  }), /human did not confirm/);
+  }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the chat's agent, model or effort selection changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
+  assert.equal(await f.settingsRepo.maxRevisionSeq(), 0, "the changed default voided the yes, so nothing was written");
 });
 
-for (const key of ["localCli.model", "localCli.reasoning"]) test(`chat confirmed empty ${key} resets independently of stale sibling axes`, async () => {
+for (const key of ["localCli.model", "localCli.reasoning"]) test(`chat empty ${key} resets without a card, independently of stale sibling axes`, async () => {
   const f = await chatFixture();
   await seedChat(f, "localCli.agentId", "removed-agent");
   await seedChat(f, "localCli.model", "stale-model", "workspace");
   await seedChat(f, "localCli.reasoning", "stale-effort", "workspace");
   const input = { namespace: "core.execution", key, scope: "user", value: "" };
-  await assert.rejects(f.call("settings_set_value", input, f.answer("cancel")), /human did not confirm/);
-  await f.call("settings_set_value", input, f.answer());
+  await f.call("settings_set_value", input);
   const effective = await f.call("settings_get_effective", { namespace: "core.execution" }) as { data: { key: string; value: unknown; sourceLayer: string }[] };
   assert.equal(effective.data.find(row => row.key === key)?.value, "");
   assert.equal(effective.data.find(row => row.key === key)?.sourceLayer, "user");
-  assert.equal(f.cards(), 2);
+  assert.equal(f.cards(), 0);
 });
 
-test("chat agent/model/effort writes wait for cards, persist only for the caller and are readable after reload", async () => {
+test("only the chat agent write waits for a card; agent/model/effort writes persist only for the caller and are readable after reload", async () => {
   const f = await chatFixture();
   const input = { namespace: "core.execution", scope: "user" };
   for (const [key, value, settingId] of [["localCli.agentId", "new", "setting-1"], ["localCli.model", "model-a", "model-setting"], ["localCli.reasoning", "medium", "effort-setting"]]) {
@@ -229,7 +247,7 @@ test("chat agent/model/effort writes wait for cards, persist only for the caller
   }
   const effective = await f.call("settings_get_effective", { namespace: "core.execution" }) as { data: { key: string; value: unknown; sourceLayer: string }[] };
   assert.deepEqual(effective.data.map(row => [row.key, row.value, row.sourceLayer]).sort(), [["localCli.agentId", "new", "user"], ["localCli.model", "model-a", "user"], ["localCli.reasoning", "medium", "user"]]);
-  assert.equal(f.cards(), 3);
+  assert.equal(f.cards(), 1);
 });
 
 test("chat refuses unknown ids with the dynamic list and never opens a card or writes", async () => {
@@ -239,53 +257,54 @@ test("chat refuses unknown ids with the dynamic list and never opens a card or w
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
 });
 
-for (const decision of ["cancel", "typed"] as const) test(`chat ${decision} cannot approve a model change`, async () => {
+for (const decision of ["cancel", "typed"] as const) test(`chat ${decision} cannot approve an agent change`, async () => {
   const f = await chatFixture();
-  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.model", scope: "user", value: "model-a" }, f.answer(decision)), /human did not confirm/);
+  const result = await f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, f.answer(decision));
+  assert.deepEqual(result, { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
 });
 
-test("chat refuses workspace selection edits and headless user edits", async () => {
+test("chat refuses workspace selection edits and headless agent edits", async () => {
   const f = await chatFixture();
   const input = { namespace: "core.execution", key: "localCli.model", value: "model-a" };
   await assert.rejects(f.call("settings_set_value", input, f.answer()), /scope='user'/);
-  await assert.rejects(f.call("settings_set_value", { ...input, scope: "user" }), /NO_CONFIRMATION_CHANNEL/);
+  await assert.rejects(f.call("settings_set_value", { ...input, key: "localCli.agentId", value: "new", scope: "user" }), /NO_CONFIRMATION_CHANNEL/);
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
 });
 
-test("chat rejects a dependent runtime change while its model card is open", async () => {
+test("chat rejects a dependent model change while its agent card is open", async () => {
   const f = await chatFixture();
-  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.model", scope: "user", value: "model-a" }, {
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, {
     emitSurface: async () => {
       await set({ deps: { repo: f.settingsRepo, clock: f.deps.clock, ids: f.deps.idGen, principals: f.deps.principalRepo, authorize: f.deps.authorize },
-        input: { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "unavailable", workspaceId: "ws-1", authWorkspaceId: "ws-1", callerPrincipalId: "caller" } });
+        input: { namespace: "core.execution", key: "localCli.model", scope: "user", value: "unavailable", workspaceId: "ws-1", authWorkspaceId: "ws-1", callerPrincipalId: "caller" } });
       await f.answer().emitSurface();
     },
-  }), /Unknown or unavailable agent/);
+  }), /Unknown model.*unavailable/);
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 1, "only the independent runtime change was written");
 });
 
-test("chat model clear asks every time and only clears the caller's layer", async () => {
+test("chat model clear runs without a card and only clears the caller's layer", async () => {
   const f = await chatFixture();
   const input = { namespace: "core.execution", key: "localCli.model", scope: "user" };
-  await f.call("settings_set_value", { ...input, value: "model-a" }, f.answer());
-  await assert.rejects(f.call("settings_clear_value", input, f.answer("cancel", "settings_clear_value")), /human did not confirm/);
+  await f.call("settings_set_value", { ...input, value: "model-a" });
   assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "model-setting", principalId: "caller" }))?.valueJson, "model-a");
-  await f.call("settings_clear_value", input, f.answer("confirm", "settings_clear_value"));
+  await f.call("settings_clear_value", input);
   assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "model-setting", principalId: "caller" }))?.state, "cleared");
-  assert.equal(f.cards(), 3);
+  assert.equal(f.cards(), 0);
 });
 
 test("chat revalidates the live catalog after confirmation", async () => {
   const f = await chatFixture();
-  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.model", scope: "user", value: "model-a" }, {
+  await seedChat(f, "localCli.model", "model-a");
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "localCli.agentId", scope: "user", value: "new" }, {
     emitSurface: async () => {
       // Default moves too: a resolved default stays a picker choice even outside the listed models.
       f.deps.assistantAgentInventory = { ...f.deps.assistantAgentInventory!, listDetectedAssistantAgents: async () => [{ ...pickerAgents[0]!, defaultModelResolution: { status: "resolved", id: "model-b", source: "cli", resolvedAt: "2026-10-01T00:00:00.000Z", launchFingerprint: "fixture-launch" }, models: [{ id: "model-b", label: "Model B" }] }] };
       await f.answer().emitSurface();
     },
   }), /Unknown model.*Available models: model-b/);
-  assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
+  assert.equal(await f.settingsRepo.maxRevisionSeq(), 1, "only the seeded model was written");
 });
 
 test("a protected alias cannot bypass chat catalog checks or use a remembered grant", async () => {
@@ -296,8 +315,8 @@ test("a protected alias cannot bypass chat catalog checks or use a remembered gr
   await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "mode", scope: "user", value: "missing" }, f.answer()), /Unknown model.*Available models: model-a/);
   assert.equal(f.cards(), 0);
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
-  await f.call("settings_set_value", { namespace: "core.execution", key: "mode", scope: "user", value: "model-a" }, f.answer());
-  assert.equal(f.cards(), 1);
+  await f.call("settings_set_value", { namespace: "core.execution", key: "mode", scope: "user", value: "model-a" });
+  assert.equal(f.cards(), 0);
   assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "model-setting", principalId: "caller" }))?.valueJson, "model-a");
 });
 
@@ -328,7 +347,7 @@ for (const decision of ["confirm", "cancel", "typed"] as const) {
       assert.deepEqual(await operation(), { key: "core.execution.mode", scope: "workspace", previous: null, value: true, revisionSeq: 1 });
       assert.equal((await f.settingsRepo.getWorkspaceValue({ workspaceId: "ws-1", settingId: "setting-1" }))?.valueJson, true);
     } else {
-      await assert.rejects(operation, { name: "ToolInputError", message: "settings_set_value: the human did not confirm the change. Nothing was changed." });
+      assert.deepEqual(await operation(), DECLINED);
       assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
     }
     assert.equal(f.surfaceExchanges.size(), 0);
@@ -375,7 +394,11 @@ test("visitor-facing assistant requires saved credential readiness before its or
 test("aborting a held card closes it without a write", async () => {
   const f = fixture("core.execution", "byok.protocol");
   const controller = new AbortController();
-  await assert.rejects(() => f.call("settings_set_value", { namespace: "core.execution", key: "byok.protocol", value: "new" }, { signal: controller.signal, emitSurface: async () => { controller.abort(); } }), { name: "ToolInputError", message: "settings_set_value: the human did not confirm the change. Nothing was changed." });
+  // Abandonment reports why the requested write was never applied.
+  await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "byok.protocol", value: "new" }, { signal: controller.signal, emitSurface: async () => { controller.abort(); } }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the run ended before the change could be applied. Nothing was changed.",
+  });
   assert.equal(f.surfaceExchanges.size(), 0);
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
 });
@@ -415,7 +438,7 @@ for (const toolId of ["settings_set_value", "settings_clear_value"] as const) {
           : { key: "core.execution.byok.protocol", scope: "workspace", previous: null, effective: "default" });
         assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
       } else {
-        await assert.rejects(operation, { name: "ToolInputError", message: `${toolId}: the human did not confirm the change. Nothing was changed.` });
+        assert.deepEqual(await operation(), DECLINED);
         assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
       }
       assert.equal(executions, 0);
@@ -442,10 +465,10 @@ for (const [namespace, key] of [["core.privacy", "telemetry.metrics"], ["core.in
     const f = fixture(namespace!, key!);
     const input = { namespace, key, ...(toolId === "settings_set_value" ? { value: "new" } : {}) };
     let cards = 0;
-    await assert.rejects(f.call(toolId, input, { emitSurface: async () => {
+    assert.deepEqual(await f.call(toolId, input, { emitSurface: async () => {
       cards++; assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
       f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "cancel" } }, { toolId });
-    } }), /human did not confirm/);
+    } }), DECLINED);
     assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
     await f.call(toolId, input, { emitSurface: async () => {
       cards++; assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
@@ -480,10 +503,14 @@ test("a plugin identity changed during the human wait cannot change execution se
   const f = fixture("core.execution", "mode");
   let identity = "plugin@1/digest1";
   f.deps.approvalIdentityForRun = async () => ({ key: identity, label: "Example Plugin", version: identity });
+  // The person said yes to a different plugin identity, so the confirmation is void.
   await assert.rejects(f.call("settings_set_value", { namespace: "core.execution", key: "mode", value: "new" }, { emitSurface: async () => {
     identity = "plugin@2/digest2";
     f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
-  } }), { message: "settings_set_value: the human did not confirm the change. Nothing was changed." });
+  } }), {
+    name: "ToolInputError",
+    message: "settings_set_value: the plugin asking for this change changed while the confirmation card was open. Request a new confirmation. Nothing was changed.",
+  });
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
 });
 
@@ -571,8 +598,8 @@ for (const scope of ['user', 'workspace'] as const) {
       assert.equal((await read())?.valueJson, value);
     }
     assert.equal(cards, 3);
-    await assert.rejects(f.call('settings_set_value', { ...input, value: 'auto' }, answer('settings_set_value', 'cancel')), /human did not confirm/);
-    await assert.rejects(f.call('settings_clear_value', input, answer('settings_clear_value', 'cancel')), /human did not confirm/);
+    assert.deepEqual(await f.call('settings_set_value', { ...input, value: 'auto' }, answer('settings_set_value', 'cancel')), DECLINED);
+    assert.deepEqual(await f.call('settings_clear_value', input, answer('settings_clear_value', 'cancel')), DECLINED);
     assert.equal((await read())?.valueJson, 'off');
     assert.equal((await f.settingsRepo.listRevisions({ settingId: 'setting-1' })).length, 3);
     await assert.rejects(f.call('settings_set_value', { ...input, value: 'auto' }), /NO_CONFIRMATION_CHANNEL/);
@@ -607,11 +634,12 @@ test("core.interface.useClaudeInChrome asks a human every time, even with a save
     assert.deepEqual(f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision } }, { toolId }), { ok: true });
   } });
   await assert.rejects(f.call("settings_set_value", { ...input, value: true }), /NO_CONFIRMATION_CHANNEL/);
-  await assert.rejects(f.call("settings_set_value", { ...input, value: true }, answer("settings_set_value", "cancel")), /human did not confirm/);
+  assert.deepEqual(await f.call("settings_set_value", { ...input, value: true }, answer("settings_set_value", "cancel")), DECLINED);
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
   for (const value of [true, false]) await f.call("settings_set_value", { ...input, value }, answer("settings_set_value", "confirm"));
   assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "setting-1", principalId: "caller" }))?.valueJson, false);
-  await assert.rejects(f.call("settings_clear_value", input, answer("settings_clear_value", "cancel")), /human did not confirm/);
+  assert.deepEqual(await f.call("settings_clear_value", input, answer("settings_clear_value", "cancel")), DECLINED);
+  assert.equal((await f.settingsRepo.getUserValue({ workspaceId: "ws-1", settingId: "setting-1", principalId: "caller" }))?.valueJson, false, "a declined clear leaves the value");
   assert.equal(cards.length, 4);
   assert.ok(cards[0]!.includes("Lets the assistant control your own Chrome browser"), "the card says what the change does");
   assert.ok(cards.every(card => card.includes("This change requires your confirmation every time.")));
@@ -634,7 +662,7 @@ for (const [key, schema, value, reason] of [
       assert.deepEqual(f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision } }, { toolId: "settings_set_value" }), { ok: true });
     } });
     await assert.rejects(f.call("settings_set_value", { namespace: "core.forms", key, value }), /SETTINGS_NO_CONFIRMATION_CHANNEL/);
-    await assert.rejects(f.call("settings_set_value", { namespace: "core.forms", key, value }, answer("cancel")), { message: "settings_set_value: the human did not confirm the change. Nothing was changed." });
+    assert.deepEqual(await f.call("settings_set_value", { namespace: "core.forms", key, value }, answer("cancel")), DECLINED);
     assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
     await f.call("settings_set_value", { namespace: "core.forms", key, value }, answer("confirm"));
     assert.equal(cards.length, 2);
@@ -669,11 +697,36 @@ for (const toolId of ['settings_set_value', 'settings_clear_value']) test(`${too
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: 'setting-1' }), []);
 });
 
-for (const key of ['provider', 'testMode']) for (const toolId of ['settings_set_value', 'settings_clear_value']) test(`${toolId} cannot change core.mail.${key}; only the approval-gated mail tool can`, async () => {
+for (const toolId of ['settings_set_value', 'settings_clear_value']) test(`${toolId} cannot change core.mail.provider; only the approval-gated mail tool can`, async () => {
+  const key = 'provider';
   const f = fixture('core.mail', key, { type: 'json' });
   const input = toolId === 'settings_set_value' ? { namespace: 'core.mail', key, value: { transactional: 'smtp', bulk: 'smtp' } } : { namespace: 'core.mail', key };
-  await assert.rejects(f.call(toolId, input), key === 'provider' ? /mail_set_provider/ : /test mode/);
+  await assert.rejects(f.call(toolId, input), /mail_set_provider/);
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: 'setting-1' }), []);
+});
+
+test('mail redirect asks on every address; capture, off and clearing do not', async () => {
+  const f = fixture('core.mail', 'testMode', { type: 'json' });
+  const input = { namespace: 'core.mail', key: 'testMode' };
+  let cards = 0;
+  const answer = (decision: 'confirm' | 'cancel') => ({ emitSurface: async () => {
+    cards++;
+    f.surfaceExchanges.deliver({ exchangeId: 'exchange-1', principalId: 'caller', params: { decision } }, { toolId: 'settings_set_value' });
+  } });
+  const redirect = (to: string) => ({ ...input, value: { mode: 'redirect', to } });
+  for (const value of ['capture', { mode: 'redirect' }, { mode: 'captured' }]) await assert.rejects(f.call('settings_set_value', { ...input, value }), /Mail test mode is/);
+  await assert.rejects(f.call('settings_set_value', redirect('qa@example.test')), /NO_CONFIRMATION_CHANNEL/);
+  const declined = await f.call('settings_set_value', redirect('qa@example.test'), answer('cancel'));
+  assert.deepEqual(declined, { executed: false, cancelled: true, note: 'The user cancelled. Nothing was changed.' });
+  assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
+  await f.call('settings_set_value', redirect('qa@example.test'), answer('confirm'));
+  await f.call('settings_set_value', redirect('other@example.test'), answer('confirm'));
+  assert.equal(cards, 3);
+  await f.call('settings_set_value', { ...input, value: { mode: 'capture' } });
+  await f.call('settings_set_value', { ...input, value: { mode: 'off' } });
+  await f.call('settings_clear_value', input);
+  assert.equal(cards, 3);
+  assert.equal(await f.settingsRepo.maxRevisionSeq(), 5);
 });
 
 test("a host's extra denied namespace is refused, and with no injected writer the host settings chokepoint stores the value", async () => {
@@ -750,7 +803,6 @@ for (const [namespace, key, reason] of [
   ["core.consent", "bannerEnabled", "Cookie consent changes require consent_update_settings"],
   [ASSISTANT_PERMANENT_DELETES_NAMESPACE, "enabled", ASSISTANT_PERMANENT_DELETES_WRITE_REASON],
   ["core.mail", "provider", "The mail provider changes only through mail_set_provider"],
-  ["core.mail", "testMode", "Mail test mode (redirect/capture) is an operator setting"],
 ] as const) {
   for (const toolId of ["settings_set_value", "settings_clear_value"]) {
     test(`${toolId} refuses ${namespace}.${key} with its own denial reason`, async () => {
@@ -838,4 +890,44 @@ test("visitor settings keep the revision guard inside the write when readiness r
   const current = await f.settingsRepo.getWorkspaceValue({ workspaceId: input.workspaceId, settingId: "setting-1" });
   assert.equal(current?.valueJson, false);
   assert.equal(current?.seq, 1);
+});
+
+test("automatic cleanup settings require confirmation on write and reset", async () => {
+  const f = fixture("core.storage", "disposableRetentionDays", { type: "number" });
+  const coordinate = { namespace: "core.storage", key: "disposableRetentionDays" };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: 60 }));
+  await assert.rejects(f.call("settings_clear_value", coordinate));
+  assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
+  const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async () => {
+    f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
+  };
+  await assert.rejects(f.call("settings_set_value", { ...coordinate, value: -1 }, { emitSurface }), /whole number of days/);
+  await f.call("settings_set_value", { ...coordinate, value: 60 }, { emitSurface });
+  assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
+});
+
+test("the assistant can enable credential blocking directly, and needs an answer to disable or clear it", async () => {
+  const { CREDENTIAL_MESSAGE_POLICY: input } = await import("@tovu/contracts/credential-message-policy");
+  const f = fixture(input.namespace, input.key, { type: "boolean" });
+  const read = () => f.settingsRepo.getWorkspaceValue({ workspaceId: "ws-1", settingId: "setting-1" });
+  await f.call("settings_set_value", { ...input, value: true });
+  assert.equal((await read())?.valueJson, true);
+  await assert.rejects(f.call("settings_set_value", { ...input, value: false }), /NO_CONFIRMATION_CHANNEL/);
+  await assert.rejects(f.call("settings_clear_value", input), /NO_CONFIRMATION_CHANNEL/);
+  assert.equal((await read())?.valueJson, true);
+  await f.call("settings_set_value", { ...input, value: false }, { emitSurface: async () => {
+    assert.deepEqual(f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } },
+      { toolId: "settings_set_value" }), { ok: true });
+  } });
+  assert.equal((await read())?.valueJson, false);
+});
+
+test("the assistant changes the new-database-connection switch without a card", async () => {
+  const { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } = await import("@tovu/contracts/agent-behavior");
+  const key = "secureNewDatabaseConnections";
+  assert.equal(AGENT_BEHAVIOR_SWITCHES.find(entry => entry.key === key)?.defaultValue, true);
+  const f = fixture(AGENT_BEHAVIOR_NAMESPACE, key, { type: "boolean" });
+  await f.call("settings_set_value", { namespace: AGENT_BEHAVIOR_NAMESPACE, key, value: false });
+  assert.equal(f.surfaceExchanges.size(), 0);
+  assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 1);
 });

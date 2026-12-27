@@ -103,24 +103,12 @@ function markNotInstalled({ attempt }: { attempt: UpdateAttempt }): void {
   attempt.reason ??= "version-unchanged";
 }
 
-/**
- * The update history bound to one file.
- * @complexity O(n) stored attempts per event, n <= `UPDATE_HISTORY_LIMIT`.
- */
-export function createUpdateHistory({ filePath, currentVersion }: Ports, {
-  now = Date.now, newId = randomUUID,
-  report = ({ message }) => console.warn(`[tovu-desktop] ${message}`),
-}: Options = {}): UpdateHistory {
-  const observed = new WeakSet<object>();
-  let checkStartedAt: string | null = null;
-  /** The attempt this launch installed, until its first window loads. */
-  let awaitingWindow: string | null = null;
-  /** The attempt that did not install and has not been reported yet. */
-  let awaitingNotice: string | null = null;
-  const stamp = () => new Date(now()).toISOString();
+type ChangeAttempts = (required: { apply: (required: { attempts: UpdateAttempt[] }) => void }) => void;
+type Stamp = () => string;
 
+function createAttemptWriter({ filePath, report }: { filePath: Ports["filePath"]; report: NonNullable<Options["report"]> }): ChangeAttempts {
   /** Read, change and save under the lock shared with other copies of the app. */
-  function change({ apply }: { apply: (required: { attempts: UpdateAttempt[] }) => void }): void {
+  return ({ apply }) => {
     try {
       const file = filePath();
       withFileLock({ filePath: file, critical: () => {
@@ -133,7 +121,18 @@ export function createUpdateHistory({ filePath, currentVersion }: Ports, {
     } catch (error) {
       report({ message: `update history not saved: ${reasonCode({ error, fallback: "unknown" })}` });
     }
-  }
+  };
+}
+
+function observeAttempts({ change, currentVersion, newId, stamp, cancelled }: {
+  change: ChangeAttempts;
+  currentVersion: Ports["currentVersion"];
+  newId: () => string;
+  stamp: Stamp;
+  cancelled: UpdateHistory["cancelled"];
+}): UpdateHistory["observe"] {
+  const observed = new WeakSet<object>();
+  let checkStartedAt: string | null = null;
 
   function found({ info, downloaded }: { info: unknown; downloaded: boolean }): void {
     const to = versionOf({ info });
@@ -155,36 +154,31 @@ export function createUpdateHistory({ filePath, currentVersion }: Ports, {
     } });
   }
 
-  function cancelled({ reason }: { reason: string }): void {
-    change({ apply: ({ attempts }) => {
-      const open = openAttempt({ attempts });
-      if (!open || open.handedOffAt) return;
-      open.outcome = "cancelled";
-      open.reason = reason;
-    } });
-  }
+  return ({ updater }) => {
+    if (observed.has(updater)) return;
+    observed.add(updater);
+    const emitter = updater as Emitter;
+    emitter.on("checking-for-update", () => { checkStartedAt = stamp(); });
+    // A look-only check (automatic updates off) downloads nothing, so it is not an attempt.
+    emitter.on("update-available", (info) => {
+      if ((updater as { autoDownload?: boolean }).autoDownload !== false) found({ info, downloaded: false });
+    });
+    emitter.on("update-downloaded", (info) => found({ info, downloaded: true }));
+    emitter.on("update-cancelled", () => cancelled({ reason: "download-cancelled" }));
+    emitter.on("error", (error) => failed({ error }));
+  };
+}
 
+function launchTracking({ change, currentVersion, stamp }: {
+  change: ChangeAttempts;
+  currentVersion: Ports["currentVersion"];
+  stamp: Stamp;
+}): Pick<UpdateHistory, "launched" | "windowUsable"> {
+  /** The attempt this launch installed, until its first window loads. */
+  let awaitingWindow: string | null = null;
+  /** The attempt that did not install and has not been reported yet. */
+  let awaitingNotice: string | null = null;
   return {
-    observe({ updater }) {
-      if (observed.has(updater)) return;
-      observed.add(updater);
-      const emitter = updater as Emitter;
-      emitter.on("checking-for-update", () => { checkStartedAt = stamp(); });
-      // A look-only check (automatic updates off) downloads nothing, so it is not an attempt.
-      emitter.on("update-available", (info) => {
-        if ((updater as { autoDownload?: boolean }).autoDownload !== false) found({ info, downloaded: false });
-      });
-      emitter.on("update-downloaded", (info) => found({ info, downloaded: true }));
-      emitter.on("update-cancelled", () => cancelled({ reason: "download-cancelled" }));
-      emitter.on("error", (error) => failed({ error }));
-    },
-    handedOff() {
-      change({ apply: ({ attempts }) => {
-        const open = openAttempt({ attempts });
-        if (open?.downloadedAt) open.handedOffAt ??= stamp();
-      } });
-    },
-    cancelled,
     launched() {
       change({ apply: ({ attempts }) => {
         const last = attempts.at(-1);
@@ -215,6 +209,39 @@ export function createUpdateHistory({ filePath, currentVersion }: Ports, {
       awaitingNotice = null;
       return offer;
     },
+  };
+}
+
+/**
+ * The update history bound to one file.
+ * @complexity O(n) stored attempts per event, n <= `UPDATE_HISTORY_LIMIT`.
+ */
+export function createUpdateHistory({ filePath, currentVersion }: Ports, {
+  now = Date.now, newId = randomUUID,
+  report = ({ message }) => console.warn(`[tovu-desktop] ${message}`),
+}: Options = {}): UpdateHistory {
+  const stamp = () => new Date(now()).toISOString();
+  const change = createAttemptWriter({ filePath, report });
+
+  function cancelled({ reason }: { reason: string }): void {
+    change({ apply: ({ attempts }) => {
+      const open = openAttempt({ attempts });
+      if (!open || open.handedOffAt) return;
+      open.outcome = "cancelled";
+      open.reason = reason;
+    } });
+  }
+
+  return {
+    observe: observeAttempts({ change, currentVersion, newId, stamp, cancelled }),
+    handedOff() {
+      change({ apply: ({ attempts }) => {
+        const open = openAttempt({ attempts });
+        if (open?.downloadedAt) open.handedOffAt ??= stamp();
+      } });
+    },
+    cancelled,
+    ...launchTracking({ change, currentVersion, stamp }),
   };
 }
 

@@ -66,7 +66,7 @@ test("a feed that cannot be reached is explained in plain words, not thrown", as
   toolDeps.runtime = { ...toolDeps.runtime!, feed: { latestRelease: async () => { throw new Error("offline /private/site token=synthetic-private-marker"); } } };
   const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { checked: boolean; message: string };
   assert.equal(result.checked, false);
-  assert.equal(result.message, "Could not check for updates. Nothing was changed.");
+  assert.equal(result.message, "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.");
 });
 
 test("this tool takes no input", async () => {
@@ -110,7 +110,7 @@ test("site_update_check keeps a safely projected last attempt when the feed fail
   };
   assert.deepEqual(await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check")), {
     checked: false, available: false, availability: { kind: "check-failed" }, lastAttempt: attempt,
-    runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed.",
+    runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.",
   });
 });
 

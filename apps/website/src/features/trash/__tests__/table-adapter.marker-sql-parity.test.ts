@@ -57,11 +57,11 @@ const FLIPS: Array<Scenario & { op: "hide" | "unhide"; bespoke: TrashMarkerResul
   { op: "hide", name: "live row, null version", row: LIVE, expectedVersion: null, bespoke: { ok: true, version: 4 }, table: { ok: true, version: 4 } },
   { op: "hide", name: "live row at a stale version", row: LIVE, expectedVersion: 2, bespoke: { ok: false, reason: "version-changed" }, table: { ok: false, reason: "version-changed" } },
   { op: "hide", name: "trashed row at a stale version", row: TRASHED, expectedVersion: 2, bespoke: { ok: false, reason: "version-changed" }, table: { ok: false, reason: "version-changed" } },
-  // DIFFERENCE: the bespoke flip reports the idempotent case without the `noop` flag the follow-up runner reads.
-  { op: "hide", name: "trashed row, matching version (idempotent)", row: TRASHED, expectedVersion: 3, bespoke: { ok: true, version: 3 }, table: { ok: true, version: 3, noop: true } },
+  // Both adapters mark an idempotent flip so the follow-up runner can skip it.
+  { op: "hide", name: "trashed row, matching version (idempotent)", row: TRASHED, expectedVersion: 3, bespoke: { ok: true, version: 3, noop: true }, table: { ok: true, version: 3, noop: true } },
   { op: "unhide", name: "trashed row at the matching version", row: TRASHED, expectedVersion: 3, bespoke: { ok: true, version: 4 }, table: { ok: true, version: 4 } },
   { op: "unhide", name: "live row at a stale version", row: LIVE, expectedVersion: 2, bespoke: { ok: false, reason: "version-changed" }, table: { ok: false, reason: "version-changed" } },
-  { op: "unhide", name: "live row, matching version (idempotent)", row: LIVE, expectedVersion: 3, bespoke: { ok: true, version: 3 }, table: { ok: true, version: 3, noop: true } },
+  { op: "unhide", name: "live row, matching version (idempotent)", row: LIVE, expectedVersion: 3, bespoke: { ok: true, version: 3, noop: true }, table: { ok: true, version: 3, noop: true } },
 ];
 
 for (const s of FLIPS) {

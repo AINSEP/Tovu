@@ -15,7 +15,7 @@ import { ToolInputError, ToolPermissionDeniedError, type SurfaceEmitter, type To
 import { PluginInstallError, type PluginInstallInput, type PluginInstallerPort, type PluginInstallPreview } from "@jini-ai/plugins/host/node";
 import { buildRegistrations, derivedRisk, type PluginsInstallToolDeps } from "../../install-tool.js";
 import { pluginsInstallCatalog as catalog } from "../../plugin-host-copy.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 
 function installContribution({ readInstallAttachment }: { readInstallAttachment?: InstallAttachmentReader }, _optional: Record<string, never> = {}) {
   const contributions = {

@@ -156,7 +156,8 @@ function startOwnerSweeps(
   const start = (): void => {
     stops.push(startChatExpirySweep({ store: opened.chat, settingsGated: true }, overrides.chatExpirySweep));
     stops.push(startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter }));
-    stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }));
+    // The retention pass must clear the ledger text that migration 0052's column holds, so both flags come together.
+    stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }, { storeErrorMessage: true }));
   };
   if (overrides.deferBackgroundWork) overrides.deferBackgroundWork({ start });
   else start();

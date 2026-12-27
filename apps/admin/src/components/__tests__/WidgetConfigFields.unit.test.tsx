@@ -389,22 +389,38 @@ describe("RecentEntriesConfigFields", () => {
     expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, collection: "tovu_feature" });
   });
 
+  it("offers Sort only once a collection is chosen and Columns only for the Cards layout", () => {
+    const { rerender } = render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
+    expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Columns")).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Default (list)" })).toBeInTheDocument();
+
+    rerender(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature", layout: "list" }} onChange={vi.fn()} />);
+    expect(screen.getByLabelText("Sort")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Columns")).not.toBeInTheDocument();
+
+    rerender(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature", layout: "cards" }} onChange={vi.fn()} />);
+    expect(screen.getByLabelText("Columns")).toBeInTheDocument();
+  });
+
   it("writes and clears sort and numeric columns without losing other config", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const { rerender } = render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
+    // Sort needs a collection and Columns needs the Cards layout, so the config starts with both.
+    const base = { maxItems: 5, collection: "tovu_feature", layout: "cards" };
+    const { rerender } = render(<WidgetConfigFields widgetType="recent-entries" config={base} onChange={onChange} />);
     const feedBack = () => rerender(<WidgetConfigFields widgetType="recent-entries" config={onChange.mock.calls.at(-1)![0]} onChange={onChange} />);
     await user.selectOptions(screen.getByLabelText("Sort"), "newest");
-    expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, sort: "newest" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, sort: "newest" });
     feedBack();
     await user.selectOptions(screen.getByLabelText("Sort"), "");
-    expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5 });
+    expect(onChange).toHaveBeenLastCalledWith(base);
     feedBack();
     await user.type(screen.getByLabelText("Columns"), "3");
-    expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, columns: 3 });
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, columns: 3 });
     feedBack();
     await user.clear(screen.getByLabelText("Columns"));
-    expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5 });
+    expect(onChange).toHaveBeenLastCalledWith(base);
   });
 
   it("the filter row writes a single where clause, coercing a boolean field's value", async () => {
@@ -716,12 +732,12 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
   it("RecentEntriesConfigFields: translates collection, sort, layout, fields, filter and fallback copy", async () => {
     vi.spyOn(collectionsApi, "listContentTypes").mockResolvedValue({ items: COLLECTIONS });
     const t = (key: string) => `${key}-FAKE`;
-    const { unmount } = render(<WidgetConfigFields widgetType="recent-entries" config={{ collection: "tovu_feature", where: { featured: true } }} onChange={vi.fn()} t={t} />);
+    const { unmount } = render(<WidgetConfigFields widgetType="recent-entries" config={{ collection: "tovu_feature", layout: "cards", where: { featured: true } }} onChange={vi.fn()} t={t} />);
     await screen.findByText("Fields to show-FAKE");
     for (const label of ["Collection", "Sort", "Layout", "Columns", "Filter", "Filter value"]) {
       expect(screen.getByLabelText(`${label}-FAKE`)).toBeInTheDocument();
     }
-    for (const option of ["All collections", "Default (recently updated)", "Newest first", "Oldest first", "Title (A–Z)", "Default (cards)", "Cards", "List", "No filter", "Docs page (ascending)", "Docs page (descending)"]) {
+    for (const option of ["All collections", "Default (recently updated)", "Newest first", "Oldest first", "Title (A–Z)", "Default (list)", "Cards", "List", "No filter", "Docs page (ascending)", "Docs page (descending)"]) {
       expect(screen.getByRole("option", { name: `${option}-FAKE` })).toBeInTheDocument();
     }
     unmount();

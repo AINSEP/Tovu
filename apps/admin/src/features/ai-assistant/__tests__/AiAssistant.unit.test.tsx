@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AiAssistant } from "../AiAssistant";
+import { resetLocalAgentDetectionCache } from "@/lib/execution-settings";
 import { getNav } from "@/nav";
 import { publishAssistantDockState, resetAssistantDockBus, subscribeToAssistantDockRequests } from "@jini-ai/admin/shell/lib/assistant-dock-bus";
 
@@ -46,6 +47,9 @@ let fetchMock: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
+  // The execution port keeps the last CLI detection for the page's lifetime (so reopening the tab does not
+  // re-scan). Without this, the first case that answers "none found" decides what every later case sees.
+  resetLocalAgentDetectionCache();
 });
 
 afterEach(() => {
@@ -96,7 +100,11 @@ function theSwitch(): HTMLInputElement {
 it("labels Provider with the same face as the key and model fields under it", async () => {
   serveSettings({ publicEnabled: false, widget: "react" });
   render(<AiAssistant {...requiredAiAssistantHooks} />);
-  expect(await screen.findByText("Provider", { selector: "label" })).toHaveClass("field-label");
+  const provider = await screen.findByText("Provider", { selector: "label" });
+  const model = screen.getByText("Model", { selector: ".jini-field-label" });
+  expect(provider).toHaveClass("jini-field-label");
+  expect(provider.className).toBe(model.className);
+  expect(screen.getByText("API key", { selector: "label > span" }).closest("label")).toHaveClass(model.className);
 });
 
 it("wcmp: the visitor Widget selector defaults to React and saves Lightweight without enabling visitors", async () => {
@@ -105,8 +113,8 @@ it("wcmp: the visitor Widget selector defaults to React and saves Lightweight wi
   render(<AiAssistant {...requiredAiAssistantHooks} />);
   const select = await screen.findByRole("combobox", { name: "Widget" });
   expect(select).toHaveValue("react");
-  expect(screen.getByRole("option", { name: "React (~210 KB)" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Pure JS (~35 KB)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Full widget" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Lightweight widget (loads faster)" })).toBeInTheDocument();
   await user.selectOptions(select, "vanilla");
   await waitFor(() => expect(select).toHaveValue("vanilla"));
   expect(state).toEqual({ publicEnabled: false, widget: "vanilla" });
@@ -244,21 +252,31 @@ describe("the not-yet-built roadmap accordion", () => {
   // would otherwise advertise an unbuilt feature that now exists.
   const EXPECTED = [/token \/ cost budget caps/i, /live status and recent activity/i];
 
+  // Earlier helper rationale, from when the controls had their own tab.
   // The roadmap moved from an accordion on the Visitor tab to its own "Not built yet" tab in
   // 6c54aaf ("light theme, single scroller, roadmap tab, explicit Test Key") — a deliberate,
   // browser-verified UX change, not a regression: interleaving the gap list with the visitor
   // credential form pushed it below the fold. `SettingsDialogShell` renders every tab's nav button
   // up front (`data-testid="settings-dialog-nav-<id>"`) regardless of which panel is active, so this
   // helper switches to it before any of these tests query `.assistant-roadmap`.
-  async function openRoadmapTab() {
+  // Open the disclosure within the visitor panel before checking its rows.
+  async function openRoadmapDisclosure() {
     await waitFor(() => expect(theSwitch()).toBeInTheDocument());
-    await userEvent.click(screen.getByTestId("settings-dialog-nav-roadmap"));
+    const disclosure = screen.getByText("Operator controls that are planned but not implemented.", { selector: "summary" });
+    const warning = screen.getByText(/without a cost ceiling/i);
+    const rows = EXPECTED.map(label => screen.getByText(label, { selector: "summary span" }));
+    expect(disclosure).toBeVisible();
+    expect(disclosure.closest("details")).not.toHaveAttribute("open");
+    for (const item of [warning, ...rows]) expect(item).not.toBeVisible();
+    await userEvent.click(disclosure);
+    expect(disclosure.closest("details")).toHaveAttribute("open");
+    for (const item of [warning, ...rows]) expect(item).toBeVisible();
   }
 
-  it("lists all three unbuilt controls, each marked as not implemented", async () => {
+  it("lists both unbuilt controls, each marked as not implemented", async () => {
     serveSettings({ publicEnabled: false });
     const { container } = render(<AiAssistant {...requiredAiAssistantHooks} />);
-    await openRoadmapTab();
+    await openRoadmapDisclosure();
 
     // Scoped to the <summary> rows rather than a document-wide text query: the same phrases
     // deliberately appear again in the intro warning and in the sibling items' detail copy.
@@ -275,7 +293,7 @@ describe("the not-yet-built roadmap accordion", () => {
   it("renders every roadmap item as an inert unchecked box — no fake toggles", async () => {
     serveSettings({ publicEnabled: false });
     const { container } = render(<AiAssistant {...requiredAiAssistantHooks} />);
-    await openRoadmapTab();
+    await openRoadmapDisclosure();
 
     // Scoped to `.assistant-roadmap`, the same way the summary-row test above is, rather than
     // sweeping the document and subtracting the switches by identity. This assertion is about the
@@ -293,7 +311,7 @@ describe("the not-yet-built roadmap accordion", () => {
   it("expands to a one-line explanation of what each missing control would do", async () => {
     serveSettings({ publicEnabled: false });
     render(<AiAssistant {...requiredAiAssistantHooks} />);
-    await openRoadmapTab();
+    await openRoadmapDisclosure();
 
     for (const copy of [/per-day and per-conversation spend ceilings/i, /recent conversation counts, and spend to date/i]) {
       const explanation = screen.getByText(copy);
@@ -312,9 +330,13 @@ describe("the not-yet-built roadmap accordion", () => {
   it("warns, before anyone flips the switch, that there is no cost ceiling yet", async () => {
     serveSettings({ publicEnabled: false });
     render(<AiAssistant {...requiredAiAssistantHooks} />);
-    await openRoadmapTab();
+    await openRoadmapDisclosure();
 
-    expect(screen.getByText(/without a cost ceiling/i)).toBeInTheDocument();
+    const warning = screen.getByText(/without a cost ceiling/i);
+    expect(warning).toBeInTheDocument();
+    expect(warning.compareDocumentPosition(theSwitch()) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText(/without per-visitor rate limiting/i)).not.toBeInTheDocument();
   });
 });
 
@@ -361,6 +383,16 @@ describe("?tab= deep linking", () => {
     await waitFor(() => expect(theSwitch()).toBeInTheDocument());
   });
 
+  it("shows only built settings tabs, including when an old roadmap link is opened", async () => {
+    serveSettings({ publicEnabled: false });
+    render(<AiAssistant {...requiredAiAssistantHooks} tabId="roadmap" />);
+
+    expect(await screen.findByRole("switch", { name: "Enable the AI assistant on the public site" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Visitor's AI Assistant" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Admin AI Assistant" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Not built yet" })).not.toBeInTheDocument();
+  });
+
   it("defaults to the visitor tab when no tabId is supplied at all", async () => {
     serveSettings({ publicEnabled: false });
     render(<AiAssistant {...requiredAiAssistantHooks} />);
@@ -378,9 +410,8 @@ describe("?tab= deep linking", () => {
 
     expect(window.location.search).toBe("?tab=admin");
     expect(screen.getByText("The assistant in this admin, for signed-in administrators.", { selector: ".page-description" })).toBeInTheDocument();
-    await user.click(screen.getByTestId("settings-dialog-nav-roadmap"));
-    expect(screen.getByText("Operator controls that are planned but not implemented.", { selector: ".page-description" })).toBeInTheDocument();
     await user.click(screen.getByTestId("settings-dialog-nav-visitor"));
+    expect(window.location.search).toBe("?tab=visitor");
     expect(screen.getByText("The assistant your published site offers to readers.", { selector: ".page-description" })).toBeInTheDocument();
   });
 });
@@ -403,4 +434,20 @@ describe("nav wiring", () => {
     // simply the path. That is what lets `activeSectionId` light this row up from the URL alone.
     expect(item?.href).toBe(`/${item?.id}`);
   });
+});
+
+it("draws each Local CLI card with the tool's mark, not the first letter of its name", async () => {
+  // Local CLI cards only show where the server says it runs on this computer (the deployed-site
+  // rule). The deployment overview is NOT wrapped in `{ data }` (the route returns the snapshot
+  // itself and the admin's request does not unwrap it), so a wrapped stub reads as "mode unknown"
+  // and keeps the cards hidden; the settings ledger rows ARE wrapped, as an array.
+  fetchMock.mockImplementation(async (url: string) => {
+    if (String(url).includes("/assistant/execution/detect-agents")) return jsonResponse({ data: [{ id: "claude", label: "Claude Code", installed: true }] });
+    if (String(url).includes("/system/deployment-overview")) return jsonResponse({ mode: "local" });
+    if (String(url).includes("/settings/effective")) return jsonResponse({ data: [] });
+    return jsonResponse({ data: { publicEnabled: false } });
+  });
+  const { container } = render(<AiAssistant {...requiredAiAssistantHooks} tabId="admin" />);
+
+  await waitFor(() => expect(container.querySelector(".jini-agent-card-icon .agent-icon")).not.toBeNull());
 });

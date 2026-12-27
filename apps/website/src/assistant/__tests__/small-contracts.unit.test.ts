@@ -63,6 +63,10 @@ test("duplicate handlers register in order and a second contributor for one reso
 // The old SITE_GUIDE_POINTER prompt constant became the how-tovu-works playbook (overlay-playbook plan).
 const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
 
+test("the playbook routes saved titles to one entry lookup and keeps remember requests out of site notes", () => {
+  assert.match(playbook, /What title is saved for this page.*content_read\.content_post.*slug or entry ID/);
+  assert.match(playbook, /Remember this.*personal assistant memory.*Create a site note only when the person explicitly asks/);
+});
 test("the playbook routes agents to site_guide and names plugin loading", () => {
   for (const fragment of ['site_guide({"operation":"overview"})', 'site_guide({"operation":"explain","topic":"<id>"})', "load_agent_plugin", 'never call cards "boxes"']) {
     assert.ok(playbook.includes(fragment), fragment);

@@ -88,3 +88,10 @@ test("the SQL json_* calls in the repository's own migrations are not findings",
     assert.deepEqual(scan(text), { named: [], gatewayForm: [], unknownCalls: [] }, file);
   }
 });
+
+test("the theme guide uses the registered loader for both companion plugins", () => {
+  const text = readFileSync(new URL("../../../content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md", import.meta.url), "utf8");
+  const loaderCalls = scan(text).named.filter((mention) => mention.id === "load_agent_plugin" && mention.form === "call");
+  assert.equal(loaderCalls.length, 2);
+  assert.deepEqual(scan(text).unknownCalls.filter(({ token }) => token.startsWith("agent_plugin_")), []);
+});

@@ -193,7 +193,7 @@ async function createHandler({ host, guard }: Tools, { ctx }: Call) {
   const invalid = checkSchedule(host, input.schedule);
   if (invalid) return { created: false, error: invalid };
   const draft = { name, prompt, schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
-  const result = await host.commands.create({ actor: checked.actor, draft }, {});
+  const result = await host.commands.create({ actor: checked.actor, draft }, { createdByKind: "agent" });
   return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message };
 }
 

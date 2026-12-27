@@ -235,7 +235,8 @@ test("a refused acceptance is never tracked", async () => {
   assert.deepEqual(tracked, []);
 });
 
-test("an accepted run whose settlement cannot be read completes with the safe failure message", async () => {
+test("an accepted run whose settlement cannot be read completes with the safe failure message", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const h = harness();
   const failure = new Error("internal settlement store offline");
   h.deps.runStarter.watchSettlement = async () => { throw failure; };
@@ -247,6 +248,22 @@ test("an accepted run whose settlement cannot be read completes with the safe fa
   assert.deepEqual(await handle.completion, {
     status: "failed", error: "Tovu could not read the result of this routine run.",
   });
+  assert.match(warn.mock.calls.map((call) => call.arguments.join(" ")).join("\n"), /internal settlement store offline/);
+});
+
+test("a watch stopped on purpose is not logged as a failure", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const h = harness();
+  h.deps.runStarter.watchSettlement = async (_required, optional) => new Promise((_resolve, reject) => {
+    optional?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+  });
+  const handle = await h.handler(fire());
+  await handle.prepare!(h.row());
+  await handle.start!();
+  handle.discard!();
+  await handle.completion;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 0);
 });
 
 test("a canceled assistant run settles as canceled and retains its partial summary", async () => {

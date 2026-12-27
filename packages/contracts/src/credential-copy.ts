@@ -576,7 +576,13 @@ export function credentialText({ id, locale = 'en' }: { id: CredentialMessageId;
 }
 export function formatCredentialHint({ hint, locale = 'en' }: { hint: CredentialTokenHint | null | undefined; locale?: string }, _optional = {}): string {
   if (!hint) return '';
-  const length = new Intl.NumberFormat(locale).format(hint.length);
+  let length: string;
+  try {
+    length = new Intl.NumberFormat(locale).format(hint.length);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    length = new Intl.NumberFormat('en').format(hint.length);
+  }
   const chars = credentialText({ id: 'chars', locale }).replace('{length}', length);
   // A literal leading dot belongs to the tail; separate it from the ellipsis without rewriting it.
   if (hint.last4 === null) return chars;

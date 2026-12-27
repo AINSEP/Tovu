@@ -34,3 +34,7 @@ export type {
   DeployOpsRegistry,
   RenderDeployConfigOptions,
 } from "@jini-ai/devops/deploy";
+
+export type { StaticPublishToolDeps } from "./publish-tool-deps.js";
+
+export { readPublishHistory, type PublishHistoryRow } from "./publish-history-read.js";

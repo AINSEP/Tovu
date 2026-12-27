@@ -185,7 +185,11 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
 }
 
 export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "commentsProviders" | "commentsReady" | "commentsSettingsReady" | "widgetBindingRepo" | "entryRefsRepo" | "pluginActivationRepo" | "discoverPlugins" | "onPluginEnabled" | "onPluginDisabled" | "listPluginConflicts" | "removePlugin" | "removeTheme" | "readPluginPackageFiles" | "previewPluginBeforeSave" | "pluginInstaller" | "pluginSource" | "pluginSourcePolicy" | "pluginLoadedVersion" | "browserProviders" | "chartProviderSnapshot" | "pluginContributions" | "pluginBeforeSaveHook" | "pluginRuntimeReady" | "publishContentBundleRepo" | "fileBlobIndex" | "publishContentBaselineRepo" | "publishContentApplyPort" | "publishContentSeedHash" | "publishContentRunRepo" | "publishContentPeerRepo" | "publishContentPeerHttpClient" | "runExportSite" | "exportOutputRootDir" | "createSiteApp" | "siteAppBootWork" | "resolveStorefrontProducts" | "resolveActiveThemeId"> {
-  const { resolvedSiteBinding, workspaceId, pluginActivationRepo, pluginRuntime, settingsRepo, commentsSettingsReady, commentsReady, removePlugin, publishContentRunRepo, widgetBindingRepo, entryRefsRepo, commentsCapability, providerPlugins, publishContentPeerHttpClient, publishContentBundleRepo, publishContentBaselineRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, publishContentApplyPort, siteAppBootWork, routeDeps } = required;
+  const { resolvedSiteBinding, workspaceId, pluginActivationRepo, pluginRuntime, settingsRepo, commentsSettingsReady, commentsReady, removePlugin, publishContentRunRepo, widgetBindingRepo, entryRefsRepo, commentsCapability, providerPlugins, publishContentPeerHttpClient, publishContentBundleRepo, publishContentBaselineRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, publishContentApplyPort, routeDeps } = required;
+  const { createSiteApp, siteAppBootWork, resolveStorefrontProducts, resolveActiveThemeId } = siteAppReaders({
+    routeDeps: () => routeDeps(),
+    siteAppBootWork: required.siteAppBootWork,
+  });
   return {
     commentsProviders: commentsCapability.providers,
     commentsReady,
@@ -245,6 +249,15 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.
     exportOutputRootDir: resolveExportOutputRootDir({ siteDir: resolvedSiteBinding.dir }),
+    createSiteApp,
+    siteAppBootWork,
+    resolveStorefrontProducts,
+    resolveActiveThemeId,
+  };
+}
+
+function siteAppReaders({ routeDeps, siteAppBootWork }: Pick<RouteDepsPluginsSiteAppRequired, "routeDeps" | "siteAppBootWork">) {
+  return {
     // 2026-08-20 (RouteDeps-narrowing pass 2) — nullary, closed over the `const routeDeps` binding
     // below rather than taking it per call; same self-referencing-closure shape `exportSiteBound`
     // below already uses, same TEST GOTCHA (`routes/types.ts`'s `exportSiteBound` doc, generalized:

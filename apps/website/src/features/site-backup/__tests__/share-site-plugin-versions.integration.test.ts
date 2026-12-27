@@ -22,6 +22,7 @@ import type { SiteSharePlanContent } from "../plan-content.js";
 import { buildShareZip } from "../share-zip.js";
 import { collectSiteBackupFiles, type SiteBackupSources } from "../sources.js";
 import { installSitePlugin, jiniSitePlugins, sitePluginManifest } from "./fixtures/site-plugin.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 function site(t: TestContext, optional: { pins?: Record<string, string> } = {}): { sources: SiteBackupSources; installDir: string; write: (files: Record<string, string>) => void } {
   const root = mkdtempSync(path.join(tmpdir(), "share-plugin-versions-"));
@@ -33,7 +34,7 @@ function site(t: TestContext, optional: { pins?: Record<string, string> } = {}):
       writeFileSync(path.join(installDir, relative), text);
     }
   };
-  const sources: SiteBackupSources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), skillsDir: path.join(root, "skills"), tovuVersion: "test",
+  const sources: SiteBackupSources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "test",
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), sitePlugins: jiniSitePlugins({ installDir }, optional) };
   return { sources, installDir, write };
 }

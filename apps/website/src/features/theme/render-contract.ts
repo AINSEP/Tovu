@@ -195,7 +195,7 @@ export interface ThemeManifest {
    */
   publishedPages?: string[];
   /**
-   * `static` tier only — the color modes this theme ships token sets for, e.g. `["dark", "light"]`.
+   * The color modes this theme ships token sets for, e.g. `["dark", "light"]`.
    * A mode name is just the value written into the page's root `data-theme` attribute, which is the
    * selector `formatTokenCss` (`static-asset-contract.ts`) already emits its `tokens.light.json` override
    * block under (`:root[data-theme="light"]`). Absent/undefined means the theme declares nothing, and
@@ -204,7 +204,7 @@ export interface ThemeManifest {
    */
   modes?: string[];
   /**
-   * `static` tier only — which of {@link modes} a freshly-served page starts in. Emitted as
+   * Which of {@link modes} a freshly-served page starts in. Emitted as
    * `data-theme="<defaultMode>"` on the page's `<html>` element, so it selects between the token
    * blocks above. A theme wanting a user-flippable toggle owns that itself: static themes are plain
    * HTML/JS, so their own script sets `document.documentElement.dataset.theme`, and the engine's job

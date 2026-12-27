@@ -1,7 +1,7 @@
 /** Site RPC adapter for the daemon. Remote descriptors never acquire executable registrations. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod/v3";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { refusalReason } from "../shared/refusal-reason.js";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
@@ -27,21 +27,6 @@ const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.arr
   fullPrefix: z.string(), catalogPrefix: z.string() }).strict();
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
 const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
-const refusalFields = z.object({ code: z.string().optional(), message: z.string().optional() });
-const refusalResponse = refusalFields.extend({ error: z.union([z.string(), refusalFields]).optional() });
-
-/** The site's own code and message for a refused read, secrets masked; empty when it sent neither.
- * @complexity O(b) in the body size. */
-function refusalReason({ text }: { text: string }, _options = {}): string {
-  let body: unknown;
-  try { body = JSON.parse(text); } catch { return ""; }
-  const { data } = refusalResponse.safeParse(body);
-  if (!data) return "";
-  const nested: z.infer<typeof refusalFields> = typeof data.error === "object" ? data.error : { message: data.error };
-  const said = [data.code ?? nested.code, data.message ?? nested.message].filter(Boolean).join(": ");
-  return said ? `: ${redactSecretShapes({ text: said }).text}` : "";
-}
-
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
 type LiveRun = { principalId: string; revision: number; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
@@ -70,7 +55,9 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
   }, has: ({ toolId }: { toolId: string }) => registry.list({}).some(tool => tool.id === toolId) };
   const catalog = {
     search: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["search"]>[1]) => scopedCatalog(state).search(required, optional),
-    describe: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0]) => scopedCatalog(state).describe(required),
+    describe: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => scopedCatalog(state).describe(required, optional),
+    // The server reads these itself when it publishes a run's start-up tools; the model asked for none of them.
+    describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => principalCatalog(state).describe(required, optional),
   };
   return { start: start.bind(undefined, state), finish: finish.bind(undefined, state),
     withRun: <T>(input: { runId: string; fn: () => T }, options = {}) => withRun(state, input, options), registry, catalog, refreshComponents: refreshComponents.bind(undefined, state), preflight: preflight.bind(undefined, state),
@@ -195,7 +182,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function preparePlugins<T>(state: DaemonSiteToolsState, { runId, body, schema }: { runId: string; body: Record<string, unknown>; schema: z.ZodType<T> }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<T> {
     const entry = live(state, { runId });
     const { response, text } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
-    if (!response.ok) throw new Error("site plugin preparation is unavailable");
+    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${refusalReason({ text })}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return schema.parse(JSON.parse(text));
   }
@@ -214,7 +201,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (signal?.aborted || state.runs.get(runId) !== entry) throw error;
       reply = await send();
     }
-    if (!reply.response.ok) throw new Error("site plugin guidance could not be recorded");
+    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${refusalReason({ text: reply.text })}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return commitResponse.parse(JSON.parse(reply.text));
   }
@@ -227,14 +214,21 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes: 1024 * 1024, strictUtf8: true });
   }
 
+  /** The live run's principal catalog, never audited. Fails closed when the run or its catalog is gone. */
+  function principalCatalog(state: DaemonSiteToolsState) {
+    const entry = live(state);
+    const query = state.principals.get(entry.principalId)?.query;
+    if (!query) throw new Error("site tool catalog is unavailable");
+    return query;
+  }
+
   /** Attribute discovery to this request's real identity, sharing only the principal's FTS index.
    * The audit wrapper owns recording; constructing it adds no index or background resource. O(1). */
   function scopedCatalog(state: DaemonSiteToolsState) {
     const entry = live(state);
     const runId = state.scope.getStore();
     if (runId === undefined) throw new Error("site tool catalog has no active run id");
-    const query = state.principals.get(entry.principalId)?.query;
-    if (!query) throw new Error("site tool catalog is unavailable");
+    const query = principalCatalog(state);
     return state.audit ? withToolCatalogAudit({ catalog: query, sink: state.audit.sink, identity: {
       workspaceId: state.audit.workspaceId, runId, principalId: entry.principalId,
     } }, {}) : query;

@@ -45,5 +45,10 @@ describe("import off on this host", () => {
     expect(screen.getByText("This host can't make new sites, so it can't import a .tovu.zip or share link here.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(off.importError)).toBeNull();
+    // The file and link boxes used to stay usable here and lead nowhere.
+    expect(screen.queryByLabelText("Share link")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose file…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import as a new site" })).toBeNull();
+    expect(screen.getAllByText(HOW_TO_ADD)).toHaveLength(1);
   });
 });

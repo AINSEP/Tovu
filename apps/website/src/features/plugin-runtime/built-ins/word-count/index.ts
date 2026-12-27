@@ -29,7 +29,7 @@ import { pluginHostBinding } from "../../host-binding.js";
 export const WORD_COUNT_MANIFEST: PluginManifest = {
   id: "word-count",
   extensions: { tovu: { id: "tovu/word-count", provides: ["content-metrics"] } },
-  keywords: ["word", "count", "reading-time"],
+  keywords: ["word", "count"],
   name: "Word Count",
   version: "1.0.0",
   sdkRange: "^0.1.0 || ^0.2.0",
@@ -43,7 +43,7 @@ export const WORD_COUNT_MANIFEST: PluginManifest = {
       type: "integer",
       queryable: false,
       description:
-        "This post's word count and estimated reading time — computed and stored automatically every time the post is saved while this plugin is enabled.",
+        "This post's word count — computed and stored automatically every time the post is saved while this plugin is enabled.",
     },
   ],
   integrity: {}, // built-in — no packaged files to hash (ADR Decision item 4).

@@ -36,3 +36,11 @@ test('the theme package ships its v2 contract and teaches native tool authoring'
   assert.match(skill, /`\.tovu-theme-preview-host`[^\n]*host-owned[^\n]*Never restyle, re-position[^\n]*shadow root[^\n]*--tovu-theme-preview-height/);
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'mcp.json'), 'utf8')).mcpServers, {});
 });
+
+test('folder conversion checks a draft separately from responsive screenshots', async () => {
+  const skill = await readFile(new URL('../skills/tovu-theme/SKILL.md', import.meta.url), 'utf8');
+  const finish = skill.split('## B4')[1].split('# Part C')[0].replace(/\s+/g, ' ');
+  assert.match(finish, /preview each draft by entry ID with `content_post_preview \{ id \}`\./);
+  assert.match(finish, /`web_screenshot_page`.*desktop\/mobile.*returned viewport sizes/);
+  assert.match(finish, /If the draft has no renderable screenshot route, report that visual check as unverified/);
+});

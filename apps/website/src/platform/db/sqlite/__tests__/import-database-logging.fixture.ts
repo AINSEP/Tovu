@@ -13,10 +13,10 @@ if (process.argv[2] === "worker") {
   const secret = "sk-proj-" + "a".repeat(64);
   if (process.argv[4] === "crash") throw new Error(`Archive failure ${secret}`);
   if (process.argv[4] === "warning") {
-    // Exercise a secret split across writes, controls (also past the truncation point), a long name, and the final unterminated line.
+    // Exercise a secret split across writes, controls (also past the truncation point), a long name, and a final unterminated line longer than the incident record's 8192-character cap.
     process.stderr.write(`Warning: ${secret.slice(0, 15)}`);
     await new Promise(resolve => setTimeout(resolve, 10));
-    process.stderr.write(`${secret.slice(15)}\u202e\u0000\nObscured: ${secret.slice(0, 20)}\u202e${secret.slice(20)}\nClipped ${"x".repeat(90)} ${secret.slice(0, 20)}\u202e${secret.slice(20)}\nArchive ${"!".repeat(200)}`);
+    process.stderr.write(`${secret.slice(15)}\u202e\u0000\nObscured: ${secret.slice(0, 20)}\u202e${secret.slice(20)}\nClipped ${"x".repeat(90)} ${secret.slice(0, 20)}\u202e${secret.slice(20)}\nArchive ${"!".repeat(9000)}`);
     process.exit(1);
   }
   // Model the trusted worker's already-redacted diagnostic and public refusal separately.

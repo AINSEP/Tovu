@@ -1,3 +1,4 @@
+import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import type { PublicAssistantSettings as PublicAssistantSettingsWire } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { EnsureSettingDefinitionsDeps, SettingsPrincipalLookupPort, SettingDefinitionSpec } from "@jini-ai/core/settings";
@@ -51,13 +52,14 @@ type SetSettingValue = typeof import("@jini-ai/core/settings").set;
  */
 const ASSISTANT_NAMESPACE = "site.assistant";
 
-type PublicAssistantSettingKey = "public_enabled" | "widget" | "visitor_tools";
+type PublicAssistantSettingKey = "public_enabled" | "widget" | "visitor_tools" | typeof CREDENTIAL_MESSAGE_POLICY.key;
 
 /** The server always supplies widget; the shared wire contract permits older clients to omit it. */
 export type PublicAssistantSettings = Required<PublicAssistantSettingsWire>;
 
 /** Site-owned definitions; the widget choice never changes the master switch. */
 const ASSISTANT_DEFINITIONS: readonly SettingDefinitionSpec<PublicAssistantSettingKey>[] = [
+  { key: CREDENTIAL_MESSAGE_POLICY.key, schema: { type: "boolean" }, defaultValue: false },
   { key: "public_enabled", schema: { type: "boolean" }, defaultValue: false },
   { key: "widget", schema: { type: "enum", values: ["react", "vanilla"] }, defaultValue: "react" },
   { key: "visitor_tools", schema: { type: "json" }, defaultValue: { version: 1, tools: {} } },

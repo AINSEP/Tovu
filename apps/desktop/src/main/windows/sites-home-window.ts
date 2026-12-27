@@ -46,7 +46,8 @@ interface SitesHomeWindowOptions extends Partial<WindowBounds> {
 interface SitesHomePorts<W extends SitesHomeWindow> {
   /** The built renderer, `dist/renderer/index.html`. */
   rendererPath: string;
-  /** The sites home window's own native-ESM preload. */
+  /** The sites home window's own bundled CommonJS preload.
+   * Previous packaging: The sites home window's own native-ESM preload. */
   sitesPreloadPath: string;
   /** The speech preload every supervised guest is given. */
   guestPreloadPath: string;
@@ -126,7 +127,7 @@ function sitesHomeWindowOptions<W extends SitesHomeWindow>(
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       preload: ports.sitesPreloadPath,
       webviewTag: true,
     },
@@ -185,8 +186,8 @@ function loadSitesHome<W extends SitesHomeWindow>(
 /**
  * Open the sites home UI, ported from Tovu-Runner (the Projects screen). Boot mode 0 — see `main.ts`'s header.
  *
- * Only this window loads a native ESM preload, which requires `sandbox: false`
- * (Electron docs/tutorial/esm.md). Its project tabs need `webviewTag: true` to embed sites.
+ * This window loads a bundled CommonJS preload in the sandbox. Its project tabs
+ * need `webviewTag: true` to embed sites.
  *
  * `webviewTag` on its own lets the PAGE choose the guest's `webPreferences` via attributes. Runner
  * writes those attributes today (partition aside — see `SiteWorkspace`'s own doc on why this
@@ -229,9 +230,9 @@ function openSitesHomeWindow<W extends SitesHomeWindow>(
 
   installGuestAttachPolicy({ window, ports });
 
-  // Only the renderer's own file may load in this window: it holds the `tovuRunner` bridge with
-  // `sandbox: false`, and the page's CSP does not follow a navigation (a dropped link, say) to
-  // another page. See Jini `desktop-host/electron/navigation-policy`.
+  // Only the renderer's own file may load in this window: it holds the desktop bridge with
+  // `sandbox: true`, and the page's CSP does not follow a navigation (a dropped link, say) to
+  // another page. See `desktop-host/electron/navigation-policy`.
   installRendererNavigationPolicy({
     contents: window.webContents,
     rendererFileUrl: pathToFileURL(ports.rendererPath).href,

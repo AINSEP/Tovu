@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
@@ -60,6 +61,10 @@ const fakeVoicePort: VoiceInputPort = {
 
 function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransport; transcript: string }) {
   const voiceInput = useComposerVoiceInput<ChatPaneComposerHandle>();
+  const createSource = useCallback((bridge: VoiceInputPort) => ({
+    isAvailable: () => bridge.isAvailable(),
+    createCapture: () => createFakeCapture(transcript),
+  }), [transcript]);
   return (
     <ChatPane
       transport={transport}
@@ -70,7 +75,8 @@ function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransp
       leadingAccessory={
         <PushToTalkMicButton
           onTranscript={voiceInput.insertTranscript}
-          voicePort={fakeVoicePort} overrides={{ createCapture: () => createFakeCapture(transcript) }}
+          voicePort={fakeVoicePort}
+          createSource={createSource}
         />
       }
     />
@@ -105,15 +111,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** A real press. Synthetic events default to a non-primary pointer, which the button ignores. */
+const PRIMARY = { isPrimary: true, button: 0 };
+
 describe("a released voice hold, against the real ChatPane composer", () => {
   it("puts the exact transcript into the draft and does not send it", async () => {
     const transport = createRecordingTransport();
     render(<VoiceComposerHarness transport={transport} transcript="the future of local-first software" />);
     const mic = await findMicButton();
 
-    fireEvent.pointerDown(mic);
+    fireEvent.pointerDown(mic, PRIMARY);
     await flush();
-    fireEvent.pointerUp(mic);
+    fireEvent.pointerUp(mic, PRIMARY);
     await flush();
 
     expect(composerTextarea()).toHaveValue("the future of local-first software");
@@ -129,9 +138,9 @@ describe("a released voice hold, against the real ChatPane composer", () => {
 
     fireEvent.change(composerTextarea(), { target: { value: draft } });
 
-    fireEvent.pointerDown(mic);
+    fireEvent.pointerDown(mic, PRIMARY);
     await flush();
-    fireEvent.pointerUp(mic);
+    fireEvent.pointerUp(mic, PRIMARY);
     await flush();
 
     expect(composerTextarea()).toHaveValue("summarise the release notes and check the deploy log");

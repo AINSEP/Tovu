@@ -5,6 +5,7 @@
  * on its own session; opening it in the browser sets a session cookie the browser sends only to that
  * one sign-in path, then redirects there. From that point it is the same flow the web admin uses.
  */
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { createHash, randomBytes } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import {
@@ -43,7 +44,7 @@ export function registerSignInHandoffRoutes({ app, ports }: { app: Express; port
     if (!rejectUnlessSessionCredential({ res, message: "Sign-in links need a signed-in admin session.", permission: "admin.assistant.use" })) return;
     const path = typeof req.body?.path === "string" ? req.body.path : "";
     if (!isHostedMcpSignInLinkPath({ pathname: path }) && !isHostedSignInLinkPath({ pathname: path })) {
-      res.status(400).json({ error: "This is not a sign-in link.", code: "VALIDATION_ERROR", details: { field: "path" } });
+      respondToApiError({ res, code: "VALIDATION_ERROR", message: "This is not a sign-in link." }, { status: 400, details: { field: "path" } });
       return;
     }
     for (const [key, entry] of pending) if (entry.expiresAtMs <= nowMs()) pending.delete(key);
@@ -55,16 +56,16 @@ export function registerSignInHandoffRoutes({ app, ports }: { app: Express; port
   });
 
   app.get(SIGN_IN_HANDOFF_PATH, async (req: Request, res: Response, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    const key = digest(String(req.params.token ?? ""));
-    const entry = pending.get(key);
-    pending.delete(key);
-    if (!entry || entry.expiresAtMs <= nowMs()) {
-      res.status(400).type("text/plain").send("This sign-in link has expired or was already used. Start the sign-in again from Tovu.");
-      return;
-    }
     try {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      const key = digest(String(req.params.token ?? ""));
+      const entry = pending.get(key);
+      pending.delete(key);
+      if (!entry || entry.expiresAtMs <= nowMs()) {
+        res.status(400).type("text/plain").send("This sign-in link has expired or was already used. Start the sign-in again from Tovu.");
+        return;
+      }
       await ports.setPathScopedSession({ res, principalId: entry.principalId, path: entry.path, ttlMs: SIGN_IN_HANDOFF_SESSION_TTL_MS });
       res.redirect(302, entry.path);
     } catch (error) { next(error); }

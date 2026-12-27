@@ -10,6 +10,7 @@ import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { checkRawFilePath } from "../../publish-content/backstop-policy.js";
 import { collectSiteBackupFiles, type SiteBackupSources } from "../../site-backup/sources.js";
 import { routinesPaths } from "../routines-paths.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /**
  * @file The routine sidecar (`ops/routines.db`, its `-wal`/`-shm`) and the beacon are private: no
@@ -44,6 +45,7 @@ test("backup with every scope on never includes routine files, at the site root 
     mediaUploadsDir: path.join(root, "uploads"),
     themesDir: path.join(root, "themes"),
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }),
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"),
     tovuVersion: "0.1.0",
   };

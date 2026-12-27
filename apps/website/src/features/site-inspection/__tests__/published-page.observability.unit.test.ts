@@ -9,8 +9,8 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import type { SiteInspectionToolDeps } from "../deps.js";
-import { fetchPublishedPage } from "@jini-ai/diagnostics/web-evidence/published-page";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { fetchPublishedPage } from "@jini-ai/observability/web-evidence/published-page";
+import { trackFetch } from "@jini-ai/observability";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { buildSiteInspectionRegistrations } from "../tool-registrations.js";
 

@@ -42,6 +42,28 @@ function optionalPort({ description, allowZero }: { description: string; allowZe
 // `HOST`/`JINI_BIND_HOST`) are never unioned or aliased across groups.
 const TOVU_ENV_GROUPS = {
   website: defineEnvSchema({ vars: {
+    ANALYTICS_ROOT_KEY_SEED: optionalText({ description: "is the existing root seed for analytics identifiers." }),
+    GEMINI_API_KEY: optionalText({ description: "is the existing provider credential used by the visitor assistant." }),
+    NODE_ENV: optionalText({ description: "selects the runtime environment." }),
+    TOVU_ADMIN_DEV_PROXY_URL: optionalText({ description: "is the development admin proxy origin." }),
+    TOVU_AI_TRACE_PATH: optionalText({ description: "is the destination for an explicitly enabled development trace." }),
+    TOVU_AI_TRACE_SCENARIO: optionalText({ description: "labels the development trace scenario." }),
+    TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "identifies the desktop process owning the CLI child." }),
+    TOVU_DEV_SUPERVISOR_PID: optionalText({ description: "identifies the local development supervisor." }),
+    TOVU_IMAGE_TAG: optionalText({ description: "identifies the running image build." }),
+    TOVU_LOCAL_SITE_OWNER_PID: optionalText({ description: "identifies the process supervising this local site." }),
+    TOVU_MEMORY_SITE_DIR: optionalText({ description: "is the storage root override for an ephemeral site." }),
+    TOVU_PACKAGED_DESKTOP: optionalText({ description: "identifies a packaged desktop server process." }),
+    TOVU_PUBLIC_URL: optionalText({ description: "is the configured public site origin." }),
+    TOVU_PUBLISH_CONTENT_DEV_HOSTS: optionalText({ description: "declares additional publish hosts for development." }),
+    TOVU_SHARE_PUBLIC_ORIGIN: optionalText({ description: "overrides the public origin used for share links." }),
+    TOVU_SITE_ASSISTANT_BASE_URL: optionalText({ description: "is the visitor assistant endpoint override." }),
+    TOVU_SITE_DIR: optionalText({ description: "is the resolved site directory supplied by a launcher." }),
+    TOVU_SITE_KEY: optionalText({ description: "is the existing site encryption key override." }),
+    TOVU_TEST_AGENT_OWNER_SIGNIN: optionalText({ description: "selects the test owner sign-in mode when that mode is available." }),
+    TOVU_UPDATE_FEED_URL: optionalText({ description: "is the configured update feed endpoint." }),
+    TOVU_VERSION: optionalText({ description: "is the runtime version supplied by the build." }),
+    TOVU_VISITOR_TOOLS_POLICY: optionalText({ description: "selects the existing visitor tool policy." }),
     PORT: optionalPort({ description: "must be a whole number from 1 to 65535 when set (the website listener port).", allowZero: false }),
     TOVU_START_AUTO_PORT: optionalText({ description: "is the launcher's explicit auto-port request; '1' turns it on." }),
     TOVU_HOST: optionalText({ description: "is the address the website listener binds to." }),
@@ -50,6 +72,9 @@ const TOVU_ENV_GROUPS = {
     TOVU_CONTENT_DB: optionalText({ description: "is the content database path." }),
     TOVU_PLUGINS_DIR: optionalText({ description: "is the plugin install directory for an in-memory store." }),
     TOVU_RUNNING_APP: optionalText({ description: "names the app that launched this server." }),
+    // The Postgres client's own TLS-mode input; when the host sets it, a saved connection string is
+    // kept exactly as given instead of gaining Tovu's preferred connection settings.
+    PGSSLMODE: optionalText({ description: "is the Postgres client's TLS mode, set by the host." }),
   } }),
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
@@ -63,8 +88,14 @@ const TOVU_ENV_GROUPS = {
     TOVU_DESKTOP_URL: optionalText({ description: "is an origin to attach to instead of starting a server." }),
     TOVU_DESKTOP_SITE_DIR: optionalText({ description: "is the one site directory to open." }),
     TOVU_DESKTOP_SITE_DIRS: optionalText({ description: "is a comma-separated list of site directories to open." }),
+    TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "identifies the desktop process owning the CLI child." }),
+    TOVU_TARGET_ARCH: optionalText({ description: "is the architecture supplied when staging a desktop payload." }),
+    TOVU_TARGET_PLATFORM: optionalText({ description: "is the platform supplied when staging a desktop payload." }),
   } }),
   daemon: defineEnvSchema({ vars: {
+    ELECTRON_RUN_AS_NODE: optionalText({ description: "identifies an Electron process running as Node." }),
+    SystemRoot: optionalText({ description: "is the Windows system directory supplied by the host." }),
+    TOVU_WARM_CLAUDE: optionalText({ description: "controls prewarming the configured CLI." }),
     JINI_AGENT_DAEMON_PORT: optionalPort({ description: "must be 0 or a whole number from 1 to 65535 when set (the agent daemon port).", allowZero: true }),
     TOVU_AGENT_DAEMON_STANDALONE: optionalText({ description: "runs the agent daemon without a parent host when '1'." }),
     TOVU_AGENT_DAEMON_REGISTRY_PATH: optionalText({ description: "is the agent daemon registry file." }),

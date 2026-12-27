@@ -178,7 +178,7 @@ test('search_tools indexes a site plugin keyword and provides capability', async
   for (const row of pluginCapabilityTools.buildRegistrations({ sources: sources, deps: { ...ctx.deps, postRead: requiredPostReader({ repo: { findById: async () => assert.fail('catalog search must not read posts') } }) }, applyApprovalPolicy: withExtensionApprovalPolicy })) registry.register(row);
   const catalog = buildToolCatalogQuery(registry);
   assert.deepEqual(catalog.search({ query: 'content-metrics' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
-  assert.deepEqual(catalog.search({ query: 'reading-time' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
+  assert.deepEqual(catalog.search({ query: 'count' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
 });
 
 

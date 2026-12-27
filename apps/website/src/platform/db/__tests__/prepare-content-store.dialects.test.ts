@@ -69,7 +69,7 @@ test("the watermark row and the demo seed are the same rows on SQLite and PGlite
       ["page-blog", "Blog"], ["page-root", "Home"], ["post-about", "What Is Tovu?"],
       ["post-home", "Welcome to Tovu"], ["post-mornings", "Slow Mornings"],
       ["post-plugin-api", "The Plugin API"], ["post-plugins", "How Plugins Work"],
-      ["post-self-hosting", "Self-Hosting — Coming Soon"], ["post-themes", "How Themes Work"],
+      ["post-self-hosting", "Self-Hosting"], ["post-themes", "How Themes Work"],
       ["post-typography", "Field Notes: The Weight of Type"],
     ]);
   }

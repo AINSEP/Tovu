@@ -178,13 +178,14 @@ test("persisted widget and redirect table names stay compatible with existing si
 
 test("share import and export keep the approved independent resource budgets", () => {
   assert.deepEqual(SHARE_LIMITS, {
-    maxArchiveBytes: 314_572_800, maxExpandedBytes: 314_572_800, maxFiles: 2000,
-    maxFileBytes: 67_108_864, maxManifestBytes: 2_097_152, maxPathSegments: 32,
+    maxArchiveBytes: 314_572_800, maxExpandedBytes: 314_572_800, maxFiles: 10_000,
+    maxFileBytes: 104_857_600, maxManifestBytes: 8_388_608, maxPathSegments: 32,
   });
 });
 
-test("publish history defaults only on omission, truncates fractional sizes and clamps out-of-range limits", () => {
+test("publish history defaults for missing or NaN limits, truncates fractions and clamps out-of-range limits", () => {
   const cases: ReadonlyArray<readonly [number | undefined, number]> =
-    [[undefined, 50], [-7, 1], [0, 1], [1, 1], [32.9, 32], [199, 199], [200, 200], [201, 200]];
+    [[undefined, 50], [NaN, 50], [-Infinity, 1], [-7, 1], [0, 1], [1, 1],
+      [32.9, 32], [199, 199], [200, 200], [201, 200], [Infinity, 200]];
   for (const [requested, expected] of cases) assert.equal(resolvePublishHistoryListLimit({ requested }), expected, String(requested));
 });

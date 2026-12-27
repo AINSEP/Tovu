@@ -33,7 +33,7 @@ async function migrateNestedSite(
     await move({ dir, repoRoot, cliMode, projectsPath });
   } catch (error) {
     // Never stop a site, overwrite a clash, or ask the owner to repair a refused move by hand.
-    report(`Tovu kept ${dir} in place; automatic relocation will retry next launch. ${error instanceof Error ? error.message : String(error)}`);
+    report(`Tovu kept ${dir} in place; automatic relocation will retry next launch. ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
   }
 }
 

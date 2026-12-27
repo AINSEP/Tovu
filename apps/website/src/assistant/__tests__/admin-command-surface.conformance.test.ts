@@ -9,7 +9,8 @@ import { ROUTINE_TOOL_COPY, type RoutineToolHost } from "#src/features/routines/
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
 // First-party commands in the isolated site fixture, including enabled routines and no external MCP servers.
-const EXPECTED_ADMIN_COMMANDS = 366;
+// The published catalog and the host contributions include 393 commands, including subscriber import.
+const EXPECTED_ADMIN_COMMANDS = 393;
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();

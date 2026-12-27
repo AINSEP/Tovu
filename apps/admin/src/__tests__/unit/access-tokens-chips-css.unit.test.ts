@@ -22,7 +22,7 @@ describe("access tokens chips and warning", () => {
   });
 
   it("the chips and the Replace warning take the row's field indent", () => {
-    const indent = /padding-left: calc\(1\.75rem \+ var\(--space-3\)\);/;
+    const indent = /padding-inline-start: calc\(1\.75rem \+ var\(--space-3\)\);/;
     expect(effectiveDeclarationsFor(css, ".access-tokens-row > .field")).toMatch(indent);
     expect(effectiveDeclarationsFor(css, ".access-tokens-row > .save-warning")).toMatch(indent);
     expect(effectiveDeclarationsFor(css, ".access-tokens-row > .field")).toMatch(/margin-top: var\(--space-4\);/);

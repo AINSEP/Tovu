@@ -51,6 +51,14 @@ export interface SiteExportController extends StaticExportSelection {
   shareExpiry: ShareExpiryController;
 }
 
+/** The listed shares, the newest backup among them and the offered expiry choices, once listed. */
+function shareListing<C>({ list }: { list: { data?: { shares?: SiteShare[]; expiryChoices?: C } | null } }) {
+  const shares = list.data?.shares;
+  // Static downloads stay private even when a link host is configured; only backups diagnose its absence.
+  const newestBackup = shares?.find(share => share.file.endsWith(".tovu.zip"));
+  return { shares, newestBackup, expiryChoices: list.data?.expiryChoices };
+}
+
 /**
  * Export Site: create (no confirmation, owner rule), list, revoke, copy link.
  * @complexity O(polls) network round trips per export; O(shares) per render.
@@ -65,10 +73,8 @@ export function useSiteExport(
     canManageSavedKeys, passwordDisplay, list, staticSelection, refreshShares, exportKind, setExportKind, exportError, setExportError, exportFailure,
     setExportFailure, revokingId, setRevokingId, copiedId, setCopiedId, credentials, alive,
   } = useSiteExportState({ port, t, clipboard });
-  const shares = list.data?.shares;
-  // Static downloads stay private even when a link host is configured; only backups diagnose its absence.
-  const newestBackup = shares?.find(share => share.file.endsWith(".tovu.zip"));
-  const shareExpiry = useShareExpiryState({ offered: list.data?.expiryChoices, newestBackup });
+  const { shares, newestBackup, expiryChoices } = shareListing({ list });
+  const shareExpiry = useShareExpiryState({ offered: expiryChoices, newestBackup });
   const { exportSite } = createSiteExportActions({
     alive, setExportError, t, credentials, passwordDisplay, exportKind, staticSelection, setExportKind, setExportFailure, port, refreshShares,
     expiresInDays: shareExpiry.expiresInDays,

@@ -3,7 +3,7 @@ import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { InMemoryVaultRepo, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import { storeMetaParsers } from "#src/platform/secrets/vault-kinds";
-import { InMemoryKeyring } from "../webhooks/keyring.env.js";
+import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { SealedDatabaseDestinationStore as JiniSealedDatabaseDestinationStore } from "@jini-ai/db/transfer/destination-store";
 import { authorizeScopedVaultContext as authorizeVaultContext } from "@jini-ai/core/contracts/site/vault-context";
@@ -43,10 +43,14 @@ export class SealedDatabaseDestinationStore extends JiniSealedDatabaseDestinatio
   }
 }
 
+/** HKDF salt of the in-memory store's keyring. Its root key is random per instance and never leaves
+ *  memory, so nothing sealed under it outlives the process and no site key policy applies. */
+const MEMORY_STORE_HKDF_SALT = "tovu-database-destination-memory-v1";
+
 /** Same store lifecycle, with Jini's cloned/CAS memory repo and an ephemeral site key. */
 export class InMemoryDatabaseDestinationStore extends SealedDatabaseDestinationStore {
   constructor(_required = {}, _options = {}) {
-    const keyring = new InMemoryKeyring();
+    const keyring = new InMemoryKeyring({ hkdfSalt: MEMORY_STORE_HKDF_SALT });
     super({ repo: new InMemoryVaultRepo({}), sealer: new AesGcmSecretSealer({ keyring }), keyring });
   }
 }

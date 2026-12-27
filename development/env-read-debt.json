@@ -10,24 +10,6 @@
     "<dynamic:env>::apps/website/src/platform/site-dir/init-site.ts": {
       "count": 1
     },
-    "ANALYTICS_ROOT_KEY_SEED::apps/website/src/server/runtime/boot/boot-readiness-gate.ts": {
-      "count": 1
-    },
-    "ANALYTICS_ROOT_KEY_SEED::apps/website/src/server/runtime/composition/http-app/visitor-submit.ts": {
-      "count": 1
-    },
-    "ELECTRON_RUN_AS_NODE::apps/website/src/assistant/mcp-injection.ts": {
-      "count": 1
-    },
-    "ELECTRON_RUN_AS_NODE::apps/website/src/contracts/core/runtime-mode.ts": {
-      "count": 1
-    },
-    "ELECTRON_RUN_AS_NODE::apps/website/src/features/plugin-runtime/install.ts": {
-      "count": 1
-    },
-    "GEMINI_API_KEY::apps/website/src/server/runtime/composition/modules/site-assistant.ts": {
-      "count": 3
-    },
     "HOME::apps/website/src/server/inbound/assistant/agent-daemon-run-launch.ts": {
       "count": 2
     },
@@ -58,30 +40,6 @@
     "KUBERNETES_SERVICE_HOST::apps/website/src/server/runtime/boot/boot-readiness-warnings.ts": {
       "count": 1
     },
-    "NODE_ENV::apps/website/src/features/plugin-runtime/install.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/platform/site-dir/site-registry.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/platform/site-dir/site-switcher-enabled.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/server/inbound/public-http/routes/site/chat-comparison.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/server/inbound/shared/dev-cors.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/server/runtime/boot/boot-readiness-warnings.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/server/runtime/boot/local-owner-signin.ts": {
-      "count": 1
-    },
-    "NODE_ENV::apps/website/src/server/runtime/composition/observability-export.ts": {
-      "count": 2
-    },
     "NODE_TEST_CONTEXT::apps/website/src/platform/test-home-isolation.ts": {
       "count": 1
     },
@@ -89,12 +47,6 @@
       "count": 1
     },
     "PATH::apps/website/src/features/site-backup/import-database.ts": {
-      "count": 1
-    },
-    "SystemRoot::apps/website/src/features/site-backup/import-database.ts": {
-      "count": 1
-    },
-    "SystemRoot::apps/website/src/server/runtime/lifecycle/daemon-supervisor.ts": {
       "count": 1
     },
     "TOVU_ADMIN_ASSISTANT::apps/website/src/server/runtime/composition/admin-assistant-enabled.ts": {
@@ -110,12 +62,6 @@
       "count": 1
     },
     "TOVU_ADMIN_DEV_PROXY_URL::apps/desktop/src/smoke-packaged-chat.ts": {
-      "count": 1
-    },
-    "TOVU_ADMIN_DEV_PROXY_URL::apps/website/src/server/inbound/admin-http/admin-dev-proxy.ts": {
-      "count": 1
-    },
-    "TOVU_ADMIN_DEV_PROXY_URL::apps/website/src/server/inbound/admin-http/admin-static.ts": {
       "count": 1
     },
     "TOVU_ADMIN_DIST::apps/desktop/src/tovu-server.ts": {
@@ -137,9 +83,6 @@
       "count": 1
     },
     "TOVU_ADMIN_PASSWORD::apps/website/src/features/identity/wiring.ts": {
-      "count": 1
-    },
-    "TOVU_ADMIN_PASSWORD::apps/website/src/server/runtime/boot/boot-readiness-gate.ts": {
       "count": 1
     },
     "TOVU_ADMIN_PASSWORD::apps/website/src/server/runtime/composition/modules/system-deploy.ts": {
@@ -188,9 +131,6 @@
       "count": 2
     },
     "TOVU_AGENT_PLUGINS_DIR::apps/desktop/src/tovu-server.ts": {
-      "count": 1
-    },
-    "TOVU_AGENT_PLUGINS_DIR::apps/website/src/features/agent-plugins/layout.ts": {
       "count": 1
     },
     "TOVU_AGENT_PLUGINS_DIR::apps/website/src/server/runtime/lifecycle/local-site-process.ts": {
@@ -292,18 +232,6 @@
     "TOVU_DEV_SITE_PINNED::apps/website/src/platform/dev-supervisor/dev-restart.ts": {
       "count": 1
     },
-    "TOVU_DEV_SUPERVISOR_PID::apps/website/src/index.ts": {
-      "count": 1
-    },
-    "TOVU_DEV_SUPERVISOR_PID::apps/website/src/server/runtime/boot/local-owner-signin.ts": {
-      "count": 1
-    },
-    "TOVU_DEV_SUPERVISOR_PID::apps/website/src/server/runtime/composition/observability-export.ts": {
-      "count": 1
-    },
-    "TOVU_DEV_SUPERVISOR_PID::apps/website/src/server/runtime/lifecycle/local-site-host.ts": {
-      "count": 3
-    },
     "TOVU_DEV_TSX_CLI::apps/website/src/server/runtime/lifecycle/local-site-process.ts": {
       "count": 1
     },
@@ -373,22 +301,10 @@
     "TOVU_EXPORT_DIR::apps/website/src/server/runtime/composition/site-paths.ts": {
       "count": 2
     },
-    "TOVU_IMAGE_TAG::apps/website/src/server/runtime/composition/site-deps/site-update-binding.ts": {
-      "count": 4
-    },
     "TOVU_LOCAL_ADMIN_BUILD_ROOT::apps/website/src/platform/site-dir/local-site-child.ts": {
       "count": 1
     },
     "TOVU_LOCAL_SITE_LIMIT::apps/website/src/server/runtime/lifecycle/local-site-host.ts": {
-      "count": 1
-    },
-    "TOVU_LOCAL_SITE_OWNER_PID::apps/website/src/platform/site-dir/local-site-child.ts": {
-      "count": 1
-    },
-    "TOVU_LOCAL_SITE_OWNER_PID::apps/website/src/server/runtime/boot/local-owner-signin.ts": {
-      "count": 1
-    },
-    "TOVU_LOCAL_SITE_OWNER_PID::apps/website/src/server/runtime/lifecycle/daemon-supervisor.ts": {
       "count": 1
     },
     "TOVU_LOCAL_SITE_WATCH::apps/website/src/platform/site-dir/local-site-child.ts": {
@@ -414,9 +330,6 @@
     },
     "TOVU_PACKAGED_DESKTOP::apps/desktop/src/tovu-server.ts": {
       "count": 1
-    },
-    "TOVU_PACKAGED_DESKTOP::apps/website/src/server/runtime/composition/observability-export.ts": {
-      "count": 2
     },
     "TOVU_PARENT_PID::apps/website/src/server/inbound/assistant/agent-daemon-server.ts": {
       "count": 1
@@ -451,39 +364,6 @@
     "TOVU_PRODUCT_TELEMETRY_PREFS::apps/website/src/server/runtime/composition/product-telemetry.ts": {
       "count": 1
     },
-    "TOVU_PUBLIC_URL::apps/website/src/assistant/admin-screen-link-tool.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/features/agent-plugins/connect-tool.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/features/external-mcp/tool-registrations.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/features/origin/configured-origin.ts": {
-      "count": 2
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/features/publish-trust/candidate-policy.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/platform/express/public-origin.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/server/runtime/boot/local-owner-signin.ts": {
-      "count": 2
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/server/runtime/composition/agent-plugin-connections.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/server/runtime/composition/memory-deps/route-deps/assistant-and-site.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLIC_URL::apps/website/src/server/runtime/composition/site-deps/route-deps-assistant-mcp.ts": {
-      "count": 1
-    },
-    "TOVU_PUBLISH_CONTENT_DEV_HOSTS::apps/website/src/server/runtime/composition/publish-content-http.ts": {
-      "count": 1
-    },
     "TOVU_PUBLISH_DIR::apps/website/src/server/runtime/composition/site-paths.ts": {
       "count": 2
     },
@@ -505,9 +385,6 @@
     "TOVU_SHARE_PERSISTENT_STORAGE::apps/website/src/server/runtime/composition/site-deps/site-sharing.ts": {
       "count": 1
     },
-    "TOVU_SHARE_PUBLIC_ORIGIN::apps/website/src/server/runtime/composition/site-deps/site-sharing.ts": {
-      "count": 2
-    },
     "TOVU_SITE::apps/website/src/platform/site-dir/active-site.ts": {
       "count": 2
     },
@@ -526,13 +403,7 @@
     "TOVU_SITES_HOME::apps/website/src/server/runtime/lifecycle/local-site-process.ts": {
       "count": 1
     },
-    "TOVU_SITE_ASSISTANT_BASE_URL::apps/website/src/server/runtime/composition/modules/site-assistant.ts": {
-      "count": 1
-    },
     "TOVU_SITE_ASSISTANT_MODE::apps/website/src/assistant/site/mode.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_ASSISTANT_MODEL::apps/website/src/server/runtime/composition/modules/site-assistant.ts": {
       "count": 1
     },
     "TOVU_SITE_BINDING_NOT_SWITCHABLE::apps/website/src/platform/site-dir/site-registry.ts": {
@@ -568,44 +439,8 @@
     "TOVU_SITE_DIR::apps/desktop/src/tovu-server.ts": {
       "count": 1
     },
-    "TOVU_SITE_DIR::apps/website/src/platform/site-dir/site-registry.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_DIR::apps/website/src/platform/site-dir/site-root.ts": {
-      "count": 3
-    },
-    "TOVU_SITE_DIR::apps/website/src/server/inbound/assistant/agent-daemon-scope-control.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_DIR::apps/website/src/server/inbound/assistant/agent-daemon-server.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_DIR::apps/website/src/server/runtime/composition/agent-daemon-core-deps.ts": {
-      "count": 2
-    },
-    "TOVU_SITE_DIR::apps/website/src/server/runtime/lifecycle/assistant-daemon-registry.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_DIR::apps/website/src/server/runtime/lifecycle/daemon-supervisor.ts": {
-      "count": 1
-    },
     "TOVU_SITE_ID::apps/website/src/server/runtime/composition/site-deps/provider-identity.ts": {
       "count": 2
-    },
-    "TOVU_SITE_KEY::apps/website/src/contracts/core/tool-metadata/index.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_KEY::apps/website/src/features/deployments/deploy-config.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_KEY::apps/website/src/features/webhooks/site-key-sources.ts": {
-      "count": 2
-    },
-    "TOVU_SITE_KEY::apps/website/src/server/runtime/boot/site-key-boot-notice.ts": {
-      "count": 1
-    },
-    "TOVU_SITE_KEY::apps/website/src/server/runtime/composition/modules/system-deploy.ts": {
-      "count": 3
     },
     "TOVU_SITE_KEY_NOTICE::apps/website/src/server/runtime/boot/site-key-boot-notice.ts": {
       "count": 1
@@ -652,12 +487,6 @@
     "TOVU_STOP_ON_STDIN_EOF::apps/website/src/cli/commands/serve-listen.ts": {
       "count": 1
     },
-    "TOVU_TARGET_ARCH::apps/desktop/src/stage-payload-lib.ts": {
-      "count": 1
-    },
-    "TOVU_TARGET_PLATFORM::apps/desktop/src/stage-payload-lib.ts": {
-      "count": 1
-    },
     "TOVU_TELEMETRY_FORCE_ENABLE::apps/website/src/server/runtime/composition/observability-export.ts": {
       "count": 1
     },
@@ -673,23 +502,8 @@
     "TOVU_TRUST_PROXY::apps/website/src/server/inbound/shared/trust-proxy.ts": {
       "count": 2
     },
-    "TOVU_UPDATE_FEED_URL::apps/website/src/server/runtime/composition/site-deps/site-update-binding.ts": {
-      "count": 2
-    },
-    "TOVU_UPDATE_HEALTH_URL::apps/website/src/server/runtime/composition/site-deps/site-update-binding.ts": {
-      "count": 2
-    },
     "TOVU_UPDATE_HOST::apps/website/src/server/runtime/composition/site-deps/site-update-binding.ts": {
       "count": 4
-    },
-    "TOVU_VERSION::apps/website/src/server/runtime/composition/site-deps/site-update-binding.ts": {
-      "count": 2
-    },
-    "TOVU_VISITOR_TOOLS_POLICY::apps/website/src/server/runtime/composition/http-app/public-middleware.ts": {
-      "count": 1
-    },
-    "TOVU_VISITOR_TOOLS_POLICY::apps/website/src/server/runtime/composition/modules/site-assistant.ts": {
-      "count": 3
     },
     "TOVU_WORKSPACE::apps/website/src/server/inbound/assistant/agent-daemon-server.ts": {
       "count": 1

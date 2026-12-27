@@ -42,11 +42,13 @@ function openChatConnection({ filePath }: { filePath: string }, { open = openNat
  * is, every chat DDL statement being `IF NOT EXISTS`). Returns the raw handle
  * `createChatStoreFactory`/`createSqliteAgentSessionStore` take (none of the chat tables has a
  * `sqliteTable` declaration, by design: `RAW_SQL_MANAGED_TABLES` in `schema-migration-drift.test.ts`).
+ *
+ * `backupPath`: where the runner copies an existing file before its first pending step (boot takes none).
  */
-export async function openSiteChatDb({ filePath }: { filePath: string }, options: ChatDbOpenOptions = {}): Promise<NativeSqliteDatabase> {
+export async function openSiteChatDb({ filePath }: { filePath: string }, { backupPath, onBackup, ...options }: ChatDbOpenOptions & { backupPath?: string; onBackup?: () => void } = {}): Promise<NativeSqliteDatabase> {
   const sqlite = openChatConnection({ filePath }, options);
   try {
-    await migrateChatDatabase({ kernel: sqliteKernel<unknown>({ source: sqlite }) });
+    await migrateChatDatabase({ kernel: sqliteKernel<unknown>({ source: sqlite }) }, { backupPath, onBackupComplete: async () => onBackup?.() });
   } catch (err) {
     sqlite.close();
     throw err;

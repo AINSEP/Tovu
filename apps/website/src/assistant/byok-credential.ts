@@ -14,6 +14,7 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 interface StoredExecutionCredentialPortDeps {
   repo: AdminExecutionCredentialRepoPort;
   sealer: SecretSealerPort;
+  separateProviderKeys?: (required: { principalId: string }) => Promise<boolean>;
 }
 
 /**
@@ -31,5 +32,15 @@ interface StoredExecutionCredentialPortDeps {
  * @overallScore 100
  */
 export function createStoredExecutionCredentialPort(deps: StoredExecutionCredentialPortDeps): ExecutionCredentialPort {
-  return createJiniStoredExecutionCredentialPort({ readStored: (input) => resolveExecutionCredential({ deps, input }) });
+  return {
+    resolve: (request) => createJiniStoredExecutionCredentialPort({
+      readStored: async input => {
+        const baseUrl = request.requestBody.baseUrl;
+        const endpoint = typeof baseUrl === "string" && await deps.separateProviderKeys?.({ principalId: input.principalId })
+          ? baseUrl
+          : undefined;
+        return resolveExecutionCredential({ deps, input, endpoint });
+      },
+    }).resolve(request),
+  };
 }

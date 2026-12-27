@@ -1,4 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 /**
  * Tovu daemon wiring over @jini-ai/sidecar/supervisor and its /node process adapter.
  * Tovu owns environment,
@@ -38,7 +39,7 @@ import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/side
 import type { DaemonSupervisorRequired, DaemonSupervisor, DaemonSupervisorActionResult, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
 import path from "node:path";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "./readiness-state.js";
 import { getAgentDaemonPortForSpawnEnv, refreshAgentDaemonPort } from "./agent-daemon-port.js";
@@ -215,12 +216,14 @@ export function createDaemonSupervisor(deps: DaemonSupervisorDeps): DaemonSuperv
     spawnDaemonProcess: () => adaptDaemonProcess({ child: deps.spawnDaemonProcess() }),
     terminateProcess({ child }) {
       if (child.pid === undefined) return;
-      try {
-        if (platform === "win32") killTree({ pid: child.pid });
-        else process.kill(-child.pid, "SIGTERM");
-      } catch {
-        try { child.kill({}, { signal: "SIGTERM" }); } catch { /* already gone */ }
-      }
+      const pid = child.pid;
+      const signalled = orFallbackSync({ work: () => {
+        if (platform === "win32") killTree({ pid });
+        else process.kill(-pid, "SIGTERM");
+        return true;
+      }, fallback: false, step: "Signal the daemon process tree" });
+      // A failed direct signal means the child is already gone.
+      if (!signalled) orFallbackSync({ work: () => { child.kill({}, { signal: "SIGTERM" }); }, fallback: undefined, step: "Signal the daemon process" });
     },
   }, deps);
 }
@@ -422,7 +425,8 @@ export async function restartVerifiedDaemon(input: { revision: string; pid?: num
     const status = assistantDaemonStatus();
     if (!status.ready || !status.pid || status.revision === input.revision) return { error: "The replacement daemon did not report ready. Check the server logs." };
     return { ...status, restartAvailable: !shutdownRequested };
-  } catch {
+  } catch (error) {
+    console.error("[daemon-supervisor] Could not verify the replacement daemon", describeErrorForLog({ err: error }));
     return { error: "Could not verify the replacement daemon. Check the server logs and read its status again." };
   } finally {
     restarting = false;
@@ -441,8 +445,7 @@ export function registerSiteIdleStopHook({ stopIfIdle }: { stopIfIdle: IdleStopH
 
 /** The serving hook is an adapter boundary: rejection and invalid replies must never stop a site. */
 async function stopSiteIfIdle(request: SiteIdleRequest, _options = {}) {
-  try { return siteIdleStopReply.parse(await idleStopHook?.(request)); }
-  catch { return { idle: false }; }
+  return orFallback({ work: async () => siteIdleStopReply.parse(await idleStopHook?.(request)), fallback: { idle: false }, step: "Ask the serving site whether it is idle" });
 }
 
 let prepareStart: (() => Promise<void>) | undefined;
@@ -512,6 +515,26 @@ export interface StartAssistantDaemonOptions {
   nativeSpawn?: NodeDaemonProcessOptions["spawn"];
 }
 
+function bindParentLocalAccess({ parent, send }: {
+  parent: NodeIpcPeer;
+  send: ReturnType<typeof createNodeIpcChannel>["request"];
+}): () => void {
+  // Bind immediately, independently of the assistant's lazy beforeStart check.
+  const closeLocalAccess = () => {
+    parent.removeListener("disconnect", closeLocalAccess);
+    siteLocalAccess.disconnect();
+  };
+  if (siteLocalAccess.owned() && parent.connected) {
+    siteLocalAccess.bind({ send: payload => send({ payload }) });
+    parent.on("disconnect", closeLocalAccess);
+  }
+  return closeLocalAccess;
+}
+
+function installDelegatedShutdownSignals() {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => { void shutdownAssistantDaemon().finally(() => process.exit(0)); });
+}
+
 /** Bind one site's inherited parent channel; local supervision remains the fallback owner.
  * @complexity O(e) configuration snapshot and O(1) bounded/single-flight control work.
  */
@@ -527,15 +550,7 @@ function registerDelegatedDaemon({ input, parent }: {
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};
   } });
-  // Bind immediately, independently of the assistant's lazy beforeStart check.
-  const closeLocalAccess = () => {
-    parent.removeListener("disconnect", closeLocalAccess);
-    siteLocalAccess.disconnect();
-  };
-  if (siteLocalAccess.owned() && parent.connected) {
-    siteLocalAccess.bind({ send: payload => channel.request({ payload }) });
-    parent.on("disconnect", closeLocalAccess);
-  }
+  const closeLocalAccess = bindParentLocalAccess({ parent, send: input => channel.request(input) });
   let pending: Promise<void> | undefined;
   const config: { siteId: string; token: string | undefined; env: NodeJS.ProcessEnv } = delegatedDaemonConfig(input);
   // The private credential is a separate IPC field, never inherited by a later CLI child.
@@ -571,10 +586,7 @@ function registerDelegatedDaemon({ input, parent }: {
       finally { closeLocalAccess(); channel.dispose({}); setAssistantDaemonConnection({ connection: undefined }, {}); }
     },
   };
-  if (options.registerProcessSignalHandlers !== false) {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => { void shutdownAssistantDaemon().finally(() => process.exit(0)); });
-  }
-
+  if (options.registerProcessSignalHandlers !== false) installDelegatedShutdownSignals();
 }
 
 /**

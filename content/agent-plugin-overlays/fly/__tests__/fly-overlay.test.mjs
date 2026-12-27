@@ -32,7 +32,10 @@ test('the render keeps the production deploy contract', () => {
   const { contents } = rendered();
   assert.ok(!contents.includes('<<PLACEHOLDER'), 'every placeholder is filled');
   assert.doesNotMatch(contents, /^#(>>|<<) /m, 'no template marker survives the render');
-  assert.match(contents, /^      - run: flyctl deploy --remote-only --config fly\.toml --build-arg TOVU_BUILD_SHA=\$\{\{ github\.sha \}\}$/m);
+  assert.match(contents, /^      - id: deploy\n        run: flyctl deploy --remote-only --config fly\.toml --build-arg TOVU_BUILD_SHA=\$\{\{ github\.sha \}\}$/m);
+  for (const step of ['Wait for site health', 'Snapshot and compare HTML after deploy']) {
+    assert.ok(contents.includes(`- name: ${step}\n        if: \${{ !cancelled() && steps.deploy.outcome == 'success' }}\n`));
+  }
   assert.match(contents, /^    needs: jini-published-typecheck$/m);
   assert.match(contents, /^  group: fly-deploy-tovu-ai-cms$/m);
   assert.ok(contents.includes('  TOVU_SITE_ID: ${{ vars.TOVU_SITE_ID }}\n'));

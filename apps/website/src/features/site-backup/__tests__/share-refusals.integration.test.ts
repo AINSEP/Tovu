@@ -401,7 +401,7 @@ test("runtime adapter rejects key/URL tampering and verifies every anonymous dow
 });
 
 test("ordinary file cap applies independently of total expanded bytes", () => {
-  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*64 MiB/ });
+  assert.throws(() => checkShareLimits({ files: [{ path: "themes/huge.js", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }), { code: "LIMIT_EXCEEDED", message: /themes\/huge.js.*100 MiB/ });
   assert.doesNotThrow(() => checkShareLimits({ files: [{ path: "database/content.db", bytes: SHARE_LIMITS.maxFileBytes + 1 }] }));
 });
 test("zip surfaces encoding failures, translates size refusals, detects stale files and increments progress", async t => {
@@ -482,15 +482,15 @@ test("registry propagates broken directory/tombstone errors instead of treating 
 
 test("ZIP refuses an oversized manifest before encoding and preserves non-Error encoder failures", async () => {
   const oversized = { ...plan(), schema: { index: 1, tag: "n".repeat(SHARE_LIMITS.maxManifestBytes) } };
-  await assert.rejects(buildShareZip({ plan: oversized, zip: async () => assert.fail("oversized manifest must not encode") }), { code: "LIMIT_EXCEEDED", message: "Share manifest exceeds 2 MiB." });
+  await assert.rejects(buildShareZip({ plan: oversized, zip: async () => assert.fail("oversized manifest must not encode") }), { code: "LIMIT_EXCEEDED", message: "Share manifest exceeds 8 MiB." });
   await assert.rejects(buildShareZip({ plan: plan(), zip: async () => { throw "encoder disconnected"; } }), error => error === "encoder disconnected");
 });
 
 test("share caps reject one extra file or byte at the first violated limit", () => {
   const ofCount = (count: number) => Array.from({ length: count }, (_, index) => ({ path: `themes/test/${index}.html`, bytes: 1 }));
-  assert.equal(checkShareLimits({ files: ofCount(2000) }), undefined);
-  assert.throws(() => checkShareLimits({ files: ofCount(2001) }), {
-    code: "LIMIT_EXCEEDED", message: "Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports.",
+  assert.equal(checkShareLimits({ files: ofCount(SHARE_LIMITS.maxFiles) }), undefined);
+  assert.throws(() => checkShareLimits({ files: ofCount(SHARE_LIMITS.maxFiles + 1) }), {
+    code: "LIMIT_EXCEEDED", message: "Share exceeds the 10,000-file cap. Reduce the site or wait for streaming exports.",
   });
   const maxExpanded = 300 * 1024 * 1024;
   const files = [{ path: "content.db", bytes: maxExpanded }];

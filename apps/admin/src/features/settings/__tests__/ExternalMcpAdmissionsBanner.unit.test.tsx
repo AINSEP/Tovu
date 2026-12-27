@@ -93,7 +93,7 @@ describe("ExternalMcpAdmissionsBanner", () => {
     expect(screen.getByText("Tick 'Allow changes' to enable this tool.")).toBeInTheDocument();
     expect(screen.getByText("Saved. The assistant is still running with its previous tool list.")).toBeInTheDocument();
     // `{live}`/`{saved}`/`{names}` must be interpolated, not rendered as tokens.
-    expect(screen.getByText("Live now: 1 tools. Saved: 2 tools — generate_image are not loaded.")).toBeInTheDocument();
+    expect(screen.getByText("Tools live now: 1. Tools saved: 2. Not loaded: generate_image.")).toBeInTheDocument();
   });
 
   it("gives the write-grant row a tick with a real accessible name, and grants that exact tool when it is clicked", async () => {

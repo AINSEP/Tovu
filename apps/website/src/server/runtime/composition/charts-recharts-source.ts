@@ -24,10 +24,21 @@ export const RECHARTS_DEFAULT_PROVIDER = "plugin.recharts";
 // 194095b1a) and the middle-dot separator wrapping (47b4199e0) that used to be patched into the bundle.
 export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   pluginId: "charts-recharts",
-  version: "0.7.46",
+  version: "0.7.59",
   browserProviders: [{ id: RECHARTS_DEFAULT_PROVIDER, kind: "chart", contractVersion: 1,
     kinds: ["bar", "line", "pie"], javascript: "client/provider.js", stylesheet: "client/styles.css" }],
-  // In 0.7.46 only the provider-plugins package-license.json digest changed.
+  // In 0.7.50 provider.js reads a chart's `columns`: what each column means (date, currency, percent, number)
+  // and whether a missing value is a gap or zero. It formats axes, tooltips, legends and pie labels from that,
+  // and draws a dot for a line with one point. No new network, storage or HTML calls. Two license files for
+  // @jini-ai/core are new, because the bundle now contains code from it.
+  // Earlier, 0.7.49: provider.js formats percent values (`style: "percent"`); that is its only change besides renamed
+  // identifiers. The provider-plugins package-license.json digest changed with the version.
+  // Earlier, 0.7.48: provider.js and styles.css gained eight more series colours, dashes and marker shapes
+  // for series past the fourteenth, gaps for null cells and a decimals setting; otherwise only
+  // renamed identifiers. The provider-plugins package-license.json digest changed with the version.
+  // Earlier, 0.7.47: provider.js gained a tick margin (`tickMargin: 4`, the one difference once renamed
+  // identifiers are ignored) and the provider-plugins package-license.json digest changed.
+  // Earlier, 0.7.46: only the provider-plugins package-license.json digest changed.
   // Earlier, 0.7.44 and 0.7.43: the same single file.
   // Earlier, 0.7.29: all payload digests were verified against the published tarball.
   // Earlier, 0.7.26: package pinned exact (the bundle folder is named for the version).
@@ -37,14 +48,20 @@ export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   // Earlier: 0.7.5-next.3 matched the 0.7.5-next.2 set except package-license.json.
   // Earlier: 0.7.5-next.2 matched the reviewed 0.7.3-next.3 set except package-license.json.
   // Earlier: reviewed against 0.7.3-next.3, identical to next.2 except package-license.json.
-  // Browser JavaScript/CSS and the server wrapper are byte-identical to the previous approval.
+  // Through 0.7.54, the 0.7.50 browser JavaScript, CSS and server wrapper are byte-identical.
+  // Only the core and provider-plugins license metadata versions changed.
+  // In 0.7.57 the browser adapter rolls back the pending revision if render throws,
+  // and unmounts after a synchronous mount failure. CSS and the server wrapper are unchanged.
+  // The 0.7.59 bundle carries the es-toolkit 1.53.1 refresh and its NOTICE.
   // Pins come from the published registry tarball, including licenses; local builds may differ.
   integrity: {
-    "client/provider.js": "sha256-84b0f29d48ae164c34b3e8d0f1f8416a3dbc4a1e36ae89cdde76a9200edd614d",
-    "client/styles.css": "sha256-f4879c6f90dd11d7e5f549a3f663b9379d73272ed0c5c9205666183c77707062",
+    "client/provider.js": "sha256-a73742f27e45709cba2454d4600f0c0a6785669ed12a4dcda8fea2f036108951",
+    "client/styles.css": "sha256-2e7506e1337306adacd2b5ac242bd0aa8d804d9da64eb3e38e71843b850e4c97",
+    "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
+    "licenses/_jini-ai_core/package-license.json": "sha256-485ad11bb22f50ee2f1f3b7857c755fc070abd9b4d3a8a0d54cadac293b26136",
     "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
     "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ffa28b5edc6c0988cc11e75a49ca27683cc57bc589cff0227582d9ad2556cc67",
+    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ea044962e8b14d14b347587a984ade02f757f5c197c758e706f6e05ba6dd42ec",
     "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
     "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
     "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
@@ -70,7 +87,8 @@ export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
     "licenses/decimal.js-light/LICENCE.md": "sha256-fc0397fbd5c128bec7edef4e8d3f45e15db5fd043cdd0a2edfc4f14d47fbc3e4",
     "licenses/decimal.js-light/package-license.json": "sha256-e3c96d33f14b9645b319a0edc94c832c20d348f6c48a30c4384ac39ec0ddc1c2",
     "licenses/es-toolkit/LICENSE": "sha256-51f3674294d988d89dbebd31273baaeb3c697a15482d9699b14d1fded2e132a7",
-    "licenses/es-toolkit/package-license.json": "sha256-f93bae16609dbb188e02aceb896a0fe6b04bfacc8dbaa7e0f1abe6cf2397e162",
+    "licenses/es-toolkit/NOTICE": "sha256-11ee5e3bce9b0a4dde7f73811caf98978e710228d891c3111ad8ef8d7d2a916f",
+    "licenses/es-toolkit/package-license.json": "sha256-5dcf08b0c91bc7cdea06077f2ee21a0aded9939f9648c64358de2434f8abaf6b",
     "licenses/eventemitter3/LICENSE": "sha256-3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf",
     "licenses/eventemitter3/package-license.json": "sha256-bf0d027341b4646153c08e429b981b358a3366a64bdc109d9e45bbae09b2e057",
     "licenses/immer/LICENSE": "sha256-99cf22f6960a6fe228ec84ea9aefb0d75b27999ece83a3a9801e1c2081fa270b",
@@ -121,7 +139,7 @@ const manifest: PluginManifest = {
  *   would turn a missing pinned version into a boot failure instead of a table fallback.
  * @throws When the declared package is not installed: a packaging defect, never a runtime choice.
  * @complexity O(1) resolver calls.
- * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.46
+ * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.59
  */
 export function rechartsSourceDir(
   _required: Record<string, never> = {},

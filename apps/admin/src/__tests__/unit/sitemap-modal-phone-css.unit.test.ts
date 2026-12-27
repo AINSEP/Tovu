@@ -41,8 +41,8 @@ describe("sitemap modal on a phone", () => {
       content: '""',
       position: "absolute",
       top: "calc(-1 * var(--space-3))",
-      left: "calc(-1 * var(--space-4))",
-      right: "calc(-1 * var(--space-4))",
+      "inset-inline-start": "calc(-1 * var(--space-4))",
+      "inset-inline-end": "calc(-1 * var(--space-4))",
       "min-height": "44px",
     });
   });

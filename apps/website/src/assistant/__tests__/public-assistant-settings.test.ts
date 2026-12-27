@@ -81,7 +81,7 @@ async function withDefinitions() {
 // Definitions
 // ---------------------------------------------------------------------------
 
-test("ensurePublicAssistantSettingDefinitions is idempotent — switch and widget definitions register once", async () => {
+test("ensurePublicAssistantSettingDefinitions registers each assistant setting exactly once", async () => {
   const { settingsRepo, deps } = makeDeps();
   const input = { workspaceId: WORKSPACE, systemPrincipalId: "system-assistant-settings" };
 
@@ -89,11 +89,9 @@ test("ensurePublicAssistantSettingDefinitions is idempotent — switch and widge
   await ensurePublicAssistantSettingDefinitions(deps, input);
 
   const registered = (await settingsRepo.listActiveDefinitions({ workspaceId: WORKSPACE })).filter((d) => d.namespace === "site.assistant");
-  assert.equal(registered.length, 3);
-  assert.equal(registered[0].key, "public_enabled");
-  assert.equal(registered[1].key, "widget");
-  assert.equal(registered[2].key, "visitor_tools");
-  assert.deepEqual(registered[2].defaultValue, { version: 1, tools: {} });
+  assert.deepEqual(registered.map(({ key }) => key), ["block_credential_messages", "public_enabled", "widget", "visitor_tools"]);
+  assert.equal(registered[0].defaultValue, false);
+  assert.deepEqual(registered[3].defaultValue, { version: 1, tools: {} });
 });
 
 test("wcmp: widget defaults to React, persists per site, and switching does not enable the assistant", async () => {

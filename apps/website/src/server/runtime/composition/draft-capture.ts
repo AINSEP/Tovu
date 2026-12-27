@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { ToolInputError } from "@jini-ai/core";
-import { openLoopbackSiteServer } from "@jini-ai/diagnostics/web-evidence/published-page";
+import { openLoopbackSiteServer } from "@jini-ai/observability/web-evidence/published-page";
 import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
 import type { OpenOwnSite } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 
@@ -31,10 +31,11 @@ export function createDraftCaptureOpener(deps: DraftCaptureDeps): OpenOwnSite {
       themes: deps.themes,
       resolvePreviewPath: async ({ entryId, principalId }) =>
         draft.hold(await renderDraft({ deps, entryId, principalId: principalId ?? "" }, { themeId: optional.themeId })),
-      openLoopback: (_required, loopback) => openLoopbackSiteServer({ deps: {
-        createSiteApp: deps.createSiteApp,
-        createServer: (site) => createServer((req, res) => { if (!draft.answer(req, res)) site(req, res); }),
-      } }, loopback),
+      // Jini owns the loopback server; the draft answers its own paths ahead of the site app.
+      openLoopback: (_required, loopback) => openLoopbackSiteServer({ deps: { createSiteApp: (options) => {
+        const site = deps.createSiteApp(options);
+        return (req, res) => { if (!draft.answer(req, res)) site(req, res); };
+      } } }, loopback),
     })(required, optional);
   };
 }

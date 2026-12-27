@@ -4,10 +4,9 @@ import test from "node:test";
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
-import { LOST_FRONTEND_BINDING_MESSAGE } from "#src/assistant/lost-frontend-binding";
 import { createScopeToolRegistry } from "../agent-daemon-scope-tools.js";
 import express from "express";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
@@ -19,9 +18,14 @@ import { startTestServer } from "../../../__tests__/helpers/http-test-server.js"
  * @file Which tab a run may drive is read from the run's own `contextRef` by the scope's frontend
  * control. Exercises the real `createScopeToolRegistry` assembly and its real `@jini-ai/daemon/http`
  * frontend control: a bind token the daemon does not know (the tab outlived a restart) is reported
- * once and turns the run's page tools into the "reload the admin page" refusal, while an envelope
- * that is not JSON is not a second error (onStarted already fails that run for being malformed).
+ * once, while an envelope that is not JSON is not a second error (onStarted already fails that run
+ * for being malformed). Either way no tab is attached, so a page tool is refused before it can ask
+ * or reach a screen, and the refusal says so rather than reading as a permission denial.
  */
+
+const NO_TAB = "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content).";
+const noTabRefusal = (result: unknown, error = NO_TAB) => assert.deepEqual(result && typeof result === "object" ? { ...result, executionId: undefined } : result,
+  { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED", error });
 
 function scope(env: NodeJS.ProcessEnv = { TOVU_SITE_CALLBACK_ORIGIN: "http://127.0.0.1:9" }) {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
@@ -57,8 +61,7 @@ test("a bind token the daemon does not know is reported for that run and its pag
   // Why: Jini 0.7.13 throws a named FrontendBindingRefusal instead of a plain Error, so the log prefix is the error name.
   assert.match(errors[0] ?? "", new RegExp(`^\\[agent-daemon\\] run ${run.id}: could not bind to a frontend surface FrontendBindingRefusal: .*unknown or expired bind token`));
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
-  assert.equal(result.status, "failed");
-  assert.equal(result.status === "failed" ? result.error : undefined, LOST_FRONTEND_BINDING_MESSAGE);
+  noTabRefusal(result, "The admin tab lost its connection to the assistant after a server restart, so it cannot run this tool. Reload the admin page and try again.");
 });
 
 test("a contextRef that is not JSON binds no tab and reports no bind error", async t => {
@@ -68,9 +71,9 @@ test("a contextRef that is not JSON binds no tab and reports no bind error", asy
   frontendControl.bindOnStarted({ request: { contextRef: "{not json" }, run, lifecycle });
   assert.deepEqual(errors, []);
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
-  // An unbound run gets the recoverable "no tab connected" error, never the restart reload message.
-  assert.equal(result.status, "failed");
-  assert.match(result.status === "failed" ? result.error ?? "" : "", /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
+  // An unbound run gets the recoverable "no tab attached" error, never the restart reload message.
+  // The unknown-token case above instead tells the owner that the previous connection was lost.
+  noTabRefusal(result);
 });
 
 for (const [label, token] of [['missing', undefined], ['empty', ''], ['numeric', 7], ['null', null]] as const) {
@@ -81,8 +84,7 @@ for (const [label, token] of [['missing', undefined], ['empty', ''], ['numeric',
     try {
       frontendControl.bindOnStarted({ request: { contextRef: JSON.stringify({ principalId: 'owner', frontendBindToken: token }) }, run, lifecycle });
       const result = await executor.execute({ principal: { id: 'owner' }, run: { id: run.id }, toolId: 'page.scroll_to', input: { handle: 'top' } });
-      assert.equal(result.status, 'failed');
-      assert.match(result.status === 'failed' ? result.error ?? '' : '', /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
+      noTabRefusal(result);
       assert.deepEqual(errors, []);
     } finally { await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); }
   });

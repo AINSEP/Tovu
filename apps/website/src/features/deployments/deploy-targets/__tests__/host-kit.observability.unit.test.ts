@@ -44,8 +44,8 @@ test("a reachability probe is traced through the same fetch", async () => {
   const kit = createDeployHostKit({ observability: port, fetchFn: async () => new Response("ok", { status: 200 }) });
   assert.equal((await kit.checkDeploymentUrl("https://8.8.8.8/private-preview")).reachable, true);
   const [span] = exporter.getFinishedSpans();
-  assert.equal(span.name, "HEAD 8.8.8.8");
-  assertSpanOmits(span, ["private-preview"]);
+  assert.equal(span.name, "HEAD unknown");
+  assertSpanOmits(span, ["private-preview", "8.8.8.8"]);
 });
 
 test("a SigV4 client call is one span with the response status, never the signature or object key", async () => {
@@ -82,6 +82,6 @@ test("one safe span per outbound operation and none for sign", async () => {
   await kit.createSigV4Client({ accessKeyId: "AKIAFIXTURE", secretAccessKey: TOKEN, service: "s3", region: "us-east-1" }).sign("https://bucket.s3.amazonaws.com/private");
   const spans = exporter.getFinishedSpans();
   assert.equal(spans.length, 2);
-  assert.deepEqual(spans.map(span => span.name), ["GET api.deploy.example", "HEAD 8.8.8.8"]);
-  for (const span of spans) assertSpanOmits(span, [TOKEN, "AKIAFIXTURE", "private"]);
+  assert.deepEqual(spans.map(span => span.name), ["GET api.deploy.example", "HEAD unknown"]);
+  for (const span of spans) assertSpanOmits(span, [TOKEN, "AKIAFIXTURE", "private", "8.8.8.8"]);
 });

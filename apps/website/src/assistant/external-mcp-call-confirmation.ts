@@ -70,8 +70,8 @@ export function buildFederatedCallConfirmSpec(request: FederatedPolicyConfirmati
  * remembered grants; these CMS cards describe the real action instead of relabeling it a delete. */
 function actionConfirmSpec(spec: HumanConfirmSpec, request: FederatedPolicyConfirmationRequest): HumanConfirmSpec {
   const action = request.approvalClass;
-  if (action !== 'publish' && action !== 'trash' && action !== 'restore-over-existing') return spec;
-  return { ...spec, danger: action !== 'publish' };
+  if (action !== 'publish' && action !== 'spend' && action !== 'trash' && action !== 'restore-over-existing') return spec;
+  return { ...spec, danger: action !== 'publish' && action !== 'spend' };
 }
 
 /** Bind the parked MCP-UI exchange and CMS permission evaluator to Jini's approval lifecycle.

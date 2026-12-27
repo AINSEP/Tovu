@@ -19,14 +19,15 @@ export function scopeLiveChats({ env, pool, hold, revoke, persist }: {
   };
 }
 
-/** Every owner run names itself: Jini counts a run with no identity as a second person, which closes
- * every live chat on the site. Only a saved chat message may stay live; a routine or unsaved run gets a
- * chat id of its own, so it never closes the conversation's idle process. */
+/** Every owner run names itself, and any other run says `false`: Jini guesses an identity for a run that
+ * omits one and counts it as a second person, which closes every live chat on the site. Only a saved chat
+ * message may stay live; a routine or unsaved run gets a chat id of its own, so it never closes the
+ * conversation's idle process. */
 export function liveChatIdentity(run: {
   isOwner: boolean; runId: string; durableMessageId: string | undefined; conversationId: string | undefined; routine: unknown;
   workspaceId: string; principalId: string; siteName: string; alwaysOn: boolean;
-}): LiveChatRunInput | undefined {
-  if (!run.isOwner) return undefined;
+}): LiveChatRunInput | false {
+  if (!run.isOwner) return false;
   const savedChat = run.durableMessageId && !run.routine ? run.conversationId : undefined;
   return { workspaceId: run.workspaceId, principalId: run.principalId, chatId: savedChat || `run:${run.runId}`, label: run.siteName,
     alwaysOn: Boolean(savedChat) && run.alwaysOn };

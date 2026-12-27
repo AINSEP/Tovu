@@ -3,8 +3,8 @@ import test from "node:test";
 import { chromium as nativeChromium } from "playwright";
 
 import { importPlaywrightChromium, playwrightModuleLoader } from "../playwright-loader.js";
-import type { PlaywrightLike } from "@jini-ai/diagnostics/web-evidence/playwright";
-import { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
+import type { PlaywrightLike } from "@jini-ai/observability/web-evidence/playwright";
+import { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/observability/web-evidence/playwright";
 
 test("the host loader adapts Playwright contexts and copies readonly launch arguments", async t => {
   const launches: Array<Parameters<PlaywrightLike["chromium"]["launch"]>[0]> = [];

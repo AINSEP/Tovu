@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("the live credential port reads and saves through the authenticated API", async () => {
   const saved = { ...UNSET_ADMIN_EXECUTION_CREDENTIAL, isSet: true, masked: "••••tail" };
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
-    expect(url).toBe("/api/admin/v1/workspaces/workspace-local/assistant/execution-credential");
+    expect(url).toBe("/api/admin/v1/workspaces/workspace-local/assistant/execution-credential?");
     expect(init.credentials).toBe("same-origin");
     if (init.method === "GET") return new Response(JSON.stringify({ data: UNSET_ADMIN_EXECUTION_CREDENTIAL }));
     expect(init.method).toBe("PUT");

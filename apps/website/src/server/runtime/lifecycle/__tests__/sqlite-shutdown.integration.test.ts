@@ -32,24 +32,20 @@ for (const role of ["owner", "workspace-client"] as const) {
         } });
         const bootWork = deps => Object.entries(deps).filter(([key]) => key.endsWith('Ready')).map(([, work]) => work);
         await Promise.all(bootWork(deps));
+        // The daemon client opens no database: the site keeps owning every store while it is attached.
+        let client;
         if (${JSON.stringify(role)} === 'workspace-client') {
           const workspaceId = deps.workspaceId;
-          await store.close();
           const snapshot = { workspaceId, ownerPrincipalId: await deps.ownerPrincipalId, siteBinding: deps.siteBinding,
             siteStoragePaths: deps.siteStoragePaths, traceEnabled: false, traceCapture: 'metadata' };
-          const { openSiteDbClient } = await import(${JSON.stringify(new URL("../../../../platform/db/client/open-site-db-client.ts", import.meta.url).href)});
-          deps = await createAgentDaemonCoreDeps({ env: { TOVU_WORKSPACE: workspaceId, TOVU_SITE_LISTENER_ORIGIN: 'http://127.0.0.1:1' }, token: 'test-private' }, {
-            dbPath: ${JSON.stringify(contentPath)}, storage: { kind: 'sqlite' },
+          client = await createAgentDaemonCoreDeps({ env: { TOVU_WORKSPACE: workspaceId, TOVU_SITE_LISTENER_ORIGIN: 'http://127.0.0.1:1' }, token: 'test-private' }, {
             fetch: async (_url, init) => Response.json({ value: JSON.parse(init.body).operation === 'bootstrap' ? snapshot : null }),
-            openClient: async (required, optional) => { const client = await openSiteDbClient(required, optional); store = client; return client; },
           });
-          // A retained client owns connections only; the shutdown adapter also needs the storage label.
-          store = { ...store, storage: { kind: 'sqlite' }, close: deps.close };
-          await Promise.all(bootWork(deps));
+          await Promise.all(bootWork(client));
         }
         const server = createServer((_request, response) => response.end('ready'));
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-        closeStoreOnShutdown({ store, onShutdown: () => {}, logger: { info: () => {}, warn: () => {}, error: () => {} } }, {
+        closeStoreOnShutdown({ store, onShutdown: () => client?.close(), logger: { info: () => {}, warn: () => {}, error: () => {} } }, {
           bootWork: () => bootWork(deps),
           stopServing: () => stopServingWithinGrace({ server, workers: [] }),
         });

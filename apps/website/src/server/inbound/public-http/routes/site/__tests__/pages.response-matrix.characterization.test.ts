@@ -324,12 +324,12 @@ test("security header: plugin-export hosts are added to the page's report-only p
   pin("plugin-export hosts: row", after.row);
 });
 
-test("route table: five GET routes in registration order", () => {
+test("route table: six GET routes in registration order", () => {
   const routes: string[] = [];
   const app = { get: (path: string | RegExp, ...handlers: unknown[]) => { routes.push(`${typeof path === "string" ? path : path.toString()} (${handlers.length})`); } };
   registerSiteRoutes({ app: app as never, deps: createRouteDeps() }, {});
   pin("route table", routes);
-  assert.equal(routes.length, 5);
+  assert.equal(routes.length, 6);
 });
 
 /** Wraps every repository in `deps` so each call is logged as `<dep>.<method>`. */
@@ -396,4 +396,33 @@ test("static export skips form-token registration and member script", async (t) 
   assert.equal(issued, 1);
   assert.equal(exported.attemptIds.length, 0);
   assert.doesNotMatch(exported.body, /<script data-tovu-member-auth>/);
+});
+
+test("static pages omit undeclared remote scripts and keep that response private", async (t) => {
+  const fixture = theme();
+  fixture.pages.about = page(
+    '<main>About this site</main><script src="/assets/local.js"></script><script src="//remote.example/external.js"></script>',
+  );
+  const baseUrl = await startTestServer(createApp(siteDeps({ themes: [fixture] })), t);
+  for (const headers of [{}, STATIC_EXPORT]) {
+    const response = await fetch(`${baseUrl}/about`, { headers });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const html = await response.text();
+    assert.match(html, /About this site/);
+    assert.ok(html.includes("/assets/local.js"));
+    assert.ok(!html.includes("remote.example/external.js"));
+  }
+});
+
+test("a declared static region keeps its fallback when widget bindings are unavailable", async (t) => {
+  const fixture = theme();
+  fixture.manifest.regions = ["footer"];
+  fixture.pages.about = page(`<footer data-embed-config='{"type":"region","key":"footer"}'>Fallback footer</footer>`);
+  const deps = siteDeps({ themes: [fixture], widgetBindingRepo: undefined });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const response = await fetch(`${baseUrl}/about`);
+
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Fallback footer/);
 });

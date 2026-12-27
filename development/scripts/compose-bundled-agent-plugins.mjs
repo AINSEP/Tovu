@@ -23,6 +23,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { SELECTED_AGENT_PLUGIN_PACKAGES } from '../../apps/website/src/features/agent-plugins/bundled-catalog.ts';
+import { projectBundledAgentPluginPolicy } from './project-bundled-agent-plugin-policy.ts';
+import { projectBundledAgentPluginMcp } from './project-bundled-agent-plugin-mcp.ts';
 import { stageSelectedAgentPluginAssets } from './stage-selected-agent-plugin-assets.ts';
 
 /** `cpSync` filter for runtime content: `__tests__` folders hold test fixtures that import repo
@@ -137,6 +139,8 @@ function addSelectedPackages({ repoRoot, selection, composed, packagesRoot }, { 
       throw new Error(`Agent plugin '${pluginId}' is both in content/agent-plugins and in a selected package; keep one copy.`);
     }
     renameSync(path.join(packagesRoot, pluginId), target);
+    projectBundledAgentPluginMcp({ pluginDir: target });
+    projectBundledAgentPluginPolicy({ repoRoot, pluginDir: target, pluginId });
   }
 }
 

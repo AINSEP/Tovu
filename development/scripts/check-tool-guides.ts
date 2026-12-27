@@ -16,9 +16,8 @@
  * name a registered tool in prose; each is classified by hand in the sources file (`guide` joins C,
  * `not-guide` carries a reason). The pass never fails the check and never classifies a call itself.
  *
- * REPORT-ONLY: exits 0 whatever it finds, like every gate while CI is off. `--strict` exits 1 when a
- * declared guide module is missing, a sources entry is malformed, or a candidate file is unclassified.
- * Named tools and unknown calls never fail it.
+ * Unknown calls in declared guides fail the check. `--strict` also fails for missing guides,
+ * malformed source entries, and unclassified candidates.
  *
  * Usage: env -u TOVU_ADMIN_PASSWORD TOVU_DB=memory node --import tsx development/scripts/check-tool-guides.ts [--strict] [--json]
  * Jini is read from `../Jini` (a sibling checkout), or from $JINI_DIR. A source ref written
@@ -152,7 +151,10 @@ async function main(): Promise<void> {
   writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
   if (args.has("--json")) console.log(JSON.stringify(report, null, 2));
   else printSummary({ report, byKind: countByKind(scan.named), guideCount: guides.length });
-  process.exit(args.has("--strict") && (problems.length > 0 || unclassified.length > 0) ? 1 : 0);
+  // Declared guides are instructions the model can act on immediately.
+  const hasUnknownGuideCalls = scan.unknownCalls.some((call) => call.kind === "guide");
+  const hasStrictProblems = args.has("--strict") && (problems.length > 0 || unclassified.length > 0);
+  process.exit(hasUnknownGuideCalls || hasStrictProblems ? 1 : 0);
 }
 
 /** B's files are claimed: they are scanned as MCP-local text, not as candidates. */

@@ -6,16 +6,29 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemorySettingsRepo } from "@jini-ai/core/settings";
 import { createAgentDaemonCoreDeps } from "../agent-daemon-core-deps.js";
-import type { ImportSiteDbDriver, ResolvePostgresConnectionString, SiteDbClient, SiteDbDrivers } from "#src/platform/db/client/open-site-db-client";
+import { openSiteDbClient, type ImportSiteDbDriver, type SiteDbDrivers } from "#src/platform/db/client/open-site-db-client";
+
+import { resolvePostgresConnectionString } from "../storage-secret.js";
 
 function fixture() {
   const calls: { operation: string; input: unknown }[] = [];
   const snapshot = { workspaceId: "ws", ownerPrincipalId: "owner", siteBinding: { dir: tmpdir(), name: "site" },
     siteStoragePaths: { contentDbPath: ":memory:", mediaUploadsDir: tmpdir(), chatAttachmentsDir: tmpdir() },
     traceCapture: "full", traceEnabled: true };
+  const sessions = new Map<string, string>();
+  const approvals = new Set<string>();
   const fetcher: typeof fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as { operation: string; input: unknown };
     calls.push(body);
+    const input = body.input as { conversationId?: string; agentId?: string; sessionId?: string; key?: unknown };
+    const sessionKey = JSON.stringify([input.conversationId, input.agentId]);
+    if (body.operation === "sessionSet") {
+      assert.ok(typeof input.sessionId === "string");
+      sessions.set(sessionKey, input.sessionId);
+    }
+    if (body.operation === "sessionGet") return Response.json({ value: sessions.get(sessionKey) ?? null });
+    if (body.operation === "approvalGrant") approvals.add(JSON.stringify(input.key));
+    if (body.operation === "approvalHas") return Response.json({ value: approvals.has(JSON.stringify(input)) });
     if (body.operation === "bootstrap") return Response.json({ value: snapshot });
     if (body.operation === "getEffective") return Response.json({ value: { value: "fresh instructions", sourceLayer: "workspace" } });
     return Response.json({ value: null });
@@ -25,8 +38,7 @@ function fixture() {
 
 test("memory daemon composition does not build site route dependencies", async () => {
   const f = fixture();
-  const deps = await createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { fetch: f.fetcher,
-    openClient: async () => assert.fail("memory must never open a database client") });
+  const deps = await createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { fetch: f.fetcher });
   try {
     assert.equal(deps.workspaceId, "ws");
     assert.equal(await deps.ownerPrincipalId, "owner");
@@ -54,23 +66,21 @@ test("memory daemon composition does not build site route dependencies", async (
 
 for (const kind of ["sqlite", "pglite", "postgres"] as const) {
   test(`only the configured database driver loads: ${kind}`, async () => {
-    const f = fixture();
-    delete (f.env as NodeJS.ProcessEnv).TOVU_DB;
     const dir = mkdtempSync(path.join(tmpdir(), "daemon-core-driver-"));
     const dbPath = path.join(dir, "content.db");
     writeFileSync(dbPath, ""); writeFileSync(path.join(dir, "chat.db"), "");
-    f.snapshot.siteStoragePaths.contentDbPath = dbPath;
     const loaded: string[] = [];
     let closes = 0;
     const kernel = { lockKey: () => "fixture", dialect: kind === "sqlite" ? "sqlite" : "postgres", transport: kind === "sqlite" ? "better-sqlite3" : kind === "postgres" ? "node-postgres" : "pglite-socket", close: async () => { closes++; } };
     const drivers = { sqlite: { openSqliteFileKernel: () => kernel }, pglite: { openPgliteSocketKernel: () => kernel },
       postgres: { openPostgresKernel: () => kernel } } as unknown as SiteDbDrivers;
     const importDriver: ImportSiteDbDriver = async ({ kind: selected }) => { loaded.push(selected); return drivers[selected]; };
-    const deps = await createAgentDaemonCoreDeps({ env: { ...f.env, TOVU_PG_SOCKET: "/test/socket" }, token: "private" }, {
-      fetch: f.fetcher, storage: kind === "postgres" ? { kind, secretRef: { env: "TEST_DATABASE_URL" } } : { kind },
-      importDriver, resolvePostgresConnectionString: async () => "postgres://test.invalid/db",
-    });
-    await deps.close(); await deps.close();
+    const deps = await openSiteDbClient({
+      dbPath, chatDbPath: path.join(dir, "chat.db"),
+      storage: kind === "postgres" ? { kind, secretRef: { env: "TEST_DATABASE_URL" } } : { kind },
+      resolvePostgresConnectionString: async () => "postgres://test.invalid/db",
+    }, { env: { TOVU_PG_SOCKET: path.join(dir, "socket") }, importDriver });
+    await deps.close();
     assert.deepEqual(loaded, [kind]);
     assert.equal(closes, kind === "sqlite" ? 2 : 1);
     rmSync(dir, { recursive: true, force: true });
@@ -79,29 +89,23 @@ for (const kind of ["sqlite", "pglite", "postgres"] as const) {
 
 test("a retained resource closes on composition failure and shutdown", async () => {
   const f = fixture();
-  delete (f.env as NodeJS.ProcessEnv).TOVU_DB;
-  let closed = 0;
-  const kernel = { lockKey: () => "fixture", dialect: "sqlite", transport: "better-sqlite3" };
-  const client = { content: kernel, chat: kernel, close: async () => { closed++; } } as unknown as SiteDbClient;
-  await assert.rejects(createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { fetch: f.fetcher,
-    openClient: async () => client, onStoreOpened: () => { throw new Error("shutdown registration failed"); } }), /shutdown registration failed/);
-  assert.equal(closed, 1);
+  await assert.rejects(createAgentDaemonCoreDeps({ env: f.env, token: "private" }, {
+    fetch: f.fetcher, onResourceOpened: () => { throw new Error("shutdown registration failed"); },
+  }), /shutdown registration failed/);
+  assert.equal(f.calls.filter(call => call.operation === "telemetryFlush").length, 1);
 });
 
 for (const scenario of [
   { field: "TOVU_WORKSPACE", value: "another-workspace", message: "the daemon workspace does not match its site server" },
   { field: "TOVU_SITE_DIR", value: path.join(tmpdir(), "another-site"), message: "the daemon directory does not match its site server" },
 ] as const) {
-  test(`daemon refuses a bootstrap snapshot that disagrees with ${scenario.field} before opening storage`, async () => {
+  test(`daemon refuses a bootstrap snapshot that disagrees with ${scenario.field} before registering resources`, async () => {
     const f = fixture();
     const opened: string[] = [];
     await assert.rejects(createAgentDaemonCoreDeps({
       env: { TOVU_SITE_LISTENER_ORIGIN: f.env.TOVU_SITE_LISTENER_ORIGIN, [scenario.field]: scenario.value },
       token: "private",
-    }, { fetch: f.fetcher, openClient: async () => {
-      opened.push("retained database");
-      throw new Error("storage should not be reached");
-    } }), error => error instanceof Error && error.message.includes(scenario.message));
+    }, { fetch: f.fetcher, onResourceOpened: () => opened.push("daemon resource") }), error => error instanceof Error && error.message.includes(scenario.message));
     assert.deepEqual(f.calls, [{ operation: "bootstrap", input: {} }]);
     assert.deepEqual(opened, []);
   });
@@ -130,17 +134,15 @@ test("daemon telemetry preserves event order and bounds a slow site's queue", as
   assert.equal(warning.mock.callCount(), 2, "overflow must be observable");
 });
 
-test("a slow telemetry drain cannot keep the daemon database client open", async t => {
+test("a slow telemetry drain cancels the site request at the shutdown deadline", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(console, "warn", () => {});
-  const f = fixture(); delete (f.env as NodeJS.ProcessEnv).TOVU_DB;
-  let closed = 0;
-  const kernel = { lockKey: () => "fixture", dialect: "sqlite", transport: "better-sqlite3" };
-  const client = { content: kernel, chat: kernel, close: async () => { closed++; } } as unknown as SiteDbClient;
-  const deps = await createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { openClient: async () => client, fetch: async (url, init) => {
+  const f = fixture();
+  let cancelled = 0;
+  const deps = await createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { fetch: async (url, init) => {
     const { operation } = JSON.parse(String(init?.body)) as { operation: string };
     if (operation === "telemetryCapture") return new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      init?.signal?.addEventListener("abort", () => { cancelled++; reject(new Error("aborted")); }, { once: true });
     });
     return f.fetcher(url, init);
   } });
@@ -149,7 +151,7 @@ test("a slow telemetry drain cannot keep the daemon database client open", async
   const closing = deps.close();
   t.mock.timers.tick(1_000);
   await closing;
-  assert.equal(closed, 1);
+  assert.equal(cancelled, 1);
 });
 
 test("the callback origin wins over the listener origin, a trace sink exists only when tracing is enabled, and no origin at all refuses before any request", async () => {
@@ -173,29 +175,22 @@ test("the callback origin wins over the listener origin, a trace sink exists onl
 
 test("a composition failure whose cleanup also fails logs the cleanup error and rethrows the composition error", async t => {
   const f = fixture();
-  delete (f.env as NodeJS.ProcessEnv).TOVU_DB;
-  const kernel = { lockKey: () => "fixture", dialect: "sqlite", transport: "better-sqlite3" };
-  const client = { content: kernel, chat: kernel, close: async () => { throw new RangeError("client close refused"); } } as unknown as SiteDbClient;
   const logged = t.mock.method(console, "error", () => {});
-  await assert.rejects(createAgentDaemonCoreDeps({ env: f.env, token: "private" }, { fetch: f.fetcher,
-    openClient: async () => client, onStoreOpened: () => { throw new Error("shutdown registration failed"); } }), /shutdown registration failed/);
+  await assert.rejects(createAgentDaemonCoreDeps({ env: f.env, token: "private" }, {
+    fetch: async (url, init) => {
+      if (JSON.parse(String(init?.body)).operation === "telemetryFlush") throw new RangeError("site refused telemetry drain");
+      return f.fetcher(url, init);
+    },
+    onResourceOpened: () => { throw new Error("shutdown registration failed"); },
+  }), /shutdown registration failed/);
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0]!.arguments[0], "[agent-daemon] Could not close the failed composition");
   assert.match(String(logged.mock.calls[0]!.arguments[1]), /^RangeError/, "the cleanup failure, not the composition error, is described");
 });
 
-test("without an injected resolver, the database client resolves a Postgres secret reference from the daemon's env", async () => {
-  const f = fixture();
-  let resolver: ResolvePostgresConnectionString | undefined;
-  const env = { TOVU_SITE_LISTENER_ORIGIN: "http://127.0.0.1:1234", TEST_DAEMON_DATABASE_URL: "postgres://daemon.invalid/content" };
-  const deps = await createAgentDaemonCoreDeps({ env, token: "private" }, { fetch: f.fetcher, openClient: async (input) => {
-    resolver = input.resolvePostgresConnectionString;
-    const kernel = { lockKey: () => "fixture", dialect: "sqlite", transport: "better-sqlite3" };
-    return { content: kernel, chat: kernel, close: async () => {} } as unknown as SiteDbClient;
-  } });
-  try {
-    assert.ok(resolver);
-    assert.equal(await resolver({ storage: { kind: "postgres", secretRef: { env: "TEST_DAEMON_DATABASE_URL" } }, siteDir: tmpdir() }, {}), "postgres://daemon.invalid/content");
-    await assert.rejects(resolver({ storage: { kind: "postgres", secretRef: { env: "UNSET_DAEMON_DATABASE_URL" } }, siteDir: tmpdir() }, {}), /UNSET_DAEMON_DATABASE_URL, which is not set/);
-  } finally { await deps.close(); }
+test("the site resolves a Postgres secret reference from its environment", async () => {
+  const env = { TEST_DATABASE_URL: "postgres://site.invalid/content" };
+  const required = { storage: { kind: "postgres" as const, secretRef: { env: "TEST_DATABASE_URL" } }, siteDir: tmpdir() };
+  assert.equal(await resolvePostgresConnectionString(required, { env }), "postgres://site.invalid/content");
+  await assert.rejects(resolvePostgresConnectionString(required, { env: {} }), /TEST_DATABASE_URL, which is not set/);
 });

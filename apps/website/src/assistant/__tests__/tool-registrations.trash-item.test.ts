@@ -416,7 +416,7 @@ test("an entityType with no registered Trash adapter is refused with an exact er
   // proves rejection before any read or permission check (see `withRealTrashRegistry`).
   await assert.rejects(call(tool(registrations, TRASH_ITEM_TOOL_ID), { entityType: "unknown-kind", entityId: "post-1" }), {
     message:
-      "trash_item: 'unknown-kind' is not a kind of thing the Trash can hold. Expected one of: post, comment, media, redirect, widget, theme, form, form_submission, menu, term, taxonomy. Nothing was changed.",
+      "trash_item: 'unknown-kind' is not a kind of thing the Trash can hold. Expected one of: post, comment, media, redirect, widget, theme, webhook_subscription, entry, form, form_submission, menu, term, taxonomy. Nothing was changed.",
   });
   assert.deepEqual(authorizeCalls, []);
   assert.deepEqual(await trashRows(routeDeps), []);
@@ -435,7 +435,7 @@ test("the entityType check reads the live adapter map at CALL time, not a list c
   // Delegate, generic and `user` kinds remain available; only `post` is removed by this probe.
   await assert.rejects(call(trashItem, { entityType: "post", entityId: "post-1" }), {
     message:
-      "trash_item: 'post' is not a kind of thing the Trash can hold. Expected one of: comment, media, redirect, widget, theme, form, form_submission, menu, term, taxonomy, user. Nothing was changed.",
+      "trash_item: 'post' is not a kind of thing the Trash can hold. Expected one of: comment, media, redirect, widget, theme, webhook_subscription, entry, form, form_submission, menu, term, taxonomy, user. Nothing was changed.",
   });
   assert.equal((await routeDeps.postRepo.findById({ workspaceId: routeDeps.workspaceId, id: "post-1" }))?.deletedAt, null);
 });
@@ -762,7 +762,7 @@ test("menu Trash checks the panel version and reuses reversible removal with the
   const [registration] = deriveTrashItemRegistrations({ registrations: [], routeDeps: h.routeDeps });
   const trash = applyToolApprovalPolicy({ registration, surfaces: h.surfaces });
   const input = { entityType: "menu", entityId: "m1" };
-  await assert.rejects(call(trash, { ...input, expectedVersion: 1 }), /changed.*get_page_context/);
+  await assert.rejects(call(trash, { ...input, expectedVersion: 1 }), /This item changed since it was opened, so nothing was changed\. Open it again to see the latest version, then retry\./);
   const rows = async () => (await h.routeDeps.trash.list({ workspaceId: h.routeDeps.workspaceId, now: NOW, limit: 50 })).items;
   assert.deepEqual(await rows(), []);
   await call(trash, { ...input, expectedVersion: 2 });

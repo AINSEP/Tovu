@@ -715,7 +715,9 @@ describe("remount / re-navigation — same QueryClient shared across visits", ()
         <Panel />
       </FetchQueryProvider>
     );
+    // The cached copy paints at once, so "loaded" is already true; the re-read is what is measured.
     await waitFor(() => expect(screen.getByTestId("loaded").textContent).toBe("yes"));
+    await expectRequests(calls, [`GET ${ADMIN}/content-types`, `GET ${ADMIN}/entries?type=recipe`]);
     const visit2 = calls.length;
 
     logRow("collections", `entry editor reopen visit 1=${visit1} requests`, []);
@@ -723,13 +725,13 @@ describe("remount / re-navigation — same QueryClient shared across visits", ()
     // eslint-disable-next-line no-console
     console.log(`MEASURE\tcollections\tdetail-panel reopen cost: visit2Requests=${visit2}`);
     expect(visit1).toBeGreaterThan(0);
-    // Owner decision (TM-TOVU-2026-08-12-A, Jini's retained `staleTime: 0 -> 10_000`
-    // default change): under the OLD `staleTime: 0` default this was 3 — reopening the SAME record
-    // refetched all 3 of the combined load's requests again, identical to a first open (see this
-    // same file's git history for the pre-change number). Now 0: the cache entry survives the
-    // close/reopen and is still fresh. Same regression-guard reasoning as the redirects remount test
-    // above — if this goes back to 3, `staleTime` regressed or something else is forcing a refetch.
-    expect(visit2).toBe(0);
+    // Jini 0.7.49 reads an entry with `staleTime: 0` on purpose ("A reopened collection entry shows its
+    // current status and content": writes do not invalidate that key, so a reopen within the 10 s default
+    // freshness window painted an entry published a moment earlier as a draft). So, unlike the redirects
+    // remount above (default staleTime, 0 requests), reopening the SAME record re-reads both of the
+    // combined load's requests, the same two a first open makes. The exact list above is the guard: it
+    // fails if the re-read is dropped (stale status comes back) or doubled.
+    expect(visit2).toBe(2);
   });
 
   it("media: close the edit-metadata panel and reopen the SAME item — control case, no query of its own", async () => {

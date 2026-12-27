@@ -1,3 +1,4 @@
+import { useRowActionGuard } from "@/hooks/use-row-action-guard.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import * as folderZipModule from "@jini-ai/agent-plugins/folder-zip";
 import { FolderZipError } from "@jini-ai/agent-plugins/core/folder-zip-error";
@@ -29,5 +30,11 @@ export const folderZipPort: FolderZipPort = { ...folderZipModule, FolderZipError
 export function useWiredPlugins(): PluginsController {
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
-  return usePlugins({ port: defaultPluginsPort, installPort: defaultPluginInstallPort, locale, t, translate, isApiError, folderZip: folderZipPort, rules: pluginRules });
+  const guard = useRowActionGuard();
+  const controller = usePlugins({ port: defaultPluginsPort, installPort: defaultPluginInstallPort, locale, t, translate, isApiError, folderZip: folderZipPort, rules: pluginRules });
+  return {
+    ...controller,
+    onToggleEnabled: plugin => guard({ row: plugin.id, run: () => controller.onToggleEnabled(plugin) }),
+    onRemovePlugin: plugin => guard({ row: plugin.id, run: () => controller.onRemovePlugin(plugin) }),
+  };
 }

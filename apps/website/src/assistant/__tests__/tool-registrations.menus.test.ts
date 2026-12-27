@@ -486,7 +486,7 @@ test("assigning the current menu checks the displayed version before displacing 
   const { id } = await seedMenu(deps);
   const assign = wired("menus_assign_location", deps);
   await assign.handler(executionContext({ menuId: id, locationKey: "primary", expectedVersion: 1 }));
-  await assert.rejects(() => assign.handler(executionContext({ menuId: id, locationKey: "footer", expectedVersion: 1 })), /changed.*get_page_context/);
+  await assert.rejects(() => assign.handler(executionContext({ menuId: id, locationKey: "footer", expectedVersion: 1 })), /This item changed since it was opened, so nothing was changed\. Open it again to see the latest version, then retry\./);
   assert.equal((await menuRepo.findById({ workspaceId: WORKSPACE_ID, id }))?.version, 2);
   assert.equal(await navLocationBindingRepo.findByLocation({ workspaceId: WORKSPACE_ID, locationKey: "footer" }), null);
 });

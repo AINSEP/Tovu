@@ -1,3 +1,5 @@
+import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
+import { disposableFilesSweep } from "./retention-policies/disposable-files.js";
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { createCleanupPreviewStore, createRetentionRunner } from "@jini-ai/platform/retention";
 import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
@@ -8,6 +10,7 @@ import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention, type 
 import { createMediaBytesPolicy } from "./retention-policies/media-bytes.js";
 import { mediaBytesDeps, servingRecoveryArtifacts } from "./retention-policies/media-bytes-deps.js";
 import { servingStoragePaths, type SiteStoragePort } from "./modules/storage-routes.js";
+import { withLowSpaceWarning } from "#src/features/storage/low-space";
 import { measureSiteStorage } from "#src/features/storage/measure";
 import { stat, unlink } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -165,6 +168,14 @@ function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteD
     ? startSiteRetention({
       createRunner: createRetentionRunner, clock: Date, scheduler: globalThis,
       policiesForSignal: signal => siteRetentionPolicies({ registry: routeDeps.siteShareBackend?.registry, fs: { stat, unlink }, clock: { now: () => routeDeps.clock.nowMs() }, signal, reportError: reportRetentionError, databaseCopies: servingDatabaseCopies({ contentDbPath: routeDeps.siteStoragePaths.contentDbPath }) }),
+      scheduledSweepForSignal: signal => disposableFilesSweep({
+        siteDir: routeDeps.siteBinding.dir, clock: Date, signal, reportError: reportRetentionError, log: console.log,
+        readDays: async () => {
+          await routeDeps.settingsUiTabsReady;
+          const setting = await routeDeps.getEffective({ deps: { repo: routeDeps.settingsRepo }, ...DISPOSABLE_RETENTION, scopeContext: { workspaceId: routeDeps.workspaceId } });
+          return setting?.value;
+        },
+      }),
       // Report-only (P11 ST-11b.T): the media-bytes policy measures on every pass and has no sweep.
       reportOnlyForSignal: signal => routeDeps.contentKernel === undefined ? [] : [createMediaBytesPolicy(mediaBytesDeps({ workspaceId: routeDeps.workspaceId, kernel: routeDeps.contentKernel as KyselyKernel<unknown>, mediaRepo: routeDeps.mediaRepo, blobStore: routeDeps.blobStore, clock: routeDeps.clock, signal, shareTransfers: routeDeps.siteShareBackend, recoveryArtifacts: servingRecoveryArtifacts({ restorePoints: routeDeps.restorePointsRepo, contentDbPath: routeDeps.siteStoragePaths.contentDbPath }, {}) }, {}), {})],
       // P11 ST-7c.T, staged dark: the free-page reclaim runs only when the host binds `dbFreePages`, which no
@@ -175,7 +186,7 @@ function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteD
     }, { observability: routeDeps.observability })
     : undefined;
   const siteStorage: SiteStoragePort | undefined = siteRetention && {
-    measure: () => measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }),
+    measure: async () => withLowSpaceWarning({ report: await measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }) }),
     runOnce: siteRetention.runOnce, lastPass: siteRetention.lastReport,
     // One grant store for the HTTP cleanup route and the assistant tool (Codex FIX 5).
     cleanupPreviews: createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() }),

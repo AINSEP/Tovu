@@ -34,6 +34,7 @@ import { VISITOR_TOOLS_DICT } from "./visitor-tools-i18n";
 import { createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
   es: {
+    "Choose an AI agent": "Elegir un agente de IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Permitir eliminaciones permanentes desde el chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Desactivado por defecto. Solo se permiten las herramientas marcadas. Cada eliminación requiere confirmación humana de los destinos exactos. Prefiere la Papelera.",
@@ -56,6 +57,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Eliminar una credencial guardada de proveedor personalizado",
     "Delete a local site from Trash": "Eliminar un sitio local de la papelera",
     "Delete a saved media provider credential": "Eliminar una credencial guardada de un proveedor de medios",
+    "Remove an installed skill": "Quitar una skill instalada",
     "Delete a saved deployment provider credential": "Eliminar una credencial guardada de proveedor de despliegue",
     "Delete a saved source control credential": "Eliminar una credencial guardada de control de versiones",
     "Delete a webhook subscription": "Eliminar una suscripción de webhook",
@@ -139,8 +141,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Check status": "Comprobar estado",
 
     // Roadmap tab
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Estos controles del operador están planificados pero no implementados. Nada de lo siguiente está activo: activar el asistente hoy significa ejecutarlo sin límite de costo, sin limitación de frecuencia por visitante y sin una vista de actividad en vivo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Estos controles del operador están planificados pero no implementados. Nada de lo siguiente está activo: activar el asistente hoy significa ejecutarlo sin límite de costo y sin una vista de actividad en vivo.",
     "Token / cost budget caps": "Límites de presupuesto de tokens/costo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Topes de gasto por día y por conversación, con el asistente desactivándose solo cuando se agota un tope. Hasta que esto exista, el interruptor de arriba es el único control de gasto.",
@@ -150,6 +152,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "No implementado",
   },
   id: {
+    "Choose an AI agent": "Pilih agen AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Izinkan penghapusan permanen dari chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Nonaktif secara default. Hanya alat yang dicentang yang diizinkan. Setiap penghapusan tetap memerlukan konfirmasi manusia atas sasaran yang tepat. Utamakan Sampah.",
@@ -172,6 +175,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Hapus kredensial penyedia kustom yang disimpan",
     "Delete a local site from Trash": "Hapus situs lokal dari Sampah",
     "Delete a saved media provider credential": "Hapus kredensial penyedia media yang disimpan",
+    "Remove an installed skill": "Hapus skill yang terpasang",
     "Delete a saved deployment provider credential": "Hapus kredensial penyedia deployment yang disimpan",
     "Delete a saved source control credential": "Hapus kredensial kontrol sumber yang disimpan",
     "Delete a webhook subscription": "Hapus langganan webhook",
@@ -238,8 +242,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Tempel kunci Anda, periksa dengan Tampilkan, lalu tekan Simpan kunci.",
     "Loading execution settings…": "Memuat pengaturan eksekusi…",
     "Saved.": "Tersimpan.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Kontrol operator ini direncanakan tetapi belum diterapkan. Tidak ada yang di bawah ini aktif — mengaktifkan asisten hari ini berarti menjalankannya tanpa batas biaya, tanpa pembatasan laju per pengunjung, dan tanpa tampilan aktivitas langsung.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Kontrol operator ini direncanakan tetapi belum diterapkan. Tidak ada yang di bawah ini aktif — mengaktifkan asisten hari ini berarti menjalankannya tanpa batas biaya dan tanpa tampilan aktivitas langsung.",
     "Token / cost budget caps": "Batas anggaran token / biaya",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Batas pengeluaran per hari dan per percakapan, dengan asisten menonaktifkan dirinya sendiri saat batas habis. Hingga fitur ini ada, sakelar di atas adalah satu-satunya kontrol pengeluaran.",
@@ -249,6 +253,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Belum diterapkan",
   },
   de: {
+    "Choose an AI agent": "KI-Agenten auswählen",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Dauerhafte Löschungen im Chat erlauben",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Standardmäßig aus. Nur markierte Werkzeuge sind erlaubt. Jede Löschung erfordert eine menschliche Bestätigung der genauen Ziele. Papierkorb bevorzugen.",
@@ -271,6 +276,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Gespeicherte Zugangsdaten eines eigenen Anbieters löschen",
     "Delete a local site from Trash": "Eine lokale Website aus dem Papierkorb löschen",
     "Delete a saved media provider credential": "Gespeicherte Zugangsdaten eines Medienanbieters löschen",
+    "Remove an installed skill": "Installierten Skill entfernen",
     "Delete a saved deployment provider credential": "Gespeicherte Zugangsdaten eines Bereitstellungsanbieters löschen",
     "Delete a saved source control credential": "Gespeicherte Zugangsdaten der Versionsverwaltung löschen",
     "Delete a webhook subscription": "Ein Webhook-Abonnement löschen",
@@ -337,8 +343,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Fügen Sie Ihren Schlüssel ein, prüfen Sie ihn mit Anzeigen und klicken Sie dann auf Schlüssel speichern.",
     "Loading execution settings…": "Ausführungseinstellungen werden geladen…",
     "Saved.": "Gespeichert.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Diese Bedienerkontrollen sind geplant, aber nicht implementiert. Nichts davon ist derzeit aktiv — den Assistenten heute zu aktivieren bedeutet, ihn ohne Kostenobergrenze, ohne besucherbezogene Ratenbegrenzung und ohne Live-Aktivitätsansicht zu betreiben.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Diese Bedienerkontrollen sind geplant, aber nicht implementiert. Nichts davon ist derzeit aktiv — den Assistenten heute zu aktivieren bedeutet, ihn ohne Kostenobergrenze und ohne Live-Aktivitätsansicht zu betreiben.",
     "Token / cost budget caps": "Token-/Kostenbudgetgrenzen",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tägliche und unterhaltungsbezogene Ausgabenobergrenzen, wobei sich der Assistent selbst deaktiviert, wenn eine Grenze erreicht ist. Bis es das gibt, ist der obige Schalter die einzige Ausgabenkontrolle.",
@@ -348,6 +354,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Nicht implementiert",
   },
   "zh-CN": {
+    "Choose an AI agent": "选择 AI 智能体",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "允许通过聊天永久删除",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "默认关闭。仅允许勾选的工具。每次删除仍需人工确认确切目标。优先使用回收站。",
@@ -370,6 +377,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "删除已保存的自定义提供商凭据",
     "Delete a local site from Trash": "从回收站删除本地站点",
     "Delete a saved media provider credential": "删除已保存的媒体提供商凭据",
+    "Remove an installed skill": "移除已安装的技能",
     "Delete a saved deployment provider credential": "删除已保存的部署提供商凭据",
     "Delete a saved source control credential": "删除已保存的源代码管理凭据",
     "Delete a webhook subscription": "删除 Webhook 订阅",
@@ -432,8 +440,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "粘贴您的密钥，使用显示进行检查，然后点击保存密钥。",
     "Loading execution settings…": "正在加载执行设置…",
     "Saved.": "已保存。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "这些操作员控制项已规划但尚未实现。以下内容均未生效——如今开启助手意味着在没有费用上限、没有按访客限流、也没有实时活动视图的情况下运行它。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "这些操作员控制项已规划但尚未实现。以下内容均未生效——如今开启助手意味着在没有费用上限、也没有实时活动视图的情况下运行它。",
     "Token / cost budget caps": "令牌/费用预算上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "按天和按对话设置支出上限，当上限耗尽时助手会自动禁用。在此功能推出之前，上方的开关是唯一的支出控制手段。",
@@ -443,6 +451,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "尚未实现",
   },
   "zh-TW": {
+    "Choose an AI agent": "選擇 AI 代理程式",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "允許透過聊天永久刪除",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "預設關閉。僅允許勾選的工具。每次刪除仍需人工確認確切目標。優先使用垃圾桶。",
@@ -465,6 +474,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "刪除已儲存的自訂供應商憑證",
     "Delete a local site from Trash": "從垃圾桶刪除本機網站",
     "Delete a saved media provider credential": "刪除已儲存的媒體供應商憑證",
+    "Remove an installed skill": "移除已安裝的技能",
     "Delete a saved deployment provider credential": "刪除已儲存的部署供應商憑證",
     "Delete a saved source control credential": "刪除已儲存的原始碼管理憑證",
     "Delete a webhook subscription": "刪除 Webhook 訂閱",
@@ -527,8 +537,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "貼上您的金鑰，使用顯示進行檢查，然後按下儲存金鑰。",
     "Loading execution settings…": "正在載入執行設定…",
     "Saved.": "已儲存。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "這些操作員控制項已規劃但尚未實作。以下內容均未生效——現在開啟助理意味著在沒有費用上限、沒有按訪客限流、也沒有即時活動檢視的情況下執行它。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "這些操作員控制項已規劃但尚未實作。以下內容均未生效——現在開啟助理意味著在沒有費用上限、也沒有即時活動檢視的情況下執行它。",
     "Token / cost budget caps": "權杖／費用預算上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "按日與按對話設定支出上限，當上限耗盡時助理會自動停用。在此功能推出之前，上方的開關是唯一的支出控制方式。",
@@ -538,6 +548,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "尚未實作",
   },
   "pt-BR": {
+    "Choose an AI agent": "Escolher um agente de IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Permitir exclusões permanentes pelo chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Desativado por padrão. Somente ferramentas marcadas são permitidas. Cada exclusão exige confirmação humana dos alvos exatos. Prefira a Lixeira.",
@@ -560,6 +571,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Excluir uma credencial salva de provedor personalizado",
     "Delete a local site from Trash": "Excluir um site local da lixeira",
     "Delete a saved media provider credential": "Excluir uma credencial salva de um provedor de mídia",
+    "Remove an installed skill": "Remover uma skill instalada",
     "Delete a saved deployment provider credential": "Excluir uma credencial salva de provedor de implantação",
     "Delete a saved source control credential": "Excluir uma credencial salva de controle de versão",
     "Delete a webhook subscription": "Excluir uma assinatura de webhook",
@@ -626,8 +638,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Cole sua chave, verifique-a com Mostrar e depois clique em Salvar chave.",
     "Loading execution settings…": "Carregando as configurações de execução…",
     "Saved.": "Salvo.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Esses controles do operador estão planejados, mas não implementados. Nada abaixo está ativo — ativar o assistente hoje significa executá-lo sem limite de custo, sem limitação de taxa por visitante e sem uma visão de atividade ao vivo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Esses controles do operador estão planejados, mas não implementados. Nada abaixo está ativo — ativar o assistente hoje significa executá-lo sem limite de custo e sem uma visão de atividade ao vivo.",
     "Token / cost budget caps": "Limites de orçamento de tokens/custo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tetos de gasto por dia e por conversa, com o assistente se desativando quando um teto se esgota. Até que isso exista, o interruptor acima é o único controle de gastos.",
@@ -637,6 +649,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Não implementado",
   },
   ru: {
+    "Choose an AI agent": "Выбрать ИИ-агента",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Разрешить безвозвратное удаление из чата",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "По умолчанию выключено. Разрешены только отмеченные инструменты. Каждое удаление требует подтверждения человеком точных целей. Предпочитайте Корзину.",
@@ -659,6 +672,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Удалить сохранённые учётные данные своего провайдера",
     "Delete a local site from Trash": "Удалить локальный сайт из корзины",
     "Delete a saved media provider credential": "Удалить сохранённые учётные данные медиапровайдера",
+    "Remove an installed skill": "Удалить установленный навык",
     "Delete a saved deployment provider credential": "Удалить сохранённые учётные данные провайдера развёртывания",
     "Delete a saved source control credential": "Удалить сохранённые учётные данные системы контроля версий",
     "Delete a webhook subscription": "Удалить подписку на вебхук",
@@ -725,8 +739,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Вставьте свой ключ, проверьте его с помощью «Показать», затем нажмите «Сохранить ключ».",
     "Loading execution settings…": "Загрузка настроек выполнения…",
     "Saved.": "Сохранено.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Эти элементы управления оператора запланированы, но не реализованы. Ничто из перечисленного ниже сейчас не действует — включение ассистента сегодня означает его работу без потолка расходов, без ограничения частоты запросов по посетителям и без просмотра активности в реальном времени.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Эти элементы управления оператора запланированы, но не реализованы. Ничто из перечисленного ниже сейчас не действует — включение ассистента сегодня означает его работу без потолка расходов и без просмотра активности в реальном времени.",
     "Token / cost budget caps": "Лимиты бюджета по токенам/расходам",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Дневные лимиты расходов и лимиты на беседу, при этом ассистент отключается сам, когда лимит исчерпан. Пока этого нет, переключатель выше — единственный способ контроля расходов.",
@@ -736,6 +750,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Не реализовано",
   },
   fa: {
+    "Choose an AI agent": "یک عامل هوش مصنوعی انتخاب کنید",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "اجازهٔ حذف دائمی از گفتگو",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "به‌طور پیش‌فرض خاموش است. فقط ابزارهای انتخاب‌شده مجازند. هر حذف همچنان به تأیید انسانی اهداف دقیق نیاز دارد. سطل زباله را ترجیح دهید.",
@@ -758,6 +773,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "حذف اطلاعات احراز هویت ذخیره‌شدهٔ ارائه‌دهندهٔ سفارشی",
     "Delete a local site from Trash": "حذف یک سایت محلی از سطل زباله",
     "Delete a saved media provider credential": "حذف اطلاعات احراز هویت ذخیره‌شدهٔ ارائه‌دهندهٔ رسانه",
+    "Remove an installed skill": "حذف مهارت نصب‌شده",
     "Delete a saved deployment provider credential": "حذف اطلاعات احراز هویت ذخیره‌شدهٔ ارائه‌دهندهٔ استقرار",
     "Delete a saved source control credential": "حذف اطلاعات احراز هویت ذخیره‌شدهٔ کنترل نسخه",
     "Delete a webhook subscription": "حذف اشتراک وب‌هوک",
@@ -823,8 +839,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "کلید خود را جای‌گذاری کنید، با نمایش آن را بررسی کنید، سپس روی ذخیره کلید بزنید.",
     "Loading execution settings…": "در حال بارگذاری تنظیمات اجرا…",
     "Saved.": "ذخیره شد.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "این کنترل‌های اپراتوری برنامه‌ریزی شده‌اند اما پیاده‌سازی نشده‌اند. هیچ‌کدام از موارد زیر در حال حاضر فعال نیست — روشن کردن دستیار امروز به این معناست که آن را بدون سقف هزینه، بدون محدودیت نرخ به‌ازای هر بازدیدکننده و بدون نمای فعالیت زنده اجرا کنید.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "این کنترل‌های اپراتوری برنامه‌ریزی شده‌اند اما پیاده‌سازی نشده‌اند. هیچ‌کدام از موارد زیر در حال حاضر فعال نیست — روشن کردن دستیار امروز به این معناست که آن را بدون سقف هزینه و بدون نمای فعالیت زنده اجرا کنید.",
     "Token / cost budget caps": "سقف بودجه‌ی توکن / هزینه",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "سقف هزینه‌ی روزانه و به‌ازای هر گفتگو، به‌طوری‌که دستیار وقتی سقف تمام شود خودش را غیرفعال می‌کند. تا زمانی که این ویژگی وجود نداشته باشد، کلید بالا تنها کنترل هزینه است.",
@@ -834,6 +850,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "پیاده‌سازی نشده",
   },
   ar: {
+    "Choose an AI agent": "اختر وكيل ذكاء اصطناعي",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "السماح بالحذف الدائم من الدردشة",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "معطّل افتراضيًا. يُسمح بالأدوات المحددة فقط. كل حذف يتطلب تأكيدًا بشريًا للأهداف الدقيقة. يُفضّل استخدام سلة المهملات.",
@@ -856,6 +873,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "حذف بيانات اعتماد محفوظة لمزوّد مخصّص",
     "Delete a local site from Trash": "حذف موقع محلي من سلة المهملات",
     "Delete a saved media provider credential": "حذف بيانات اعتماد محفوظة لمزوّد وسائط",
+    "Remove an installed skill": "إزالة مهارة مثبّتة",
     "Delete a saved deployment provider credential": "حذف بيانات اعتماد محفوظة لمزوّد نشر",
     "Delete a saved source control credential": "حذف بيانات اعتماد محفوظة للتحكم بالمصدر",
     "Delete a webhook subscription": "حذف اشتراك ويب هوك",
@@ -920,8 +938,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "الصق مفتاحك، تحقّق منه باستخدام إظهار، ثم اضغط حفظ المفتاح.",
     "Loading execution settings…": "جارٍ تحميل إعدادات التنفيذ…",
     "Saved.": "تم الحفظ.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "عناصر تحكم المُشغِّل هذه مخطَّط لها لكنها غير منفَّذة. لا شيء مما يلي فعّال حاليًا — تفعيل المساعد اليوم يعني تشغيله دون سقف للتكلفة، ودون تحديد لمعدل الطلبات لكل زائر، ودون عرض للنشاط المباشر.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "عناصر تحكم المُشغِّل هذه مخطَّط لها لكنها غير منفَّذة. لا شيء مما يلي فعّال حاليًا — تفعيل المساعد اليوم يعني تشغيله دون سقف للتكلفة، ودون عرض للنشاط المباشر.",
     "Token / cost budget caps": "حدود ميزانية الرموز / التكلفة",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "حدود إنفاق يومية ولكل محادثة، مع تعطيل المساعد نفسه تلقائيًا عند استنفاد الحد. وإلى أن يتوفّر ذلك، يظل المفتاح أعلاه وسيلة التحكم الوحيدة في الإنفاق.",
@@ -931,6 +949,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "غير منفَّذ",
   },
   ja: {
+    "Choose an AI agent": "AI エージェントを選択",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "チャットからの完全削除を許可",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "初期設定はオフです。選択したツールのみ許可されます。削除のたびに、正確な対象を人が確認する必要があります。ゴミ箱の使用を推奨します。",
@@ -953,6 +972,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "保存済みのカスタムプロバイダー認証情報を削除",
     "Delete a local site from Trash": "ゴミ箱からローカルサイトを削除",
     "Delete a saved media provider credential": "保存済みのメディアプロバイダー認証情報を削除",
+    "Remove an installed skill": "インストール済みスキルを削除",
     "Delete a saved deployment provider credential": "保存済みのデプロイプロバイダー認証情報を削除",
     "Delete a saved source control credential": "保存済みのソース管理認証情報を削除",
     "Delete a webhook subscription": "Webhookの購読を削除",
@@ -1017,8 +1037,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "キーを貼り付け、表示で確認してから「キーを保存」を押してください。",
     "Loading execution settings…": "実行設定を読み込み中…",
     "Saved.": "保存しました。",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "これらのオペレーター向け設定は計画中ですが未実装です。以下の項目は現在何も有効になっていません — 今日アシスタントをオンにすると、コスト上限なし、訪問者ごとのレート制限なし、リアルタイムのアクティビティ表示なしで実行することになります。",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "これらのオペレーター向け設定は計画中ですが未実装です。以下の項目は現在何も有効になっていません — 今日アシスタントをオンにすると、コスト上限なし、リアルタイムのアクティビティ表示なしで実行することになります。",
     "Token / cost budget caps": "トークン／コスト予算の上限",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "1日ごとおよび会話ごとの支出上限を設け、上限に達するとアシスタントが自動的に無効化されます。この機能が実装されるまでは、上のスイッチが唯一の支出コントロールです。",
@@ -1028,6 +1048,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "未実装",
   },
   ko: {
+    "Choose an AI agent": "AI 에이전트 선택",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "채팅에서 영구 삭제 허용",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "기본적으로 꺼져 있습니다. 선택한 도구만 허용됩니다. 삭제할 때마다 사람이 정확한 대상을 확인해야 합니다. 휴지통을 우선 사용하세요.",
@@ -1050,6 +1071,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "저장된 사용자 지정 공급자 자격 증명 삭제",
     "Delete a local site from Trash": "휴지통에서 로컬 사이트 삭제",
     "Delete a saved media provider credential": "저장된 미디어 공급자 자격 증명 삭제",
+    "Remove an installed skill": "설치된 스킬 삭제",
     "Delete a saved deployment provider credential": "저장된 배포 공급자 자격 증명 삭제",
     "Delete a saved source control credential": "저장된 소스 관리 자격 증명 삭제",
     "Delete a webhook subscription": "웹훅 구독 삭제",
@@ -1114,8 +1136,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "키를 붙여넣고 표시로 확인한 다음 ‘키 저장’을 누르세요.",
     "Loading execution settings…": "실행 설정을 불러오는 중…",
     "Saved.": "저장됨.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "이 운영자 제어 항목들은 계획되었지만 아직 구현되지 않았습니다. 아래 항목 중 현재 활성화된 것은 없습니다 — 오늘 어시스턴트를 켠다는 것은 비용 상한 없이, 방문자별 속도 제한 없이, 실시간 활동 보기 없이 실행한다는 의미입니다.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "이 운영자 제어 항목들은 계획되었지만 아직 구현되지 않았습니다. 아래 항목 중 현재 활성화된 것은 없습니다 — 오늘 어시스턴트를 켠다는 것은 비용 상한 없이, 실시간 활동 보기 없이 실행한다는 의미입니다.",
     "Token / cost budget caps": "토큰/비용 예산 상한",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "일별 및 대화별 지출 상한이며, 상한이 소진되면 어시스턴트가 스스로 비활성화됩니다. 이 기능이 도입되기 전까지는 위의 스위치가 유일한 지출 제어 수단입니다.",
@@ -1125,6 +1147,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "구현되지 않음",
   },
   pl: {
+    "Choose an AI agent": "Wybierz agenta AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Zezwalaj na trwałe usuwanie z czatu",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Domyślnie wyłączone. Dozwolone są tylko zaznaczone narzędzia. Każde usunięcie wymaga potwierdzenia dokładnych celów przez człowieka. Preferuj Kosz.",
@@ -1147,6 +1170,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Usuń zapisane poświadczenie niestandardowego dostawcy",
     "Delete a local site from Trash": "Usuń lokalną witrynę z kosza",
     "Delete a saved media provider credential": "Usuń zapisane poświadczenie dostawcy multimediów",
+    "Remove an installed skill": "Usuń zainstalowaną umiejętność",
     "Delete a saved deployment provider credential": "Usuń zapisane poświadczenie dostawcy wdrożenia",
     "Delete a saved source control credential": "Usuń zapisane poświadczenie kontroli wersji",
     "Delete a webhook subscription": "Usuń subskrypcję webhooka",
@@ -1212,8 +1236,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Wklej swój klucz, sprawdź go za pomocą Pokaż, a następnie kliknij Zapisz klucz.",
     "Loading execution settings…": "Wczytywanie ustawień wykonania…",
     "Saved.": "Zapisano.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Te elementy sterujące operatora są zaplanowane, ale niewdrożone. Nic poniżej nie jest obecnie aktywne — włączenie asystenta dzisiaj oznacza uruchomienie go bez limitu kosztów, bez ograniczania liczby żądań na odwiedzającego i bez podglądu aktywności na żywo.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Te elementy sterujące operatora są zaplanowane, ale niewdrożone. Nic poniżej nie jest obecnie aktywne — włączenie asystenta dzisiaj oznacza uruchomienie go bez limitu kosztów i bez podglądu aktywności na żywo.",
     "Token / cost budget caps": "Limity budżetu tokenów / kosztów",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Dzienne limity wydatków oraz limity na rozmowę, przy czym asystent wyłącza się sam po wyczerpaniu limitu. Do czasu wdrożenia tej funkcji przełącznik powyżej jest jedyną kontrolą wydatków.",
@@ -1223,6 +1247,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Niewdrożone",
   },
   hu: {
+    "Choose an AI agent": "MI-ügynök kiválasztása",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Végleges törlések engedélyezése a csevegésből",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Alapértelmezés szerint kikapcsolva. Csak a kijelölt eszközök engedélyezettek. Minden törléshez a pontos célok emberi jóváhagyása kell. Inkább a Kukát használja.",
@@ -1245,6 +1270,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Mentett egyéni szolgáltatói hitelesítő adat törlése",
     "Delete a local site from Trash": "Helyi webhely törlése a lomtárból",
     "Delete a saved media provider credential": "Mentett médiaszolgáltatói hitelesítő adat törlése",
+    "Remove an installed skill": "Telepített skill eltávolítása",
     "Delete a saved deployment provider credential": "Mentett telepítési szolgáltatói hitelesítő adat törlése",
     "Delete a saved source control credential": "Mentett verziókezelési hitelesítő adat törlése",
     "Delete a webhook subscription": "Webhook-feliratkozás törlése",
@@ -1310,8 +1336,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Illessze be a kulcsát, ellenőrizze a Megjelenítéssel, majd nyomja meg a Kulcs mentése gombot.",
     "Loading execution settings…": "Végrehajtási beállítások betöltése…",
     "Saved.": "Mentve.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ezek a kezelői vezérlők tervezettek, de nincsenek megvalósítva. Az alábbiak közül jelenleg semmi sem aktív — az asszisztens mai bekapcsolása azt jelenti, hogy költségplafon, látogatónkénti sebességkorlátozás és élő tevékenységnézet nélkül fut.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ezek a kezelői vezérlők tervezettek, de nincsenek megvalósítva. Az alábbiak közül jelenleg semmi sem aktív — az asszisztens mai bekapcsolása azt jelenti, hogy költségplafon és élő tevékenységnézet nélkül fut.",
     "Token / cost budget caps": "Token-/költségkeret-plafonok",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Napi és beszélgetésenkénti kiadási plafonok, amelyeknél az asszisztens automatikusan letiltja magát, ha a plafon kimerül. Amíg ez nem létezik, a fenti kapcsoló az egyetlen kiadásvezérlés.",
@@ -1321,6 +1347,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Nincs megvalósítva",
   },
   fr: {
+    "Choose an AI agent": "Choisir un agent IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Autoriser les suppressions définitives depuis le chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Désactivé par défaut. Seuls les outils cochés sont autorisés. Chaque suppression exige une confirmation humaine des cibles exactes. Privilégiez la Corbeille.",
@@ -1343,6 +1370,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Supprimer un identifiant enregistré de fournisseur personnalisé",
     "Delete a local site from Trash": "Supprimer un site local de la corbeille",
     "Delete a saved media provider credential": "Supprimer un identifiant enregistré de fournisseur de médias",
+    "Remove an installed skill": "Supprimer un skill installé",
     "Delete a saved deployment provider credential": "Supprimer un identifiant enregistré de fournisseur de déploiement",
     "Delete a saved source control credential": "Supprimer un identifiant enregistré de gestion de versions",
     "Delete a webhook subscription": "Supprimer un abonnement webhook",
@@ -1408,8 +1436,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Collez votre clé, vérifiez-la avec Afficher, puis cliquez sur Enregistrer la clé.",
     "Loading execution settings…": "Chargement des paramètres d'exécution…",
     "Saved.": "Enregistré.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ces contrôles opérateur sont prévus mais non implémentés. Rien ci-dessous n'est actif actuellement — activer l'assistant aujourd'hui signifie l'exécuter sans plafond de coût, sans limitation de débit par visiteur et sans vue d'activité en direct.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ces contrôles opérateur sont prévus mais non implémentés. Rien ci-dessous n'est actif actuellement — activer l'assistant aujourd'hui signifie l'exécuter sans plafond de coût et sans vue d'activité en direct.",
     "Token / cost budget caps": "Plafonds de budget jetons/coût",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Plafonds de dépenses par jour et par conversation, l'assistant se désactivant lui-même lorsqu'un plafond est atteint. En attendant que cela existe, l'interrupteur ci-dessus est le seul contrôle des dépenses.",
@@ -1419,6 +1447,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Non implémenté",
   },
   uk: {
+    "Choose an AI agent": "Вибрати ШІ-агента",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Дозволити безповоротне видалення з чату",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Типово вимкнено. Дозволені лише позначені інструменти. Кожне видалення потребує підтвердження людиною точних цілей. Надавайте перевагу Кошику.",
@@ -1441,6 +1470,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Видалити збережені облікові дані власного провайдера",
     "Delete a local site from Trash": "Видалити локальний сайт із кошика",
     "Delete a saved media provider credential": "Видалити збережені облікові дані медіапровайдера",
+    "Remove an installed skill": "Видалити встановлену навичку",
     "Delete a saved deployment provider credential": "Видалити збережені облікові дані провайдера розгортання",
     "Delete a saved source control credential": "Видалити збережені облікові дані контролю версій",
     "Delete a webhook subscription": "Видалити підписку на вебхук",
@@ -1505,8 +1535,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Вставте свій ключ, перевірте його за допомогою «Показати», потім натисніть «Зберегти ключ».",
     "Loading execution settings…": "Завантаження налаштувань виконання…",
     "Saved.": "Збережено.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Ці елементи керування оператора заплановані, але не реалізовані. Ніщо з переліченого нижче наразі не діє — увімкнення асистента сьогодні означає його роботу без стелі витрат, без обмеження частоти запитів на відвідувача і без перегляду активності в реальному часі.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Ці елементи керування оператора заплановані, але не реалізовані. Ніщо з переліченого нижче наразі не діє — увімкнення асистента сьогодні означає його роботу без стелі витрат і без перегляду активності в реальному часі.",
     "Token / cost budget caps": "Ліміти бюджету токенів/витрат",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Денні ліміти витрат і ліміти на розмову, при цьому асистент вимикається сам, коли ліміт вичерпано. Поки цього немає, перемикач вище — єдиний спосіб контролю витрат.",
@@ -1516,6 +1546,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Не реалізовано",
   },
   tr: {
+    "Choose an AI agent": "Bir yapay zekâ ajanı seçin",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Sohbetten kalıcı silmeye izin ver",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Varsayılan olarak kapalıdır. Yalnızca işaretli araçlara izin verilir. Her silme için kesin hedeflerin insan tarafından onaylanması gerekir. Çöp Kutusu’nu tercih edin.",
@@ -1538,6 +1569,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Kayıtlı özel sağlayıcı kimlik bilgisini sil",
     "Delete a local site from Trash": "Yerel siteyi Çöp Kutusu’ndan sil",
     "Delete a saved media provider credential": "Kayıtlı medya sağlayıcısı kimlik bilgisini sil",
+    "Remove an installed skill": "Yüklü bir beceriyi kaldır",
     "Delete a saved deployment provider credential": "Kayıtlı dağıtım sağlayıcısı kimlik bilgisini sil",
     "Delete a saved source control credential": "Kayıtlı kaynak denetimi kimlik bilgisini sil",
     "Delete a webhook subscription": "Bir webhook aboneliğini sil",
@@ -1603,8 +1635,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Anahtarınızı yapıştırın, Göster ile kontrol edin, ardından Anahtarı kaydet'e basın.",
     "Loading execution settings…": "Yürütme ayarları yükleniyor…",
     "Saved.": "Kaydedildi.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Bu operatör kontrolleri planlanmış ancak uygulanmamıştır. Aşağıdakilerin hiçbiri şu anda etkin değil — asistanı bugün açmak, onu maliyet tavanı olmadan, ziyaretçi başına hız sınırlaması olmadan ve canlı etkinlik görünümü olmadan çalıştırmak anlamına gelir.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Bu operatör kontrolleri planlanmış ancak uygulanmamıştır. Aşağıdakilerin hiçbiri şu anda etkin değil — asistanı bugün açmak, onu maliyet tavanı olmadan ve canlı etkinlik görünümü olmadan çalıştırmak anlamına gelir.",
     "Token / cost budget caps": "Jeton / maliyet bütçesi tavanları",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Gün başına ve konuşma başına harcama tavanları, tavan tükendiğinde asistanın kendini devre dışı bırakmasıyla birlikte. Bu özellik oluşana kadar, yukarıdaki anahtar tek harcama kontrolüdür.",
@@ -1614,6 +1646,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Uygulanmadı",
   },
   th: {
+    "Choose an AI agent": "เลือกเอเจนต์ AI",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "อนุญาตให้ลบถาวรจากแชต",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "ปิดโดยค่าเริ่มต้น อนุญาตเฉพาะเครื่องมือที่เลือก การลบแต่ละครั้งยังต้องให้มนุษย์ยืนยันเป้าหมายที่แน่นอน ควรใช้ถังขยะก่อน",
@@ -1636,6 +1669,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "ลบข้อมูลรับรองผู้ให้บริการกำหนดเองที่บันทึกไว้",
     "Delete a local site from Trash": "ลบเว็บไซต์ในเครื่องออกจากถังขยะ",
     "Delete a saved media provider credential": "ลบข้อมูลรับรองผู้ให้บริการสื่อที่บันทึกไว้",
+    "Remove an installed skill": "ลบสกิลที่ติดตั้งไว้",
     "Delete a saved deployment provider credential": "ลบข้อมูลรับรองผู้ให้บริการปรับใช้ที่บันทึกไว้",
     "Delete a saved source control credential": "ลบข้อมูลรับรองการควบคุมซอร์สที่บันทึกไว้",
     "Delete a webhook subscription": "ลบการสมัครรับเว็บฮุก",
@@ -1700,8 +1734,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "วางคีย์ของคุณ ตรวจสอบด้วยแสดง แล้วกดบันทึกคีย์",
     "Loading execution settings…": "กำลังโหลดการตั้งค่าการทำงาน…",
     "Saved.": "บันทึกแล้ว",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "การควบคุมของผู้ดำเนินการเหล่านี้วางแผนไว้แต่ยังไม่ได้ใช้งาน ยังไม่มีรายการใดด้านล่างนี้ทำงานอยู่ — การเปิดใช้งานผู้ช่วยวันนี้หมายถึงการรันโดยไม่มีเพดานค่าใช้จ่าย ไม่มีการจำกัดอัตราต่อผู้เยี่ยมชม และไม่มีมุมมองกิจกรรมแบบสด",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "การควบคุมของผู้ดำเนินการเหล่านี้วางแผนไว้แต่ยังไม่ได้ใช้งาน ยังไม่มีรายการใดด้านล่างนี้ทำงานอยู่ — การเปิดใช้งานผู้ช่วยวันนี้หมายถึงการรันโดยไม่มีเพดานค่าใช้จ่าย และไม่มีมุมมองกิจกรรมแบบสด",
     "Token / cost budget caps": "เพดานงบประมาณโทเคน/ค่าใช้จ่าย",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "เพดานค่าใช้จ่ายต่อวันและต่อการสนทนา โดยผู้ช่วยจะปิดใช้งานตัวเองเมื่อถึงเพดาน จนกว่าฟีเจอร์นี้จะมี สวิตช์ด้านบนคือการควบคุมค่าใช้จ่ายเพียงอย่างเดียว",
@@ -1711,6 +1745,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "ยังไม่ได้ใช้งาน",
   },
   it: {
+    "Choose an AI agent": "Scegli un agente IA",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "Consenti eliminazioni permanenti dalla chat",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "Disattivato per impostazione predefinita. Sono consentiti solo gli strumenti selezionati. Ogni eliminazione richiede conferma umana dei destinatari esatti. Preferisci il Cestino.",
@@ -1733,6 +1768,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "Elimina una credenziale salvata di fornitore personalizzato",
     "Delete a local site from Trash": "Elimina un sito locale dal cestino",
     "Delete a saved media provider credential": "Elimina una credenziale salvata di un fornitore di contenuti multimediali",
+    "Remove an installed skill": "Rimuovi una skill installata",
     "Delete a saved deployment provider credential": "Elimina una credenziale salvata di fornitore di distribuzione",
     "Delete a saved source control credential": "Elimina una credenziale salvata di controllo versione",
     "Delete a webhook subscription": "Elimina una sottoscrizione webhook",
@@ -1798,8 +1834,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "Incolla la tua chiave, verificala con Mostra, quindi premi Salva chiave.",
     "Loading execution settings…": "Caricamento delle impostazioni di esecuzione…",
     "Saved.": "Salvato.",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "Questi controlli dell'operatore sono pianificati ma non implementati. Nessuno degli elementi seguenti è attivo — attivare oggi l'assistente significa eseguirlo senza un tetto di costo, senza limitazione della frequenza per visitatore e senza una vista dell'attività in tempo reale.",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "Questi controlli dell'operatore sono pianificati ma non implementati. Nessuno degli elementi seguenti è attivo — attivare oggi l'assistente significa eseguirlo senza un tetto di costo e senza una vista dell'attività in tempo reale.",
     "Token / cost budget caps": "Limiti di budget token/costo",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "Tetti di spesa giornalieri e per conversazione, con l'assistente che si disattiva automaticamente quando un tetto è esaurito. Finché questo non esiste, l'interruttore sopra è l'unico controllo della spesa.",
@@ -1809,6 +1845,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "Non implementato",
   },
   hi: {
+    "Choose an AI agent": "AI एजेंट चुनें",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "चैट से स्थायी हटाने की अनुमति दें",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "डिफ़ॉल्ट रूप से बंद। केवल चुने गए टूल अनुमत हैं। हर बार हटाने के लिए सटीक लक्ष्यों की मानव पुष्टि आवश्यक है। ट्रैश को प्राथमिकता दें।",
@@ -1831,6 +1868,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "सहेजे गए कस्टम प्रदाता के क्रेडेंशियल हटाएँ",
     "Delete a local site from Trash": "स्थानीय साइट को ट्रैश से हटाएँ",
     "Delete a saved media provider credential": "सहेजे गए मीडिया प्रदाता का क्रेडेंशियल हटाएँ",
+    "Remove an installed skill": "इंस्टॉल की गई स्किल हटाएँ",
     "Delete a saved deployment provider credential": "सहेजे गए परिनियोजन प्रदाता के क्रेडेंशियल हटाएँ",
     "Delete a saved source control credential": "सहेजे गए स्रोत नियंत्रण के क्रेडेंशियल हटाएँ",
     "Delete a webhook subscription": "वेबहुक सदस्यता हटाएँ",
@@ -1897,8 +1935,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "अपनी कुंजी पेस्ट करें, दिखाएं से इसकी जांच करें, फिर कुंजी सहेजें दबाएं।",
     "Loading execution settings…": "निष्पादन सेटिंग्स लोड हो रही हैं…",
     "Saved.": "सहेजा गया।",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "ये ऑपरेटर नियंत्रण योजनाबद्ध हैं लेकिन अभी लागू नहीं हुए हैं। नीचे दिया गया कुछ भी सक्रिय नहीं है — आज सहायक को चालू करने का मतलब है इसे बिना किसी लागत सीमा के, बिना प्रति-विज़िटर दर सीमा के, और बिना लाइव गतिविधि दृश्य के चलाना।",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "ये ऑपरेटर नियंत्रण योजनाबद्ध हैं लेकिन अभी लागू नहीं हुए हैं। नीचे दिया गया कुछ भी सक्रिय नहीं है — आज सहायक को चालू करने का मतलब है इसे बिना किसी लागत सीमा के और बिना लाइव गतिविधि दृश्य के चलाना।",
     "Token / cost budget caps": "टोकन / लागत बजट सीमाएं",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "प्रति-दिन और प्रति-बातचीत खर्च सीमाएं, जिनमें सीमा समाप्त होने पर सहायक स्वयं को निष्क्रिय कर देता है। जब तक यह मौजूद नहीं है, ऊपर दिया गया स्विच ही एकमात्र खर्च नियंत्रण है।",
@@ -1908,6 +1946,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "लागू नहीं किया गया",
   },
   ur: {
+    "Choose an AI agent": "ایک مصنوعی ذہانت کا ایجنٹ منتخب کریں",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "چیٹ سے مستقل حذف کی اجازت دیں",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "پہلے سے بند ہے۔ صرف منتخب ٹولز کی اجازت ہے۔ ہر حذف کے لیے درست اہداف کی انسانی تصدیق ضروری ہے۔ کوڑے دان کو ترجیح دیں۔",
@@ -1930,6 +1969,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "محفوظ حسب ضرورت فراہم کنندہ کی اسناد حذف کریں",
     "Delete a local site from Trash": "مقامی سائٹ کو کوڑے دان سے حذف کریں",
     "Delete a saved media provider credential": "محفوظ میڈیا فراہم کنندہ کی اسناد حذف کریں",
+    "Remove an installed skill": "انسٹال شدہ اسکل ہٹائیں",
     "Delete a saved deployment provider credential": "محفوظ تعیناتی فراہم کنندہ کی اسناد حذف کریں",
     "Delete a saved source control credential": "محفوظ سورس کنٹرول کی اسناد حذف کریں",
     "Delete a webhook subscription": "ویب ہک کی رکنیت حذف کریں",
@@ -1996,8 +2036,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "اپنی کلید پیسٹ کریں، دکھائیں کے ذریعے اسے چیک کریں، پھر کلید محفوظ کریں دبائیں۔",
     "Loading execution settings…": "ایگزیکیوشن کی ترتیبات لوڈ ہو رہی ہیں…",
     "Saved.": "محفوظ ہو گیا۔",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "یہ آپریٹر کنٹرولز کا منصوبہ ہے مگر یہ نافذ نہیں کیے گئے۔ نیچے دی گئی کوئی بھی چیز فعال نہیں ہے — آج اسسٹنٹ کو آن کرنے کا مطلب ہے اسے بغیر کسی لاگت کی حد کے، بغیر فی وزیٹر ریٹ لیمیٹنگ کے، اور بغیر لائیو سرگرمی کے منظر کے چلانا۔",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "یہ آپریٹر کنٹرولز کا منصوبہ ہے مگر یہ نافذ نہیں کیے گئے۔ نیچے دی گئی کوئی بھی چیز فعال نہیں ہے — آج اسسٹنٹ کو آن کرنے کا مطلب ہے اسے بغیر کسی لاگت کی حد کے اور بغیر لائیو سرگرمی کے منظر کے چلانا۔",
     "Token / cost budget caps": "ٹوکن / لاگت بجٹ کی حدیں",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "روزانہ اور فی گفتگو خرچ کی حدیں، جن میں حد ختم ہونے پر اسسٹنٹ خود کو غیرفعال کر لیتی ہے۔ جب تک یہ موجود نہیں، اوپر دیا گیا سوئچ ہی خرچ کا واحد کنٹرول ہے۔",
@@ -2007,6 +2047,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Not implemented": "نافذ نہیں کیا گیا",
   },
   bn: {
+    "Choose an AI agent": "একটি এআই এজেন্ট বেছে নিন",
     // Owner-only permanent-delete grant and checklist.
     "Allow permanent deletes from chat": "চ্যাট থেকে স্থায়ীভাবে মুছে ফেলার অনুমতি দিন",
     "Off by default. Only checked tools are allowed. Each delete still requires a human confirmation of the exact targets. Prefer Trash.": "ডিফল্টভাবে বন্ধ। শুধু নির্বাচিত টুল অনুমোদিত। প্রতিবার মুছতে সঠিক লক্ষ্যগুলোর মানবীয় নিশ্চিতকরণ দরকার। ট্র্যাশকে অগ্রাধিকার দিন।",
@@ -2029,6 +2070,7 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
     "Delete a saved custom provider credential": "সংরক্ষিত কাস্টম প্রদানকারীর পরিচয়পত্র মুছুন",
     "Delete a local site from Trash": "ট্র্যাশ থেকে একটি স্থানীয় সাইট মুছুন",
     "Delete a saved media provider credential": "সংরক্ষিত মিডিয়া প্রদানকারীর পরিচয়পত্র মুছুন",
+    "Remove an installed skill": "ইনস্টল করা স্কিল সরান",
     "Delete a saved deployment provider credential": "সংরক্ষিত ডিপ্লয়মেন্ট প্রদানকারীর পরিচয়পত্র মুছুন",
     "Delete a saved source control credential": "সংরক্ষিত সোর্স কন্ট্রোলের পরিচয়পত্র মুছুন",
     "Delete a webhook subscription": "ওয়েবহুক সাবস্ক্রিপশন মুছুন",
@@ -2095,8 +2137,8 @@ export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
       "আপনার কী পেস্ট করুন, দেখান দিয়ে এটি যাচাই করুন, তারপর কী সংরক্ষণ করুন চাপুন।",
     "Loading execution settings…": "এক্সিকিউশন সেটিংস লোড হচ্ছে…",
     "Saved.": "সংরক্ষিত হয়েছে।",
-    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.":
-      "এই অপারেটর নিয়ন্ত্রণগুলো পরিকল্পিত কিন্তু বাস্তবায়িত হয়নি। নিচের কোনোটিই সক্রিয় নয় — আজ সহকারী চালু করার অর্থ হলো এটিকে কোনো খরচের সীমা ছাড়া, প্রতি-ভিজিটর রেট লিমিটিং ছাড়া, এবং লাইভ কার্যকলাপ ভিউ ছাড়া চালানো।",
+    "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.":
+      "এই অপারেটর নিয়ন্ত্রণগুলো পরিকল্পিত কিন্তু বাস্তবায়িত হয়নি। নিচের কোনোটিই সক্রিয় নয় — আজ সহকারী চালু করার অর্থ হলো এটিকে কোনো খরচের সীমা ছাড়া এবং লাইভ কার্যকলাপ ভিউ ছাড়া চালানো।",
     "Token / cost budget caps": "টোকেন / খরচের বাজেট সীমা",
     "Per-day and per-conversation spend ceilings, with the assistant disabling itself when a ceiling is exhausted. Until this exists, the switch above is the only spending control.":
       "প্রতিদিন ও প্রতি-কথোপকথন খরচের সীমা, যেখানে সীমা শেষ হয়ে গেলে সহকারী নিজে থেকেই নিষ্ক্রিয় হয়ে যায়। এটি চালু না হওয়া পর্যন্ত, উপরের সুইচটিই একমাত্র খরচ নিয়ন্ত্রণ।",

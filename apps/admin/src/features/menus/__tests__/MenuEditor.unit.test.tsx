@@ -107,7 +107,7 @@ describe("removing an item with nested children", () => {
     render(<MenuEditor menuId="m1" useMenuEditorHook={useWiredMenuEditor} />);
 
     const parentFields = (await screen.findByDisplayValue("Parent")).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-    await user.click(within(parentFields).getByRole("button", { name: "Remove item" }));
+    await user.click(within(parentFields).getByRole("button", { name: "Remove item: Parent" }));
 
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("1 nested item"));
     // Cancelled — the child row must still be present.
@@ -122,7 +122,7 @@ describe("removing an item with nested children", () => {
     render(<MenuEditor menuId="m1" useMenuEditorHook={useWiredMenuEditor} />);
 
     const parentFields = (await screen.findByDisplayValue("Parent")).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-    await user.click(within(parentFields).getByRole("button", { name: "Remove item" }));
+    await user.click(within(parentFields).getByRole("button", { name: "Remove item: Parent" }));
 
     expect(screen.queryByDisplayValue("Parent")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue("Child")).not.toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("removing an item with nested children", () => {
     confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<MenuEditor menuId="m1" useMenuEditorHook={useWiredMenuEditor} />);
     const fields = (await screen.findByDisplayValue("Parent")).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-    await user.click(within(fields).getByRole("button", { name: "Remove item" }));
+    await user.click(within(fields).getByRole("button", { name: "Remove item: Parent" }));
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(confirmSpy).toHaveBeenCalledWith('Remove "Parent"? This will also remove 2 nested items.');
     for (const label of ["Parent", "Child", "Grandchild", "Leaf"]) {
@@ -155,7 +155,7 @@ describe("removing a leaf item", () => {
     render(<MenuEditor menuId="m1" useMenuEditorHook={useWiredMenuEditor} />);
 
     const leafFields = (await screen.findByDisplayValue("Leaf")).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-    await user.click(within(leafFields).getByRole("button", { name: "Remove item" }));
+    await user.click(within(leafFields).getByRole("button", { name: "Remove item: Leaf" }));
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(screen.queryByDisplayValue("Leaf")).not.toBeInTheDocument();
@@ -213,12 +213,13 @@ describe("move controls", () => {
     render(<MenuEditor menuId="m1" useMenuEditorHook={useWiredMenuEditor} />);
 
     await screen.findByDisplayValue("Parent");
-    expect(screen.getAllByRole("button", { name: "Move item up" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Move item down" }).length).toBeGreaterThan(0);
+    // Each name says which item the button acts on: three rows, so three of each.
+    expect(screen.getAllByRole("button", { name: /^Move item up: / })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /^Move item down: / })).toHaveLength(3);
     for (const label of ["Parent", "Child", "Leaf"]) {
       const fields = screen.getByDisplayValue(label).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-      expect(within(fields).getAllByRole("button", { name: "Move item up" })).toHaveLength(1);
-      expect(within(fields).getAllByRole("button", { name: "Move item down" })).toHaveLength(1);
+      expect(within(fields).getAllByRole("button", { name: `Move item up: ${label}` })).toHaveLength(1);
+      expect(within(fields).getAllByRole("button", { name: `Move item down: ${label}` })).toHaveLength(1);
     }
   });
 
@@ -234,7 +235,7 @@ describe("move controls", () => {
     const labels = () => screen.getAllByLabelText("Item label").map((input) => (input as HTMLInputElement).value);
     const move = async (label: string, direction: "up" | "down") => {
       const fields = screen.getByDisplayValue(label).closest(".jini-menu-item-row")!.querySelector(".jini-menu-item-fields") as HTMLElement;
-      await user.click(within(fields).getByRole("button", { name: `Move item ${direction}` }));
+      await user.click(within(fields).getByRole("button", { name: `Move item ${direction}: ${label}` }));
     };
     await move("Parent", "up");
     await move("Leaf", "down");

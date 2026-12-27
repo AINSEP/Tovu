@@ -1,4 +1,3 @@
-import { originalSourceFor } from "#src/features/theme/theme-original-source";
 import type { ThemeExploreFileEntry } from "@jini-ai/cms/admin-http/routes/themes/explore-detail";
 // Moved to `theme-files.ts` (2026-09-12) so `tool-registrations.ts`'s `theme_copy_file` agent tool
 // can reuse the identical collision-avoidance the HTTP copy route below already relies on — see
@@ -31,6 +30,7 @@ import {
   isTrashedThemePath,
   type ThemeFileGroup,
   themeFileMovePorts,
+  originalSourceFor,
 } from "#src/features/theme/index";
 
 import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";

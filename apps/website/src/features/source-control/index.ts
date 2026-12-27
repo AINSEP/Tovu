@@ -4,7 +4,7 @@
  */
 
 
-export { createSourceControlCredential, updateSourceControlCredential } from "./store.js";
+export { createSourceControlCredential, SOURCE_CONTROL_CREDENTIAL_DEPS, updateSourceControlCredential } from "./store.js";
 
 export { InMemorySourceControlCredentialSetRepo } from "./repo.memory.js";
 

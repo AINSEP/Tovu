@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { settingsApi } from "@/lib/admin-http/settings-api";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
+import { createServerReconnect } from "@jini-ai/admin/browser/server-reconnect";
+import { serverReconnect } from "@/lib/server-reconnect";
 import { createFakePagesPort } from "@/features/pages/__tests__/support/pages-fake-port";
 import { usePages } from "@jini-ai/admin/pages/hooks/use-pages.hooks";
 import { pagesEvents, useWiredPages } from "../hooks/use-pages.hooks";
@@ -580,6 +582,31 @@ describe("usePages — content refresh bus", () => {
 
     act(() => publishContentRefresh());
 
+    await waitFor(() => expect(result.current.pages).toEqual([PAGE, NEW_PAGE]));
+  });
+
+  it("refreshes stale rows when the server answers after a restart", async () => {
+    let answerProbe!: (ready: boolean) => void;
+    const reconnect = createServerReconnect({
+      probe: () => new Promise(resolve => { answerProbe = resolve; }),
+      now: () => 0,
+      sleep: async () => {},
+    });
+    vi.spyOn(serverReconnect, "subscribe").mockImplementation(reconnect.subscribe);
+    vi.spyOn(serverReconnect, "getStatus").mockImplementation(reconnect.getStatus);
+
+    const port = createFakePagesPort({ pages: [PAGE] });
+    const { result } = renderHook(() => usePages({ port, navigate: vi.fn(), t: (key) => key, locale: "en", events: pagesEvents, pageAdminPath }));
+    await waitFor(() => expect(result.current.pages).toEqual([PAGE]));
+
+    const recovery = reconnect.waitUntilReachable();
+    port.pages.push(NEW_PAGE);
+    expect(result.current.pages).toEqual([PAGE]);
+
+    await act(async () => {
+      answerProbe(true);
+      await recovery;
+    });
     await waitFor(() => expect(result.current.pages).toEqual([PAGE, NEW_PAGE]));
   });
 

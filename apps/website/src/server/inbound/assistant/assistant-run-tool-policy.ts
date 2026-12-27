@@ -83,7 +83,7 @@ export function assistantRunPlan(required: {
 /** Setup copy names the action/host reason while keeping application boot available. */
 export function assistantToolSetupMessage(required: { name: string; reason: string; lock?: string; keys?: readonly RunConsentKey[] }, _optional = {}): string {
   if (required.reason === 'not_installed') return `${required.name} isn't installed. Install it or pick another agent.`;
-  if (required.reason === 'not_signed_in') return `${required.name} isn't signed in. Sign in once, then send again.`;
+  if (required.reason === 'not_signed_in') return `${required.name} isn't signed in. Open a terminal on the computer running the assistant and sign in with the CLI. Then send your message again.`;
   const reason = required.lock === 'not_owner' ? 'only the owner can turn them on' : required.lock === 'hosted' ? "they're off on hosted sites" : `${required.lock ?? 'the host policy'} turns them off here`;
   return `${required.name} needs ${(required.keys ?? []).join(', ')} on, and ${reason}.`;
 }

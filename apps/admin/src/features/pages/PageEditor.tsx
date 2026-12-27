@@ -1,3 +1,4 @@
+import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ComponentProps } from "react";
 import { bindPageEditorHost } from "@jini-ai/admin/pages/page-editor-host";
 import { DevicePreviewFrame } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewFrame";
@@ -45,23 +46,25 @@ const BoundPageEditor = bindPageEditorHost({
 
 function ignoreViewChange() {}
 
-function PageEditorScreen({ usePageEditorHook = useWiredPageEditor, conversion, ...props }: ComponentProps<typeof BoundPageEditor> & { conversion: PageHtmlConversion }) {
+function PageEditorScreen({ useOpenHtmlAfterConversionHook = useOpenHtmlAfterConversion, usePageEditorHook = useWiredPageEditor, conversion, ...props }: ComponentProps<typeof BoundPageEditor> & { conversion: PageHtmlConversion } & { useOpenHtmlAfterConversionHook?: typeof useOpenHtmlAfterConversion }) {
   // Called here, not inside the bound screen, because the screen has no seam for a page whose body
   // it cannot edit: it would show empty editors that discard what is typed into them.
   const controller = usePageEditorHook({ routeSlug: props.slug });
-  useOpenHtmlAfterConversion({ controller, result: conversion.result });
+  useOpenHtmlAfterConversionHook({ controller, result: conversion.result });
   const readOnly = pageBodyIsReadOnly({ page: controller.page });
+  const consentWarning = !readOnly && htmlConsentWarning({ html: controller.html });
   const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
   return (
     <>
       <PageBodyNotice controller={controller} conversion={conversion} readOnly={readOnly} />
+      {consentWarning ? <div className="notice warning" role="status">{controller.t(consentWarning)}</div> : null}
       <BoundPageEditor {...props} usePageEditorHook={() => shown} />
     </>
   );
 }
 
-export function PageEditor({ conversionApi, ...props }: ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi }) {
-  const conversion = usePageHtmlConversion({ api: conversionApi });
+export function PageEditor({ usePageHtmlConversionHook = usePageHtmlConversion, conversionApi, ...props }: ComponentProps<typeof BoundPageEditor> & { conversionApi?: PageHtmlConversionApi } & { usePageHtmlConversionHook?: typeof usePageHtmlConversion }) {
+  const conversion = usePageHtmlConversionHook({ api: conversionApi });
   // A new key opens the editor again, which reads the stored page.
   return <PageEditorScreen key={conversion.generation} {...props} conversion={conversion} />;
 }

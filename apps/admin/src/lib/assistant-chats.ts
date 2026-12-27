@@ -1,8 +1,9 @@
 import type { ChatCleanupPreview, ChatCleanupResult } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
+import { decodeApiError } from "@jini-ai/protocol";
 import { createConditionalHistoryRead } from "@jini-ai/chat/transports/http";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import { adminFailureChannel, publishAdminFailure } from "./admin-failure-channel";
-import { ApiError, authenticatedAdminRequest, type AuthenticatedAdminRequestOptions } from "./admin-http/request";
+import { ApiError, authenticatedAdminRequest, redactAdminErrorText, type AuthenticatedAdminRequestOptions } from "./admin-http/request";
 
 /**
  * @file The admin's client for `/api/assistant/chats` — the browser half of durable transcripts.
@@ -39,7 +40,10 @@ import type { AssistantConversation } from "@jini-ai/chat/transports/http";
  */
 export class HttpError extends ApiError {
   constructor({ status, statusText }: { status: number; statusText: string }, { code, body }: { code?: string; body?: Record<string, unknown> } = {}) {
-    super({ message: `${status} ${statusText}`, status }, { code, body });
+    // Keep the status fallback for older replies that never supplied public error copy.
+    const fallbackMessage = `${status} ${statusText}`;
+    const { message } = decodeApiError({ body }, { fallbackMessage });
+    super({ message: redactAdminErrorText({ text: message.trim() ? message : fallbackMessage }), status }, { code, body });
     this.name = "HttpError";
   }
 }

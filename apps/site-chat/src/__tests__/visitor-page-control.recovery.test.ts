@@ -62,11 +62,33 @@ test('visitor page actions recover after a dropped stream before the next messag
 });
 
 const PAGE_HTML = '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"menu","action":"menu"}]}</script><main data-visitor-page-root data-agent-publication="reviewed"><button data-agent-element="menu">Menu</button></main>';
+test('closing during the initial attachment aborts the pending stream', async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  t.after(() => dom.window.close());
+  let opened!: (signal: AbortSignal) => void;
+  const streamOpened = new Promise<AbortSignal>(resolve => { opened = resolve; });
+  const send: typeof fetch = async (url, init) => {
+    if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
+    const signal = init!.signal!;
+    opened(signal);
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  };
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send });
+  t.after(() => control.close());
+  const attaching = control.headers();
+  const streamSignal = await streamOpened;
+  control.close();
+  await assert.rejects(attaching, { name: 'AbortError' });
+  assert.equal(streamSignal.aborted, true);
+});
+
 const CLICK_INPUT = { handle: 'menu', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } };
 const NAVIGATE_INPUT = { page: 'about', __visitorPage: { revision: 'reviewed', approved: true, path: '/about', pages: [{ id: 'about', label: 'About' }] } };
 
 /** One visitor page whose stream attaches at once; every begin and response request is recorded. */
-function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
+function visitorPage({ log = [] as string[], html = PAGE_HTML, credentialFailures = 0 } = {},
   { beginResponse = () => Response.json({ begun: true }) }: { beginResponse?: () => Response | Promise<Response> } = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
   // The shared driver dispatches input/change events; JSDOM requires events from its own realm.
@@ -79,6 +101,10 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
   const settled = new dom.window.EventTarget();
   const send: typeof fetch = async (url, init) => {
     requests.push(String(url));
+    if (String(url).endsWith('/credentials') && credentialFailures > 0) {
+      credentialFailures--;
+      return new Response(null, { status: 503 });
+    }
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'attached', sessionId: 's1', bindToken: 'live-token' })}\n\n`));
@@ -266,6 +292,26 @@ test('navigation persists before the document is replaced and never replays', as
     page.control.finish({ navigation: true, messages: page.persisted.at(-1) });
     assert.deepEqual(page.assigned, ['/about'], 'a terminal alone never repeats the accepted navigation');
   } finally { page.restore(); }
+});
+
+test('a temporary credential refusal only disables page controls for one turn', async t => {
+  const page = visitorPage({ credentialFailures: 1 });
+  t.after(page.restore);
+  assert.deepEqual(await page.control.headers(), {});
+  assert.equal((await page.control.headers())['x-frontend-bind-token'], 'live-token');
+  assert.equal(page.requests.filter(url => url.endsWith('/credentials')).length, 2);
+});
+
+test('stopping during attachment leaves the shared bridge available to the retry alone', async t => {
+  const page = visitorPage();
+  t.after(page.restore);
+  const stop = new AbortController();
+  const first = page.control.headers({ signal: stop.signal });
+  stop.abort();
+  const retry = page.control.headers();
+  assert.deepEqual(await first, {});
+  assert.equal((await retry)['x-frontend-bind-token'], 'live-token');
+  assert.equal(page.requests.filter(url => url.endsWith('/credentials')).length, 1);
 });
 
 test('closing before the first page request never attaches', async t => {

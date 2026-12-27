@@ -17,7 +17,7 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
  * identical tool surface, since they are independent processes that must never drift apart.
  */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import type { AgentToolSideEffect, DerivedRiskByToolId } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
@@ -30,6 +30,7 @@ import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { commentsAgentToolCatalog } from "@jini-ai/cms/comments";
 import { DEMO_CHOICES_TOOL_ID } from "../demo-choices-tool.js";
+import { PERMANENT_DELETE_TOOL_IDS } from "../../contracts/headless/index.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
 const contributions = {
@@ -39,9 +40,11 @@ const contributions = {
 
 /** A minimal, valid `ToolRegistration` — enough to satisfy `buildAssistantToolRegistrations`'s own
  *  bookkeeping (it only reads `descriptor.id`); no test here executes a handler. */
-function fakeRegistration(id: string): ToolRegistration {
+function fakeRegistration(id: string, domain?: string): ToolRegistration {
   return {
-    descriptor: { id, description: `fake tool ${id}`, inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+    // A declared read policy, so the approval pass admits the row and the assembly checks under test run.
+    descriptor: { id, description: domain ? `fake tool ${id} (${domain})` : `fake tool ${id}`, inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      metadata: { approval: { class: "read", confirmation: "direct" } } },
     handler: async () => ({ ok: true }),
     policy: { authorize: () => "allow" },
   };
@@ -51,7 +54,7 @@ function fakeRegistration(id: string): ToolRegistration {
  *  domain's business logic. */
 function fakeContributor(domain: string, toolIds: readonly string[]): ToolContributor {
   const risk: DerivedRiskByToolId = new Map<string, AgentToolSideEffect>(toolIds.map((id) => [id, "none"]));
-  return { domain, build: () => toolIds.map(fakeRegistration), risk };
+  return { domain, build: () => toolIds.map((id) => fakeRegistration(id, domain)), risk };
 }
 
 test.beforeEach(() => {
@@ -229,6 +232,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains �
     "menus",
     "newsletter",
     "newsletter-delivery",
+    // 2026-12-22: the card-gated subscriber import over the package's import service.
+    "newsletter-import",
     "pages",
     // 2026-10-22 (round 2): raw-HTML email templates on Pages storage (`features/email-templates`).
     "email-templates",
@@ -239,6 +244,14 @@ test("installFirstPartyToolContributors installs exactly the converted domains �
     "plugin-source",
     "agent-plugins-install",
     "skills-install",
+    // 2026-12-22: five single-tool domains installed right after `skills-install`, in this order —
+    // list/switch/remove installed skills, preview what a plugin adds to a draft, save a theme's
+    // original, read the extra file-access folder, check a saved publish key.
+    "skills-manage",
+    "plugin-preview",
+    "theme-save-original",
+    "fs-custom-root",
+    "publish-credential-verify",
     "post",
     // 2026-10-03 (landed in 5ec1a964d): post preview rendering, own key beside `post`.
     "post-preview",
@@ -265,6 +278,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains �
     "site-guide",
     // 2026-11-23 (9ab2fbb4f, H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
     "agent-pause",
+    // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
+    "admin-status",
     // bf3cea774 (bt2-todos): site-update tools; the domain registers always, the runtime is host-composed.
     "site-update",
     // 2026-10-11 (7d5f99033): `assistant_chats_list`/`assistant_chats_read`.
@@ -310,10 +325,18 @@ test("installFirstPartyToolContributors installs exactly the converted domains �
     "theme-trash",
     "widgets",
     "workspace",
+    // 2026-12-11 (08ec2c4976): admin parity — MCP grant tools, then the media, sites, held-back
+    // theme and provider-delete parity domains, all from `installAdminParityTools`.
+    "external-mcp-grants",
     "media-usage",
+    // 2026-12-22: the setter for a video's .vtt caption track.
+    "media-captions",
     "sites-admin",
     "theme-held-back",
     "media-provider-delete",
+    // 2026-12-11 (d32ddf5397): the Desktop local access read/switch, registered always and
+    // failing closed without an owned Desktop host.
+    "local-access",
     // 2026-11-25 (P11 ST-15c): `site_storage_report`/`site_storage_cleanup`, installed last over the
     // serving process's storage port (absent outside it: both tools then refuse in plain words).
     "system-storage",
@@ -370,21 +393,35 @@ test("registration order is deterministic across repeated installs, not just sta
 });
 
 // ---------------------------------------------------------------------------
-// 3. Duplicate-tool-id rejection — buildAssistantToolRegistrations refuses a shared id
-//    regardless of whether both owners are legacy DOMAIN_SLICES entries or registry contributors
+// 3. Duplicate-tool-id handling — buildAssistantToolRegistrations keeps the FIRST owner of a shared id and
+//    reports the later one (f8f63c1c9d, 2026-12-11), regardless of whether each owner is a legacy
+//    DOMAIN_SLICES entry or a registry contributor
 // ---------------------------------------------------------------------------
 
-test("two registry contributors claiming the same tool id fail buildAssistantToolRegistrations, naming both domains", () => {
-  contributions.contributors.register({ contribution: fakeContributor("dup-a", ["shared_tool_id"]) });
-  contributions.contributors.register({ contribution: fakeContributor("dup-b", ["shared_tool_id"]) });
+// Since f8f63c1c9d a duplicate id no longer aborts the whole catalog: the first owner keeps the id,
+// the later row is skipped, and the collision is reported naming both sides. Either way one tool id
+// still resolves to exactly one handler.
+function duplicateIncidents({ reporter }: { reporter: ReturnType<typeof testToolReporter> }, { t }: { t: TestContext }) {
+  const record = t.mock.method(reporter, "record");
+  return () => record.mock.calls.map(({ arguments: [incident] }) => ({ step: incident.step, message: String((incident.error as Error).message) }));
+}
 
-  assert.throws(
-    () => buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined, options: { contributions } }),
-    /'shared_tool_id' is registered by both the dup-a and dup-b domains/,
-  );
+test("two registry contributors claiming the same tool id keep the first owner's handler and report the second domain", (t) => {
+  const first = fakeContributor("dup-a", ["shared_tool_id"]);
+  const second = fakeContributor("dup-b", ["shared_tool_id"]);
+  contributions.contributors.register({ contribution: first });
+  contributions.contributors.register({ contribution: second });
+  const reporter = testToolReporter();
+  const incidents = duplicateIncidents({ reporter }, { t });
+
+  const shared = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined,
+    options: { contributions, reporter, batchableTools: [] } }).filter((r) => r.descriptor.id === "shared_tool_id");
+  assert.equal(shared.length, 1, "one tool id must resolve to exactly one handler");
+  assert.equal(shared[0]!.descriptor.description, "fake tool shared_tool_id (dup-a)");
+  assert.deepEqual(incidents(), [{ step: "Duplicate command", message: "Duplicate command 'shared_tool_id': kept dup-a, skipped domain dup-b" }]);
 });
 
-test("a registry contributor colliding with a legacy DOMAIN_SLICES id fails the same way — the check does not care which seam registered which side", () => {
+test("a registry contributor colliding with a legacy DOMAIN_SLICES id is handled the same way — the check does not care which seam registered which side", (t) => {
   // This test needs SOME tool id from a domain still wired the LEGACY way (a `DOMAIN_SLICES` entry),
   // so that colliding a fake registry contributor against it proves the duplicate check spans BOTH
   // seams — not just registry-vs-registry, which the test above already covers.
@@ -404,8 +441,20 @@ test("a registry contributor colliding with a legacy DOMAIN_SLICES id fails the 
   // If the in-chat UI slices are ever removed too, `DOMAIN_SLICES` becomes empty and the legacy seam
   // ceases to exist — at which point DELETE this test rather than contriving a fixture for it. A
   // test that proves a seam still behaves correctly is worthless once there is no seam.
+  const build = (options: { reporter?: ReturnType<typeof testToolReporter> }) =>
+    buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined, options: { contributions, ...options } })
+      .filter((row) => row.descriptor.id === DEMO_CHOICES_TOOL_ID);
+  const [real] = build({});
+  assert.ok(real, "the legacy demo-choices tool is assembled before any impersonator exists");
+
   contributions.contributors.register({ contribution: fakeContributor("impersonator", [DEMO_CHOICES_TOOL_ID]) });
-  assert.throws(() => buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined, options: { contributions } }), /'assistant_demo_choices' is registered by both the demo-choices and impersonator domains/);
+  const reporter = testToolReporter();
+  const incidents = duplicateIncidents({ reporter }, { t });
+  const rows = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: createRouteDeps() }), { surfaces: undefined,
+    options: { contributions, reporter, batchableTools: [] } }).filter((r) => r.descriptor.id === DEMO_CHOICES_TOOL_ID);
+  assert.equal(rows.length, 1, "one tool id must resolve to exactly one handler");
+  assert.ok(!(rows[0]!.descriptor.description ?? "").startsWith("fake tool"), "the legacy demo-choices registration keeps the id");
+  assert.deepEqual(incidents(), [{ step: "Duplicate command", message: "Duplicate command 'assistant_demo_choices': kept demo-choices, skipped domain impersonator" }]);
 });
 
 // ---------------------------------------------------------------------------
@@ -481,14 +530,22 @@ test("daemon remote discovery and the real BYOK root expose the identical tool-i
   await daemonDeps.identityReady;
   const byokDeps = createRouteDeps();
   await byokDeps.identityReady;
-  const daemonRegistry = await buildDaemonToolSurface(daemonDeps);
-  const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: byokDeps });
+  // A Desktop site asked by its owner (d32ddf5397): the daemon learns the catalog through
+  // per-principal discovery, which shows the owner-only local access controls only to the owner of
+  // a connected Desktop host. Any other view would hide two tools the BYOK registry holds.
+  const localAccess = { mode: () => "open" as const, set: async ({ localAccess }: { localAccess: "open" | "locked" }) => ({ localAccess }),
+    acceptsCapability: () => false, appendCookie: () => {} };
+  const daemonRegistry = await buildDaemonToolSurface(daemonDeps, { principalId: await daemonDeps.ownerPrincipalId, localAccess });
+  const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: byokDeps }, { localAccess });
   await byok.toolSurface.ready;
   const daemonIds = daemonRegistry.list({}).map(({ id }) => id).sort();
   const byokIds = byok.toolSurface.registry.list({}).map(({ id }) => id).sort();
 
   // ADR-070: the same server composition owns attachments, installed tools and native tools.
-  assert.deepEqual(byokIds, daemonIds);
+  // The registry view outside a chat lists no permanent delete; an owner's chat inherits every one
+  // of them (d1c1fbd9ae, each still behind its confirmation card), so the owner's discovery adds
+  // exactly those ids and nothing else.
+  assert.deepEqual(daemonIds, [...byokIds, ...PERMANENT_DELETE_TOOL_IDS].sort());
   // And specifically includes the registry-contributed domains, not just parity on whatever
   // DOMAIN_SLICES already provided — a parity check that passed vacuously (both empty) would not
   // prove anything about THIS seam.

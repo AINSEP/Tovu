@@ -199,3 +199,15 @@ test("an unset Postgres variable refuses with its name and never falls back to t
   });
   assert.equal(await readSealedConnectionString({ siteDir: dir }, { sealer: sealing.sealer }), URL);
 });
+
+test("new-site sealing saves the preferred form of the connection string", async (t) => {
+  const dir = siteDir(t);
+  const key = sealerFor(new InMemoryKeyring());
+  const { sealConnectionStringForNewSite } = await import("../storage-secret.js");
+  await sealConnectionStringForNewSite({ siteDir: dir, siteKeyId: "site", connectionString: URL }, {
+    ensure: async () => ({ action: "ready" }) as never,
+    sealerFor: () => key,
+    prefer: async ({ connectionString }) => `${connectionString}?application_name=preferred`,
+  });
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, { sealer: key.sealer }), `${URL}?application_name=preferred`);
+});

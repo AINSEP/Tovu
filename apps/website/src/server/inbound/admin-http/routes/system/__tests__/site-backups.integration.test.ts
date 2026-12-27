@@ -6,7 +6,7 @@ import express from "express";
 import { PUSH_POLL_WAIT_MS } from "@jini-ai/cms/admin-http/routes/system/site-backups";
 import { registerAdminSiteBackupRoutes } from "#src/server/runtime/composition/modules/system-site-backups";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 
 /** The route is a thin door onto `backup-service.ts` (whose plan/push behaviour the site-backup tool
  *  tests cover); these pin what the door itself owns: workspace 404, publish-trust 403, no-store,
@@ -18,7 +18,7 @@ test("site-backup routes gate, map errors and run the shared plan/push service",
   const progress = { filesDone: 1, filesTotal: 2, bytesDone: 10, bytesTotal: 20 };
   const jobs = {
     find: ({ planId }: { planId: string }) => (planId === "running-plan" ? { planId } : undefined),
-    wait: async (_job: unknown, options: { budgetMs: number }) => { waits.push(options.budgetMs); return { state: "running", progress, elapsedMs: 1500 }; },
+    wait: async ({ budgetMs }: { job: unknown; budgetMs: number }) => { waits.push(budgetMs); return { state: "running", progress, elapsedMs: 1500 }; },
   };
   const deps = {
     workspaceId: "ws",
@@ -58,7 +58,7 @@ test("site-backup routes gate, map errors and run the shared plan/push service",
   authorizeThrows = true;
   const broken = await post("/plan", { owner: "o", repo: "r" });
   assert.equal(broken.status, 500);
-  assertAdminResponse({ actual: await broken.json(), expected: { code: "BACKUP_FAILED", message: "Git backup failed. Try again." } }, { failure: {"message":"Git backup failed. Try again.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"site backup preparation"} });
+  assertAdminResponse({ actual: await broken.json(), expected: { code: "BACKUP_FAILED", message: "Git backup failed." } }, { failure: {"message":"Git backup failed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"site backup preparation"} });
   authorizeThrows = false;
 
   const running = await (await post("/push", { planId: "running-plan" })).json();

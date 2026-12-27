@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { sql } from "kysely";
 import { notifyExternalMcpRosterChanged } from "../../../../../assistant/external-mcp-roster-change.js";
+import type { MailSendLedgerPort } from "@jini-ai/core/contracts/mail";
 import { EgressRefusedError } from "#src/platform/http/index";
+import { freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 
 /**
  * @file `composeMailHttp`'s mailer ports and the publish peer client: the sender reads go through
@@ -12,7 +15,8 @@ import { EgressRefusedError } from "#src/platform/http/index";
  */
 
 type MailerRequired = { readSenderEmail: () => Promise<string>; readConfiguredSender: (required: { workspaceId: string }) => Promise<unknown>;
-  resolve: { loadMailAdapters: () => Promise<{ list: () => unknown[]; refusals: string[] }> } };
+  resolve: { loadMailAdapters: () => Promise<{ list: () => unknown[]; refusals: string[] }> };
+  delivery: { ledger: MailSendLedgerPort } };
 type MailerOptional = { durableOutboxReady: (required: unknown) => unknown; setAgentPluginEnabled: (input: unknown) => unknown };
 const handed: { required?: MailerRequired; optional?: MailerOptional } = {};
 const senderReads: Array<{ settingsRepo: unknown; workspaceId: string; getEffective: unknown }> = [];
@@ -48,7 +52,7 @@ type Required = Parameters<typeof composeMailHttp>[0];
 const settingsRepo = { repo: "settings" };
 const lifecycle = { loadPluginContributions: async () => [] };
 
-function compose(overrides: Required["overrides"]) {
+function compose(overrides: Required["overrides"], { kernel = {} }: { kernel?: unknown } = {}) {
   // Cleared so an earlier test's recording cannot stand in for this composition's.
   delete handed.required;
   delete handed.optional;
@@ -57,7 +61,7 @@ function compose(overrides: Required["overrides"]) {
     agentPluginLifecycle: lifecycle, externalMcpServerRepo: {}, runtimeMode: "production", settingsRepo,
     clock: { nowMs: () => 7, nowIso: () => "2031-02-03T04:05:06.000Z" }, idGen: { newId: () => "id-1" },
     settingsPrincipals: {}, identity: { authorize: async () => ({ allowed: true }) }, siteTitleReady: new Promise(() => {}),
-    kernel: {}, originRegistry: {}, overrides,
+    kernel, originRegistry: {}, overrides,
   } as unknown as Required);
 }
 
@@ -100,4 +104,23 @@ test("mail adapters load lazily for the composed workspace through its plugin li
   assert.deepEqual(registry.list(), [{ id: "mail-a" }]);
   assert.deepEqual(registry.refusals, ["mail-b: unavailable"]);
   assert.deepEqual(adapterLoads, [[{ workspaceId: "site-7" }, { loadContributions: lifecycle.loadPluginContributions }]]);
+});
+
+// Bug 2737: the ledger column exists (migration 0052), so the host turns the text on; the ledger then
+// keeps the provider's redacted failure message next to the error code instead of the code alone.
+test("the mailer's send ledger keeps the provider's failure text beside the error code", async t => {
+  const kernel = freshSqliteContentKernel();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`INSERT INTO workspaces (id, name, slug, created_at) VALUES ('site-7', 'Site', 'site-7', '2031-02-03T04:05:06.000Z')`);
+  compose({}, { kernel });
+  const ledger = handed.required?.delivery.ledger;
+  assert.ok(ledger, "the site mailer was composed with a send ledger");
+  const key = { workspaceId: "site-7", idempotencyKey: "mail:one", recipient: "a@example.com" };
+  await ledger.reserve({ ...key, payloadHash: "hash", lane: "transactional", providerId: "smtp" });
+  await ledger.mark({ ...key, outcome: "failed", errorCode: "rejected", errorMessage: "The sender domain is not verified." });
+  assert.deepEqual(await kernel.query(sql`SELECT outcome, error_code, error_message FROM mail_send_ledger`),
+    [{ outcome: "failed", error_code: "rejected", error_message: "The sender domain is not verified." }]);
+  await ledger.reserve({ ...key, payloadHash: "hash", lane: "transactional", providerId: "smtp" });
+  assert.deepEqual(await kernel.query(sql`SELECT outcome, error_code, error_message FROM mail_send_ledger`),
+    [{ outcome: "reserved", error_code: null, error_message: null }], "a retry clears the earlier failure text");
 });

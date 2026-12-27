@@ -5,16 +5,24 @@
  */
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
 import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/preferences";
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
 import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
+import { appMenus, CLOSE_ITEM, EDIT_MENU, pageWindowMenus, WINDOW_MENU } from "../windows/page-window-menu.ts";
 import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 
 /** Shown when a sharing choice cannot be persisted; the same words the first-run dialog uses. */
 export const SHARING_SAVE_ERROR = "Your sharing choice could not be saved. No choice was changed.";
+
+/** Retain the cause locally while the native dialog uses fixed guidance. */
+export function logSharingFailure({ error }: { error: unknown }, _optional = {}): void {
+  console.warn("Could not complete the sharing prompt or preference change.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+}
 
 /** The durable desktop preferences file (automatic updates, product sharing) in Electron's userData. */
 export function desktopPreferencesPath({ userData }: { userData: string }, _optionalArgs = {}): string {
@@ -62,7 +70,10 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
     preference: readSharing({ preferencePath }),
     save: ({ patch }) => writeSharing({ preferencePath, patch }),
     changed: ({ preference }) => product.consentChanged(preference),
-    onError: () => showErrorBox({ title: "Tovu", content: SHARING_SAVE_ERROR }),
+    onError: ({ error }) => {
+      logSharingFailure({ error });
+      showErrorBox({ title: "Tovu", content: SHARING_SAVE_ERROR });
+    },
   }));
   submenu.push(maximumLiveSiteViewsMenu({
     maximumLiveSiteViews: readViewMaximum({ preferencePath }),
@@ -95,8 +106,7 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
   openRecent: (args: { dir: string }) => void;
 }, _optionalArgs = {}): MenuItemConstructorOptions[] {
   return [
-    // `as const`: a conditional spread otherwise widens this role, and every entry after it, to `string`.
-    ...(platform === "darwin" ? [{ role: "appMenu" } as const] : []),
+    ...appMenus({ platform }),
     {
       label: "File",
       submenu: [
@@ -109,11 +119,12 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
               : recents.map((dir) => ({ label: dir, click: () => openRecent({ dir }) })),
         },
         { type: "separator" },
-        { role: "close" },
+        CLOSE_ITEM,
       ],
     },
-    { role: "editMenu" },
+    EDIT_MENU,
+    ...pageWindowMenus({}),
     settings,
-    { role: "windowMenu" },
+    WINDOW_MENU,
   ];
 }

@@ -2,6 +2,7 @@ import type { ApprovalPreconditionPort } from "@jini-ai/core";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import { agentPluginUpdateApproval } from "#src/features/agent-plugins/update-approval";
 import { deployOpsApproval } from "#src/features/deployments/deploy-ops/deploy-approval";
+import { allowedOriginsFor, listCustomCredentials } from "#src/features/custom-credentials/index";
 import { fsWriteFilesApproval } from "#src/features/fs-files/write-approval";
 import { publishContentApproval } from "#src/features/publish-content/publish-approval";
 import { sourceControlCommitApproval } from "#src/features/source-control/commit-approval";
@@ -21,7 +22,9 @@ export function bindApprovalPreconditions(
   return {
     publish_content_publish: publishContentApproval({ ...routeDeps, makePublishContentDeps: () => toPublishContentDeps(routeDeps) }),
     fs_write_files: fsWriteFilesApproval(routeDeps),
-    deployment_ops_deploy: deployOpsApproval(routeDeps),
+    deployment_ops_deploy: deployOpsApproval({ ...routeDeps, deployCredentials: {
+      list: input => listCustomCredentials({ repo: routeDeps.customCredentialSetRepo }, input), allowedOrigins: allowedOriginsFor,
+    } }),
     source_control_execute_commit: sourceControlCommitApproval(routeDeps),
     agent_plugins_update: agentPluginUpdateApproval(routeDeps),
   };

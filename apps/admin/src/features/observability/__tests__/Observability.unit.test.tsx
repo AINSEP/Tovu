@@ -1,4 +1,4 @@
-import { render, screen } from "@/__tests__/fetch-query-render";
+import { render, screen, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -31,13 +31,13 @@ function renderObservability(overrides: Partial<ObservabilityStatusController> =
   return render(<Observability useObservabilityStatusHook={useFakeObservabilityStatus} useQueriesTabHook={() => ({ visible: false, readOnly: true })} />);
 }
 
-it("shows delivery evidence and an authorized diagnostic button without claiming remote success", async () => {
+it("shows delivery evidence and an authorized local self-test button", async () => {
   let sent = 0;
-  renderObservability({ status: { enabled: true, serviceName: "tovu", canSendTestError: true, providers: [{
+  renderObservability({ status: { enabled: true, serviceName: "tovu", canRunSelfTest: true, providers: [{
     providerId: "observability-sentry/sentry", lastExport: { phase: "export", outcome: "failed", host: "collector.test", at: "2026-10-26T01:00:00.000Z", errorClass: "Error", statusCode: 401 }, lastShutdown: null,
   }, {
     providerId: "analytics-posthog/posthog", lastExport: { phase: "export", outcome: "ok", host: "analytics.test", at: "2026-10-26T01:00:01.000Z" }, lastShutdown: null,
-  }] }, sendTestError: async () => { sent++; }, testResult: { providers: [{ providerId: "errors", signals: ["error"] }] } });
+  }] }, runSelfTest: async () => { sent++; }, selfTestResult: { errorId: "ERR-1111-2222-3333-4444", saved: "pass", readBack: "pass", secretMasked: "pass", emailMasked: "pass" } });
   expect(screen.getByText("Last export failed")).toBeInTheDocument();
   expect(screen.getByText(new Date("2026-10-26T01:00:00.000Z").toLocaleString())).toHaveAttribute("dateTime", "2026-10-26T01:00:00.000Z");
   expect(screen.queryByText("2026-10-26T01:00:00.000Z")).not.toBeInTheDocument();
@@ -45,27 +45,29 @@ it("shows delivery evidence and an authorized diagnostic button without claiming
   expect(screen.getByText(new Date("2026-10-26T01:00:01.000Z").toLocaleString())).toHaveAttribute("dateTime", "2026-10-26T01:00:01.000Z");
   expect(screen.getByText(/observability-sentry\/sentry/)).toHaveTextContent("Error, HTTP 401");
   expect(screen.queryByText("No export result yet")).not.toBeInTheDocument();
-  expect(screen.getByText(/Remote delivery is confirmed by export status and your provider/)).toBeInTheDocument();
-  await userEvent.setup().click(screen.getByRole("button", { name: "Send test error" }));
+  expect(screen.getByText("ERR-1111-2222-3333-4444")).toBeInTheDocument();
+  expect(screen.getByText("Nothing was sent outside this server.")).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Run self-test" }));
   expect(sent).toBe(1);
 });
 
 it("hides the diagnostic button from read-only admins", () => {
-  renderObservability({ status: { enabled: true, serviceName: "tovu", canSendTestError: false }, sendTestError: async () => {} });
-  expect(screen.queryByRole("button", { name: "Send test error" })).not.toBeInTheDocument();
+  renderObservability({ status: { enabled: true, serviceName: "tovu", canRunSelfTest: false }, runSelfTest: async () => {} });
+  expect(screen.queryByRole("button", { name: "Run self-test" })).not.toBeInTheDocument();
 });
 
 describe("Observability — Overview tab", () => {
   it("renders Overview as the first tab, explaining OpenTelemetry and a provider in plain language", () => {
     renderObservability();
 
-    expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Providers" })).toBeInTheDocument();
+    // Without trace reads or the Queries tab the screen has three tabs; Providers is no tab any more.
     expect(screen.getAllByRole("button")
-      .filter((button) => button.textContent === "Overview" || button.textContent === "Providers")
-      .map((button) => button.textContent)).toEqual(["Overview", "Providers"]);
+      .filter((button) => ["Overview", "AI", "Errors and crashes", "Providers"].includes(button.textContent ?? ""))
+      .map((button) => button.textContent)).toEqual(["Overview", "AI", "Errors and crashes"]);
+    expect(screen.queryByRole("button", { name: "Providers" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Observability Overview" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Observability Providers" })).not.toBeInTheDocument();
+    // The not-yet-built providers note sits under the Overview, in its own section.
+    expect(screen.getByRole("region", { name: "Observability Providers" })).toBeInTheDocument();
     expect(screen.getByText(/OpenTelemetry is the open standard Tovu uses/)).toBeInTheDocument();
     expect(screen.getByText(/A "provider" is that monitoring tool/)).toBeInTheDocument();
   });
@@ -154,27 +156,25 @@ describe("Observability — Overview tab", () => {
   });
 });
 
-describe("Observability — Providers tab", () => {
-  it("renders a static not-built-yet state with no functional inputs", async () => {
+describe("Observability — Providers note (under Overview)", () => {
+  it("renders a static not-built-yet state with no functional inputs", () => {
     renderObservability({ status: { enabled: false, serviceName: null } });
-
-    await userEvent.click(screen.getByRole("button", { name: "Providers" }));
 
     expect(screen.getByText("No provider connected yet")).toBeInTheDocument();
     expect(screen.getByText(/Monitoring integrations are planned/)).toBeInTheDocument();
     // No connection form of any kind: no text inputs, and no button offering to save/connect
-    // anything — only the two tab-switch buttons this screen always renders.
+    // anything — only the tab-switch buttons this screen always renders.
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     const buttonNames = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(buttonNames).toEqual(expect.arrayContaining(["Overview", "Providers"]));
+    expect(buttonNames).toEqual(expect.arrayContaining(["Overview", "AI", "Errors and crashes"]));
     for (const name of buttonNames) {
       expect(name).not.toMatch(/connect|save|configure/i);
     }
   });
 });
 
-it("A7: selecting Tool gaps fetches the owner projection and renders the redacted Bash entry", async () => {
+it("A7: selecting AI (home of Tool gaps) fetches the owner projection and renders the redacted Bash entry", async () => {
   const requests: string[] = [];
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
@@ -189,11 +189,15 @@ it("A7: selecting Tool gaps fetches the owner projection and renders the redacte
   const view = renderObservability();
   try {
     expect(requests).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Tool gaps" }));
+    await userEvent.click(screen.getByRole("button", { name: "AI" }));
     expect(await screen.findByText("curl password=[REDACTED:labeled_secret]")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Tool gaps" })).toHaveTextContent("claude · Bash");
+    // Jini 0.7.48: provider and tool are separate labels, and the site and chat sit under Details.
+    const gaps = screen.getByRole("region", { name: "Tool gaps" });
+    expect(within(gaps).getByText("claude")).toBeInTheDocument();
+    expect(within(gaps).getByText("Bash")).toBeInTheDocument();
     expect(screen.getByText("Tool gap: download — no Tovu tool for it.")).toBeInTheDocument();
-    expect(screen.getByText(/site-a · Chat: chat-a/)).toBeInTheDocument();
+    expect(screen.getByText("site-a")).toBeInTheDocument();
+    expect(screen.getByText("Chat: chat-a")).toBeInTheDocument();
     expect(requests).toEqual(["/api/admin/v1/workspaces/workspace-local/system/tool-gaps"]);
   } finally {
     view.unmount();

@@ -126,12 +126,13 @@ export function handleFileDrop({ port, editor, files, pos, onError }: { port: Po
     uploadDroppedFile({ port, file }, { ...(onError ? { onError } : {}) }).then((result) => {
       // The upload can outlive the editor (the screen closed, or TipTap replaced the instance).
       if (!result || !isLiveEditor({ editor })) return;
-      editor
+      const inserted = editor
         .chain()
         .insertContentAt(pos, { type: "media", attrs: { assetId: result.assetId, transformName: "public", alt: result.alt } })
         .focus()
         .run();
-    });
+      if (!inserted) throw new Error("The editor rejected the insertion.");
+    }).catch((error: unknown) => onError?.({ file, error }));
   }
 }
 
@@ -149,7 +150,8 @@ export function handleFilePaste({ port, editor, files, onError }: { port: PostEd
   for (const file of files) {
     uploadDroppedFile({ port, file }, { ...(onError ? { onError } : {}) }).then((result) => {
       if (!result || !isLiveEditor({ editor })) return;
-      editor.commands.insertMediaEmbed({ assetId: result.assetId, transformName: "public", alt: result.alt });
-    });
+      const inserted = editor.commands.insertMediaEmbed({ assetId: result.assetId, transformName: "public", alt: result.alt });
+      if (!inserted) throw new Error("The editor rejected the insertion.");
+    }).catch((error: unknown) => onError?.({ file, error }));
   }
 }

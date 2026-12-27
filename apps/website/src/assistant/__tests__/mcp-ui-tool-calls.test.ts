@@ -138,8 +138,6 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
 const EXPECTED_ALLOWLIST = [
   // Site update: the apply card is the only way an update lands (its exchange-only click is redeemed on that card).
   "site_update_apply",
-  "sites_update_config",
-  "sites_set_home",
   "sites_delete_trashed_site",
   "media_delete_provider_credential",
   "theme_restore_held_back",
@@ -216,6 +214,7 @@ const EXPECTED_ALLOWLIST = [
 
   // 2026-10-04 (852d711e6, Layout B) — the confirmed plugin-note save (`requireHumanConfirm`).
   "assistant_ask_choice",
+  "markup_review_response",
   "assistant_demo_choices",
   "assistant_tool_failure_recovery",
   "assistant_tool_access",
@@ -256,10 +255,24 @@ const EXPECTED_ALLOWLIST = [
   // mcp-ui-tool-calls-route.test.ts ("routine writers on the dark surface") and at composition by
   // create-app-routine-wiring.test.ts.
   "routine_delete",
+  // The confirmation cards the chat gained with their tools: a plan card per call (subscriber import, settings group
+  // reset, skill removal) and Jini's own plan approval for emptying the local trace. All four are exchange-only:
+  // the next test pins that none can run from a fresh callback.
+  "newsletter_import_subscriptions",
+  "settings_reset",
+  "skills_uninstall",
+  "observability_clear_trace",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {
   assert.deepEqual([...MCP_UI_REDEEMABLE_TOOL_IDS].sort(), [...EXPECTED_ALLOWLIST].sort());
+});
+
+test("the confirmation cards added with their tools can only answer a parked exchange, never run a fresh callback", () => {
+  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace"]) {
+    assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
+    assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
+  }
 });
 
 test('revoking a saved-key grant opens no exchange and cannot execute from a card callback', () => {
@@ -292,6 +305,17 @@ test("direct theme replacements cannot execute through surface callbacks", () =>
     assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), false, id);
+  }
+});
+
+test("markup review can only receive a click for a parked exchange", () => {
+  const toolName = "markup_review_response";
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: false }), false);
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: true }), true);
+  assert.equal(isMcpUiToolCallPermitted({ toolName, answersAnExchange: true }, { typedAnswer: true }), false);
+  for (const writer of ["pages_write_html", "pages_write_region", "pages_move_region"]) {
+    assert.equal(isMcpUiToolCallPermitted({ toolName: writer, answersAnExchange: false }), false, writer);
+    assert.equal(isMcpUiToolCallPermitted({ toolName: writer, answersAnExchange: true }), false, writer);
   }
 });
 

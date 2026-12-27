@@ -17,6 +17,7 @@ export const TRASH_PERMISSION_BY_ENTITY_TYPE: ReadonlyMap<TrashEntityType, strin
   [REDIRECT_ENTITY_TYPE, "admin.redirects.manage"],
   [PLUGIN_ENTITY_TYPE, "admin.plugins.enable"],
   [THEME_ENTITY_TYPE, "theme.edit"],
+  ["skill", "admin.assistant.use"],
   // A custom role can hold user.manage; require the owner's wildcard for user Trash actions.
   [USER_ENTITY_TYPE, "*"],
 ]);

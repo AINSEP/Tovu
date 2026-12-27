@@ -64,7 +64,7 @@ export interface RunnerInventoryBridge {
   listAgents: () => Promise<readonly AgentInventorySummary[]>;
   rescanAgents: () => Promise<readonly AgentInventorySummary[]>;
   daemonOnline: () => Promise<boolean>;
-  listSites: () => Promise<readonly SiteRecord[]>;
+  listSites: () => Promise<readonly SiteRecord[] | DesktopIpcFailure>;
   /** Adopts any untracked Tovu site found on disk and returns the refreshed list. Never resurrects
    *  a project the operator removed — see `SITE_IPC_CHANNELS.rescan`. */
   rescanSites: () => Promise<readonly SiteRecord[]>;

@@ -37,7 +37,7 @@ test('public widget accent override beats the later injected user-bubble default
     const rules = Array.from(injectedStyle.sheet!.cssRules) as CSSStyleRule[];
     const injectedRule = rules.find(rule => rule.selectorText === '.jini-chat-pane .jini-message-user .jini-message-content')!;
     assert.ok(bubble.matches(injectedRule.selectorText));
-    assert.equal(injectedRule.style.getPropertyValue('background'), 'var(--jini-chat-user-bubble, #1a1b1c)');
+    assert.equal(injectedRule.style.getPropertyValue('background'), 'var(--jini-chat-user-bubble, var(--jini-chat-text))');
     // Both selectors consist solely of class selectors and combinators: four classes beat three,
     // even though ChatPane appends its defaults later. No !important can overturn that contract.
     assert.equal(hostRule.selectorText.match(/\.[\w-]+/g)?.length, 4);

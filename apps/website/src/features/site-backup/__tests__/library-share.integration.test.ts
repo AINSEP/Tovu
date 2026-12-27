@@ -4,6 +4,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * already failed checksum checks; their document-specific errors are message-only.
  */
 import assert from "node:assert/strict";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -46,6 +47,7 @@ import * as yauzl from "yauzl";
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";
 import { downloadDocuments } from "../../media/__tests__/download-documents.fixture.js";
 import { importFixture, OWNER_PASSWORD, MEDIA, HASH, stamp } from "./import.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -96,6 +98,12 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const doc = addDocument(h, "document", bytes);
   addDocument(h, "second-document", bytes);
   const downloads = await downloadDocuments({});
+  if (storage === "local") {
+    const pdf = Buffer.alloc(SHARE_LIMITS.maxFileBytes);
+    pdf.write("%PDF-1.7\n");
+    await validateDocumentIngress({ filename: "download.pdf", bytes: pdf }, { archiveReader: createDocumentArchiveReader(documentArchiveDeps) });
+    downloads.pdf = pdf;
+  }
   for (const [ext, content] of Object.entries(downloads)) {
     addDocument(h, 'download-' + ext, content);
     h.db.$client.prepare("UPDATE media SET original_filename=? WHERE id=?").run('download.' + ext, 'download-' + ext);
@@ -107,7 +115,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const siteDir = path.join(h.root, "source");
   fs.mkdirSync(path.join(siteDir, "uploads/chat-attachments"), { recursive: true });
   fs.writeFileSync(path.join(siteDir, "uploads/chat-attachments/private.md"), "Temporary attachment");
-  const plan = await prepareShareContent({ snapshotRoot: h.root, sources: { siteDir, mediaUploadsDir: path.join(siteDir, "uploads"), themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "test" },
+  const plan = await prepareShareContent({ snapshotRoot: h.root, sources: { siteDir, mediaUploadsDir: path.join(siteDir, "uploads"), themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "test" },
     blobStore: await sourceStore(t, h, storage), sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia, imageTransformer: { transform: async () => assert.fail("not raster") },
     dbOps: { getCapabilities: async () => ({ restorePoint: { costClass: "cheap", kind: "file-snapshot" } }), captureRestorePoint: async () => {
       const artifactRef = path.join(h.root, "source-snapshot.db"); fs.writeFileSync(artifactRef, h.db.$client.serialize()); return { artifactRef, watermarkAtCapture: 1 };
@@ -143,7 +151,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   assert.equal((await assetBlobRepo.findByHash({ workspaceId, sha256: doc.sha256 }))?.storageKey, importedKey);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", importedKey)), bytes);
   assert.deepEqual(fs.readFileSync(path.join(site.path, "uploads", computeBlobStorageKey({ workspaceId, sha256: HASH }))), MEDIA);
-  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, 10, "imported documents can be shared again");
+  assert.equal((await sanitizeShareDatabase({ snapshot: imported.$client.serialize() })).documents?.length, storage === "local" ? 11 : 10, "imported documents can be shared again");
   for (const [ext, content] of Object.entries(downloads)) {
     const download = await mediaRepo.findById({ workspaceId, id: 'download-' + ext });
     assert.equal(download?.kind, 'document');
@@ -165,7 +173,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   const listed = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media`)).json();
   assert.equal(listed.media.some((item: { kind: string }) => item.kind === "document"), false);
   const library = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media?kind=document`)).json();
-  assert.equal(library.media.length, 10);
+  assert.equal(library.media.length, storage === "local" ? 11 : 10);
   assert.ok(library.media.every((item: { publicUrl: string | null }) => item.publicUrl === null));
   assert.equal(library.media.find((item: { id: string }) => item.id === "document").byteSize, bytes.length);
   for (const suffix of ["original", "public.v1/document.png"]) {
@@ -333,7 +341,7 @@ for (const variant of ["oversize", "wrong-signature", "secret-sentinel", "destin
     : variant === "secret-sentinel" ? Buffer.from("Document secret: ghp_" + "x".repeat(36)) : Buffer.from("Valid private text");
   const doc = addDocument(h, "guarded", bytes);
   const errors = {
-    oversize: /64 MiB/, "wrong-signature": /PDF signature/, "secret-sentinel": /credential-shaped/,
+    oversize: /100 MiB/, "wrong-signature": /PDF signature/, "secret-sentinel": /credential-shaped/,
     // v2 carries no rendition bytes, so the forged rendition's recipient key fails its hash before any destination move.
     "destination-collision": /Referenced media is missing or failed its hash/, "forged-cross-owner": /database/i,
   };

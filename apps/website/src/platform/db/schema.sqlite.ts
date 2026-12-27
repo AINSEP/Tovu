@@ -1947,7 +1947,10 @@ export const secretsVault = sqliteTable("secrets_vault", {
   index("secrets_vault_scope").on(table.workspaceId, table.kind, table.ownerKey, table.principalId, table.provider),
   index("secrets_vault_principal").on(table.principalId, table.workspaceId, table.kind),
   uniqueIndex("secrets_vault_singleton").on(table.workspaceId, table.kind).where(sql`${table.kind} IN ('site-assistant','database-destination')`),
-  uniqueIndex("secrets_vault_personal").on(table.workspaceId, table.kind, table.principalId).where(sql`${table.kind} = 'personal-execution'`),
+  uniqueIndex("secrets_vault_personal_provider").on(table.workspaceId, table.kind, table.principalId,
+      sql`(${table.provider} IS NULL)`, sql`coalesce(${table.provider},'')`).where(sql`${table.kind} = 'personal-execution'`),
+    uniqueIndex("secrets_vault_personal_active").on(table.workspaceId, table.kind, table.principalId)
+      .where(sql`${table.kind} = 'personal-execution' AND ${table.isDefault} = true`),
   uniqueIndex("secrets_vault_media").on(table.workspaceId, table.kind, table.provider).where(sql`${table.kind} = 'media-provider'`),
   uniqueIndex("secrets_vault_default").on(table.workspaceId, table.kind, table.ownerKey,
     sql`(${table.principalId} IS NULL)`, sql`coalesce(${table.principalId},'')`,

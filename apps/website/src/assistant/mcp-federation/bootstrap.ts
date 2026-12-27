@@ -2,6 +2,7 @@ import { createFederatedMcpPresetRegistry, resolveFederatedMcpPresets, type Atta
 // Boot-loop implementation and rationale: Jini/packages/mcp/src/federation/bootstrap.ts.
 import { attachFederatedMcpTools as attachJiniTools } from "@jini-ai/mcp/federation";
 import type { ToolRegistry } from "@jini-ai/core";
+import { observed } from "@jini-ai/core/errors/idioms";
 
 import { connectMcpStdioSession, createDefaultConnect as createJiniConnect, spawnMcpStdioChannel, stdioLaunchResolverFromEnv, type McpStdioLaunchResolver, type ResolvedStdioLaunch, type StdioLaunchResolverFromEnvOptions } from "@jini-ai/mcp/federation/stdio";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -125,7 +126,8 @@ export async function connectStdioProbeSession(
 ): Promise<McpSessionPort> {
   const resolved = tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec });
   const channel = spawnMcpStdioChannel({ ...resolved, messages: tovuFederationMessages });
-  const close = () => void channel.close({})?.catch(() => undefined);
+  // The probe child is disposable: a failed close only means it was already gone.
+  const close = () => observed({ promise: Promise.resolve(channel.close({})) });
   signal.addEventListener("abort", close, { once: true });
   try {
     return await connectMcpStdioSession({ channel, requestTimeoutMs, clientInfo: TOVU_MCP_CLIENT_INFO,

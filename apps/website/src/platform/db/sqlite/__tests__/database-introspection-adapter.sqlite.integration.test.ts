@@ -250,6 +250,34 @@ test("real content.db: canOpenDb is false once the connection is closed", async 
   }
 });
 
+test("a failed read logs its cause once per status read; an absent file or table logs nothing", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const { dir, dbPath, db } = openRealContentDb();
+  try {
+    const absent = new SqliteDatabaseIntrospectionAdapter({ db, dbPath, journalPath: path.join(dir, "no-journal.json") });
+    await absent.getHealth();
+    assert.equal(warn.mock.callCount(), 0);
+
+    const journalPath = path.join(dir, "bad-journal.json");
+    fs.writeFileSync(journalPath, "{not json");
+    const damaged = new SqliteDatabaseIntrospectionAdapter({ db, dbPath, journalPath });
+    await damaged.getSchemaState();
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(warn.mock.calls[0]!.arguments.join(" "), /migration journal/);
+
+    const closed = new SqliteDatabaseIntrospectionAdapter({ db, dbPath });
+    db.$client.close();
+    warn.mock.resetCalls();
+    assert.equal((await closed.getHealth()).canOpenDb, false);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.doesNotMatch(warn.mock.calls[0]!.arguments.join(" "), new RegExp(dir));
+    await closed.getHealth();
+    assert.equal(warn.mock.callCount(), 2, "the next status read logs again");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Synthetic journal fixtures — real drizzle-orm migrator, a scratch migrations folder this test
 // controls, and an adapter `journalPath` override so classifications unreachable against the real

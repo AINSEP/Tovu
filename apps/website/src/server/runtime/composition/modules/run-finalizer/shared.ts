@@ -19,17 +19,21 @@ type SharedFinalizer = {
   };
 };
 const sharedFinalizers = new WeakMap<ChatRunLedger, SharedFinalizer>();
+const LATE_PORTS = ["recoveryDaemon", "onBecameIdle", "onAttemptEnded", "reporter", "admit"] as const;
+
+/** Each late-bound port a later caller supplies replaces the shared coordinator's earlier one. */
+function installLatePorts({ options, required }: { options: SharedFinalizer["options"]; required: AssistantRunFinalizerOptions }): void {
+  for (const port of LATE_PORTS) {
+    if (required[port]) Object.assign(options, { [port]: required[port] });
+  }
+}
 export function assistantRunFinalizerFor(required: AssistantRunFinalizerOptions, _optional = {}): AssistantRunFinalizer {
   const existing = sharedFinalizers.get(required.ledger);
   if (existing) {
     // An export app can construct the route module before serving composition opts into boot
     // recovery. Install its prior-daemon port on the same coordinator rather than freezing the
     // earlier export defaults or creating a second recovery engine.
-    if (required.recoveryDaemon) existing.options.recoveryDaemon = required.recoveryDaemon;
-    if (required.onBecameIdle) existing.options.onBecameIdle = required.onBecameIdle;
-    if (required.onAttemptEnded) existing.options.onAttemptEnded = required.onAttemptEnded;
-    if (required.reporter) existing.options.reporter = required.reporter;
-    if (required.admit) existing.options.admit = required.admit;
+    installLatePorts({ options: existing.options, required });
     return existing.finalizer;
   }
   const options = { ...required };

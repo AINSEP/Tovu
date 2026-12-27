@@ -22,6 +22,8 @@ import { recordingIncidents } from "#src/server/__tests__/helpers/process-report
  */
 
 const ASSET = "/theme-assets/secret-asset-7f3.css?tok=s3cret-q";
+/** Jini wraps the whole run in one `site.export` span; every other span is a loopback fetch. */
+const EXPORT_SPAN = "site.export";
 
 function makeOutputDir(t: TestContext): string {
   const outputDir = mkdtempSync(path.join(tmpdir(), "tovu-export-otel-"));
@@ -48,9 +50,15 @@ test("exportSite traces every route, probe and asset fetch as one CLIENT span: h
 
   assert.deepEqual(report.routes.failed, []);
   assert.deepEqual(report.assets.failed, []);
-  const spans = exporter.getFinishedSpans();
-  // One span per request: every manifest route once, the one shared asset once.
+  const finished = exporter.getFinishedSpans();
+  // The whole export is one site.export operation span, so a packaging failure with no fetch is still traced.
+  const operations = finished.filter((span) => span.kind !== SpanKind.CLIENT);
+  assert.deepEqual(operations.map((span) => [span.name, span.attributes]), [["site.export", { "operation.outcome": "completed" }]]);
+  const spans = finished.filter((span) => span.kind === SpanKind.CLIENT);
+  // One CLIENT span per request: every manifest route once, the one shared asset once.
   assert.equal(spans.length, report.routes.succeeded.length + report.assets.succeeded.length);
+  assert.equal(operations.length, 1);
+  assert.equal(operations[0]!.attributes["operation.outcome"], "completed");
   assert.ok(report.routes.succeeded.length > 2, "the seeded workspace exports several routes");
   const routePaths = report.routes.succeeded.map((route) => route.path).filter((routePath) => routePath !== "/");
   for (const span of spans) {
@@ -59,6 +67,7 @@ test("exportSite traces every route, probe and asset fetch as one CLIENT span: h
     assert.equal(typeof span.attributes["server.port"], "number");
     assertSpanOmits(span, ["secret-asset-7f3", "s3cret-q", "tovu-export-404-check", "theme-assets", ...routePaths]);
   }
+  assertSpanOmits(operations[0]!, ["secret-asset-7f3", "s3cret-q", "tovu-export-404-check", "theme-assets", ...routePaths]);
   assert.equal(spans.filter((span) => span.attributes["http.response.status_code"] === 404).length, 1, "the 404 probe's own span");
 });
 
@@ -82,8 +91,15 @@ test("exportSite: a fetch that fails in transport ends its span as ERROR with th
   const report = await exportSite({ routeDeps: deps, outputDir: makeOutputDir(t) });
 
   assert.equal(report.routes.succeeded.length, 0);
-  const spans = exporter.getFinishedSpans();
+  const finished = exporter.getFinishedSpans();
+  assert.deepEqual(finished.filter((span) => span.kind !== SpanKind.CLIENT).map((span) => span.name), ["site.export"]);
+  const spans = finished.filter((span) => span.kind === SpanKind.CLIENT);
   assert.equal(spans.length, report.routes.failed.length);
+  // The run itself ends ERROR too, with the error type only, because nothing was exported.
+  const operations = finished.filter((span) => span.name === EXPORT_SPAN);
+  assert.equal(operations.length, 1);
+  assert.equal(operations[0]!.status.code, SpanStatusCode.ERROR);
+  assert.equal(typeof operations[0]!.attributes["error.type"], "string");
   for (const span of spans) {
     assert.equal(span.status.code, SpanStatusCode.ERROR);
     assert.equal(typeof span.attributes["error.type"], "string");

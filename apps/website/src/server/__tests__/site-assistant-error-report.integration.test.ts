@@ -9,7 +9,7 @@ import {
   type ErrorReport,
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import type { SiteAssistantErrorLogEntry } from "#src/assistant/site/public-errors";
@@ -69,9 +69,9 @@ test("missing setup is logged without a chat or HTTP incident", async (t) => {
   const response = await post({ baseUrl: f.baseUrl, message: "Hello" });
   assert.equal(response.status, 503);
   const body = await response.json();
-  assert.match(body.error, /Ask the site owner to finish setting up/);
-  assert.equal(body.code, "NOT_CONFIGURED");
-  assert.equal(f.logs[0]?.errorId, body.errorId);
+  assert.match(body.error.message, /Ask the site owner to finish setting up/);
+  assert.equal(body.error.code, "NOT_CONFIGURED");
+  assert.equal(f.logs[0]?.errorId, body.error.details.errorId);
   assert.equal(f.reports.length, 0);
   assert.equal(f.incidents.entries.length, 0);
 });
@@ -80,14 +80,14 @@ test("a decryption failure is reported once with its code and public error id, n
   const f = await boot({ t, brokenKey: true });
   const response = await post({ baseUrl: f.baseUrl, message: "Hello" });
   assert.equal(response.status, 503);
-  const body = await response.json() as { code: string; errorId: string; error: string };
-  assert.equal(body.code, "NOT_CONFIGURED");
+  const body = await response.json() as { error: { code: string; message: string; details: { errorId: string } } };
+  assert.equal(body.error.code, "NOT_CONFIGURED");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(f.incidents.entries.length, 0);
-  assert.match(body.error, /^The assistant couldn't answer right now. Please try again/);
+  assert.match(body.error.message, /^The assistant couldn't answer right now. Please try again/);
   assert.match(f.logs[0]?.diagnostic ?? "", /private decryption failure/);
   assert.equal(f.reports.length, 1, "the request's own 5xx report does not repeat it");
-  assert.deepEqual(f.reports[0]!.context, { operation: "site_assistant.chat", attributes: { code: "NOT_CONFIGURED", errorId: body.errorId } });
+  assert.deepEqual(f.reports[0]!.context, { operation: "site_assistant.chat", attributes: { code: "NOT_CONFIGURED", errorId: body.error.details.errorId } });
   assert.equal((f.reports[0]!.error as Error).name, "SiteAssistantError");
   assert.ok(!JSON.stringify({ ...f.reports[0], stack: (f.reports[0]!.error as Error).stack, message: (f.reports[0]!.error as Error).message }).includes(secret));
 });

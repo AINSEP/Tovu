@@ -1,9 +1,4 @@
-import type { ReactNode } from "react";
-
-import { FetchQueryProvider as AdminFetchQueryProvider, adminEnvironment } from "@/lib/fetch-query/provider";
-
-import { FetchQueryProvider as BuiltinFetchQueryProvider } from "@jini-ai/ui/fetch-query";
-import { AdminFetchQueryAdapterContext } from "@jini-ai/admin/shell/lib/fetch-query/adapter-context";
+import { FetchQueryProvider as AdminFetchQueryProvider } from "@/lib/fetch-query/provider";
 
 /**
  * The provider every admin test mounts: the same composition `main.tsx` renders (Jini's TanStack
@@ -13,9 +8,6 @@ import { AdminFetchQueryAdapterContext } from "@jini-ai/admin/shell/lib/fetch-qu
  * starts from a cold cache.
  * @example render(<FetchQueryProvider><Screen /></FetchQueryProvider>)
  */
-export function FetchQueryProvider({ children, adapter = "tanstack" }: { children?: ReactNode; adapter?: "tanstack" | "builtin" }, _options = {}) {
-  if (adapter === "tanstack") return <AdminFetchQueryProvider>{children}</AdminFetchQueryProvider>;
-  return <AdminFetchQueryAdapterContext.Provider value="builtin">
-    <BuiltinFetchQueryProvider environment={adminEnvironment}>{children}</BuiltinFetchQueryProvider>
-  </AdminFetchQueryAdapterContext.Provider>;
+export function FetchQueryProvider(props: Parameters<typeof AdminFetchQueryProvider>[0], _options = {}) {
+  return <AdminFetchQueryProvider {...props} />;
 }

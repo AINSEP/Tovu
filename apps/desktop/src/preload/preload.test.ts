@@ -50,6 +50,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
   const exposed = new Map<string, Record<string, (...args: unknown[]) => unknown>>();
   const invokes: unknown[][] = [];
   let stopReply: unknown;
+  let catalogReply: unknown;
   const sends: unknown[][] = [];
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   const availability = { available: true };
@@ -70,6 +71,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
         invokes.push([channel, ...args]);
         if (channel === "tovu:speech:isAvailable") return availability;
         if (channel === CHAT.stop && stopReply) return stopReply;
+        if (channel === SITE.list && catalogReply) return catalogReply;
         return channel === "tovu:speech:transcribe" ? transcription : `reply:${channel}`;
       } },
       webFrame: {
@@ -124,6 +126,8 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
     assert.deepEqual(invokes.at(-1), [channel, privateInput]);
   }
   await assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls, file });
+  catalogReply = { kind: "desktop-failure", code: "PROJECT_CATALOG_FAILED", errorId: "ERR-0000-0000-0000-0002" };
+  assert.deepEqual(await runner.listSites!(), catalogReply);
   const notices: unknown[] = [];
   const offStop = runner.onChatStopFailure!({ listener: (notice: unknown) => notices.push(notice) }) as () => void;
   stopReply = { kind: "desktop-failure", code: "CHAT_STOP_FAILED", errorId: "ERR-0000-0000-0000-0001" };

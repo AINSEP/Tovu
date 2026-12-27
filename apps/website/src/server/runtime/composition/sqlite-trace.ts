@@ -4,6 +4,7 @@ import { lstatSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLease } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
@@ -40,16 +41,26 @@ function open({ path }: { path: string }) {
 }
 
 function commit() {
-  try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch { return "unknown"; }
+  return orFallbackSync({ work: () => execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(),
+    fallback: "unknown", step: "Read the trace commit" });
 }
 
 export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn }, _optional = {}) {
   const path = env.TOVU_AI_TRACE_PATH?.trim();
   if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production" || env.TOVU_PACKAGED_DESKTOP === "1") return;
   const file = resolve(path);
-  try { checkFile(file); return file; }
-  catch { warn(SEPARATE_FILE); return; }
+  const usable = orFallbackSync({ work: () => { checkFile(file); return true; }, fallback: false, step: "Check the trace file" });
+  if (usable) return file;
+  warn(SEPARATE_FILE);
+  return undefined;
+}
+
+function restoredTrace({ traceId, spanId }: { traceId: unknown; spanId: unknown }): { traceId: string; spanId: string } | undefined {
+  return typeof traceId === "string" && typeof spanId === "string" ? { traceId, spanId } : undefined;
+}
+
+function restoredIncident({ context, incidentId }: { context: { incidentId?: unknown }; incidentId: unknown }): { incidentId?: string } {
+  return !context.incidentId && typeof incidentId === "string" ? { incidentId } : {};
 }
 
 /** The tracker forwards sanitized incident coordinates as attributes. Restore them only for
@@ -59,13 +70,12 @@ export function traceObservability({ port }: { port: ObservabilityPort }, _optio
     ...port,
     reportError({ error, context }) {
       const { incidentId, traceId, spanId } = admittedDiagnosticAttributes(context, { wire: true });
-      const trace = context.trace ?? (typeof traceId === "string" && typeof spanId === "string"
-        ? { traceId, spanId } : port.activeTraceIds?.());
+      const trace = context.trace ?? restoredTrace({ traceId, spanId }) ?? port.activeTraceIds?.();
       // Background incidents can arrive outside any request or operation.
       const span = trace ? undefined : port.trackOperation({ name: context.operation });
       try {
         return port.reportError({ error, context: { ...context,
-          ...(!context.incidentId && typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
+          ...restoredIncident({ context, incidentId }), trace: trace ?? span?.traceIds?.() } });
       } finally { span?.end({ outcome: "failed", failed: true }); }
     },
   };

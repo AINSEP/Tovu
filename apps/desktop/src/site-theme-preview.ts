@@ -106,6 +106,39 @@ function deliverPreview(
   }
 }
 
+function openPreviewStream({ ports, siteDir, stream, streams, listeners, reporter }: {
+  ports: SiteThemePreviewPorts;
+  siteDir: string;
+  stream: PreviewStream;
+  streams: Map<string, PreviewStream>;
+  listeners: Set<PreviewWatcher>;
+  reporter?: Pick<ErrorReporter, 'record'>;
+}): DesktopIpcFailure | undefined {
+  const { target } = stream;
+  try {
+    stream.close = ports.open({ siteDir, target, getRevision: () => stream.revision, onFrame: ({ frame }) => {
+      if (streams.get(siteDir) !== stream || ports.current({ siteDir }, {})?.lifecycle !== target.lifecycle || stream.revision === frame.revision) return;
+      stream.revision = frame.revision;
+      deliverPreview({ watchers: listeners, frame: { siteDir, ...frame }, reporter });
+    } }, {});
+  } catch (error) {
+    streams.delete(siteDir);
+    // A later watch or lifecycle sync owns reopening this stream.
+    return recordDesktopIpcFailure({ error, reporter, operation: 'desktop.preview.open', code: 'PREVIEW_WATCH_FAILED' });
+  }
+}
+
+function addPreviewWatcher({ watchers, siteDir, watcher }: {
+  watchers: Map<string, Set<PreviewWatcher>>;
+  siteDir: string;
+  watcher: PreviewWatcher;
+}): Set<PreviewWatcher> {
+  const listeners = watchers.get(siteDir) ?? new Set<PreviewWatcher>();
+  watchers.set(siteDir, listeners);
+  listeners.add(watcher);
+  return listeners;
+}
+
 export function createSiteThemePreviewSubscriptions(
   { ports, reporter }: { ports: SiteThemePreviewPorts; reporter?: Pick<ErrorReporter, 'record'> },
   _optional = {},
@@ -132,30 +165,18 @@ export function createSiteThemePreviewSubscriptions(
     stop({ siteDir });
     const stream: PreviewStream = { target };
     streams.set(siteDir, stream);
-    try {
-      stream.close = ports.open({ siteDir, target, getRevision: () => stream.revision, onFrame: ({ frame }) => {
-        if (streams.get(siteDir) !== stream || ports.current({ siteDir }, {})?.lifecycle !== target.lifecycle || stream.revision === frame.revision) return;
-        stream.revision = frame.revision;
-        deliverPreview({ watchers: listeners, frame: { siteDir, ...frame }, reporter });
-      } }, {});
-    } catch (error) {
-      streams.delete(siteDir);
-      // A later watch or lifecycle sync owns reopening this stream.
-      return recordDesktopIpcFailure({ error, reporter, operation: 'desktop.preview.open', code: 'PREVIEW_WATCH_FAILED' });
-    }
+    return openPreviewStream({ ports, siteDir, stream, streams, listeners, reporter });
   };
   const watch = ({ siteDir, listener }: Scope & { listener: PreviewListener }, {
     isLive = () => true, onOpenFailure, observeClose,
   }: WatchOptions = {}): (() => void) => {
-    const listeners = watchers.get(siteDir) ?? new Set<PreviewWatcher>();
     const watcher = { listener, isLive };
+    const listeners = addPreviewWatcher({ watchers, siteDir, watcher });
     const unsubscribe = (): void => {
       if (!listeners.delete(watcher) || listeners.size !== 0) return;
       watchers.delete(siteDir);
       stop({ siteDir }, { observeClose });
     };
-    watchers.set(siteDir, listeners);
-    listeners.add(watcher);
     try {
       const failure = sync({ siteDir });
       if (failure && onOpenFailure) { unsubscribe(); onOpenFailure(failure); }

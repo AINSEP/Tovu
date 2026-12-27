@@ -8,12 +8,19 @@ import { acquireOwnerLock } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { storageOps } from "#src/platform/db/kernel/ops";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
+import { getEffective, type SettingsRepoPort } from "@jini-ai/core/settings";
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platform/fs";
 import { migrateChatDatabase, migrateContentDatabase } from "#src/platform/db/migrations/index";
 import { ValidationError } from "#src/platform/site-dir/errors";
 import { PGLITE_DATA_DIR_NAME } from "#src/platform/site-dir/layout";
 import { parseSiteStorage, SITE_META_FILENAME } from "#src/platform/site-dir/site-storage";
 import type { SiteStorage } from "#src/platform/site-dir/types";
+import { resolveWorkspace } from "#src/platform/site-dir/resolve-workspace";
+import { preferredConnectionString } from "#src/platform/db/postgres/connection-settings";
+import type { ContentKernel } from "#src/platform/db/content-kernel";
+import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { type SiteSecretSealer, writeSealedConnectionString } from "./storage-secret.js";
 
 /**
@@ -27,7 +34,7 @@ import { type SiteSecretSealer, writeSealedConnectionString } from "./storage-se
  * 2. The target must be empty (no rows in `public`/`ai_chat` besides the migration ledgers).
  * 3. Both sides are brought to head by the migration runner (content + AI chat histories).
  * 4. Every table is copied, verified and counter-fixed in one target transaction (`platform/db/site-store-copy.ts`).
- * 5. The connection string is sealed with the site key (O3) into `.storage-secret.json` — or, with
+ * 5. The connection string (see {@link connectionStringToSave}) is sealed with the site key (O3) into `.storage-secret.json` — or, with
  *    `secretRef: { env }`, left to that variable — and only then `.site-meta.json` is switched to
  *    `postgres`, atomically. The switch is the last write: any failure before it leaves the site on
  *    PGlite exactly as it was.
@@ -46,6 +53,8 @@ export interface MoveSiteStorageOptional {
   sealer?: Partial<SiteSecretSealer>;
   /** Runs inside the copy transaction once everything verified (tests inject a failure here). */
   onCopied?: () => Promise<void>;
+  /** How a connection string about to be saved is completed (default: `preferredConnectionString`). */
+  prefer?: typeof preferredConnectionString;
 }
 
 export interface MoveSiteStorageResult {
@@ -78,6 +87,31 @@ function requirePgliteDataDir({ siteDir, meta }: { siteDir: string; meta: Record
 }
 
 /**
+ * The connection string a move saves, following the site's "new database connections" switch.
+ * A switch that was never registered or cannot be read is at its default (on).
+ */
+export async function connectionStringToSave(
+  required: { settingsRepo: SettingsRepoPort; workspaceId: string; connectionString: string },
+  { prefer = preferredConnectionString }: Pick<MoveSiteStorageOptional, "prefer"> = {}
+): Promise<string> {
+  const { settingsRepo, workspaceId, connectionString } = required;
+  const setting = await orFallback({ work: () => getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+    key: "secureNewDatabaseConnections", scopeContext: { workspaceId } }), fallback: undefined, step: "Read the secure new database connections switch" });
+  return agentBehaviorValue({ value: setting?.value, defaultValue: true }) ? prefer({ connectionString }) : connectionString;
+}
+
+/** Only a string this move saves is completed; one named by an environment variable is used as it is. */
+async function moveConnectionString(
+  { source, connectionString, secretRef }: MoveSiteStorageRequired & { source: KyselyKernel<unknown> },
+  optional: Pick<MoveSiteStorageOptional, "prefer">
+): Promise<string> {
+  if (secretRef !== "site") return connectionString;
+  const store = source as unknown as ContentKernel;
+  const workspaceId = await resolveWorkspace({ kernel: store }).then((workspace) => workspace.id, () => "");
+  return connectionStringToSave({ settingsRepo: new SqliteSettingsRepo({ store }), workspaceId, connectionString }, optional);
+}
+
+/**
  * Moves the PGlite site in `siteDir` onto the Postgres database `connectionString` names (see this
  * file's header for the order).
  *
@@ -88,7 +122,7 @@ function requirePgliteDataDir({ siteDir, meta }: { siteDir: string; meta: Record
  * @complexity O(total rows) — one read and one write per row, batched.
  */
 export async function moveSiteStorage(required: MoveSiteStorageRequired, optional: MoveSiteStorageOptional = {}): Promise<MoveSiteStorageResult> {
-  const { siteDir, connectionString, secretRef } = required;
+  const { siteDir, secretRef } = required;
   const meta = readMeta({ siteDir });
   const dataDir = requirePgliteDataDir({ siteDir, meta });
   const release = acquireOwnerLock({ dataDir }, {
@@ -98,6 +132,7 @@ export async function moveSiteStorage(required: MoveSiteStorageRequired, optiona
   let target: KyselyKernel<unknown> | undefined;
   try {
     source = openPgliteKernel<unknown>({ dataDir });
+    const connectionString = await moveConnectionString({ ...required, source }, optional);
     target = openPostgresKernel<unknown>({ connectionString, max: 2 });
     const occupied = await nonEmptyTables({ kernel: target });
     if (occupied.length > 0) {

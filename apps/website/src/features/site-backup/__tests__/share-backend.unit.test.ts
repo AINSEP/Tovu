@@ -172,7 +172,7 @@ test("static selection snapshots roster, active identity and time, captures sequ
 
 test("a static export with captured credential content saves a private ZIP requiring acknowledgement", async t => {
   const registry = await registryIn(t);
-  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy,  registry, site: "ws", prepare: async () => content(), zip: zipFolderFiles, delivery: async () => undefined,
+  const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy, blockSecretLookingExports: async () => false, registry, site: "ws", prepare: async () => content(), zip: zipFolderFiles, delivery: async () => undefined,
     staticSite: { now: () => new Date("2026-10-30T17:15:00Z"), context: async () => ({ name: "Site", slug: "site", theme: "A", themeId: "a" }),
       render: async ({ outputDir }) => ({ outputDir,
         routes: { succeeded: [{ path: "/", kind: "home", outputFile: "index.html", data: "<main>" + "gh" + "p_" + "x".repeat(36) + "</main>" }], failed: [] },

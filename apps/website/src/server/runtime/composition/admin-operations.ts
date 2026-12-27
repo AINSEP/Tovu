@@ -5,10 +5,11 @@ import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp
 import { isNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { resolveExternalMcpOAuthStatus } from "@jini-ai/mcp/federation/hosted";
 import { EXTERNAL_MCP_MANAGE_PERMISSION as manage } from "@jini-ai/mcp/external/agent-tools";
-import { buildServerLogsRegistrations, serverLogsDerivedRisk } from "@jini-ai/diagnostics/server-logs/tool-registrations";
-import type { ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
+import { buildServerLogsRegistrations, serverLogsDerivedRisk } from "@jini-ai/observability/server-logs/tool-registrations";
+import type { ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import { operationsMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
+import { toolMetadata as serverLogsMetadata } from "#src/contracts/core/tool-metadata/server-logs";
 import { assistantDaemonStatus, restartVerifiedDaemon } from "../lifecycle/daemon-supervisor.js";
 import { getReadinessSnapshot } from "../lifecycle/readiness-state.js";
 
@@ -43,23 +44,36 @@ async function grants(deps: Access) {
   };
 }
 
+const staleGrant = () => new ToolInputError({ message: "This grant changed or is gone. Read external_mcp_list_grants again." });
+
+/** Disconnect OAuth for a server whose listed revision is still current. */
+async function disconnectServer(deps: Access, { serverId, revision: expected, current }: {
+  serverId: string; revision: unknown; current: Awaited<ReturnType<typeof grants>>;
+}) {
+  if (!current.servers.some(row => row.serverId === serverId && row.revision === expected)) throw staleGrant();
+  if (!deps.externalMcpOAuth) throw new ToolInputError({ message: "OAuth is unavailable on this site. Check the connection settings." });
+  await deps.externalMcpOAuth.disconnect({ serverId });
+  return { disconnected: true, restartRequired: true };
+}
+
+/** Remove one Always allow approval whose listed revision is still current. */
+async function revokeApproval(deps: Access, { serverId, toolName, revision: expected, current }: {
+  serverId: string; toolName: string; revision: unknown; current: Awaited<ReturnType<typeof grants>>;
+}) {
+  if (!current.approvals.some(row => row.serverId === serverId && row.toolName === toolName && row.revision === expected)) throw staleGrant();
+  if (!await deps.externalMcpToolApprovalRepo?.delete({ workspaceId: deps.workspaceId, serverId, toolName })) throw staleGrant();
+  return { removed: true };
+}
+
 async function revoke(deps: Access, input: Record<string, unknown>) {
-  const { action, serverId, toolName } = input;
-  const stale = new ToolInputError({ message: "This grant changed or is gone. Read external_mcp_list_grants again." });
-  if (typeof serverId !== "string" || !serverId || !input.revision) throw stale;
+  const { action, serverId, toolName, revision } = input;
+  if (typeof serverId !== "string" || !serverId || !revision) throw staleGrant();
   const current = await grants(deps);
-  if (action === "disconnect" && toolName === undefined) {
-    if (!current.servers.some(row => row.serverId === serverId && row.revision === input.revision)) throw stale;
-    if (!deps.externalMcpOAuth) throw new ToolInputError({ message: "OAuth is unavailable on this site. Check the connection settings." });
-    await deps.externalMcpOAuth.disconnect({ serverId });
-    return { disconnected: true, restartRequired: true };
-  }
+  if (action === "disconnect" && toolName === undefined) return disconnectServer(deps, { serverId, revision, current });
   if (action !== "revoke" || typeof toolName !== "string" || !toolName) {
     throw new ToolInputError({ message: "Use disconnect for OAuth alone or revoke with the exact tool name for Always allow." });
   }
-  if (!current.approvals.some(row => row.serverId === serverId && row.toolName === toolName && row.revision === input.revision)) throw stale;
-  if (!await deps.externalMcpToolApprovalRepo?.delete({ workspaceId: deps.workspaceId, serverId, toolName })) throw stale;
-  return { removed: true };
+  return revokeApproval(deps, { serverId, toolName, revision, current });
 }
 
 const authorization = { permission: manage };
@@ -83,7 +97,7 @@ export function buildAccessTools(deps: Access, _options = {}): ToolRegistration[
       return await (input ? revoke(deps, input) : grants(deps));
     } catch (error) {
       if (error instanceof ToolInputError) throw error;
-      throw new ToolInputError({ message: "Could not access the site's MCP grants. Check the connection settings and read the grants again." });
+      throw new ToolInputError({ message: "Could not access the site's MCP grants. Check the connection settings and read the grants again." }, { cause: error });
     }
   };
   return buildDomainRegistrations({ domain: "external-mcp-grants", catalogModule, metadata: operationsMetadata,
@@ -111,8 +125,8 @@ async function status(deps: Diagnostics, principalId: string) {
   }
   try {
     return readStatus(deps);
-  } catch {
-    throw new ToolInputError({ message: "Could not read module health or telemetry. Check the server logs and retry." });
+  } catch (error) {
+    throw new ToolInputError({ message: "Could not read module health or telemetry. Check the server logs and retry." }, { cause: error });
   }
 }
 
@@ -132,7 +146,7 @@ function readStatus(deps: Diagnostics) {
 export function buildDiagnostics(deps: Diagnostics, _options = {}): ToolRegistration[] {
   const logs = buildServerLogsRegistrations(deps).map((tool): ToolRegistration => {
     const schema = tool.descriptor.inputSchema as { properties: Record<string, unknown> };
-    return { ...tool, descriptor: { ...tool.descriptor,
+    return { ...tool, descriptor: { ...tool.descriptor, metadata: serverLogsMetadata.system_read_server_logs,
       description: tool.descriptor.description + SERVER_LOGS_STATUS_SUFFIX,
       inputSchema: { ...schema, properties: { ...schema.properties, includeStatus: { type: "boolean" } } } },
       handler: async (ctx, options) => {

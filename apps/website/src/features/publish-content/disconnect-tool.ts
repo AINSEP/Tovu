@@ -1,3 +1,4 @@
+import { connectedPeerRepo } from "./peers.js";
 import { createPublishContentDisconnectTools } from "@jini-ai/cms/publish/content/disconnect-tool";
 import { disconnectDestination, PublishTrustConnectError } from "@jini-ai/cms/publish/trust/connect";
 import { requirePublishTrustProvisioning } from "@jini-ai/cms/publish/content/tool-registrations";
@@ -12,7 +13,7 @@ export type Deps = Pick<PublishContentToolDeps, "workspaceId" | "authorize" | "c
  * the error class and recovery copy for a failed settings write, and this file's path as the
  * catalog module recorded in the tool metadata.
  */
-export const { buildRegistrations, contributePublishContentDisconnectTools } = createPublishContentDisconnectTools<Deps>({
+const { buildRegistrations: buildTools, contributePublishContentDisconnectTools: contributeTools } = createPublishContentDisconnectTools<Deps>({
   host: {
     catalogModule: "features/publish-content/disconnect-tool.ts",
     reverseGrant: ({ deps }) => disconnectDestination({ deps: { keyring: deps.siteAssistantSecretKeyring, provisioning: requirePublishTrustProvisioning({ deps }), workspaceId: deps.workspaceId } }),
@@ -22,3 +23,19 @@ export const { buildRegistrations, contributePublishContentDisconnectTools } = c
     },
   },
 });
+
+
+export function buildRegistrations(deps: Deps) {
+  let connectedRepo: Deps["publishContentPeerRepo"] | undefined;
+  return buildTools({
+    ...deps,
+    // Discovery only reads descriptors. The authorized handler resolves the guarded store.
+    get publishContentPeerRepo() {
+      return connectedRepo ??= connectedPeerRepo({ repo: deps.publishContentPeerRepo });
+    },
+  });
+}
+
+export function contributePublishContentDisconnectTools(): ReturnType<typeof contributeTools> {
+  return { ...contributeTools(), build: buildRegistrations };
+}

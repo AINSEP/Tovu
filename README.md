@@ -29,7 +29,7 @@ All versions: [GitHub Releases](https://github.com/AINSEP/Tovu/releases/latest).
 ## What it does
 
 - Pages, posts, media, menus and forms, with themes you can switch any time.
-- Ask the assistant to write a page, restyle the site or make images, in plain words.
+- Use Ask AI to describe a change in plain words. The assistant calls site tools to carry it out, with approval when required. Drag and drop images into the editor to add them while you write.
 - Everything lives in one folder on your computer: copy it, back it up, move it.
 - Publish to a live site or export a static site.
 

@@ -358,8 +358,14 @@ describe("delete confirmation dialog", () => {
 it("New Post opens the unsaved editor without persisting an Untitled post", async () => {
   const port = createFakePostsListPort({ posts: [] });
   render(<Posts usePostsHook={() => usePosts({ locale: "en", hooks: { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate, useContentRefreshSubscription }, deps: { port, navigate: (routePath) => navigate({ routePath }), createRoutePath: "/posts?create=1", resource: POSTS_RESOURCE, translate, buildPostRowMenuHandleMap } })} />);
-  await userEvent.click(await screen.findByRole("button", { name: "New Post" }));
-  expect(navigate).toHaveBeenCalledWith({ routePath: "/posts?create=1" });
+  // With no posts Jini 0.7.48 also offers New Post inside the empty state; both start the same draft.
+  const buttons = await screen.findAllByRole("button", { name: "New Post" });
+  expect(buttons.map((button) => button.getAttribute("data-agent-element"))).toEqual(["posts-new", "posts-new-empty"]);
+  for (const button of buttons) {
+    vi.mocked(navigate).mockClear();
+    await userEvent.click(button);
+    expect(navigate).toHaveBeenCalledWith({ routePath: "/posts?create=1" });
+  }
   expect(port.posts).toEqual([]);
 });
 

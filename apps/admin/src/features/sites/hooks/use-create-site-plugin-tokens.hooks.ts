@@ -35,11 +35,11 @@ export interface CreateSitePluginTokensController {
   clear: () => void;
 }
 
-export function useCreateSitePluginTokens({ port }: { port: SitesPort }, _optional = {}): CreateSitePluginTokensController {
-  const list = useFetchQuery({ key: KEYS.tokenSignInPlugins, fetch: () => port.listTokenSignInPlugins() });
+export function useCreateSitePluginTokens({ port }: { port: SitesPort }, { enabled = true }: { enabled?: boolean } = {}): CreateSitePluginTokensController {
+  const list = useFetchQuery({ key: KEYS.tokenSignInPlugins, fetch: () => port.listTokenSignInPlugins() }, { enabled });
   const [tokens, setTokens] = useState<Record<string, string>>({});
 
-  const plugins = list.data?.plugins;
+  const plugins = enabled ? list.data?.plugins : undefined;
   const fields = useMemo(() => (plugins ?? []).map((plugin) => ({ ...plugin, token: tokens[plugin.pluginId] ?? "" })), [plugins, tokens]);
 
   const setToken = useCallback(({ pluginId, value }: { pluginId: string; value: string }, _optional = {}) => setTokens((prev) => ({ ...prev, [pluginId]: value })), []);

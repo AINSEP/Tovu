@@ -34,7 +34,7 @@ function needsMediaSite(): boolean {
       options: { config: { type: "string" }, project: { type: "string", multiple: true },
         grep: { type: "string" }, headed: { type: "boolean" } },
     });
-    if (values.project?.some((name) => name !== "chromium")) return true;
+    if (values.project?.some((name) => name !== "chromium" && name !== "scripted-provider")) return true;
     // Playwright filters are regular expressions. Only narrow for simple filenames.
     const media = path.join(import.meta.dirname, "e2e/journeys/media.journey.ts");
     return !positionals.length || positionals.some((arg) =>
@@ -45,13 +45,19 @@ function needsMediaSite(): boolean {
 }
 
 const includeMedia = needsMediaSite();
+// Keep the recorded trace on a source-only site that uses scripted replies when the main site uses
+// live credentials, a local CLI, or a packaged runtime with tracing disabled.
+const needsScriptedSite = CODEX_JOURNEY || REAL_SERVICES || Boolean(process.env.TOVU_E2E_PACKAGED_APP);
 export default Promise.all([
   createIsolatedJourneySite(
-    { suite: "journeys" }, { serveAdminFromApi: true, ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
+    { suite: "journeys" }, { serveAdminFromApi: true, recordAssistantTrace: !needsScriptedSite, ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
       ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
   ),
   includeMedia ? createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite", serveAdminFromApi: true }) : undefined,
-]).then(([site, mediaSite]) => defineConfig({
+  needsScriptedSite ? createIsolatedJourneySite({ suite: "journeys-scripted-provider" }, {
+    serveAdminFromApi: true, recordAssistantTrace: true, usePackagedServer: false,
+  }) : undefined,
+]).then(([site, mediaSite, separateScriptedSite]) => defineConfig({
   testDir: "./e2e/journeys",
   testMatch: /\.journey\.ts$/,
   // Live paths are never discovered by a default web run, even in mixed offline files.
@@ -73,13 +79,13 @@ export default Promise.all([
   reporter: [
     ["list"],
     ["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }],
-    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: mediaSite ? [site, mediaSite] : [site] }],
+    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: [site, mediaSite, separateScriptedSite].filter(Boolean) }],
   ],
   use: journeyBrowserOptions(site),
   projects: [
     {
       name: "chromium", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
-      grepInvert: REAL_SERVICES ? /@real-service/ : /@live|@real-service/,
+      grepInvert: REAL_SERVICES ? /@real-service|@scripted-provider/ : /@live|@real-service|@scripted-provider/,
     },
     // Real-service pins type real API keys/tokens into the page. trace/screenshot/video are
     // worker-scoped, so a describe-level `test.use` cannot turn them off; this project does.
@@ -100,10 +106,17 @@ export default Promise.all([
       { name: "tablet", viewport: { width: 834, height: 1112 }, isMobile: false, hasTouch: false },
       { name: "mobile", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     ].map(({ name, ...use }) => ({ name, testMatch: /(?:^|\/)admin-visual\.pins\.journey\.ts$/, use })),
+    {
+      name: "scripted-provider", testMatch: /(?:^|\/)assistant-tool-call\.journey\.ts$/,
+      grep: /@scripted-provider/,
+      metadata: { isolatedJourneySite: separateScriptedSite ?? site },
+      use: journeyBrowserOptions(separateScriptedSite ?? site),
+    },
   ],
   webServer: [
     ...isolatedJourneyWebServers({ site }, { buildSiteChat: !site.packaged }),
     ...(mediaSite ? isolatedJourneyWebServers({ site: mediaSite }) : []),
+    ...(separateScriptedSite ? isolatedJourneyWebServers({ site: separateScriptedSite }, { buildSiteChat: true }) : []),
   ],
 }));
 

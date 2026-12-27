@@ -162,7 +162,7 @@ test("Antigravity installs its static Electron connector before dispatch and ref
   await host.lifecycle.waitForTerminal(allowed);
   assert.deepEqual(dispatched, ["codex", "antigravity"]);
   assert.deepEqual(installed.map(input => input.allowed), [false, true]);
-  assert.deepEqual(installed[1]?.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "jini" });
+  assert.deepEqual(installed[1]?.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "tovu-desktop" });
   assert.deepEqual(installed[1]?.spec, { command: process.execPath, args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
   assert.doesNotMatch(JSON.stringify(installed), /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
 });
@@ -174,6 +174,7 @@ test("the real installer writes the static bridge under HOME, without a run secr
     env: { HOME: home, USERPROFILE: "/ignored" }, mcpServeScript: "/app/bridge.js",
     readFullCliAccess: async () => assistantCliPermissions({ enabled: true, capabilities: { loginEnvironment: false } }),
     createHost: async required => {
+      assert.equal(required.run.executorOptions.mcpServerName, "tovu-desktop");
       await required.mcp.prepare({ agentId: "antigravity", allowed: true });
       return createAssistantHost(required);
     },
@@ -183,6 +184,7 @@ test("the real installer writes the static bridge under HOME, without a run secr
     .filter(file => fs.statSync(file).isFile()).map(file => fs.readFileSync(file, "utf8"))
     .filter(text => text.includes("/app/bridge.js"));
   assert.equal(configs.length, 1);
-  assert.match(configs[0]!, /"jini"/);
+  assert.match(configs[0]!, /"tovu-desktop"/);
+  assert.doesNotMatch(configs[0]!, /"jini"/);
   assert.doesNotMatch(configs[0]!, /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
 });

@@ -5,6 +5,7 @@ import type { AgentPluginOAuthPort } from "@jini-ai/agent-plugins/site/service-p
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { CONNECTED_TOOLS_NOTE } from "../fixtures/connection-service-ports.js";
 import { OAuthError } from "@jini-ai/oauth";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -173,7 +174,7 @@ test("agent_plugin_connect: a fake callback flipping the row to connected resolv
   await flipRowConnected(store.repo, "widget");
 
   const result = await connectPromise;
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.equal(emissions.length, 2, "the waiting card, then the connected card");
   assert.match(htmlOf(emissions[1]!), /Connected/);
 });
@@ -231,7 +232,7 @@ test("connect_token_only_uses_plugin_card_without_oauth", async () => {
       return { saved: true, next: "The account is connected." };
     },
   });
-  assert.deepEqual(result, { status: "connected", next: "The account is connected." });
+  assert.deepEqual(result, { status: "connected", next: "The account is connected.", note: CONNECTED_TOOLS_NOTE });
   assert.equal(cards, 1);
   assert.equal(surfaces.surfaceExchanges.size(), 0, "the host does not create another exchange");
 });
@@ -261,7 +262,7 @@ test("token-only connect reuses a stored credential without prompting or changin
   const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   assert.deepEqual(await runConnectWithOptions({ routeDeps: tovuConnectDeps(deps), surfaces, ctx: fakeCtx([]), pluginId: "widget-store" }, {
     saveToken: async () => { throw new Error("must reuse the saved credential"); },
-  }), { status: "connected" });
+  }), { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.deepEqual(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }), before);
 });
 
@@ -446,7 +447,7 @@ test("agent_plugin_connect: a failed 'connected' card update never turns a real 
   });
 
   const result = await runAgentPluginConnect(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, ctx, "widget-store");
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
 });
 
 for (const guard of ["unknown-plugin", "two-servers", "no-oauth", "no-surface"] as const) {
@@ -536,7 +537,7 @@ for (const credential of ["oauth", "static-token"] as const) {
       externalMcpOAuth: { ...oauth, beginConnect: async (input) => { beginCalls += 1; return oauth.beginConnect(input); } },
       resolveInstalledPlugin: async () => ({ servers: { widget: server } }),
     }), { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, fakeCtx(emissions), "widget-store");
-    assert.deepEqual(result, { status: "connected" });
+    assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
     assert.equal(beginCalls, 0);
     assert.deepEqual(emissions, []);
     assert.deepEqual(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }), saved);
@@ -578,7 +579,7 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
     exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision: 'confirm' } }, { toolId: 'agent_plugin_connect' });
   } });
 
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.equal(beginCalls, 0, "an existing sign-in is reused, never restarted");
   assert.equal(emissions.length, 1, "exactly one fixed access approval card");
   const row = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))!;
@@ -715,7 +716,7 @@ for (const scenario of ["unknown", "no-oauth-service", "already-connected", "mul
     });
     const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
     const call = runConnectWithOptions({ routeDeps: tovuConnectDeps(deps), surfaces: surfaces, ctx: fakeCtx(emissions), pluginId: "widget-store" });
-    if (scenario === "already-connected") assert.deepEqual(await call, { status: "connected" });
+    if (scenario === "already-connected") assert.deepEqual(await call, { status: "connected", note: CONNECTED_TOOLS_NOTE });
     else {
       const messages = {
         unknown: /not an installed Agent Plugin/, "no-oauth-service": /no OAuth service/,
@@ -876,7 +877,7 @@ test("agent_plugin_connect: default poll timing still reports a connection obser
     externalMcpOAuth: fakeOAuth(store.repo, "https://mcp.example.com/authorize"),
     resolveInstalledPlugin: async () => ({ servers: { widget: OAUTH_SERVER } }),
   });
-  assert.deepEqual(await runAgentPluginConnect(deps, freshSurfaces(), ctx, "widget-store"), { status: "connected" });
+  assert.deepEqual(await runAgentPluginConnect(deps, freshSurfaces(), ctx, "widget-store"), { status: "connected", note: CONNECTED_TOOLS_NOTE });
 });
 
 test("defaultResolveInstalledAgentPlugin returns null for a plugin this workspace never installed", async () => {

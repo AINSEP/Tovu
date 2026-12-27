@@ -112,6 +112,8 @@ export const registerAdminExternalMcpDeleteRoute: ExternalMcpRouteRegistrar = ({
       ...adminRoutePortDeps({ deps }),
       isBuiltInServer: ({ serverId }) => isBuiltInExternalMcpServer({ serverId, ids: deps.builtInExternalMcpServerIds }),
       deleteServer: (input) => deleteExternalMcpServer({ repo: deps.externalMcpServerRepo }, input),
+      // Closes the live connection now, so the response need not ask for a restart.
+      notifyRosterChanged: notifyExternalMcpRosterChanged,
     },
   }, adminRouteMountOptions({ operation: "routes/external-mcp/delete", authorization: "direct" }));
 };

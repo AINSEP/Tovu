@@ -3,7 +3,7 @@
  * Lists comment blocks deleted between --base and --head whose text survives nowhere (see
  * check-why-comments-lib.mjs) and exits 1 unless each is allow-listed with a reason in the debt file.
  *
- * Flags: --base <ref> (env WHY_COMMENTS_BASE_REF, default origin/refactor/terra), --head <ref> (HEAD),
+ * Flags: --base <ref> (env WHY_COMMENTS_BASE_REF, default origin/main), --head <ref> (HEAD),
  *   --merge-base (diff from merge-base(base, head); use in CI), --root <dir> (this repo),
  *   --other-root <dir> (repeatable; env WHY_COMMENTS_OTHER_ROOT, path-delimited; sibling repos whose
  *   current text also counts as "the comment still exists"), --debt <file> (allow-list).
@@ -23,7 +23,7 @@ export const PROFILE = {
   siblings: ['../Jini'],
   command: 'npm run check:why-comments',
 };
-const DEFAULT_BASE = 'origin/refactor/terra';
+const DEFAULT_BASE = 'origin/main';
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const SKIP_FILE = /(\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|woff2?|ttf|eot|mp[34]|wasm|node|db|sqlite|lock)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml)$)/i;
 

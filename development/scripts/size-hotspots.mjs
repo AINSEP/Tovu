@@ -6,7 +6,7 @@
 // Usage:
 //   node development/scripts/size-hotspots.mjs [--repo name=dir ...] [--out dir]
 //        [--file-limit 500] [--fn-limits 80,100] [--exceptions development/scripts/size-exceptions.json]
-// Defaults: tovu=/Users/la/Programming/Tovu, jini=/Users/la/Programming/tovu-integration-clones/ui-jini,
+// Defaults: tovu=<this checkout>, jini=<the Jini folder beside it>,
 //           out=<Tovu>/ADS-memory/.local-artifacts/extraction-survey/<today>/size-hotspots
 // Read-only on the repos (git ls-files + git log + file reads). Writes only into --out.
 //
@@ -36,9 +36,10 @@ import { createRequire } from "node:module";
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const repoArgs = argv.flatMap((a, i) => (a === "--repo" ? [argv[i + 1]] : []));
+const TOVU = path.resolve(import.meta.dirname, "../..");
 const REPOS = (repoArgs.length ? repoArgs : [
-  "tovu=/Users/la/Programming/Tovu",
-  "jini=/Users/la/Programming/tovu-integration-clones/ui-jini",
+  `tovu=${TOVU}`,
+  `jini=${path.resolve(TOVU, "../Jini")}`,
 ]).map((s) => { const [name, dir] = s.split("="); return { name, dir: path.resolve(dir) }; });
 const FILE_LIMIT = Number(opt("--file-limit") ?? 500);
 const FN_LIMITS = String(opt("--fn-limits") ?? "80,100").split(",").map(Number).sort((a, b) => a - b);
@@ -54,7 +55,7 @@ function exemptReason(repo, kind, file, fn) {
   return EXC.entries[i].reason;
 }
 const today = new Date().toLocaleDateString("en-CA"); // local YYYY-MM-DD
-const OUT = path.resolve(opt("--out") ?? `/Users/la/Programming/Tovu/ADS-memory/.local-artifacts/extraction-survey/${today}/size-hotspots`);
+const OUT = path.resolve(opt("--out") ?? `${TOVU}/ADS-memory/.local-artifacts/extraction-survey/${today}/size-hotspots`);
 const ts = createRequire(path.join(REPOS[0].dir, "package.json"))("typescript");
 
 // ---------- file set (mirrors the cloud scan's filelist.sh) ----------

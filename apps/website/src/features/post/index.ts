@@ -5,3 +5,5 @@ export { createPublicPostReader, getAdminPostByIdOrSlug, listAdminPages, listAdm
 // should be re-exported from this barrel.
 export { InMemoryPostRepo } from "./repo.memory.js";
 export { SqlitePostRepo } from "./repo.sqlite.js";
+
+export { publicPostRepo } from "./public-reads.js";

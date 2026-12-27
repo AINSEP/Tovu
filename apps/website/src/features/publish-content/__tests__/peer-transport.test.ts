@@ -747,10 +747,12 @@ test("type pin: a history store without recordSuccess cannot be a PeerCallDeps r
 });
 
 test("a throwing history store preserves the successful remote apply and logs no error payload", async (t) => {
+  const { recorded } = bindRecordingProcessReporter({ t });
   const warnings: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
   const store = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
-  store.recordSuccess = async () => { throw Object.assign(new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET'), { code: 'EIO' }); };
+  const failure = Object.assign(new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET'), { code: 'EIO' });
+  store.recordSuccess = async () => { throw failure; };
   const result = { runId: "remote-run", report: { refused: false, rows: [] } };
   const http = new FakeHttpClient([{ match: /\/import\/execute$/, json: result }]);
   assert.deepEqual(await executePeerImport({
@@ -760,10 +762,10 @@ test("a throwing history store preserves the successful remote apply and logs no
                                              required: { bundleId: "b1", confirmationToken: "token" }
                                            }), result);
   assert.equal(http.calls.length, 1);
-  assert.equal(warnings[0]?.[0], "[publish-content] destination history write failed after remote apply");
-  assert.match(String(warnings[0]?.[1]), /Error/);
-  assert.match(String(warnings[0]?.[1]), /EIO/);
-  assert.doesNotMatch(JSON.stringify(warnings), /boom|SECRETSECRETSECRETSECRET/);
+  // The warning is one fixed sentence naming the incident; the error itself goes only to the incident record.
+  assert.deepEqual(warnings, [["[publish-content] Content was published, but destination history could not be saved. (error ERR-7E57-0000-0000-0001)"]]);
+  assert.deepEqual(recorded, [failure]);
+  assert.doesNotMatch(JSON.stringify(warnings), /boom|SECRETSECRETSECRETSECRET|EIO/);
 });
 
 test("outbound failures, refusals and malformed success bodies never establish destinations", async () => {

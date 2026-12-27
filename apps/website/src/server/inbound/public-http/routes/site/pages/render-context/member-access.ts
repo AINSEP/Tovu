@@ -10,6 +10,7 @@ import type { MemberAccessDecision, MemberContext } from "@jini-ai/user-manageme
 import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
 import { MEMBER_SESSION_COOKIE } from "../../../../http/members.js";
 import type { RouteDeps } from "#src/server/routes/types";
+import { publicPostRepo } from "#src/features/post/public-reads";
 
 /** No cookie-parser middleware is mounted. All request cookies use the shared reader,
  * matching dev-auth without an unguarded decodeURIComponent copy. */
@@ -72,7 +73,7 @@ export function filterVisiblePosts({ resolver, posts, context }: { resolver: Mem
 export function bindPageRouteContext({ deps, req, res }: { deps: RouteDeps; req: Request; res: Response }, _optional: Record<string, never> = {}) {
   return {
     createMemberAccessResolver: () => createMemberAccessResolver({ deps }),
-    listPublishedPosts: () => listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
+    listPublishedPosts: () => listPublishedPosts({ deps: { repo: publicPostRepo(deps) }, input: { workspaceId: deps.workspaceId } }),
     resolveRenderThemeId: () => resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }),
     resolveSiteAssistantWidgetForRequest: () => resolveSiteAssistantWidgetForRequest({ request: req, deps }),
     resolveMemberContextForRequest: ({ resolver }: { resolver: MemberAccessResolver }) => resolveMemberContextForRequest({ req, deps, resolver }), filterVisiblePosts,

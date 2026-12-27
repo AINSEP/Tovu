@@ -24,7 +24,7 @@ import { toRecord } from "@jini-ai/cms/posts/sql/repo.rows";
  * every change (scheduled go-live included), and member gates become audiences.
  */
 
-const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row }) });
+const cmsSearchRules = createCmsSearchRules({ toPostRecord: row => toRecord({ row: { featured: undefined, ...row } }) });
 
 const WS = "ws-search";
 const SITE = "site-1";

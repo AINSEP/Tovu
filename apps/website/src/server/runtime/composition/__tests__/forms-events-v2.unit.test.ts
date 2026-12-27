@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProductEvent } from '@jini-ai/core/contracts/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
+import { createTracker } from '@jini-ai/observability/node';
 import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo } from '@jini-ai/cms/forms';
 import { InMemoryEventBus } from '@jini-ai/infra/events/memory-bus';
 import { createFormsModule } from '../modules/forms.js';
@@ -96,6 +96,8 @@ test('a notify failure with no error value is logged as its fixed line alone', a
       capabilities: () => ({ driver: 'memory', supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }),
       send: async () => { throw new Error('unused'); }, sendBatch: async () => { throw new Error('unused'); },
     } }).start!();
+  // start() registers the notify subscribers asynchronously, one after the other.
+  await new Promise((resolve) => setImmediate(resolve));
   const warnings: unknown[][] = [];
   t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args); });
   await bus.publish({ id: 'event-3', name: 'form.submission.received', aggregateId: 'submission-3', workspaceId: 'workspace-1',

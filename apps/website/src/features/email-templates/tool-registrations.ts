@@ -8,7 +8,7 @@ import { buildDomainRegistrations, indexCatalogById, refuseUnexpectedKeys, requi
 import { forbiddenRule, withModelFacingErrors } from '@jini-ai/core/model-facing-tool-errors';
 import { emailTemplateRenameMetadata } from '../../contracts/core/tool-metadata/admin-parity.js';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
-import { PAGES_EDIT_HTML_PERMISSION } from '../pages/permissions.js';
+import { PAGES_EDIT_HTML_PERMISSION } from '../../contracts/core/page-html-permission.js';
 
 /** The email-template tool catalog, bound once with this host's Pages HTML edit permission. */
 // Why: @jini-ai/platform 0.7.12 leaves this catalog's return type inferred, so its inputExample union gains

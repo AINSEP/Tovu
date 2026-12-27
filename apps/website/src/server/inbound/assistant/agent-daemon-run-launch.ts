@@ -14,6 +14,7 @@ import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
 import { liveChatIdentity, readChatAlwaysOn } from "./assistant-live-chats.js";
+import { SITE_MCP_SERVER_NAME } from "#src/assistant/mcp-injection";
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
@@ -55,7 +56,7 @@ export async function launchAgentRun(ports: RunPorts & {
   ports.runState.startupStage = 'shell environment';
   const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
     excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
-    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
+    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };
@@ -64,8 +65,23 @@ export async function launchAgentRun(ports: RunPorts & {
   if (!(await runToolAccessIsLive(ports))) return;
   await dispatchRun({ ...ports, liveChat, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
 }
+/** The settings layers and model choices a run starts with; each optional key is present only when it applies. */
+function runSettingFields(ports: LaunchPorts, _optional = {}) {
+  const { nativeCapabilities, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning } = ports;
+  return {
+    // Site chat excludes personal hooks and permissions even when personal configuration is on.
+    // Keep the locked settings policy when the owner switches personal configuration off.
+    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
+    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
+    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
+    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
+    ...(model !== undefined ? { model } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+  };
+}
+
 function executeRun(ports: LaunchPorts, _optional = {}) {
-  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
+  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
   const { prompt, pluginVariants } = ports.runState;
   // Prepared guidance is not delivered guidance: the executor commits only what the spawned variant carries.
   const argvPromptVariants = pluginVariants && pluginPromptSelection({ ...pluginVariants, commit: (required, optional) => ports.siteTools.commitPluginGuidance(required, optional) });
@@ -78,27 +94,20 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
-    ...(ports.liveChat ? { liveChat: ports.liveChat } : {}),
+    liveChat: ports.liveChat,
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
     nativeToolAccess,
     nativeCapabilities,
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
-    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, honor approvals, and keep file searches inside the site.' },
+    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.' },
     cliParity: nativeToolAccess,
     ...(parityEnv ? { env: parityEnv } : {}),
     // Explicit capability denies are applied by the runtime after this legacy native grant.
     // Read path denies remain defense in depth for owner-authorized local filesystem access.
     disallowedTools: resolveAssistantDisallowedTools({ agentId: sessionBinding.agentId, subagentsEnabled, nativeToolAccess }, {}),
-    // Site chat excludes personal hooks and permissions even when personal configuration is on.
-    // Keep the locked settings policy when the owner switches personal configuration off.
-    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
-    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
-    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
-    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
-    ...(model !== undefined ? { model } : {}),
-    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...runSettingFields(ports),
     ...attachmentRunFields,
     ...(pickedFolder ? { readOnlyExtraDirs: [pickedFolder] } : {}),
     // Both session fields at once — `resolveResumeSessionField(effectiveResumeSessionId)` for a
@@ -191,7 +200,7 @@ async function prepareCliLaunch(ports: RunPorts, { def, allowed }: { def: Return
     try {
       await ensureJsonAgentInstall({ agentId: def.id, allowed, files, spec: { command: bridgeInjection.command,
         args: [...(bridgeInjection.args ?? [])], env: { ...bridgeInjection.env } },
-        ctx: { home: (env.HOME ?? env.USERPROFILE ?? homedir()), platform, serverName: 'jini' } }, {});
+        ctx: { home: (env.HOME ?? env.USERPROFILE ?? homedir()), platform, serverName: SITE_MCP_SERVER_NAME } }, {});
     } catch (error) {
       await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${def.name}'s connector could not be installed safely in its personal settings. Choose another available agent for this message.`,
         startup: { stage: ports.runState.startupStage, error }, startupMessage: ports.startupMessage }, {}); return false;

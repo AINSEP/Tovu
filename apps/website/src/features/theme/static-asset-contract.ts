@@ -1,4 +1,5 @@
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
+import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 
 /**
  * @file The literal on-disk contract a `static`-tier page's raw HTML must satisfy for
@@ -132,4 +133,14 @@ export function formatTokenCss(
   // The result is placed inside a <style> element, where the HTML parser ends the block at the first
   // "</style" wherever it sits. `\/` is a CSS escape for "/", so the value reads the same to CSS.
   return css.replace(/<\/(?=style)/gi, "<\\/");
+}
+
+/** Both document renderers use the same palette selectors and fallback aliases. */
+export function formatThemeTokenCss({ tokens, tokensLight }: {
+  tokens: Record<string, string>; tokensLight: Record<string, string>;
+}): string {
+  return formatTokenCss({
+    darkEntries: [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens, tokensLight })],
+    lightEntries: Object.entries(tokensLight),
+  });
 }

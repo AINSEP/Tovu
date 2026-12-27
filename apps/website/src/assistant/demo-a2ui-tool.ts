@@ -65,10 +65,13 @@ const CATALOG = createLabCatalog({});
 export const demoA2uiAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: DEMO_A2UI_TOOL_ID,
-    description:
+    description: [
       "Development only. Renders a sample A2UI (agent-to-UI) surface with a button, and round-trips " +
-      "the human's clicks back to this call across two turns using A2UI's own createSurface -> " +
-      "action -> updateComponents -> action loop. Call it with no arguments. Writes nothing.",
+        "the human's clicks back to this call across two turns using A2UI's own createSurface -> " +
+        "action -> updateComponents -> action loop.",
+      "Arguments: Call it with no arguments.",
+      "Side effects: Writes nothing.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: { type: "object", additionalProperties: false, properties: {} },

@@ -19,6 +19,7 @@ import { initSite } from "#src/server/runtime/composition/site-dir";
 import { resolveSiteDatabasePaths } from "../../site-databases.js";
 import { isPortableSiteEntry } from "../../layout.js";
 import { createGitIgnoreFixture } from "./git-ignore.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /**
  * @file R1h: the migration runner's pre-change copy of a SQLite site (`<site>/ops/pre-migrations-<ISO>.db`,
@@ -96,6 +97,7 @@ test("the site backup collects no pre-migrations copy from any scope", async (t)
       mediaUploadsDir: path.join(dir, "uploads"),
       themesDir: path.join(dir, "themes"),
       agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(dir, "agent-plugins") } }),
+      bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
       skillsDir: path.join(dir, "skills"),
     },
     include: { database: true, media: true, themes: true, plugins: true, settings: true },

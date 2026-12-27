@@ -135,10 +135,23 @@ test("a skipped launch logs the policy reason and never loads electron-updater",
 });
 
 test("a background start logs a rejection instead of failing the boot", async () => {
-  const h = harness({ load: async () => { throw new Error("updater unavailable"); } });
+  const error = Object.assign(new Error("updater unavailable"), {
+    stack: "updater unavailable",
+    code: "ERR_UPDATER_FEED",
+  });
+  const h = harness({ load: async () => { throw error; } });
   h.updater.startInBackground();
   await settle();
-  assert.deepEqual(h.errors, ["auto-update not started: updater unavailable"]);
+  assert.deepEqual(h.errors, ['auto-update not started: updater unavailable\n{"code":"ERR_UPDATER_FEED"}']);
+});
+
+test("background startup redacts credentials from the original diagnostic", async () => {
+  const error = new Error("Feed unavailable. Authorization: Bearer fixture-updater-credential");
+  const h = harness({ load: async () => { throw error; } });
+  h.updater.startInBackground();
+  await settle();
+  assert.match(h.errors[0] ?? "", /Feed unavailable/);
+  assert.doesNotMatch(h.errors.join("\n"), /fixture-updater-credential/);
 });
 
 test("a non-Error rejection is still logged as text", async () => {

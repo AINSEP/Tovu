@@ -6,7 +6,7 @@
  * The emitted preload chooses the channel. The Electron mock dispatches that call to the handler
  * registered for it, so a mismatch fails before the folder or registry can be touched.
  */
-import test, { after, type TestContext } from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,7 +36,7 @@ function siteFixture(name = "existing-site") {
 }
 
 /** Connect the emitted bridge to real registration and disk effects through fake Electron ports. */
-async function wireAddSite({ t, pickedPath }: { t: TestContext; pickedPath: string | null }) {
+function wireAddSite({ pickedPath }: { pickedPath: string | null }) {
   const handlers = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
   const shown: Array<Parameters<ProjectIpcDeps["dialog"]["showOpenDialog"]>[0]> = [];
   const userDataDir = tempDir();
@@ -75,7 +75,7 @@ async function wireAddSite({ t, pickedPath }: { t: TestContext; pickedPath: stri
     // fetches, or drops a preview, and the pre-migration JS never had to supply them either.
   } as unknown as ProjectIpcDeps);
 
-  const preload = await loadEmittedPreload({ t, invoke: async (channel, ...args) => {
+  const preload = loadEmittedPreload({ invoke: async (channel, ...args) => {
     const handler = handlers.get(channel);
     assert.ok(handler, `no handler is registered on '${channel}'`);
     return handler({}, ...args);
@@ -83,8 +83,8 @@ async function wireAddSite({ t, pickedPath }: { t: TestContext; pickedPath: stri
   return { ...preload, handlers, shown, projectsPath };
 }
 
-test("the preload, the contract and the handler all agree on the button's channel", async (t) => {
-  const { runner, calls, handlers } = await wireAddSite({ t, pickedPath: siteFixture() });
+test("the preload, the contract and the handler all agree on the button's channel", async () => {
+  const { runner, calls, handlers } = wireAddSite({ pickedPath: siteFixture() });
 
   await runner.addSite();
   assert.deepEqual(calls, [[SITE_IPC_CHANNELS.addSite]]);
@@ -93,9 +93,9 @@ test("the preload, the contract and the handler all agree on the button's channe
   assert.ok(handlers.has(channel));
 });
 
-test("CLICKING the button adds a pointer for an existing site folder", async (t) => {
+test("CLICKING the button adds a pointer for an existing site folder", async () => {
   const siteDir = siteFixture("my-real-website");
-  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: siteDir });
+  const { runner, projectsPath } = wireAddSite({ pickedPath: siteDir });
   const before = fs.readdirSync(siteDir).sort();
   const beforeBytes = before.map((name) => fs.readFileSync(path.join(siteDir, name)));
 
@@ -117,10 +117,10 @@ test("CLICKING the button adds a pointer for an existing site folder", async (t)
   assert.deepEqual(before.map((name) => fs.readFileSync(path.join(siteDir, name))), beforeBytes);
 });
 
-test("CLICKING the button REFUSES an empty folder and creates nothing in it", async (t) => {
+test("CLICKING the button REFUSES an empty folder and creates nothing in it", async () => {
   const empty = path.join(tempDir(), "fresh");
   fs.mkdirSync(empty);
-  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: empty });
+  const { runner, projectsPath } = wireAddSite({ pickedPath: empty });
 
   await assert.rejects(() => runner.addSite(), /no Tovu site here to add/);
 
@@ -139,22 +139,22 @@ test("CLICKING the button REFUSES a folder of unrelated files and an incomplete 
   fs.mkdirSync(incomplete);
   fs.writeFileSync(path.join(incomplete, "config.json"), "{}");
 
-  await t.test("unrelated files", async (t) => {
-    const { runner, projectsPath } = await wireAddSite({ t, pickedPath: occupied });
+  await t.test("unrelated files", async () => {
+    const { runner, projectsPath } = wireAddSite({ pickedPath: occupied });
     await assert.rejects(() => runner.addSite(), /folder of unrelated files/);
     assert.deepEqual(readTrackedSites({ projectsPath }), []);
     assert.deepEqual(fs.readdirSync(occupied), ["taxes.pdf"]);
   });
-  await t.test("incomplete site", async (t) => {
-    const { runner, projectsPath } = await wireAddSite({ t, pickedPath: incomplete });
+  await t.test("incomplete site", async () => {
+    const { runner, projectsPath } = wireAddSite({ pickedPath: incomplete });
     await assert.rejects(() => runner.addSite(), /half-initialized or damaged/);
     assert.deepEqual(readTrackedSites({ projectsPath }), []);
     assert.deepEqual(fs.readdirSync(incomplete), ["config.json"]);
   });
 });
 
-test("the button's dialog cannot create the folder it is about to refuse", async (t) => {
-  const { runner, shown } = await wireAddSite({ t, pickedPath: siteFixture() });
+test("the button's dialog cannot create the folder it is about to refuse", async () => {
+  const { runner, shown } = wireAddSite({ pickedPath: siteFixture() });
 
   await runner.addSite();
 
@@ -163,8 +163,8 @@ test("the button's dialog cannot create the folder it is about to refuse", async
   assert.deepEqual(shown[0]!.properties, ["openDirectory"]); // this test's own call above pushed exactly one entry
 });
 
-test("a cancelled dialog returns null and writes nothing", async (t) => {
-  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: null });
+test("a cancelled dialog returns null and writes nothing", async () => {
+  const { runner, projectsPath } = wireAddSite({ pickedPath: null });
 
   assert.equal(await runner.addSite(), null);
 

@@ -10,6 +10,7 @@ import { agentPluginSourceDir } from '../../../../development/test-support/agent
 // render ships from @jini-ai/agent-plugins/render: read it where Tovu takes it from.
 const PLUGIN_DIR = agentPluginSourceDir({ pluginId: 'render' });
 
+const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
 const raw = readFileSync(path.join(PLUGIN_DIR, 'plugin.json'), 'utf8');
 const skill = readFileSync(path.join(PLUGIN_DIR, 'skills/render/SKILL.md'), 'utf8');
 
@@ -35,7 +36,8 @@ test('Render declares one owned API card with a fixed destination, accepted by t
 test('Render guidance opens its own card, deploys only through the tools and never offers an unasked replacement', () => {
   assert.ok(skill.includes('open the secure **Connect Render** connection card; it saves as `Render API`.'));
   assert.ok(skill.includes('Writing `render.yaml` needs **no'));
-  assert.match(skill, /assistant uses tools[\s\S]*Then start a deployment with that target/);
+  assert.match(skill, /Prefer the deployment tools[\s\S]*Then start a deployment with that target/);
+  assert.match(guidance, /Use the deployment tools for chat operations\.[\s\S]*deployment_ops_deploy/);
   assert.doesNotMatch(skill, /being added|Config generation only/);
   assert.match(skill, /Never offer to replace a working (token|key) unless asked/);
 });

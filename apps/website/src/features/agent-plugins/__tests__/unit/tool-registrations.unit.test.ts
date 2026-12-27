@@ -22,6 +22,7 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, mock } from "node:test";
+import { CONNECTED_TOOLS_NOTE } from "../fixtures/connection-service-ports.js";
 
 import { createToolRegistry, ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
@@ -212,11 +213,14 @@ test("opening an installed plugin discovers navigation ahead of guidance loaders
         assert.ok(index < 0 || navigate < index, `${query}: ${ids.join(", ")}`);
       }
     }
-    for (const loader of loaders) {
-      // Selection guidance matters even when the entity name itself ranks its loader highly.
-      assert.match(loader.description, /use or apply/i);
-      assert.match(loader.description, /page\.navigate/);
+    // Selection guidance matters even when the entity name itself ranks its loader highly.
+    // Installed tools use the published structured chooser copy and the shared loader teaches its own use.
+    for (const source of sources) {
+      assert.match(source.description, /^Use when:.*creating frontend design systems/im);
+      assert.match(source.description, /^Returns: Guidance, files, skills\./m);
     }
+    for (const tool of agentPluginGuidanceCatalog) assert.match(tool.description, /use or apply/i);
+    for (const loader of loaders) assert.match(loader.description, /page\.navigate/);
     assert.match(readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8"), /bring up.*`page\.navigate`/);
     assert.ok(catalog.search({ query: "apply ui ux design guidance" }).some(hit => hit.id === "agent_plugin_ui_ux_design"));
   });
@@ -696,7 +700,7 @@ test("the registered connect handler resolves a real installed plugin and reuses
     assert.ok(connect);
     assert.deepEqual(await invokeFixtureHandler(connect, { ...fakeCtx({ pluginId: "supabase" }),
       emitSurface: async () => assert.fail("saved sign-in and approved access must not open another card"),
-    }), { status: "connected" });
+    }), { status: "connected", note: CONNECTED_TOOLS_NOTE });
     const after = (await repo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "supabase" }))!;
     assert.deepEqual([after.enabled, after.allowedToolNames, after.writeAllowedToolNames, after.writeGrantsUpdatedByPrincipalId],
       [approved.enabled, approved.allowedToolNames, approved.writeAllowedToolNames, approved.writeGrantsUpdatedByPrincipalId]);

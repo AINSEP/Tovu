@@ -6,12 +6,10 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { registerHandoffForwarding, type HandoffIpcMain, type HandoffWindow } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_ADDRESS_MAX, IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest, type ImportHandoffRequest } from "./contracts/import-handoff.ts";
+import { readMainSources, readMainWiring } from "./test-support/main-source.test-support.ts";
 
 type ImportHandoffWindow = HandoffWindow<ImportHandoffRequest>;
 /** The same binding main/index.ts makes (pinned below), with the test's own sender check and windows. */
@@ -19,7 +17,6 @@ function registerImportHandoffIpc({ ipcMain, isTrustedSender, sitesHomeWindows }
   registerHandoffForwarding({ ipcMain, isTrustedSender, windows: sitesHomeWindows, channels: IMPORT_HANDOFF_CHANNELS, parse: importHandoffRequest, senderRefused: IMPORT_HANDOFF_SENDER_REFUSED });
 }
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN = "http://127.0.0.1:4100/admin/import-export?tab=import";
 
 type Handler = (event: unknown, raw: unknown) => unknown;
@@ -100,7 +97,7 @@ test("the request keeps only a bounded, nonblank string address", () => {
 });
 
 test("main/index.ts registers the hand-off with the speech channels' shell-page sender check and the sites home windows", () => {
-  const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
+  const source = readMainSources();
   const call = source.match(/registerHandoffForwarding\(\{([\s\S]*?)\}\);/);
   assert.ok(call, "registerHandoffForwarding is called");
   assert.match(call[1]!, /ipcMain/);
@@ -110,6 +107,9 @@ test("main/index.ts registers the hand-off with the speech channels' shell-page 
   assert.match(call[1]!, /parse: importHandoffRequest\b/);
   assert.match(call[1]!, /senderRefused: IMPORT_HANDOFF_SENDER_REFUSED\b/);
   assert.doesNotMatch(source, /registerImportHandoffIpc/, "the host's own forwarding implementation is no longer registered");
-  const appWide = source.slice(source.indexOf("function registerAppWideIpc"), source.indexOf("function installAppWideMenu"));
+  const wiring = readMainWiring("main/boot/app-wide-ipc-wiring.ts");
+  const start = wiring.indexOf("export function registerAppWideIpc(");
+  assert.notEqual(start, -1, "expected registerAppWideIpc in its wiring module");
+  const appWide = wiring.slice(start, wiring.indexOf("\n}\n", start));
   assert.match(appWide, /registerHandoffForwarding\(/, "registered with the other app-wide IPC, before any window can call it");
 });

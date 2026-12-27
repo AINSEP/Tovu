@@ -8,16 +8,17 @@ export const test = base.extend<{ assistantArtifacts: void }>({
     await page.goto("/admin/posts");
     const api = assistantJourneyApi({ page });
     const before = await captureAssistantArtifacts({ api });
+    const liveLocalCli = CODEX_JOURNEY && !testInfo.tags.includes("@scripted-provider");
     const liveStarts: string[] = [];
     page.on("request", (request) => {
-      if (!CODEX_JOURNEY || request.method() !== "POST" || new URL(request.url()).pathname !== "/api/runs") return;
+      if (!liveLocalCli || request.method() !== "POST" || new URL(request.url()).pathname !== "/api/runs") return;
       liveStarts.push(request.postDataJSON().agentId);
     });
     let restore: (() => Promise<void>) | undefined;
     try {
-      if (CODEX_JOURNEY) restore = await configureCodexJourney({ api });
+      if (liveLocalCli) restore = await configureCodexJourney({ api });
       await use();
-      if (CODEX_JOURNEY && testInfo.status === "passed") expect(liveStarts.length, "A live Codex Local CLI run was started").toBeGreaterThan(0);
+      if (liveLocalCli && testInfo.status === "passed") expect(liveStarts.length, "A live Codex Local CLI run was started").toBeGreaterThan(0);
       for (const agentId of liveStarts) expect(agentId, "Every live Local CLI run selects Codex").toBe("codex");
     } finally {
       // An inert same-origin JSON document unmounts the dock and its debounced persistence before

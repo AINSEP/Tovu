@@ -5,10 +5,10 @@
  * inputs `main.ts` supplies. The lifecycle rules themselves (start, OFF/ON, final quit, manual check)
  * live and are tested in Jini.
  */
-import { errorMessageOf } from "@jini-ai/core/primitives";
 import { createAutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
 import { createDesktopUpdater as createUpdaterLifecycle } from "@jini-ai/desktop-host/electron/updates";
 import { updaterSkipReason } from "../../update-policy.ts";
+import { describeUpdateErrorForLog } from "../../update-check-now.ts";
 import type { AutoUpdateController, AutoUpdateControllerDeps } from "@jini-ai/desktop-host/shell/auto-update-controller";
 import type { CheckableUpdater, DesktopUpdater } from "@jini-ai/desktop-host/electron/updates";
 import type { UpdateHistory } from "./update-history.ts";
@@ -84,7 +84,7 @@ export function createDesktopUpdater({ ports }: { ports: DesktopUpdaterPorts }, 
     },
     reporter: {
       skipped: ({ reason }) => log({ message: `auto-update off: ${reason}` }),
-      startFailed: ({ error }) => logError({ message: `auto-update not started: ${errorMessageOf({ error })}` }),
+      startFailed: ({ error }) => logError({ message: `auto-update not started: ${describeUpdateErrorForLog({ error })}` }),
     },
   } });
   return {

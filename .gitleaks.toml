@@ -28,6 +28,31 @@ regexes = [
   ''''\{"i18n":\{"es":\{"API\ token":\ "Token\ de\ API",\ "token":\ "Zq7xK2mP9vR4tL8wN3bY6cH1"\}\}\}'''',
 ]
 
+[[allowlists]]
+description = "Fake site key fixture, exact value in its own test file only"
+condition = "AND"
+paths = ['''^apps/website/src/assistant/__tests__/credential-chat-intake\.unit\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''const key = "tovu_ak_0123456789ab\." \+ tail;''']
+
+[[allowlists]]
+description = "Fake access token used to prove error text is redacted, exact line and file"
+condition = "AND"
+paths = ['''^apps/desktop/src/describe-redacted-error\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''^\s*const secret = "tovu_ak_0123456789ab\.SECRETSECRETSECRETSECRET";\s*$''']
+
+[[allowlists]]
+description = "Recorded sha256 of tool descriptor output, exact value in its three test files only"
+condition = "AND"
+paths = [
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-c2p2-host-inputs\.test\.ts$''',
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-c2p2c-ports\.test\.ts$''',
+  '''^apps/website/src/features/custom-credentials/__tests__/extract-s8-x-host-operations\.test\.ts$''',
+]
+regexTarget = "line"
+regexes = ['''^\s*credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',\s*$''']
+
 # Historical report prose (no credentials): exact files only, never the reports directory.
 [[allowlists]]
 description = "Agent report prose that the generic-api-key rule misreads, exact files only"

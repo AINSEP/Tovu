@@ -1,3 +1,4 @@
+import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
 import { applyApprovalPolicy, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireHumanConfirm } from '../contracts/core/human-confirm.js';
@@ -61,8 +62,9 @@ function pageViewPrecondition({ context }: { context: ApprovalContextPort }, _op
 
 export function applyToolApprovalPolicy(
   { registration, surfaces }: { registration: ToolRegistration; surfaces: AssistantSurfaceDeps },
-  { localeFor = async () => 'en', disclose, context, precondition }: {
+  { localeFor = async () => 'en', disclose, context, precondition, askBeforeThemeSwitch }: {
     localeFor?: (required: { ctx: ToolExecutionContext }, optional?: Record<string, never>) => Promise<string>;
+    askBeforeThemeSwitch?: () => Promise<boolean>;
     context?: ApprovalContextPort;
     precondition?: ApprovalPreconditionPort;
     /** Extra rows for the card, computed from the frozen call before asking (e.g. the account and
@@ -74,7 +76,7 @@ export function applyToolApprovalPolicy(
   const policy = toolApprovalPolicyFor({ registration });
   // Domain plans already use the same Jini owner; wrapping them would ask twice for one action.
   if (policy.confirmation === 'plan' || (policy.confirmation === 'direct' && !policy.rule)) return registration;
-  return applyApprovalPolicy({
+  const guarded = applyApprovalPolicy({
     registration,
     classify: ({ input }) => approvalClassFor({ toolId, input }, { policy }),
     asks: ({ class: actionClass }) => approvalClassAsks({ class: actionClass }),
@@ -92,7 +94,30 @@ export function applyToolApprovalPolicy(
     // An action whose domain supplies no revision reader still asks and still runs once approved.
     precondition: precondition ?? (PAGE_REVISION_TOOLS.has(toolId) && context ? pageViewPrecondition({ context }) : 'stateless'),
   });
+  return withThemeApprovalPreference({ toolId, guarded, registration, policy, askBeforeThemeSwitch });
 }
+
+function withThemeApprovalPreference({ toolId, guarded, registration, policy, askBeforeThemeSwitch }: {
+  toolId: string;
+  guarded: ToolRegistration;
+  registration: ToolRegistration;
+  policy: ReturnType<typeof toolApprovalPolicyFor>;
+  askBeforeThemeSwitch: (() => Promise<boolean>) | undefined;
+}, _options = {}): ToolRegistration {
+  if (!askBeforeThemeSwitch || !["theme_set_active", "theme_duplicate"].includes(toolId)) return guarded;
+  return {
+    ...guarded,
+    handler: async (ctx, options) => {
+      const actionClass = approvalClassFor({ toolId, input: ctx.input }, { policy });
+      if (!approvalClassAsks({ class: actionClass })) return guarded.handler(ctx, options);
+      const asks = await orFallback({ work: askBeforeThemeSwitch, fallback: true, step: "Read theme approval setting" });
+      return (asks ? guarded : registration).handler(ctx, options);
+    },
+  };
+}
+
+/** `spend` is a remote call that uses up the connected account's paid credits. */
+export type FederatedApprovalClass = ToolApprovalClass | 'spend';
 
 /** A remote declaration can add friction, never grant admission or permissions. MCP has no standard
  * publish hint: use the advertised behavior (description/remote name) and actual selected action,
@@ -102,18 +127,30 @@ export function applyToolApprovalPolicy(
  * NEEDS-JINI: preserve an explicit per-action approval class in the shared MCP descriptor protocol. */
 export function federatedApprovalClassFor(
   { description, name, annotations, input }: { description?: string; name?: string; annotations?: { destructiveHint?: boolean }; input: unknown },
-  { fallbackClass = 'edit' }: { fallbackClass?: ToolApprovalClass } = {},
-): ToolApprovalClass {
-  const candidate = { value: input };
-  const args = isNonArrayRecord(candidate) ? candidate.value : {};
+  { fallbackClass = 'edit', connection = {} }: { fallbackClass?: ToolApprovalClass; connection?: ConnectionIdentity } = {},
+): FederatedApprovalClass {
+  const args = recordArgs({ input });
+  const toolName = name ?? '';
+  if (spendsCredits({ connection, name: toolName, args })) return 'spend';
   const action = [args.action, args.operation, args.method].filter(v=>typeof v === 'string').join(' ').replace(/[_-]/g, ' ').toLowerCase();
-  const declaredAction = (name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase();
+  const declaredAction = toolName.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase();
   const descriptionText = description ?? '';
-  const restores = declaresRestore({ action, description: descriptionText, declaredAction });
+  return declaredClass({ args, action, description: descriptionText, declaredAction, destructiveHint: annotations?.destructiveHint }) ?? fallbackClass;
+}
+
+/** The selected action first, then the description's own verb, then the remote name and hint. */
+function declaredClass({ args, action, description, declaredAction, destructiveHint }: {
+  args: Record<string, unknown>; action: string; description: string; declaredAction: string; destructiveHint: boolean | undefined;
+}, _options = {}): ToolApprovalClass | null {
+  const restores = declaresRestore({ action, description, declaredAction });
   return selectedActionClass({ args, action, restores })
-    ?? descriptionActionClass({ description: descriptionText })
-    ?? declaredActionClass({ declaredAction, restores, destructiveHint: annotations?.destructiveHint })
-    ?? fallbackClass;
+    ?? descriptionActionClass({ description })
+    ?? declaredActionClass({ declaredAction, restores, destructiveHint });
+}
+
+function recordArgs({ input }: { input: unknown }): Record<string, unknown> {
+  const candidate = { value: input };
+  return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
 function declaresRestore({ action, description, declaredAction }: { action: string; description: string; declaredAction: string }, _options = {}) {

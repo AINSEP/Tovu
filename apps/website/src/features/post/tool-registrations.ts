@@ -1,3 +1,5 @@
+import { isRecord, type ToolRegistration } from "@jini-ai/core";
+import { extractPostBodyPlainText } from "@jini-ai/cms/posts/search";
 import { bindPostTools } from "@jini-ai/cms/posts/tool-registrations";
 import type { PostToolRuntimeDeps } from "@jini-ai/cms/posts/post-tool-deps";
 import type { PostTemplateDeps } from "./template-options.js";
@@ -9,9 +11,63 @@ export type PostToolDeps = PostToolRuntimeDeps & PostTemplateDeps;
 const postTools = bindPostTools<PostToolDeps>({ host: POST_TOOL_HOST });
 
 export const buildPostRegistrations: typeof postTools.buildPostRegistrations = (routeDeps, surfaces) =>
-  postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun);
+  postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun).map(withBoundedPostRead);
 
 export const contributePostTools: typeof postTools.contributePostTools = () => ({
   ...postTools.contributePostTools(),
   build: buildPostRegistrations,
 });
+
+
+const POST_READ_BODY_BYTES = 20_000;
+const POST_READ_EXCERPT_CHARS = 2_000;
+
+/** Keep oversized documents out of routine reads and preserve an explicit full read for editing.
+ * @complexity O(n) in the serialized body size, with no extra repository reads.
+ */
+function withBoundedPostRead(registration: ToolRegistration, _optional = {}): ToolRegistration {
+  if (registration.descriptor.id !== "content_post_get") return registration;
+  const { descriptor, handler } = registration;
+  const schema = { value: descriptor.inputSchema };
+  if (!isRecord(schema)) return registration;
+  const properties = { value: schema.value.properties };
+  if (!isRecord(properties)) return registration;
+  return {
+    ...registration,
+    descriptor: {
+      ...descriptor,
+      inputSchema: {
+        ...schema.value,
+        properties: {
+          ...properties.value,
+          includeBody: {
+            type: "boolean",
+            description: "With an id, set true to return the full document even when large. Without an id, set true to include document bodies in the list.",
+          },
+        },
+      },
+    },
+    async handler(ctx, options) {
+      const result = await handler(ctx, options);
+      const input = { value: ctx.input };
+      if (isRecord(input) && input.value.includeBody === true) return result;
+      return boundPostRead({ result });
+    },
+  };
+}
+
+function boundPostRead({ result }: { result: unknown }, _optional = {}): unknown {
+  const output = { value: result };
+  if (!isRecord(output)) return result;
+  const post = { value: output.value.post };
+  if (!isRecord(post) || post.value.bodyJson === undefined) return result;
+  const { bodyJson, ...metadata } = post.value;
+  const bodyBytes = Buffer.byteLength(JSON.stringify(bodyJson));
+  if (bodyBytes <= POST_READ_BODY_BYTES) return result;
+  const excerpt = extractPostBodyPlainText({ post: { bodyJson } }).slice(0, POST_READ_EXCERPT_CHARS);
+  return {
+    ...output.value,
+    post: { ...metadata, excerpt, bodyBytes, bodyOmitted: true },
+    bodyReadHint: "Request includeBody: true with this id before making a full-document edit.",
+  };
+}

@@ -20,8 +20,10 @@ test('readiness, publication refresh and deployment retain redacted failure diag
   f.ports.published = async () => { throw failure(); };
   assert.deepEqual(await f.service.publish({ principalId: 'owner', draftId: draft.revision.id, expectedPublishedId: null }), { published: true, revisionId: draft.revision.id });
   f.ports.store = { ...f.store, read: async () => { throw failure(); } };
-  const refused = await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' });
-  assert.equal(refused?.blockingProblems[0]?.code, 'CONSENT_UNAVAILABLE');
+  // Consent never holds up a publish; an unreadable policy is reported as a warning.
+  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  const warned = await f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' });
+  assert.equal(warned[0]?.code, 'CONSENT_UNAVAILABLE');
   for (const message of ['page could not be rendered', 'public preview could not refresh', 'consent policy could not be verified']) {
     const warning = warnings.find(args => String(args[0]).toLowerCase().includes(message));
     assert.ok(warning, `expected a warning about ${message}`);
@@ -29,8 +31,9 @@ test('readiness, publication refresh and deployment retain redacted failure diag
     assert.match(String(warning[1]), /service\.test\.ts/);
     assert.doesNotMatch(String(warning[1]), /SECRETSECRETSECRETSECRET/);
   }
-  assert.doesNotMatch(JSON.stringify({ readiness, refused }), /SECRETSECRETSECRETSECRET/);
+  assert.doesNotMatch(JSON.stringify({ readiness, warned }), /SECRETSECRETSECRETSECRET/);
 });
+import { deploymentRefusal } from '#src/contracts/core/consent-refusal';
 import { SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_TEXT_LIMITS } from '@jini-ai/cookie-consent/site/config';
 
 test('draft saves preserve published enforcement; stale editors and stale publication are refused', async t => {
@@ -119,24 +122,27 @@ test('every service operation authorizes before reading state or performing effe
   assert.deepEqual(await f.store.read({}), { draft: null, published: null });
 });
 
-test('deployment accepts valid local evidence while incomplete and unavailable policies retain actionable refusals', async t => {
+test('deployment never blocks; incomplete and unavailable policies are reported as warnings', async t => {
   const f = consentFixture({ t });
-  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  const warnings = () => f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' });
+  assert.deepEqual(await warnings(), []);
   f.ports.readLegacy = async () => ({ ...f.config, privacyPolicyUrl: '' });
-  const incomplete = await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' });
-  assert.ok(incomplete?.blockingProblems.some(problem => problem.code === 'PRIVACY_LINK_REQUIRED'), 'enabled consent requires a privacy link');
-  assert.equal(incomplete?.code, 'CONSENT_REVIEW_REQUIRED');
-  assert.deepEqual(incomplete?.choices.map(choice => choice.id), ['fix-now', 'publish-without-banner']);
-  assert.equal(incomplete?.choices.find(choice => choice.id === 'fix-now')?.href, '/consent?tab=overview');
-  const withoutBanner = incomplete?.choices.find(choice => choice.id === 'publish-without-banner');
+  const incomplete = await warnings();
+  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  assert.ok(incomplete.some(problem => problem.code === 'PRIVACY_LINK_REQUIRED'), 'enabled consent requires a privacy link');
+  const refusal = deploymentRefusal({ problems: incomplete });
+  assert.equal(refusal.code, 'CONSENT_REVIEW_REQUIRED');
+  assert.deepEqual(refusal.choices.map(choice => choice.id), ['fix-now', 'publish-without-banner']);
+  assert.equal(refusal.choices.find(choice => choice.id === 'fix-now')?.href, '/consent?tab=overview');
+  const withoutBanner = refusal.choices.find(choice => choice.id === 'publish-without-banner');
   assert.equal(withoutBanner?.href, '/consent?tab=rules&intent=publish-without-banner');
   assert.match(String(withoutBanner?.action), /POST consent\/publish with current revision ids, then retry deployment/);
   assert.match(String(withoutBanner?.warning), /Optional scripts may run without a visitor choice/);
   const saved = await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null });
   await f.service.publish({ principalId: 'owner', draftId: saved.revision.id, expectedPublishedId: null });
-  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  assert.deepEqual(await warnings(), []);
   f.ports.store = undefined;
-  assert.equal((await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }))?.blockingProblems[0]?.code, 'CONSENT_UNAVAILABLE');
+  assert.equal((await warnings())[0]?.code, 'CONSENT_UNAVAILABLE');
 });
 
 test('deployment accepts explicit OFF before validating legacy or published copy; enabled copy stays strict', async t => {
@@ -147,9 +153,9 @@ test('deployment accepts explicit OFF before validating legacy or published copy
       f.ports.readLegacy = async () => config;
       f.ports.store = { ...f.store, read: async () => ({ draft: null, published: source === 'published'
         ? { id: 'legacy-copy', config, actorId: 'owner', createdAt: '2026-10-20T12:00:00.000Z' } : null }) };
-      const result = await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' });
-      if (enabled) assert.equal(result?.blockingProblems[0]?.code, 'CONSENT_UNAVAILABLE');
-      else assert.equal(result, null);
+      const result = await f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' });
+      if (enabled) assert.equal(result[0]?.code, 'CONSENT_UNAVAILABLE');
+      else assert.deepEqual(result, []);
       if (source === 'published') await assert.rejects(f.service.read({ principalId: 'owner' }));
     }
   }
@@ -217,7 +223,7 @@ test('persisted policies missing enabled are rejected by reads, publication and 
   await assert.rejects(f.service.publish({ principalId: 'owner', draftId: saved.revision.id, expectedPublishedId: null }), /Invalid consent field: enabled/);
   await f.store.publish({ draftId: saved.revision.id, expectedPublishedId: null });
   await assert.rejects(f.service.read({ principalId: 'owner' }), /Invalid consent field: enabled/);
-  assert.equal((await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }))?.blockingProblems[0]?.code, 'CONSENT_UNAVAILABLE');
+  assert.equal((await f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' }))[0]?.code, 'CONSENT_UNAVAILABLE');
 });
 
 test('readiness requires writable receipt storage and reports its count without leaking storage errors', async t => {
@@ -342,19 +348,18 @@ test('global opt-out is refused instead of hiding Reject in EU, UK and unknown c
   }
 });
 
-test('deployment supports default-only and valid published consent while still validating publication without an owner flag', async t => {
+test('deployment warnings follow the policy in force while publication still validates without an owner flag', async t => {
   const f = consentFixture({ t });
+  const codes = async () => (await f.service.deploymentWarnings({ principalId: 'owner', permission: 'system.publish' })).map(problem => problem.code);
   f.ports.readLegacy = async () => ({ ...f.config, privacyPolicyUrl: '' });
   f.ports.defaultOnly = async () => true;
-  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'), "consent validation requires a usable privacy link");
   const saved = await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null });
   await f.service.publish({ principalId: 'owner', draftId: saved.revision.id, expectedPublishedId: null });
-  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
+  assert.deepEqual(await codes(), []);
   await contentKernel({ store: f.db }).execute(sql`UPDATE site_consent_revisions SET config_json = ${JSON.stringify({ ...f.config, privacyPolicyUrl: '' })} WHERE id = ${saved.revision.id}`);
-  assert.equal((await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }))?.code, 'CONSENT_REVIEW_REQUIRED');
-  f.ports.defaultOnly = async () => { throw new Error('ledger unreadable'); };
-  f.ports.store = { ...f.store, read: async () => ({ draft: null, published: null }) };
-  assert.equal((await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }))?.blockingProblems[0]?.code, 'CONSENT_UNAVAILABLE');
+  assert.ok((await codes()).includes('PRIVACY_LINK_REQUIRED'), "consent validation requires a usable privacy link");
+  assert.equal(await f.service.deploymentCheck({ principalId: 'owner', permission: 'system.publish' }), null);
 });
 
 test('publication refresh follows the committed publication and never runs for a refused publication', async t => {

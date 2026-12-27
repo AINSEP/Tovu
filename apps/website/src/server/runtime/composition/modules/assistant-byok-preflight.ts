@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
@@ -119,6 +120,38 @@ async function resolveByokSystemPrompt(
 
 type ByokTurnInputs = { messages: ProviderChatMessage[]; principal: Principal; credential: ResolvedByokCredential };
 
+type ByokTurnBody = { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
+
+/** The turn's messages with the admin screen block, or `null` once a 400 has been sent. */
+function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Response }): ProviderChatMessage[] | null {
+  const history = resolveMessages({ raw: body.messages });
+  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
+    return null;
+  }
+  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
+  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
+  let folders: string[];
+  try { folders = readPickedFolders({ value: body.folders }, {}); }
+  catch {
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid picked folders" }, { status: 400 });
+    return null;
+  }
+  return [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+}
+
+/** An Azure credential cannot reach a model without its base URL; say so on the stream the client is reading. */
+function refuseAzureWithoutBaseUrl({ req, res, credential }: { req: Request; res: Response; credential: ResolvedByokCredential }): boolean {
+  if (credential.protocol !== "azure" || credential.baseUrl) return false;
+  beginStream({ req, res });
+  writeStreamEvent({ res, event: "error", data: {
+    type: "error", message: "Set the Azure base URL before sending your message again.",
+  } });
+  writeStreamEvent({ res, event: "end", data: { reason: "error" } });
+  res.end();
+  return true;
+}
+
 /**
  * The two gates `handleTurn` must clear before it opens a stream: the client-supplied history must
  * resolve to a non-empty, user-ending message list, and a usable BYOK credential (request-supplied
@@ -133,18 +166,9 @@ async function resolveTurnInputsOrRespond(
   signal: AbortSignal,
   reporter: ErrorReporter,
 ): Promise<ByokTurnInputs | null> {
-  const body = (req.body ?? {}) as { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
-  const history = resolveMessages({ raw: body.messages });
-  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
-    return null;
-  }
-  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
-  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
-  let folders: string[];
-  try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
-  const messages = [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+  const body = (req.body ?? {}) as ByokTurnBody;
+  const messages = turnMessagesOrRespond({ body, res });
+  if (!messages) return null;
 
   const authed = getAuthedPrincipal(res);
   const credential = await credentialPort.resolve({
@@ -153,24 +177,15 @@ async function resolveTurnInputsOrRespond(
     principalId: authed.id,
   });
   if (!credential) {
-    res.status(400).json({
-      error:
-        "no usable BYOK credential — supply 'byok' with a supported protocol, a non-empty apiKey, and a model, or save one first in Settings",
-      code: "VALIDATION_ERROR",
-    });
+    respondToApiError({
+      res, code: "VALIDATION_ERROR",
+      message: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again.",
+    }, { status: 400 });
     return null;
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
   if (signal.aborted) return null;
-  if (credential.protocol === "azure" && !credential.baseUrl) {
-    beginStream({ req, res });
-    writeStreamEvent({ res, event: "error", data: {
-      type: "error", message: "Set the Azure base URL before sending your message again.",
-    } });
-    writeStreamEvent({ res, event: "end", data: { reason: "error" } });
-    res.end();
-    return null;
-  }
+  if (refuseAzureWithoutBaseUrl({ req, res, credential })) return null;
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
   return { messages, principal: { id: authed.id }, credential };
@@ -186,7 +201,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
   if (attachmentIds === undefined) return true;
   const refs = readAttachmentRefs({ value: attachmentIds });
   if (!refs) {
-    res.status(400).json({ error: "Invalid message attachments", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid message attachments" }, { status: 400 });
     return false;
   }
   try {
@@ -195,7 +210,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
     if (!last) throw new Error("assistant attachment preparation has no message");
     messages[messages.length - 1] = { ...last, content: last.content + prepared.notice, images: prepared.images };
   } catch (error) {
-    if (error instanceof AttachmentUnavailableError) res.status(400).json({ error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" });
+    if (error instanceof AttachmentUnavailableError) respondToApiError({ res, code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." }, { status: 400 });
     else sendAdminFailure({ res, error, reporter }, { operation: "assistant-byok:attachments", message: "The attachment could not be prepared." });
     return false;
   }

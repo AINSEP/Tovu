@@ -899,14 +899,18 @@ describe("useLocalCliSelection", () => {
   });
 
   it("does not overwrite an operator's own pick made before the ledger's GET settles", () => {
+    const setExecutionConfig = stubSetExecutionConfig(DEFAULT_EXECUTION_CONFIG);
+    const persistWrite = vi.fn(() => new Promise<boolean>(() => {}));
     const { result, rerender } = renderHook(
       ({ configLoaded }) =>
-        useLocalCliSelection({ executionConfig: DEFAULT_EXECUTION_CONFIG, setExecutionConfig: vi.fn(), configLoaded }),
+        useLocalCliSelection({ executionConfig: DEFAULT_EXECUTION_CONFIG, setExecutionConfig, configLoaded }, { persistWrite }),
       { initialProps: { configLoaded: false } },
     );
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "gemini", model: "gemini-2.5-pro" }));
     expect(result.current.localCliSelection).toEqual({ agentId: "gemini", model: "gemini-2.5-pro" });
+
+    expect(persistWrite).toHaveBeenCalledOnce();
 
     // The GET resolves late, with a DIFFERENT saved selection — must not silently revert the pick
     // the operator already made, same race `useExecutionConfig`'s own `localWriteRef` guards.
@@ -1036,16 +1040,21 @@ describe("useLocalCliSelection", () => {
     );
 
     act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "claude-sonnet-5" }));
+    // The optimistic UI pick itself stays visible while the save is pending, the same posture as
+    // `useByokRuntime`'s equivalent test. On failure, the queued picker restores the saved choice.
+    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         "[AssistantDock] failed to save Local CLI selection",
         expect.any(Error),
-      ),
-    );
-    // The optimistic UI pick itself is not rolled back on a save failure — same posture as
-    // `useByokRuntime`'s equivalent test.
-    expect(result.current.localCliSelection).toEqual({ agentId: "claude", model: "claude-sonnet-5" });
+      );
+      expect(setExecutionConfig).toHaveBeenCalledTimes(2);
+    });
+    const restore = setExecutionConfig.mock.calls[1]?.[0];
+    const attempted = mockSaveExecutionConfig.mock.calls[0]?.[0];
+    if (typeof restore !== "function" || !attempted) throw new Error("Expected a saved choice rollback");
+    expect(restore(attempted).localCli).toEqual(config.localCli);
   });
 
   it("persists a cleared agent (empty agentId) as null, leaving the saved per-agent model map untouched", () => {

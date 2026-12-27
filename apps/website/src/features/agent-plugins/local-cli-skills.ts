@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { optionalString, requireInputRecord, type ToolRegistration } from "@jini-ai/core";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { readFsFile } from "../../platform/fs/read-only-files.js";
 import { resolveHostSignals } from "./host-signals.js";
@@ -29,7 +30,8 @@ function isLocal({ env }: { env: NodeJS.ProcessEnv }): boolean {
 }
 
 function subdirs({ dir }: { dir: string }): string[] {
-  try { return readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort(); } catch { return []; }
+  return orFallbackSync({ work: () => readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort(),
+    fallback: [], step: "List a local CLI skills folder" });
 }
 
 /** Numeric-aware: 0.10.0 sorts after 0.9.0. */
@@ -75,8 +77,8 @@ function readSkillText({ skill, file = "SKILL.md" }: { skill: LocalCliSkill; fil
 export function localCliSkillCandidates({ homeDir = homedir(), env = process.env }: LocalCliSkillOptions = {}): IdentifiedAgentPluginSearchCandidate[] {
   if (!isLocal({ env })) return [];
   return scanLocalCliSkills({ homeDir }).map(entry => {
-    let summary = "";
-    try { summary = frontmatterDescription({ text: readSkillText({ skill: entry }) }); } catch { /* unreadable skills stay listed by name */ }
+    // Unreadable skills stay listed by name.
+    const summary = orFallbackSync({ work: () => frontmatterDescription({ text: readSkillText({ skill: entry }) }), fallback: "", step: "Read a local CLI skill summary" });
     const label = entry.source === "codex" ? "Codex skill" : "Claude Code skill";
     // The match list keeps only the first 240 bytes of the description, so the source leads.
     return { pluginId: entry.id, id: entry.id, displayName: entry.skill, summary, version: entry.version,
@@ -100,10 +102,8 @@ export function withLocalCliSkillLoad(registration: ToolRegistration, { homeDir 
     const entry = scanLocalCliSkills({ homeDir }).find(skill => skill.id === pluginId);
     if (!entry) return { pluginId, status: "missing", guidance: "", note: "No skill with this id is installed for a local agent CLI on this computer. Find ids with search_agent_plugin_local." };
     const file = optionalString({ input, key: "file" });
-    try {
-      return { pluginId, status: "loaded", guidance: readSkillText({ skill: entry, ...(file ? { file } : {}) }), source: entry.source, readOnly: true, note: GUIDANCE_NOTE(entry.source) };
-    } catch {
-      return { pluginId, status: "unavailable", guidance: "", note: "That file is not inside this skill's folder, is not plain text, or does not exist." };
-    }
+    const guidance = orFallbackSync<string | undefined>({ work: () => readSkillText({ skill: entry, ...(file ? { file } : {}) }), fallback: undefined, step: "Read a local CLI skill file" });
+    if (guidance === undefined) return { pluginId, status: "unavailable", guidance: "", note: "That file is not inside this skill's folder, is not plain text, or does not exist." };
+    return { pluginId, status: "loaded", guidance, source: entry.source, readOnly: true, note: GUIDANCE_NOTE(entry.source) };
   } };
 }

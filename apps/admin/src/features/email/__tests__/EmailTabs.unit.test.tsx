@@ -223,7 +223,7 @@ describe("Email tab components", () => {
     api.removeSuppression.mockResolvedValueOnce({ removed: false, confirmationRequired: true, plan: PLAN });
     function Harness() { return <EmailActivityTab controller={useEmailActivity({ ...HOST_HOOKS, api, ApiError }, { debounceMs: 0 })} locale="en" />; }
     render(<Harness />);
-    await userEvent.click(await screen.findByRole("button", { name: "Unblock" }));
+    await userEvent.click(await screen.findByRole("button", { name: `Unblock ${BLOCK.address} (All email)` }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Say why this address may get email again.");
     expect(api.removeSuppression).not.toHaveBeenCalled();

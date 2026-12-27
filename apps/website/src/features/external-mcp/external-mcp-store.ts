@@ -21,6 +21,8 @@ export const externalMcpStorePorts: HostedMcpStorePorts = {
     messages: CREDENTIAL_MESSAGES, limit: CREDENTIAL_TOKEN_LIMIT, InputError: CredentialInputError },
   settingsLink: EXTERNAL_MCP_SCREEN,
   reauthRequiredCode: "EXTERNAL_MCP_REAUTH_REQUIRED",
+  // The published store delegates the workspace roster cap to its host.
+  maxServersPerWorkspace: 32,
 };
 
 export async function listExternalMcpServerViews(

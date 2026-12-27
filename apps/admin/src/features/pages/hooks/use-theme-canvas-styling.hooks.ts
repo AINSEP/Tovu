@@ -206,6 +206,38 @@ async function fetchTemplateMarkupWithPageShellFallback(
   return null;
 }
 
+function fetchCanvasInputs({ port, themeId, apiVersion, templateChoice }: {
+  port: ThemeCanvasPort;
+  themeId: string;
+  apiVersion: 2 | undefined;
+  templateChoice: string | null;
+}) {
+  // `null` (no fetch at all) for "no template chosen" — resolved immediately rather than left out of
+  // the `Promise.all` below, so readiness always waits on exactly one settle shape regardless of
+  // whether a template is selected.
+  const templateMarkup: Promise<string | null> = templateChoice
+    ? fetchTemplateMarkupWithPageShellFallback({ port, themeId, apiVersion, templateChoice })
+    : Promise.resolve(null);
+  return Promise.all([
+    port.fetchThemeTokens({ url: themeTokensUrl({ themeId }) }),
+    // A theme with no light variant is normal, not an error — see `themeLightTokensUrl`.
+    port.fetchThemeTokens({ url: themeLightTokensUrl({ themeId }) }).catch((error: unknown) => {
+      if (!(error instanceof ThemeServerResponseError && error.status === 404)) {
+        console.error("[theme-canvas] Could not load light theme tokens", describeErrorForLog({ err: error }));
+      }
+      return undefined;
+    }),
+    templateMarkup,
+    // Fire-and-forget (Bug B, Slice B1): warms the browser's HTTP cache for the SAME stylesheet URL
+    // `InteractiveHtmlEditor` is about to link into its canvas, so that request has a better chance
+    // of resolving fast instead of the canvas showing browser-default styling until it does. Belt-
+    // and-braces `.catch` alongside the real port's own internal swallow (`ThemeCanvasPort.
+    // warmStylesheet`'s doc) — a rejection here must never turn a perfectly good token+CSS resolution
+    // into "no canvas styling at all".
+    port.warmStylesheet({ url: themeStylesheetUrl({ themeId, apiVersion }) }).catch(() => undefined),
+  ]);
+}
+
 /**
  * Fetches the active theme's tokens and pairs them with its stylesheet URL, as the `canvasStyling`
  * `@jini-ai/canvas`'s `InteractiveHtmlEditor` accepts.
@@ -262,30 +294,7 @@ export function useThemeCanvasStyling(
       logCanvasStylingSettle({ phase: "styling:timeout" });
       setState(NO_CANVAS_STYLING);
     }, CANVAS_STYLING_TIMEOUT_MS);
-    // `null` (no fetch at all) for "no template chosen" — resolved immediately rather than left out of
-    // the `Promise.all` below, so readiness always waits on exactly one settle shape regardless of
-    // whether a template is selected.
-    const templateMarkup: Promise<string | null> = templateChoice
-      ? fetchTemplateMarkupWithPageShellFallback({ port, themeId, apiVersion, templateChoice })
-      : Promise.resolve(null);
-    Promise.all([
-      port.fetchThemeTokens({ url: themeTokensUrl({ themeId }) }),
-      // A theme with no light variant is normal, not an error — see `themeLightTokensUrl`.
-      port.fetchThemeTokens({ url: themeLightTokensUrl({ themeId }) }).catch((error: unknown) => {
-        if (!(error instanceof ThemeServerResponseError && error.status === 404)) {
-          console.error("[theme-canvas] Could not load light theme tokens", describeErrorForLog({ err: error }));
-        }
-        return undefined;
-      }),
-      templateMarkup,
-      // Fire-and-forget (Bug B, Slice B1): warms the browser's HTTP cache for the SAME stylesheet URL
-      // `InteractiveHtmlEditor` is about to link into its canvas, so that request has a better chance
-      // of resolving fast instead of the canvas showing browser-default styling until it does. Belt-
-      // and-braces `.catch` alongside the real port's own internal swallow (`ThemeCanvasPort.
-      // warmStylesheet`'s doc) — a rejection here must never turn a perfectly good token+CSS resolution
-      // into "no canvas styling at all".
-      port.warmStylesheet({ url: themeStylesheetUrl({ themeId, apiVersion }) }).catch(() => undefined),
-    ])
+    fetchCanvasInputs({ port, themeId, apiVersion, templateChoice })
       .then(([tokens, lightTokens, markup]) => {
         if (inactive) return;
         inactive = true;

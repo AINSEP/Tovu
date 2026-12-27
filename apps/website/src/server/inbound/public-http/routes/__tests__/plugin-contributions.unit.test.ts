@@ -61,6 +61,17 @@ async function harness(t: TestContext, options: HarnessOptions = {}) {
 }
 const jsonPost = (body: string, type = 'application/json'): RequestInit => ({ method: 'POST', headers: { 'content-type': type }, body });
 
+
+/** A failure outside the plugin's own handler answers fixed copy and the incident reference of its log record, never the cause. */
+async function assertRouteIncident(response: Response) {
+  assert.equal(response.status, 500);
+  const body = await response.json() as { code: string; message: string; requestId: string };
+  assert.deepEqual(Object.keys(body).sort(), ['code', 'message', 'requestId']);
+  assert.equal(body.code, 'PLUGIN_ROUTE_FAILED');
+  const reference = /^The plugin request could not be completed\. Try again, or report this error ID\. \(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/.exec(body.message)?.[1];
+  assert.ok(reference, body.message);
+  assert.equal(body.requestId, reference);
+}
 test('public route returns the handler status and body with Cache-Control no-store', async t => {
   const h = await harness(t, { routes: [route({ handler: async () => ({ status: 201, body: { created: true } }) })] });
   const response = await h.call('/echo');
@@ -157,13 +168,24 @@ test('a disabled activation row is 404 NOT_FOUND before auth and the handler run
   assert.equal(guarded, false); assert.equal(ran, false);
 });
 
+/** Jini answers an unreported route failure with fixed copy plus one ERR reference, in the message and as requestId. */
+async function assertPluginRouteFailed(response: Response): Promise<void> {
+  const body = await response.json() as { requestId?: string };
+  assert.match(body.requestId ?? '', /^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  assert.deepEqual(body, {
+    code: 'PLUGIN_ROUTE_FAILED',
+    message: `The plugin request could not be completed. Try again, or report this error ID. (error ${body.requestId})`,
+    requestId: body.requestId,
+  });
+}
+
 test('an activation lookup failure before auth is 500 PLUGIN_ROUTE_FAILED', async t => {
   const repo = new InMemoryPluginActivationRepo();
   const failing: PluginActivationRepoPort = { save: record => repo.save(record), deleteActivation: input => repo.deleteActivation(input), listAll: () => repo.listAll(), getActivation: async () => { throw new Error('db down'); } };
   const h = await harness(t, { activationRepo: failing });
-  const response = await h.call('/echo');
-  assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { code: 'PLUGIN_ROUTE_FAILED' });
+  const logged = t.mock.method(console, 'error', () => {});
+  await assertRouteIncident(await h.call('/echo'));
+  assert.equal(logged.mock.callCount(), 1, 'the cause is logged once under the reference');
 });
 
 /** Activation repo whose answers come from a scripted queue, to model a disable racing a request. */
@@ -247,7 +269,7 @@ test('malformed JSON is 400 INVALID_BODY', async t => {
   const h = await harness(t);
   const response = await h.call('/echo', jsonPost('{'));
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { code: 'INVALID_BODY' });
+  assert.deepEqual(await response.json(), { code: 'INVALID_BODY', message: 'Send a valid JSON request body.' });
 });
 
 test('a body over the public cap is 413 PAYLOAD_TOO_LARGE', async t => {
@@ -271,9 +293,9 @@ test('text, form and octet-stream bodies are parsed for the handler', async t =>
 test('an auth port error that is not a parse failure is 500 PLUGIN_ROUTE_FAILED', async t => {
   const auth: PluginRouteAuthPorts = { ...passAuth, member: (_req, _res, next) => next(new Error('resolver down')) };
   const h = await harness(t, { auth, routes: [route({ access: 'member' })] });
-  const response = await h.call('/echo');
-  assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { code: 'PLUGIN_ROUTE_FAILED' });
+  const logged = t.mock.method(console, 'error', () => {});
+  await assertRouteIncident(await h.call('/echo'));
+  assert.equal(logged.mock.callCount(), 1, 'the cause is logged once under the reference');
 });
 
 test('an error raised after the response was sent is left to Express and the sent response stands', async t => {

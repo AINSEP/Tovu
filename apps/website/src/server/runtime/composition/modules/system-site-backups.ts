@@ -9,7 +9,7 @@ import { adminPublishTrustFor } from "#src/server/inbound/admin-http/admin-reque
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { CustomCredentialValidationError } from "#src/features/custom-credentials/index";
 import { planSiteBackup, pushSiteBackup } from "#src/features/site-backup/backup-service";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 
 /**
  * @file K1 (RT-K1-adm-system-15): the admin Git backup screen's two calls are the Jini raw specs
@@ -23,7 +23,7 @@ import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/sit
 
 const SITE_BACKUP_MOUNT: AdminJsonRouteMountOptions = {
   workspaceRefusal: () => ({ status: 404 }),
-  failure: { operation: "routes/system/site-backups", code: "BACKUP_FAILED", field: "message", message: "Git backup failed. Try again." },
+  failure: { operation: "routes/system/site-backups", code: "BACKUP_FAILED", field: "message", message: "Git backup failed." },
 };
 
 /** The service's thrown errors as HTTP. Validation and permission errors carry no secret (see

@@ -102,7 +102,7 @@ test("first boot hydrates the live blob store from the stock seed payload — th
   }
 });
 
-test("REGRESSION: a second boot never overwrites a blob the live store already has — production bytes survive", async () => {
+test("REGRESSION: a second boot never overwrites an equal-size blob the live store already has — it reports it failed", async () => {
   const { siteDir, siteName, stockRoot } = makeIsolatedSite();
   const workspaceId = `ws-${randomUUID()}`;
   const seedBytes = new TextEncoder().encode("stock seed bytes — must never land here on a second boot");
@@ -114,15 +114,16 @@ test("REGRESSION: a second boot never overwrites a blob the live store already h
     await drainBootReadiness(firstBootDeps);
     assert.equal(await firstBootDeps.blobStore.exists({ storageKey }), true);
 
-    // Simulates real production activity after the first boot: an operator's own upload that
-    // happens to land at the SAME content-addressed key (e.g. a re-upload of the exact same file).
-    const realBytes = new TextEncoder().encode("real production bytes written after first boot");
+    // Simulates real production activity after the first boot: other bytes of the SAME length under
+    // the key. Jini's local store only repairs a stored file whose size differs from the seed's, so
+    // an equal-size file is never replaced, even when its bytes do not hash to the key.
+    const realBytes = new TextEncoder().encode("real production bytes".padEnd(seedBytes.byteLength, "!"));
     await firstBootDeps.blobStore.put({ workspaceId, sha256, bytes: realBytes });
 
     // Second boot against the SAME site dir (a redeploy against the same mounted volume).
     const secondBootDeps = await withHydrationEnv({ siteDir, stockRoot }, () => createSiteRouteDeps());
     const result = await secondBootDeps.blobHydrationReady;
-    // The live bytes no longer match the key's digest, so Jini's post-write verification reports the
+    // The live bytes do not match the key's digest, so Jini's post-write verification reports the
     // key as failed ("partial") instead of calling it present. It still never writes over the blob.
     assert.equal(result?.status, "partial");
     assert.equal(result?.copied, 0);
@@ -134,6 +135,36 @@ test("REGRESSION: a second boot never overwrites a blob the live store already h
       Buffer.from(realBytes),
       "a blob written after the first boot must survive a second boot untouched — hydration must never overwrite it"
     );
+
+    await drainBootReadiness(secondBootDeps);
+  } finally {
+    fs.rmSync(siteDir, { recursive: true, force: true });
+    fs.rmSync(stockRoot, { recursive: true, force: true });
+  }
+});
+
+test("a second boot repairs a truncated live blob from the seed bytes that hash to its key", async () => {
+  const { siteDir, siteName, stockRoot } = makeIsolatedSite();
+  const workspaceId = `ws-${randomUUID()}`;
+  const seedBytes = new TextEncoder().encode("stock seed bytes — the only bytes that hash to this key");
+  const { storageKey, sha256 } = writeStockBlob(stockRoot, siteName, { workspaceId, bytes: seedBytes });
+
+  try {
+    const firstBootDeps = await withHydrationEnv({ siteDir, stockRoot }, () => createSiteRouteDeps());
+    await drainBootReadiness(firstBootDeps);
+
+    // A file left short by an interrupted write: its size differs from the seed's, so it cannot be
+    // this key's content. Jini replaces it only with bytes that really hash to the key.
+    await firstBootDeps.blobStore.put({ workspaceId, sha256, bytes: seedBytes.slice(0, 10) });
+
+    const secondBootDeps = await withHydrationEnv({ siteDir, stockRoot }, () => createSiteRouteDeps());
+    const result = await secondBootDeps.blobHydrationReady;
+    // The key was occupied, so nothing was created: "skipped", not "copied".
+    assert.equal(result?.status, "already-present");
+    assert.equal(result?.copied, 0);
+    assert.equal(result?.skipped, 1);
+    assert.deepEqual(result?.failed, []);
+    assert.deepEqual(Buffer.from(await secondBootDeps.blobStore.get({ storageKey })), Buffer.from(seedBytes));
 
     await drainBootReadiness(secondBootDeps);
   } finally {

@@ -4,7 +4,7 @@ import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 const COPY = {
   CHAT_START_FAILED: "The desktop assistant could not start the reply. Try sending again.",
   CHAT_ATTACH_FAILED: "Could not open the reply stream. Reopen the conversation to reconnect to the existing reply.",
-  CHAT_STOP_FAILED: "Could not stop the reply. It may still be running.",
+  CHAT_STOP_FAILED: "Could not stop the reply. It may still be running. Press Stop again; if it keeps running, stop the site.",
   CHAT_STATUS_FAILED: "Could not check the reply status. Check the conversation again.",
   CHAT_INVENTORY_FAILED: "Could not list assistant runtimes. Try scanning again.",
   CHAT_CONVERSATION_FAILED: "Could not update or load the conversation. Reopen it to check its state.",
@@ -49,9 +49,9 @@ export function readDesktopIpcFailure({ value }: { value: unknown }, _optional =
   return { kind, code, errorId, ...(typeof runId === "string" && runId.length <= 128 ? { runId } : {}) };
 }
 
-export function desktopIpcFailureError({ failure }: { failure: DesktopIpcFailure }, _optional = {}): Error {
+export function desktopIpcFailureError({ failure }: { failure: DesktopIpcFailure }, _optional = {}): Error & { code: DesktopIpcFailureCode } {
   const reference = failure.errorId === UNAVAILABLE_ERROR_ID ? "" : ` Reference ${failure.errorId}.`;
-  return new Error(`${COPY[failure.code]}${reference}`);
+  return Object.assign(new Error(`${COPY[failure.code]}${reference}`), { code: failure.code });
 }
 
 export function unwrapDesktopIpcReply<T>({ value }: { value: T }, _optional = {}): Exclude<T, DesktopIpcFailure> {

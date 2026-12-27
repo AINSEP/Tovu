@@ -1,6 +1,6 @@
 import type { BundledExportFilePolicy } from "@jini-ai/devops/backup/site/bundled-export-file-policy";
 import { buildShareZip as buildJiniShareZip, buildStaticSiteZip as buildJiniStaticSiteZip, claimArchivePaths as claimJiniArchivePaths, type ShareZipHost, type ZipFolderFiles } from "@jini-ai/devops/backup/site/share-zip";
-import type { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
+import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { buildArchiveManifest } from "./archive-manifest.js";
 import { archiveSecretScanPath, runtimeToArchivePath } from "./archive-paths.js";
 import { claimSharePath, requireShareSecretFree } from "./share-file-policy.js";
@@ -19,12 +19,17 @@ const SCAN_EVERY_ENTRY: BundledExportFilePolicy = async () => "scan";
 const SHARE_ZIP_HOST: ShareZipHost = {
   limits: SHARE_LIMITS,
   archiveTooLargeMessage: "Share exceeds the 300 MiB ZIP archive cap.",
-  manifestTooLargeMessage: "Share manifest exceeds 2 MiB.",
+  manifestTooLargeMessage: "Share manifest exceeds 8 MiB.",
   checkShareLimits, requireShareSecretFree, claimSharePath, buildArchiveManifest, runtimeToArchivePath, archiveSecretScanPath, readPlannedFile, staticDownloadLayout,
   // The bundled-file policy is injected per export by the host composition root (share backend's
   // `createBundledFilePolicy`); a caller that supplies none scans every entry, never skips one.
   defaultBundledFilePolicy: () => SCAN_EVERY_ENTRY,
 };
+
+/** Site exports use the same entry cap as Tovu's archive policy. Plugin uploads keep Jini's default. */
+export function zipSiteExportFiles(required: Parameters<typeof zipFolderFiles>[0]): Promise<File> {
+  return zipFolderFiles(required, { maxFiles: SHARE_LIMITS.maxFiles });
+}
 
 type Optional<F extends (required: never, optional: never) => unknown> = Parameters<F>[1];
 

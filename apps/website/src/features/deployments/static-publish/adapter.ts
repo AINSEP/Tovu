@@ -4,7 +4,7 @@ import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnosti
 import { rmSync } from 'node:fs';
 import { publicPageSecurityHeaders } from '#src/features/theme/public-page-security-headers';
 import { createDeployHostKit } from '../deploy-targets/host-kit-binding.js';
-import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import { createNoopTracker } from '@jini-ai/observability';
 import { rewriteFormActions } from '@jini-ai/cms/forms/destinations/rewrite-actions';
 import { firstExportFailure } from '@jini-ai/devops/static-export/failure-summary';
 import { redactSecretShapes } from '@tovu/contracts/secret-redaction';

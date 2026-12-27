@@ -85,6 +85,8 @@ test("checkContentDbSchema(): a db whose latest applied migration matches no ent
   assert.ok(result.message.includes(dbPath));
   assert.match(result.message, /applied migration.*bundled/s);
   assert.match(result.message, /divergent schema lineage/);
+  assert.match(result.message, /Update the app/);
+  assert.match(result.message, /stop the site and restore a site backup/);
 });
 
 test("checkContentDbSchema(): divergent migration lineage returns a refusal without throwing", async () => {

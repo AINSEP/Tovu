@@ -61,7 +61,7 @@ const VISITOR_NAVIGATE = {
 } as const;
 const VISITOR_PAGE_IDS = [
   'page.find_elements', 'page.highlight', 'page.scroll_to', 'page.click',
-  'page.fill', 'page.select_option', 'page.navigate',
+  'page.fill', 'page.select_option', 'page.set_checked', 'page.navigate',
 ];
 
 /** The page capabilities as visitors see them: model schemas and input checks both read this. */

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import ts from "typescript";
+import { createSealedMfaSecrets } from "@jini-ai/user-management/server";
 
 import { findSealCallsInSource } from "@jini-ai/integrations/webhooks/site/seal-aad-invariant";
 import { findSealCallsWithoutAad, isNonSecretSealCall } from "../../../../../../development/scripts/check-seal-aad.js";
@@ -98,7 +99,7 @@ test("a pre-built variable argument is fail-closed as unresolved, not silently p
 test("an unrelated .seal( on some other object is still scanned (name-based, not type-resolved) — documented trade-off", () => {
   // Deliberately demonstrates the false-positive direction this scan accepts in exchange for not
   // needing a full type-checked ts.Program — see this file's own header for why that's the safe
-  // direction to fail in. Only the two exact, documented non-secret calls are exempted.
+  // direction to fail in. Only the exact, documented calls below are exempted.
   const src = `envelope.seal({ contents: x });`;
   const violations = scan({ sourceText: src, displayPath: "fixture.ts" });
   assert.equal(violations.length, 1);
@@ -227,6 +228,29 @@ test("a quoted or computed 'aad' key is not recognised as aad, so the call fails
 test("a .tsx display path is parsed as TSX, so JSX around a seal() call does not hide it", () => {
   const src = `export const View = () => <div onClick={() => sealer.seal({ plaintext })}>x</div>;`;
   assert.deepEqual(scan({ sourceText: src, displayPath: "fixture.tsx" }).map(v => v.reason), ["missing-aad"]);
+});
+
+test("the sign-in recovery's port seal is exempt only at its exact path and call, and the real adapter binds the row identity as aad", async () => {
+  const file = "apps/website/src/platform/db/sealed-secret-recovery.ts";
+  const call = "deps.target.seal({ ...scope, secret })";
+  assert.deepEqual(scan({ sourceText: `${call};`, displayPath: file }), []);
+  assert.deepEqual(scan({ sourceText: `${call};`, displayPath: "fixture.ts" }).map(({ text, reason }) => ({ text, reason })), [{ text: call, reason: "unresolved-argument-shape" }]);
+  const otherReceiver = call.replace("deps.target", "deps.sealer");
+  assert.deepEqual(scan({ sourceText: `${otherReceiver};`, displayPath: file }).map(({ text, reason }) => ({ text, reason })), [{ text: otherReceiver, reason: "unresolved-argument-shape" }]);
+
+  // Why the exemption is right: the port the call goes through authenticates workspace and principal as aad.
+  const aads: string[] = [];
+  const port = createSealedMfaSecrets({
+    keyring: { activeKey: async () => ({ keyId: "k1" }) },
+    sealer: {
+      seal: async ({ aad, plaintext }) => { aads.push(aad); return { plaintext }; },
+      open: async ({ sealed }, { aad }) => { aads.push(aad); return sealed.plaintext; },
+    },
+  });
+  const sealedSecret = await port.seal({ workspaceId: "ws-1", principalId: "p-1", secret: "s" });
+  assert.equal(await port.open({ workspaceId: "ws-1", principalId: "p-1", sealedSecret }), "s");
+  const bound = JSON.stringify(["owner-totp-v1", "ws-1", "p-1"]);
+  assert.deepEqual(aads, [bound, bound]);
 });
 
 test("the CLI refuses a matching call text in a different path", () => {

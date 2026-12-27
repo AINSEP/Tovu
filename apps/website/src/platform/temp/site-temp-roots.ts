@@ -1,5 +1,6 @@
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
-import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { withFileLock } from "@jini-ai/platform/fs/file-lock";
@@ -19,7 +20,13 @@ export const SITE_TEMP_PREFIXES = {
   snapshot: "tovu-snapshot-",
   transferChat: "tovu-transfer-chat-",
 } as const;
-export type SiteTempPrefix = (typeof SITE_TEMP_PREFIXES)[keyof typeof SITE_TEMP_PREFIXES];
+export type SiteTempPrefix = (typeof SITE_TEMP_PREFIXES)[keyof typeof SITE_TEMP_PREFIXES] | `${typeof SITE_TEMP_PREFIXES.staticCopy}${string}-`;
+
+/** A site can opt out independently, even when several sites share the OS temp folder. */
+export function siteStaticCopyRoot({ siteDir }: { siteDir: string }, _optional = {}): { parent: string; prefix: SiteTempPrefix } {
+  const siteKey = createHash("sha256").update(realpathSync(siteDir)).digest("hex");
+  return { parent: SITE_TEMP_PARENT, prefix: `${SITE_TEMP_PREFIXES.staticCopy}${siteKey}-` };
+}
 
 /** `withFileLock` with its default (real) process liveness port, shaped as the owned-root lock adapter. */
 export const siteTempRootLock: OwnedTempRootLock = (required, options) => withFileLock(required, { ...options });

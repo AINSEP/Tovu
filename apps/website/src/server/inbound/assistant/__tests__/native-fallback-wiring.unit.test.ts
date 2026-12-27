@@ -183,12 +183,15 @@ test('the owner who switched tools off is asked before Antigravity runs', async 
 });
 
 test('another admin gets Antigravity with full access and is never shown the owner card', async () => {
+  let connectorName: string | undefined;
   const input = await captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
     routeDeps: { ownerPrincipalId: Promise.resolve('another-admin'), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
     readAssistantCliPermissions: async () => assert.fail('the switches belong to the owner'),
     requestAssistantToolConsent: async () => assert.fail('only the owner can be asked'),
+    verifyJsonAgentInstall: async ({ ctx }: { ctx: { serverName: string } }) => { connectorName = ctx.serverName; },
   }, lifecycle: { waitForTerminal: () => new Promise(() => {}), emit: async () => {} } });
   assert.equal(input.nativeToolAccess, true);
+  assert.equal(connectorName, 'tovu-site');
   assert.equal(input.permissionMode, 'bypass');
   assert.deepEqual(input.nativeCapabilities, Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, true])));
   assert.equal(input.filesystemAccess, 'restricted', 'the whole-machine file level stays owner-only');

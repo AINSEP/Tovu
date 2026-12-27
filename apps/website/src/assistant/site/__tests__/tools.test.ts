@@ -1,3 +1,4 @@
+import { MAX_POST_SEARCH_LIMIT } from "@jini-ai/cms/posts/search";
 import { anonymousMemberAccess } from "./member-access.fixture.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -160,6 +161,32 @@ describe("site assistant tools", () => {
       const complete = await tools.search_published_entries({ query: "unrelated" });
       assert.equal(complete.truncated, false);
       assert.equal("more" in complete, false);
+    });
+
+    it("finds public body text beyond a full page of unavailable hits", async () => {
+      const port = fakePort([row({ slug: "news", status: "published", bodyFormat: "html", bodyHtml: "<p>Summer fair</p>" })]).port;
+      const tools = createSiteAssistantTools(makeDeps({
+        postRepo: port as never,
+        searchPublishedText: async () => Array.from({ length: MAX_POST_SEARCH_LIMIT }, (_, index) => `unavailable-${index}`),
+      }));
+      const result = await tools.search_published_entries({ query: "summer fair" });
+      assert.deepEqual(result.entries.map(entry => entry.slug), ["news"]);
+      assert.equal(result.truncated, false);
+    });
+
+    it("keeps only live anonymous index hits", async () => {
+      const port = fakePort([
+        ...ROWS,
+        row({ slug: "members-only", status: "published", memberAccessJson: '{"visibility":"members"}' }),
+      ]).port;
+      const tools = createSiteAssistantTools(makeDeps({
+        postRepo: port as never,
+        searchPublishedText: async () => ["id-taken-down", "id-members-only", "id-secret-draft", "id-public-page"],
+      }));
+
+      const result = await tools.search_published_entries({ query: "body-only phrase" });
+      assert.deepEqual(result.entries.map(entry => entry.slug), ["public-page"]);
+      assert.equal(result.truncated, false);
     });
 
     it("never leaks internal identifiers into anything the model sees", async () => {

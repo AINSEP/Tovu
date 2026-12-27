@@ -68,11 +68,37 @@ test("failed boot recovery carries one reference on history reads and preserves 
   storeOffline = true;
   const unavailable = await read();
   assert.equal(unavailable.status, 503);
-  assert.equal((await unavailable.json()).errorId, errorId);
+  assert.equal((await unavailable.json()).error.details.errorId, errorId);
   assert.equal(incidents.reports.length, 1);
   assert.equal(incidents.forwarded.length, 1);
   assert.equal(incidents.forwarded[0]?.context?.operation, "assistant.chat-recovery");
   assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, errorId);
+});
+
+test("history reads during a failed recovery are streamed, never loaded whole, and keep their events", async t => {
+  const deps = createRouteDeps();
+  const owner = await deps.ownerPrincipalId;
+  const history = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: owner });
+  await history.create({ id: "boot-stream-chat" });
+  const events = [{ kind: "text" as const, text: "Kept." }];
+  await history.appendMessage({ conversationId: "boot-stream-chat", message: { id: "one", role: "assistant", content: "Kept.", runStatus: "succeeded", events } });
+  await history.appendMessage({ conversationId: "boot-stream-chat", message: { id: "two", role: "user", content: "Again." } });
+  const incidents = createComposedIncidentReporter({ clock: deps.clock });
+  const app = express();
+  app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: incidents.errors });
+  const chatHistory = deps.chatHistory;
+  deps.chatHistory = owner => ({ ...chatHistory(owner), messages: async () => { throw new Error("the whole history was loaded"); } });
+  const finalizer = { reconcileInterrupted: async () => { throw new Error("private ledger outage"); } } as never;
+  createAssistantChatsModule(deps, { finalizer, recoverInterrupted: true }).registerRoutes!({ app, errors: incidents.errors });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const response = await fetch(`${baseUrl}/api/assistant/chats/boot-stream-chat/messages`, { headers: { cookie } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const body = await response.json();
+  assert.deepEqual(body.messages.map((message: { id: string }) => message.id), ["one", "two"]);
+  assert.deepEqual(body.messages[0]?.events, events);
+  assert.equal(body.recovery.status, "unavailable");
 });
 
 test("the routine lease owner's interruption is awaited before repair; a failed interruption still lets the repair run; a passive window never waits", async () => {

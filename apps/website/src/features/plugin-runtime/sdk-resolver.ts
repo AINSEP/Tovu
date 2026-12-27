@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { TOVU_LEGACY_PLUGIN_SDK_SPECIFIER, TOVU_SITE_PLUGIN_SDK_SPECIFIERS } from "./site-plugin-vocabulary.js";
+import { TOVU_LEGACY_PLUGIN_SDK_SPECIFIER, TOVU_SITE_PLUGIN_SDK_SPECIFIERS } from "../../contracts/core/site-plugin-vocabulary.js";
 import { registerPluginSdkResolver as registerResolver } from "@jini-ai/plugins/runtime/sdk-resolver";
 
 /** Used only by `resolveDefaultSdkModulePath()` below to reach real Node package resolution for

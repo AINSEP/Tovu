@@ -15,10 +15,9 @@ import { resolvePickedFolder } from "../fs-files/tool-registrations.js";
 import type { AssetTheme } from '@jini-ai/core/contracts/site/asset-transfer-tool-ports';
 import type { DocumentArchiveReaderPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
 import type { FsFilesToolDeps } from '../fs-files/tool-registrations.js';
-import type { MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
+import type { bindMediaImportTools, MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
+import type { ImageImportPolicy } from '@jini-ai/cms/media/import';
 import type { HttpClientPort } from '#src/platform/http/index';
-import type { persistImportedMedia } from '../media-import/tool-registrations.js';
-import type { fetchImage } from '../media-import/fetch-image.js';
 
 /** The host's theme policy and Library saver for asset tools, bound once at the tool composition root.
  * Method syntax on purpose: the host binds it over its own richer theme type. */
@@ -32,12 +31,12 @@ export interface AssetHostPort<T extends AssetTheme = AssetTheme> {
   reloadTheme(required: { theme: T; themeId: string }): T;
   sniffThemeImportType(required: { bytes: Uint8Array }): string;
   /** The theme owner's safe-fetch byte/type policy and Accept header for URL copies into a theme. */
-  readonly themeImportFetch: NonNullable<Parameters<typeof fetchImage>[1]>;
+  readonly themeImportFetch: { policy?: ImageImportPolicy; accept?: string; signal?: AbortSignal | undefined };
   isThemeShapeRejection(required: { error: unknown }): boolean;
   saveLibraryDocument(required: { bytes: Uint8Array; name: string; principalId: string }, optional: { archiveReader?: DocumentArchiveReaderPort }): Promise<{ document: unknown }>;
 }
 /** The media tools edit metadata compare-and-set, so the shared repo also carries `saveIfVersion`. */
-export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<typeof persistImportedMedia>[0]["resolvePublicUrls"] };
+export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<ReturnType<typeof bindMediaImportTools>["persistImportedMedia"]>[0]["resolvePublicUrls"] };
 
 export const ASSET_SOURCE_SCHEMA = { type: "object", additionalProperties: false, required: ["root", "path"], properties: {
   root: { type: "string", enum: ["site", "picked", "theme", "media"] },

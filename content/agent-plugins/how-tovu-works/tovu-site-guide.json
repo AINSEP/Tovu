@@ -5,7 +5,7 @@
       "id": "how-tovu-works-content",
       "title": "Content",
       "summary": "Reuse pages, posts and structured entries as the site data model.",
-      "explanation": "A directory starts with a content type and entries, not hardcoded profile cards in a theme. Choose fields from real requirements, discover the current content-type tools, and distinguish draft from published records. Render the same data in lists and pages. Public entry-page routing may require an additional capability; verify it rather than assuming every content type has its own public URL. To build a page from an image, screenshot, mockup or design, create a page and put the full layout in the page's HTML so the editor's HTML and Interactive tabs show it. A post is a dated article (blog, news, update). Landing, service and about pages, anything with a custom or complex layout, and anything built from a design are pages. When unsure, use a page.",
+      "explanation": "A directory starts with a content type and entries, not hardcoded profile cards in a theme. Choose fields from real requirements, discover the current content-type tools, and distinguish draft from published records. Render the same data in lists and pages. Public entry-page routing may require an additional capability; verify it rather than assuming every content type has its own public URL. To build a page from an image, screenshot, mockup or design, create a page and put the full layout in the page's HTML so the editor's HTML and Interactive tabs show it. A post is a dated article (blog, news, update). Landing, service and about pages, anything with a custom or complex layout, and anything built from a design are pages. When unsure, use a page. Use the YouTube block in rich text. In Preview, follow the labeled 'Watch on YouTube' link when the player is unavailable.",
       "permissions": [
         "content.read"
       ],
@@ -76,7 +76,7 @@
           "title": "Add a planner inquiry form",
           "steps": [
             "Read the live fieldTypes and describe forms_create_definition.",
-            "Reuse or create a definition with supported fields.",
+            "Create a separate definition with supported fields and a unique slug when asked for a new form. Reuse an existing definition when the request is to place an existing form.",
             "Explain widgets; reference the form id in a contact-form widget or a form marker.",
             "Preview the rendered form and verify its public submit path."
           ],

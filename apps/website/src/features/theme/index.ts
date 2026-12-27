@@ -80,7 +80,12 @@ export { buildRegistrations as buildThemePagePublishedRegistrations, contributeT
 // 2026-10-08 — a theme another process created, edited or trashed reaches this process's roster.
 export { themeRosterPorts } from "./theme-roster-ports.js";
 
+// Page authoring reads the active theme's tokens through this reader, which composition hands to the page tools.
+export { readPageTheme, type PageThemeDeps } from "./page-theme.js";
+
 // Both deletion surfaces share the assistant's restorable file lifecycle.
 export { trashThemeFile, ThemeFileReadOnlyError } from "./asset-operations.js";
 
 export { refreshWatchedThemes, reportThemeWatchError } from "./theme-watch-bindings.js";
+
+export { originalSourceFor } from "./theme-original-source.js";

@@ -105,7 +105,7 @@ test("a malformed tokens.light.json is reported without losing the rest of the t
   assert.ok(theme.partials.nav, "partials still load");
 });
 
-test("a non-static theme gets no pages, partials or light tokens even when those files exist", () => {
+test("a non-static theme loads light tokens while leaving static pages and partials out", () => {
   // The tier gate, asserted from the outside: these files are present on disk and must be ignored,
   // because only the static tier has any renderer that knows what to do with them.
   const dir = makeStaticThemeDir(
@@ -123,7 +123,7 @@ test("a non-static theme gets no pages, partials or light tokens even when those
   assert.deepEqual(theme.errors, []);
   assert.deepEqual(theme.pages, {});
   assert.deepEqual(theme.partials, {});
-  assert.deepEqual(theme.tokensLight, {});
+  assert.deepEqual(theme.tokensLight, { "--bg": "#fff" });
 });
 
 /**

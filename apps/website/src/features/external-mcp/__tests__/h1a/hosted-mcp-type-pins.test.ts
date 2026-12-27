@@ -30,6 +30,8 @@ interface PinnedRecord {
   oauthClientId: string | null; oauthEndpointsJson: string | null; oauthScopesJson: string | null; oauthStatus: string | null;
   oauthExpiresAt: ISODateTime | null; oauthTokenEnvName: string | null; oauthRefreshLeaseUntil: ISODateTime | null;
   sealedOAuth: SealedSecret | null; aadVersion: number; oauthAadVersion: number; createdAt: ISODateTime; updatedAt: ISODateTime; version: number;
+  /** Jini 0.7.50. Tovu stores no catalog name yet, so its rows omit it. */
+  catalogListingId?: string | null | undefined;
 }
 interface PinnedSnapshot {
   readonly admissionRevision: string; readonly enabled: boolean; readonly allowedToolNames: string | null; readonly writeAllowedToolNames: string | null;
@@ -47,7 +49,7 @@ interface PinnedSaveOAuth { providerId?: string; grant?: string; clientId?: stri
 interface PinnedSave {
   workspaceId: UUID; serverId: string; label?: string; transport: string; authMode?: string; enabled: boolean; command: string; cwd?: string; url?: string; args: string; argsList?: readonly string[];
   allowedToolNames: string; writeAllowedToolNames: string; env?: string; accessToken?: string; accessTokenEnvName?: string; oauth?: PinnedSaveOAuth;
-  provisionedByPluginId?: string; principalId: string; expectedVersion?: number;
+  provisionedByPluginId?: string; principalId: string; expectedVersion?: number; catalogListingId?: string;
 }
 interface PinnedOAuthView { providerId: string | null; grant: string | null; clientId: string | null; scopes: string[]; status: "disconnected" | "pending" | "connected" | "needs_reauth"; expiresAt: ISODateTime | null; tokenEnvName: string | null; hasStoredToken: boolean }
 interface PinnedView {

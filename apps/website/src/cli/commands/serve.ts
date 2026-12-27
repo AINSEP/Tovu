@@ -7,14 +7,12 @@ import { claimServingSite, claimSiteRunning } from "../../platform/site-dir/site
 import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 
-import { createServingApp } from "../../server/runtime/composition/serving-app.js";
 import { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
 import { pinSiteListenerOrigin } from "../../server/runtime/boot/site-listener-origin.js";
 import { ValidationError, type ConfigJson } from "../../platform/site-dir/index.js";
 import { SITE_BINDING_NOT_SWITCHABLE_ENV } from "../../platform/site-dir/site-registry.js";
 import { closeSiteDirBoot, type BootSiteDirResult } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
-import type { SiteStore } from "../../server/runtime/composition/open-site-store.js";
 import type { CreateSiteRouteDepsOverrides } from "../../server/runtime/composition/site-deps/overrides.js";
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { closeWithinBound } from "@jini-ai/server/shutdown";
@@ -35,7 +33,8 @@ import { runBootLifecycle } from "../../server/runtime/lifecycle/boot-lifecycle.
 import { buildBootModules, logCriticalBootFailures } from "../../server/runtime/boot/bootstrap.js";
 import { resolveBindHost, DEFAULT_LOCAL_BIND_HOST } from "@jini-ai/devops/local-dev";
 import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-state.js";
-import type { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
+import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
+export type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 import { serveListening } from "./serve-listen.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
@@ -72,26 +71,6 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
  * upgrade events bypass Express, even though ordinary admin requests reach the proxy.
  * The helper gates itself on the dev-proxy env and SEA packaging.
  */
-
-export interface RunServeCommandInput {
-  dir: string;
-  port?: string;
-  workspaceId?: string;
-  /**
-   * IP address to bind (LAN-bind plan, 2026-09-23). Wins over `TOVU_HOST` — same precedence shape
-   * as `--port` over the `PORT` env var, and the same reason: an explicit flag on THIS invocation is
-   * a stronger signal than an ambient env var that might be stale or inherited from a parent shell.
-   * Unset means "defer to `TOVU_HOST`, then `DEFAULT_LOCAL_BIND_HOST`" — see `resolveBindHost`.
-   */
-  host?: string;
-  /**
-   * Print a single-use loopback boot token on stdout once the listener is up, for a launching
-   * process to exchange for an admin session (`features/identity/boot-session-token-binding.ts`). Default
-   * OFF: an operator running this by hand must never have a secret appear in their terminal, and a
-   * server that mints nothing has the redemption route permanently closed.
-   */
-  emitBootToken?: boolean;
-}
 
 const DEFAULT_PORT = 3000;
 
@@ -173,14 +152,6 @@ export function pinServedSiteDirIntoEnv({ target }: { target: string }, { env = 
   env[SITE_BINDING_NOT_SWITCHABLE_ENV] = "1";
 }
 
-export interface RunServeCommandOptional {
-  /** Preserve the real boot while allowing per-command resolver and worker lifecycle witnesses. */
-  registerPluginSdkResolver?: typeof registerPluginSdkResolver;
-  createServingApp?: typeof createServingApp;
-  prepareSiteHttpServing?: typeof prepareSiteHttpServing;
-  markStartupFailed?: () => void;
-}
-
 /**
  * Run `tovu serve <dir> [--port]`: validate/guard/migrate/stamp/resolve the install dir
  * (`bootSiteDir`), wire the existing composition root's `overrides` branch, and bind a listener.
@@ -219,13 +190,13 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   // Must precede EVERY `siteDir()`-derived read below (and the daemon spawn much further down) —
   // see {@link pinServedSiteDirIntoEnv} for the divergence this closes.
   pinServedSiteDirIntoEnv({ target: target });
-  // Persist captured log lines to `<site>/ops/logs/server.log` (L2), including those buffered since
-  // `installServerLogCapture()` above, so errors survive a restart; reads merge the daemon's log too.
-  const logFiles = serverLogFilePaths({ siteDir: target });
-  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   pinPlainHttpIntoEnv();
   const runningLease = await claimServingSite({ dir: target, app: bootEnv.TOVU_RUNNING_APP === "Desktop" ? "Desktop" : "Web", scheme: "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease.attached) return;
+  // The serving owner alone rotates the log. Persist its buffered boot lines after acquiring the
+  // lease so failures survive a restart. Readers also see the daemon's separate log.
+  const logFiles = serverLogFilePaths({ siteDir: target });
+  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   let bootResult: BootSiteDirResult;
   try { bootResult = await bootSiteDir({ dir: target }, { workspaceId: input.workspaceId }); }
   catch (error) { runningLease.release(); throw error; }
@@ -238,19 +209,6 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
     await closeWithinBound({ close: () => releaseServeOwnership({ owned }), label: "the refused site's resources", logger: consoleLogger });
     throw err;
   }
-}
-
-/** What a `tovu serve` run holds open once `bootSiteDir` has succeeded. */
-export interface ServeOwnership {
-  runningLease: ReturnType<typeof claimSiteRunning>;
-  readonly bootResult: BootSiteDirResult;
-  /** The composition's store (`onStoreOpened`); closing it stops the guest-chat sweep first. */
-  composedStore: SiteStore | undefined;
-  /** Background loops started by `createServingApp`. */
-  readonly workers: Array<{ stop(): Promise<void> }>;
-  /** Boot passes the composition started and never awaited, which read the store: the legacy
-   *  publish-credential tail and `createApp`'s BYOK pass. See `await-boot-work.ts`. */
-  readonly bootWork: Array<Promise<unknown>>;
 }
 
 /** Stops workers, waits for boot readers within their bound, then closes the owned store. */

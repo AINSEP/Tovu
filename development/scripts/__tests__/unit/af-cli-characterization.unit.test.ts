@@ -70,9 +70,10 @@ test('activation CLI lists explicit provenance and writes the enable decision th
       }
     };
   `);
-  f.write(`${dir}layout.js`, `export const resolveAgentPluginLayout = () => ({ forWorkspace: ({ workspaceId }) => {
+  f.write(`${dir}layout.js`, `export const resolveAgentPluginLayout = ({ siteDir }) => siteDir !== 'site-root' ? (() => { throw Error('wrong site'); })() : ({ forWorkspace: ({ workspaceId }) => {
     if (workspaceId !== 'tenant') throw Error('wrong workspace'); return { root: 'tenant-root' };
   } });`);
+  f.write('apps/website/src/platform/site-dir/index.js', `export const resolveSiteRoot = () => 'site-root';`);
   f.write(`${dir}lifecycle.js`, `export const listInstalledPlugins = async ({ workspaceRoot }) => {
     if (workspaceRoot !== 'tenant-root') throw Error('wrong root');
     return [{ pluginId: 'mail', archiveDigest: '123456789012abcdef' }];
@@ -158,14 +159,15 @@ test('brand icon CLI keeps the letter and removes the disconnected frame from th
 test('trash backfill CLI opens dry runs read-only and reports absent domain tables', t => {
   const f = fixture(t, ['backfill-trashed-items.ts']);
   f.write('development/scripts/backfill-db-path.js', `export const resolveExistingDbPath = value => value;`);
-  f.write('apps/website/src/features/trash/index.js', `export const TRASH_RETENTION_DAYS = 60;
-    export const computePurgeAfter = () => '2026-12-27T00:00:00.000Z';`);
+  f.write('apps/website/src/server/runtime/composition/trash-retention.js', `export const TRASH_RETENTION_DAYS = 60;`);
+  f.write('apps/website/src/platform/db/sqlite/copy-coordinator.js', `export const processCopyCoordinator = {};`);
   f.write('apps/website/src/platform/db/sqlite/content-db.js', `
     export const openContentDb = () => { throw Error('dry run attempted write open'); };
     export const openContentDbReadOnly = () => ({ $client: { prepare: sql => {
       if (sql !== "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?") throw Error('unexpected query');
       return { get: () => undefined };
     } } });`);
+  f.write('apps/website/src/platform/db/sqlite/copy-coordinator.js', 'export const processCopyCoordinator = {};');
   f.write('apps/website/src/platform/db/sqlite/db-ops.js', `export class SqliteDbOpsAdapter {
     constructor() { throw Error('dry run attempted restore capture'); }
   }`);
@@ -280,7 +282,8 @@ test('coverage triage CLI includes complexity-only files absent from both covera
 });
 
 test('web dev CLI attaches to the selected running site and opens its admin URL', t => {
-  const f = fixture(t, ['dev.mjs']);
+  // lib/dependency-cache-stamp.mjs is pure (its filesystem is injected) and only runs when the admin server starts.
+  const f = fixture(t, ['dev.mjs', 'lib/dependency-cache-stamp.mjs']);
   f.write('development/scripts/dev-sites-home.mjs', `const selected = { dir: '/unused-site', dbPath: '/unused-db', warning: undefined,
     running: { app: 'desktop', port: 3123, scheme: 'https' } };
     export const devSitesHome = () => selected;
@@ -292,6 +295,7 @@ test('web dev CLI attaches to the selected running site and opens its admin URL'
   f.write('development/scripts/load-repo-root-env.mjs', 'export const loadRepoRootEnvFile = () => false;');
   f.write('development/scripts/local-dev-plugin-install.mjs', 'export const localDevPluginInstallEnv = () => ({});');
   f.write('development/scripts/port-listeners.mjs', 'export const listenersOn = () => { throw Error("unexpected preflight"); };');
+  f.write('development/scripts/lib/dependency-cache-stamp.mjs', 'export const prepareDependencyCacheStamp = () => { throw Error("unexpected admin dev cache stamp"); };');
   f.write('spawn-port.mjs', `import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module';
     import { EventEmitter } from 'node:events';
     cp.spawn = (command, args) => {

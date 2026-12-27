@@ -75,7 +75,7 @@ for (const [name, value] of [
 
 test("a malformed snapshot rethrows the validation error when the caller opts into propagation", async () => {
   await assert.rejects(readAssistantCliPermissions(cliRequired({ snapshot: userLayer({ enabled: true }) }), { readFailure: "throw" }),
-    { name: "Error", message: "Invalid CLI permissions" });
+    { name: "InvalidNativePermissionsError", message: "Invalid CLI permissions" });
 });
 
 test("a failed legacy fallback denies all access instead of defaulting ON", async () => {

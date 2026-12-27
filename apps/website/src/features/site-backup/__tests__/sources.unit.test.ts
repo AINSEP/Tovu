@@ -14,6 +14,7 @@ import { buildSiteBackupManifest, captureDatabaseSnapshot, checkSiteBackupLimits
 import { formatByteSize, skipOversizedFiles, type SiteBackupInclude } from "@jini-ai/devops/backup/site/sources";
 import { installSitePlugin, jiniSitePlugins } from "./fixtures/site-plugin.fixture.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /**
  * @file `sources.ts`'s proof: which bytes on disk a site backup picks up for each scope switch, what
@@ -76,6 +77,7 @@ function makeSite(): { root: string; sources: SiteBackupSources; cleanup: () => 
     mediaUploadsDir: path.join(root, "uploads"),
     themesDir: path.join(root, "themes"),
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }),
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"),
     tovuVersion: "0.1.0",
   };
@@ -120,7 +122,7 @@ test("share profile drops Finder's .DS_Store instead of refusing the share", asy
     write(path.join(root, "themes", ".DS_Store"), "junk");
     write(path.join(root, "themes", "static", "demo", ".DS_Store"), "junk");
     write(path.join(root, "themes", "static", "demo", "index.html"), "<html>");
-    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
+    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
     const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
     assert.deepEqual(paths(collected.files), ["themes/static/demo/index.html"]);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -134,7 +136,7 @@ test("share profile leaves a bundled plugin's __tests__ out and keeps the owner'
       write(path.join(plugins, id, "package", "sha256", "d2", "plugin.json"), "{}");
       write(path.join(plugins, id, "package", "sha256", "d2", "skills", "s", "__tests__", "s.test.mjs"), "// t");
     }
-    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
+    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
     const collected = await collectSiteBackupFiles({ sources, include: { ...NONE, plugins: true } }, { profile: "share" });
     assert.deepEqual(paths(collected.files), [
       "agent-plugins/ws/workspace-local/composio/package/sha256/d2/plugin.json",

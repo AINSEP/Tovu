@@ -9,8 +9,10 @@
 export const SHARE_LIMITS = {
   maxArchiveBytes: 300 * 1024 * 1024,
   maxExpandedBytes: 300 * 1024 * 1024,
-  maxFiles: 2000,
-  maxFileBytes: 64 * 1024 * 1024,
-  maxManifestBytes: 2 * 1024 * 1024,
+  maxFiles: 10_000,
+  // The largest file the library accepts (documents), so anything uploaded can also be shared.
+  maxFileBytes: 100 * 1024 * 1024,
+  // Roughly one record per file, so it has to grow with maxFiles.
+  maxManifestBytes: 8 * 1024 * 1024,
   maxPathSegments: 32,
 } as const;

@@ -10,9 +10,9 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 
 import { FS_WRITE_FILES_TOOL_ID } from "@jini-ai/cms/fs-files/agent-tools";
 import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "@jini-ai/cms/fs-files/custom-root-permission";
-import { buildFsFilesRegistrations, getHostFsFilesAgentToolCatalog } from "../tool-registrations.js";
+import { buildFsFilesRegistrations, getHostFsFilesAgentToolCatalog, TOVU_FS_WRITE_LIMITS as FS_WRITE_LIMITS } from "../tool-registrations.js";
 import { fsFilesDerivedRisk } from "@jini-ai/cms/fs-files/tool-registrations";
-import { FS_WRITE_LIMITS, FsWriteInputError, prepareFileWrites, requirePickedFolder, writePreparedFiles } from "@jini-ai/cms/fs-files/write-files";
+import { FsWriteInputError, prepareFileWrites, requirePickedFolder, writePreparedFiles } from "@jini-ai/cms/fs-files/write-files";
 import { resolveFsFilePath } from "../fs-files.js";
 
 /**
@@ -61,20 +61,21 @@ test("refuses denied names and symlink components or targets, even ones pointing
 
 test("caps: file count, per-file bytes, batch total, duplicates and bad encodings are refused", (t) => {
   const { folder } = folderFixture(t);
+  const prepare = (files: unknown) => prepareFileWrites({ folder, resolveFsFilePath, files }, { limits: FS_WRITE_LIMITS });
   const many = Array.from({ length: FS_WRITE_LIMITS.maxFiles + 1 }, (_, i) => utf8(`f${i}.txt`, "x"));
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: many }), /1 to 50/);
-  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: many.slice(1) }));
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [] }), /1 to 50/);
+  assert.throws(() => prepare(many), /1 to 50/);
+  assert.doesNotThrow(() => prepare(many.slice(1)));
+  assert.throws(() => prepare([]), /1 to 50/);
   const big = "x".repeat(FS_WRITE_LIMITS.maxFileBytes + 1);
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("big.txt", big)] }), /2 MiB/);
-  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("edge.txt", big.slice(1))] }));
+  assert.throws(() => prepare([utf8("big.txt", big)]), /2 MiB/);
+  assert.doesNotThrow(() => prepare([utf8("edge.txt", big.slice(1))]));
   const full = "x".repeat(FS_WRITE_LIMITS.maxFileBytes);
   const sixFull = Array.from({ length: 6 }, (_, i) => utf8(`p${i}.bin`, full));
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: sixFull }), /10 MiB/);
-  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: sixFull.slice(1) }));
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("a.txt", "1"), utf8("A.TXT", "2")] }), /more than once/);
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [{ path: "a.bin", content: "!!!", encoding: "base64" }] }), /base64/);
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [{ path: "a.bin", content: "x", encoding: "latin1" }] }), /encoding/);
+  assert.throws(() => prepare(sixFull), /10 MiB/);
+  assert.doesNotThrow(() => prepare(sixFull.slice(1)));
+  assert.throws(() => prepare([utf8("a.txt", "1"), utf8("A.TXT", "2")]), /more than once/);
+  assert.throws(() => prepare([{ path: "a.bin", content: "!!!", encoding: "base64" }]), /base64/);
+  assert.throws(() => prepare([{ path: "a.bin", content: "x", encoding: "latin1" }]), /encoding/);
   assert.deepEqual(fs.readdirSync(folder), []);
 });
 
@@ -146,6 +147,15 @@ test("catalog: fs_write_files mutates durable state under the folder-manage perm
   assert.equal(write?.authorization.permission, FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION);
   assert.equal(fsFilesDerivedRisk.get(FS_WRITE_FILES_TOOL_ID), "mutates-durable-state");
   assert.deepEqual((write?.inputSchema as { required: string[] }).required, ["files"]);
+});
+
+test("the registered write tool refuses a batch beyond the published host limit before a card", async (t) => {
+  const { site, folder } = folderFixture(t);
+  const h = toolHarness(t, { folder, site });
+  const files = Array.from({ length: 51 }, (_, index) => utf8(`f${index}.txt`, "x"));
+  await assert.rejects(() => h.call({ files }), /1 to 50/);
+  assert.equal(h.emitted.length, 0);
+  assert.deepEqual(fs.readdirSync(folder), []);
 });
 
 test("without a confirmation channel nothing is written and nothing is asked", async (t) => {

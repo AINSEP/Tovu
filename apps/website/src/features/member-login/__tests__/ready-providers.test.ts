@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { createPluginContributionLoader } from "@jini-ai/agent-plugins/lifecycle";
 import { InMemoryCustomCredentialSetRepo } from "../../custom-credentials/repo.memory.js";
 import { createCustomCredential } from "../../custom-credentials/store.js";
-import { loadBundledLoginProviders } from "#src/features/member-login/bindings";
+import { loadBundledLoginProviders } from "#src/server/runtime/composition/member-login-bundled";
 import { createTovuReadyLoginProviderList } from "../bindings.js";
 import { cryptoFixture } from "./fixtures.js";
 import { agentPluginSourceDir } from "../../../../../../development/test-support/agent-plugin-source.mjs";
@@ -32,7 +32,7 @@ async function fixture(options: { installedPluginId?: string; root?: string } = 
     readFile: async () => JSON.stringify({ schemaVersion: 1, providers: [google] }),
     importModule: async () => { throw new Error("data contributions must never execute plugin code"); },
   }).loadPluginContributions;
-  const list = createTovuReadyLoginProviderList({ sourceRoot, loadContributions, credentials });
+  const list = createTovuReadyLoginProviderList({ loadBundledProviders: () => loadBundledLoginProviders({ sourceRoot }), loadContributions, credentials });
   const save = (workspaceId: string, baseUrl = google.tokenEndpoint) => createCustomCredential(credentials,
     { workspaceId, label: google.credentialLabel, category: "general", baseUrl, connection: { token: "client-secret", username: "client-id" } });
   return { google, list, save, state };

@@ -6,6 +6,7 @@
  */
 import { execFile } from "node:child_process";
 import path from "node:path";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { listProcessSnapshots } from "@jini-ai/platform/process";
 import { agentDaemonPids } from "./daemon-supervisor.js";
 
@@ -87,10 +88,10 @@ export async function isSignInFromAgentRun(
   const roots = agentPids();
   const { remotePort: peerPort, localPort } = socket;
   if (!roots.length || !peerPort || !localPort) return false;
-  try {
+  return orFallback({ work: async () => {
     const owners = await socketOwners({ peerPort, localPort }, { platform, run });
     if (!owners.length) return false;
     const parents = new Map((await listProcesses()).map(({ pid, ppid }) => [pid, ppid]));
     return owners.some((pid) => descendsFrom({ pid, roots, parents }));
-  } catch { return false; }
+  }, fallback: false, step: "Check whether an agent run opened the sign-in" });
 }

@@ -118,11 +118,11 @@ describe("usePostEditor — load failures read as plain words", () => {
     expect(result.current.post).toBeNull();
   });
 
-  it("a server or network failure shows the same plain line (the shared notice carries the details)", async () => {
+  it("a server or network failure shows the plain line, then the server's own text and code (Jini 0.7.48)", async () => {
     const port = createFakePostEditorPort({ post: POST });
     vi.spyOn(port, "getPost").mockRejectedValue(new ApiError({ message: "Internal Server Error", status: 500 }));
     const { result } = mount(port);
-    await waitFor(() => expect(result.current.error).toBe(LOAD_FAILED));
+    await waitFor(() => expect(result.current.error).toBe(`${LOAD_FAILED} Internal Server Error (500)`));
   });
 
   it("a server refusal keeps the server's own plain reason", async () => {
@@ -146,6 +146,31 @@ describe("isLiveEditor", () => {
 
 describe("drop/paste uploads that finish after the editor is gone", () => {
   const MEDIA = { id: "asset-99", title: "photo.png", contentType: "image/png" } as AdminMedia;
+
+  it.each([
+    ["drop", handleFileDrop, false],
+    ["paste", handleFilePaste, false],
+    ["drop", handleFileDrop, true],
+    ["paste", handleFilePaste, true],
+  ] as const)("reports a failed %s insertion once (throws = %s)", async (_name, handle, throws) => {
+    const port = createFakePostEditorPort({ post: POST, uploadMediaResult: MEDIA });
+    const file = new File(["bytes"], "photo.png", { type: "image/png" });
+    const onError = vi.fn();
+    const failure = new Error("Insertion failed");
+    const insert = vi.fn(() => {
+      if (throws) throw failure;
+      return false;
+    });
+    const editor = {
+      schema: {},
+      commands: { insertMediaEmbed: insert },
+      chain: () => ({ insertContentAt: () => ({ focus: () => ({ run: insert }) }) }),
+    } as unknown as Parameters<typeof handleFilePaste>[0]["editor"];
+    handle({ port, editor, files: [file], pos: 1, onError });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith({ file, error: throws ? failure : expect.any(Error) });
+  });
 
   it.each([
     ["drop", handleFileDrop],

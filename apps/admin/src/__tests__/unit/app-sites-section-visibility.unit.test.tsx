@@ -195,6 +195,9 @@ describe("Import & Export inside the desktop shell (owner, 2026-10-25, option A)
   it("is reachable and opens on Export, with no Publish button (owner removed it, 2026-10-25)", async () => {
     stubDesktopShell();
     vi.stubGlobal("fetch", stubFetch(true));
+    // Resolve the real lazy module before rendering so the routing assertion does not time
+    // Vitest's first transform of the site transfer screens.
+    await import("../../features/import-export/ImportExport");
     const container = await renderAt("/admin/import-export");
 
     await waitFor(() => expect(container.querySelector("main")).toHaveAttribute("data-agent-page", "import-export"));

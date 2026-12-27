@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SCOPE_BIT } from "@jini-ai/core/settings";
 
 import {
   ensureExecutionSettingDefinitions,
@@ -83,6 +84,7 @@ test("mode and every BYOK ledger key have the expected schema and default", asyn
   const { deps, submitted } = captureDefinitions();
   await ensureExecutionSettingDefinitions(deps, { systemPrincipalId: "system-principal" as never });
   assert.deepEqual(submitted().filter(({ key }) => key === "mode" || key.startsWith("byok.")).map(({ key, schema, defaultValue }) => ({ key, schema, defaultValue })), [
+    { key: "byok.separateProviderKeys", schema: { type: "boolean" }, defaultValue: true },
     { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
     { key: "byok.protocol", schema: { type: "enum", values: ["anthropic", "openai", "azure", "google"] }, defaultValue: "anthropic" },
     { key: "byok.providerId", schema: { type: "string", nullable: true }, defaultValue: "anthropic" },
@@ -90,4 +92,5 @@ test("mode and every BYOK ledger key have the expected schema and default", asyn
     { key: "byok.model", schema: { type: "string" }, defaultValue: "" },
     { key: "byok.maxTokens", schema: { type: "number" }, defaultValue: 0 },
   ]);
+  assert.equal(submitted().find(({ key }) => key === "byok.separateProviderKeys")?.scopes, SCOPE_BIT.user);
 });

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { installDesktopLogFile } from "./desktop-log-file.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 function fakeConsole(printed: string[]): Console {
   const record = (message: string) => { printed.push(message); };
@@ -41,7 +41,7 @@ test("main-process lines, child output and window errors are kept in the desktop
   assert.deepEqual(kept.map(line => [line.source, line.level]), [["desktop", "error"], ["site", "warn"], ["desktop", "error"]]);
   assert.ok(!kept[0]!.message.includes("hunter2"), "secrets are hidden");
   assert.equal(kept[1]!.message, "[site] could not open");
-  assert.match(kept[2]!.message, /window error \(http:\/\/127\.0\.0\.1:4000\/admin\/app\.js:7\): Uncaught TypeError: broken$/);
+  assert.match(kept[2]!.message, /window error \(http:\/\/\[REDACTED:ipv4\]:4000\/admin\/app\.js:7\): Uncaught TypeError: broken$/);
   assert.equal(String(child.read()), "[site] could not open\n", "the terminal mirror still receives child output");
   if (process.platform !== "win32") assert.equal(statSync(filePath).mode & 0o777, 0o600);
 });
@@ -58,7 +58,7 @@ test("a log folder that cannot be written never throws", (t) => {
 });
 
 test("the shell installs the log and gives it site and daemon output", () => {
-  const source = readFileSync(fileURLToPath(new URL("./main/index.ts", import.meta.url)), "utf8");
+  const source = readMainSources();
   assert.match(source, /installDesktopLogFile\(\{ filePath: path\.join\(app\.getPath\("userData"\), "logs", "main\.log"\) \}\)/);
   assert.match(source, /desktopLog\.watchWindows\(\{ app \}\)/);
   assert.match(source, /desktopLog\.mirror\(\{ source: "daemon" \}\)/);

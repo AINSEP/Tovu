@@ -438,6 +438,29 @@ const tabNamed = (app: Awaited<ReturnType<typeof renderApp>>, name: string) => a
 const inImportPage = (app: Awaited<ReturnType<typeof renderApp>>, label: string) =>
   [...app.container.querySelectorAll('section[aria-label="Import a website"] button')].find((el) => el.textContent?.trim() === label);
 
+test('App: import sources share one pending operation, including before controls render disabled', async (t) => {
+  let finish!: (value: null) => void;
+  let archives = 0;
+  let folders = 0;
+  const app = await renderApp(t, {
+    importSiteArchive: () => {
+      archives++;
+      return new Promise((resolve) => { finish = resolve; });
+    },
+    addSite: async () => { folders++; return null; },
+  });
+  await app.click({ el: app.byText({ text: 'Import' }) });
+  const file = inImportPage(app, 'Choose file…') as HTMLButtonElement;
+  const folder = inImportPage(app, 'Choose folder…') as HTMLButtonElement;
+  act(() => { file.click(); file.click(); folder.click(); });
+  assert.equal(archives, 1);
+  assert.equal(folders, 0);
+  assert.equal(app.container.querySelector('.jini-file-dropzone input')?.hasAttribute('disabled'), true);
+  await act(async () => { finish(null); });
+  await app.click({ el: folder });
+  assert.equal(folders, 1, 'the next import can start once the active one settles');
+});
+
 test('App: Cancel during an archive import stops it, opens nothing and stays on the page', async (t) => {
   let finish!: (value: unknown) => void;
   let cancels = 0;
@@ -534,8 +557,15 @@ test('App: a live import starts its new site, shows Starting, then opens the adm
 
 test('App: a live import whose new site is already running opens Import without starting it again', async t => {
   const started: string[] = [];
+  const inventory: SiteRecord[] = [];
   const app = await renderApp(t, {
-    createSite: async () => site({ id: 'live' }, { fields: { status: 'running', port: 4101 } }),
+    listSites: async () => [...inventory],
+    createSite: async () => {
+      const record = site({ id: 'live' }, { fields: { status: 'running', port: 4101 } });
+      // Main tracks the created site before replying, so subsequent inventory reads include it.
+      inventory.push(record);
+      return record;
+    },
     startSite: async ({ id }, _options = {}) => { started.push(id); return site({ id }); },
   });
   await app.click({ el: app.byText({ text: 'Import' }) });

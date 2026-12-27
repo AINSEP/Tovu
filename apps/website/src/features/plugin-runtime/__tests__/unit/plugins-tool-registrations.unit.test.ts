@@ -194,6 +194,28 @@ test("plugins_uninstall: a plugin that changed after the user confirmed is not r
   assert.deepEqual(removed, []);
 });
 
+test("plugins_uninstall explains why an enabled plugin cannot be removed after confirmation", async () => {
+  const h = harness();
+  let scans = 0;
+  h.deps.discoverPlugins = async () => {
+    if (++scans === 2) {
+      await h.activationRepo.save({
+        pluginId: PLUGIN_ID, workspaceId: WORKSPACE_ID, version: "1.0.0",
+        enabled: true, updatedAt: "2026-11-04T00:00:00.000Z",
+      });
+    }
+    return [siteRecord()];
+  };
+
+  const { outcome } = await answerCard({
+    tool: h.tool("plugins_uninstall"), surfaceExchanges: h.surfaceExchanges,
+    input: { family: "site-runtime", pluginId: PLUGIN_ID }, decision: "confirm",
+  });
+  await assert.rejects(outcome, (error: unknown) =>
+    error instanceof ToolInputError && /^PLUGIN_ENABLED: .*must be disabled in every workspace/.test(error.message));
+  assert.equal((await h.activationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: PLUGIN_ID }))?.enabled, true);
+});
+
 test("plugins_uninstall: a declined confirmation removes nothing", async () => {
   const removed: string[] = [];
   const h = harness({ removePlugin: async ({ id }) => { removed.push(id); return { ok: true, version: null }; } });

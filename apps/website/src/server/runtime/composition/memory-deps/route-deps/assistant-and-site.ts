@@ -1,5 +1,5 @@
 import { createContentRevertRegistry } from "../../content-revert-registry.js";
-import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
 import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/provider-credential-store.memory";
@@ -20,7 +20,7 @@ import { createSiteConsentStore } from '@jini-ai/cookie-consent/site/revisions.r
 import { contentKernel } from '#src/platform/db/content-kernel';
 import { createSite } from "../../site-dir.js";
 import { describeMemorySiteBinding } from "../memory-site-binding.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createLocalAnalyticsSink } from "@jini-ai/analytics/site/jini-adapters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";

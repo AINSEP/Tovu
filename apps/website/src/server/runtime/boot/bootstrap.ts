@@ -88,22 +88,27 @@ export async function importAgentPluginTokensAtBoot(
   { deps, options }: { deps: NewsletterRouteDeps; options: BuildBootModulesOptions },
   { steps = defaultAgentPluginTokenBootSteps(deps) }: { steps?: AgentPluginTokenBootSteps } = {},
 ): Promise<void> {
-  let pending: ReadonlySet<string> | undefined = new Set();
-  if (!options.useMemory) {
-    const siteDir = path.dirname(options.defaultContentDbPath());
-    try {
-      pending = steps.pendingPluginIds({ siteDir });
-    } catch (err) {
-      pending = undefined;
-      bootLog.warn(`[agent-plugins] could not tell which plugins have a pending access token, so no env token is copied this start: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    try {
-      await steps.applyPending({ siteDir });
-    } catch (err) {
-      bootLog.warn(`[agent-plugins] could not apply this site's pending access tokens: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
+  const pending = options.useMemory ? new Set<string>() : await applyPendingTokensAtBoot({ siteDir: path.dirname(options.defaultContentDbPath()), steps });
   if (pending) await steps.importFromEnv({ skipPluginIds: pending });
+}
+
+/** Apply the site's onboarding tokens; answers the plugins that had one, or `undefined` when unreadable. */
+async function applyPendingTokensAtBoot(
+  { siteDir, steps }: { siteDir: string; steps: AgentPluginTokenBootSteps },
+): Promise<ReadonlySet<string> | undefined> {
+  let pending: ReadonlySet<string> | undefined;
+  try {
+    pending = steps.pendingPluginIds({ siteDir });
+  } catch (err) {
+    pending = undefined;
+    bootLog.warn(`[agent-plugins] could not tell which plugins have a pending access token, so no env token is copied this start: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  try {
+    await steps.applyPending({ siteDir });
+  } catch (err) {
+    bootLog.warn(`[agent-plugins] could not apply this site's pending access tokens: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return pending;
 }
 
 function logBundledPluginRetirements(

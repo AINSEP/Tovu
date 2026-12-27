@@ -66,6 +66,7 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
   const deps = {
     workspaceId: WORKSPACE_ID,
     ownerPrincipalId: Promise.resolve(PRINCIPAL_ID),
+    // The component-catalog tools read the site's chart providers per call and fail in plain words without this host read.
     clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => "2026-07-29T00:00:00.000Z" },
     idGen: { newId: () => "id-1" },
     authorize: async (params: AuthorizeCall) => {
@@ -113,6 +114,11 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
         order.push("outbox.enqueue");
       },
     },
+    // The component catalog reads the site's chart providers per call (6b664884ac); without this
+    // read search_components and describe_component fail closed before their handler answers.
+    pluginRuntimeReady: Promise.resolve(),
+    siteTitleReady: Promise.resolve(),
+    chartProviderSnapshot: async () => ({ generation: "authorization-fixture", siteProvider: "plugin.recharts", providers: [] }),
   };
 
   return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, writes };

@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
+import { disableServerForms } from "../server-forms.js";
 
 const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>';
 const REFERENCE = { page: "/about", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" };
@@ -40,19 +41,31 @@ test("the folder export disables server forms in the written page and reports th
 
 test("the assistant's export diagnostic reports the pages whose server forms the folder export disables", async t => {
   const { deps } = await fixture({ t });
-  const tool = buildDeploymentsRegistrations({ ...deps, authorize: async () => ({ allowed: true, reason: "test-grant" }) })
+  const tool = buildDeploymentsRegistrations({ ...deps, authorize: async () => ({ allowed: true, reason: "test-grant" }) }, { disableServerForms })
     .find(entry => entry.descriptor.id === "deployment_diagnose_static_export")!;
   const result = await tool.handler({ principal: { id: "admin-1", kind: "user" }, signal: new AbortController().signal, input: {} } as never) as { droppedReferences: unknown[] };
 
   assert.ok(result.droppedReferences.some(entry => JSON.stringify(entry) === JSON.stringify(REFERENCE)));
 });
 
-test("the folder export also reports a sign-in link that will not work, without removing it", async t => {
+test("the folder export keeps sign-in labels visible and reports each disabled destination once", async t => {
   const { deps, outputDir } = await fixture({ t }, { links: '<a href="/signin">Sign in</a><a href="/signin">Sign in</a>' });
   const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true });
 
   const found = report.droppedReferences.filter(entry => entry.page === "/about" && entry.url === "/signin");
   assert.deepEqual(found, [{ page: "/about", url: "/signin", attribute: "href", reason: "needs-server" }]);
-  assert.match(await readFile(path.join(outputDir, "about/index.html"), "utf8"), />Sign in<\/a>/);
+  const html = await readFile(path.join(outputDir, "about/index.html"), "utf8");
+  assert.equal([...html.matchAll(/<a aria-disabled="true">Sign in<\/a>/g)].length, 2);
   assert.equal(report.routes.failed.length, 0);
+});
+
+test("a folder export under a base path reports and disables its rewritten sign-in link", async t => {
+  const { deps, outputDir } = await fixture({ t }, { links: '<a href="/signin?next=/about">Sign in</a>' });
+  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true, basePath: "/handbook" });
+
+  assert.ok(report.droppedReferences.some(entry => entry.page === "/about" && entry.url === "/signin"
+    && entry.attribute === "href" && entry.reason === "needs-server"), "The folder export reports the dropped sign-in link");
+  const html = await readFile(path.join(outputDir, "about/index.html"), "utf8");
+  assert.match(html, /<a aria-disabled="true">Sign in<\/a>/);
+  assert.doesNotMatch(html, /href="[^"]*\/signin(?:[?"/])/);
 });

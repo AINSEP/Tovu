@@ -17,6 +17,7 @@ import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Clock, Logger } from "@jini-ai/core/primitives";
+import { exportSafeName } from "@jini-ai/core/redaction";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes, TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
@@ -73,7 +74,10 @@ function boundedAttributes({ context, secrets }: { context: Omit<ErrorReport["co
 function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly string[] }): Error {
   const view = new Error(error.message);
   // Non-enumerable like `Error.prototype.name`, so the view carries no own enumerable field at all.
-  Object.defineProperty(view, "name", { value: exportable({ text: error.name, secrets }) ? error.name : "Error", writable: true, configurable: true, enumerable: false });
+  // The package can hand back a name with a redaction marker. Provider class names must be labels.
+  const label = exportSafeName(error.name, { exactSecrets: secrets });
+  const name = label && exportable({ text: label, secrets }) ? label : "Error";
+  Object.defineProperty(view, "name", { value: name, writable: true, configurable: true, enumerable: false });
   if (error.stack === undefined) delete view.stack;
   else view.stack = error.stack;
   return view;

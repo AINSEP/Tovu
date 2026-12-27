@@ -261,6 +261,24 @@ test("media (real handler): canonical id and mediaId select one scoped asset, in
   assert.equal(reads.length, readsBeforeInvalid, "invalid selectors must not reach the source reader");
 });
 
+test("media (real handler): an asset past the first page is still read by id", async () => {
+  const media = Array.from({ length: 120 }, (_, index) => ({
+    id: `asset-${String(index).padStart(3, "0")}`, createdAt: "2026-01-01T00:00:00.000Z", slug: `photo-${index}`, title: `Photo ${index}`,
+    alt: "alt", caption: "caption", credit: "credit", source: { sha256: `sha-${index}` }, status: "active", version: 1, description: "", cssClass: null, htmlAttributes: null,
+  }));
+  const deps = {
+    workspaceId: "ws-media", authorize: async () => ({ allowed: true, reason: "test" }),
+    mediaRepo: { list: async () => media },
+  } as unknown as Parameters<typeof buildMediaRegistrations>[0];
+  const registration = card(buildMediaRegistrations(deps), "content_read.media_asset");
+
+  const found = await executeRegisteredTool({ registration, input: { id: "asset-119" } });
+  assert.equal(found.status, "completed");
+  assert.deepEqual((found.output as { media: Array<{ id: string }> }).media.map((asset) => asset.id), ["asset-119"]);
+  const missing = await executeRegisteredTool({ registration, input: { id: "asset-999" } });
+  assert.match(missing.error!, /media_asset 'asset-999' was not found/);
+});
+
 test("media (real handler): list and id lookup retain the same permission refusal before repo access", async () => {
   const deps = {
     workspaceId: "ws-media", authorize: async () => ({ allowed: false, reason: "test" }),

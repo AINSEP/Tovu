@@ -1,3 +1,4 @@
+import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
@@ -12,6 +13,8 @@ import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-p
 import type { SiteSharePlanContent } from "./plan-content.js";
 import type { prepareShareContent } from "./share-preparation.js";
 import { buildShareZip, buildStaticSiteZip } from "./share-zip.js";
+import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
+import { siteStaticCopyRoot, siteTempRoot } from "#src/platform/temp/site-temp-roots";
 import { captureStaticSite } from "./static-download-host.js";
 import { createSiteShare, acknowledgeSiteShare, isOwnShareFolder, revokeSiteShare } from "./share-service.js";
 import type { ShareDelivery } from "@jini-ai/devops/backup/site/share-hosting";
@@ -65,6 +68,7 @@ export type HostSiteShareBackend = SiteShareBackend & { readonly registry: SiteS
 type ShareBackendRequired = {
   registry: SiteShareRegistry;
   site: string;
+  siteDir?: string;
   prepare: (required: { signal: AbortSignal; includeSavedKeys?: boolean; shareId: string; workspaceId: string }) => ReturnType<typeof prepareShareContent>;
   zip: typeof zipFolderFiles;
   delivery: (required: { provider?: string; binding?: string }) => Promise<ShareDelivery | undefined>;
@@ -73,14 +77,27 @@ type ShareBackendRequired = {
   staticSite?: StaticSitePorts;
   /** A fresh export-local bundled-file policy per archive (it caches resolved package roots for one export only). */
   createBundledFilePolicy: () => BundledExportFilePolicy;
+  blockSecretLookingExports?: () => Promise<boolean>;
 };
 
 /** Binds the engine share backend to this host's collaborators; see `SITE_SHARE_HOST`. Each backup
  * archive gets a fresh bundled-file policy from the injected `createBundledFilePolicy`. */
 export function createSiteShareBackend(required: ShareBackendRequired, optional: SiteShareBackendOptional = {}): HostSiteShareBackend {
-  const { createBundledFilePolicy, ...engineRequired } = required;
+  const { createBundledFilePolicy, siteDir, blockSecretLookingExports, ...engineRequired } = required;
+  const staticCopyRoot: OwnedTempRootScope | undefined = siteDir
+    ? input => siteTempRoot(siteStaticCopyRoot({ siteDir }))(input)
+    : undefined;
   const host: SiteShareHost = {
     ...SITE_SHARE_HOST,
+    captureStaticSite: (ports, options) => captureStaticSite(ports, { ...options, ...(staticCopyRoot ? { tempRoot: staticCopyRoot } : {}) }),
+    // Both archive builders record warnings before this step. Refuse before storing or delivering
+    // bytes so a warned artifact cannot be created while this protection is enabled.
+    createSiteShare: async (input, options) => {
+      if (options?.credentialWarnings?.length && (await blockSecretLookingExports?.()) !== false) {
+        throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." });
+      }
+      return SITE_SHARE_HOST.createSiteShare(input, options);
+    },
     buildShareZip: (zipRequired, zipOptional) => buildShareZip(zipRequired as Parameters<typeof buildShareZip>[0], { ...zipOptional, bundledFilePolicy: createBundledFilePolicy() }),
   };
   return createEngineSiteShareBackend({ ...(engineRequired as unknown as Omit<SiteShareBackendRequired, "host">), host }, optional) as HostSiteShareBackend;

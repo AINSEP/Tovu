@@ -43,9 +43,9 @@ import { namePasteHandler } from '../contracts/site-name.js';
  * the header's "Create website" fill — while the site is on (owner 2026-10-30). Nothing is reachable two ways, which is the rule that keeps the column readable as it
  * grows.
  */
-import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, closeMenuThen, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
+import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
 import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
-import { useDismissibleDropdown } from '@jini-ai/ui/browser';
+import { SiteCardMenu } from './SiteCardMenu.js';
 import { useWiredSiteListPrefs } from './use-site-list-prefs.hooks.js';
 import { useSiteRename, renameInputKeyDown, showsInvalidNameHint } from './use-site-rename.hooks.js';
 import { useSiteActions } from './use-site-actions.hooks.js';
@@ -181,6 +181,16 @@ function siteListCopy(list: Pick<SiteListController<unknown>, 'allCount' | 'hidd
 
 type SiteCardList = Pick<SiteListController<unknown>, 'isPinned' | 'togglePin' | 'isHidden' | 'toggleHidden'>;
 
+/** The database, and the Tovu template version when the site records one. */
+function SiteCardDetails({ project }: { project: SiteRecord }) {
+  return (
+    <>
+      {databaseLabel(project)}
+      {project.templateVersion && <> · Tovu {project.templateVersion}</>}
+    </>
+  );
+}
+
 function SiteCard({
   project,
   list,
@@ -248,6 +258,7 @@ function SiteCard({
         copy={copy}
         hidden={list.isHidden(project.id)}
         onToggleHidden={() => list.toggleHidden(project.id)}
+        renameDisabled={rename.saving}
         onRename={() => rename.startRename(project)}
         onRequestDelete={onRequestDelete}
         actions={actions}
@@ -273,12 +284,7 @@ function SiteCard({
       previewSrc={previewUrl}
       nameDetail={showParent ? <p className="card__parent" title={project.installDir}>{parentFolder}</p> : null}
       menu={menu}
-      details={(
-        <>
-          {databaseLabel(project)}
-          {project.templateVersion && <> · Tovu {project.templateVersion}</>}
-        </>
-      )}
+      details={<SiteCardDetails project={project} />}
       status={<SiteCardStatus label={STATUS_LABEL[status]} tone={siteCardTone({ status })} title={statusCopy.title} />}
       notes={<SiteCardNotes project={project} detail={statusCopy.detail} powerError={powerError} locate={locate} />}
       actions={(
@@ -545,138 +551,6 @@ function CardActions({
         >
           <ToolIcon kind="restart" />
         </button>
-      )}
-    </div>
-  );
-}
-
-/**
- * A card's ⋮ overflow menu — the card's only icon control now.
- *
- * **Its own component, following `CardConfirmOverlay`'s precedent rather than the complexity
- * gate.** Two independent reasons, both structural. First, it carries the identical event contract
- * `CardConfirmOverlay` documents: the card is a click target AND a keyboard-activated open target,
- * so a click inside this menu would otherwise open the site underneath it — the same swallowing
- * problem, and the same fix. Second, `SiteCard` holds no local state at all; every flag it renders
- * arrives as a prop from the grid's hooks. A menu needs open/closed state, and introducing this
- * component's first `useState` for a concern that is not the card's job is the smell, independent
- * of any number.
- *
- * `useDismissibleDropdown` rather than a hand-rolled outside-click listener: the top nav's two
- * dropdowns already share it, and it was extracted precisely because that behaviour was duplicated.
- * Re-implementing it here is the difference between a menu and a menu bug.
- *
- * Markup matches `SettingsControl`'s contract (`App.tsx`) — `aria-expanded`, `aria-haspopup`,
- * `role="menu"` with `role="menuitem"` children — so the app has one menu pattern, not two.
- *
- * Entries render only when their action is both possible and meaningful: `openInBrowser` for a
- * running site only. An entry that is present but inert teaches the operator that this menu's items
- * sometimes do nothing, which is worse than a shorter menu. Delete/Remove is the one entry that is
- * always present — a card must always have a way to leave the grid.
- *
- * **Delete moved in here from its own always-visible trash button, on the owner's own request,
- * after seeing that layout.** Their stated reason is misclicks: a destructive control sitting next
- * to Start, a button pressed often, was too easy to hit by accident. The move changes nothing about
- * WHAT the entry does — it still only calls `onRequestDelete`, exactly as the old button did, so the
- * confirm overlay (`CardConfirmOverlay`) still gates the actual delete. It closes the menu first
- * (`choose`, same as every other entry) so the open dropdown cannot float over that overlay. It
- * wears `card__menuitem--danger` — the same `--danger` tokens the confirm dialog's own destructive
- * button uses — only when `project.deleteErasesFiles`; an adopted site's "Remove from Projects"
- * does not touch disk, and `deleteActionCopy`'s own doc explains why that case must not read as the
- * scarier one.
- *
- * **Start and Stop are deliberately absent, and this is the whole reason the card has an action
- * row.** Start used to live here, because a stopped site had no other way up; it is now a
- * ⏻ button in the row below the card's text (`CardActions`). The same action in a menu AND on a button is the
- * duplicate affordance a coherent card cannot have — an operator would have two places to look for
- * one thing, and the menu's copy would have to restate what the button already says.
- *
- * `status` rather than `project.status`: while THIS window's start or stop is in flight the record
- * has not caught up yet, and a menu offering "Open in browser" for a site that is mid-stop would
- * hand the browser a port about to close. See `use-site-power.hooks.ts`.
- *
- * @complexity O(1) — one hook, three fixed entries (Rename, Hide, Delete/Remove) plus one conditional
- *   (Open in browser).
- */
-function SiteCardMenu({
-  project,
-  status,
-  copy,
-  hidden,
-  onToggleHidden,
-  onRename,
-  onRequestDelete,
-  actions, useDismissibleDropdownHook = useDismissibleDropdown,
-}: {
-  project: SiteRecord;
-  status: SiteRecord['status'];
-  copy: DeleteActionCopy;
-  hidden: boolean;
-  onToggleHidden: () => void;
-  onRename: () => void;
-  onRequestDelete: (id: string) => void;
-  actions: SiteActions; useDismissibleDropdownHook?: typeof useDismissibleDropdown;
-}) {
-  const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
-  const running = status === 'running';
-
-  // Every entry closes the menu first, then acts. See `closeMenuThen`.
-  const choose = closeMenuThen({ setOpen });
-
-  return (
-    <div
-      className="card__menu"
-      ref={containerRef}
-      // The card is the open target for BOTH clicks and keys, so every event that starts in here
-      // must stop here. See `CardConfirmOverlay` below, which carries the identical pair.
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        className="card__menubutton"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-haspopup="true"
-        title={`More actions for ${project.displayName}`}
-        aria-label={`More actions for ${project.displayName}`}
-      >
-        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <circle cx="8" cy="3.25" r="1.35" />
-          <circle cx="8" cy="8" r="1.35" />
-          <circle cx="8" cy="12.75" r="1.35" />
-        </svg>
-      </button>
-      {open && (
-        <div className="card__menulist" role="menu">
-          <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onRename })}>
-            Rename…
-          </button>
-          {running && (
-            <button
-              type="button"
-              role="menuitem"
-              className="card__menuitem"
-              onClick={choose({ act: () => void actions.openInBrowser({ id: project.id }) })}
-            >
-              Open in browser
-            </button>
-          )}
-          <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onToggleHidden })}>
-            {hidden ? 'Show in list' : 'Hide from list'}
-          </button>
-          {/* Always present, and last: the destructive entry belongs at the bottom of the list,
-              separated from the safe entries above it by nothing but that position — the same
-              convention every native app menu uses for its own Delete item. */}
-          <button
-            type="button"
-            role="menuitem"
-            className={project.deleteErasesFiles ? 'card__menuitem card__menuitem--danger' : 'card__menuitem'}
-            onClick={choose({ act: () => onRequestDelete(project.id) })}
-          >
-            {copy.menuItemLabel}
-          </button>
-        </div>
       )}
     </div>
   );

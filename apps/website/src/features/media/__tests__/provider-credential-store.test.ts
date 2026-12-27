@@ -196,11 +196,12 @@ test("a provider create with an absent or blank key fails without changing store
     workspaceId: WORKSPACE, providers: { fal: { apiKey: "xai-existing-1234" } },
   } });
   const before = await repo.listByWorkspaceId({ workspaceId: WORKSPACE });
-  for (const apiKey of [undefined, "", "   "]) {
+  const needsKey = "openai needs a key before its settings can be saved.";
+  for (const [apiKey, message] of [[undefined, needsKey], ["", needsKey], ["   ", "Enter a token. Spaces alone are not a token."]] as const) {
     await assert.rejects(saveMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, input: {
       workspaceId: WORKSPACE,
       providers: { openai: { apiKey, baseUrl: "https://proxy.example.com/v1" } },
-    } }), { name: "Error", message: "Enter a token. Spaces alone are not a token." });
+    } }), { name: "Error", message });
     assert.deepEqual(await repo.listByWorkspaceId({ workspaceId: WORKSPACE }), before);
   }
 });

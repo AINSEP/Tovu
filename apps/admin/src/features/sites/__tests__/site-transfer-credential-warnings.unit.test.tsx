@@ -237,6 +237,12 @@ describe("live port: acknowledgement and download check", () => {
     expect(methods).toEqual(["HEAD", "GET"]);
   });
 
+  it("reads the same reason and warnings from the shared error envelope", async () => {
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => init?.method === "HEAD" ? new Response(null, { status: 403 })
+      : new Response(JSON.stringify({ error: { code: "ACKNOWLEDGE_CREDENTIALS", message: REFUSAL, details: { credentialWarnings: warnings } } }), { status: 403, headers: { "Content-Type": "application/json" } }));
+    expect(await defaultSiteTransferPort.shareDownloadRefusal({ share: share() })).toEqual({ status: 403, code: "ACKNOWLEDGE_CREDENTIALS", message: REFUSAL, credentialWarnings: warnings });
+  });
+
   it("keeps the GET status and no warnings when a refusal body is not JSON", async () => {
     vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
       init?.method === "HEAD" ? new Response(null, { status: 409 }) : new Response("refused", { status: 403 }));

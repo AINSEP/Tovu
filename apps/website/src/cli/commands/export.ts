@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
 import type { ExportReport } from "@tovu/contracts/export-report";
-import { exportSite } from "../../features/site-export/site-exporter.js";
+import { exportSiteFolder } from "../../features/site-export/site-exporter.js";
 import { closeSiteDirBoot } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
 import type { SiteStore } from "../../server/runtime/composition/open-site-store.js";
@@ -17,7 +17,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
 /**
- * @file `tovu export <dir>` — boot the real site and call the export engine.
+ * @file `tovu export <dir>` — boot the real site and call the folder export.
  * The engine owns rendering and its short-lived crawl listener; this command resolves
  * output, prints every route/asset failure honestly and closes the store.
  * Errors propagate to `cli/main.ts`; `cli/errors.ts` owns exit-code mapping.
@@ -117,7 +117,7 @@ export interface RunExportCommandOptional {
   createSiteRouteDeps?: typeof createSiteRouteDeps;
   registerPluginSdkResolver?: typeof registerPluginSdkResolver;
   reconcileInterruptedMigrationOnBoot?: typeof reconcileInterruptedMigrationOnBoot;
-  exportSite?: typeof exportSite;
+  exportSite?: typeof exportSiteFolder;
 }
 
 /**
@@ -183,7 +183,9 @@ export async function runExportCommand(input: RunExportCommandInput, optional: R
       );
     }
 
-    const report = await (optional.exportSite ?? exportSite)({ routeDeps, outputDir, clean: input.clean ?? false, basePath: input.basePath, publicUrl: input.publicUrl });
+    // A folder the owner uploads has no server behind it, so forms are disabled and reported, the
+    // same as Deployment > Static Site.
+    const report = await (optional.exportSite ?? exportSiteFolder)({ routeDeps, outputDir, clean: input.clean ?? false, basePath: input.basePath, publicUrl: input.publicUrl });
     printExportReport(report);
     assertExportComplete({ report });
   } finally {

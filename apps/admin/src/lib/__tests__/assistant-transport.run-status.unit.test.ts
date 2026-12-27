@@ -126,11 +126,20 @@ afterEach(() => {
 });
 
 describe("terminalFailureError", () => {
-  test("a failed end payload yields a reportable Error naming the exit code and signal", () => {
+  // Jini words the message for the reader and keeps the exit code and signal on `failure` for the report.
+  test("a failed end payload yields a reportable Error in plain words that carries the exit code", () => {
     const error = terminalFailureError({ raw: endFrame({ status: "failed", code: 1, signal: null, resumable: false }) });
     expect(error).toBeInstanceOf(Error);
-    expect(error!.message).toContain("exit code 1");
-    expect(error!.message).toContain("signal none");
+    expect(error!.message).toBe("The run stopped unexpectedly. You cannot continue it.");
+    expect(error).toMatchObject({ code: "CHAT_AGENT_PROCESS_EXITED", failure: { code: "CHAT_AGENT_PROCESS_EXITED", exitCode: 1 } });
+    expect((error as Error & { failure: { signal?: string } }).failure.signal).toBeUndefined();
+  });
+
+  test("a failed end payload names the signal on the report and says whether the run can continue", () => {
+    const error = terminalFailureError({ raw: endFrame({ status: "failed", code: null, signal: "SIGKILL", resumable: true }) });
+    expect(error!.message).toBe("The run stopped unexpectedly. You can continue it.");
+    expect(error).toMatchObject({ failure: { code: "CHAT_AGENT_PROCESS_EXITED", signal: "SIGKILL" } });
+    expect((error as Error & { failure: { exitCode?: number } }).failure.exitCode).toBeUndefined();
   });
 
   test("a canceled end payload is NOT a failure — a stop the operator asked for must not read as one", () => {
@@ -163,10 +172,10 @@ describe("subscribeToRun — saved terminal state owns settlement", () => {
     expect(h.done).toBeNull();
     await vi.waitFor(() => expect(h.done).not.toBeNull());
     expect(h.errors).toHaveLength(1);
-    expect(h.errors[0]!.message).toBe("Run failed — the agent process exited without answering. Check what finished before trying again. Details: exit code 1, resumable no.");
+    expect(h.errors[0]!.message).toBe("Run failed — the agent process exited without answering. Check what finished before trying again. The agent stopped with exit code 1.");
     expect(h.order).toEqual(["error", "done"]);
     expect(h.done).toEqual(savedMessage.events);
-    expect(h.done).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. Details: exit code 1, resumable no." }]);
+    expect(h.done).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. The agent stopped with exit code 1." }]);
     expect(recoverRequests).toEqual([{ url: "/api/runs/run-1/recover", messageId: "answer" }]);
     // A duplicate end/late poll cannot report or finish the logical answer twice.
     FakeEventSource.instances[0]!.emit("end", endFrame({ status: "failed", code: 1 }));
@@ -260,7 +269,7 @@ describe("what the server's saved outcome displays (real useConversation, no moc
     // public notice and its recovery guidance through both delivery paths.
     const labels = (assistant.events ?? []).map((ev) => (ev as { label?: string }).label ?? "");
     expect(labels.filter((label) => label.includes("Run failed"))).toHaveLength(1);
-    expect(assistant.events).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. Details: exit code 1, resumable no." }]);
+    expect(assistant.events).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again. The agent stopped with exit code 1." }]);
     expect(assistant.events).toEqual(savedMessage.events);
   });
 

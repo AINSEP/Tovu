@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { federateSession } from "./support/federate-session.js";
-import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
+import type { FederatedApprovalClass } from "../../tool-approval-policy.js";
 
 async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean>, allow = true) {
   const session = new InMemoryMcpSession({tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}]});
   const cards: string[] = [];
   const destructive: boolean[] = [];
-  const approvalClasses: (ToolApprovalClass | undefined)[] = [];
+  const approvalClasses: (FederatedApprovalClass | undefined)[] = [];
   const {registrations} = await federateSession({session, nativeToolIds: new Set(), config: {
     connectionId: "service", label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
     maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,

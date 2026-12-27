@@ -11,6 +11,8 @@ import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-
 import { readProviderPluginLink } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import type { LoadPluginCredentialCards } from "@jini-ai/agent-plugins/connect";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
+import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import { withLoginCallbackUrl } from "./plugin-login-callback-url.js";
 
 
 type ReadFile = (required: { plugin: TrustedPluginPackage; filename: string }, optional?: Record<string, never>) => Promise<string>;
@@ -36,21 +38,24 @@ async function ownsDestination({ plugin, card, readFile }: { plugin: TrustedPlug
 /** Bind active trusted contributions once; lookups remain fresh for activation changes.
  * Ownership checks and duplicate refusals cannot change a domain store. O(plugins + cards).
  */
-export function createPluginCredentialCardsLoader({ agentPluginLayout, loadMailCards }: { agentPluginLayout: AgentPluginLayout; loadMailCards: LoadPluginCredentialCards }, options: { loadContributions?: LoadPluginContributions; readFile?: ReadFile; onRefusal?: (refusal: string) => void } = {}): LoadPluginCredentialCards {
+export function createPluginCredentialCardsLoader({ agentPluginLayout, loadMailCards }: { agentPluginLayout: AgentPluginLayout; loadMailCards: LoadPluginCredentialCards }, options: { loadContributions?: LoadPluginContributions; readFile?: ReadFile; onRefusal?: (refusal: string) => void; loginCallbackOrigin?: OriginRegistryPort } = {}): LoadPluginCredentialCards {
   const warn = options.onRefusal ?? (message => console.warn(`[plugin-credential-cards] ${message}`));
   let lifecycle: ReturnType<typeof createTovuAgentPluginLifecycle> | undefined;
   // Tool catalogs can be built before a site is bound; only a lookup needs the fixed layout.
   const owner = () => lifecycle ??= createTovuAgentPluginLifecycle({ layout: agentPluginLayout }, { bundledSourceRoot: bundledAgentPluginsDir() });
   const readFile: ReadFile = options.readFile ?? (({ plugin, filename }) => owner().readTrustedPluginFile({ plugin, filename }));
   const credentialCards = createCredentialCardsContribution(TOVU_AGENT_PLUGIN_IDENTITY_READ);
-  const definition = { ...credentialCards, load: async ({ plugin, descriptor }: Parameters<typeof credentialCards.load>[0]) =>
-    await ownsDestination({ plugin, card: descriptor, readFile }) ? { ...descriptor, pluginId: plugin.pluginId }
-      : `credential card '${descriptor.providerId}' from '${plugin.pluginId}' was refused: destination is not owned by this plugin` };
+  // Built per lookup: a sign-in provider's redirect URI names the workspace being asked about.
+  const definitionFor = (workspaceId: string) => ({ ...credentialCards, load: async ({ plugin, descriptor }: Parameters<typeof credentialCards.load>[0]) => {
+    if (!await ownsDestination({ plugin, card: descriptor, readFile })) return `credential card '${descriptor.providerId}' from '${plugin.pluginId}' was refused: destination is not owned by this plugin`;
+    const card = { ...descriptor, pluginId: plugin.pluginId };
+    return options.loginCallbackOrigin ? withLoginCallbackUrl({ plugin, card, workspaceId, origin: options.loginCallbackOrigin, readFile, warn }) : card;
+  } });
   return async workspaceId => {
     const mailCards = await loadMailCards(workspaceId);
     try {
       const loadContributions = options.loadContributions ?? owner().loadPluginContributions;
-      const result = await loadContributions({ workspaceId, definition }, { requireActive: true, orderByPluginId: true });
+      const result = await loadContributions({ workspaceId, definition: definitionFor(workspaceId) }, { requireActive: true, orderByPluginId: true });
       for (const refusal of result.refusals) warn(refusal);
       return mergePluginCredentialCards({ mailCards, manifestCards: result.items }, { onRefusal: warn });
     } catch (error) {

@@ -28,7 +28,11 @@ function parseArgs(argv) {
   }
   const pairs = [];
   for (let i = 0; i < argv.length; i += 2) {
-    pairs.push({ exitCode: Number(argv[i]), logFile: argv[i + 1] });
+    const rawExitCode = argv[i];
+    const logFile = argv[i + 1];
+    const valid = /^(0|[1-9][0-9]*)$/.test(rawExitCode);
+    if (!valid) console.error(`${logFile}: missing exit status or invalid status from typecheck.`);
+    pairs.push({ exitCode: valid ? Number(rawExitCode) : 1, logFile });
   }
   return pairs;
 }

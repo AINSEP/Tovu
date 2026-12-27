@@ -15,6 +15,7 @@ import "./styles/native-domain-dialogs.css";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
+import { AdminThemeSchemeToggle } from "./features/admin-themes";
 import { t as tApp } from "./app-i18n";
 import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
 
@@ -154,7 +155,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
     <div className="admin-topbar">
       <button
         type="button"
-        className="admin-topbar-toggle"
+        className="admin-topbar-toggle admin-topbar-menu"
         aria-expanded={sidebarOpen}
         aria-controls="admin-sidebar"
         aria-label={tApp({ locale: navLocale, key: sidebarOpen ? "Close navigation" : "Open navigation" })}
@@ -165,6 +166,7 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
         </svg>
       </button>
       <span className="admin-topbar-title">Tovu</span>
+      <AdminThemeSchemeToggle />
     </div>
   );
 }

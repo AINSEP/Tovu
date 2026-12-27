@@ -59,6 +59,7 @@ jobs:
       # exits 2, not 1 — and exit 2 is a crash with empty stdout, which `src/complexity-debt.js`
       # refuses rather than reading as a pass.
       - name: Install root and desktop dependencies
+        id: install
         run: npm ci
 
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
@@ -68,9 +69,12 @@ jobs:
       # (dist/src/cli/main.js), which a fresh checkout does not have. Same step as
       # desktop-release.yml's gates job.
       - name: Build Tovu's CLI
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
         run: npm run build
 
       - name: Dependency audit (desktop)
+        if: ${{ !cancelled() }}
         run: npm audit --package-lock-only --workspace apps/desktop
         continue-on-error: true
 
@@ -78,6 +82,8 @@ jobs:
       # Chromium through the root `playwright`; a fresh runner has no browser. Same step as
       # desktop-release.yml's gates job.
       - name: Install headless Chromium for the layout tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: browser
         run: npx playwright install --with-deps --only-shell chromium
 
       # The whole workflow, in one command. `check-gates.mjs` runs every enabled gate even after an
@@ -86,5 +92,6 @@ jobs:
       # if a disablement is undocumented or stale, or if a `scripts/check-*.mjs` exists that nothing
       # runs. There is deliberately no `continue-on-error` here.
       - name: Desktop quality gates
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
         working-directory: apps/desktop
         run: npm run gates

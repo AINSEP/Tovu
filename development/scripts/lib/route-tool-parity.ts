@@ -225,7 +225,7 @@ function isBaseEntry(entry: unknown): entry is ParityEntry {
 }
 
 function baseDebt(base: unknown): { gaps: Set<string>; intentional: Set<string>; problems: string[] } {
-  const debt = { gaps: new Set<string>(), intentional: new Set<string>(), problems: new Array<string>() };
+  const debt: ReturnType<typeof baseDebt> = { gaps: new Set(), intentional: new Set(), problems: [] };
   const entries = parityRoutes(base);
   if (!entries) {
     debt.problems.push("Base parity file must contain a routes object");

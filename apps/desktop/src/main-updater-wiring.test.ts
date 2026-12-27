@@ -7,12 +7,9 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
+const source = readMainSources();
 
 function block(anchor: string, end: string): string {
   const start = source.indexOf(anchor);
@@ -36,6 +33,6 @@ test("only the quit that ends the app consults the updater, and may be held by i
 
 test("the launch settles the update history before the updater starts, and each window reports to it", () => {
   assert.match(source, /startUpdaterInBackground: \(\) => \{ updateHistory\.launched\(\); desktopUpdater\.startInBackground\(\); \},/);
-  assert.match(source, /history: updateHistory,\n\} \}\);/);
+  assert.match(source, /history: updateHistory,\n\s*\} \}\);/);
   assert.match(block("function trackAppWindow(", "\n}"), /reportUpdateOnWindow\(\{ window, history: updateHistory, offerRetry: offerFailedUpdateAgain \}\);/);
 });

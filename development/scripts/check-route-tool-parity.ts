@@ -95,13 +95,17 @@ const readSource = ({ file }: { file: string }): string => readFileSync(path.joi
 const hooks = readSource({ file: `${ADMIN}/App.hooks.ts` });
 const chrome = readSource({ file: `${ADMIN}/App.chrome.tsx` });
 const liveContent = readSource({ file: `${ADMIN}/lib/admin-live-content.ts` });
+const capabilityExecutors = readSource({ file: `${ADMIN}/lib/admin-capability-executors.ts` });
+// The `"admin."` executors live in their own module; the bridge serves them only if `App.hooks.ts`
+// builds that map and hands it to the bridge's `executors`.
+const adminExecutorsWired = /buildAdminCapabilityExecutors\(\{ contentEl \}\)/.test(hooks) && /executors: \{ \.\.\.executors,/.test(hooks);
 
 function frontendExecutorIsWired({ id }: { id: string }, _optional = {}): boolean {
   if (id.startsWith("page.")) return /page:\s*createDriverPagePort\(\{ driver: pageDriver \}\)/.test(hooks);
   if (id.startsWith("chat.")) return /createBridge\s*=\s*createFrontendSessionBridge/.test(hooks)
     && /agentBridge=\{agentBridge\}/.test(chrome);
-  if (id === "admin.publish_content") return hooks.includes("capabilityId === PUBLISH_CONTENT_CAPABILITY.id");
-  if (id === "admin.capture_screenshot") return hooks.includes("capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID");
+  if (id === "admin.publish_content") return adminExecutorsWired && capabilityExecutors.includes("capabilityId === PUBLISH_CONTENT_CAPABILITY.id");
+  if (id === "admin.capture_screenshot") return adminExecutorsWired && capabilityExecutors.includes("capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID");
   return hooks.includes("...contentExecutors") && liveContent.includes(`${id}: execute`);
 }
 
@@ -124,7 +128,9 @@ function panelScreenIds({ panels }: { panels: string }, _optional = {}): Set<str
 }
 
 function pageContexts({ problems }: { problems: string[] }, _optional = {}): Map<string, "route" | "entity" | "selection"> {
-  const panels = readSource({ file: `${ADMIN}/panels.tsx` });
+  // The registry is `panels.tsx` plus the groups split out of it (`panels-commerce.tsx`).
+  const panelFiles = readdirSync(path.join(repoRoot, ADMIN)).filter(name => /^panels(?:-[\w-]+)?\.tsx$/.test(name)).sort();
+  const panels = panelFiles.map(name => readSource({ file: `${ADMIN}/${name}` })).join("\n");
   const pages = readSource({ file: `${ADMIN}/lib/agent-pages.ts` });
   if (!/buildAgentScreens\(\{ panels: ADMIN_PANELS \}/.test(pages)) problems.push("page context manifest is not wired to ADMIN_PANELS");
   checkLiveContextProvider({ problems });

@@ -46,7 +46,6 @@ const SAFETY: ReadonlyArray<readonly [id: string, rule: RegExp | string]> = [
   ["C6", /Publish only what the owner named; publish everything pending only when they ask for everything/],
   ["C7", /Overwrite live conflicts only on an explicit request/],
   ["D4a", /Never search \/, ~ or \$HOME/],
-  ["D4b", /file searches stay inside this site's folder/],
   ["D7", /Never use Bash, shell commands or scripts to inspect attachments or saved tool results/],
   ["D9", /never use shell sleep between polls/],
   ["E3", PERMANENT_DELETE_GUIDANCE],

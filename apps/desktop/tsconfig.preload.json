@@ -6,14 +6,12 @@
   // `tsconfig.main.json`'s strict ratchet; Tovu-Runner's equivalent `tsconfig.json` additionally
   // compiled `src/main/**`, which has no counterpart here until phase 2 of the port.
   //
-  // Electron requires .mjs for ESM preloads. Only the unsandboxed Projects window loads
-  // `dist/preload/preload.mjs`, with context isolation enabled.
-  //
-  // `speech/preload-speech.cts` -> `dist/speech/preload-speech.cjs`: the site-admin windows'
-  // sandboxed preload. Electron's sandboxed loader runs neither TypeScript nor ESM, so it must be
-  // one self-contained CommonJS file; `.cts` is what makes NodeNext emit that inside this
-  // `"type": "module"` package. Listed by exact path, not a glob, so no other `src/speech` module
-  // (all main-process code) can be pulled into a preload build.
+  // Both preloads run in sandboxed windows. Electron's sandboxed loader runs neither TypeScript nor
+  // ESM and resolves no relative `require`, so `build:preload` typechecks with this config and then
+  // bundles each entry with esbuild into one CommonJS file: `preload/preload.mts` ->
+  // `dist/preload/preload.cjs` (the sites home window) and `speech/preload-speech.cts` ->
+  // `dist/speech/preload-speech.cjs` (site-admin windows and guests). The speech entry is listed by
+  // exact path, not a glob, so no other `src/speech` module (all main-process code) joins the check.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

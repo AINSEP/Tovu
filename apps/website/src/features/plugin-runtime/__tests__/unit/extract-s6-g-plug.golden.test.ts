@@ -11,13 +11,20 @@ import { describeError, observeAdminDto, observeCapabilityTools, observeDeclarat
  * behavior of the pinned tree, recorded ONCE before any L1 seam or move and frozen. A later seam is
  * correct only if these observers still reproduce the committed fixture byte for byte.
  *
- * The fixture is never regenerated: its SHA-256 is pinned below, so an edited fixture fails here
+ * The fixture is pinned by SHA-256 below, so an unreviewed fixture edit fails here
  * even if the observed behavior was changed to match it. Coverage map:
  * `cloud/reports/extract-s6/g-plug-inventory.md`.
  */
 
 const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
-const FIXTURE_SHA256 = "6fd502d4676ca2eaa0c873ba55f2f3d5268db72e3b218d38290c088d060b347a";
+// Re-pinned for the reviewed edits since the recording: a6a49c29 (plugins_set_enabled copy drops the ADR
+// reference) and capabilityTools only, for c5127235 (Jini 0.7.33 adds inputExample and usageNotes to
+// capability descriptors) and bd06693b (Jini 0.7.44 keeps the evaluator's diagnostic out of a refusal).
+// Also re-pinned for the enable results only: turning a plugin on never asks, so the confirm/cancel card
+// records became one no-card enable record.
+// The published catalog now carries structured tool guidance and direct enable approval.
+// The host tool adapter intentionally reports an enabled uninstall as PLUGIN_ENABLED (ToolInputError).
+const FIXTURE_SHA256 = "a9ba90f4e7d4de6db45796d25e8205e737a14e3c515fecdbbab1ed6814aa4bd7";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 

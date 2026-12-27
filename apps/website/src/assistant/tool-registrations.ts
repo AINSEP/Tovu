@@ -1,3 +1,4 @@
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { BatchableTool } from "@jini-ai/core";
@@ -57,7 +58,7 @@ import type { StaticPublishToolDeps } from "#src/features/deployments/publish-to
 import type { EntriesToolDeps } from "@jini-ai/cms/entries/site/tool-registrations";
 import type { ExternalMcpToolDeps } from "@jini-ai/core/contracts/site/external-mcp-tool-ports";
 import type { SourceControlToolDeps } from "../features/source-control/tool-registrations.js";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 import type { PluginsToolDeps } from "../features/plugin-runtime/tool-registrations.js";
 import type { AgentPluginSearchToolDeps } from "../features/agent-plugins/tool-registrations.js";
 import type { PostToolDeps } from "../features/post/tool-registrations.js";
@@ -80,7 +81,7 @@ import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js"
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";
 import { themeSelectionApproval, type SetActiveThemeToolDeps } from "../features/theme/set-active-theme-tool.js";
-import { changeSetRevertApproval } from "../features/change-sets/revert-approval.js";
+import { changeSetRevertApproval, discloseRestoredMarkup } from "../features/change-sets/revert-approval.js";
 import type { ChangeSetToolDeps } from "@jini-ai/cms/change-sets/tool-registrations";
 import type { WorkspaceToolDeps } from "@jini-ai/cms/workspace";
 import type { FormsToolDeps } from "../features/forms/tool-registrations.js";
@@ -141,7 +142,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
     externalMcpToolApprovalRepo?: import("./external-mcp-tool-approval-ports.js").ExternalMcpToolApprovalRepoPort;
     observabilityEnabled?: () => boolean;
     observability?: import("@jini-ai/core/contracts/observability").ObservabilityPort;
-    telemetryStatus?: ReturnType<typeof import("@jini-ai/diagnostics/observability").createTelemetryDeliveryMonitor>["read"];
+    telemetryStatus?: ReturnType<typeof import("@jini-ai/observability").createTelemetryDeliveryMonitor>["read"];
     commerce?: import("./host-contracts.js").CommerceToolHost;
     siteUpdateRuntime?: import("../features/site-update/tools.js").SiteUpdateCheckRuntime | null;
     apiConnections?: { host: import("../features/api-connections/host.js").ApiConnectionHost };
@@ -170,6 +171,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   SourceControlToolDeps &
   EntriesToolDeps &
   PluginsToolDeps &
+  Pick<import("../features/plugin-runtime/preview-tool.js").PluginPreviewToolDeps, "previewPluginBeforeSave"> &
   AgentPluginSearchToolDeps &
   Pick<import("../features/agent-plugins/access-token-tool.js").AgentPluginAccessTokenToolDeps, "mcp" | "preferences" | "notifyRosterChanged"> &
   PostToolDeps &
@@ -211,7 +213,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   TrashItemToolDeps &
   import("@jini-ai/user-management/identity/delete-user-service").TrashUserToolDeps &
   Parameters<typeof import("./admin-screen-link-tool.js").buildAdminScreenLinkRegistrations>[0] &
-  import("@jini-ai/diagnostics/observability/tool-registrations").ObservabilityToolDeps;
+  import("@jini-ai/observability/tool-registrations").ObservabilityToolDeps;
 
 /** Reads this site's chart providers once plugin and site settings are ready, like the daemon's
  * `/internal/component-catalog` route. A host without the read fails the call in plain words instead
@@ -444,7 +446,16 @@ function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[],
     theme_duplicate: themeSelectionApproval(routeDeps, { targetKey: "sourceThemeId" }),
   };
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
+    disclose: registration.descriptor.id === "change_sets_revert"
+      ? ({ ctx }) => discloseRestoredMarkup({ deps: routeDeps, ctx })
+      : undefined,
     precondition: Object.hasOwn(preconditions, registration.descriptor.id) ? preconditions[registration.descriptor.id] : undefined,
+    askBeforeThemeSwitch: async () => {
+      if (!routeDeps.settingsRepo) return true;
+      const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+        key: "askBeforeSwitchingTheme", scopeContext: { workspaceId: routeDeps.workspaceId } });
+      return agentBehaviorValue({ value: setting?.value, defaultValue: true });
+    },
     localeFor: async ({ ctx }, _optional = {}) => {
       if (!routeDeps.settingsRepo) return "en";
       const setting = await getEffectiveSetting({ deps: { repo: routeDeps.settingsRepo }, namespace: LANGUAGE_NAMESPACE, key: "locale",

@@ -22,7 +22,7 @@ import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { resolveGalleryWidgetMedia } from "@jini-ai/cms/widgets/html";
 import { createNavMenuReadModel } from "@jini-ai/cms/navigation";
-import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
+import { entryCollectionListPort } from "#src/features/entries/public-pages";
 import { wireCoreResolvers } from "@jini-ai/cms/widgets/resolvers";
 import type { SiteStore } from "../open-site-store.js";
 import type { composeIdentitySettings } from "./identity-settings.js";
@@ -89,7 +89,7 @@ export function composeContentResolversComments(required: ComposeContentResolver
       host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, mediaRepo: mediaRepo(), transformRepo: transformDefinitionRepo, mediaContentTypeStore: mediaContentTypeStore(),
     } }),
     menus: { resolveMenuDoc },
-    collectionList: widgetCollectionListPort,
+    collectionList: entryCollectionListPort,
     // postRepo is constructed below; defer its capture until an actual widget render.
     resolveMenuTargetHref: (required, optional = {}) => createMenuPageTargetResolver({ postRepo: postRepo() })(required, optional),
     entryList: entryRepo,

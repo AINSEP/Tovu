@@ -1,8 +1,10 @@
 /** Tovu's private retained-state RPC. The site owns acceptance and provider configuration;
  * this protocol exposes neither acceptance/recovery writes nor a provider settings secret. */
 import { z } from "zod/v3";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
 import { ASSISTANT_CLI_CAPABILITIES } from "@tovu/contracts/assistant-subagents-policy";
 import type { DurableRunStore, DurableRunHead } from "@jini-ai/chat/server/durable-runs";
+import { TOOL_ATTEMPT_PHASES } from "@jini-ai/daemon/tool-audit";
 import { createDaemonCoreRequestSchema } from "@jini-ai/daemon/core-rpc-schema";
 
 /** Only fields the daemon's start/liveness gates read; the daemon already owns its event log.
@@ -16,13 +18,32 @@ export interface DaemonDurableRunStore extends Pick<DurableRunStore, "captureSes
 const id = z.string().min(1).max(1024);
 /** `enabled` plus every CLI capability key: the complete set a run may allow. */
 const cliConsentKeys = ["enabled", ...ASSISTANT_CLI_CAPABILITIES.map(capability => capability.key)];
-export const DAEMON_SETTINGS_NAMESPACES = ["core.instructions", "core.interface", "core.assistant-full-cli"] as const;
+export const DAEMON_SETTINGS_NAMESPACES = ["core.instructions", "core.interface", "core.assistant-full-cli", ASSISTANT_LIVE_CHATS_NAMESPACE] as const;
 export type DaemonSettingsNamespace = (typeof DAEMON_SETTINGS_NAMESPACES)[number];
 export const daemonCoreRequest = createDaemonCoreRequestSchema({ cliConsentKeys, settingsNamespaces: DAEMON_SETTINGS_NAMESPACES });
 /** Tovu-only read of the how-tovu-works playbook. The daemon has no plugin lifecycle, so the site
  * resolves it with activation and trust. Jini's request schema has no slot for host operations. */
 export const daemonPlaybookRequest = z.object({ operation: z.literal("playbook"), input: z.object({}).strict() }).strict();
 export type DaemonPlaybookRequest = z.infer<typeof daemonPlaybookRequest>;
+
+// Only the daemon's retained operations cross this boundary. Store selection stays with the site.
+const sessionKey = z.object({ conversationId: id, agentId: id });
+const approvalIdentity = z.object({ principalId: id, connectionId: id, toolName: id, fingerprint: id });
+const approvalKey = approvalIdentity.extend({ conversationId: id }).strict();
+export const daemonStoreRequest = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("sessionGet"), input: sessionKey.strict() }).strict(),
+  z.object({ operation: z.literal("sessionSet"), input: sessionKey.extend({ sessionId: id }).strict() }).strict(),
+  z.object({ operation: z.literal("sessionClear"), input: sessionKey.strict() }).strict(),
+  z.object({ operation: z.literal("approvalHas"), input: approvalKey }).strict(),
+  z.object({ operation: z.literal("approvalHasIdentity"), input: approvalIdentity.strict() }).strict(),
+  z.object({ operation: z.literal("approvalGrant"), input: z.object({ key: approvalKey, grantedAt: id }).strict() }).strict(),
+  z.object({ operation: z.literal("auditAppend"), input: z.object({
+    attemptId: id, executionId: id.nullable(), workspaceId: id, runId: id, toolId: id, principalId: id, at: id,
+    phase: z.enum(TOOL_ATTEMPT_PHASES),
+    detail: z.string().nullable().optional(),
+  }).strict() }).strict(),
+]);
+export type DaemonStoreRequest = z.infer<typeof daemonStoreRequest>;
 
 // The site resolves the tenant and conversation from a previously accepted attempt.
 export const daemonPeerRequest = z.object({

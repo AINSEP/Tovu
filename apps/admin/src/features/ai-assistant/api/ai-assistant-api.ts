@@ -15,6 +15,19 @@ interface ExecutionProbeInput {
   useAdminStoredCredential?: boolean;
 }
 
+/** The provider an execution-credential call is about, as query parameters. Empty when the caller
+ *  names none, so the server picks as before: a bare trailing `?` carries no parameter. The `?`
+ *  stays literal in each path so the endpoint text is the same with or without a provider. */
+function executionProviderParams({ providerId }: { providerId?: string | null }, _optional = {}): string {
+  return providerId === undefined ? "" : `${new URLSearchParams({ providerId: providerId ?? "" })}`;
+}
+
+/** An `ApiError`, because the status line replaces any other error's text with a generic fallback. */
+function readinessError({ problem, status }: { problem: string; status: number }, _optional: Record<string, never> = {}): ApiError {
+  const message = `Could not check the assistant's status (${problem}, HTTP ${status}). Reload this page; if it keeps happening, restart the site.`;
+  return new ApiError({ message, status });
+}
+
 /** The admin API calls of the ai-assistant feature. */
 export const aiAssistantApi = {
   // "Execution mode" tab (`@jini-ai/ui`'s `ExecutionTab`) — Local CLI detection + BYOK connection
@@ -87,12 +100,12 @@ export const aiAssistantApi = {
     // finding, 2026-08-17) — the least informative thing a STATUS CHECK could possibly show.
     const contentType = res.headers.get("content-type") ?? "";
     if (!contentType.includes("application/json")) {
-      throw new Error(`Could not check the assistant's status (unexpected response, HTTP ${res.status}).`);
+      throw readinessError({ problem: "unexpected response", status: res.status });
     }
     try {
       return (await res.json()) as { ready: boolean; assistantDaemonKnownFailed?: true };
     } catch (cause) {
-      throw new Error(`Could not check the assistant's status (malformed response, HTTP ${res.status}).`, { cause });
+      throw Object.assign(readinessError({ problem: "malformed response", status: res.status }), { cause });
     }
   },
   // The SITE's encrypted provider credential (ADR-058) — a DIFFERENT key from the browser-local one
@@ -112,10 +125,10 @@ export const aiAssistantApi = {
   // the same `503 SECRET_STORE_UNCONFIGURED` PUT failure mode. See `lib/execution-settings.ts` for
   // the caller-facing wrapper (explicit save only — never called from the debounced ledger-slice
   // auto-save path a typed key would otherwise ride along with).
-  getAdminExecutionCredential: () =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "GET", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential` }),
-  setAdminExecutionCredential: (patch: AdminExecutionCredentialPatch) =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "PUT", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential`, body: patch }),
-  deleteAdminExecutionCredential: () =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "DELETE", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential` }),
+  getAdminExecutionCredential: ({ providerId }: { providerId?: string | null } = {}) =>
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "GET", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}` }),
+  setAdminExecutionCredential: (patch: AdminExecutionCredentialPatch, { providerId }: { providerId?: string | null } = {}) =>
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "PUT", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}`, body: patch }),
+  deleteAdminExecutionCredential: ({ providerId }: { providerId?: string | null } = {}) =>
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "DELETE", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}` }),
 };

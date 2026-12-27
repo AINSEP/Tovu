@@ -76,7 +76,7 @@ test('list_sites: the empty sentence, and a missing folder is marked per row', a
 
 test('an unknown tool lists the available ones; an internal fault provides safe guidance', async t => {
   const { ctx } = context(t, []);
-  assert.equal(errorText(await runSitesMcpTool({ name: 'delete_site', args: {}, context: ctx })), "Unknown tool 'delete_site'. Available: list_sites, add_site_pointer, reveal_site_folder, get_page_context, site_open, site_power.");
+  assert.equal(errorText(await runSitesMcpTool({ name: 'delete_site', args: {}, context: ctx })), "Unknown tool 'delete_site'. Available: list_sites, add_site_pointer, reveal_site_folder, get_page_context, site_open, site_power, page_window_history.");
   const tracked = context(t, [{ siteDir: '/sites/a', createdAt: 'c' }]);
   const failing = await runSitesMcpTool({ name: 'reveal_site_folder', args: { siteDir: '/sites/a' }, context: { ...tracked.ctx, revealPath: async () => { throw new Error('shell unavailable'); } } });
   assert.match(errorText(failing), /Could not open the site folder.*ERR-/);

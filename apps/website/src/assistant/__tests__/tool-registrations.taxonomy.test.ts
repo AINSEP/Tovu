@@ -296,7 +296,7 @@ for (const fixture of [
   test(`${fixture.toolId}: a denied principal is rejected`, async () => {
     const { deps } = fakeRouteDeps({ allow: false });
     await assert.rejects(() => wired(fixture.toolId, deps).handler(executionContext(fixture.input)), {
-      message: `principal '${PRINCIPAL_ID}' is not authorized for '${fixture.permission}' (insufficient_permission)`,
+      message: `TAXONOMY_FORBIDDEN: principal '${PRINCIPAL_ID}' is not authorized for '${fixture.permission}' (insufficient_permission)`,
     });
   });
 }
@@ -399,7 +399,7 @@ test("taxonomy_assign_terms / taxonomy_unassign_terms: tagging an entry without 
 
   for (const toolId of ["taxonomy_assign_terms", "taxonomy_unassign_terms"]) {
     await assert.rejects(() => wired(toolId, deps).handler(executionContext({ contentType: "recipe", contentId: "entry-1", termIds: [quick] })), {
-      message: `principal '${PRINCIPAL_ID}' is not authorized for 'admin.collections.manage' (insufficient_permission)`,
+      message: `TAXONOMY_FORBIDDEN: principal '${PRINCIPAL_ID}' is not authorized for 'admin.collections.manage' (insufficient_permission)`,
     });
   }
   assert.deepEqual(await termCounts(entryTermRepo, [quick!]), [0]);
@@ -411,7 +411,7 @@ test("taxonomy_assign_terms: tagging a post without content.write is refused and
   const postId = await seedPost(deps);
 
   await assert.rejects(() => wired("taxonomy_assign_terms", deps).handler(executionContext({ contentType: "post", contentId: postId, termIds: [quick] })), {
-    message: `principal '${PRINCIPAL_ID}' is not authorized for 'content.write' (insufficient_permission)`,
+    message: `TAXONOMY_FORBIDDEN: principal '${PRINCIPAL_ID}' is not authorized for 'content.write' (insufficient_permission)`,
   });
   assert.deepEqual(await termCounts(entryTermRepo, [quick!]), [0]);
 });

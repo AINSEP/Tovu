@@ -21,6 +21,8 @@ Never ask for a token in chat. Never offer to replace a working token unless ask
 
 ## Host operations for skills/railway/SKILL.md
 
+Use the deployment tools for chat operations. Reserve terminal commands for generating the configuration in the operator's own environment.
+
 Railway has no save-time probe. `custom_credential_verify` cannot tell whether a Railway key
 works: it sends a GET to the GraphQL URL, so the result is "unreachable". Use
 `deployment_ops_list_targets { platform: "railway", org: "<workspace UUID>" }` to check the key.

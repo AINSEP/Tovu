@@ -18,6 +18,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Oscuro",
     System: "Sistema",
     Active: "Activo",
+    "Loading…": "Cargando…",
+    "Try again": "Reintentar",
+    "Couldn't load theme settings.": "No se pudo cargar la configuración del tema.",
     "Couldn't save the theme: {error}": "No se pudo guardar el tema: {error}",
   },
   id: {
@@ -30,6 +33,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Gelap",
     System: "Sistem",
     Active: "Aktif",
+    "Loading…": "Memuat…",
+    "Try again": "Coba lagi",
+    "Couldn't load theme settings.": "Pengaturan tema tidak dapat dimuat.",
     "Couldn't save the theme: {error}": "Tema tidak dapat disimpan: {error}",
   },
   de: {
@@ -42,6 +48,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Dunkel",
     System: "System",
     Active: "Aktiv",
+    "Loading…": "Wird geladen…",
+    "Try again": "Erneut versuchen",
+    "Couldn't load theme settings.": "Die Theme-Einstellungen konnten nicht geladen werden.",
     "Couldn't save the theme: {error}": "Das Theme konnte nicht gespeichert werden: {error}",
   },
   "zh-CN": {
@@ -54,6 +63,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "深色",
     System: "跟随系统",
     Active: "使用中",
+    "Loading…": "正在加载…",
+    "Try again": "重试",
+    "Couldn't load theme settings.": "无法加载主题设置。",
     "Couldn't save the theme: {error}": "无法保存主题：{error}",
   },
   "zh-TW": {
@@ -66,6 +78,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "深色",
     System: "跟隨系統",
     Active: "使用中",
+    "Loading…": "載入中…",
+    "Try again": "再試一次",
+    "Couldn't load theme settings.": "無法載入佈景主題設定。",
     "Couldn't save the theme: {error}": "無法儲存佈景主題：{error}",
   },
   "pt-BR": {
@@ -78,6 +93,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Escuro",
     System: "Sistema",
     Active: "Ativo",
+    "Loading…": "Carregando…",
+    "Try again": "Tentar novamente",
+    "Couldn't load theme settings.": "Não foi possível carregar as configurações do tema.",
     "Couldn't save the theme: {error}": "Não foi possível salvar o tema: {error}",
   },
   ru: {
@@ -90,6 +108,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Тёмная",
     System: "Системная",
     Active: "Активна",
+    "Loading…": "Загрузка…",
+    "Try again": "Повторить",
+    "Couldn't load theme settings.": "Не удалось загрузить настройки темы.",
     "Couldn't save the theme: {error}": "Не удалось сохранить тему: {error}",
   },
   fa: {
@@ -102,6 +123,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "تیره",
     System: "سیستم",
     Active: "فعال",
+    "Loading…": "در حال بارگیری…",
+    "Try again": "تلاش دوباره",
+    "Couldn't load theme settings.": "تنظیمات پوسته بارگیری نشد.",
     "Couldn't save the theme: {error}": "ذخیره پوسته ممکن نشد: {error}",
   },
   ar: {
@@ -114,6 +138,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "داكن",
     System: "النظام",
     Active: "نشط",
+    "Loading…": "جارٍ التحميل…",
+    "Try again": "إعادة المحاولة",
+    "Couldn't load theme settings.": "تعذّر تحميل إعدادات القالب.",
     "Couldn't save the theme: {error}": "تعذّر حفظ السمة: {error}",
   },
   ja: {
@@ -126,6 +153,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "ダーク",
     System: "システム",
     Active: "使用中",
+    "Loading…": "読み込み中…",
+    "Try again": "再試行",
+    "Couldn't load theme settings.": "テーマ設定を読み込めませんでした。",
     "Couldn't save the theme: {error}": "テーマを保存できませんでした: {error}",
   },
   ko: {
@@ -138,6 +168,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "다크",
     System: "시스템",
     Active: "사용 중",
+    "Loading…": "불러오는 중…",
+    "Try again": "다시 시도",
+    "Couldn't load theme settings.": "테마 설정을 불러오지 못했습니다.",
     "Couldn't save the theme: {error}": "테마를 저장하지 못했습니다: {error}",
   },
   pl: {
@@ -150,6 +183,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Ciemny",
     System: "Systemowy",
     Active: "Aktywny",
+    "Loading…": "Wczytywanie…",
+    "Try again": "Spróbuj ponownie",
+    "Couldn't load theme settings.": "Nie udało się wczytać ustawień motywu.",
     "Couldn't save the theme: {error}": "Nie udało się zapisać motywu: {error}",
   },
   hu: {
@@ -162,6 +198,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Sötét",
     System: "Rendszer",
     Active: "Aktív",
+    "Loading…": "Betöltés…",
+    "Try again": "Újra",
+    "Couldn't load theme settings.": "Nem sikerült betölteni a téma beállításait.",
     "Couldn't save the theme: {error}": "Nem sikerült menteni a témát: {error}",
   },
   fr: {
@@ -174,6 +213,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Sombre",
     System: "Système",
     Active: "Actif",
+    "Loading…": "Chargement…",
+    "Try again": "Réessayer",
+    "Couldn't load theme settings.": "Impossible de charger les paramètres du thème.",
     "Couldn't save the theme: {error}": "Impossible d’enregistrer le thème : {error}",
   },
   uk: {
@@ -186,6 +228,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Темна",
     System: "Системна",
     Active: "Активна",
+    "Loading…": "Завантаження…",
+    "Try again": "Спробувати ще раз",
+    "Couldn't load theme settings.": "Не вдалося завантажити налаштування теми.",
     "Couldn't save the theme: {error}": "Не вдалося зберегти тему: {error}",
   },
   tr: {
@@ -198,6 +243,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Koyu",
     System: "Sistem",
     Active: "Etkin",
+    "Loading…": "Yükleniyor…",
+    "Try again": "Tekrar dene",
+    "Couldn't load theme settings.": "Tema ayarları yüklenemedi.",
     "Couldn't save the theme: {error}": "Tema kaydedilemedi: {error}",
   },
   th: {
@@ -210,6 +258,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "มืด",
     System: "ระบบ",
     Active: "ใช้งานอยู่",
+    "Loading…": "กำลังโหลด…",
+    "Try again": "ลองอีกครั้ง",
+    "Couldn't load theme settings.": "โหลดการตั้งค่าธีมไม่ได้",
     "Couldn't save the theme: {error}": "บันทึกธีมไม่สำเร็จ: {error}",
   },
   it: {
@@ -222,6 +273,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "Scuro",
     System: "Sistema",
     Active: "Attivo",
+    "Loading…": "Caricamento…",
+    "Try again": "Riprova",
+    "Couldn't load theme settings.": "Impossibile caricare le impostazioni del tema.",
     "Couldn't save the theme: {error}": "Impossibile salvare il tema: {error}",
   },
   hi: {
@@ -234,6 +288,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "गहरा",
     System: "सिस्टम",
     Active: "सक्रिय",
+    "Loading…": "लोड हो रहा है…",
+    "Try again": "फिर से कोशिश करें",
+    "Couldn't load theme settings.": "थीम की सेटिंग लोड नहीं हो सकीं।",
     "Couldn't save the theme: {error}": "थीम सहेजी नहीं जा सकी: {error}",
   },
   ur: {
@@ -246,6 +303,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "گہرا",
     System: "سسٹم",
     Active: "فعال",
+    "Loading…": "لوڈ ہو رہا ہے…",
+    "Try again": "دوبارہ کوشش کریں",
+    "Couldn't load theme settings.": "تھیم کی ترتیبات لوڈ نہیں ہو سکیں۔",
     "Couldn't save the theme: {error}": "تھیم محفوظ نہیں ہو سکی: {error}",
   },
   bn: {
@@ -258,6 +318,9 @@ export const ADMIN_THEMES_DICT: Record<string, Record<string, string>> = {
     Dark: "গাঢ়",
     System: "সিস্টেম",
     Active: "সক্রিয়",
+    "Loading…": "লোড হচ্ছে…",
+    "Try again": "আবার চেষ্টা করুন",
+    "Couldn't load theme settings.": "থিমের সেটিংস লোড করা যায়নি।",
     "Couldn't save the theme: {error}": "থিম সংরক্ষণ করা যায়নি: {error}",
   },
 };

@@ -5,6 +5,7 @@
  */
 import { format } from "node:util";
 
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { describeLogMeta, type LogDiagnosticsSink } from "@jini-ai/core/primitives";
 import type { ServerLogLevel } from "@jini-ai/core/contracts/site/platform-server-logs";
@@ -35,7 +36,8 @@ export function createSiteLog(required: { siteDir: string }, optional: { console
   const buffer = createLogBuffer({ redact: ({ text }) => redactSecretShapes({ text }).text }, { maxEntries: 1 });
   buffer.subscribe({ listener: entry => sink.write({ entry }) });
   const file = (level: ServerLogLevel, args: unknown[]) => {
-    try { buffer.append({ level, source: "daemon", message: format(...args) }); } catch { /* a log line must never fail a run */ }
+    // A log line must never fail a run.
+    orFallbackSync({ work: () => { buffer.append({ level, source: "daemon", message: format(...args) }); }, fallback: undefined, step: "Write a site log line" });
   };
   const print = (method: keyof SiteConsole, level: ServerLogLevel) => (...args: unknown[]) => {
     (optional.console ?? globalThis.console)[method](...args);

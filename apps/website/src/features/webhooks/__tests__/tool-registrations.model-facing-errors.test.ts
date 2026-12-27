@@ -201,7 +201,7 @@ test("webhook update rejects a missing row and malformed topics with real reason
   const malformed = await call(harness, "webhooks_update_subscription", { ...input, topics: [7] });
   assert.equal(malformed.ok, false);
   if (malformed.ok) return;
-  assert.deepEqual({ code: malformed.error.code, message: malformed.error.message }, { code: "BAD_REQUEST", message: "Invalid command arguments. Resend the corrected input shown in the command contract." });
+  assert.deepEqual({ code: malformed.error.code, message: malformed.error.message }, { code: "BAD_REQUEST", message: 'Invalid command arguments. Field "/topics/0" has the wrong type. Expected string and received number. Resend the corrected input shown in the command contract.' });
   const { command, ...perField } = (malformed.error as unknown as { details: { command: { id: string } } }).details;
   assert.equal(command.id, "webhooks_update_subscription");
   assert.match(JSON.stringify(perField), /"path":"\/topics/, "the refusal names the bad field");

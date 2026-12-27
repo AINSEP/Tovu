@@ -176,6 +176,7 @@ it("visitor cancel uses a fresh request and wins once against a late click", { t
 });
 
 it("idle expiry cancels a parked approval and reports one timeout while disposing the resume response", { timeout: 3_000 }, async t => {
+  const warn = t.mock.method(console, "warn", () => {});
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const requests: { url: string; init: RequestInit; body: { threadId: string; runId: string } }[] = [];
   let dispose!: () => void;
@@ -189,7 +190,7 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
     frontend: {
       headers: async () => {
         if (++headersReads === 1) return { "x-frontend-tab": "binding-before-idle" };
-        throw new Error("lost the page binding");
+        throw Object.assign(new Error("private page binding"), { code: "ECONNRESET" });
       },
       acceptBrowserInvocation: () => {},
       finish: () => {},
@@ -204,7 +205,7 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
             outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
       }
       if (requests.length !== 2) throw new Error("unexpected extra approval request");
-      return new Response(new ReadableStream<Uint8Array>({ cancel: dispose }));
+      return new Response(new ReadableStream<Uint8Array>({ cancel: dispose }), { status: 403 });
     },
   });
   const errors: string[] = [];
@@ -239,6 +240,10 @@ it("idle expiry cancels a parked approval and reports one timeout while disposin
     credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true,
   });
   assert.equal(headersReads, 2);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+    ["[site-chat] Approval cancellation could not refresh page credentials", "Error(ECONNRESET)"],
+    ["[site-chat] Approval cancellation was refused (HTTP 403)"],
+  ]);
   assert.deepEqual(errors, ["Couldn't get an answer: the site took too long to respond. Try again."]);
   assert.deepEqual(seenEvents, []);
   assert.deepEqual(completed, [[]]);
@@ -291,4 +296,47 @@ it("Stop aborts an in-flight answer without posting a second cancellation for th
   assert.deepEqual(decisions, [[{ interruptId: CHALLENGE, status: "resolved", payload: "allow" }]]);
   assert.deepEqual(errors, []);
   assert.deepEqual(completed, [[]]);
+});
+
+/** A turn parked on an approval card, on the default timers, with the resume response left silent. */
+async function parkOnSilentResume() {
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  let requests = 0;
+  const transport = createSiteAssistantTransport({}, {
+    onToolConfirmation: ({ directive }) => { if (directive) show(); },
+    fetch: async (_url, init = {}) => {
+      const body = JSON.parse(String(init.body)) as { threadId: string; runId: string };
+      if (++requests > 1) return new Response(new ReadableStream<Uint8Array>());
+      return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
+        + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
+    },
+  });
+  const errors: string[] = [];
+  await transport.startRun({ history: [{ id: "u1", role: "user", content: "open the docs" }], signal: new AbortController().signal }, {
+    onEvent: () => {}, onError: error => errors.push(error.message), onDone: () => {},
+  });
+  await visible;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  return { transport, errors };
+}
+
+it("an unanswered approval ends the turn when its card expires, not 30 seconds later", { timeout: 3_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { errors } = await parkOnSilentResume();
+  t.mock.timers.tick(59_999);
+  assert.deepEqual(errors, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(errors, ["Couldn't get an answer: the confirmation expired. Try again."]);
+});
+
+it("an answered approval gets the full reply wait back", { timeout: 3_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { transport, errors } = await parkOnSilentResume();
+  t.mock.timers.tick(59_000);
+  void transport.answerApproval({ challengeId: CHALLENGE, allow: true });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  t.mock.timers.tick(89_999);
+  assert.deepEqual(errors, []);
 });

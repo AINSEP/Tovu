@@ -1,3 +1,4 @@
+import { decodeApiError } from "@jini-ai/protocol";
 import { createFsFilesApi } from "@jini-ai/cms/react/fs-files/fs-files-api";
 import { folderPathsFromDataTransfer } from "@jini-ai/ui";
 import { getFolderDropPort, type FolderDropPort } from "@jini-ai/admin/screens/fs-files/folder-drop-port";
@@ -37,13 +38,13 @@ function getTovuFolderDropPort(): FolderDropPort | null {
 /**
  * Reads a failed custom-root write for the folder-drop hook's error classification. The server
  * (`routes/fs-files/custom-root.ts`) answers every `CustomFsRootError` with `code: "INVALID_PATH"`
- * and its message in `body.error`; anything that is not an `ApiError` (network failure) is `null`.
+ * and its message (read from the shared envelope or the older flat body); anything that is not an `ApiError` (network failure) is `null`.
  *
  * @complexity Time/space: O(1).
  */
 function readCustomRootFailure(err: unknown): CustomRootFailure {
   if (!(err instanceof ApiError)) return null;
-  return { code: err.code, message: typeof err.body?.error === "string" ? err.body.error : "" };
+  return { code: err.code, message: decodeApiError({ body: err.body }, { fallbackMessage: "" }).message };
 }
 
 /** Binds the folder-drop hook (`useFolderDrop`) to the desktop bridge, the custom-root calls above,

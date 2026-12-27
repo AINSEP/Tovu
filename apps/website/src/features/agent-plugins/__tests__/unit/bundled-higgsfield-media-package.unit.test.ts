@@ -3,10 +3,16 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { mcpServerTrustClassifier } from "../../lifecycle.js";
+import { mcpServerTrustClassifier, readInstalledMcpServers } from "../../lifecycle.js";
+import { provisionAgentPluginMcpServers } from "../../federate-mcp.js";
+import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
+import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
+import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
+import { mcpTestPort } from "../fixtures/connection-service-ports.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { packAgentPluginDirectory } from "../../lifecycle.js";
+import { processComposedBundledSourceRootSync } from "../fixtures/bundled-source-root.js";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 
 /**
@@ -92,11 +98,15 @@ test("plugin.json's keywords carry the vocabulary an operator would actually sea
  * the external-MCP row when an operator enables this plugin — no more hand-typing the URL.
  */
 test("mcp.json declares the real higgsfield connection, auto-admitted per classifyAgentPluginMcpServerTrust", async () => {
-  const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) }, { pluginManifest: JSON.parse(await readPackageFile("plugin.json")) });
+  const bundledDir = path.join(processComposedBundledSourceRootSync(), "higgsfield-media");
+  const config = JSON.parse(await readFile(path.join(bundledDir, "mcp.json"), "utf8"));
+  const manifest = JSON.parse(await readFile(path.join(bundledDir, "plugin.json"), "utf8"));
+  const parsed = parseAgentPluginMcpConfig({ value: config }, { pluginManifest: manifest });
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
 
-  assert.deepEqual(parsed.config.serverIds, ["higgsfield"]);
+  // The package may also declare a sign-in proxy for other hosts; the next test pins that enabling the
+  // plugin here creates the higgsfield connection only.
   const server = parsed.config.servers.higgsfield;
   // The declared defaults the first sign-in grants (apply-connect-defaults.ts): enabling and signing
   // in is enough to generate (owner, 2026-11-02).
@@ -113,6 +123,17 @@ test("mcp.json declares the real higgsfield connection, auto-admitted per classi
   // stdio confirmation gate. This is the one classification `federate-mcp.ts`'s wiring depends on.
   assert.ok(server, "expected the server to have parsed");
   if (server) assert.equal(mcpServerTrustClassifier(server), "auto-admit");
+});
+
+test("enabling the plugin creates the higgsfield connection and no other, whatever else mcp.json declares", async () => {
+  const servers = await readInstalledMcpServers({ packageRoot: PACKAGE_ROOT });
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const port = mcpTestPort({ repo, keyring, sealer: new AesGcmSecretSealer({ keyring }), clock: { nowMs: () => 0 } });
+  const result = await provisionAgentPluginMcpServers(port, { workspaceId: "ws", pluginId: "higgsfield-media", servers, principalId: "owner" });
+
+  assert.deepEqual(result, { provisioned: ["higgsfield"], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
+  assert.deepEqual((await repo.listByWorkspaceId("ws")).map((row) => row.serverId), ["higgsfield"]);
 });
 
 test("the eponymous skill folder exists — run-start injection resolves skills/<pluginId>/SKILL.md by that exact name", async () => {

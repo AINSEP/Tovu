@@ -13,9 +13,8 @@ import { siteKeyEnvOnlySources, siteKeySources } from "#src/features/webhooks/si
  * assistant keyring keeps the full ordered list. The keyring class is a recorder so the sources can be read back.
  */
 
-const keyrings: { sources: unknown }[] = [];
 mock.module(new URL("../../../../../features/webhooks/keyring.env.js", import.meta.url).href, { namedExports: {
-  EnvOrFileKeyring: class { readonly sources: unknown; constructor({ sources }: { sources: unknown }) { this.sources = sources; keyrings.push({ sources }); } } } });
+  EnvOrFileKeyring: class { readonly sources: unknown; constructor({ sources }: { sources: unknown }) { this.sources = sources; } } } });
 const { composeSiteKeysMembers } = await import("../site-keys-members.js");
 type Required = Parameters<typeof composeSiteKeysMembers>[0];
 
@@ -23,7 +22,6 @@ function compose(t: test.TestContext, { dbPath, mode, siteDir }: { dbPath: strin
   const previous = process.env.TOVU_RUNTIME_MODE;
   if (mode === undefined) delete process.env.TOVU_RUNTIME_MODE; else process.env.TOVU_RUNTIME_MODE = mode;
   t.after(() => { if (previous === undefined) delete process.env.TOVU_RUNTIME_MODE; else process.env.TOVU_RUNTIME_MODE = previous; });
-  keyrings.length = 0;
   const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const composed = composeSiteKeysMembers({ dbPath, overrides: siteDir === undefined ? {} : { siteBinding: { dir: siteDir, name: "bound" } }, kernel: contentKernel({ store: db }) } as unknown as Required);
