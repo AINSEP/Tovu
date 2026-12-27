@@ -1,3 +1,4 @@
+import { CONTENT_TITLE_MAX_LENGTH } from "#src/features/post/title-limit";
 import { adminRoutePortsWithoutEntityType } from "#src/server/inbound/admin-http/admin-request-ports";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { postCreateRoute } from "@jini-ai/cms/admin-http/routes/posts/create";
@@ -41,7 +42,7 @@ export const registerAdminPostCreateRoute: ContentRouteRegistrar = ({ errors, ap
   mountAdminJsonRoute({ errors, app, spec: { ...postCreateRoute, readHeaders: IDEMPOTENCY_HEADERS }, deps: {
     ...contentWriteBaseDeps({ deps }), ...contentWriteHostErrors, postErrors: postWriteErrors,
     createEntry: ({ workspaceId, id, actorId, body }) => createPost({
-      deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock, beforeSaveHook: deps.pluginBeforeSaveHook, outbox: deps.outbox, authorAccounts: deps.userRepo },
+      deps: { maxTitleLength: CONTENT_TITLE_MAX_LENGTH, reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock, beforeSaveHook: deps.pluginBeforeSaveHook, outbox: deps.outbox, authorAccounts: deps.userRepo },
       input: postCreateInput({ body, workspaceId, postId: id, actorId }),
     }),
   } }, { bodyParsers: [rejectOversizedJsonBody({ maxBytes: CONTENT_ENTRY_MAX_BODY_BYTES })], failure: { operation: "routes/posts/create", code: "INTERNAL_ERROR" } });

@@ -1,3 +1,4 @@
+import { CONTENT_TITLE_MAX_LENGTH } from "#src/features/post/title-limit";
 import { isDeepStrictEqual } from "node:util";
 import { postPublicPath } from "#src/platform/routing/index";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
@@ -165,7 +166,7 @@ export async function applyContentUpdate(
   _optional: Record<string, never> = {},
 ) {
   return updatePost({
-    deps: {reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual,  repo: deps.postRepo, clock: deps.clock, outbox: deps.outbox, beforeSaveHook: deps.pluginBeforeSaveHook, slugChangeCapture: deps.slugChangeCapture },
+    deps: {maxTitleLength: CONTENT_TITLE_MAX_LENGTH, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual,  repo: deps.postRepo, clock: deps.clock, outbox: deps.outbox, beforeSaveHook: deps.pluginBeforeSaveHook, slugChangeCapture: deps.slugChangeCapture },
     input: {
       workspaceId: deps.workspaceId,
       id,
