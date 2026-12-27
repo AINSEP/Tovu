@@ -2113,6 +2113,9 @@
       "chatless": "auth-session",
       "note": "Owner account setup for the newly imported site."
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update": {
+      "gap": "The published admin route stages an update from an imported copy. The host staging callback and an equivalent tool are both absent."
+    },
     "POST /api/admin/v1/workspaces/:workspaceId/site-backups/plan": {
       "tools": [
         "site_backup_plan"
