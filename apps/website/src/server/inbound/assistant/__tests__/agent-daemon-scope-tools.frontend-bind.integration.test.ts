@@ -24,8 +24,8 @@ import { startTestServer } from "../../../__tests__/helpers/http-test-server.js"
  */
 
 const NO_TAB = "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content).";
-const noTabRefusal = (result: unknown) => assert.deepEqual(result && typeof result === "object" ? { ...result, executionId: undefined } : result,
-  { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED", error: NO_TAB });
+const noTabRefusal = (result: unknown, error = NO_TAB) => assert.deepEqual(result && typeof result === "object" ? { ...result, executionId: undefined } : result,
+  { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED", error });
 
 function scope(env: NodeJS.ProcessEnv = { TOVU_SITE_CALLBACK_ORIGIN: "http://127.0.0.1:9" }) {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
@@ -61,7 +61,7 @@ test("a bind token the daemon does not know is reported for that run and its pag
   // Why: Jini 0.7.13 throws a named FrontendBindingRefusal instead of a plain Error, so the log prefix is the error name.
   assert.match(errors[0] ?? "", new RegExp(`^\\[agent-daemon\\] run ${run.id}: could not bind to a frontend surface FrontendBindingRefusal: .*unknown or expired bind token`));
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
-  noTabRefusal(result);
+  noTabRefusal(result, "The admin tab lost its connection to the assistant after a server restart, so it cannot run this tool. Reload the admin page and try again.");
 });
 
 test("a contextRef that is not JSON binds no tab and reports no bind error", async t => {
@@ -72,7 +72,7 @@ test("a contextRef that is not JSON binds no tab and reports no bind error", asy
   assert.deepEqual(errors, []);
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
   // An unbound run gets the recoverable "no tab attached" error, never the restart reload message.
-  // A page tool is refused before it asks for a tab, so the unknown-token run above gets the same one.
+  // The unknown-token case above instead tells the owner that the previous connection was lost.
   noTabRefusal(result);
 });
 
