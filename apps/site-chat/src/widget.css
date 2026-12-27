@@ -82,7 +82,8 @@
   bottom: 96px;
   z-index: 2147483000;
   width: min(380px, calc(100vw - 32px));
-  height: min(600px, calc(100dvh - 184px));
+  /* Keep the launcher gap and a 12px top margin while giving short screens room to scroll. */
+  height: min(600px, calc(100dvh - 108px));
   overflow: hidden;
   border-radius: var(--r-lg);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
@@ -473,6 +474,12 @@
   resize: none;
   min-height: 34px;
   max-height: 160px;
+}
+
+/* Let the transcript keep more than a line above the composer in landscape. */
+.tovu-site-assistant .jini-chat-pane .jini-composer-input {
+  min-height: clamp(44px, calc(100dvh - 360px), 92px);
+  max-height: clamp(68px, calc(100dvh - 340px), 160px);
 }
 
 .tovu-site-assistant .jini-composer-input:focus {
