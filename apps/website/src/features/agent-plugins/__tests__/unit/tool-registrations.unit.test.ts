@@ -212,11 +212,14 @@ test("opening an installed plugin discovers navigation ahead of guidance loaders
         assert.ok(index < 0 || navigate < index, `${query}: ${ids.join(", ")}`);
       }
     }
-    for (const loader of loaders) {
-      // Selection guidance matters even when the entity name itself ranks its loader highly.
-      assert.match(loader.description, /use or apply/i);
-      assert.match(loader.description, /page\.navigate/);
+    // Selection guidance matters even when the entity name itself ranks its loader highly.
+    // Installed tools use the published structured chooser copy and the shared loader teaches its own use.
+    for (const source of sources) {
+      assert.match(source.description, /^Use when:.*creating frontend design systems/im);
+      assert.match(source.description, /^Returns: Guidance, files, skills\./m);
     }
+    for (const tool of agentPluginGuidanceCatalog) assert.match(tool.description, /use or apply/i);
+    for (const loader of loaders) assert.match(loader.description, /page\.navigate/);
     assert.match(readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8"), /bring up.*`page\.navigate`/);
     assert.ok(catalog.search({ query: "apply ui ux design guidance" }).some(hit => hit.id === "agent_plugin_ui_ux_design"));
   });
