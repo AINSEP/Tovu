@@ -26,6 +26,34 @@ Optional media for owner review: landing-page animation and screenshots, one sho
 tutorial per agent plugin, and a vertical 9:16 cutdown of each tutorial. Scope and
 estimate these separately before recording.
 
+## Fixture-only first pass
+
+The first pass covers sign-in and session persistence, the public home page,
+page and post publication to the test site, settings locale persistence, a
+local plugin interaction, and the assistant's stubbed approval card. The
+browser journey runner creates its own disposable seeded site for this pass.
+Record that fixture separately if the designated site's snapshot is unavailable.
+
+After approval of a 20-minute cap with one worker, zero retries, and zero live
+provider requests, use the following selection. It omits cases that require
+host-specific visual baselines or live credentials. Reserve one minute of the
+approved time for cleanup and evidence collection.
+
+```sh
+selection='login, reload keeps the session|public home at phone width|create an HTML page|create, publish, see it public|the language picked in Settings persists|enable, Analyze now on an unsaved draft|typing while a CONFIRM card is pending|confirm sends exactly one decision'
+
+TOVU_E2E_REAL_SERVICES=0 TOVU_E2E_ASSISTANT_AGENT= \
+  timeout --kill-after=10s 19m npm run e2e:journeys -- \
+    --project=chromium --workers=1 --retries=0 --global-timeout=1080000 \
+    --grep "$selection" \
+    smoke.journey.ts pages.journey.ts posts.journey.ts settings-locale.journey.ts \
+    plugins.journey.ts assistant.journey.ts
+```
+
+Use Playwright's list mode to confirm the selection before an approved run.
+Keep the runner's failure traces and record actual elapsed time and run status.
+A setup failure or time limit leaves cases pending unless their assertions ran.
+
 ## Desktop release hand checks
 
 Run against the packaged macOS candidate with a disposable site. Record the
