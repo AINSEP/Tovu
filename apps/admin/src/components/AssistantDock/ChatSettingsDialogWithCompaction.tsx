@@ -42,8 +42,9 @@ function useSiteSwitchPort({ open, namespace, settingKey }: { open: boolean; nam
     try {
       await settingsApi.setSetting({ namespace, key: settingKey, scope: "workspace", valueJson: next });
       setOn(next);
-    } catch (error) {
-      setError(switchFailure({ error, fallback: "Could not save the change. Try again." }));
+    } catch {
+      // The request layer owns diagnostics. Keep the switch error to the recovery action.
+      setError("Could not save the change. Try again.");
     } finally { setBusy(false); }
   };
   return { on, busy, error, onChange: (input) => { void onChange(input); } };

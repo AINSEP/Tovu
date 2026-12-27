@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { adminHref } from "@jini-ai/admin/shell/lib/router";
 import type { AssistantChatsPort, AssistantConversation } from "@jini-ai/admin/shell/hooks/assistant-chats-port.hooks";
 import type { UseAssistantChats } from "@jini-ai/admin/shell/hooks/use-assistant-chats.hooks";
@@ -10,6 +10,10 @@ import { buildForkSeed, FORK_UNAVAILABLE, summarizeUpToMessage } from "../fork-f
 
 function isForkTarget({ activeId, sessionId, messageId }: { activeId: string | null; sessionId: string; messageId: string }): boolean {
   return sessionId === activeId && Boolean(sessionId.trim()) && Boolean(messageId.trim());
+}
+
+function isForkConflict({ error }: { error: unknown }): boolean {
+  return error instanceof ApiError && error.status === 409 && error.code === "CONFLICT";
 }
 
 async function discardIncompleteFork({ port, id }: { port: AssistantChatsPort; id: string }): Promise<void> {
@@ -101,9 +105,10 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
       // select returns void. Keep the lock until the new pane commits.
       pending.current = "selecting";
     } catch (error) {
-      if (isCurrent()) setError(describeApiError({
-        e: error, fallback: "Couldn't open the new chat. Please try again.",
-      }, { includeCode: true }));
+      // The cleanup has its own report. Only the known conflict needs distinct recovery copy.
+      if (isCurrent()) setError(isForkConflict({ error })
+        ? "The transcript changed. Reload the conversation. (CONFLICT)"
+        : "Couldn't open the new chat. Please try again.");
     } finally {
       if (isCurrent()) pending.current = null;
     }
