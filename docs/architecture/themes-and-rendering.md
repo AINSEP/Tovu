@@ -22,3 +22,22 @@ The website turns a site URL, content and the selected theme into a visitor docu
 Use repository files [`content/themes/static/tovu-starter/theme.json`](../../content/themes/static/tovu-starter/theme.json) and [`content/themes/static/tovu-starter/render/pages/posts-default.html`](../../content/themes/static/tovu-starter/render/pages/posts-default.html) as a pair. Add the HTML file, declare it in `templates`, and include a content marker such as `data-embed-config='{"type":"content"}'`. Rescan with `rescanThemes` in [`features/theme/theme-discovery.ts`](../../apps/website/src/features/theme/theme-discovery.ts). Check both a post with an explicit choice and one with no saved choice.
 
 [`features/theme/static-template-resolution.ts`](../../apps/website/src/features/theme/static-template-resolution.ts) strips the HTML suffix and checks legacy aliases after a miss. An unusable choice can fall back to the first manifest template. An explicit empty string goes straight to the diagnostic page. A file without a parsed content marker cannot serve as a content template. Check the body for the diagnostic from [`server/inbound/public-http/routes/site/pages/template-render.ts`](../../apps/website/src/server/inbound/public-http/routes/site/pages/template-render.ts).
+
+## Inherit templates from a bundled original
+
+An authored static theme can set `templateParent` in its manifest to a bundled
+authored static theme ID with the same layout and rendering engine versions.
+Omitting the setting keeps the existing same-ID fallback. Inheritance goes one
+level deep. The child keeps its own templates in order, and a local file with
+the same name takes precedence. Missing parent templates are appended in
+parent order. The child's applicability declarations override the parent's
+for templates declared by both. Inherited sources are read-only. The child
+supplies its own assets, slots, scripts and styling, so preview inherited
+templates with the child's assets before switching.
+
+Theme switches keep the saved template choice. When a new theme cannot honor
+that choice, the existing renderer can use the new theme's first usable
+default. This can change the page's appearance. Use the existing switch
+confirmation setting for owner review and preview the posts and pages that
+depend on specific templates. Compiled themes and the other rendering tiers
+use their own layouts.

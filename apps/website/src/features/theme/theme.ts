@@ -83,7 +83,7 @@ export interface DiscoveredTheme {
 }
 
 /**
- * Read only the matching package original, never the site's potentially old reset copy.
+ * Read the selected package original. The default uses the matching theme id.
  * Layout changes and compiled output require an explicit upgrade, not template inheritance.
  * @returns A validated static original, or undefined without a compatible package source.
  * @complexity O(b) bytes of one package theme; inheritance is disabled for the nested load.
@@ -93,9 +93,10 @@ function readBundledTemplateFallback(
   _options: Record<string, never> = {}
 ): DiscoveredTheme | undefined {
   if (packageThemesDir === null || !inheritsBundledTemplate({ manifest })) return undefined;
-  const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, manifest.id);
+  const originalId = manifest.templateParent ?? manifest.id;
+  const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, originalId);
   if (!existsSync(join(themeDir, "theme.json"))) return undefined;
-  const bundled = loadTheme({ themeDir, id: manifest.id, source: "built-in" }, { packageThemesDir: null });
+  const bundled = loadTheme({ themeDir, id: originalId, source: "built-in" }, { packageThemesDir: null });
   return isCompatibleOriginal({ bundled, manifest }) ? bundled : undefined;
 }
 
@@ -107,7 +108,14 @@ function inheritsBundledTemplate({ manifest }: { manifest: ThemeManifest }): boo
 }
 
 function isCompatibleOriginal({ bundled, manifest }: { bundled: DiscoveredTheme; manifest: ThemeManifest }): boolean {
-  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion;
+  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier &&
+    bundled.manifest.apiVersion === manifest.apiVersion &&
+    (manifest.templateParent === undefined || isCompatibleTemplateParent({ bundled, manifest }));
+}
+
+/** An explicit parent must use the same engine and supply authored templates. */
+function isCompatibleTemplateParent({ bundled, manifest }: { bundled: DiscoveredTheme; manifest: ThemeManifest }): boolean {
+  return bundled.manifest.engine === manifest.engine && bundled.manifest.build?.source !== "compiled";
 }
 
 /**
@@ -163,10 +171,15 @@ function loadThemeAssets(required: { themeDir: string; siteManifest: ThemeManife
     apiVersion: siteManifest.apiVersion,
   });
   errors.push(...staticErrors);
+  const bundled = readBundledTemplateFallback({ manifest: siteManifest, packageThemesDir });
+  // An explicit parent is part of the theme contract. A missing parent must not silently change its layout.
+  if (siteManifest.templateParent !== undefined && bundled === undefined) {
+    errors.push("theme.json templateParent must select a compatible authored static bundled theme");
+  }
   const { manifest, pages, inheritedTemplateSources } = inheritBundledTemplates({
     manifest: siteManifest,
     pages: sitePages,
-    bundled: readBundledTemplateFallback({ manifest: siteManifest, packageThemesDir }),
+    bundled,
   });
   if (manifest.tier === "static") {
     errors.push(...validateTemplateDeclarations({ templates: manifest.templates, pages, pagesDirName: resolveThemeLayout({}, { apiVersion: manifest.apiVersion }).pagesDir }));

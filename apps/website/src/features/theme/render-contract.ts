@@ -162,6 +162,8 @@ export interface ThemeManifest {
    * `templateFor` now declares that applicability explicitly without inferring it from markers.
    */
   templates?: string[];
+  /** Optional bundled original that supplies missing authored static templates. */
+  templateParent?: string;
   /** Optional template -> content kinds. An unlisted template applies to both posts and pages. */
   templateFor?: ThemeTemplateFor;
   /**
