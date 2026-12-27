@@ -15,10 +15,13 @@ import { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-read
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
 import { registerAdminDevProxyUpgrade } from "../../server/inbound/admin-http/admin-dev-proxy.js";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createServerLogger } from "#src/platform/observability/server-logger";
 import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 
 const consoleLogger = createServerLogger({ event: "server.listen" });
+// Plain text, not a JSON record: the desktop app and other launchers parse the startup line verbatim.
+const startupLineLogger = createConsoleLogger({ prefix: "" });
 
 type ServeDeps = Awaited<ReturnType<typeof createSiteRouteDeps>>;
 type ServingApp = ReturnType<typeof createServingApp>;
@@ -69,7 +72,7 @@ function announceStartup({ input, target, workspaceId, host, port }: { input: Ru
     process.stdout.write(`tovu serve: bootToken=${mintBootSessionToken()}\n`);
   }
   // api.spec.md §5: "one startup line including: dir, resolved port, schemaVersion, workspace id".
-  consoleLogger.info({ message: `tovu serve: dir=${target} port=${port} schemaVersion=${runtime.index} workspaceId=${workspaceId}` });
+  startupLineLogger.info({ message: `tovu serve: dir=${target} port=${port} schemaVersion=${runtime.index} workspaceId=${workspaceId}` });
       // AFTER the documented startup line, same ordering reason as the boot token above — a parser
       // treating that line as the ready signal must see it exactly as documented, unwidened by a
       // second line ahead of it. LAN-bind plan (2026-09-23): this is the one place `--host`/
