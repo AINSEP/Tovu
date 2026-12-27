@@ -1,4 +1,4 @@
-import { withPanelVersion } from "../admin-parity/panel-version.js";
+import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/navigation';
 import { withToolMetadata } from '@jini-ai/core';
 /**

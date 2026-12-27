@@ -52,7 +52,7 @@ import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-du
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
-import { withPanelVersion } from "../../features/admin-parity/panel-version.js";
+import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
 import { getTrashItemAgentToolCatalog } from "../../features/trash/trash-item-tool.js";
 import { getHostFsFilesAgentToolCatalog } from "../../features/fs-files/tool-registrations.js";

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { downloadForms } from "@jini-ai/devops/backup/site/static-download-html";
 import type { ExportReport } from "@tovu/contracts/export-report";
-import { downloadHtmlSourceEdits } from "#src/features/site-export/download-html-source-edits";
+import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
 
 /** The report's own cap on listed references. */
 const MAX_REFERENCES = 200;

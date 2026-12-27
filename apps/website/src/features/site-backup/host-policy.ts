@@ -9,7 +9,8 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import type { HttpClientPort } from "#src/platform/http/index";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
-import type { CustomCredentialSetRepoPort } from "../custom-credentials/index.js";
+import type { CredentialSetRepoPort } from "@jini-ai/core/contracts/credentials";
+import type { CustomCredentialCategoryId } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
 import type { LoadSourceControlProviders } from "../source-control/provider-registry.js";
 import { inspectSiteKeyMaterial } from "../webhooks/keyring.env.js";
 import { siteKeySources, siteKeySourcesForSiteDir } from "../webhooks/site-key-read-bindings.js";
@@ -24,7 +25,7 @@ import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
 export interface TovuSiteBackupDeps extends SiteBackupRequestDeps<SiteBackupSources, SiteBackupPlanContent> {
   readonly siteShareBackend?: NonNullable<import("@jini-ai/devops/backup/site/tool-registrations").SiteBackupToolDeps["siteShareBackend"]> &
     Partial<import("@jini-ai/devops/backup/site/share-backend").SiteShareBackend>;
-  readonly customCredentialSetRepo: CustomCredentialSetRepoPort;
+  readonly customCredentialSetRepo: CredentialSetRepoPort<CustomCredentialCategoryId>;
   /** The connections chat's "Connect <host>" form saves (`credential_save with kind source-control`); a
    *  host's default one is used when no custom credential points at it. `RouteDeps` has it. */
   readonly sourceControlCredentialSetRepo?: SourceControlCredentialSetRepoPort;

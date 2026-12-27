@@ -1,5 +1,5 @@
 import { ENTRY_TRASH_TYPE, readCollectionTrashSnapshot } from "./entry-trash.js";
-import { withPanelVersion } from "../admin-parity/panel-version.js";
+import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/trash';
 /** Host tool IDs, permissions, presentation and SQL ports for Jini's trash delegate binder. */
 import {

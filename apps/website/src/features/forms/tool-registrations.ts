@@ -6,7 +6,7 @@
  * reserved slugs and admin-editor wording (`./index.ts`), the slug rule, the duplicate-name search,
  * and the search vocabulary and approval policy (`toolMetadata`).
  */
-import { withPanelVersion } from "../admin-parity/panel-version.js";
+import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import {
   withToolMetadata,
   type ToolContributor,

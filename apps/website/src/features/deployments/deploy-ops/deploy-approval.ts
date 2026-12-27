@@ -1,20 +1,32 @@
 import type { ApprovalPreconditionPort } from "@jini-ai/core";
 import { approvalInputString, digestApprovalPrecondition } from "#src/contracts/core/approval-revision";
-import { allowedOriginsFor, listCustomCredentials } from "#src/features/custom-credentials/index";
+import type { CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
 import type { DeployOpsToolDeps } from "./run-ops.js";
 
-type DeployApprovalDeps = Pick<DeployOpsToolDeps, "workspaceId" | "customCredentialSetRepo" | "loadDeployOps" | "loadDeployWorkflowFiles">;
+type CredentialSummary = CredentialSetSummary<string>;
+
+/** The credential owner's reads this approval needs; composition binds them to the custom-credential store. */
+export interface DeployApprovalCredentials {
+  /** Safe summaries of every saved credential in the workspace; nothing is opened. */
+  list(required: { workspaceId: string }): Promise<readonly CredentialSummary[]>;
+  /** The origins a saved credential may sign requests for. */
+  allowedOrigins(credential: CredentialSummary): readonly string[];
+}
+
+type DeployApprovalDeps = Pick<DeployOpsToolDeps, "workspaceId" | "loadDeployOps" | "loadDeployWorkflowFiles"> & {
+  readonly deployCredentials: DeployApprovalCredentials;
+};
 
 /** Safe summaries of the credentials this deploy can sign with, chosen as the deploy chooses:
  *  the named label, else every credential saved for the platform's API host. */
 async function deployCredentials({ deps, input }: { deps: DeployApprovalDeps; input: unknown }, _optional: Record<string, never> = {}) {
-  const saved = await listCustomCredentials({ repo: deps.customCredentialSetRepo }, { workspaceId: deps.workspaceId });
+  const saved = await deps.deployCredentials.list({ workspaceId: deps.workspaceId });
   const label = approvalInputString({ input, key: "credentialLabel" });
   if (label) return saved.filter(credential => credential.label === label);
   const platform = (await deps.loadDeployOps({ workspaceId: deps.workspaceId })).get(approvalInputString({ input, key: "platform" }));
   if (!platform) return [];
   const origin = `https://${platform.descriptor.hosts[0]}`;
-  return saved.filter(credential => allowedOriginsFor(credential).includes(origin));
+  return saved.filter(credential => deps.deployCredentials.allowedOrigins(credential).includes(origin));
 }
 
 /**
