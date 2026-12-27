@@ -1,3 +1,4 @@
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +9,6 @@ import test from "node:test";
 import { assertSiteOwnerLogin } from "../../../platform/site-dir/__tests__/helpers/assert-site-owner-login.js";
 import { runInitCommand } from "../../commands/init.js";
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
 const INHERITED_PASSWORD = "cli-inherited-password-fixture";
 
 test("CLI init with and without --admin-password ignores the parent env and persists the chosen login", async () => {
@@ -19,7 +19,7 @@ test("CLI init with and without --admin-password ignores the parent env and pers
     for (const custom of [false, true]) {
       const dir = path.join(parent, custom ? "custom" : "default");
       const password = custom ? " CLI chosen password 🔑 " : "tovu-dev";
-      const args = ["--import", "tsx", CLI_MAIN, "init", dir];
+      const args = [...cliLaunchArgs(), "init", dir];
       if (custom) args.push("--admin-password", password);
       const result = spawnSync(process.execPath, args, {
         encoding: "utf8",

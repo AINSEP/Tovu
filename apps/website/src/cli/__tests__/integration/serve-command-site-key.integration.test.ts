@@ -4,7 +4,6 @@ import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -12,12 +11,11 @@ import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
 import { loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
-
-const require = createRequire(import.meta.url);
 
 /**
  * @file Site-key plan (`ADS-memory/.local-artifacts/plan-site-key-2026-09-24.md`) §A3a — the boot
@@ -41,9 +39,6 @@ const require = createRequire(import.meta.url);
  * codebase's own established "treat as absent" convention (`development/scripts/start.mjs`'s
  * `clearBlankSiteKeyEnv`).
  */
-
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-const TSX_LOADER = require.resolve("tsx");
 
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-site-key-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
@@ -69,12 +64,12 @@ async function getFreePort(): Promise<number> {
 }
 
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = Math.round(30_000 * loadFactor())): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], { encoding: "utf8", env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env }, timeout: timeoutMs });
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], { encoding: "utf8", env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env }, timeout: timeoutMs });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}): ChildProcessWithoutNullStreams {
-  return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env } }) as ChildProcessWithoutNullStreams;
+  return spawn(process.execPath, [...cliLaunchArgs(), "serve", ...args], { env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env } }) as ChildProcessWithoutNullStreams;
 }
 
 test("site-key boot accepts a healthy response after 20 seconds on a busy CI runner", async t => {
@@ -90,7 +85,7 @@ test("site-key boot accepts a healthy response after 20 seconds on a busy CI run
     return new Response("ready");
   });
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   t.after(() => { child.kill(); });
   await waitForHttpReady({ port: 31234, child });

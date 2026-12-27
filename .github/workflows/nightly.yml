@@ -248,6 +248,9 @@ jobs:
             command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
+          # Build once per job and reuse the packaged entry across CLI child processes.
+          npm run build:server
+          export TEST_CLI_COMPILED=1
           npm --script-shell=bash run test:ci
 
       - uses: actions/upload-artifact@v4
