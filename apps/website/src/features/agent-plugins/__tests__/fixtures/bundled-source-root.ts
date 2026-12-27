@@ -3,7 +3,7 @@ import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { projectBundledAgentPluginMcp } from "../../../../../../../development/scripts/compose-bundled-agent-plugins.mjs";
+import { projectBundledAgentPluginMcp } from "../../../../../../../development/scripts/project-bundled-agent-plugin-mcp.js";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 import { RETIRED_BUNDLED_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "../../bundled-catalog.js";
 import { forceRemove } from "./force-remove.js";
