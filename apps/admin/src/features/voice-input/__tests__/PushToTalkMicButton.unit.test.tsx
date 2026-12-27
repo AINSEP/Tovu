@@ -157,18 +157,18 @@ describe("PushToTalkMicButton", () => {
     render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} createSource={sourceWith(capture)} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
-    fireEvent.pointerDown(button, { pointerId: 1, button: 2 });
+    button.dispatchEvent(new PointerEvent("pointerdown", { ...PRIMARY, pointerId: 1, button: 2 }));
     expect(capture.start).not.toHaveBeenCalled();
 
-    await act(async () => { fireEvent.pointerDown(button, { pointerId: 1, button: 0 }); });
+    await act(async () => { button.dispatchEvent(new PointerEvent("pointerdown", { ...PRIMARY, pointerId: 1, button: 0 })); });
     expect(button).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.pointerDown(button, { pointerId: 2, button: 0 });
-    fireEvent.pointerUp(button, { pointerId: 2, button: 0 });
+    button.dispatchEvent(new PointerEvent("pointerdown", { ...PRIMARY, pointerId: 2, button: 0 }));
+    button.dispatchEvent(new PointerEvent("pointerup", { ...PRIMARY, pointerId: 2, button: 0 }));
     expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
     expect(button).toHaveAttribute("aria-pressed", "true");
 
-    await act(async () => { fireEvent.pointerUp(button, { pointerId: 1, button: 0 }); });
+    await act(async () => { button.dispatchEvent(new PointerEvent("pointerup", { ...PRIMARY, pointerId: 1, button: 0 })); });
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
     expect(button).toHaveAttribute("aria-pressed", "false");
   });

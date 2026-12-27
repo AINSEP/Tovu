@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
-import { readPublishHistory, type PublishHistoryRow } from "#src/features/deployments/publish-history-read";
+import { readPublishHistory, type PublishHistoryRow } from "#src/features/deployments/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { RouteDeps } from "#src/server/routes/types";

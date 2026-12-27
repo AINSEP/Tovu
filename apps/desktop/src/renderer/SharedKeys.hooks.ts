@@ -45,8 +45,7 @@ function importText({ report }: { report: LegacyImportReport }, _options = {}): 
   const importedAny = report.applied && imported > 0;
   const keys = importedAny ? `Imported ${imported} key${imported === 1 ? '' : 's'}.` : 'Nothing new to import.';
   const summary = importedAny && report.pending.length ? `${keys} Sites that had copies keep them.` : keys;
-  const refusals = legacyImportRefusalLines({ report });
-  return refusals.length ? `${summary} Not imported: ${refusals.join(' ')}` : summary;
+  return summary + notImportedText({ report });
 }
 
 /** Fixed copy per action; a save never claims any site uses or received the key.

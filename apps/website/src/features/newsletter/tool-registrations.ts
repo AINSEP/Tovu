@@ -20,3 +20,5 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
 export function contributeNewsletterTools(): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
   return { domain: "newsletter", build: buildNewsletterRegistrations, risk: newsletterDerivedRisk };
 }
+
+export { contributeNewsletterImportTools } from "./import-tool.js";

@@ -38,3 +38,5 @@ export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, { 
 export function contributeDeploymentsTools(ports: DeploymentsExportPorts) {
   return { domain: 'deployments', build: (routeDeps: DeploymentsToolDeps) => buildDeploymentsRegistrations(routeDeps, ports), risk: deploymentsDerivedRisk };
 }
+
+export { contributePublishCredentialVerifyTools } from "./publish-credential-verify-tool.js";

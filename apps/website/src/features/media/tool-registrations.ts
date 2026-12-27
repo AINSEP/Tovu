@@ -246,3 +246,5 @@ export function buildMediaUsageRegistrations(deps: MediaUsageToolDeps, _optional
     } },
   });
 }
+
+export { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "./captions-tool.js";

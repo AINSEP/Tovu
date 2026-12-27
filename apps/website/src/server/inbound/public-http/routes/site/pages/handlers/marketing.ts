@@ -13,7 +13,7 @@ import { resolveSiteTitleForRender } from "../render-context/site-title.js";
 import type { StaticMenuMap } from "../render-context/static-menus.js";
 import { buildExtraHead } from "../extra-head.js";
 import { finishStaticTierDocument } from "../static-tier.js";
-import { publicPostRepo } from "#src/features/post/public-reads";
+import { publicPostRepo } from "#src/features/post/index";
 
 // Fixed routes for a static theme's own marketing pages (pricing/docs/blog/…), checked before
 // the post lookup in `resolvePostAfterMarketingCheck` below — a static theme page is never

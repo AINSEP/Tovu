@@ -140,8 +140,9 @@ export const CONTENT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[]
   blobGcJournal({ checksum: pinned('0048_blob_gc_journal') }, {}),
   ledgerActorKind({ checksum: pinned('0050_ledger_actor_kind') }, {}),
   postgresBigintCounters({ checksum: pinned('0051_postgres_bigint_counters') }, {}),
-  personalExecutionProviders({ checksum: pinned('0052_personal_execution_providers') }),
+  // The independent steps share a sequence number. Keep their published IDs in lexical order.
   mailSendLedgerErrorMessage({ checksum: pinned('0052_mail_send_ledger_error_message') }, {}),
+  personalExecutionProviders({ checksum: pinned('0052_personal_execution_providers') }),
 ];
 
 export const CHAT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[] = [

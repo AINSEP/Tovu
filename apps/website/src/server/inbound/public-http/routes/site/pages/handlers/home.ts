@@ -23,7 +23,7 @@ import { serveHomePage } from "@jini-ai/cms/public-http/routes/site/pages/handle
 import { listingBatchNotFound } from "./listing.js";
 import { renderTemplateBranchIfEligible, renderGenericPostPage } from "./post.js";
 import { sendNoThemesInstalled } from "./virtual-page.js";
-import { publicPostRepo } from "#src/features/post/public-reads";
+import { publicPostRepo } from "#src/features/post/index";
 
 /** `GET /`. */
 export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>

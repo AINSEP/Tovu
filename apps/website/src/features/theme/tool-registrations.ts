@@ -224,3 +224,5 @@ export function buildHeldBackRegistrations(
     },
   });
 }
+
+export { contributeThemeSaveOriginalTools } from "./save-original-tool.js";
