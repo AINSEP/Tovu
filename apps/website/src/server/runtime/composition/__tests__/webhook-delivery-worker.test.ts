@@ -292,6 +292,26 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
   await worker.stop();
 });
 
+test("a batch with an exhausted delivery exports a failed operation", async () => {
+  const { deps, nowIso } = await servingRig();
+  await deps.webhookDeliveryRepo.enqueue({ record: {
+    id: "delivery-1", workspaceId: "workspace-1", subscriptionId: "sub-1",
+    eventId: "evt-1", topic: "form.submission.received", status: "delivering",
+    attempts: 100, nextAttemptAt: nowIso, createdAt: nowIso,
+    lastResponseStatus: null, lastError: null, signedWithVersion: null, deliveredAt: null, deadAt: null,
+  } });
+  // The envelope is missing. The worker records the failed attempt and exhausts its retry budget.
+  const { exporter, port } = createInMemoryOtel();
+  const worker = startServingWebhookDeliveryWorker({ deps: { ...deps, observability: port } }, { scheduler: fakeScheduler().scheduler });
+  await worker.tick();
+
+  const row = await deps.webhookDeliveryRepo.findById({ workspaceId: "workspace-1", id: "delivery-1" });
+  assert.equal(row?.status, "dead");
+  const spans = exporter.getFinishedSpans().filter(span => span.name === "webhook.delivery.batch");
+  assert.deepEqual(spans.map(span => span.attributes["operation.outcome"]), ["delivery_failed"]);
+  await worker.stop();
+});
+
 test("the serving worker builds its own guarded client when none is injected", async () => {
   const { deps } = await servingRig();
   const lines: string[] = [];

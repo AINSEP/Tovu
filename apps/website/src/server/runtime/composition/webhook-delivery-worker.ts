@@ -98,10 +98,10 @@ export function startServingWebhookDeliveryWorker(
     name: "webhook.delivery.batch",
     run: async span => {
       const result = await processDueDeliveries({ deps: deliveryDeps }, { signal, isAgentEnabled });
-      // Retries are represented by a normal return. Preserve that distinction in the exported
-      // outcome; the provider only exports its standard operation attributes.
+      // Retries and exhausted deliveries are represented by a normal return. Preserve the exported
+      // outcome using the provider's standard operation attributes.
       const outcome = signal.aborted ? "cancelled" : "completed";
-      const failed = !signal.aborted && result.failed > 0;
+      const failed = !signal.aborted && result.failed + result.dead > 0;
       span.setOutcome({ outcome: failed ? "delivery_failed" : outcome, failed });
     },
   });
