@@ -59,19 +59,29 @@ export interface DialectCase<R> {
 }
 
 let sharedPg: PgContentKernel | undefined;
-let realPostgres: { name: string; kernel: PgContentKernel } | undefined;
+interface PostgresFixture {
+  name: string;
+  kernel: PgContentKernel;
+  ready: Promise<void>;
+}
+
+let realPostgres: PostgresFixture | undefined;
 
 // Registered at import (file level): an `after` registered inside a test would run after THAT test.
 after(async () => {
-  const postgres = realPostgres;
-  await Promise.all([
-    sharedPg?.close(),
-    postgres?.kernel.close().finally(() => {
-      // The pool must close before the fixture can drop its database.
-      dropDatabase({ database: postgres.name });
-    }),
-  ]);
+  await Promise.all([sharedPg?.close(), closePostgresFixture(realPostgres)]);
 });
+
+async function closePostgresFixture(fixture: PostgresFixture | undefined): Promise<void> {
+  // Suites that only use embedded stores never open the real fixture.
+  if (fixture === undefined) return;
+  try {
+    // Tests can construct a repo without using it. Let its pending reset return the connection.
+    await fixture.ready;
+  } finally {
+    await fixture.kernel.close().finally(() => dropDatabase({ database: fixture.name }));
+  }
+}
 
 /** The file's shared in-memory PGlite content kernel, migrated to head (as a site's store is)
  *  before its first call. */
@@ -106,15 +116,23 @@ function migratePgContent(base: PgContentKernel): PgContentKernel {
   return heldUntil(base, pending);
 }
 
-function sharedRealPostgresKernel(): PgContentKernel {
+function sharedRealPostgresFixture(): PostgresFixture {
   if (realPostgres === undefined) {
     // Test workers reset independently, including when multiple suites run in parallel.
     const name = `content_test_${randomUUID().replaceAll("-", "")}`;
     const connectionString = freshPostgresDatabase(name);
     const kernel = migratePgContent(openPostgresKernel<ContentDatabase>({ connectionString }));
-    realPostgres = { name, kernel };
+    realPostgres = { name, kernel, ready: kernel.ready };
   }
-  return realPostgres.kernel;
+  return realPostgres;
+}
+
+function emptiedRealPostgresKernel(tables: readonly string[]): PgContentKernel {
+  const fixture = sharedRealPostgresFixture();
+  // Serialize setup even when a previous test constructed a repo without awaiting a call.
+  const kernel = resetPgContent(heldUntil(fixture.kernel, fixture.ready), tables);
+  fixture.ready = kernel.ready;
+  return kernel;
 }
 
 /** The shared PGlite content kernel with `tables` emptied before its first call. */
@@ -141,7 +159,7 @@ export function eachDialect<R>(options: DialectOptions<R>): DialectCase<R>[] {
     cases.push({
       name: "postgres",
       dialect: "postgres",
-      make: () => options.make(resetPgContent(sharedRealPostgresKernel(), options.tables)),
+      make: () => options.make(emptiedRealPostgresKernel(options.tables)),
     });
   }
   return cases;
