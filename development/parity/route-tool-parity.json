@@ -4177,7 +4177,9 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:1eb1c5813a70": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:7a1c48b60912": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:743cbb107c48": "tool:page.click",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:470ace475753": "tool:page.click"
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:470ace475753": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:06a6a962b6db": "tool:page.click",
+    "apps/admin/src/features/themes/Themes.tsx#TabBar.onChange:d22ed9ed8392": "tool:page.click"
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",
@@ -4315,7 +4317,6 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:da8b192cd630": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:795415ff132c": "A81",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:c9b73d9ab814": "A81",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:ca83d1964947": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#dialog:8f34720e433e": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:ffdccb619675": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onChange:319c650cceec": "A86",
@@ -4324,7 +4325,6 @@
     "apps/admin/src/features/themes/Themes.tsx#RescanToast.onDismiss:c0e805d13833": "A05",
     "apps/admin/src/features/themes/Themes.tsx#SuccessToast.onDismiss:c4ca7ea3d62c": "A05",
     "apps/admin/src/features/themes/Themes.tsx#SuccessToast.onDismiss:e802f2f5f8f8": "A05",
-    "apps/admin/src/features/themes/Themes.tsx#TabBar.onChange:d22ed9ed8392": "A86",
     "apps/admin/src/features/themes/ThemeOperationToasts.tsx#Toast.onDismiss:a1d87bb59b92": "A05",
     "apps/admin/src/features/themes/ThemeOperationToasts.tsx#Toast.onDismiss:a1d87bb59b92.2": "A05",
     "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1df291e0d0f": "A05",

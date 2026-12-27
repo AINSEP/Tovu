@@ -1259,6 +1259,7 @@ function ThemeExploreContent({
                     className={view === entry.id ? "is-active" : undefined}
                     tabIndex={resolveTabBarTabIndex({ tabs: VIEW_TABS, activeId: view, tab: entry })}
                     onClick={() => setView(entry.id)}
+                    {...agentHandle({ handle: `theme-explore-view-${entry.id}` }, { role: "tab" })}
                   >
                     {t(entry.label)}
                   </button>

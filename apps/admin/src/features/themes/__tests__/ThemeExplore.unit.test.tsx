@@ -334,6 +334,15 @@ describe("preview notice — generic 'select a file' message", () => {
   });
 });
 
+it("publishes both editor tabs to the page tools and runs the normal tab action", async () => {
+  const { ctrl } = renderExplore({ view: "preview" });
+  expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("data-agent-element", "theme-explore-view-preview");
+  const html = screen.getByRole("tab", { name: "HTML" });
+  expect(html).toHaveAttribute("data-agent-element", "theme-explore-view-html");
+  await userEvent.click(html);
+  expect(ctrl.setView).toHaveBeenCalledExactlyOnceWith("html");
+});
+
 describe("device width control", () => {
   it("shows the Desktop/Tablet/Mobile group in preview view", () => {
     renderExplore({ view: "preview" });
