@@ -32,3 +32,13 @@ Follow [`platform/db/migrations/0050_ledger_actor_kind.ts`](../../apps/website/s
 Compute the new SHA-256 pin with the `sourceChecksum` rule in [`platform/db/migrations/__tests__/checksums.test.ts`](../../apps/website/src/platform/db/migrations/__tests__/checksums.test.ts). It strips comments and collapses whitespace. Add the pin to [`platform/db/migrations/checksums.ts`](../../apps/website/src/platform/db/migrations/checksums.ts) before loading the history. The test contains an `UPDATE_MIGRATION_CHECKSUMS=1` branch, but `pinned()` in [`platform/db/migrations/index.ts`](../../apps/website/src/platform/db/migrations/index.ts) throws on an absent key during import, before the test can run.
 
 Preserve existing ledger checksums. For some reviewed edits the test compares source text against [`platform/db/migrations/__tests__/source-digests.ts`](../../apps/website/src/platform/db/migrations/__tests__/source-digests.ts) separately. Test upgrades and fresh databases following [`platform/db/migrations/__tests__/ledger-actor-kind-step.test.ts`](../../apps/website/src/platform/db/migrations/__tests__/ledger-actor-kind-step.test.ts) and [`platform/db/migrations/__tests__/runner.postgres.test.ts`](../../apps/website/src/platform/db/migrations/__tests__/runner.postgres.test.ts).
+
+## Run content contracts across database engines
+
+Content contract suites that use the shared test matrix run on SQLite and PGlite by default. Set `TEST_CONTENT_POSTGRES=1` to add a real PostgreSQL target using the same contract assertions. Set `PGHOST`, `PGPORT`, and `PGUSER` for a disposable PostgreSQL fixture server. The test role needs database creation permission. Each test process creates, migrates and removes its own database on that server.
+
+```sh
+TEST_CONTENT_POSTGRES=1 npm test
+```
+
+The setting adds PostgreSQL wherever the content matrix is used. Engine-specific and chat suites use their own fixtures.
