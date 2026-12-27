@@ -45,3 +45,16 @@ export const {
   isPathRefusal: ({ error }) => error instanceof FsFilePathError,
   logEgressRefusal: console.warn,
 }, {});
+
+// The published description names neither the video formats nor the larger video limit, and the
+// upload tool's routing sends an agent here for exactly those. The registrations read this same
+// array, so the sentence is added in place.
+const LOCAL_VIDEO_NOTE = "Video: MP4 and WebM, detected from the actual bytes; videos may use the configured video ceiling.";
+
+function addLocalVideoNote({ catalog }: { catalog: { name: string; description: string }[] }): void {
+  const index = catalog.findIndex((tool) => tool.name === "media_import_local_file");
+  const tool = catalog[index];
+  if (tool) catalog.splice(index, 1, { ...tool, description: `${tool.description}\n${LOCAL_VIDEO_NOTE}` });
+}
+
+addLocalVideoNote({ catalog: mediaImportAgentToolCatalog as { name: string; description: string }[] });

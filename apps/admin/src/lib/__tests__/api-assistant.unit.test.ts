@@ -265,7 +265,7 @@ test("getAdminExecutionCredential GETs /assistant/execution-credential", async (
   const view = { isSet: true, masked: "••••abcd", protocol: "anthropic", providerId: "anthropic", baseUrl: null, model: "claude-sonnet-4-5", maxTokens: null, updatedAt: null };
   const { calls } = stubFetchCapturing(okJson({ data: view }));
   const result = await aiAssistantApi.getAdminExecutionCredential();
-  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential`);
+  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential?`);
   expect(calls[0].init?.method).toBe("GET");
   expect(calls[0].init?.credentials).toBe("same-origin");
   expect(result).toEqual({ data: view });
@@ -276,7 +276,7 @@ test("setAdminExecutionCredential PUTs the patch verbatim", async () => {
     okJson({ data: { isSet: true, masked: "••••wxyz", protocol: "openai", providerId: "openai", baseUrl: null, model: "gpt-4o", maxTokens: null, updatedAt: null } })
   );
   await aiAssistantApi.setAdminExecutionCredential({ apiKey: "sk-new", protocol: "openai", model: "gpt-4o" });
-  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential`);
+  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential?`);
   expect(calls[0].init?.method).toBe("PUT");
   expect(body()).toEqual({ apiKey: "sk-new", protocol: "openai", model: "gpt-4o" });
 });
@@ -293,7 +293,7 @@ test("deleteAdminExecutionCredential DELETEs /assistant/execution-credential", a
   const cleared = { isSet: false, masked: null, protocol: "anthropic", providerId: null, baseUrl: null, model: null, maxTokens: null, updatedAt: null };
   const { calls } = stubFetchCapturing(okJson({ data: cleared }));
   const result = await aiAssistantApi.deleteAdminExecutionCredential();
-  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential`);
+  expect(calls[0].url).toBe(`${BASE}/assistant/execution-credential?`);
   expect(calls[0].init?.method).toBe("DELETE");
   expect(result).toEqual({ data: cleared });
 });

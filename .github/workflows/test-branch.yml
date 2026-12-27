@@ -80,7 +80,8 @@ jobs:
     needs: plan
     if: github.event.pull_request.draft != true && fromJSON(needs.plan.outputs.plan).rootShards[0]
     name: Root tests (shard ${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    # Ships the PostgreSQL 16 client: a newer pg_restore emits settings the 16 service below rejects.
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -151,6 +152,9 @@ jobs:
             command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
+          # Some tests give their process a temporary HOME, where Playwright would then look for the
+          # browser installed above.
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
           if [[ "$FULL" == true ]]; then
             npm --script-shell=bash test
           else

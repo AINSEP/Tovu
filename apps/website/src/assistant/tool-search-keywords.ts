@@ -125,10 +125,12 @@ export function indexedDescriptionFor(
   // sibling tools. Both sit behind KEYWORD_MARKER so callers see only authored descriptions.
   return searchEnricher({}).indexedDescription({ id: toolId, description,
     // Registered metadata takes precedence in Jini's enricher. Add the same declared words there
-    // without mutating the registration or projecting plugin data into approval policy.
+    // without mutating the registration or projecting plugin data into approval policy. A published
+    // catalog entry can register its own keywords, so the host's words are added beside them, not
+    // replaced by them.
     ...(options.metadata ? { metadata: { ...options.metadata, search: {
       ...options.metadata.search,
-      keywords: [options.metadata.search?.keywords ?? nativeToolMetadata.keywords[toolId], bundledToolKeywords({})[toolId]].filter(Boolean).join(' '),
+      keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
     } } } : {}),
   }, { includeDoc2query: options.includeDoc2query ?? true });
 }

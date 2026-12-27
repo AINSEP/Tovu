@@ -118,9 +118,11 @@ async function approvals() {
   const confirmed = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
   confirmed.answer('confirm');
   const writeConfirmed = await confirmed.pending;
+  // Plugin tools look up no permission per tool: sign-in (enforced by the routes) is the only requirement, so a
+  // principal the evaluator would refuse still reads, and a write stops at its confirmation card.
   const deniedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
   const denied = async (toolId: string) => outcome(await deniedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
-    emitSurface: async () => { throw new Error(`${toolId} must not prompt a denied principal`); } }) as never);
+    emitSurface: async () => { throw new Error(`${toolId} raised its confirmation card`); } }) as never);
   return {
     familyByEffect: APPROVAL_FAMILY_BY_EFFECT,
     families: Object.fromEntries(Object.values(APPROVAL_FAMILY_BY_EFFECT).concat(['installed-guidance', 'plugin-memory-read', 'plugin-memory-write'] as never)

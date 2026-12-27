@@ -21,8 +21,21 @@ export const PLUGIN_HOST_COPY: PluginHostCopy = {
   pluginListToolName: "content_read.plugin",
 };
 
-export const pluginAgentToolCatalog = createPluginAgentToolCatalog({ copy: PLUGIN_HOST_COPY });
-export const pluginSourceAgentToolCatalog = createPluginSourceAgentToolCatalog({ copy: PLUGIN_HOST_COPY });
+// The published descriptions state the authoring contract on only some tools, and an assistant may
+// read just one of them before it writes a manifest, so each authoring tool states all of it.
+const CONTRIBUTION_CONTRACT =
+  "Plugin contributions: content filters, content types/fields, sdk.routes.add (capability http.route.register and " +
+  "contributes.routes; routes mount at /api/p/<plugin-id><path>), sdk.tools.add (capability tools.register and contributes.tools), " +
+  "and sdk.widgets.add (capability render.contribute and contributes.widgets).";
+
+function withContributionContract<T extends { readonly description: string }>({ tool }: { tool: T }): T {
+  return { ...tool, description: `${tool.description}\n${CONTRIBUTION_CONTRACT}` };
+}
+
+export const pluginAgentToolCatalog = createPluginAgentToolCatalog({ copy: PLUGIN_HOST_COPY }).map((tool) =>
+  tool.name === "plugins_set_enabled" ? withContributionContract({ tool }) : tool);
+export const pluginSourceAgentToolCatalog = createPluginSourceAgentToolCatalog({ copy: PLUGIN_HOST_COPY }).map((tool) =>
+  withContributionContract({ tool }));
 export const pluginsInstallCatalog = createInstallToolCatalog({ copy: PLUGIN_HOST_COPY, installSourceSchema: PLUGIN_INSTALL_SOURCE_SCHEMA });
 export const pluginToolMessages = createPluginToolMessages({ copy: PLUGIN_HOST_COPY });
 export const pluginInstallMessages = createPluginInstallMessages({ copy: PLUGIN_HOST_COPY });

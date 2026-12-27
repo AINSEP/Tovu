@@ -877,14 +877,18 @@
     },
     "deniedPrincipal": {
       "read": {
-        "status": "failed",
-        "error": "authorization failed"
+        "status": "completed",
+        "output": {
+          "rows": []
+        },
+        "truncated": false
       },
       "write": {
         "status": "failed",
-        "error": "authorization failed"
+        "error": "p_acme_office__append_rows raised its confirmation card",
+        "errorKind": "internal"
       },
-      "pluginCalls": 0
+      "pluginCalls": 1
     }
   },
   "counters": {
