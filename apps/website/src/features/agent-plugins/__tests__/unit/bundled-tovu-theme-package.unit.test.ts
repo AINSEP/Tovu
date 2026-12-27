@@ -319,8 +319,8 @@ test("Tovuize reuses local Media and shared Page mapping with matching family sh
   assert.equal(plugin.name, "tovu-theme");
   assert.equal(plugin.extensions.jini.id, "tovu/tovu-theme");
   // f871c3ec2 shipped default motion as plugin 1.1.1; 1.1.2 starts new designs from structure only.
-  // 1.1.4 surveys first, writes pages with a version and keeps the homepage staged.
-  assert.equal(plugin.version, "1.1.4");
+  // The recovery guide ships with the versioned import and staged homepage workflow.
+  assert.equal(plugin.version, "1.1.5");
 });
 
 const partBOf = (skill: string) => skill.slice(skill.indexOf("# Part B"), skill.indexOf("# Part C"));
@@ -381,9 +381,9 @@ test("draft homepage is previewed by entry id before / is checked", async () => 
   }
 });
 
-test("tovu-theme packages the versioned import recipe as 1.1.4", async () => {
+test("the theme plugin keeps the versioned import recipe", async () => {
   const plugin = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "tovu-theme", "plugin.json"), "utf8"));
-  assert.equal(plugin.version, "1.1.4");
+  assert.equal(plugin.version, "1.1.5");
   const skill = await themeSkill();
   assert.match(headingSlice(partBOf(skill), "## B2", "## B3"), /pages_write_html \{ id, html, expectedVersion \}/);
 });
