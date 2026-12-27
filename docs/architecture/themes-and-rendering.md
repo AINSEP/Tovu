@@ -36,8 +36,8 @@ supplies its own assets, slots, scripts and styling, so preview inherited
 templates with the child's assets before switching.
 
 Theme switches keep the saved template choice. When a new theme cannot honor
-that choice, the existing renderer can use the new theme's first usable
-default. This can change the page's appearance. Use the existing switch
-confirmation setting for owner review and preview the posts and pages that
-depend on specific templates. Compiled themes and the other rendering tiers
+that choice, the renderer can use the new theme's first declared template if
+it contains a content slot. The Themes screen warns that the appearance can
+change. The switch confirmation setting controls owner review of assistant
+switches. Preview posts and pages that depend on specific templates. Compiled themes and the other rendering tiers
 use their own layouts.

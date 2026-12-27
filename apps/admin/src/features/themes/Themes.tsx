@@ -638,7 +638,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
           <p className="page-kicker">{t("Studio")}</p>
           <h1 className="page-title">{t("Themes")}</h1>
           <p className="page-description">
-            {t("The active theme controls what visitors see across the entire public site.")}
+            {t("Switching themes can change how posts and pages look if the new theme lacks their templates.")}
           </p>
         </div>
         <ThemesToolbar
