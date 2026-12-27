@@ -7,7 +7,7 @@ import { useMediaCardMetadata } from "@jini-ai/admin/screens/media/hooks/use-med
 import { useMediaCardDetails } from "@jini-ai/admin/screens/media/hooks/use-media-card-details.hooks";
 import { useMediaGridSize } from "@jini-ai/admin/screens/media/hooks/use-media-grid-size.hooks";
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useMediaItemLink } from "@jini-ai/admin/screens/media/hooks/use-media-item-link.hooks";
+import { useMediaItemLinkWithAgentEntry } from "@/features/media/hooks/use-media-item-agent-entry.hooks";
 import { createElement, type ComponentProps } from "react";
 import { Media } from "./panel-pages";
 import type { MediaProps } from "@jini-ai/admin/screens/media/Media";
@@ -60,7 +60,7 @@ export const MEDIA_PROPS = {
     useMediaCardDetailsHook: useMediaCardDetails,
     useMediaGridSizeHook: useMediaGridSize,
     useAdminThemeBoundaryHook: useAdminThemeBoundary,
-    useMediaItemLinkHook: useMediaItemLink,
+    useMediaItemLinkHook: useMediaItemLinkWithAgentEntry,
     useMediaProviderCatalogHook: useWiredMediaProviderCatalog,
     useRemoteImageImport,
     useFetchMutation,

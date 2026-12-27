@@ -2436,8 +2436,9 @@
     },
     "context:media|/media": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-MEDIA-MEDIA",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:members": {
@@ -2981,7 +2982,7 @@
       "reason": "Renders an unsaved widget document for the editor frame.",
       "watch": "ineligible"
     },
-    "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}|4f53cda18c2b": {
+    "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove execution credential settings",
       "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
@@ -3061,7 +3062,7 @@
       },
       "surface": "server"
     },
-    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}|4f53cda18c2b#pasted-key": {
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#pasted-key": {
       "transport": "legacy",
       "action": "Save newly pasted execution key",
       "chatless": "human-act",
@@ -3071,7 +3072,7 @@
       ],
       "watch": "ineligible"
     },
-    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}|4f53cda18c2b#settings-only": {
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#settings-only": {
       "transport": "legacy",
       "action": "Save execution credential settings",
       "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",

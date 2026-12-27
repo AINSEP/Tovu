@@ -77,12 +77,31 @@ function locationFor({ expression, name }: { expression: string; name: string },
   return name;
 }
 
+/**
+ * A query string is not part of an endpoint's identity: `/x?id=${id}` is the endpoint `/x`, so adding
+ * a query to an existing call keeps its reviewed control. Only a `?` outside every `${...}` starts the
+ * query; a conditional inside an interpolation stays part of the path text.
+ */
+export function withoutQueryString({ target }: { target: string }, _optional = {}): string {
+  let depth = 0;
+  for (let index = 0; index < target.length; index += 1) {
+    const char = target[index];
+    if (depth === 0 && char === "?") return target.slice(0, index);
+    if (char === "$" && target[index + 1] === "{") {
+      depth += 1;
+      index += 1;
+    } else if (depth > 0 && char === "{") depth += 1;
+    else if (depth > 0 && char === "}") depth -= 1;
+  }
+  return target;
+}
+
 function readCall({ file, name, expression, args }: { file: string; name: string; expression: string; args: string }, _optional = {}): RequestSource | undefined {
   const method = [...args.matchAll(METHOD)][0]?.[1]?.toUpperCase();
   const toolId = invokedTool({ method, name, args });
   const kind = requestKind({ name, method, toolId, args });
   if (!kind) return undefined;
-  const target = (toolId ?? locationFor({ expression: args, name })).replaceAll("#", "%23");
+  const target = (toolId ?? withoutQueryString({ target: locationFor({ expression: args, name }) })).replaceAll("#", "%23");
   const variant = variantOf({ args, operation: kind === "adapter" ? name : toolId });
   return {
     kind, expression,

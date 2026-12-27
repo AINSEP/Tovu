@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 
-import { checkToolInvokeImports, scanAdminRequestSites } from "../lib/route-tool-control-sources.js";
+import { checkToolInvokeImports, scanAdminRequestSites, withoutQueryString } from "../lib/route-tool-control-sources.js";
 import { listRoutes, mountPathOf, resolveRoute, type RouterLayer } from "../lib/admin-route-walk.js";
 import {
   checkStrictParity,
@@ -537,6 +537,21 @@ test("request parity keys sorted literal body keys at the same endpoint as write
   assert.equal(site?.id, scan('settings: { label: "New menu" }, enabled: false')[0]?.id);
   assert.notEqual(site?.id, scan('visible: true, settings: { title: "Menu" }')[0]?.id);
   assert.equal(scanAdminRequestSites({ file, source: 'createHttpMenuApi({ basePath: "/menus", transport });' })[0]?.kind, "adapter");
+});
+
+test("a query string is not part of a request control's endpoint identity", () => {
+  const scan = (path: string) => scanAdminRequestSites({ file: "example.ts", source:
+    `authenticatedAdminRequest({ method: "DELETE", path: \`${path}\` });`,
+  })[0]?.id;
+  const endpoint = scan("/workspaces/${WORKSPACE_ID}/assistant/execution-credential");
+  assert.match(endpoint ?? "", /^request:example.ts\|DELETE\|\/workspaces\/\$\{WORKSPACE_ID\}\/assistant\/execution-credential\|/);
+  assert.equal(scan("/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${providerParams({ providerId })}"), endpoint);
+  assert.equal(scan("/workspaces/${WORKSPACE_ID}/assistant/execution-credential?force=1"), endpoint);
+  // The path itself still counts, including text computed inside an interpolation.
+  assert.notEqual(scan("/workspaces/${WORKSPACE_ID}/assistant/site-credential?force=1"), endpoint);
+  assert.notEqual(scan("/workspaces/${WORKSPACE_ID}/assistant/execution-credential${suffix}"), endpoint);
+  assert.equal(withoutQueryString({ target: "/menus/${draft ? \"draft\" : id}/items" }), "/menus/${draft ? \"draft\" : id}/items");
+  assert.equal(withoutQueryString({ target: "/menus/${draft ? \"draft\" : id}?cascade=${cascade}" }), "/menus/${draft ? \"draft\" : id}");
 });
 
 test("request parity reads literal keys from a JSON-stringified body in request init", () => {

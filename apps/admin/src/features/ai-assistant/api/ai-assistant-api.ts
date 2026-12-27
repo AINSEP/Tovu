@@ -15,8 +15,11 @@ interface ExecutionProbeInput {
   useAdminStoredCredential?: boolean;
 }
 
-function executionProviderQuery({ providerId }: { providerId?: string | null }, _optional = {}): string {
-  return providerId === undefined ? "" : `?${new URLSearchParams({ providerId: providerId ?? "" })}`;
+/** The provider an execution-credential call is about, as query parameters. Empty when the caller
+ *  names none, so the server picks as before: a bare trailing `?` carries no parameter. The `?`
+ *  stays literal in each path so the endpoint text is the same with or without a provider. */
+function executionProviderParams({ providerId }: { providerId?: string | null }, _optional = {}): string {
+  return providerId === undefined ? "" : `${new URLSearchParams({ providerId: providerId ?? "" })}`;
 }
 
 /** The admin API calls of the ai-assistant feature. */
@@ -117,9 +120,9 @@ export const aiAssistantApi = {
   // the caller-facing wrapper (explicit save only — never called from the debounced ledger-slice
   // auto-save path a typed key would otherwise ride along with).
   getAdminExecutionCredential: ({ providerId }: { providerId?: string | null } = {}) =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "GET", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}` }),
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "GET", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}` }),
   setAdminExecutionCredential: (patch: AdminExecutionCredentialPatch, { providerId }: { providerId?: string | null } = {}) =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "PUT", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}`, body: patch }),
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "PUT", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}`, body: patch }),
   deleteAdminExecutionCredential: ({ providerId }: { providerId?: string | null } = {}) =>
-    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "DELETE", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential${executionProviderQuery({ providerId })}` }),
+    authenticatedAdminRequest<{ data: AdminExecutionCredential }>({ method: "DELETE", path: `/workspaces/${WORKSPACE_ID}/assistant/execution-credential?${executionProviderParams({ providerId })}` }),
 };
