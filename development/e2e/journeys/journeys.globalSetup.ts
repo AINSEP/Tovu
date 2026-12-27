@@ -4,7 +4,6 @@ import type { FullConfig } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 
 import { JOURNEY_ADMIN_PASSWORD, JOURNEY_ADMIN_USER, type IsolatedJourneySite } from "../support/isolated-journey-site.js";
-import { waitForAgentDaemon } from "../daemon-ready.js";
 import { CODEX_JOURNEY } from "../support/assistant-journey-state.js";
 
 /**
@@ -72,8 +71,6 @@ async function loginToSite(site: IsolatedJourneySite): Promise<void> {
   if (site.runtime === "local-cli") {
     process.env.E2E_API_PORT = String(site.ports.api);
     process.env.E2E_AGENT_DAEMON_PORT = String(site.ports.daemon);
-    // The daemon starts only after all first-boot seeders (including settings) have settled.
-    await waitForAgentDaemon();
     const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
     // Persist the runtime explicitly through the real settings route. The fresh seed normally
     // defaults to Local CLI, but pin the requested agent so another installed CLI cannot become
@@ -87,6 +84,12 @@ async function loginToSite(site: IsolatedJourneySite): Promise<void> {
       });
       if (!saved.ok) throw new Error(`journeys globalSetup: could not select ${agentId} Local CLI (${key}, ${saved.status})`);
     }
+    // The daemon starts on demand after boot seeding. Activate through the same authenticated
+    // route as the browser so setup waits for this site's daemon to accept requests.
+    const activated = await fetch(`${baseURL}/api/frontend-sessions/activate`, {
+      method: "POST", redirect: "error", headers: { cookie },
+    });
+    if (activated.status !== 204) throw new Error(`journeys globalSetup: assistant activation failed (${activated.status})`);
     console.log(`[isolated chat] ${CODEX_JOURNEY ? "Codex" : "Claude Code"} Local CLI; admin ${site.adminURL}; API ${site.apiURL}; site ${site.siteDir}`);
   }
 }
