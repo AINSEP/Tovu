@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { openDesktopChatStore } from "./desktop-chat-store.ts";
 
@@ -22,6 +23,13 @@ test("imports existing transcripts once and preserves new edits and deletions ac
   try {
     if (process.platform !== "win32") {
       assert.equal((await stat(path.join(userDataDir, "chats.db"))).mode & 0o077, 0);
+    }
+    // The published opener must retain WAL while the profile database is in use.
+    const reader = new DatabaseSync(path.join(userDataDir, "chats.db"), { readOnly: true });
+    try {
+      assert.equal(reader.prepare("PRAGMA journal_mode").get()?.journal_mode, "wal");
+    } finally {
+      reader.close();
     }
     assert.deepEqual(await first.store.loadMessages({ conversationId: "existing" }), [message]);
     await first.store.rename({ id: "existing", title: "Edited title" });

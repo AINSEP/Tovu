@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
-import Database from "better-sqlite3";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import {
   createSqliteConversationStore, SQLITE_CONVERSATION_LEDGER_TABLE, SQLITE_CONVERSATION_MIGRATIONS,
   type SqliteConversationDatabase,
 } from "@jini-ai/daemon/host/store/sqlite";
-import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
+import { openNodeSqliteClient, sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { openSqliteConnection } from "@jini-ai/db/sqlite";
 import { desktopJsonFile } from "./durable-json-file.ts";
@@ -25,7 +24,7 @@ export async function openDesktopChatStore(
   const filePath = path.join(userDataDir, "chats.db");
   // Set the file mode before SQLite opens it and before any transcript or WAL bytes exist.
   await (await open(filePath, "a", 0o600)).close();
-  const database = openSqliteConnection({ filePath, open: ({ filePath }) => new Database(filePath) });
+  const database = openSqliteConnection({ filePath, open: ({ filePath }) => openNodeSqliteClient(filePath) });
   const close = () => database.close();
   try {
     const kernel = sqliteKernel<SqliteConversationDatabase>({ source: database });
