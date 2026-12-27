@@ -100,9 +100,14 @@ function clearHoldSpace({ textarea }: { textarea: HTMLTextAreaElement }, _option
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** A bare Space press, outside composition and without modifiers. */
+function isBareSpace({ event }: { event: KeyboardEvent }): boolean {
+  if (event.key !== SPACE_KEY || event.isComposing) return false;
+  return !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
+}
+
 function handleSpaceKeyDown({ event, textarea, phaseRef, timerRef, callbacksRef }: HoldGesture & { event: KeyboardEvent; textarea: HTMLTextAreaElement }, _optional = {}) {
-  if (event.key !== SPACE_KEY || event.isComposing) return;
-  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  if (!isBareSpace({ event })) return;
   if (phaseRef.current !== "released") {
     event.preventDefault();
     return;

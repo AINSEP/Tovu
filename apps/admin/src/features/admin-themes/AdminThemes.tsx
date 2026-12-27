@@ -129,9 +129,7 @@ export function AdminThemeSchemeToggle({ useAdminLocaleHook = useAdminLocale, us
   const locale = useAdminLocaleHook();
   const picker = useAdminThemePickerHook({}, { port, env });
   const { scheme } = useAdminThemeStateHook({}, { root: env?.root });
-  const dark = scheme === "dark";
-  const next = dark ? "light" : "dark";
-  const theme = findAdminTheme({ id: picker.themeId ?? "" });
+  const { dark, next, canSwitch } = schemeToggleState({ scheme, picker });
   return (
     <>
       {picker.error && <span className="form-error" role="alert">
@@ -143,16 +141,31 @@ export function AdminThemeSchemeToggle({ useAdminLocaleHook = useAdminLocale, us
         aria-label={t({ locale, key: "Dark" })}
         aria-pressed={dark}
         title={t({ locale, key: dark ? "Light" : "Dark" })}
-        disabled={!picker.ready || !theme.schemes.includes(next)}
+        disabled={!canSwitch}
         onClick={() => picker.selectPreference({ preference: next })}
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true">
-          {dark
-            ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
-            : <path d="M20.5 15.1A9 9 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z" />}
-        </svg>
+        <SchemeIcon dark={dark} />
       </button>
     </>
+  );
+}
+
+/** Which scheme the toggle flips to, and whether the saved theme offers it. */
+function schemeToggleState({ scheme, picker }: { scheme: string; picker: { ready: boolean; themeId?: string | null } }) {
+  const dark = scheme === "dark";
+  const next = dark ? "light" : "dark";
+  const theme = findAdminTheme({ id: picker.themeId ?? "" });
+  return { dark, next, canSwitch: picker.ready && theme.schemes.includes(next) } as const;
+}
+
+/** A sun while dark (the way back to light), a moon otherwise. */
+function SchemeIcon({ dark }: { dark: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true">
+      {dark
+        ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
+        : <path d="M20.5 15.1A9 9 0 0 1 8.9 3.5 9 9 0 1 0 20.5 15.1Z" />}
+    </svg>
   );
 }
 

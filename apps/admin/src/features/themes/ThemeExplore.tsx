@@ -1038,16 +1038,30 @@ export function ThemeExplore({ useWiredThemeExploreThemeHook = useWiredThemeExpl
       <a href={siteUrl({ path: "/admin/themes" })}>{resolved.t("Themes")}</a>
     </div>
   );
-  return <ThemeExploreContent {...props} themeId={resolved.themeId} />;
+  return <ThemeExploreWithHooks {...props} themeId={resolved.themeId} />;
 }
+
+/** The editor's hook seams, each defaulted to its wired hook, handed on as required props. */
+function ThemeExploreWithHooks({
+  useThemeExploreHook = useWiredThemeExplore,
+  useThemeExplorePreviewHook = useThemeExplorePreview, useDevicePreviewDeviceHook = useDevicePreviewDevice, useThemeExploreFullscreenHook = useThemeExploreFullscreen, useTabBarKeyboardHook = useTabBarKeyboard, useCodeWrapHook = useCodeWrap,
+  ...props
+}: Omit<ThemeExploreProps, "useWiredThemeExploreThemeHook">) {
+  return <ThemeExploreContent {...props} useThemeExploreHook={useThemeExploreHook} useThemeExplorePreviewHook={useThemeExplorePreviewHook}
+    useDevicePreviewDeviceHook={useDevicePreviewDeviceHook} useThemeExploreFullscreenHook={useThemeExploreFullscreenHook}
+    useTabBarKeyboardHook={useTabBarKeyboardHook} useCodeWrapHook={useCodeWrapHook} />;
+}
+
+type ThemeExploreHooks = Required<Pick<ThemeExploreProps, "useThemeExploreHook" | "useThemeExplorePreviewHook" | "useDevicePreviewDeviceHook"
+  | "useThemeExploreFullscreenHook" | "useTabBarKeyboardHook" | "useCodeWrapHook">>;
 
 function ThemeExploreContent({
   themeId,
   pageId,
   fileId,
-  useThemeExploreHook = useWiredThemeExplore,
-  useThemeExplorePreviewHook = useThemeExplorePreview, useDevicePreviewDeviceHook = useDevicePreviewDevice, useThemeExploreFullscreenHook = useThemeExploreFullscreen, useTabBarKeyboardHook = useTabBarKeyboard, useCodeWrapHook = useCodeWrap,
-}: ThemeExploreProps) {
+  useThemeExploreHook,
+  useThemeExplorePreviewHook, useDevicePreviewDeviceHook, useThemeExploreFullscreenHook, useTabBarKeyboardHook, useCodeWrapHook,
+}: Pick<ThemeExploreProps, "themeId" | "pageId" | "fileId"> & ThemeExploreHooks) {
   const {
     detail,
     files,

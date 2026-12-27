@@ -76,6 +76,11 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
     chats.onMessagesChange({ messages });
   }
 
+  /** The pane's live turns when they belong to this pane, else the turns it opened with. */
+  function currentMessages(): ChatMessage[] {
+    return live.current?.paneKey === paneKey ? live.current.messages : initialMessages;
+  }
+
   async function onForkFromMessage({ sessionId, messageId }: { sessionId: string; messageId: string }) {
     if (pending.current) return;
     if (!isForkTarget({ sessionId, activeId, messageId })) return setError(FORK_UNAVAILABLE);
@@ -84,8 +89,7 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
     const isCurrent = () => pending.current === request;
     setError(null);
     try {
-      const messages = live.current?.paneKey === paneKey ? live.current.messages : initialMessages;
-      const plan = summarizeUpToMessage({ messages, messageId });
+      const plan = summarizeUpToMessage({ messages: currentMessages(), messageId });
       const sourceHref = adminHref({ routePath: hrefFor({ conversationId: sessionId }) });
       const conversation = await createSeededFork({
         port, plan, sourceHref, verifyOwnership: () => lookup({ id: sessionId }), isCurrent,

@@ -479,14 +479,20 @@ export function App({
   const contentEditor = useRef<AdminContentTarget | null>(null);
   return <AdminContentEditorContext.Provider value={contentEditor}>
     <AdminBootScopeContext.Provider value={{ principalId: session.user?.id ?? null, checking: session.checking }}>
-      {/* The drawer centring, dock auto-rail and table-label hooks are required shell inputs bound
-          here, at the host call site, so AdminShell never silently imports a default implementation. */}
+      {/* The drawer centring, dock auto-rail, table-label and shell state hooks are required shell inputs
+          bound here, at the host call site, so AdminShell never silently imports a default implementation. */}
       <AdminShell
         {...props}
         session={session}
         useDrawerCentring={useDrawerActiveItemCentring}
         useDockRail={useDockAutoRail}
         useTableLabels={useListTableCellLabels}
+        useShellAvailabilityHook={useShellAvailability}
+        useShellRouteHook={useShellRoute}
+        useShellDockChromeHook={useShellDockChrome}
+        useShellContentHook={useShellContent}
+        useShellLocaleHook={useShellLocale}
+        useCollapsibleNavGroupLabelsHook={useCollapsibleNavGroupLabels}
       />
     </AdminBootScopeContext.Provider>
   </AdminContentEditorContext.Provider>;
@@ -679,26 +685,27 @@ function AdminSidebar(props: {
 }
 
 function AdminShell({
-  useShellAvailabilityHook = useShellAvailability,
-  useShellRouteHook = useShellRoute,
-  useShellDockChromeHook = useShellDockChrome,
-  useShellContentHook = useShellContent,
+  useShellAvailabilityHook,
+  useShellRouteHook,
+  useShellDockChromeHook,
+  useShellContentHook,
   useDrawerCentring,
   useDockRail,
   useTableLabels,
-  useShellLocaleHook = useShellLocale,
-  useCollapsibleNavGroupLabelsHook = useCollapsibleNavGroupLabels, ...props }: (AppProps & { session: ReturnType<typeof useAdminSession> }) & {
-  useShellAvailabilityHook?: typeof useShellAvailability;
-  useShellRouteHook?: typeof useShellRoute;
-  useShellDockChromeHook?: typeof useShellDockChrome;
-  useShellContentHook?: typeof useShellContent;
-  /** Required seams for the drawer centring, dock auto-rail and table-label hooks (Jini shell
-   *  hooks), supplied by `App` — the host call site — rather than defaulted here. */
+  useShellLocaleHook,
+  useCollapsibleNavGroupLabelsHook, ...props }: (AppProps & { session: ReturnType<typeof useAdminSession> }) & {
+  /** Required seams for the shell's own state hooks, the drawer centring, dock auto-rail and
+   *  table-label hooks (Jini shell hooks), supplied by `App` — the host call site — rather than
+   *  defaulted here. */
+  useShellAvailabilityHook: typeof useShellAvailability;
+  useShellRouteHook: typeof useShellRoute;
+  useShellDockChromeHook: typeof useShellDockChrome;
+  useShellContentHook: typeof useShellContent;
   useDrawerCentring: typeof useDrawerActiveItemCentring;
   useDockRail: typeof useDockAutoRail;
   useTableLabels: typeof useListTableCellLabels;
-  useShellLocaleHook?: typeof useShellLocale;
-  useCollapsibleNavGroupLabelsHook?: typeof useCollapsibleNavGroupLabels; }) {
+  useShellLocaleHook: typeof useShellLocale;
+  useCollapsibleNavGroupLabelsHook: typeof useCollapsibleNavGroupLabels; }) {
   const { useDrawer, useLinkInterceptor, useChatDock, useAgentBridge } = resolveShellHooks(props);
 
   // `effectivePermissions` stays `undefined` until known — the nav filter and route gate below read

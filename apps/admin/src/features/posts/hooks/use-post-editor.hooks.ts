@@ -376,6 +376,18 @@ function schedulePendingContentPreviewSubmit(input: {
   return () => clearTimeout(timer);
 }
 
+/** A new post (no id yet) counts as unsaved for the leave guard, like an edited one. */
+function isUnsavedOrNew({ isDirty, post }: { isDirty: boolean; post: AdminPost | null }): boolean {
+  return isDirty || !post?.id;
+}
+
+/** Live content must not replace the editor while it holds edits, a request or an unresolved conflict. */
+function isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExternalVersion }: {
+  isDirty: boolean; saving: boolean; deleting: boolean; saveConflict: PostSaveConflict | null; pendingExternalVersion: unknown;
+}): boolean {
+  return isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null;
+}
+
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
   const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
@@ -1009,11 +1021,11 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // UI-subhook pass (2026-08-20) — the interaction layer, composed here so `PostEditor.tsx` reads
   // one controller instead of calling a second hook itself. See `use-post-editor-ui.hooks.ts`'s file
   // header for which handlers deliberately stayed OUT of this hook (and why).
-  const ui = usePostEditorUi({ save, setConfirmingDelete, setShowTemplateModal, dirty: isDirty || !post?.id, setConfirmingUnchangedSave, unchangedSaveHandlers });
+  const ui = usePostEditorUi({ save, setConfirmingDelete, setShowTemplateModal, dirty: isUnsavedOrNew({ isDirty, post }), setConfirmingUnchangedSave, unchangedSaveHandlers });
 
   usePostLiveContent({
     post: savedPost, routeId: postId, editor, mode: view, title, slug, author, showAuthor, bodyVersion,
-    dirty: isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null,
+    dirty: isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExternalVersion }),
     draft: autosave.recoverableDraft, consumed: consumedRecovery, restore: restoreRecoveredDraft,
   }, { ...port, readLocal: standingDraftLocalBackup.read, newToken: newLiveContentToken });
 

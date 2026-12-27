@@ -153,6 +153,12 @@ function useHeldBackRowActions(
  * @param optional.useConfirmation - Seam for Jini's `useConfirmRequest`; defaults to it.
  * @complexity O(themes) state; at most one approval dialog open (a second request denies the first).
  */
+/** A passing, name-free check with a digest and plan to approve, or `null`. */
+function restorableCheck({ check }: { check: HeldBackCheckResult | null | undefined }) {
+  if (!check?.passes || !check.digest || !check.approval || check.nameTaken) return null;
+  return { ...check, digest: check.digest, approval: check.approval };
+}
+
 export function useHeldBackThemes(
   required: { port: HeldBackThemesPort; t: Translate; onRestored: () => void },
   optional: { useConfirmation?: typeof useConfirmRequest } = {},
@@ -170,9 +176,9 @@ export function useHeldBackThemes(
   const actions = useHeldBackRowActions({ port, tRef, setRows, reload: load });
 
   async function requestRestore({ themeId }: { themeId: string }) {
-    const checked = rows[themeId]?.check;
+    const checked = restorableCheck({ check: rows[themeId]?.check });
     // No passing, name-free check means no digest to approve: nothing to ask the owner about.
-    if (!checked?.passes || !checked.digest || !checked.approval || checked.nameTaken) return;
+    if (!checked) return;
     const name = list.themes.find((theme) => theme.id === themeId)?.name ?? themeId;
     const t = tRef.current;
     const accepted = await approval.confirm({

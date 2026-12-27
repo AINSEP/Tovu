@@ -35,13 +35,18 @@ function ConvertStep({ controller, conversion }: PageBodyNoticeProps) {
   );
 }
 
+/** The last conversion's failure, when that conversion was for this page. */
+function conversionFailure({ result, pageId }: { result: PageHtmlConversion["result"]; pageId: unknown }) {
+  return result && result.pageId === pageId ? result.failure : null;
+}
+
 /**
  * Above the editor for a page whose text cannot be edited here (with the way to convert it), and for
  * a conversion that did not go through. `page-body-read-only` also hides the editing tabs (pages.css).
  */
 export function PageBodyNotice({ controller, conversion, readOnly }: PageBodyNoticeProps & { readOnly: boolean }) {
   const { t, page } = controller;
-  const failure = conversion.result?.pageId === page?.id ? conversion.result?.failure : null;
+  const failure = conversionFailure({ result: conversion.result, pageId: page?.id });
   if (!readOnly && !failure) return null;
   return (
     <div className={readOnly ? "notice warning page-body-read-only" : "notice warning"} role="status">
