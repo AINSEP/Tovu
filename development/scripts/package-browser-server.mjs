@@ -31,7 +31,7 @@ function checkRuntime({ executable }) {
   const incoming = execFileSync(executable, ["-p", identityScript], { encoding: "utf8", timeout: 5000 }).trim();
   const expected = [process.platform, process.arch, process.versions.node].join(" ");
   // Native dependencies were installed for the build host and its Node ABI.
-  if (incoming !== expected) throw new Error(`Expected a Node runtime matching the packaging host (${expected}); got ${incoming}.`);
+  if (incoming !== expected) throw new Error(`Expected a Node runtime matching the packaging host (${expected}). Found ${incoming}.`);
 }
 
 async function populateArchive({ archive, runtimeRoot, payload }) {

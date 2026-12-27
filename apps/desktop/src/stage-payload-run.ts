@@ -62,6 +62,7 @@ interface StageLayout {
   repoRoot: string;
   desktopDir: string;
   outDir: string;
+  serverOnly: boolean;
 }
 
 function fail({ message }: { message: string }, _options = {}): never {
@@ -353,8 +354,12 @@ function trimAndVerify({ layout, ports, manifest }: { layout: StageLayout; ports
   // BEFORE assertClosureComplete, deliberately: the closure is then verified against the tree that
   // actually ships, not against a fuller one the strip has yet to touch.
   const stripped = steps.stripNonRuntimeFiles({ outDir: layout.outDir });
-  // See `resolveTargets` for why this is the host unless TOVU_TARGET_ARCH says otherwise.
-  const targets = resolveTargets({ host: ports.host }, { platform: ports.env.TOVU_TARGET_PLATFORM, arch: ports.env.TOVU_TARGET_ARCH });
+  // The browser archive uses native dependencies for its own Node binary. Desktop cross-target
+  // environment overrides only apply to the Electron payload.
+  const targets = resolveTargets({ host: ports.host }, layout.serverOnly ? {} : {
+    platform: ports.env.TOVU_TARGET_PLATFORM,
+    arch: ports.env.TOVU_TARGET_ARCH,
+  });
   const pruned = asRefusal({ step: () => {
     const tally = steps.pruneNativePrebuilds({ outDir: layout.outDir, targets });
     steps.assertClosureComplete({ outDir: layout.outDir });
@@ -476,7 +481,7 @@ export function runStagePayload(
   { serverOnly = false }: { serverOnly?: boolean } = {},
 ): void {
   const layout: StageLayout = {
-    repoRoot, desktopDir,
+    repoRoot, desktopDir, serverOnly,
     outDir: path.join(desktopDir, "staging", serverOnly ? "browser-server-payload" : "tovu-payload"),
   };
   const manifest = assertSourcePreconditions({ layout, ports });
