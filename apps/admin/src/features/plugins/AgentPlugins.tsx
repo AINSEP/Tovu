@@ -18,13 +18,13 @@ import { useWiredAgentPluginMemory } from "./hooks/use-agent-plugin-memory.hooks
 import { useWiredAgentPlugins } from "./hooks/use-agent-plugins.hooks";
 import { defaultAgentPluginSurfacesPort } from "./hooks/agent-plugin-surfaces-dependencies.hooks";
 import { defaultAgentPluginInstallPort } from "./hooks/agent-plugin-install-dependencies.hooks";
-import { agentPluginDisplayName, isApiError, pluginRules } from "./rules";
+import { isApiError, pluginRules } from "./rules";
 import { agentPluginsScreenPort } from "./agent-plugin-uninstall-port";
 
 /** The shared inspector supplies the selected installed row and unmounts when it closes. */
 function PluginDetailsWithScreenEntry(props: ComponentProps<typeof AgentPluginDetailsModal>) {
   const { plugin } = props;
-  useAgentScreenEntry({ entry: { id: plugin.pluginId, kind: "agent-plugin", title: agentPluginDisplayName(plugin) } });
+  useAgentScreenEntry({ entry: { id: plugin.id, kind: "agent-plugin", title: plugin.displayName } });
   return <AgentPluginDetailsModal {...props} />;
 }
 
