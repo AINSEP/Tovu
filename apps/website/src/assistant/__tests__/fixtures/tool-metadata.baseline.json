@@ -16,10 +16,10 @@
     "content_stats": "count number posts pages articles statistics word length average percentage chart breakdown how many of stats words long pie",
     "analytics_list_recent_hits": "analytics traffic visitors visits views page views hits who visited popular pages referrers where from recent",
     "system_get_mail_status": "email mail not arriving didn't get email sending configured smtp provider delivery magic link",
-    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500 module health modules telemetry export status supervised daemon restart readiness",
+    "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500 module modules health telemetry export status assistant daemon readiness module health modules telemetry export status supervised daemon restart readiness",
     "taxonomy_get_assigned_terms": "assigned tags categories content post page collection item labels list show which does this have terms of",
     "media_list_providers": "image video generation provider list configured saved credential key setup connection models which ai set up api available providers images videos",
-    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback email API mail delivery provider key",
     "identity_policy_list_permissions": "policy permissions permission rows grants resource constraints role access privileges what can role do inspect list read",
     "sites_list": "local sites computer clients registry list folders serving active current queued pending restart switching disabled",
     "publish_content_disconnect": "disconnect publishing live site connected destination stop computer forget grant undo connection",
@@ -259,7 +259,7 @@
     "assistant_render_ui": "render show display draw chart graph table dashboard visualize results inline chat put a here me build view embed in",
     "pages_read_html": "page HTML source code view read existing current markup body editable sections version theme content regions region handles what is on the show",
     "pages_write_html": "custom page HTML build design landing entire whole body rewrite replace restructure add remove sections code write create new a full complete rewriting redo start over from scratch the section",
-    "pages_write_region": "section region block hero headline banner call to action pricing footer copy edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
+    "pages_write_region": "section region block hero headline banner call to action pricing footer edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
     "pages_move_region": "move reorder rearrange reposition page blocks sections sequence swap before after above below moving reordering rearranging order ordering position places higher lower up down earlier later top bottom first last",
     "deployment_get_static_publish_status": "publish deployment job progress timeout finished uploaded files did it land status result",
     "deployment_get_static_publish_capabilities": "can I publish yet ready deploy hosting connected status providers hosts where static host",
@@ -328,7 +328,7 @@
     "site_share_list": "list site exports shares links archive downloads",
     "site_share_revoke": "revoke remove delete site export share link",
     "theme_import_local_file": "theme import local file folder drop tovuize font woff woff2 ttf otf image logo icon favicon binary asset copy",
-    "tool_gaps_list": "audit tool gaps missing unavailable fallback capability assistant history review tools",
+    "tool_gaps_list": "audit tool gaps missing unavailable fallback capability assistant history review tools bash shell file direct edit write",
     "consent_get_settings": "cookie settings banner consent current draft published privacy",
     "consent_get_readiness": "cookies readiness banner cookie consent preview dry run trackers scripts categories placement",
     "consent_explain_blocked": "blocked scripts trackers cookie consent iframe fonts why paused",
@@ -362,7 +362,6 @@
     "project_keys_list": "project keys saved credentials used sites attach",
     "project_key_use": "apply use attach detach project saved key stop using site",
     "site_restart": "restart site provider settings apply",
-    "observability_send_test_error": "observability telemetry test error analytics delivery",
     "image_transform": "image photo logo icon favicon resize scale crop rotate flip convert WebP PNG JPEG thumbnail social sizes picture ico avif og 1200x630 apple-touch compress optimize",
     "files_copy": "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private custom overwrite rename save document markdown pdf docx brand",
     "page.find_elements": "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate",
@@ -404,7 +403,49 @@
     "assistant_demo_image": "demo sample example image picture preview render display test chat",
     "custom_credential_write_files": "commit repository files",
     "chat_list_pending_attachments": "chat conversation message list attached attachments uploads current file names ids references",
-    "taxonomy_unassign_terms": "remove unassign detach take off tag category label term post page collection"
+    "taxonomy_unassign_terms": "remove unassign detach take off tag category label term post page collection",
+    "assistant_get_key_status": "assistant own ai key visitor chat model status",
+    "assistant_get_subagents_status": "subagents agent behavior delegate prefer subagents permission status",
+    "deployment_get_publish_history": "publish history past publishes deploy history deployments log when was the site last published",
+    "deployment_verify_publish_credential": "verify check publishing host accepts saved key",
+    "fs_files_get_custom_root": "which extra custom folder root setting for file access",
+    "members_enable": "member enable unblock unban reactivate restore access",
+    "newsletter_import_subscriptions": "import bulk many subscribers members newsletter batch",
+    "observability_change_warning_settings": "warning limits threshold sensitivity loop busy processor memory freezes settings",
+    "observability_clear_trace": "clear delete reset trace history timings performance data",
+    "observability_read_ai_runs": "ai runs agent model tokens retries slow reply",
+    "observability_read_ai_totals": "ai totals usage by model token",
+    "observability_read_crashes": "crash crashed closed by itself killed",
+    "observability_read_error": "error id reference look up one error",
+    "observability_read_error_groups": "errors failures exceptions what is broken",
+    "observability_read_error_occurrences": "error occurrences stack when did it fail",
+    "observability_read_examples": "examples occurrences samples of a request or query",
+    "observability_read_export_status": "export sentry opentelemetry sending monitoring service",
+    "observability_read_freezes": "freeze hang unresponsive stuck",
+    "observability_read_job_totals": "queue size backlog job counts",
+    "observability_read_jobs": "jobs queue background work stuck job",
+    "observability_read_launches": "launches restarts versions ended unexpectedly",
+    "observability_read_losses": "lost records dropped records missing data incomplete counts",
+    "observability_read_page_paint_totals": "page speed slow first contentful paint interaction",
+    "observability_read_page_paints": "page views paint layout shift",
+    "observability_read_process_memory": "memory leak growth heap buffers per process",
+    "observability_read_resource_samples": "memory processor cpu readings",
+    "observability_read_resource_series": "memory over time cpu usage growing",
+    "observability_read_slowest": "slowest slow request trace waterfall bottleneck page load query",
+    "observability_read_startup_steps": "startup launch time slow to start",
+    "observability_read_timings": "slow performance latency timings percentiles p95 duration speed how long",
+    "observability_read_trace_spans": "trace spans waterfall steps",
+    "observability_read_warning_settings": "warning limits current threshold sensitivity expected names on off",
+    "observability_read_warnings": "warning loop runaway busy processor memory growth",
+    "observability_run_self_test": "observability self-test verify error saving masking secrets",
+    "plugins_preview_before_save": "preview what a plugin would add to a draft before saving",
+    "publish_content_list_peers": "destinations peers saved sites connected targets",
+    "skills_list": "list show installed skills enabled disabled",
+    "skills_set_enabled": "turn skill on off enable disable installed skill",
+    "skills_uninstall": "uninstall remove delete installed skill",
+    "system_get_deployment_overview": "runtime mode production default password environment variables database storage paths",
+    "system_get_site_key_status": "site key encryption key source file environment healthy missing mismatch status",
+    "theme_save_original": "save store keep theme files as its original baseline for reset"
   },
   "queries": {
     "system_get_deployment_overview": [
@@ -2205,6 +2246,7 @@
     ],
     "comments_set_provider": [
       "Switch my comments provider.",
+      "Set up spam checking for comments.",
       "Turn off public comments by disabling the provider.",
       "Enable built-in comments for my website."
     ],
@@ -2372,6 +2414,7 @@
       "Look up the status of a specific comment by id."
     ],
     "content_duplicate": [
+      "Copy this page.",
       "Make a draft copy of this existing page.",
       "Duplicate this form so I can start from the same fields.",
       "Use the same picture in a new library entry with different alt text."
@@ -2472,6 +2515,26 @@
       "Which workspace is this session connected to?",
       "List the workspaces I can access from here.",
       "Is another workspace available to switch to?"
+    ],
+    "admin.publish_content": [
+      "What changes are waiting to be published?",
+      "Show the unpublished changes."
+    ],
+    "deployment_get_publish_history": [
+      "When did I last publish or deploy?"
+    ],
+    "members_enable": [
+      "Can you re-enable this member?",
+      "Unblock this subscriber so they can sign in again.",
+      "I disabled a member by mistake, can you undo it?",
+      "How do I give a suspended member their access back?",
+      "Please reactivate this member's account."
+    ],
+    "page.navigate": [
+      "Open this page.",
+      "Open a page by name.",
+      "Open the settings page.",
+      "Open the home page."
     ]
   },
   "approvals": {
@@ -4559,8 +4622,6 @@
     "site_storage_cleanup",
     "site_update_apply",
     "sites_delete_trashed_site",
-    "sites_set_home",
-    "sites_update_config",
     "skills_uninstall",
     "source_control_delete_credential",
     "source_control_execute_commit",
@@ -4574,17 +4635,8 @@
     "trash_item",
     "trash_purge_item",
     "visitor_tool_configure",
-    "site_restart",
-    "fs_write_files",
-    "image_transform",
-    "files_copy",
-    "theme_duplicate",
-    "commerce_resolve_unknown",
-    "site_update_apply",
-    "site_storage_cleanup",
-    "sites_delete_trashed_site",
-    "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "webhooks_delete_subscription",
+    "widgets_trash_instance"
   ],
   "secretForms": {
     "credential_save": {
@@ -4697,7 +4749,8 @@
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back",
-    "markup_review_response"
+    "markup_review_response",
+    "skills_uninstall"
   ],
   "exchangeOnlyIds": [
     "newsletter_import_subscriptions",
