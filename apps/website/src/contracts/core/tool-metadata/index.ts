@@ -121,6 +121,14 @@ const fsReadFileSearch = {
   ],
 } as const;
 
+const serverLogs = server_logs.system_read_server_logs;
+/** Tovu's server-logs tool also reports module health, telemetry export and daemon restart readiness
+ * (`includeStatus`, admin-operations.ts). Its description names that after the structured sections,
+ * which search does not index, so the host states the same words as search vocabulary. */
+const serverLogsSearch = {
+  keywords: `${serverLogs.search.keywords} module health modules telemetry export status supervised daemon restart readiness`,
+} as const;
+
 /** Callback identifier for an already parked markup review. It is never registered as a callable tool. */
 export const MARKUP_REVIEW_RESPONSE_ID = 'markup_review_response';
 
@@ -189,7 +197,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'routines', tools: routines },
   { domain: 'search', tools: search },
   { domain: 'seo', tools: seo },
-  { domain: 'server-logs', tools: server_logs },
+  { domain: 'server-logs', tools: { ...server_logs, system_read_server_logs: { ...serverLogs, search: serverLogsSearch } } },
   { domain: "admin-operations", tools: operationsMetadata },
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: settings },
