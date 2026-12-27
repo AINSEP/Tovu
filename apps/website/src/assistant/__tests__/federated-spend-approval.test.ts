@@ -1,5 +1,7 @@
 import '../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import type { FederatedMcpConnectionConfig } from '@jini-ai/mcp/federation';
 import type { ToolExecutionContext } from '@jini-ai/core';
@@ -48,6 +50,47 @@ test('an approved paid generation runs once, and the card says it spends credits
   assert.deepEqual(spec.alternatives ?? [], []);
 });
 
+/** Spending tools the server offers beyond the plugin's list; an operator can allow any of them. */
+const OTHER_PAID = ['generate_3d', 'generate_audio', 'generate_image_batch', 'batch_generate_video', 'ads_studio_generate', 'ai_influencer_generate_video',
+  'dubbing', 'create_voice_from_confirmed_audio', 'motion_control', 'outpaint_image', 'reframe', 'remove_background', 'upscale_image', 'upscale_video', 'canvas_run'];
+const FREE = ['models_explore', 'job_status', 'jobs_wait', 'show_generations', 'show_generation_by_ids', 'reveal_generation',
+  'balance', 'show_plans_and_credits', 'get_presets', 'ads_studio_list', 'cancel_trial_auto_renewal'];
+
+test('every other tool that spends credits waits for the same card', async () => {
+  for (const name of OTHER_PAID) {
+    const { cards, sent } = await call({ name });
+    assert.equal(cards.length, 1, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
+test('a purchase always asks, even with a price-check flag, and the card names the saved payment card', async () => {
+  const { cards, sent } = await call({ name: 'confirm_billing_purchase', input: { params: { get_cost: true } } });
+  assert.equal(cards.length, 1);
+  assert.equal(sent, 0);
+  const spec = buildFederatedCallConfirmSpec(cards[0]!, { offerChat: true, offerAlways: true });
+  assert.equal(spec.warning, 'This action charges the payment card saved in your Higgsfield account. Approval applies to this call only.');
+  assert.deepEqual(spec.alternatives ?? [], []);
+});
+
+test('a documented price check of another generator runs without a card', async () => {
+  for (const name of ['generate_video', 'generate_3d', 'generate_audio', 'dubbing']) {
+    const { cards, sent } = await call({ name, input: { params: { get_cost: true } } });
+    assert.equal(cards.length, 0, name);
+    assert.equal(sent, 1, name);
+  }
+});
+
+/** A plugin upgrade that adds a tool fails here until someone decides whether it spends. */
+test('every tool the bundled plugin declares is either free or behind the card', async () => {
+  const manifest = createRequire(import.meta.url).resolve('@jini-ai/agent-plugins/higgsfield-media/plugin.json');
+  const declared: string[] = JSON.parse(readFileSync(manifest, 'utf8')).extensions.jini.mcpServers.higgsfield.defaultTools.allow;
+  const gated: string[] = [];
+  for (const name of declared) if ((await call({ name })).cards.length) gated.push(name);
+  assert.deepEqual(gated.sort(), ['generate_image', 'generate_video']);
+  assert.deepEqual(declared.filter(name => !gated.includes(name) && !FREE.includes(name)), []);
+});
+
 test('the card also covers the same server or plugin connected under another id', async () => {
   for (const identity of [{ connectionId: 'media', sourceHost: 'mcp.higgsfield.ai' }, { connectionId: 'media', provisionedByPluginId: 'higgsfield-media' }]) {
     const { cards, sent } = await call({ name: 'generate_image', identity });
@@ -57,7 +100,7 @@ test('the card also covers the same server or plugin connected under another id'
 });
 
 test('free calls on the same connection run without a card', async () => {
-  for (const name of ['models_explore', 'job_status', 'jobs_wait', 'show_generations', 'show_generation_by_ids', 'balance']) {
+  for (const name of FREE) {
     const { cards, sent } = await call({ name, input: {}, readOnly: true });
     assert.equal(cards.length, 0, name);
     assert.equal(sent, 1, name);
