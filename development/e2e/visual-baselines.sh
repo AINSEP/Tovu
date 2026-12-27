@@ -27,7 +27,7 @@ mkdir "$modules/root" "$modules/admin" "$modules/client"
 # This amd64 image contains the fonts and browsers for Playwright 1.61.1.
 image=mcr.microsoft.com/playwright@sha256:cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6
 docker run --rm --platform linux/amd64 --init --shm-size=1g \
-  --user "$(id -u):$(id -g)" --env npm_config_cache=/tmp/visual-npm-cache \
+  --user "$(id -u):$(id -g)" --env CI --env npm_config_cache=/tmp/visual-npm-cache \
   --mount "type=bind,source=$repo_root,target=/repo" \
   --mount "type=bind,source=$modules/root,target=/repo/node_modules" \
   --mount "type=bind,source=$modules/admin,target=/repo/apps/admin/node_modules" \

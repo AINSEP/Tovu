@@ -57,5 +57,6 @@ export default createIsolatedJourneySite({ suite: "journeys-mobile" }, { databas
     // List pages only: the 414 run catches card layouts that only break at a wider phone.
     { name: "phone-414", use: LARGE_PHONE, grep: /@list/ },
   ],
-  webServer: isolatedJourneyWebServers({ site }),
+  // Cold builds share this startup allowance, including on amd64-emulated hosts.
+  webServer: isolatedJourneyWebServers({ site }).map(server => ({ ...server, timeout: 300_000 })),
 }));
