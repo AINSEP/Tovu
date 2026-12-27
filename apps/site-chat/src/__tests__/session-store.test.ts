@@ -303,7 +303,7 @@ describe("real-sessionStorage-bound store methods", () => {
 
     const blocked = new JSDOM("");
     const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
-    assert.ok(original);
+    assert.ok(original, "The original session exists before it is replaced");
     // An opaque origin denies access before the storage methods can run.
     Object.defineProperty(globalThis, "sessionStorage", {
       configurable: true,

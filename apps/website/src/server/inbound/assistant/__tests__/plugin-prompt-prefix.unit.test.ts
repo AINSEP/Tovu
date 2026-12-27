@@ -121,7 +121,7 @@ test("first-turn redesign retains the required plugin instruction when optional 
   });
   const selection = (captured as { argvPromptVariants?: { candidates: readonly { id: string; prompt: string }[] } }).argvPromptVariants;
   const base = selection?.candidates.find(candidate => candidate.id === "base");
-  assert.ok(base);
+  assert.ok(base, "The base prompt is available for prefix comparison");
   assert.match(selection?.candidates.find(candidate => candidate.id === "full")?.prompt ?? "", /OPTIONAL/);
   assert.doesNotMatch(base.prompt, /OPTIONAL|CATALOG/);
   assert.match(base.prompt, /Load ui-ux-design and tovu-theme before building/);

@@ -85,7 +85,7 @@ test("concurrent boots rebuild an empty navigation index without a uniqueness er
 
   assert.deepEqual(failures.filter(message => message.startsWith("rebuildNavLocationBindings")), []);
   const [firstBoot] = boots;
-  assert.ok(firstBoot);
+  assert.ok(firstBoot, "The first navigation boot produces dependencies");
   assert.deepEqual(await firstBoot.navLocationBindingRepo.findByLocation({ workspaceId, locationKey: "header" }), {
     workspaceId, locationKey: "header", menuId: "main-menu",
     boundAt: clock.nowIso(),

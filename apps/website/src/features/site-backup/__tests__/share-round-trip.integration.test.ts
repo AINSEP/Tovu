@@ -203,7 +203,7 @@ test("a multi-megabyte export uploads and restores its complete asset", async (t
   h.files.set(assetPath, asset);
   const { archive } = await h.prepareProductionShare();
   // Incompressible bytes exercise a real upload size, even when the ZIP writer compresses.
-  assert.ok(archive.length >= asset.length);
+  assert.ok(archive.length >= asset.length, "The backup archive includes at least the asset payload");
 
   const { uploadId } = await h.backend.upload({ principalId: "recipient", archive });
   const pending = await h.backend.importBackup({ principalId: "recipient", source: { uploadId } });
@@ -211,7 +211,7 @@ test("a multi-megabyte export uploads and restores its complete asset", async (t
   await h.backend.completeOwner({ principalId: "recipient", importId: pending.importId, adminPassword: OWNER_PASSWORD });
 
   const [restored] = h.workspace.registry({}).list({});
-  assert.ok(restored);
+  assert.ok(restored, "The restored backup contains the asset");
   const bytes = fs.readFileSync(path.join(restored.path, assetPath));
   assert.equal(bytes.length, asset.length);
   assert.equal(createHash("sha256").update(bytes).digest("hex"), createHash("sha256").update(asset).digest("hex"));

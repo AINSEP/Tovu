@@ -29,7 +29,7 @@ test('direct script loads independently while declared script still waits for co
 
   const theme = f.deps.themes[0];
   const html = renderStaticPage({ theme, pageId: 'index' });
-  assert.ok(html && html.includes(local));
+  assert.ok(html && html.includes(local), "The rendered theme includes the local markup");
   const { head, body } = renderBanner({ mode: 'jini', copy: {},
     client: { contract: 1, policy: 'test', regionMode: 'opt-in', scripts: theme.manifest.scripts } });
   // Observe real script requests without making a network connection.
@@ -49,7 +49,7 @@ test('direct script loads independently while declared script still waits for co
     dom.window.eval(readFileSync(new URL(import.meta.resolve(`@jini-ai/cookie-consent/${asset}`)), 'utf8'));
   }
   const api = dom.window.jiniConsent;
-  assert.ok(api);
+  assert.ok(api, "The preview fixture exposes its API binding");
   const { allowed } = await api.set({ action: 'reject' });
   assert.equal(allowed.analytics || allowed.functional || allowed.marketing, false);
   assert.deepEqual(scriptRequests(), [raw]);
@@ -81,7 +81,7 @@ test('an edit warns about script and iframe tags in the resulting source', async
   const f = themeBatchFixture(t, { files: { 'home.liquid': source } });
   assertConsentWarning(await approve(f, 'theme_edit_file', edit('home.liquid', 'player', '/video.example/player')));
   assert.equal(f.read('home.liquid'), '<iframe src="//video.example/player"></iframe>');
-  assert.ok(existsSync(join(f.themeDir, '.trash')));
+  assert.ok(existsSync(join(f.themeDir, '.trash')), "The removed markup is retained in theme Trash");
 });
 
 test('other markup extensions preserve external script tags and warn', async t => {

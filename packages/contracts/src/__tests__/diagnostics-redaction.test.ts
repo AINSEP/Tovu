@@ -90,7 +90,7 @@ test("independent incidents retain the failure message and code on a fresh error
 
   const copy = independentIncidentError({ error });
 
-  assert.ok(copy instanceof Error);
+  assert.ok(copy instanceof Error, "Redaction preserves the error type");
   assert.notStrictEqual(copy, error);
   assert.notStrictEqual(copy, independentIncidentError({ error }));
   assert.equal(copy.message, error.message);
@@ -106,7 +106,7 @@ test("redaction keeps an approved failure code alongside the redacted message", 
 
   assert.notStrictEqual(out, error);
   assert.match(out.message, /^Unable to write the export for /);
-  assert.ok(!out.message.includes(SECRET));
+  assert.ok(!out.message.includes(SECRET), "The redacted error message contains no secret");
   assert.equal(Reflect.get(out, "code"), "ENOSPC");
 });
 

@@ -42,5 +42,5 @@ test("tovu export disables forms that need a server and warns about each page", 
 
   const html = await readFile(path.join(out, "about/index.html"), "utf8");
   assert.doesNotMatch(html, /\baction=|method="post"/);
-  assert.ok(errors.some(line => line.includes("dropped action on /about: /forms/contact/submit (needs-server)")));
+  assert.ok(errors.some(line => line.includes("dropped action on /about: /forms/contact/submit (needs-server)")), "The export reports the form action it dropped");
 });

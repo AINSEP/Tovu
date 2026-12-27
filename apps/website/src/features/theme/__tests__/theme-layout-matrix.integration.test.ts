@@ -90,19 +90,19 @@ for (const layout of layouts) {
     await deps.siteTitleReady;
     // The seeded Home page takes precedence over the theme's index until it is unpublished.
     const seededHome = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: "/" });
-    assert.ok(seededHome);
+    assert.ok(seededHome, "The layout fixture has a seeded homepage");
     await deps.postRepo.save({ ...seededHome, status: "draft" });
     deps.themes = [theme];
     deps.themesDir = fixture.themesRoot;
     const presentation = await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId });
-    assert.ok(presentation);
+    assert.ok(presentation, "The layout fixture has presentation settings");
     await deps.presentationRepo.save({ ...presentation, activeThemeId: THEME_ID });
     await assertExplore({ t, deps, fixture });
     const report = await exportSite({ routeDeps: deps, outputDir: fixture.outputDir, includeThemePreviews: false });
     const home = report.routes.succeeded.find((route) => route.path === "/");
     assert.ok(home, JSON.stringify(report.routes.failed));
     assert.match(readFileSync(path.join(fixture.outputDir, home.outputFile), "utf8"), /Fixture home/);
-    assert.ok(report.unreferencedThemeFiles.includes(fixture.hidden));
+    assert.ok(report.unreferencedThemeFiles.includes(fixture.hidden), "The export reports the unreferenced theme asset");
     for (const used of [fixture.index, layout.css, fixture.script]) {
       assert.ok(!report.unreferencedThemeFiles.includes(used), `${used} is used by the exported home`);
     }
@@ -113,8 +113,8 @@ for (const layout of layouts) {
     const generated = generateStaticPortabilityIndex({ themeDir: fixture.themeDir, id: THEME_ID });
     assert.equal(generated.status, "written");
     const portable = readFileSync(generated.path, "utf8");
-    assert.ok(portable.includes(NAV));
-    assert.ok(portable.includes(`href="${layout.css}"`));
-    assert.ok(portable.includes(`src="${fixture.script}"`));
+    assert.ok(portable.includes(NAV), "The portable page contains the authored navigation");
+    assert.ok(portable.includes(`href="${layout.css}"`), "The portable page references the layout stylesheet");
+    assert.ok(portable.includes(`src="${fixture.script}"`), "The portable page references the authored script");
   });
 }

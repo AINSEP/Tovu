@@ -139,7 +139,7 @@ test("the executor returns safe reconnect instructions for an expired federated 
   });
   const registry = createToolRegistry({});
   const [registration] = registrations;
-  assert.ok(registration);
+  assert.ok(registration, "The host policy registers the federated tool");
   registry.register(registration);
   const executor = createToolExecutor({ registry });
 

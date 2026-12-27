@@ -146,13 +146,13 @@ test("a page update captures extension metadata for undo", async () => {
   await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock },
     input: { workspaceId: WS, id, title: "Before", kind: "page" } });
   const prior = await deps.postRepo.findById({ workspaceId: WS, id });
-  assert.ok(prior);
+  assert.ok(prior, "The page has a revision before applying the route write");
   await deps.postRepo.saveIfVersion({ record: { ...prior, ext, version: prior.version + 1 }, ifVersion: prior.version });
   const capture = await callDirect(app, "put", "/api/admin/v1/workspaces/:workspaceId/pages/:pageId",
     { params: { workspaceId: WS, pageId: id }, body: { title: "After", slug: prior.slug, bodyJson: VALID_BODY_JSON, status: "draft", expectedVersion: prior.version + 1 } });
   assert.equal(capture.statusCode, 200, JSON.stringify(capture.jsonBody));
   const [change] = await deps.changeSets.listByWorkspace({ workspaceId: WS });
-  assert.ok(change);
+  assert.ok(change, "The route write creates a page change record");
   const saved = await deps.changeSets.findById({ workspaceId: WS, id: change.id });
   assert.deepEqual(saved?.items[0]?.inversePayload?.ext, ext);
 });

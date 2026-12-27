@@ -134,7 +134,7 @@ test('both authoring tools explain when the server supplies the consent loader',
   const tools = getThemesAgentToolCatalog();
   for (const name of ['theme_write_file', 'theme_edit_file']) {
     const tool = tools.find(candidate => candidate.name === name);
-    assert.ok(tool);
+    assert.ok(tool, "The theme consent tool is registered");
     assert.match(tool.description, /when consent is enabled, the server adds the consent loader/i);
   }
 });

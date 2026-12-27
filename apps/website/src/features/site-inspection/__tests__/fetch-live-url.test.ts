@@ -43,7 +43,7 @@ test("an unpublished site returns a local preview instruction without making a l
     workspaceId: "w", authorize: async () => ({ allowed: true, reason: "matched" }),
   } as unknown as Parameters<typeof buildSiteInspectionRegistrations>[0], { httpClient: deps.httpClient, listKnownOrigins: async () => [] })
     .find(tool => tool.descriptor.id === "fetch_live_url");
-  assert.ok(registration);
+  assert.ok(registration, "The live URL tool is registered");
 
   for (const input of [{ path: "/hours" }, { path: "/hours", origin }]) {
     const result = await registration.handler({

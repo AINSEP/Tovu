@@ -38,7 +38,7 @@ test("a persistent daemon uses the site's settings, session, approval and audit 
 
   assert.equal(await core.conversationToolApprovals.has(key), false);
   await core.conversationToolApprovals.grant({ key, grantedAt: server.clock.nowIso() });
-  assert.ok(server.conversationToolApprovals);
+  assert.ok(server.conversationToolApprovals, "The memory server binds conversation tool approvals");
   assert.equal(await server.conversationToolApprovals.has(key), true);
   assert.equal(await core.conversationToolApprovals.has({ ...key, principalId: "other-person" }), false);
 

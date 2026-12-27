@@ -644,7 +644,7 @@ test("shutdown waits for queued command beacons before closing the store", async
   try {
     await flush();
     assert.deepEqual(counts, [0, 1]);
-    assert.ok(h.handles[0]?.open);
+    assert.ok(h.handles[0]?.open, "The routine opens its first daemon handle");
   } finally {
     gate.resolve();
     await closing;

@@ -298,7 +298,7 @@ test("provider selection can be turned off and back on without clearing saved ke
     const apiKey = `fixture-secret-${providerId}`;
     const response = await put(baseUrl, CREDENTIAL_PATH, cookie, { providerId, apiKey });
     assert.equal(response.status, 200);
-    assert.ok(!(await response.text()).includes(apiKey));
+    assert.ok(!(await response.text()).includes(apiKey), "The credential route does not return the saved API key");
   }
   const selected = async (path: string) => {
     const response = await get(baseUrl, path, cookie);

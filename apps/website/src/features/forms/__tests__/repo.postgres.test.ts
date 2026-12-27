@@ -135,7 +135,7 @@ test("postgres: a blocked form update checks its version again after the first w
   });
   const result = await settled;
   assert.equal(result.saved, false);
-  assert.ok(result.error instanceof RecordVersionConflictError);
+  assert.ok(result.error instanceof RecordVersionConflictError, "A stale form write returns a record version conflict");
   assert.equal(result.error.currentVersion, 2);
 
   const stored = await secondRepo.findById({ workspaceId: WS, id: original.id });

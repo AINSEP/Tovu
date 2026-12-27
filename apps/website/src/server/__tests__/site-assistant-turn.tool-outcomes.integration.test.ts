@@ -295,6 +295,6 @@ test("one visitor run counts the latest usage per provider request across a tool
   assert.equal(metrics.length, 1, "one measurement for the logical run, including its tool continuation");
   const { input, options } = metrics[0]!;
   assert.equal(input.name, "agent.run.duration");
-  assert.ok(Number.isFinite(input.value) && input.value >= 0);
+  assert.ok(Number.isFinite(input.value) && input.value >= 0, "The emitted metric value is finite and nonnegative");
   assert.deepEqual(options, { kind: "histogram", unit: "ms", attributes: { surface: "visitor", outcome: "completed" } });
 });

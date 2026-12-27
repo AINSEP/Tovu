@@ -112,7 +112,7 @@ test("a large post read preserves metadata and only returns the full document on
   assert.equal(compact.post.bodyJson, undefined);
   assert.equal(compact.post.bodyOmitted, true);
   assert.match(compact.post.excerpt ?? "", /^Excerpt text/);
-  assert.ok(Buffer.byteLength(JSON.stringify(compact)) < 10_000);
+  assert.ok(Buffer.byteLength(JSON.stringify(compact)) < 10_000, "The compact post response fits its byte budget");
   const full = await card.handler(context({ ...input, includeBody: true })) as { post: { bodyJson: unknown } };
   assert.deepEqual(full.post.bodyJson, bodyJson);
 });
