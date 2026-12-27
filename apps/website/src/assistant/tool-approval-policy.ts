@@ -118,19 +118,22 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
 /** `spend` is a remote call that uses up the connected account's paid credits. */
 export type FederatedApprovalClass = ToolApprovalClass | 'spend';
 
-/** No MCP hint declares cost, so each vendor's paid tools are listed. A connection matches by the
- * server it reaches or the plugin that provisioned it, never by the name an operator gave it.
- * `priceOnly` tools document `params.get_cost: true` as a quote that submits nothing. */
+/** No MCP hint declares cost, so each vendor's spending tools are listed here. A connection matches by
+ * the server it reaches or the plugin that provisioned it, never by the name an operator gave it.
+ * `paid` covers every `generate` tool (image, video, audio, 3D, batch, studio) and the named editors and
+ * purchase, including ones only an operator can allow. `priceOnly` tools document `params.get_cost: true`
+ * as a quote that submits nothing. */
 const METERED_SERVERS = [{
   host: 'mcp.higgsfield.ai', pluginId: 'higgsfield-media',
-  paid: new Set(['generate_image', 'generate_video']), priceOnly: new Set(['generate_image']),
+  paid: /(^|_)generate(_|$)|^(dubbing|create_voice_from_confirmed_audio|motion_control|outpaint_image|reframe|remove_background|upscale(_image|_video)?|canvas_run|confirm_billing_purchase)$/,
+  priceOnly: new Set(['generate_image', 'generate_video', 'generate_3d', 'generate_audio', 'dubbing']),
 }];
 
 type ConnectionIdentity = { sourceHost?: string | undefined; provisionedByPluginId?: string | undefined };
 
 function spendsCredits({ connection, name, args }: { connection: ConnectionIdentity; name: string; args: Record<string, unknown> }, _options = {}): boolean {
   const server = METERED_SERVERS.find(entry => entry.host === connection.sourceHost || entry.pluginId === connection.provisionedByPluginId);
-  if (!server?.paid.has(name)) return false;
+  if (!server?.paid.test(name)) return false;
   const params = { value: args.params };
   return !(server.priceOnly.has(name) && isNonArrayRecord(params) && params.value.get_cost === true);
 }

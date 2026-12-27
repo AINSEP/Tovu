@@ -23,9 +23,15 @@ export const TOVU_MCP_CLIENT_INFO = { name: "tovu-assistant", version: "0.1.0" }
 /** Persisted approval hash domain: keep these bytes stable for existing stored grants. */
 export const TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN = "g3-approval-v2";
 
+function spendWarning({ remoteName, connectionLabel }: FederatedPolicyConfirmationRequest): string {
+  const cost = remoteName === "confirm_billing_purchase"
+    ? `charges the payment card saved in your ${connectionLabel} account` : `spends credits from your ${connectionLabel} account`;
+  return `This action ${cost}. Approval applies to this call only.`;
+}
+
 // Mandatory per-call approval also sets destructive for actions that do not delete data.
 function actionWarning(request: FederatedPolicyConfirmationRequest): string | undefined {
-  if (request.approvalClass === "spend") return `This action spends credits from your ${request.connectionLabel} account. Approval applies to this call only.`;
+  if (request.approvalClass === "spend") return spendWarning(request);
   const action = request.approvalClass === "publish" ? "publishes, unpublishes or deploys content"
     : request.approvalClass === "trash" ? "moves data to Trash"
     : request.approvalClass === "restore-over-existing" ? "restores over existing data" : undefined;
