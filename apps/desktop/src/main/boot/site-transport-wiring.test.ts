@@ -55,23 +55,23 @@ test("both transports are the ones the wiring returns, and previews report to th
 
 test("a preview stream targets the open site's live server and partition; a closed site has no target", () => {
   const entry = openSites.get("/sites/bakery");
-  assert.deepEqual(theme().ports.current({ siteDir: "/sites/bakery" }), {
+  assert.deepEqual(theme().ports.current({ siteDir: "/sites/bakery" }, {}), {
     port: 4100, workspaceId: "ws-4100", partition: sitePartition({ siteDir: "/sites/bakery" }), lifecycle: entry?.server,
   });
-  assert.equal(theme().ports.current({ siteDir: "/sites/closed" }), undefined);
+  assert.equal(theme().ports.current({ siteDir: "/sites/closed" }, {}), undefined);
 });
 
 test("a preview stream fetches through the target's partition session with credentials, tracked as a preview fetch", async () => {
   const target = { partition: "persist:site-a", port: 4100, workspaceId: "ws-4100" } as never;
   const onFrame = () => {};
   const getRevision = () => "r1";
-  theme().ports.open({ target, getRevision, onFrame } as never);
+  theme().ports.open({ target, getRevision, onFrame } as never, {});
   const stream = streams.at(-1) ?? assert.fail("no stream opened");
   assert.equal(stream.target, target);
   assert.equal(stream.onFrame, onFrame);
   assert.equal(stream.getRevision, getRevision);
   assert.equal(stream.reporter, reporter);
-  await stream.fetch(new URL("http://127.0.0.1:4100/preview"), { method: "GET" });
+  await stream.fetch(new URL("http://127.0.0.1:4100/preview"), { method: "GET" } as never);
   assert.deepEqual(fetched.at(-1), { partition: "persist:site-a", url: "http://127.0.0.1:4100/preview", init: { method: "GET", credentials: "include" } });
   assert.deepEqual(operations.at(-1), { name: "desktop.site-preview.fetch", outcome: "completed" });
 });

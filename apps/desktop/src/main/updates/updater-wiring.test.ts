@@ -63,6 +63,13 @@ mock.module(new URL("./settings-menu.ts", import.meta.url).href, { namedExports:
 
 const { createDesktopUpdates, createDesktopSettings, desktopPreferencesPath, showDesktopNotice } = await import("./updater-wiring.ts");
 
+/** One captured port by name, asserted to be a function, so a renamed or dropped port fails by name. */
+const port = (ports: Record<string, unknown>, name: string) => {
+  const found = ports[name];
+  assert.equal(typeof found, "function", `${name} is a bound port`);
+  return found as (...args: unknown[]) => unknown;
+};
+
 let idle = true;
 const updates = createDesktopUpdates({ selftest: false, quitIdle: () => idle });
 const updater = () => captured.updater ?? assert.fail("the updater was not created");
@@ -84,45 +91,45 @@ test("the update history lives in this profile and records the running version",
 });
 
 test("automatic updates default on, and the updater's save is read back from this profile's preferences", () => {
-  assert.equal(updater().automaticUpdates(), true);
-  updater().saveAutomaticUpdates({ enabled: false } as never);
+  assert.equal(port(updater(), "automaticUpdates")(), true);
+  port(updater(), "saveAutomaticUpdates")({ enabled: false } as never);
   assert.equal(JSON.parse(fs.readFileSync(preferencePath, "utf8")).automaticUpdates, false);
-  assert.equal(updater().automaticUpdates(), false);
+  assert.equal(port(updater(), "automaticUpdates")(), false);
   assert.equal((check().automaticUpdates as () => boolean)(), false, "the on-demand check reads the same saved choice");
-  updater().saveAutomaticUpdates({ enabled: true } as never);
+  port(updater(), "saveAutomaticUpdates")({ enabled: true } as never);
 });
 
 test("an unpackaged launch is skipped by both the updater and the on-demand check, for the same reason", () => {
   const expected = desktopUpdaterSkipReason({ isPackaged: false, windowsStore: process.windowsStore, platform: process.platform, env: process.env, selftest: false });
   assert.notEqual(expected, null);
-  assert.equal(updater().skipReason(), expected);
+  assert.equal(port(updater(), "skipReason")(), expected);
   assert.equal((check().skipReason as () => unknown)(), expected);
 });
 
 test("the native updater is electron-updater's, and the quit-idle question is the launch's own", async () => {
-  assert.equal(await updater().loadNativeUpdater(), autoUpdater);
+  assert.equal(await port(updater(), "loadNativeUpdater")(), autoUpdater);
   assert.equal((updater().quitIdle as () => boolean)(), true);
   idle = false;
   assert.equal((updater().quitIdle as () => boolean)(), false);
 });
 
 test("the controller reads this process and profile, explains other open copies and quits the app", (t) => {
-  const deps = updater().controllerDeps() as Record<string, (...args: never[]) => unknown> & { platform: string; pid: number; presenceDir: string };
+  const deps = port(updater(), "controllerDeps")() as Record<string, (...args: never[]) => unknown> & { platform: string; pid: number; presenceDir: string };
   assert.equal(deps.platform, process.platform);
   assert.equal(deps.pid, process.pid);
   assert.equal(deps.presenceDir, presenceDirPath({ userDataDir: userData }));
-  assert.equal(typeof deps.now(), "number");
-  deps.explainOthersOpen({ count: 2 } as never);
+  assert.equal(typeof port(deps, "now")(), "number");
+  port(deps, "explainOthersOpen")({ count: 2 } as never);
   assert.deepEqual(lastNotice("explainOthersOpen"), { dialog: electron.dialog, count: 2 });
-  deps.quit();
+  port(deps, "quit")();
   assert.equal(quits.length, 1);
   const log = t.mock.method(console, "log", () => {});
-  deps.log({ message: "waiting for others" } as never);
+  port(deps, "log")({ message: "waiting for others" } as never);
   assert.deepEqual(log.mock.calls.at(-1)?.arguments, ["[tovu-desktop] waiting for others"]);
 });
 
 test("the ready prompt reads the current automatic-updates choice over the app's windows", () => {
-  updater().promptUpdateReady({ version: "0.1.47" } as never);
+  port(updater(), "promptUpdateReady")({ version: "0.1.47" } as never);
   const prompt = lastNotice("promptUpdateReady") as { dialog: unknown; windows: unknown; version: string; automaticUpdates: () => boolean };
   assert.equal(prompt.dialog, electron.dialog);
   assert.equal(prompt.windows, electron.BrowserWindow);
@@ -133,8 +140,8 @@ test("the ready prompt reads the current automatic-updates choice over the app's
 test("updater and check messages go to the desktop log with its prefix", (t) => {
   const log = t.mock.method(console, "log", () => {});
   const error = t.mock.method(console, "error", () => {});
-  updater().log({ message: "checking" } as never);
-  updater().logError({ message: "failed" } as never);
+  port(updater(), "log")({ message: "checking" } as never);
+  port(updater(), "logError")({ message: "failed" } as never);
   (check().log as (input: { message: string }) => void)({ message: "manual check" });
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [["[tovu-desktop] checking"], ["[tovu-desktop] manual check"]]);
   assert.deepEqual(error.mock.calls.map((call) => call.arguments), [["[tovu-desktop] failed"]]);
