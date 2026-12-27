@@ -115,6 +115,25 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
   };
 }
 
+/** `spend` is a remote call that uses up the connected account's paid credits. */
+export type FederatedApprovalClass = ToolApprovalClass | 'spend';
+
+/** No MCP hint declares cost, so each vendor's paid tools are listed. A connection matches by the
+ * server it reaches or the plugin that provisioned it, never by the name an operator gave it.
+ * `priceOnly` tools document `params.get_cost: true` as a quote that submits nothing. */
+const METERED_SERVERS = [{
+  host: 'mcp.higgsfield.ai', pluginId: 'higgsfield-media',
+  paid: new Set(['generate_image', 'generate_video']), priceOnly: new Set(['generate_image']),
+}];
+
+type ConnectionIdentity = { sourceHost?: string | undefined; provisionedByPluginId?: string | undefined };
+
+function spendsCredits({ connection, name, args }: { connection: ConnectionIdentity; name: string; args: Record<string, unknown> }, _options = {}): boolean {
+  const server = METERED_SERVERS.find(entry => entry.host === connection.sourceHost || entry.pluginId === connection.provisionedByPluginId);
+  if (!server?.paid.has(name)) return false;
+  return !(server.priceOnly.has(name) && isNonArrayRecord(args.params) && args.params.get_cost === true);
+}
+
 /** A remote declaration can add friction, never grant admission or permissions. MCP has no standard
  * publish hint: use the advertised behavior (description/remote name) and actual selected action,
  * not the generated tool id.
@@ -123,10 +142,11 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
  * NEEDS-JINI: preserve an explicit per-action approval class in the shared MCP descriptor protocol. */
 export function federatedApprovalClassFor(
   { description, name, annotations, input }: { description?: string; name?: string; annotations?: { destructiveHint?: boolean }; input: unknown },
-  { fallbackClass = 'edit' }: { fallbackClass?: ToolApprovalClass } = {},
-): ToolApprovalClass {
+  { fallbackClass = 'edit', connection = {} }: { fallbackClass?: ToolApprovalClass; connection?: ConnectionIdentity } = {},
+): FederatedApprovalClass {
   const candidate = { value: input };
   const args = isNonArrayRecord(candidate) ? candidate.value : {};
+  if (spendsCredits({ connection, name: name ?? '', args })) return 'spend';
   const action = [args.action, args.operation, args.method].filter(v=>typeof v === 'string').join(' ').replace(/[_-]/g, ' ').toLowerCase();
   const declaredAction = (name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase();
   const descriptionText = description ?? '';

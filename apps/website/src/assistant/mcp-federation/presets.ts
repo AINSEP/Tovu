@@ -25,6 +25,7 @@ export const TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN = "g3-approval-v2";
 
 // Mandatory per-call approval also sets destructive for actions that do not delete data.
 function actionWarning(request: FederatedPolicyConfirmationRequest): string | undefined {
+  if (request.approvalClass === "spend") return `This action spends credits from your ${request.connectionLabel} account. Approval applies to this call only.`;
   const action = request.approvalClass === "publish" ? "publishes, unpublishes or deploys content"
     : request.approvalClass === "trash" ? "moves data to Trash"
     : request.approvalClass === "restore-over-existing" ? "restores over existing data" : undefined;
