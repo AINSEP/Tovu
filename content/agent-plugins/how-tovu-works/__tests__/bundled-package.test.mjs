@@ -35,7 +35,7 @@ test('seeding exposes the skills through the installed plugin guidance tool', as
   assert.ok(health);
   assert.match(health.markdown, /database_get_health/);
   assert.match(health.markdown, /database_get_schema_state/);
-  assert.match(health.markdown, /database_list_pending_migrations/);
+  assert.match(health.markdown, /content_read\.database_pending_migration/);
   assert.match(health.markdown, /Keep the health check read-only/);
   assert.equal(source.archiveDigest, outcome.archiveDigest);
   const authoring = source.skills.find(skill => skill.name === 'build-agent-plugin');
