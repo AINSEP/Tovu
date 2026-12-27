@@ -170,7 +170,7 @@ export function loadCompletedRouteCoverage({ lcovPath }: { lcovPath: string }, _
   }
   const reader: SourceReaderPort = { readText: () => text };
   const files = loadSharedLcov({ lcovPath, repoRoot: REPO_ROOT, reader });
-  const routes = files.filter(({ file }) => isMeasurableRouteFile(file));
+  const routes = files.filter(({ file }) => isMeasurableRouteFile({ relPath: file }));
   if (!routes.some(({ lf }) => lf > 0)) throw new Error(`${lcovPath} contains no measurable route coverage`);
   return routes;
 }
