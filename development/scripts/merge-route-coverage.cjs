@@ -1,4 +1,4 @@
-const { copyFileSync, mkdtempSync, readdirSync, rmSync, createWriteStream } = require("node:fs");
+const { copyFileSync, linkSync, mkdtempSync, readdirSync, rmSync, createWriteStream } = require("node:fs");
 const { dirname, join } = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const { Readable } = require("node:stream");
@@ -9,12 +9,22 @@ const { lcov } = require("node:test/reporters");
 const { TestCoverage } = require("internal/test_runner/coverage");
 const COVERAGE_FILE = /^coverage-\d+-\d{13}-\d+\.json$/;
 
+/** Stage read-only inputs without doubling disk use when artifacts share the output filesystem. */
+function stageCoverageFile({ source, destination }, _options = {}) {
+  try {
+    linkSync(source, destination);
+  } catch (error) {
+    if (error.code !== "EXDEV") throw error;
+    copyFileSync(source, destination);
+  }
+}
+
 function stageShard({ shard, staging, nextId }, _options = {}) {
   const files = readdirSync(shard).filter(file => COVERAGE_FILE.test(file));
   if (!files.length) throw new Error(`No raw coverage files in ${shard}`);
   for (const file of files) {
     // Runners can reuse PIDs and timestamps. Keep every input while satisfying Node's filename pattern.
-    copyFileSync(join(shard, file), join(staging, `coverage-${nextId++}-1000000000000-0.json`));
+    stageCoverageFile({ source: join(shard, file), destination: join(staging, `coverage-${nextId++}-1000000000000-0.json`) });
   }
   return nextId;
 }
