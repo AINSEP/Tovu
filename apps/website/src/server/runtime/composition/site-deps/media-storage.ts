@@ -33,7 +33,7 @@ interface ComposeMediaStorageRequired {
 }
 
 /** The agent-plugins contribution seam the Jini object-store registry loaders take, pinned to Tovu's host. */
-const objectStoreContributionPorts = {
+export const objectStoreContributionPorts = {
   defineProviderContribution: defineProviderContribution<ObjectStoreDescriptor, TovuObjectStoreProvider>,
   contributeProviders: contributeProviders<TovuObjectStoreProvider>,
 };
