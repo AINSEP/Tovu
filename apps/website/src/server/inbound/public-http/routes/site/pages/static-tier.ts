@@ -14,7 +14,7 @@ import { parseCollectionListConfig, humanizeFieldName, entryPublicHref } from "@
 import { formatDateLabel, resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { renderHtmlPageBody } from "../../../http/site/render/page-body.js";
-import { renderStaticRegions } from "../../../http/site/render/content-html.js";
+import { renderStaticRegions } from "../../../http/site/render/static-regions.js";
 import { injectSiteAssistantIntoStaticPage } from "../../../http/site/render/site-assistant-mount.js";
 import type { TemplateRenderDeps, SiteRequestDeps, PostPreviewsAccess } from "./render-context/deps.js";
 import { resolveSiteTitleForRender, htmlEmbedHostDeps } from "./render-context/site-title.js";
