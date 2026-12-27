@@ -50,8 +50,8 @@ async function uploadMedia(site: IsolatedJourneySite): Promise<void> {
   try {
     const page = await browser.newPage({ storageState: site.storageState, baseURL: site.adminURL });
     await page.goto("/admin/media");
-    // Upload lives in the "Upload image" dialog (2026-10-13).
-    await page.getByRole("button", { name: "Upload image", exact: true }).click();
+    // The library trigger includes video even when this fixture uploads an image.
+    await page.getByRole("button", { name: "Upload image or video", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Upload image" });
     await dialog.getByLabel("File to upload").setInputFiles({ name: `${MEDIA_TITLE}.png`, mimeType: "image/png", buffer: TINY_PNG });
     await dialog.getByRole("button", { name: "Upload", exact: true }).click();
