@@ -2,6 +2,8 @@ import { createDictionaryTranslator } from "@jini-ai/core/text";
 
 const RECOVERY_DICTIONARY = {
   "es": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "El servidor se está reiniciando. Intentando reconectar. Se conservará lo que has escrito.",
+    "Can't reach the server. Try again to reconnect.": "No se puede conectar con el servidor. Vuelve a intentarlo para reconectar.",
     "Admin could not open.": "No se pudo abrir la administración.",
     "This admin panel could not open.": "No se pudo abrir este panel de administración.",
     "The admin assistant could not open.": "No se pudo abrir el asistente de administración.",
@@ -15,6 +17,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Referencia {reference}.",
   },
   "id": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Server sedang dimulai ulang. Menyambungkan kembali. Teks yang Anda ketik tetap tersimpan.",
+    "Can't reach the server. Try again to reconnect.": "Tidak dapat tersambung ke server. Coba lagi untuk menyambungkan kembali.",
     "Admin could not open.": "Admin tidak dapat dibuka.",
     "This admin panel could not open.": "Panel admin ini tidak dapat dibuka.",
     "The admin assistant could not open.": "Asisten admin tidak dapat dibuka.",
@@ -28,6 +32,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Referensi {reference}.",
   },
   "de": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Der Server wird neu gestartet. Die Verbindung wird wiederhergestellt. Ihre Eingaben bleiben erhalten.",
+    "Can't reach the server. Try again to reconnect.": "Der Server ist nicht erreichbar. Versuchen Sie es erneut, um die Verbindung wiederherzustellen.",
     "Admin could not open.": "Die Verwaltung konnte nicht geöffnet werden.",
     "This admin panel could not open.": "Dieser Verwaltungsbereich konnte nicht geöffnet werden.",
     "The admin assistant could not open.": "Der Assistent konnte nicht geöffnet werden.",
@@ -41,6 +47,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Referenz {reference}.",
   },
   "zh-CN": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "服务器正在重启。正在重新连接。你输入的内容会保留。",
+    "Can't reach the server. Try again to reconnect.": "无法连接到服务器。请重试以重新连接。",
     "Admin could not open.": "无法打开管理界面。",
     "This admin panel could not open.": "无法打开此管理面板。",
     "The admin assistant could not open.": "无法打开管理助手。",
@@ -54,6 +62,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "参考编号 {reference}。",
   },
   "zh-TW": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "伺服器正在重新啟動。正在重新連線。你輸入的內容會保留。",
+    "Can't reach the server. Try again to reconnect.": "無法連線至伺服器。請再試一次以重新連線。",
     "Admin could not open.": "無法開啟管理介面。",
     "This admin panel could not open.": "無法開啟此管理面板。",
     "The admin assistant could not open.": "無法開啟管理助理。",
@@ -67,6 +77,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "參考編號 {reference}。",
   },
   "pt-BR": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "O servidor está reiniciando. Reconectando. O que você digitou será preservado.",
+    "Can't reach the server. Try again to reconnect.": "Não foi possível acessar o servidor. Tente novamente para reconectar.",
     "Admin could not open.": "Não foi possível abrir a administração.",
     "This admin panel could not open.": "Não foi possível abrir este painel de administração.",
     "The admin assistant could not open.": "Não foi possível abrir o assistente de administração.",
@@ -80,6 +92,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Referência {reference}.",
   },
   "ru": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Сервер перезапускается. Восстанавливаем соединение. Введённый текст сохранится.",
+    "Can't reach the server. Try again to reconnect.": "Сервер недоступен. Повторите попытку, чтобы восстановить соединение.",
     "Admin could not open.": "Не удалось открыть интерфейс управления.",
     "This admin panel could not open.": "Не удалось открыть эту панель управления.",
     "The admin assistant could not open.": "Не удалось открыть помощника управления.",
@@ -93,6 +107,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Код обращения {reference}.",
   },
   "fa": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "سرور در حال راه‌اندازی مجدد است. اتصال دوباره برقرار می‌شود. متن واردشده حفظ خواهد شد.",
+    "Can't reach the server. Try again to reconnect.": "ارتباط با سرور ممکن نیست. برای اتصال دوباره تلاش کنید.",
     "Admin could not open.": "بخش مدیریت باز نشد.",
     "This admin panel could not open.": "این پنل مدیریت باز نشد.",
     "The admin assistant could not open.": "دستیار مدیریت باز نشد.",
@@ -106,6 +122,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "شمارهٔ پیگیری {reference}.",
   },
   "ar": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "تجري إعادة تشغيل الخادم. نحاول إعادة الاتصال. سيظل ما كتبته محفوظًا.",
+    "Can't reach the server. Try again to reconnect.": "تعذّر الوصول إلى الخادم. حاول مجددًا لإعادة الاتصال.",
     "Admin could not open.": "تعذّر فتح واجهة الإدارة.",
     "This admin panel could not open.": "تعذّر فتح لوحة الإدارة هذه.",
     "The admin assistant could not open.": "تعذّر فتح مساعد الإدارة.",
@@ -119,6 +137,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "الرمز المرجعي {reference}.",
   },
   "ja": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "サーバーを再起動しています。再接続中です。入力内容は保持されます。",
+    "Can't reach the server. Try again to reconnect.": "サーバーに接続できません。再接続するには、もう一度お試しください。",
     "Admin could not open.": "管理画面を開けませんでした。",
     "This admin panel could not open.": "この管理パネルを開けませんでした。",
     "The admin assistant could not open.": "管理アシスタントを開けませんでした。",
@@ -132,6 +152,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "参照番号 {reference}。",
   },
   "ko": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "서버를 다시 시작하고 있습니다. 다시 연결하는 중입니다. 입력 내용은 유지됩니다.",
+    "Can't reach the server. Try again to reconnect.": "서버에 연결할 수 없습니다. 다시 연결하려면 재시도하세요.",
     "Admin could not open.": "관리 화면을 열 수 없습니다.",
     "This admin panel could not open.": "이 관리 패널을 열 수 없습니다.",
     "The admin assistant could not open.": "관리 도우미를 열 수 없습니다.",
@@ -145,6 +167,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "참조 번호 {reference}.",
   },
   "pl": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Serwer uruchamia się ponownie. Trwa ponowne łączenie. Wpisany tekst zostanie zachowany.",
+    "Can't reach the server. Try again to reconnect.": "Nie można połączyć się z serwerem. Spróbuj ponownie, aby przywrócić połączenie.",
     "Admin could not open.": "Nie udało się otworzyć panelu administracyjnego.",
     "This admin panel could not open.": "Nie udało się otworzyć tej sekcji administracyjnej.",
     "The admin assistant could not open.": "Nie udało się otworzyć asystenta administracyjnego.",
@@ -158,6 +182,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Numer referencyjny {reference}.",
   },
   "hu": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "A szerver újraindul. Újracsatlakozás folyamatban. A beírt szöveg megmarad.",
+    "Can't reach the server. Try again to reconnect.": "A szerver nem érhető el. Próbálja újra a kapcsolat helyreállításához.",
     "Admin could not open.": "A kezelőfelület nem nyitható meg.",
     "This admin panel could not open.": "Ez a kezelőpanel nem nyitható meg.",
     "The admin assistant could not open.": "A kezelőfelület asszisztense nem nyitható meg.",
@@ -171,6 +197,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Hivatkozási szám {reference}.",
   },
   "fr": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Le serveur redémarre. Reconnexion en cours. Le texte saisi sera conservé.",
+    "Can't reach the server. Try again to reconnect.": "Impossible de joindre le serveur. Réessayez pour vous reconnecter.",
     "Admin could not open.": "Impossible d’ouvrir l’administration.",
     "This admin panel could not open.": "Impossible d’ouvrir ce panneau d’administration.",
     "The admin assistant could not open.": "Impossible d’ouvrir l’assistant d’administration.",
@@ -184,6 +212,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Référence {reference}.",
   },
   "uk": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Сервер перезапускається. Відновлюємо з’єднання. Введений текст збережеться.",
+    "Can't reach the server. Try again to reconnect.": "Не вдалося з’єднатися із сервером. Спробуйте ще раз, щоб відновити з’єднання.",
     "Admin could not open.": "Не вдалося відкрити інтерфейс адміністрування.",
     "This admin panel could not open.": "Не вдалося відкрити цю панель адміністрування.",
     "The admin assistant could not open.": "Не вдалося відкрити помічника адміністратора.",
@@ -197,6 +227,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Код звернення {reference}.",
   },
   "tr": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Sunucu yeniden başlatılıyor. Yeniden bağlanılıyor. Yazdıklarınız korunacak.",
+    "Can't reach the server. Try again to reconnect.": "Sunucuya ulaşılamıyor. Yeniden bağlanmak için tekrar deneyin.",
     "Admin could not open.": "Yönetim arayüzü açılamadı.",
     "This admin panel could not open.": "Bu yönetim paneli açılamadı.",
     "The admin assistant could not open.": "Yönetim asistanı açılamadı.",
@@ -210,6 +242,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Referans numarası {reference}.",
   },
   "th": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "เซิร์ฟเวอร์กำลังเริ่มใหม่และกำลังเชื่อมต่ออีกครั้ง ข้อความที่พิมพ์ไว้จะยังอยู่",
+    "Can't reach the server. Try again to reconnect.": "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองอีกครั้งเพื่อเชื่อมต่อใหม่",
     "Admin could not open.": "เปิดหน้าจัดการไม่ได้",
     "This admin panel could not open.": "เปิดแผงจัดการนี้ไม่ได้",
     "The admin assistant could not open.": "เปิดผู้ช่วยจัดการไม่ได้",
@@ -223,6 +257,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "หมายเลขอ้างอิง {reference}",
   },
   "it": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "Il server si sta riavviando. Riconnessione in corso. Il testo digitato verrà conservato.",
+    "Can't reach the server. Try again to reconnect.": "Impossibile raggiungere il server. Riprova per riconnetterti.",
     "Admin could not open.": "Impossibile aprire l’amministrazione.",
     "This admin panel could not open.": "Impossibile aprire questo pannello di amministrazione.",
     "The admin assistant could not open.": "Impossibile aprire l’assistente di amministrazione.",
@@ -236,6 +272,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "Riferimento {reference}.",
   },
   "hi": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "सर्वर फिर से शुरू हो रहा है। दोबारा कनेक्ट किया जा रहा है। आपका टाइप किया हुआ पाठ सुरक्षित रहेगा।",
+    "Can't reach the server. Try again to reconnect.": "सर्वर से संपर्क नहीं हो पा रहा है। दोबारा कनेक्ट करने के लिए फिर कोशिश करें।",
     "Admin could not open.": "व्यवस्थापन पृष्ठ नहीं खुल सका।",
     "This admin panel could not open.": "यह व्यवस्थापन पैनल नहीं खुल सका।",
     "The admin assistant could not open.": "व्यवस्थापन सहायक नहीं खुल सका।",
@@ -249,6 +287,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "संदर्भ संख्या {reference}।",
   },
   "ur": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "سرور دوبارہ شروع ہو رہا ہے۔ دوبارہ رابطہ قائم کیا جا رہا ہے۔ آپ کا لکھا ہوا متن محفوظ رہے گا۔",
+    "Can't reach the server. Try again to reconnect.": "سرور تک رسائی نہیں ہو سکی۔ دوبارہ رابطہ قائم کرنے کی کوشش کریں۔",
     "Admin could not open.": "انتظامی صفحہ نہیں کھل سکا۔",
     "This admin panel could not open.": "یہ انتظامی پینل نہیں کھل سکا۔",
     "The admin assistant could not open.": "انتظامی معاون نہیں کھل سکا۔",
@@ -262,6 +302,8 @@ const RECOVERY_DICTIONARY = {
     "Reference {reference}.": "حوالہ نمبر {reference}۔",
   },
   "bn": {
+    "Server restarting… reconnecting. Nothing you typed is lost.": "সার্ভার পুনরায় চালু হচ্ছে। আবার সংযোগের চেষ্টা চলছে। আপনার লেখা সংরক্ষিত থাকবে।",
+    "Can't reach the server. Try again to reconnect.": "সার্ভারের সঙ্গে যোগাযোগ করা যাচ্ছে না। পুনরায় সংযোগের জন্য আবার চেষ্টা করুন।",
     "Admin could not open.": "প্রশাসন পৃষ্ঠা খোলা যায়নি।",
     "This admin panel could not open.": "এই প্রশাসন প্যানেল খোলা যায়নি।",
     "The admin assistant could not open.": "প্রশাসন সহকারীকে খোলা যায়নি।",
