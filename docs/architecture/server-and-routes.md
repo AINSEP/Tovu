@@ -32,3 +32,16 @@ For an admin write, follow `registerAdminPostCreateRoute` in [`server/runtime/co
 For a new admin content operation, follow the registrations in [`server/runtime/composition/modules/content.ts`](../../apps/website/src/server/runtime/composition/modules/content.ts). Bind the smallest dependency set with `mountAdminJsonRoute` in [`server/inbound/admin-http/admin-json-route-ports.ts`](../../apps/website/src/server/inbound/admin-http/admin-json-route-ports.ts). Put request-specific values in `requestDeps`. Register fixed paths before parameter matches, as the theme file routes do.
 
 For a new public page endpoint, check [`server/runtime/composition/http-app/mount-public-site.ts`](../../apps/website/src/server/runtime/composition/http-app/mount-public-site.ts). It registers assets, previews, submissions and member pages before `registerSiteRoutes`. Test the specific URL and a normal page URL so the general page handler cannot hide the new endpoint.
+
+## Production site updates
+
+The self-hosted runtime checks the configured release feed. A release can be available on a host that cannot install it. The assistant's update check reports install support from the same capability that registers the apply tool. The production admin can offer “Update to latest” once its installation provides that capability.
+
+The existing update flow supplies the following contract for a production deployment adapter.
+
+1. A site owner approves the exact target version in the visible approval card. The approved request acquires the site's operation lock, takes a restore point and rehearses the candidate migration on a copy. Any failed prerequisite stops the update before it reaches the deployment host.
+2. The deployment supervisor accepts a prepared update durably and returns an operation ID. It binds that ID to the site, original and candidate release artifacts, and the approved backup. Retrying the handoff for the same prepared update returns the original operation ID. The supervisor owns the operation through application restart and keeps subsequent updates, restores and migrations from overlapping it.
+3. The supervisor replaces the running release with the approved artifact and waits for readiness from the expected version. If deployment or readiness fails, it restores the recorded release and the update's backup, then verifies the restored site. A failed recovery records an incident and asks the operator to intervene.
+4. The admin reads the pending or final result after reconnecting. The status response carries safe version, state and summary fields. Backup locations and deployment credentials stay with the host.
+
+Production activation requires a deployment-platform adapter, a backup reference that survives application replacement, and a rehearsal runner for that platform. Verify those capabilities on a disposable installation by interrupting the application after durable acceptance and by failing the candidate health check after migration. The checks should observe one deployment attempt, the expected version after a healthy update, and both the prior version and its data after rollback.
