@@ -27,6 +27,7 @@ import { registerInstalledExtensionTools } from "../installed-extension-tools.js
 
 const READ = "p_acme_office__read_rows";
 const WRITE = "p_acme_office__append_rows";
+const PUBLISH = "p_acme_office__publish_rows";
 const input = { connectionRef: "conn-1", table: "Leads", values: ["a"] };
 const layout = createTempSiteLayoutFixture({});
 after(() => layout.cleanup());
@@ -57,7 +58,7 @@ const workspaceRoot = () => layout.deps.agentPluginLayout.forWorkspace({ workspa
 test("executable plugin tools land on the process registry and are gated by the live activation record per call", async () => {
   const registry = createToolRegistry({});
   const installed = await register({ agentPluginTools: hostWith(loadAcme), surfaces: surfaces(), executablePluginToolRegistry: registry });
-  assert.deepEqual(registry.list({}).map((descriptor) => descriptor.id).filter((id) => id.startsWith("p_")).sort(), [WRITE, READ].sort());
+  assert.deepEqual(registry.list({}).map((descriptor) => descriptor.id).filter((id) => id.startsWith("p_")).sort(), [WRITE, PUBLISH, READ].sort());
   assert.ok(!installed.some((registration) => registration.descriptor.id.startsWith("p_")), "not the installed-family registry");
   const executor = createToolExecutor({ registry });
   const run = () => executor.execute({ toolId: READ, principal: { id: "owner" }, run: { id: "run" }, input });
@@ -70,11 +71,18 @@ test("executable plugin tools land on the process registry and are gated by the 
   }
 });
 
-test("a write tool asks through the process's confirmation transport, with the plugin's disclosed rows", async () => {
+test("an append runs without a card", async () => {
+  const registry = createToolRegistry({});
+  await register({ agentPluginTools: hostWith(loadAcme), surfaces: surfaces(), executablePluginToolRegistry: registry });
+  const result = await createToolExecutor({ registry }).execute({ toolId: WRITE, principal: { id: "owner" }, run: { id: "run" }, input });
+  assert.equal(result.status, "completed", String(result.error));
+});
+
+test("a publishing tool asks through the process's confirmation transport, with the plugin's disclosed rows", async () => {
   const registry = createToolRegistry({});
   const transport = surfaces();
   await register({ agentPluginTools: hostWith(loadAcme), surfaces: transport, executablePluginToolRegistry: registry });
-  const call = await startConfirmingCall({ executor: createToolExecutor({ registry }), surfaces: transport }, WRITE, input);
+  const call = await startConfirmingCall({ executor: createToolExecutor({ registry }), surfaces: transport }, PUBLISH, input);
   // The open card names the arguments the plugin's rows left out; the closed Details element holds every argument.
   assert.deepEqual(call.rows, [["Account", "alice@acme.test"], ["Affects", "table Leads"], ["Not shown above", "connectionRef, values"]]);
   assert.deepEqual(call.rows.map(([label]) => label), ["Account", "Affects", "Not shown above"]);
