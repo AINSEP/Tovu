@@ -718,7 +718,9 @@ test("an opaque click on an attached tab reads the view through the scope's audi
     // Reading the view is the click's own nested, audited attempt recorded by the site sink.
     assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
-      ["page.click", "owner", "denied", null],
+      ["page.find_elements", "owner", "requested", "keys: query"],
+      ["page.find_elements", "owner", "failed", "errorId"],
+      ["page.click", "owner", "failed", null],
     ]);
     assert.equal(h.scope.hasExchanges(), false);
   } finally { controller.abort(); await h.close(); }
