@@ -19,8 +19,8 @@ import { describeAdminScreenRefusal } from "#src/assistant/rewrap-page-navigate-
 
 const NAVIGATION_QUERY = "__tovu_navigation_context__";
 
-/** Jini's page approval context covers `page.click`; `page.drag` asks under the same `page-control`
- *  rule and the browser bridge checks the same view revision for it, so it gets the same context.
+/** The shared page approval context covers `page.click`; protected `page.drag` calls use the same
+ *  `page-control` rule and the browser bridge checks the same view revision for it, so it gets the same context.
  *  @complexity O(1); the context reads the tab only when an asking call captures. */
 function pageViewApprovalOptions({ toolId, execute }: { toolId: string; execute: Parameters<typeof pageApprovalOptions>[0]["execute"] }, _optional = {}) {
   return toolId === "page.drag"
