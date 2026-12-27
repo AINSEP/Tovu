@@ -360,7 +360,8 @@ export const PUBLISH_CRITERIA_QUERY_PARAM = "publish";
  *  comfortably under every browser's address-bar limit, and short-circuits a value built to make the
  *  decoder do a lot of work for nothing. */
 const MAX_QUERY_LENGTH = 8000;
-/** Cap on `types`/`items` array length once decoded; the query cap above already bounds the work. */
+/** Cap on `types`/`items` array length once decoded — plan §2 never needs more than a handful of
+ *  named things in one request, so this is generous headroom; the query cap above already bounds the work. */
 const MAX_LIST_LENGTH = 500;
 /** Cap on one `types`/`items` entry's own length — a type name or a title, never a paragraph. */
 const MAX_ENTRY_LENGTH = 500;

@@ -43,9 +43,10 @@ test("worker stderr sanitizes complete lines across writes and flushes a bounded
   assert.match(stderr, /Warning: \[REDACTED/);
   // Any key prefix counts: a control-joined key clipped at 120 characters must not leak its head.
   assert.doesNotMatch(stderr, /sk-proj-a|[\u202e\u0000]/);
-  // Why: Jini records each helper line in the incident record (bounded by the reporter's record text
-  // limit) and logs one fixed sentence naming that record, so the unterminated final line is flushed
-  // whole into a record entry, not clipped into the server log.
+  // Why: Jini 0.7.43 keeps the helper's own lines for the incident record, so the bounded final line is inside a record entry, not the last stderr line.
+  // Each helper line becomes one record entry (bounded by the reporter's record text limit) and the log
+  // gets one fixed sentence naming that record, so the unterminated final line is flushed whole into
+  // its record rather than clipped into the server log.
   assert.equal(stderr.match(/^\[site-import\] The database import helper reported a problem\. \(error ERR-[0-9A-F-]+\)$/gm)?.length, 4,
     "one fixed log line per helper line, the final unterminated one included");
   assert.ok(stderr.includes(`diagnostic: 'Archive ${"!".repeat(200)}'`), "the final unterminated line is flushed into its record");

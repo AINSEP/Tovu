@@ -42,7 +42,9 @@ export interface TovuSiteBackupDeps extends SiteBackupRequestDeps<SiteBackupSour
 }
 
 
-/** Bind Tovu's credential stores, site key lookup and trusted provider catalog to Jini's shared backup service. */
+/** Bind Tovu's credential stores and trusted provider catalog to Jini's shared backup service.
+ *  With {@link TOVU_SITE_BACKUP_POLICY} spread in, this is Tovu's archive format, product text and
+ *  site-aware key lookup; reusable mechanics live in Jini. */
 export const { planSiteBackup, pushSiteBackup } = createSiteBackupServiceBindings<SiteBackupSources, SiteBackupPlanContent, TovuSiteBackupDeps>({
   ...TOVU_SITE_BACKUP_POLICY,
   /**

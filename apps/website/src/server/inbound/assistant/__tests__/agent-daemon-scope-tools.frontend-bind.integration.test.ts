@@ -71,6 +71,8 @@ test("a contextRef that is not JSON binds no tab and reports no bind error", asy
   frontendControl.bindOnStarted({ request: { contextRef: "{not json" }, run, lifecycle });
   assert.deepEqual(errors, []);
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
+  // An unbound run gets the recoverable "no tab attached" error, never the restart reload message.
+  // A page tool is refused before it asks for a tab, so the unknown-token run above gets the same one.
   noTabRefusal(result);
 });
 
