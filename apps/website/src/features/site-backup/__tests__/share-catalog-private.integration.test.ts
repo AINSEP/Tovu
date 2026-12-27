@@ -14,6 +14,7 @@ import { checkRawFilePath } from "#src/features/publish-content/backstop-policy"
 import { isPortableSiteEntry } from "#src/platform/site-dir/layout";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { collectSiteBackupFiles } from "../sources.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 const CATALOGS = [path.join("ops", "shares"), path.join("data.nosync", "ops", "shares")];
 const SHARE_ID = "0b0c4d1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e";
@@ -33,7 +34,7 @@ test("a backup and a share export never collect a share catalog, in any scope", 
     write(path.join(root, catalog, `${SHARE_ID}.tovu.zip`), "PK");
   }
   const sources = { siteDir: root, mediaUploadsDir: path.join(root, "uploads"), themesDir: path.join(root, "themes"),
-    agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), skillsDir: path.join(root, "skills"), tovuVersion: "test" };
+    agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "test" };
   const include = { database: false, media: true, themes: true, plugins: true, settings: true };
   for (const profile of [undefined, "share"] as const) {
     const collected = await collectSiteBackupFiles({ sources, include }, profile ? { profile } : {});

@@ -30,6 +30,7 @@ import { stageVerifiedImport, stagedImportWarnings } from "../../import-restore.
 import { restoreStagedImport } from "#src/server/runtime/composition/site-portability";
 import { jiniSitePlugins, sitePluginManifest } from "../fixtures/site-plugin.fixture.js";
 import { THEME_PLACEMENT_CHECKS } from "#src/server/runtime/composition/theme-placement-checks";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const stamp = "2026-10-26T00:00:00Z";
 const reader = createShareArchiveReader({ yauzl });
@@ -114,7 +115,7 @@ async function fixture(t: TestContext, optional: { siteFiles?: Readonly<Record<s
   write(siteDir, "agent-plugins/ws/ws/demo/memory/notes/note.md", "Site note");
   const packageFiles = await readBundledPackageFiles({}, { sourceRoot });
   const sourceBefore = db.$client.serialize();
-  const plan = await prepareShareContent({ snapshotRoot: root, sources: { siteDir, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: layout, sitePlugins: jiniSitePlugins({ installDir: path.join(siteDir, "plugins") }), tovuVersion: "test" }, sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia,
+  const plan = await prepareShareContent({ snapshotRoot: root, sources: { siteDir, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: layout, sitePlugins: jiniSitePlugins({ installDir: path.join(siteDir, "plugins") }), tovuVersion: "test" }, sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia,
     imageTransformer: { transform: async () => ({ bytes: webp, contentType: "image/webp" }) },
     blobStore: { sizeOf: async ({ storageKey }) => blobs.get(storageKey)?.length ?? null, get: async ({ storageKey }) => blobs.get(storageKey)! },
     dbOps: { getCapabilities: async () => ({ restorePoint: { kind: "file-snapshot", costClass: "cheap" } }), captureRestorePoint: async () => { const artifactRef = path.join(root, "snapshot.db"); fs.writeFileSync(artifactRef, sourceBefore); return { artifactRef, watermarkAtCapture: 5 }; }, restoreFromArtifact: async () => assert.fail("no live restore") },

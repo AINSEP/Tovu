@@ -21,6 +21,7 @@ import { initSite } from "#src/server/runtime/composition/site-dir";
 import { isPortableSiteEntry, STORAGE_SECRET_FILENAME } from "../../layout.js";
 import { SITE_META_FILENAME } from "../../site-storage.js";
 import { createGitIgnoreFixture } from "./git-ignore.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /**
  * @file R1f security: a Postgres site's sealed connection string (`.storage-secret.json`, O3) never
@@ -100,6 +101,7 @@ test("the site backup collects no .storage-secret.json from any scope", async (t
       mediaUploadsDir: path.join(dir, "uploads"),
       themesDir: path.join(dir, "themes"),
       agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(dir, "agent-plugins") } }),
+      bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
       skillsDir: path.join(dir, "skills"),
     },
     include: { database: true, media: true, themes: true, plugins: true, settings: true },

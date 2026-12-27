@@ -46,14 +46,17 @@ export const SITE_BACKUP_MANIFEST_PATH = "tovu-backup.json";
 /** Where each scope's bytes live, plus the build version the manifest records. */
 export interface SiteBackupSources extends JiniSiteBackupSources {
   readonly tovuVersion: string;
+  /** Ids of the bundled agent plugins (`bundled-test-files.ts`'s `bundledPluginIdSet`): their installed revisions'
+   *  test folders never travel in a share. Composition supplies the catalogue's ids. */
+  readonly bundledPluginIds: ReadonlySet<string>;
 }
 
 /** The generic exclusions plus this host's own: its bundled plugins' test folders never travel. */
-const excludedFromShare: typeof excludedSharePath = (required, optional) =>
-  isBundledPluginTestPath(required) || excludedSharePath(required, optional);
+const excludedFromShare = ({ bundledPluginIds }: { bundledPluginIds: ReadonlySet<string> }): typeof excludedSharePath => (required, optional) =>
+  isBundledPluginTestPath({ ...required, bundledPluginIds }) || excludedSharePath(required, optional);
 
-const SOURCE_DEPS: SiteBackupSourceDeps = {
-  sharePolicy: { excludedSharePath: excludedFromShare, validateSharePath, checkShareLimits },
+const sourceDeps = ({ excluded }: { excluded: typeof excludedSharePath }): SiteBackupSourceDeps => ({
+  sharePolicy: { excludedSharePath: excluded, validateSharePath, checkShareLimits },
   // Bound to the host manifest policy so a backup lists the legacy-named manifest the install accepted.
   listSitePluginPackage: (required) => listSitePluginPackage(required, TOVU_SITE_PLUGIN_MANIFEST_READ),
   isPluginPackagePathError: (error) => error instanceof PluginPackagePathError,
@@ -63,16 +66,19 @@ const SOURCE_DEPS: SiteBackupSourceDeps = {
   /** The one media note a backup can carry, and why: the bytes are not on this machine. */
   mediaInObjectStorageNote:
     "Media is stored in object storage (TOVU_MEDIA_BLOB_STORE=s3 or the site's media storage setting), not in a folder on this server, so media files are not in this backup. The database still lists every media item.",
-};
+});
+
+/** Reading a planned file back never walks a folder, so it never consults the share exclusions. */
+const READ_DEPS = sourceDeps({ excluded: excludedSharePath });
 
 /** Every file on disk the switched-on scopes pick up (see the engine's `collectSiteBackupFiles`). */
-export function collectSiteBackupFiles(input: { sources: JiniSiteBackupSources; include: SiteBackupInclude }, optional: Parameters<typeof collectBackupFiles>[1] = {}): Promise<CollectedSiteBackupFiles> {
-  return collectBackupFiles({ ...input, deps: SOURCE_DEPS }, optional);
+export function collectSiteBackupFiles(input: { sources: JiniSiteBackupSources & Pick<SiteBackupSources, "bundledPluginIds">; include: SiteBackupInclude }, optional: Parameters<typeof collectBackupFiles>[1] = {}): Promise<CollectedSiteBackupFiles> {
+  return collectBackupFiles({ ...input, deps: sourceDeps({ excluded: excludedFromShare(input.sources) }) }, optional);
 }
 
 /** Reads a planned file at push time, refusing it if it is no longer the file the human reviewed. */
 export function readPlannedFile(file: PlannedDiskFile, optional: Omit<Parameters<typeof readPlanned>[1], "deps"> = {}): Promise<ReadPlannedFileResult> {
-  return readPlanned(file, { ...optional, deps: SOURCE_DEPS });
+  return readPlanned(file, { ...optional, deps: READ_DEPS });
 }
 
 /** A consistent in-memory copy of the site database; a site export's temp folder is `tovu-snapshot-*`. */

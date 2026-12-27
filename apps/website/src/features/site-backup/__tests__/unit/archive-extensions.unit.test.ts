@@ -7,10 +7,11 @@ import { prepareArchiveExtensions } from "../../archive-extensions.js";
 import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import type { SiteBackupSources } from "../../sources.js";
 import type { PlannedDiskFile } from "@jini-ai/devops/backup/site/sources";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 function fixture(t: TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "archive-originals-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const sources: SiteBackupSources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), skillsDir: path.join(root, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: root }, { env: {} }), tovuVersion: "test" };
+  const sources: SiteBackupSources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: root }, { env: {} }), tovuVersion: "test" };
   const put = (file: string, text: string): PlannedDiskFile => {
     const absPath = path.join(root, file); fs.mkdirSync(path.dirname(absPath), { recursive: true }); fs.writeFileSync(absPath, text);
     const ids = fs.statSync(absPath, { bigint: true });

@@ -22,6 +22,7 @@ import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases"
 import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 import { FakeGitHub } from "../fixtures/fake-github.js";
 import { importFixture, MEDIA, HASH, STORAGE_KEY, OWNER_PASSWORD, reader, stamp } from "../import.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 type ImportHarness = Awaited<ReturnType<typeof importFixture>>;
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -50,6 +51,7 @@ async function repositoryHarness(required: { h: ImportHarness }) {
     siteBackupPlanStore: new SiteBackupPlanStore<SiteBackupPlanContent>({}), siteBackupPushJobs: new SiteBackupPushJobs<PushResult>({}),
     siteBackupNow: () => new Date(stamp), siteBackupSiteKeyStatus: () => ({ active: true }),
     siteBackupSources: { siteDir, themesDir: path.join(siteDir, "themes"), mediaUploadsDir: path.join(siteDir, "uploads"),
+      bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
       skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir }, { env: {} }), tovuVersion: "test" },
     dbOps: { getCapabilities: async () => ({ restorePoint: { kind: "file-snapshot", costClass: "cheap" } }),
       captureRestorePoint: async () => {

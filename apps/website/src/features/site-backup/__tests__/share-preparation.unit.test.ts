@@ -13,6 +13,7 @@ import { prepareShareContent } from "../share-preparation.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection } from "../share-policy.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 type Ports = Parameters<typeof prepareShareContent>[0];
 type BlobStore = Ports["blobStore"];
@@ -26,7 +27,7 @@ function harness(t: TestContext, projection: ShareDatabaseProjection = { bytes: 
   fs.mkdirSync(siteDir);
   const ports: Ports = {
     snapshotRoot: root,
-    sources: { siteDir, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "9.9.9" },
+    sources: { siteDir, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "9.9.9" },
     sanitize: async () => projection, rewriteMedia: async ({ bytes }) => bytes, imageTransformer: { transform: async () => assert.fail("not raster") },
     blobStore: blobStore ?? { sizeOf: async () => BLOB.length, get: async () => BLOB },
     dbOps: {

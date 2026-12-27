@@ -13,6 +13,7 @@ import { checkSiteBackupLimits, collectSiteBackupFiles } from "../sources.js";
 import { skipOversizedFiles, type PlannedDiskFile } from "@jini-ai/devops/backup/site/sources";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { createBundledExportFilePolicy } from "../bundled-export-file-policy.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 type ZipArgs = Parameters<typeof zipFolderFiles>[0];
 
 // Mutations: change either cap comparison from > to >= (exact limit), or remove it (limit+1).
@@ -120,6 +121,7 @@ async function plannedTheme(required: { t: TestContext; relative: string }): Pro
   fs.writeFileSync(target, "page");
   fs.utimesSync(target, 1_700_000_000, 1_700_000_000);
   const sources = { siteDir: root, themesDir: path.join(root, "themes"), mediaUploadsDir: null,
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"), tovuVersion: "test",
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }) };
   const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
@@ -370,7 +372,7 @@ for (const linkedBundle of [false, true]) {
     const bundlePath = linkedBundle ? path.join(root, "bundle-link") : bundle;
     if (linkedBundle) fs.symlinkSync(bundle, bundlePath);
     const themesDir = path.join(bundlePath, "themes");
-    const sources = { siteDir, themesDir, mediaUploadsDir: null, skillsDir: path.join(siteDir, "skills"), tovuVersion: "test",
+    const sources = { siteDir, themesDir, mediaUploadsDir: null, bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), tovuVersion: "test",
       agentPlugins: resolveAgentPluginLayout({ siteDir }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(siteDir, "agent-plugins") } }) };
     const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
     assert.equal(collected.files.length, 1);

@@ -26,6 +26,7 @@ import { registerPublicShareRoutes } from "#src/server/inbound/public-http/route
 import { excludedSharePath } from "../share-file-policy.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { installSitePlugin, jiniSitePlugins } from "./fixtures/site-plugin.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 const sentinel = "PRIVATE_SENTINEL_MUST_NEVER_LEAVE_719e2cb3";
 const stamp = "2026-10-18T12:00:00.000Z";
@@ -150,7 +151,7 @@ test("fresh share projection preserves drafts/schedules/autosaves and warned cre
   for (const file of ["plugins/site/1.0.0/data/oauth.json", "plugins/site/1.0.0/memory/private/facts.md", "plugins/site/1.0.0/nested/chat.db-wal", "uploads/chat-attachments/private.txt"]) await write(file, sentinel);
   await write("config.json", JSON.stringify({ name: "Shared site", domain: "private.local", port: 1234, password: sentinel }));
   await write(".site-meta.json", JSON.stringify({ templateId: "starter", templateVersion: "1", schemaVersion: 13, siteId: sentinel, siteKeyId: sentinel, storage: sentinel }));
-  const sources = { siteDir: dir, mediaUploadsDir: null, themesDir: path.join(dir, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(dir, "agent-plugins") } }), skillsDir: path.join(dir, "skills"), tovuVersion: "test", sitePlugins: jiniSitePlugins({ installDir: path.join(dir, "plugins") }) };
+  const sources = { siteDir: dir, mediaUploadsDir: null, themesDir: path.join(dir, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(dir, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(dir, "skills"), tovuVersion: "test", sitePlugins: jiniSitePlugins({ installDir: path.join(dir, "plugins") }) };
   const readKeys: string[] = [];
   const plan = await prepareShareContent({ snapshotRoot: tmpdir(), sources, sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia, imageTransformer: { transform: async () => assert.fail("not raster") },
     blobStore: { get: async ({ storageKey: key }) => { readKeys.push(key); return mediaBytes; }, sizeOf: async () => mediaBytes.length },

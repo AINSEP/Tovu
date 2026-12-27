@@ -22,6 +22,7 @@ import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { githubFromSource } from "./fixtures/github-from-source.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 // Export review, security flag 1. Kept here because a concurrent export-v2 job owns site-backup/.
 test("SEC-1: GitHub backup excludes password hashes, sessions, magic-link tokens and sealed vault rows", async (t) => {
@@ -90,6 +91,7 @@ test("SEC-1: GitHub backup excludes password hashes, sessions, magic-link tokens
     siteBackupSources: {
       siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"),
       agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(siteDir, "agent-plugins") } }),
+      bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
       skillsDir: path.join(siteDir, "skills"), tovuVersion: "test",
     },
     siteBackupPlanStore: new SiteBackupPlanStore<SiteBackupPlanContent>({}),

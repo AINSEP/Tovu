@@ -18,6 +18,7 @@ import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "../../../platform/temp/site-temp-roots.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /** Every path under `dir`, relative and sorted, so before/after listings compare exactly. */
 function listTree(dir: string): string[] {
@@ -49,7 +50,7 @@ test("export snapshots the database into the injected private folder, never the 
   const snapshots: number[] = [];
   await prepareShareContent({
     dbOps: h.dbOps, snapshotRoot: h.snapshotRoot,
-    sources: { siteDir: h.siteDir, themesDir: path.join(h.siteDir, "themes"), skillsDir: path.join(h.siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: h.siteDir }, { env: {} }), tovuVersion: "test" },
+    sources: { siteDir: h.siteDir, themesDir: path.join(h.siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(h.siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: h.siteDir }, { env: {} }), tovuVersion: "test" },
     sanitize: async ({ snapshot }) => { snapshots.push(snapshot.length); return { bytes: Buffer.from("projected"), media: [] }; },
     rewriteMedia: async ({ bytes }) => bytes, imageTransformer: { transform: async () => assert.fail("no media") },
     blobStore: { sizeOf: async () => assert.fail("no media"), get: async () => assert.fail("no media") },
