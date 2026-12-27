@@ -634,7 +634,6 @@ const PUBLIC_ENTRIES = {
     "agents", "daemon-core-protocol", "agent-session-preset",
     "run-active-context", "run-page-context", "run-start-context", "runtime-preferences",
     "tool-catalog-query", "component-catalog-query", "playbook", "subagent-settings",
-    "persistence/run-ledger", "persistence/store-factory",
   ],
   // Inline and background drains share the host's retry policy.
   "contracts/core/events": ["outbox-worker"],
