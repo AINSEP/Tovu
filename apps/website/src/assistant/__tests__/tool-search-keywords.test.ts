@@ -86,15 +86,15 @@ test("assistant_ask_choice folds decision/confirmation vocabulary an operator wo
 });
 
 
-test("metadata without search terms keeps the host vocabulary while explicit registration terms take precedence", () => {
+test("explicit registration terms supplement the host search vocabulary", () => {
   const query = { toolId: "identity_user_create", description: "Creates an operator." };
   const defaultWords = indexedDescriptionFor(query, { metadata: {}, includeDoc2query: false });
   assert.match(defaultWords, /\binvite\b/);
   assert.equal(stripSearchKeywords({ indexed: defaultWords }), "Creates an operator.");
-  const override = indexedDescriptionFor(query, {
+  const combined = indexedDescriptionFor(query, {
     metadata: { search: { keywords: "onboarding liaison" } }, includeDoc2query: false,
   });
-  assert.match(override, /\bonboarding liaison\b/);
-  assert.doesNotMatch(override, /\binvite\b/);
-  assert.equal(stripSearchKeywords({ indexed: override }), "Creates an operator.");
+  assert.match(combined, /\bonboarding liaison\b/);
+  assert.match(combined, /\binvite\b/, "registered terms must retain the host’s operator vocabulary");
+  assert.equal(stripSearchKeywords({ indexed: combined }), "Creates an operator.");
 });

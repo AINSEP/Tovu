@@ -9,8 +9,7 @@ import { pageShell } from "./render/document-shell.js";
 import { entryContent } from "./render/post-body.js";
 import { entryList, productEntryContent, productEntryList } from "./render/components/entry-lists.js";
 import { renderBlock } from "./render/blocks.js";
-import { renderWidgetRegion } from "./render/content-html.js";
-import { renderStaticRegions } from "./render/static-regions.js";
+import { renderStaticRegions, renderWidgetRegion } from "./render/content-html.js";
 import { siteHeader, siteFooter } from "@jini-ai/cms/public-http/http/site/render/components/layout";
 import { EMPTY_INLINE_RESOLVED, EMPTY_MEDIA_TRANSFORM_VERSIONS, EMPTY_MEDIA_ASSET_METADATA } from "@jini-ai/cms/public-http/http/site/render/doc/doc-nodes";
 
