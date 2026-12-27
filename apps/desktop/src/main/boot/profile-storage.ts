@@ -20,6 +20,7 @@ import { sitesFilePath } from "../../tracked-sites.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../../desktop-partition-lock.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./desktop-partition-pass.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./desktop-cache-policy.ts";
+import { startPeriodicWork } from "./periodic-work.ts";
 import { desktopLaunchMode } from "../updates/product-telemetry-boot.ts";
 
 /** Signal-zero liveness; EPERM means alive under another user, so only ESRCH reads as gone. */
@@ -46,7 +47,8 @@ function bindProfilePartitions(
     app: { getPath: (name) => app.getPath(name) }, session,
     fs: nodePartitionFs({ fs }), fileLock: { withFileLock },
     clock: { mono: () => performance.now(), now: () => Date.now() },
-    scheduler: { sleep: ({ ms }) => new Promise((resolve) => setTimeout(resolve, ms)), every: ({ ms, run }) => { const timer = setInterval(run, ms); timer.unref(); return { cancel: () => clearInterval(timer) }; } },
+    // The registered holder must stay live even when no window is visible.
+    scheduler: { sleep: ({ ms }) => new Promise((resolve) => setTimeout(resolve, ms)), every: startPeriodicWork },
     process: { pid: process.pid, bootId: readBootIdentity({})?.id ?? "unknown-boot", hostname: osHostname(),
       isAlive: isPidAlive,
       newToken: newPartitionToken },

@@ -157,6 +157,7 @@ test("the agent service runs the payload with this profile's registry, the local
   assert.equal(agent().ports.reporter, reporter);
   assert.equal(agent().ports.localAccess, localAccess);
   assert.deepEqual(agent().ports.mirrored, { source: "daemon" });
+  assert.deepEqual(mirrors, [{ source: "daemon" }]);
   assert.equal(backend().agentService, serving.desktopAgentService);
 });
 

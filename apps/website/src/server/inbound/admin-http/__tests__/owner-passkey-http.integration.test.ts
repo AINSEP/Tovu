@@ -1,3 +1,5 @@
+// Playwright resolves its browser cache at import time, before the catalog fixture replaces HOME.
+import { chromium } from '@playwright/test';
 import { createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
 import { createSettingsPrincipalLookup } from '#src/features/settings/index';
 import '../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js';
@@ -9,7 +11,6 @@ import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import express from 'express';
-import { chromium } from '@playwright/test';
 import { createRouteDeps } from '../../../runtime/composition/app.js';
 import { registerAuthRoutes } from '../dev-auth.js';
 import { createSqliteIdentityRouteDeps } from '#src/features/identity/wiring';
