@@ -102,6 +102,7 @@ import { installWebReadTools } from "./tool-catalog-web.js";
 import { contributeDeployOpsTools } from "#src/features/deployments/deploy-ops/tool-registrations";
 import type { DeployOpsRegistry } from "#src/features/deployments/index";
 import { contributeDeploymentsTools } from "#src/features/deployments/tool-registrations";
+import { disableServerForms } from "#src/features/site-export/server-forms";
 import { contributeEntriesTools } from "@jini-ai/cms/entries/site/tool-registrations";
 import { contributeExternalMcpTools } from "#src/features/external-mcp/tool-registrations";
 import { contributeExternalMcpOperationsTools } from "@jini-ai/mcp/external/operations-tools";
@@ -613,7 +614,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   // which holds its call open for the human's Copy before copying the site's data into a Postgres
   // database's private `tovu` area. The site keeps running on SQLite.
   contributions.contributors.register({ contribution: contributeDatabaseTransferTools({ adapters: createDatabaseTransferAdapters({}) }) });
-  contributions.contributors.register({ contribution: contributeDeploymentsTools() });
+  contributions.contributors.register({ contribution: contributeDeploymentsTools({ disableServerForms }) });
   contributions.contributors.register({ contribution: contributeDeployOpsTools({ registry: deployOpsRegistry }) });
   const bundledPluginsRoot = bundledAgentPluginsDir();
   contributions.contributors.register({ contribution: buildDomainDnsContribution({ createHttpClient, observability, bundledPluginsRoot }) });

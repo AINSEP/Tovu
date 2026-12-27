@@ -6,7 +6,6 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { requireToolPermission } from '@jini-ai/cms/core';
 import { readDockerfileSource, writeDockerfileSourceWithIfMatch } from '@jini-ai/devops/deploy/site/dockerfile';
 import { assertExportNotRunning, diagnoseStaticExport, getExportRunSnapshot, startExportRun } from './export-run-binding.js';
-import { disableServerForms } from '../site-export/server-forms.js';
 import type { ExportReport } from '@tovu/contracts/export-report';
 
 export type DeploymentsToolDeps = Omit<JiniDeploymentsToolDeps,
@@ -17,7 +16,13 @@ export type DeploymentsToolDeps = Omit<JiniDeploymentsToolDeps,
     observability?: Pick<ObservabilityPort, "trackOperation">;
   };
 
-export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, _optional = {}): ReturnType<typeof buildWithPorts> {
+/** What the site export feature does to a finished folder export, supplied by composition so this
+ *  feature does not import that one. */
+export interface DeploymentsExportPorts {
+  readonly disableServerForms: (required: { report: ExportReport }) => Promise<ExportReport>;
+}
+
+export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, { disableServerForms }: DeploymentsExportPorts): ReturnType<typeof buildWithPorts> {
   const { reporter, observability } = routeDeps;
   const errors = routeDeps.exportErrors ?? (reporter && observability ? { reporter, observability } : undefined);
   return buildWithPorts({ ...routeDeps, requireToolPermission, readDockerfileSource, writeDockerfileSourceWithIfMatch,
@@ -28,6 +33,6 @@ export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps, _o
       disableServerForms({ report: await routeDeps.exportSiteBound(options) as ExportReport }),
     startExportRun: (required, options) => startExportRun(required, { ...options, ...(errors ? { errors } : {}) }) });
 }
-export function contributeDeploymentsTools() {
-  return { domain: 'deployments', build: buildDeploymentsRegistrations, risk: deploymentsDerivedRisk };
+export function contributeDeploymentsTools(ports: DeploymentsExportPorts) {
+  return { domain: 'deployments', build: (routeDeps: DeploymentsToolDeps) => buildDeploymentsRegistrations(routeDeps, ports), risk: deploymentsDerivedRisk };
 }

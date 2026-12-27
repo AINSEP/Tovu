@@ -11,6 +11,7 @@ import { ToolInputError } from "@jini-ai/core";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { readDockerfileSource, writeDockerfileSource } from "@jini-ai/devops/deploy/site/dockerfile";
 import { buildDeploymentsRegistrations, type DeploymentsToolDeps } from "../../tool-registrations.js";
+import { disableServerForms } from "#src/features/site-export/server-forms";
 
 /**
  * @file The Deployments domain's agent tools — the assistant's own path to triggering/polling a
@@ -71,7 +72,7 @@ function grantingDeps(): DeploymentsToolDeps {
 }
 
 test("all 5 deployments tools are registered with input schemas the model needs", () => {
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const ids = registrations.map((r) => r.descriptor.id).sort();
   assert.deepEqual(ids, [
     "deployment_diagnose_static_export",
@@ -91,7 +92,7 @@ test("deployment_set_dockerfile refuses when the caller lacks system.write, and 
   const before = readDockerfileSource();
 
   const deps: DeploymentsToolDeps = { ...createRouteDeps(), authorize: async () => ({ allowed: false, reason: "no grant" }) };
-  const registrations = buildDeploymentsRegistrations(deps);
+  const registrations = buildDeploymentsRegistrations(deps, { disableServerForms });
   const tool = registrations.find((r) => r.descriptor.id === "deployment_set_dockerfile")!;
 
   // `ifMatch` is present (any string — the authorization check runs before this handler ever
@@ -108,7 +109,7 @@ test("deployment_set_dockerfile refuses when 'ifMatch' is missing from input, ev
   isolateDockerfile(t);
   const before = readDockerfileSource();
 
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const tool = registrations.find((r) => r.descriptor.id === "deployment_set_dockerfile")!;
 
   await assert.rejects(tool.handler(ctx({ contents: "FROM node:20\n" }) as never), /'ifMatch'/);
@@ -118,7 +119,7 @@ test("deployment_set_dockerfile refuses when 'ifMatch' is missing from input, ev
 test("deployment_get_dockerfile / deployment_set_dockerfile round-trip the repo-root Dockerfile with a real etag", async (t) => {
   isolateDockerfile(t);
 
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const byId = new Map(registrations.map((r) => [r.descriptor.id, r]));
 
   const initialRead = (await byId.get("deployment_get_dockerfile")!.handler(ctx(undefined) as never)) as { etag: string };
@@ -143,7 +144,7 @@ test("deployment_get_dockerfile / deployment_set_dockerfile round-trip the repo-
 test("deployment_set_dockerfile refuses a stale ifMatch with a message the assistant can act on, and never touches the file — the actual lost-update reproduction", async (t) => {
   isolateDockerfile(t);
 
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const byId = new Map(registrations.map((r) => [r.descriptor.id, r]));
 
   // The assistant reads first, via its own tool, and gets a real etag.
@@ -183,7 +184,7 @@ test("deployment_set_dockerfile refuses a stale ifMatch with a message the assis
 });
 
 test("deployment_get_export_status reports idle before any trigger in this process", async () => {
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const tool = registrations.find((r) => r.descriptor.id === "deployment_get_export_status")!;
 
   const result = await tool.handler(ctx(undefined) as never);
@@ -227,7 +228,7 @@ test("deployment_trigger_export: a non-object input is a ToolInputError (400), n
   // Runs before any real export starts (no state touched — the check is this handler's very first
   // line), so it is safe regardless of this file's own process-local `getExportRunSnapshot()`
   // ordering discipline documented in the file header.
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const trigger = registrations.find((r) => r.descriptor.id === "deployment_trigger_export")!;
 
   await assert.rejects(
@@ -243,7 +244,7 @@ test("deployment_trigger_export: a non-object input is a ToolInputError (400), n
 test("deployment_trigger_export starts a real run, a concurrent second call is refused, and status settles to completed", async (t) => {
   t.after(() => rmSync(exportOutputDir, { recursive: true, force: true }));
 
-  const registrations = buildDeploymentsRegistrations(grantingDeps());
+  const registrations = buildDeploymentsRegistrations(grantingDeps(), { disableServerForms });
   const byId = new Map(registrations.map((r) => [r.descriptor.id, r]));
   const trigger = byId.get("deployment_trigger_export")!;
   const status = byId.get("deployment_get_export_status")!;
@@ -286,7 +287,7 @@ test("two triggers held in authorization start exactly one export when both gran
     },
     exportSiteBound: async () => { starts += 1; return exportResult; },
   };
-  const trigger = buildDeploymentsRegistrations(deps).find(r => r.descriptor.id === "deployment_trigger_export")!;
+  const trigger = buildDeploymentsRegistrations(deps, { disableServerForms }).find(r => r.descriptor.id === "deployment_trigger_export")!;
   const calls = [trigger.handler(ctx({}) as never), trigger.handler(ctx({}) as never)];
   const settled = Promise.allSettled(calls);
   try {

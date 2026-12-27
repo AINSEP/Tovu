@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
+import { disableServerForms } from "../server-forms.js";
 
 const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>';
 const REFERENCE = { page: "/about", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" };
@@ -40,7 +41,7 @@ test("the folder export disables server forms in the written page and reports th
 
 test("the assistant's export diagnostic reports the pages whose server forms the folder export disables", async t => {
   const { deps } = await fixture({ t });
-  const tool = buildDeploymentsRegistrations({ ...deps, authorize: async () => ({ allowed: true, reason: "test-grant" }) })
+  const tool = buildDeploymentsRegistrations({ ...deps, authorize: async () => ({ allowed: true, reason: "test-grant" }) }, { disableServerForms })
     .find(entry => entry.descriptor.id === "deployment_diagnose_static_export")!;
   const result = await tool.handler({ principal: { id: "admin-1", kind: "user" }, signal: new AbortController().signal, input: {} } as never) as { droppedReferences: unknown[] };
 
