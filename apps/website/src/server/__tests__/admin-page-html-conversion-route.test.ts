@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
+import { pageHtmlConversionRoute } from "../inbound/admin-http/routes/pages/html-conversion.js";
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 import { loginAsBarePrincipal } from "./helpers/http-test-server.js";
 
@@ -115,12 +116,39 @@ test("refuses a document that converts to no HTML, so the page is left alone", a
   assert.match(raw, /nothing was changed/);
 });
 
-test("answers not found for an unknown id and for a post", async (t) => {
-  const { baseUrl, cookie } = await startServer(t);
+test("answers not found for an unknown id, a post or a trashed page", async (t) => {
+  const { baseUrl, cookie, deps } = await startServer(t);
   const post = await createRow(baseUrl, cookie, "posts");
+  const page = await createDocPage(baseUrl, cookie);
+  const deletedAt = new Date().toISOString();
+  await deps.postRepo.softDelete({ workspaceId: WS, id: page.id, deletedAt, updatedAt: deletedAt, version: page.version + 1 });
 
-  assert.equal((await send(baseUrl, cookie, "GET", "pages/missing/html-conversion")).status, 404);
-  assert.equal((await send(baseUrl, cookie, "GET", `pages/${post.id}/html-conversion`)).status, 404);
+  for (const id of ["missing", post.id, page.id]) {
+    const { status, raw } = await send(baseUrl, cookie, "GET", `pages/${id}/html-conversion`);
+    assert.equal(status, 404, raw);
+    assert.equal(JSON.parse(raw).code, "ENTRY_NOT_FOUND");
+  }
+});
+
+test("the conversion contract requires both route identifiers", () => {
+  for (const params of [{ workspaceId: WS, pageId: "" }, { workspaceId: "", pageId: "page" }]) {
+    const result = pageHtmlConversionRoute.parse({ params, query: {}, body: undefined });
+    assert.ok(!result.ok);
+    assert.equal(result.error.message, "A workspace and page ID are required.");
+  }
+});
+
+test("the conversion route refuses to read a page when mounted without an authorizer", async () => {
+  await assert.rejects(async () => pageHtmlConversionRoute.handle({
+    input: { pageId: "page" },
+    deps: {
+      workspaceId: WS,
+      editHtmlPermission: "pages.edit_html",
+      authorize: async () => assert.fail("the route authorizer was not installed"),
+      findPostById: async () => assert.fail("authorization must happen before the repository read"),
+      docBodyAsPageHtml: () => assert.fail("authorization must happen before any rendering"),
+    },
+  }), /pages html-conversion admin route has no authorizer/);
 });
 
 test("is refused without the HTML editing permission", async (t) => {
