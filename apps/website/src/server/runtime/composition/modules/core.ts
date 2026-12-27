@@ -1,3 +1,4 @@
+import { createIdentityRequestRateLimit } from "#src/contracts/core/rate-limit/rate-limit";
 import { registerAuthRoutes, registerMcpConnectionRoute, requireAdminSession, setPathScopedSession, type AuthRouteOptions } from "#src/server/inbound/admin-http/dev-auth";
 import { closeAssistantLiveChats } from "./assistant-daemon-client.js";
 import { registerSignInHandoffRoutes } from "#src/server/inbound/admin-http/sign-in-handoff";
@@ -54,6 +55,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
   targetInstallationId.catch(() => undefined);
   const challengeStore = new InMemoryPublishChallengeStore(deps.clock);
   const grants = createPublishTrustGrantResolver();
+  const identityRateLimit = createIdentityRequestRateLimit({ clock: { nowMs: () => Date.parse(deps.clock.nowIso()) } });
   // The other half of the admission question. Its SQLite adapter proves the table is readable
   // during real-process boot; this module gives the request path a read-only view and re-reads it
   // for every publishing request so a disconnect bites immediately.
@@ -84,6 +86,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
       // gate below mounts, so login itself is never caught by its own gate.
       registerAuthRoutes({ app, deps, errors }, {
         onAdminSignOut: { signedOut: ({ principalId }) => closeAssistantLiveChats({ principalId, body: { allMine: true } }) },
+        identityRateLimit,
         ...optional,
       });
 
@@ -102,7 +105,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
         // against, and an unreadable list has to reach it as a refusal rather than as a throw.
         revocations: createPublishTrustRevocationReader(revocationStore),
       }));
-      app.use("/api/admin", requireAdminSession(deps, optional));
+      app.use("/api/admin", requireAdminSession(deps, { identityRateLimit, ...optional }));
       registerMcpConnectionRoute({ app, deps }, optional);
       // After the gate: the mint route reads the session principal; the redeem route is public.
       registerSignInHandoffRoutes({ app, ports: { setPathScopedSession: (input) => setPathScopedSession({ deps, ...input }) } });

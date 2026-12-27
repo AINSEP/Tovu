@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
+import { DEFAULT_OWNER_PASSWORD } from "../../../platform/site-dir/new-site-owner.js";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 
 /**
@@ -71,4 +72,32 @@ test("AC-02: an unrelated gated /api/admin/* admin route (posts list) also 401s 
   assert.equal(res.status, 401);
   const body = (await res.json()) as { error: string; code: string };
   assert.equal(body.code, "UNAUTHENTICATED");
+});
+
+test("authenticated identity mutations are bounded separately from reads", async (t) => {
+  const { server, baseUrl } = await bootServer();
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const login = await fetch(`${baseUrl}/api/admin/v1/auth/login`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "admin", password: DEFAULT_OWNER_PASSWORD }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.getSetCookie()[0]?.split(";", 1)[0];
+  assert.ok(cookie);
+  const write = () => fetch(`${baseUrl}/api/admin/v1/api-keys/principals`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{}",
+  });
+  for (let attempt = 0; attempt < 35; attempt++) {
+    const response = await write();
+    assert.equal(response.status, 400);
+    await response.text();
+  }
+  const limited = await write();
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+  const reply = await limited.json();
+  assert.equal(reply.code, "RATE_LIMIT_EXCEEDED");
+  assert.equal(reply.details.retryAfterSeconds, Number(limited.headers.get("retry-after")));
+  const read = await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } });
+  assert.equal(read.status, 200);
 });

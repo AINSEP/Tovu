@@ -40,6 +40,16 @@ export const LOGIN_STRICT: RateLimitProfile = {
   burst: 0,
 };
 
+/** Separate budgets let an authenticated caller still inspect identity after a write limit. */
+export function createIdentityRequestRateLimit({ clock }: { clock: ClockPort }, _optional = {}) {
+  const reads = createRateLimiter({ profile: { windowSeconds: 60, max: 300, burst: 50 }, clock });
+  const writes = createRateLimiter({ profile: { windowSeconds: 60, max: 30, burst: 5 }, clock });
+  return ({ method, principalId }: { method: string; principalId: string }) =>
+    (method === "GET" || method === "HEAD" || method === "OPTIONS" ? reads : writes).check({ key: principalId });
+}
+
+export type IdentityRequestRateLimit = ReturnType<typeof createIdentityRequestRateLimit>;
+
 /**
  * ADR-PIPE-013 Decision §2-3 (FEAT-013 Phase 2) — magic-link rate limiting,
  * the hard pre-launch precondition ADR-030 OQ-8 names. Keyed by the

@@ -1,3 +1,5 @@
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import type { IdentityRequestRateLimit } from "#src/contracts/core/rate-limit/rate-limit";
 import { identityReposFrom } from "./routes/users/deps.js";
 import { readAuthorizationCredential } from "./authorization-header.js";
 import { readRequestCookie } from "#src/server/http/request-cookie";
@@ -290,6 +292,21 @@ export function rejectUnlessSessionCredential(
   return false;
 }
 
+/** Only the identity route families share these budgets. Other admin features own their limits. */
+const IDENTITY_ADMIN_PATH = /^\/api\/admin\/v1\/(?:api-keys|workspaces\/[^/]+\/(?:users|roles|policies))(?:\/|$)/i;
+
+export async function enforceIdentityRequestRateLimit(
+  { limit, res, method, principalId }: { limit: IdentityRequestRateLimit; res: Response; method: string; principalId: string },
+  _optional = {},
+): Promise<void> {
+  const rate = await limit({ method, principalId });
+  // A refused request has a retry time computed from this principal's active window.
+  if (rate.allowed) return;
+  res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+  throw new RouteRefusalError({ status: 429, body: { error: "too many identity requests", code: "RATE_LIMIT_EXCEEDED",
+    details: { retryAfterSeconds: rate.retryAfterSeconds } } });
+}
+
 /**
  * Express middleware factory: reject unauthenticated /api/admin requests; attach the principal,
  * then parse the JSON body at the authenticated limit (`json-body-parsers.ts`).
@@ -303,7 +320,7 @@ export function rejectUnlessSessionCredential(
  * Credential-store failures go to Express's error handler through `next(error)`.
  */
 export function requireAdminSession(deps: SessionAuthDeps,
-  { localOwnerSignIn = bootLocalOwnerSignIn }: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {},
+  { localOwnerSignIn = bootLocalOwnerSignIn, identityRateLimit }: { localOwnerSignIn?: LocalOwnerSignInPolicy; identityRateLimit?: IdentityRequestRateLimit } = {},
 ) {
   return async function requireAdminSessionMiddleware(
     req: Request,
@@ -320,6 +337,10 @@ export function requireAdminSession(deps: SessionAuthDeps,
       if (!credential) {
         res.status(401).json({ error: "unauthenticated", code: "UNAUTHENTICATED" });
         return;
+      }
+      // Apply the identity budget before parsing or running any protected identity operation.
+      if (identityRateLimit && IDENTITY_ADMIN_PATH.test(`${req.baseUrl}${req.path}`)) {
+        await enforceIdentityRequestRateLimit({ limit: identityRateLimit, res, method: req.method, principalId: credential.principal.id });
       }
       res.locals.principal = credential.principal;
       res.locals.authCredentialKind = credential.kind;

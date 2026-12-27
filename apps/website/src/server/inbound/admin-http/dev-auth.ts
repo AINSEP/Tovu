@@ -15,7 +15,7 @@ import { createPasswordStatusRoute, currentUserRoute, bootSessionRoute, localBoo
 import { beginOwnerLogin, completeOwnerLogin, getEffectivePermissions, login } from "@jini-ai/user-management/server";
 import { parsePublicJsonBody } from "../shared/json-body-parsers.js";
 import type { RouteDeps } from "../../routes/types.js";
-import { createRateLimiter, LOGIN_STRICT, resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
+import { createRateLimiter, LOGIN_STRICT, resolveClientIp, type IdentityRequestRateLimit } from "#src/contracts/core/rate-limit/rate-limit";
 import { createBootSessionTokenStore } from "@jini-ai/user-management/identity/boot-session-token";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -29,7 +29,7 @@ import { canPublishToLive } from "@jini-ai/cms/publish/content/live-site-policy"
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { ownerBootRedemption, type OwnerBootRedemption } from "./dev-auth-boot.js";
 import {
-  authServiceDepsFrom, clearSessionCookie, currentCredential, holdsSiteOwnerAuthority,
+  authServiceDepsFrom, clearSessionCookie, currentCredential, enforceIdentityRequestRateLimit, holdsSiteOwnerAuthority,
   localSessionCookieName, readSessionToken, revokeRequestSessions, SESSION_COOKIE,
   sessionRequestOptions, setCookieValues, setSessionCookie, signOutRequestSessions,
   type AdminSignOutPort, type SessionAuthDeps,
@@ -94,7 +94,7 @@ function signalAdminSignIn({ deps, principalId, port }: { deps: SessionAuthDeps;
  *   seven owner-auth routes mounted directly on http-kit. */
 export function registerAuthRoutes(
   { app, deps, errors }: { app: Express; deps: RouteDeps; errors: RouteErrorPorts },
-  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn, onAdminSignOut, fromAgentRun = isSignInFromAgentRun }: AuthRouteOptions = {},
+  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn, onAdminSignOut, identityRateLimit, fromAgentRun = isSignInFromAgentRun }: AuthRouteOptions = {},
 ): void {
   // REQ-14/AC-18: LOGIN_STRICT (10 req/60s per client IP) brute-force guard on
   // AUTH_LOGIN. One limiter instance per `registerAuthRoutes` call, so each
@@ -119,7 +119,7 @@ export function registerAuthRoutes(
       res.json({ user: { id: result.principal.id, username: user?.username ?? result.principal.displayName } });
     },
   });
-  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn, onAdminSignOut, fromAgentRun });
+  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn, onAdminSignOut, identityRateLimit, fromAgentRun });
 }
 
 type DesktopControl = Pick<typeof siteLocalAccess, "owned" | "mode" | "appendCookie" | "hasCookie" | "connection">;
@@ -129,9 +129,11 @@ export interface AuthRouteOptions {
   onAdminSignIn?: AdminSignInPort;
   onAdminSignOut?: AdminSignOutPort;
   fromAgentRun?: typeof isSignInFromAgentRun;
+  identityRateLimit?: IdentityRequestRateLimit;
 }
 interface OwnerAuthMountOptions {
   fromAgentRun: typeof isSignInFromAgentRun;
+  identityRateLimit: IdentityRequestRateLimit | undefined;
   loginRateLimiter: ReturnType<typeof createRateLimiter>;
   localOwnerSignIn: LocalOwnerSignInPolicy;
   localAccess: DesktopControl;
@@ -242,7 +244,7 @@ async function redeemOpenDesktopSession({ deps, res, options, retainSession }: {
  * lazily, when a route asks for them, exactly where the pre-K1 handlers read them. */
 function authRequestFor(
   { deps, res, options }: { deps: RouteDeps; res: Response; options: OwnerAuthMountOptions },
-  { browserBoot = false } = {},
+  { browserBoot = false, meterIdentityRead = false } = {},
 ): AuthRequest {
   const req = res.req;
   const { localOwnerSignIn } = options;
@@ -260,6 +262,10 @@ function authRequestFor(
     } },
     currentPrincipal: async () => {
       const current = await currentCredential({ deps, req }, { localOwnerSignIn });
+      // Account inspection is mounted ahead of the session gate, but shares its read budget.
+      if (current && meterIdentityRead && options.identityRateLimit) {
+        await enforceIdentityRequestRateLimit({ limit: options.identityRateLimit, res, method: req.method, principalId: current.principal.id });
+      }
       if (browserBoot && current?.kind === "session" && trustedBrowser()) installLaunchCookie();
       return current?.principal ?? null;
     },
@@ -339,7 +345,9 @@ function mountOwnerAuthRoutes({ app, deps, errors }: { app: Express; deps: Route
   mountJsonRoute({ app, spec: { ...localBootSessionRoute, ports: {
     ...ports(), authenticate: ({ res }) => authRequestFor({ deps, res, options }, { browserBoot: true }),
   } }, deps: {}, adapter });
-  mountJsonRoute({ app, spec: { ...currentUserRoute, ports: ports() }, deps: {
+  mountJsonRoute({ app, spec: { ...currentUserRoute, ports: {
+    ...ports(), authenticate: ({ res }) => authRequestFor({ deps, res, options }, { meterIdentityRead: true }),
+  } }, deps: {
     workspaceId: deps.workspaceId, findUserByPrincipalId,
     effectivePermissions: ({ workspaceId, principalId }) => getEffectivePermissions({ deps: identityReposFrom({ deps }), input: { workspaceId, principalId } }),
     callerMayManageUserTrash: ({ workspaceId, callerPrincipalId }) => callerMayManageUserTrash({ deps: authServiceDepsFrom(deps), workspaceId, callerPrincipalId }),
