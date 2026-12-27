@@ -1,24 +1,11 @@
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
-import type { TrashActor, TrashEntry, TrashPort } from "@jini-ai/cms/trash";
+import type { TrashActor, TrashPort } from "@jini-ai/cms/trash";
+import { WEBHOOK_TRASH_ENTRY, WEBHOOK_TRASH_TYPE } from "../../contracts/core/webhook-trash-entry.js";
 import type { WebhookSubscriptionRepoPort } from "@jini-ai/integrations/webhooks";
 import { WebhookSubscriptionNotFoundError } from "@jini-ai/integrations/webhooks/site/subscriptions";
 
-export const WEBHOOK_TRASH_TYPE = "webhook_subscription";
-
-export const WEBHOOK_TRASH_ENTRY: TrashEntry = {
-  entityType: WEBHOOK_TRASH_TYPE,
-  label: "Webhook subscription",
-  permission: "admin.integrations.manage",
-  table: "webhook_subscriptions",
-  idColumn: "id",
-  workspaceColumn: "workspace_id",
-  // Delivery only claims active subscriptions. Preserve the prior active or paused state on restore.
-  marker: { kind: "status", column: "status", trashed: "disabled", restoreFallback: "paused" },
-  versionColumn: "version",
-  touchColumn: "updated_at",
-  // The endpoint may contain user-supplied credentials. The label is enough for Trash display.
-  display: { title: "webhook_subscriptions.label" },
-};
+// The Trash registry reads the same entry, so it lives in the shared contracts both features use.
+export { WEBHOOK_TRASH_ENTRY, WEBHOOK_TRASH_TYPE };
 
 interface WebhookTrashDeps {
   trash: TrashPort;
