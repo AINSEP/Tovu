@@ -9,6 +9,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { createHash } from "node:crypto";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { prepareShareContent } from "../share-preparation.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection } from "../share-policy.js";
@@ -79,7 +80,9 @@ test("the plan lists collected non-settings files and buffers regenerated settin
   const plan = await prepareShareContent(h.ports);
   assert.deepEqual(plan.files.map(file => [file.path, file.scope]), [["themes/static/site/index.html", "themes"]]);
   assert.deepEqual(plan.bufferedFiles?.map(file => [file.path, file.content.toString()]), [["settings.json", '{"name":"Shared Name","template":{}}']]);
-  assert.deepEqual(plan.site, { name: "Shared Name", folderName: "my-site" });
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(plan.site, { name: "Shared Name", folderName: "my-site", copyId });
   assert.deepEqual([plan.target, plan.profile, plan.include, plan.skipped, plan.scopeNotes, plan.tovuVersion, plan.database?.watermarkAtCapture], [{ kind: "zip" }, "share", { database: true, media: true, themes: true, plugins: true, settings: true }, [], {}, "9.9.9", 7]);
   assert.equal(plan.totalBytes, "<main/>".length + "projected".length + plan.bufferedFiles!.reduce((sum, file) => sum + file.content.length, 0));
   assert.equal(fs.existsSync(h.snapshot), false);

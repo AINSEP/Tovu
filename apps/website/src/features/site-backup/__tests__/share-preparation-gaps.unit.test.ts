@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { prepareShareContent } from "../share-preparation.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection } from "../share-policy.js";
@@ -30,7 +31,9 @@ test("preparation reports failed snapshot without sanitizing or reading media", 
 });
 test("preparation without settings regenerates portable defaults and preserves watermark", async t => {
   const h = await preparation(t), result = await prepareShareContent(h.ports);
-  assert.deepEqual(result.site, { name: "source", folderName: "source" });
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(result.site, { name: "source", folderName: "source", copyId });
   assert.equal(result.database!.watermarkAtCapture, 7);
   assert.deepEqual(result.bufferedFiles?.map(f => [f.path, JSON.parse(f.content.toString())]), [["settings.json", { name: "source", template: {} }]]);
   assert.equal(result.totalBytes, 9 + result.bufferedFiles!.reduce((n, f) => n + f.content.length, 0));
