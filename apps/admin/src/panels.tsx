@@ -320,6 +320,9 @@ const PANELS: readonly TovuAdminPanel[] = [
   {
     id: "media",
     description: "Upload and organize images, videos and other media.",
+    // `?id=` opens that asset's detail dialog; see `renderMediaPanel`.
+    allowedQueryParams: {"id": null},
+    agentEntities: [{"type": "media", "pattern": ""}],
     anyOfPermissions: ["media.read"],
     render: renderMediaPanel,
     routes: [
