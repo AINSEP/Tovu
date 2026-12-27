@@ -28,7 +28,9 @@ test("site import retains verified helpers and refuses changed bytes before eval
     "helper.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: helper }),
   } };
   await writeFile(path.join(packageRoot, "tovu.plugin.json"), JSON.stringify(pinned));
-  const importer = createPluginModuleImporter({ manifest: pinned, source: "site" });
+  // The runtime passes the host's manifest filename with every import (Jini's runtime-activation);
+  // without it Jini treats tovu.plugin.json as an unpinned package file and refuses the package.
+  const importer = createPluginModuleImporter({ manifest: pinned, source: "site" }, { legacyManifestFilenames: pluginHostBinding.legacyManifestFilenames });
   const input = { plugin: { pluginId: manifest.id, packageRoot }, modulePath };
   assert.deepEqual(await importer(input), { exported: { value: "reviewed" } });
   await writeFile(helper, 'export const value = "swapped";');
