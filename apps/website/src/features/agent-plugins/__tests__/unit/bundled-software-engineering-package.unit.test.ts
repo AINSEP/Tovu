@@ -32,11 +32,12 @@ async function packagedSkillNames(): Promise<string[]> {
 }
 
 async function packagedReferences(skill: string): Promise<string[]> {
-  const entries = await readdir(path.join(PACKAGE_ROOT, "skills", skill, "references")).catch((error: NodeJS.ErrnoException) => {
+  // Recursive: a skill can keep references in subfolders (references/original/), and the tool lists those too.
+  const entries = await readdir(path.join(PACKAGE_ROOT, "skills", skill, "references"), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
-  return entries.filter(name => name.endsWith(".md")).map(name => `references/${name}`).sort();
+  return entries.filter(name => name.endsWith(".md")).map(name => `references/${name.split(path.sep).join("/")}`).sort();
 }
 
 /** Real selected bytes pass through Tovu's lifecycle, activation gate and two delivery paths. */
