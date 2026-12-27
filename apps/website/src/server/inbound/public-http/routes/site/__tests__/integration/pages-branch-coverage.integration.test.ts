@@ -6,7 +6,7 @@ import { ROOT_SLUG, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import type { DiscoveredTheme } from "#src/features/theme/index";
