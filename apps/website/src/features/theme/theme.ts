@@ -83,7 +83,7 @@ export interface DiscoveredTheme {
 }
 
 /**
- * Read the selected package original. The default uses the matching theme id.
+ * Read only the matching package original, never the site's potentially old reset copy.
  * Layout changes and compiled output require an explicit upgrade, not template inheritance.
  * @returns A validated static original, or undefined without a compatible package source.
  * @complexity O(b) bytes of one package theme; inheritance is disabled for the nested load.
@@ -93,6 +93,7 @@ function readBundledTemplateFallback(
   _options: Record<string, never> = {}
 ): DiscoveredTheme | undefined {
   if (packageThemesDir === null || !inheritsBundledTemplate({ manifest })) return undefined;
+  // An explicit parent selects a different package original by id.
   const originalId = manifest.templateParent ?? manifest.id;
   const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, originalId);
   if (!existsSync(join(themeDir, "theme.json"))) return undefined;
