@@ -13,14 +13,15 @@ export function applySiteHttpBaseline(
     res.set("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
   });
-  app.use(async (req, res, next) => {
-    const verdict = await limiter.check({ key: resolveClientIp(req) });
-    // Preserve stricter route-level quotas for traffic below the site-wide ceiling.
-    if (verdict.allowed) {
-      next();
-      return;
-    }
-    res.set("Retry-After", String(verdict.retryAfterSeconds));
-    res.status(429).json({ error: "Too many requests. Try again later.", code: "RATE_LIMIT_EXCEEDED" });
+  app.use((req, res, next) => {
+    void limiter.check({ key: resolveClientIp(req) }).then((verdict) => {
+      // Preserve stricter route-level quotas for traffic below the site-wide ceiling.
+      if (verdict.allowed) {
+        next();
+        return;
+      }
+      res.set("Retry-After", String(verdict.retryAfterSeconds));
+      res.status(429).json({ error: "Too many requests. Try again later.", code: "RATE_LIMIT_EXCEEDED" });
+    }).catch(next);
   });
 }
