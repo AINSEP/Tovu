@@ -132,3 +132,19 @@ test("is refused without the HTML editing permission", async (t) => {
 
   assert.equal(status, 403, raw);
 });
+
+test("reports a malformed conversion result without returning the rendered page", async (t) => {
+  const { baseUrl, cookie, deps } = await startServer(t);
+  const page = await createDocPage(baseUrl, cookie);
+  const findById = deps.postRepo.findById.bind(deps.postRepo);
+  deps.postRepo.findById = async (input) => {
+    const row = await findById(input);
+    // Simulate a repository adapter returning a version that cannot be used for an edit.
+    return row && input.id === page.id ? { ...row, version: NaN } : row;
+  };
+
+  const { status, raw } = await send(baseUrl, cookie, "GET", `pages/${page.id}/html-conversion`);
+  assert.equal(status, 500, raw);
+  assert.equal(JSON.parse(raw).code, "INTERNAL_ERROR");
+  assert.doesNotMatch(raw, /Have a question|invalid response/);
+});
