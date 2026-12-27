@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import Ajv from "ajv";
 import { EMBED_MARKER_TARGET_KEYS, parseEmbedMarkerConfig, parseGalleryConfig } from "@jini-ai/cms/widgets/markers";
 import { createPost } from "@jini-ai/cms/posts/post-create";
@@ -89,9 +90,10 @@ test('page authoring tools show a valid gallery marker and describe its required
     const config = JSON.parse(match[1]!);
     assert.equal(config.type, 'gallery');
     assert.deepEqual(parseGalleryConfig({ config }).errors, []);
-    const mediaMatch = /<div data-embed-config='([^']*"type":"media"[^']*)'/.exec(description);
-    assert.ok(mediaMatch, `${name} must include usable Media HTML`);
-    assert.deepEqual(JSON.parse(mediaMatch[1]), { type: 'media', content: { mode: 'media', items: [{ slug: 'photo-slug', alt: 'Description' }], layout: 'grid' } });
+    // b24b0c46 put the single-asset marker ({"type":"media","id":...}) ahead of this one, so read every Media marker.
+    const mediaConfigs = [...description.matchAll(/<div data-embed-config='([^']*"type":"media"[^']*)'/g)].map((match) => JSON.parse(match[1]!));
+    assert.ok(mediaConfigs.some((config) => isDeepStrictEqual(config, { type: 'media', content: { mode: 'media', items: [{ slug: 'photo-slug', alt: 'Description' }], layout: 'grid' } })),
+      `${name} must include usable Media HTML: ${JSON.stringify(mediaConfigs)}`);
     assert.match(description, /grid\|carousel\|masonry/);
     assert.match(description, /alt/);
     assert.match(description, /lightbox/);
