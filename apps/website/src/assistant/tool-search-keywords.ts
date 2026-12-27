@@ -72,12 +72,16 @@ function bundledToolKeywords(_required: Record<string, never>, _optional: Record
  * returning its URL, copying one entry versus a site, and reviewing a publish plan versus sending
  * changes live. Index these phrases alongside the portable descriptions and keyword declarations. */
 const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
+  agent_plugin_ui_ux_design: "design systems component library ui components accessibility WCAG inclusive design keyboard navigation accessible frontend review UI compliance visual design guidance design audit web accessibility audit accessibility testing accessibility remediation",
   "admin.publish_content": "list pending publish items preview unpublished changes waiting to go live review changes that would be published show what is queued without publishing",
   content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",
-  credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token",
+  credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token email service API key transactional email delivery SMTP sender provider credential",
+  identity_policy_list_permissions: "view role permissions inspect role permissions role grants role actions audit role access role capabilities role privileges role resource constraints role authorization",
   "page.navigate": "open page open screen open settings open editor open menu open plugin open dashboard show admin show screen show page show editor bring up an admin panel go to section switch tabs no link needed",
   plugins_set_enabled: "turn off comments plugin toggle installed plugin turn on extension enable plugin disable plugin switch off plugin",
   publish_content_status: "live site not updating after publish check publish status site update stuck sync health last published troubleshoot publishing",
+  settings_get_effective: "site settings app settings site configuration workspace settings view site settings read site preferences",
+  site_describe_capabilities: "site capabilities discover what a site can do site functionality available site features website capabilities site tool overview",
 };
 let searchKeywords: Readonly<Record<string, string>> | undefined;
 
