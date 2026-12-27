@@ -122,10 +122,10 @@ export const PAGE_HTML_CONTRACT =
   // The owner paste path stores authorized page HTML unchanged, so this is guidance for raw HTML only.
   // A vendor widget goes through its plugin, which owns its files, external hosts and consent.
   "- EXTERNAL RESOURCES: When consent is required, use the plugin's embed. Add no <script src> or <iframe> directly for consent-managed resources. Hand-written script and iframe tags load without asking visitors for cookie consent. Changes that introduce these tags need explicit approval in chat. " +
-  "Use the YouTube block in rich text. For page HTML, discover an enabled embed that supports the exact provider, " +
+  "For rich text video, see the Content topic in the site guide. For page HTML, discover an enabled embed that supports the exact provider, " +
   "and use the owner’s real link and a labeled fallback. If only a link is supported, say so. " +
   "Check playback or interaction where possible and keep the site’s consent settings. " +
-  "YouTube in Preview uses a labeled 'Watch on YouTube' link fallback; no sandbox loosening. " +
+  "In Preview, use the labeled watch link when the player is unavailable; no sandbox loosening. " +
   "No remote stylesheets, remote fonts or hotlinked images. Use the site's own uploaded media or inline SVG.\n" +
   "- NAME MISSING BINARY ASSETS, DON'T FAKE THEM. If content you're deriving this page from (e.g. an " +
   "existing HTML file read via fs_read_file) references an image, font, video, or audio file no tool " +
