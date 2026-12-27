@@ -18,62 +18,6 @@ function MenuDotsIcon() {
 }
 
 /**
- * The open menu's entries, in order: Rename, Open in browser (running sites only), Hide/Show and
- * Delete/Remove. Each one closes the menu first through `choose`, then acts; see `SiteCardMenu`'s
- * doc for why each entry is there, and why Start and Stop are not.
- *
- * @complexity O(1) — a fixed list of at most four entries.
- */
-function SiteCardMenuItems({
-  project, copy, hidden, running, renameDisabled, onRename, onToggleHidden, onRequestDelete, actions, choose,
-}: {
-  project: SiteRecord;
-  copy: DeleteActionCopy;
-  hidden: boolean;
-  running: boolean;
-  renameDisabled: boolean;
-  onRename: () => void;
-  onToggleHidden: () => void;
-  onRequestDelete: (id: string) => void;
-  actions: SiteActions;
-  choose: ReturnType<typeof closeMenuThen>;
-}) {
-  return (
-    <>
-      {/* An unavailable menu item stays focusable without allowing activation. */}
-      <button type="button" role="menuitem" className="card__menuitem" aria-disabled={renameDisabled || undefined}
-        onClick={renameDisabled ? undefined : choose({ act: onRename })}>
-        Rename…
-      </button>
-      {running && (
-        <button
-          type="button"
-          role="menuitem"
-          className="card__menuitem"
-          onClick={choose({ act: () => void actions.openInBrowser({ id: project.id }) })}
-        >
-          Open in browser
-        </button>
-      )}
-      <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onToggleHidden })}>
-        {hidden ? 'Show in list' : 'Hide from list'}
-      </button>
-      {/* Always present, and last: the destructive entry belongs at the bottom of the list,
-          separated from the safe entries above it by nothing but that position — the same
-          convention every native app menu uses for its own Delete item. */}
-      <button
-        type="button"
-        role="menuitem"
-        className={project.deleteErasesFiles ? 'card__menuitem card__menuitem--danger' : 'card__menuitem'}
-        onClick={choose({ act: () => onRequestDelete(project.id) })}
-      >
-        {copy.menuItemLabel}
-      </button>
-    </>
-  );
-}
-
-/**
  * A card's ⋮ overflow menu — the card's only icon control now.
  *
  * **Its own component, following `CardConfirmOverlay`'s precedent rather than the complexity
@@ -127,7 +71,7 @@ export function SiteCardMenu({ useMenuKeyboardHook = useMenuKeyboard,
   copy,
   hidden,
   onToggleHidden,
-  renameDisabled = false,
+  renameDisabled,
   onRename,
   onRequestDelete,
   actions, useDismissibleDropdownHook = useDismissibleDropdown,
@@ -145,6 +89,7 @@ export function SiteCardMenu({ useMenuKeyboardHook = useMenuKeyboard,
   const { open, setOpen, containerRef } = useDismissibleDropdownHook<HTMLDivElement>();
   const keyboard = useMenuKeyboardHook<HTMLDivElement, HTMLButtonElement>({ open });
   const { triggerRef } = keyboard;
+  const running = status === 'running';
   const menuLabel = `More actions for ${project.displayName}`;
 
   // Every entry closes the menu first, then acts. See `closeMenuThen`.
@@ -171,18 +116,35 @@ export function SiteCardMenu({ useMenuKeyboardHook = useMenuKeyboard,
       </button>
       {open && (
         <KeyboardMenuSurface className="card__menulist" label={menuLabel} keyboard={keyboard}>
-          <SiteCardMenuItems
-            project={project}
-            copy={copy}
-            hidden={hidden}
-            running={status === 'running'}
-            renameDisabled={renameDisabled}
-            onRename={onRename}
-            onToggleHidden={onToggleHidden}
-            onRequestDelete={onRequestDelete}
-            actions={actions}
-            choose={choose}
-          />
+          {/* An unavailable menu item stays focusable without allowing activation. */}
+          <button type="button" role="menuitem" className="card__menuitem" aria-disabled={renameDisabled || undefined}
+            onClick={renameDisabled ? undefined : choose({ act: onRename })}>
+            Rename…
+          </button>
+          {running && (
+            <button
+              type="button"
+              role="menuitem"
+              className="card__menuitem"
+              onClick={choose({ act: () => void actions.openInBrowser({ id: project.id }) })}
+            >
+              Open in browser
+            </button>
+          )}
+          <button type="button" role="menuitem" className="card__menuitem" onClick={choose({ act: onToggleHidden })}>
+            {hidden ? 'Show in list' : 'Hide from list'}
+          </button>
+          {/* Always present, and last: the destructive entry belongs at the bottom of the list,
+              separated from the safe entries above it by nothing but that position — the same
+              convention every native app menu uses for its own Delete item. */}
+          <button
+            type="button"
+            role="menuitem"
+            className={project.deleteErasesFiles ? 'card__menuitem card__menuitem--danger' : 'card__menuitem'}
+            onClick={choose({ act: () => onRequestDelete(project.id) })}
+          >
+            {copy.menuItemLabel}
+          </button>
         </KeyboardMenuSurface>
       )}
     </div>
