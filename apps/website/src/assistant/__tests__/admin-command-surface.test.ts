@@ -215,7 +215,7 @@ test("search_tools finds a real tool in the real catalog, and every hit it retur
 const TRASH_LIST_PURPOSE = "List recently deleted items you can restore from the Trash.";
 // Tovu authors render_ui's purpose: Jini's generic one says "in the current conversation", wrong on a canvas screen.
 const RENDER_UI_PURPOSE = "Draw, show, or chart in the admin using an interactive surface.";
-const CREDENTIAL_SAVE_PURPOSE = "Open a secure human form to save or rotate a workspace credential by domain kind.";
+const CREDENTIAL_SAVE_PURPOSE = "Save an API key, token or password, or rotate a workspace credential, through a secure human form.";
 for (const [query, id, purpose, guidance] of [
   ["deleted pages", "trash_list_items", TRASH_LIST_PURPOSE, 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
   ["draw", "assistant_render_ui", RENDER_UI_PURPOSE, "on the open screen's canvas when it has one"],

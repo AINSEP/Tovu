@@ -122,3 +122,14 @@ test("the generic content reader directs saved HTML reads to the page reader", (
   const [description] = (card.descriptor.description ?? "").split(KEYWORD_MARKER);
   assert.match(description, /saved HTML page content, call pages_read_html with the page ID, including for drafts/);
 });
+
+test("a generic read of a saved HTML draft points to the page reader in the result", async () => {
+  const { card, postRepo } = fixture();
+  await postRepo.save({
+    id: "saved-page", workspaceId: "ws", kind: "page", slug: "saved", title: "Saved page",
+    status: "draft", version: 3, bodyJson: { type: "doc", content: [] }, bodyFormat: "html",
+    bodyHtml: "<p>Saved source</p>", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+  });
+  const result = await card.handler(context({ id: "saved-page", includeBody: true })) as { bodyReadHint?: string };
+  assert.match(result.bodyReadHint ?? "", /pages_read_html.*saved-page/);
+});
