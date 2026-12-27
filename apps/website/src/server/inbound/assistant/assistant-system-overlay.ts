@@ -148,8 +148,10 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
 function overlayBrowsingAndScope(messageRelayEnabled = false): string {
   return (
     (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
-    // Why: the owner's no-system-search hook denies these roots (4af18f9d88). Other folders stay open:
-    // local owner chats may read and write anywhere except secrets (owner 2026-12-10).
+    // Why: the owner's no-system-search hook denies these roots (4af18f9d88), and searches outside the
+    // site folder read unrelated files, so a search names a specific folder; runs start in the site
+    // folder. Other folders stay open: local owner chats may read and write anywhere except secrets
+    // (owner 2026-12-10).
     "Never search /, ~ or $HOME (a guard denies it); search a specific folder instead. " +
     // Why: agents shelled out to inspect uploads and slept in red Bash rows (9063ea4f6d).
     "Never use Bash, shell commands or scripts to inspect attachments or saved tool results, and never use shell sleep between polls. "

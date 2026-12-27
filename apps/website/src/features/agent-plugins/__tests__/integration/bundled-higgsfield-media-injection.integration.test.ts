@@ -22,7 +22,13 @@ import { composedBundledSourceRoot } from "../fixtures/bundled-source-root.js";
  * Owner rule: bundled plugins ship ON and unrestricted; approval belongs to the individual action
  * (spend, post, send, delete), not to having the plugin available.
  *
- * The reason this file exists: that THIS package's specific,
+ * Deliberately NOT a third copy of `bundled-inactive-gating.integration.test.ts`. That file already
+ * proves the GATING MECHANISM — both consumption surfaces closed once the operator switches a
+ * bundled plugin off, idempotent re-seed — against `site-compliance`, and the mechanism is
+ * plugin-agnostic; re-asserting it per package would be the "bare digest count" mistake that file's
+ * own comment warns about, one level up.
+ *
+ * What is NOT covered there, and is the whole reason this file exists: that THIS package's specific,
  * hard-won claims survive the trip from `@jini-ai/agent-plugins/higgsfield-media` (its SKILL.md) and
  * Tovu's overlay (`content/agent-plugin-overlays/higgsfield-media/GUIDANCE.md`, prepended by
  * `resolveHostPluginRefs`) through packing, content-addressed install, and run-start injection into
