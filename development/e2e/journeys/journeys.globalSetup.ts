@@ -84,8 +84,8 @@ async function loginToSite(site: IsolatedJourneySite): Promise<void> {
       });
       if (!saved.ok) throw new Error(`journeys globalSetup: could not select ${agentId} Local CLI (${key}, ${saved.status})`);
     }
-    // The daemon starts on demand after boot seeding. Activate through the same authenticated
-    // route as the browser so setup waits for this site's daemon to accept requests.
+    // The daemon starts only after all first-boot seeders (including settings) have settled.
+    // Use the browser's authenticated activation route to demand startup and confirm readiness.
     const activated = await fetch(`${baseURL}/api/frontend-sessions/activate`, {
       method: "POST", redirect: "error", headers: { cookie },
     });
