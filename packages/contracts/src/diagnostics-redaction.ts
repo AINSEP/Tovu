@@ -55,14 +55,17 @@ export function redactTovuLocalText({ text }: { text: string }, optional: LocalT
  */
 export function redactedTovuError({ error }: { error: unknown }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Error {
   const redacted = redactedError({ error }, { exactSecrets, extraPatterns: TOVU_ERROR_REDACTION_OPTIONS.extraPatterns });
-  if (redacted !== error) {
-    // The sanitized copy drops arbitrary fields. Restore only a code approved for diagnostics.
-    const { code } = describeErrorParts({ err: error });
-    if (code !== undefined && !exactSecrets?.some(secret => secret.length > 0 && code.includes(secret))) {
-      Object.assign(redacted, { code });
-    }
-  }
-  return redacted;
+  // Jini preserves a read-only code in its sanitized error. Tovu diagnostics retain
+  // only approved codes without changing Jini's redacted cause and aggregate members.
+  const { code } = describeErrorParts({ err: error });
+  const allowedCode = code !== undefined && !exactSecrets?.some(secret => secret.length > 0 && code.includes(secret)) ? code : undefined;
+  const reportedCode = Object.getOwnPropertyDescriptor(redacted, "code")?.value;
+  if (reportedCode === allowedCode) return redacted;
+
+  const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(redacted);
+  delete descriptors.code;
+  if (allowedCode !== undefined) descriptors.code = { value: allowedCode };
+  return Object.defineProperties(redacted instanceof AggregateError ? new AggregateError([]) : new Error(), descriptors);
 }
 
 /** Jini 0.7.5 deduplicates by thrown object. Independent work needs its own identity at the reporter. */

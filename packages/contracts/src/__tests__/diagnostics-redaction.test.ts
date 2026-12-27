@@ -118,3 +118,17 @@ test("redaction does not restore unapproved codes or codes that contain a suppli
     assert.equal(Reflect.get(out, "code"), undefined);
   }
 });
+
+test("filtering an unapproved code preserves the redacted aggregate and its cause", () => {
+  const failure = Object.assign(
+    new AggregateError([new Error(`member ${KEY}`)], "archive failed", { cause: new Error(`cause ${KEY}`) }),
+    { code: "UNAPPROVED_CODE" },
+  );
+  const out = redactedPackagedError({ error: failure });
+  assert.ok(out instanceof AggregateError);
+  assert.equal(Object.getOwnPropertyDescriptor(out, "code"), undefined);
+  assert.equal(out.errors.length, 1);
+  assert.equal(out.errors[0].message, "member tovu_ak_0123456789ab.[REDACTED:tovu_api_key]");
+  assert.ok(out.cause instanceof Error);
+  assert.equal(out.cause.message, "cause tovu_ak_0123456789ab.[REDACTED:tovu_api_key]");
+});
