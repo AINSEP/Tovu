@@ -1,0 +1,7 @@
+# Safe template edits and recovery
+
+1. Identify the active theme, the exact template file, and the pages that use it. Read the current file and its manifest entry. For a shared partial, check representative pages that include it as well.
+2. For a redesign or a change to several files, duplicate the theme with activation off and preview the copy first. For a small edit, use `theme_edit_file` with unique surrounding text. Review the returned validation status after each write and keep any `previousRevision` paths with their original filenames.
+3. On a validation failure, stop the batch. If the file has changed again since the failed edit, show the owner the conflict and ask which changes to keep. For an overwritten text file, read the exact `previousRevision` with `theme_read_file` and restore its complete source to the original path. If the source is incomplete or unreadable, leave the current file in place and report the available recovery options.
+4. For a file moved to Trash, use `theme_restore_trashed_file` with the exact returned trash path. If another file occupies the original path, offer a different destination and keep both copies. Use `theme_reset_file` only when the owner wants the installed original.
+5. After recovery, recheck validation and preview the affected pages. Ask for visible approval before deleting anything, including a temporary copy. Report any pages still serving fallback content.

@@ -106,6 +106,8 @@ path name if a doc and what you see on disk seem to disagree.
 
 # Shared rules (every job)
 
+Before editing or recovering an existing template, read [Safe template edits and recovery](references/template-recovery.md).
+
 Theme and plugin scripts use the JSON `scripts` declaration. Put `consent: ["analytics"]` or `consent: ["marketing"]` on scripts that need those categories; multiple categories must all be allowed. A script without a `consent` field runs normally. For example: `{"src":"/analytics.js","consent":["analytics"]}`. Do not use HTML category attributes or change page HTML to gate scripts.
 
 The theme preview / demo bar (`.tovu-theme-preview-host`, "Theme preview" with one button per theme) is host-owned: Tovu pins it to the top, centres it and pads the page. Never restyle, re-position, re-centre, re-home or rebuild it, never inject styles into its shadow root, and never override `--tovu-theme-preview-height` / `--tovu-theme-preview-base-padding` or `body` `padding-top` for it. A theme may read `--tovu-theme-preview-height` to offset its own sticky or pinned blocks. If the bar shows a gap or sits left-aligned, that is a Tovu bug: report it, do not patch it in the theme.
