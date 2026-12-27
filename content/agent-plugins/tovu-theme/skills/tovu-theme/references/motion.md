@@ -64,6 +64,15 @@ carousel becomes a vertical or single-row one, a hover effect plays on scroll-in
 a pointer trail plays along a scripted path when its section enters view. A width gate may swap
 variants; it never removes the effect. Check every moving section at ~375px before reporting done.
 
+## Two traps when an owner asks for more motion
+
+Both apply to the vendored 0.2.4 bundle.
+
+- Do not put `threshold:` on a `wipe-*` reveal. The waiting element is clipped to nothing, so it
+  never reports enough of itself as visible and stays blank. Use `on:enter` alone.
+- Give each `pin-section` target its own wrapper element. A pin stays stuck until its parent ends,
+  so a pin that shares a parent with later content stays on screen over all of it.
+
 ## Visible first, reduced motion always
 
 For new themes, leave authored HTML/CSS fully visible. Do not add a pre-JS cloak, `opacity:0`, hidden visibility
