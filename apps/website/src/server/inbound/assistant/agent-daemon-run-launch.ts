@@ -85,7 +85,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     nativeToolAccess,
     nativeCapabilities,
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
-    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, honor approvals, and keep file searches inside the site.' },
+    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.' },
     cliParity: nativeToolAccess,
     ...(parityEnv ? { env: parityEnv } : {}),
     // Explicit capability denies are applied by the runtime after this legacy native grant.
