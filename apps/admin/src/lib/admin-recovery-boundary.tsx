@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { KitErrorBoundary } from "@jini-ai/ui";
+import { tRecovery } from "./admin-recovery-i18n";
 import { reportAdminBrowserFailure, type AdminBrowserFailureReporter } from "./browser-telemetry";
 
 const incidentCallbacks = new WeakSet<object>();
@@ -13,15 +14,21 @@ export function ownsAdminRenderFailure(
   return typeof onError === "function" && incidentCallbacks.has(onError);
 }
 
-type RecoveryAction = { kind: "reload"; label: string } | { kind: "dismiss"; label: string; dismiss: () => void };
+type RecoveryAction = { kind: "reload" } | { kind: "dismiss"; dismiss: () => void };
+
+const recoveryCopy = {
+  "admin.root.render": { title: "Admin could not open.", action: "Try opening admin again" },
+  "admin.panel.render": { title: "This admin panel could not open.", action: "Reload this page" },
+  "admin.shell.dock.render": { title: "The admin assistant could not open.", action: "Try again" },
+  "admin.shell.screenshot.render": { title: "The screenshot notice could not open.", action: "Dismiss screenshot notice" },
+  "admin.shell.publish.render": { title: "The Publish dialog could not open.", action: "Close Publish dialog" },
+} as const;
 
 export function AdminRecoveryBoundary(
-  { children, title, retryLabel, operation, recovery, reportFailure = reportAdminBrowserFailure }: {
+  { children, operation, recovery, reportFailure = reportAdminBrowserFailure }: {
     children: ReactNode;
-    title: string;
-    retryLabel?: string;
     recovery?: RecoveryAction;
-    operation: Parameters<AdminBrowserFailureReporter>[0]["operation"];
+    operation: keyof typeof recoveryCopy;
     reportFailure?: AdminBrowserFailureReporter;
   },
   _optional = {},
@@ -31,20 +38,26 @@ export function AdminRecoveryBoundary(
     setReference(reportFailure({ error, operation }).errorId);
   };
   incidentCallbacks.add(onError);
-  const message = reference ? `${title} Reference ${reference}.` : title;
+  // Root recovery can run before any provider mounts. The document retains the last applied locale.
+  const locale = typeof document === "undefined" ? "en" : document.documentElement.lang || "en";
+  const { title, action } = recoveryCopy[operation];
+  const translatedTitle = tRecovery({ locale, key: title });
+  const label = tRecovery({ locale, key: action });
+  const referenceCopy = tRecovery({ locale, key: "Reference {reference}." });
+  const message = reference ? `${translatedTitle} ${referenceCopy.replace("{reference}", reference)}` : translatedTitle;
   // A cached import needs a new document. A failed overlay must let its owner dismiss the request.
   if (reference && recovery) {
     return (
       <div className="jini-kit-error" role="alert">
         <p className="jini-kit-error-text">{message}</p>
         {recovery.kind === "reload"
-          ? <a className="jini-kit-error-retry" href="">{recovery.label}</a>
-          : <button className="jini-kit-error-retry" type="button" onClick={recovery.dismiss}>{recovery.label}</button>}
+          ? <a className="jini-kit-error-retry" href="">{label}</a>
+          : <button className="jini-kit-error-retry" type="button" onClick={recovery.dismiss}>{label}</button>}
       </div>
     );
   }
   return (
-    <KitErrorBoundary onError={onError} title={message} retryLabel={retryLabel}>
+    <KitErrorBoundary onError={onError} title={message} retryLabel={label}>
       {children}
     </KitErrorBoundary>
   );

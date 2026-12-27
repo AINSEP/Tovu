@@ -132,7 +132,7 @@ export function ChatDockAside(props: {
     >
       <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
       {/* The aside stays mounted so opening and closing still has a stable focus target. */}
-      <AdminRecoveryBoundary operation="admin.shell.dock.render" title="The admin assistant could not open.">
+      <AdminRecoveryBoundary operation="admin.shell.dock.render">
         {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
         <AssistantDock
           query={props.query}
@@ -246,8 +246,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         see the announcement either way — see `screenshot.announced`'s own comment above. */}
     {screenshot.announced ? (
       <AdminRecoveryBoundary
-        operation="admin.shell.screenshot.render" title="The screenshot notice could not open."
-        recovery={{ kind: "dismiss", label: "Dismiss screenshot notice", dismiss: screenshot.dismiss }}
+        operation="admin.shell.screenshot.render"
+        recovery={{ kind: "dismiss", dismiss: screenshot.dismiss }}
       >
         <ScreenshotConsentToast dismiss={screenshot.dismiss} dockT={dockT} />
       </AdminRecoveryBoundary>
@@ -255,8 +255,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
     {/* The boundary and dialog both belong to this request. A newer request starts with a fresh view. */}
     {openPublishRequest ? (
       <AdminRecoveryBoundary
-        key={openPublishRequest.requestId} operation="admin.shell.publish.render" title="The Publish dialog could not open."
-        recovery={{ kind: "dismiss", label: "Close Publish dialog", dismiss: closePublishRequest }}
+        key={openPublishRequest.requestId} operation="admin.shell.publish.render"
+        recovery={{ kind: "dismiss", dismiss: closePublishRequest }}
       >
         <PublishContentDialog
           key={openPublishRequest.requestId}
