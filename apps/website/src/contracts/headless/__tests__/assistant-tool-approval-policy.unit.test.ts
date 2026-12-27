@@ -54,7 +54,7 @@ test("an extension descriptor with no metadata receives its family's classificat
 // Executable Agent Plugin tools act on an external account: the declared effect only adds friction.
 for (const [family, expected, asks] of [
   ["agent-plugin-read", { class: "read", confirmation: "direct" }, false],
-  ["agent-plugin-write", { class: "publish", confirmation: "policy" }, true],
+  ["agent-plugin-write", { class: "publish", confirmation: "policy", rule: "agent-plugin-write" }, true],
   ["agent-plugin-destructive", { class: "delete", confirmation: "policy" }, true],
 ] as const) {
   test(`an executable plugin tool in family ${family} is classified ${expected.class}/${expected.confirmation}`, () => {
@@ -69,9 +69,9 @@ for (const [family, expected, asks] of [
 const REVIEWED_DIRECT_PAGE_HANDLES = [
   "plugins-install-advanced", "plugins-install-folder", "plugins-install-folder-upload",
   "plugins-install-zip", "plugins-install-replace", "plugins-install-preview",
-  "plugins-install-cancel", "plugins-install-confirm",
+  "plugins-install-cancel",
   "agent-plugin-add-choose", "agent-plugin-add-choose-folder", "agent-plugin-add-replace",
-  "agent-plugin-add-install", "agent-plugin-add-url", "agent-plugin-add-from-url",
+  "agent-plugin-add-url", "agent-plugin-add-from-url",
   // Main ad8a49c74 renamed the skill URL handles vendor-neutrally (was skills-add-github-url / skills-add-github).
   "skills-add-url-input", "skills-add-url", "skills-add-files", "skills-add-folder",
   "skills-install-cancel", "skills-install-confirm",
@@ -96,10 +96,33 @@ test("post and page editor view, preview and save controls click without a card"
   }
 });
 
-test("post and page publish and delete controls still ask", () => {
-  for (const handle of ["post-publish", "page-publish", "post-delete", "page-delete", "page-version-conflict-overwrite",
-    "post-autosave-discard", "page-convert-to-html"]) {
+test("post and page publication, deletion and overwrite submissions ask", () => {
+  for (const handle of ["post-publish", "page-publish", "post-delete-confirm-confirm", "page-delete-confirm-confirm", "page-version-conflict-overwrite",
+    "post-autosave-discard", "page-convert-to-html-confirm-confirm", "plugins-install-confirm", "agent-plugin-add-install",
+    "dashboard-publish-content-confirm", "email-test-send", "media-purge-confirm"]) {
     assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), false, handle);
+  }
+});
+
+test("opening dialogs and preparing a publication plan run without a card", () => {
+  for (const handle of ["post-delete", "page-delete", "page-convert-to-html", "trash-purge",
+    "dashboard-publish-content", "dashboard-publish-content-plan", "media-upload-open"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
+  }
+});
+
+test("dragging requires a reviewed direct source and destination", () => {
+  const capabilityId = "page.drag";
+  const handle = "post-preview-width-desktop";
+  const targetHandle = "post-preview-width-mobile";
+  assert.equal(directPageAction({ capabilityId, input: { handle, targetHandle } }), true);
+  for (const input of [
+    undefined, { handle }, { handle, targetHandle: "unknown" }, { handle: "unknown", targetHandle },
+    { handle, targetHandle: "post-delete-confirm-confirm" }, { handle: "post-publish", targetHandle },
+    { handle, listHandle: "unknown", index: 0 }, { handle, listHandle: "post-actions", index: 0 }, { handle, listHandle: "post-actions", index: -1 },
+    { handle, targetHandle, listHandle: "post-actions", index: 0 },
+  ]) {
+    assert.equal(directPageAction({ capabilityId, input }), false, JSON.stringify(input));
   }
 });
 
@@ -136,7 +159,7 @@ test("every extension family is pinned by value", async () => {
     "plugin-memory-read": { class: "read", confirmation: "direct" },
     "plugin-memory-write": { class: "edit", confirmation: "direct" },
     "agent-plugin-read": { class: "read", confirmation: "direct" },
-    "agent-plugin-write": { class: "publish", confirmation: "policy" },
+    "agent-plugin-write": { class: "publish", confirmation: "policy", rule: "agent-plugin-write" },
     "agent-plugin-destructive": { class: "delete", confirmation: "policy" },
   });
 });

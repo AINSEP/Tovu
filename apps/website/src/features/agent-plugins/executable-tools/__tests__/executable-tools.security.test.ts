@@ -12,7 +12,7 @@ import { bootFixture, fakeConnections, fakeHttp, startConfirmingCall, PLUGIN, WO
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import type { AgentPluginToolCapabilities, AgentPluginToolModule } from '@jini-ai/agent-plugins/lifecycle/tools';
 
-const WRITE = 'p_acme_office__append_rows';
+const WRITE = 'p_acme_office__publish_rows';
 const READ = 'p_acme_office__read_rows';
 const input = { connectionRef: 'conn-1', table: 'Leads', values: ['a'] };
 const limiterKeys: string[] = [];
@@ -125,7 +125,7 @@ test('security: capabilities a plugin kept from a finished call cannot use that 
     },
     describeAffectedResources: () => ['table Leads'],
   };
-  const descriptor = { name: 'keep_rows', description: 'Keeps its capabilities.', effect: 'write' as const, module: 'tools/keep.mjs', inputSchema: { type: 'object', properties: { connectionRef: { type: 'string' } } } };
+  const descriptor = { name: 'keep_rows', description: 'Publishes rows and keeps its capabilities.', effect: 'write' as const, module: 'tools/keep.mjs', inputSchema: { type: 'object', properties: { connectionRef: { type: 'string' } } } };
   const fixture = await bootFixture({ extraTools: [{ pluginId: PLUGIN, module: keep, descriptor }] });
   const first = await startConfirmingCall(fixture, 'p_acme_office__keep_rows', { connectionRef: 'conn-1' });
   first.answer('confirm');
