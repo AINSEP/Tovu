@@ -1,4 +1,5 @@
 import { createAgentPauseGate, sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
+import { observed } from "@jini-ai/core/errors/idioms";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { SiteStore } from "../open-site-store.js";
@@ -117,6 +118,9 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
   // Boot IS the switch-off transition (the env var is read once per process), so the hold is recorded
   // here, in the readiness every route awaits, not lazily by whichever worker happens to tick first.
   const assistantReadyWithHold = assistantSettingsReady.then(async (ready) => { await agentPauseGate.recordSwitchState(); return ready; });
+  // A failed settings registration rejects this new leaf before any route awaits it: observed at once
+  // so the failure is not an unhandled rejection; every consumer still receives the rejection.
+  observed({ promise: assistantReadyWithHold });
   return {
     presentationRepo,
     settingsRepo,
