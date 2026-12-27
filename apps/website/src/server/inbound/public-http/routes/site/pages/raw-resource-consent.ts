@@ -20,7 +20,9 @@ function resourceAttribute({ element }: { element: Element }): string | undefine
   if (element.tagName === "iframe") return attr({ element, name: "src" });
   if (element.tagName !== "script") return undefined;
   if (element.namespaceURI !== htmlNames.NS.SVG) return attr({ element, name: "src" });
-  return attr({ element, name: "href" }) ?? element.attrs.find(attribute => attribute.name === "href" && attribute.prefix === "xlink")?.value;
+  // The parser stores xlink:href under the same local name as href. Prefer the unprefixed SVG attribute.
+  const href = element.attrs.find(attribute => attribute.name === "href" && attribute.prefix === undefined);
+  return href?.value ?? element.attrs.find(attribute => attribute.name === "href" && attribute.prefix === "xlink")?.value;
 }
 
 function assetReference({ raw, base }: { raw: string | undefined; base: string | undefined }): string | undefined {

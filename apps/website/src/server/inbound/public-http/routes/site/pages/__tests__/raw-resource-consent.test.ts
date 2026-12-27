@@ -26,7 +26,7 @@ test("raw external scripts and frames need explicit effective consent while the 
 });
 
 test("SVG scripts using href or xlink:href are subject to the same consent policy", async () => {
-  const local = '<script href="/assets/chart.js"></script><script type="application/ecmascript">local()</script>';
+  const local = '<script xlink:href="//remote.example/ignored.js" href="/assets/chart.js"></script><script type="application/ecmascript">local()</script>';
   const remote = '<script href="//remote.example/href.js"></script><script type="application/ecmascript" xlink:href="//remote.example/xlink.js"></script>';
   const result = await gateRawExternalResources({
     html: `<svg>${remote}${local}</svg>`, origin: () => "https://site.example",
@@ -34,4 +34,17 @@ test("SVG scripts using href or xlink:href are subject to the same consent polic
   });
 
   assert.deepEqual(result, { html: `<svg>${local}</svg>`, varies: true });
+});
+
+test("SVG scripts without an external reference do not vary by consent", async () => {
+  for (const html of [
+    '<svg><circle r="5"></circle></svg>',
+    '<svg><script type="application/ecmascript">draw()</script><script xlink:href="/assets/chart.js"></script></svg>',
+  ]) {
+    assert.deepEqual(await gateRawExternalResources({
+      html, origin: () => "https://site.example",
+      readPolicy: async () => assert.fail("Local scripts should not require a policy lookup"),
+      readConsent: async () => assert.fail("Local scripts should not require a consent lookup"),
+    }), { html, varies: false });
+  }
 });
