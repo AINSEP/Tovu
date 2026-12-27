@@ -8,6 +8,8 @@ import { getAuthedCredentialKind, getAuthedPrincipal } from "./admin-request-aut
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { AuthInvalidCredentialsError } from "@jini-ai/user-management";
+import { isServerSite } from "#src/features/identity/first-owner-password";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { createPasswordStatusRoute, currentUserRoute, bootSessionRoute, localBootSessionRoute, logoutRoute, mfaLoginRoute, OwnerAuthFailure, passwordLoginRoute, type AuthRequest, type AuthSessionOptions } from "@jini-ai/user-management/admin-http/auth";
 import { beginOwnerLogin, completeOwnerLogin, getEffectivePermissions, login } from "@jini-ai/user-management/server";
@@ -296,6 +298,14 @@ function ownerAuthErrorPort({ operation }: { operation?: "login" | "logout" }) {
   };
 }
 
+/** Keep local fixture sign-ins working while requiring a private password on hosted sites. */
+function assertHostedPassword({ password }: { password: string }, _optional = {}): void {
+  // A persisted starter password can survive a later change to the boot environment.
+  if (password === DEFAULT_OWNER_PASSWORD && isServerSite({ env: process.env })) {
+    throw new AuthInvalidCredentialsError({ message: "invalid username or password" });
+  }
+}
+
 /** Mounts the seven `@jini-ai/user-management` owner-auth K1 routes, in their pre-K1 order and
  * position (ahead of the session gate). Deps are read per request, as the inline handlers did.
  * @param required.errors - The owning site's route error ports. They put every mount in reporter mode:
@@ -311,8 +321,14 @@ function mountOwnerAuthRoutes({ app, deps, errors }: { app: Express; deps: Route
   app.use(passwordLoginRoute.path, parsePublicJsonBody);
   mountJsonRoute({ app, spec: { ...passwordLoginRoute, ports: ports("login") }, deps: {
     get identityReady() { return deps.identityReady; }, get mfaStore() { return deps.mfaStore; }, workspaceId: deps.workspaceId,
-    login: (required, sessionOptions) => login({ deps: authServiceDepsFrom(deps), ...required }, sessionOptions),
-    beginOwnerLogin: async (required, sessionOptions) => beginOwnerLogin({ deps: await ownerMfaDepsFrom({ deps }), ...required }, sessionOptions),
+    login: async (required, sessionOptions) => {
+      assertHostedPassword(required.input);
+      return login({ deps: authServiceDepsFrom(deps), ...required }, sessionOptions);
+    },
+    beginOwnerLogin: async (required, sessionOptions) => {
+      assertHostedPassword(required.input);
+      return beginOwnerLogin({ deps: await ownerMfaDepsFrom({ deps }), ...required }, sessionOptions);
+    },
   }, adapter });
   mountJsonRoute({ app, spec: { ...mfaLoginRoute, ports: ports("login") }, deps: {
     workspaceId: deps.workspaceId, findUserByPrincipalId,

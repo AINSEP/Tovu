@@ -8,6 +8,7 @@ import { createRouteDeps } from "../../../runtime/composition/app.js";
 import { captureRouteError } from "../../shared/observability-middleware.js";
 import { parseAuthenticatedJsonBody } from "../../shared/json-body-parsers.js";
 import { registerAuthRoutes } from "../dev-auth.js";
+import { DEFAULT_OWNER_PASSWORD } from "../../../../platform/site-dir/new-site-owner.js";
 import { createRouteIncidentReporter } from "../../../__tests__/helpers/route-incident-reporter.js";
 import { dispatchJsonRequest } from "../../../__tests__/helpers/in-process-http.js";
 
@@ -147,4 +148,19 @@ test("owner auth logout: mounted in reporter mode, a failed answer write is one 
   assert.equal(incidents.entries.length, 1, "exactly one record: the failed write, never a second route operation");
   assert.match(error.requestId, /^ERR-7E57-/);
   assert.ok(JSON.stringify(incidents.entries[0]).includes(error.requestId), "the reply names the recorded incident");
+});
+
+test("a hosted site requires a private password even when the configured seed differs from the stored one", async (t) => {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  const app = express();
+  const originalEnv = process.env;
+  process.env = { ...originalEnv, TOVU_RUNTIME_MODE: "production", ELECTRON_RUN_AS_NODE: undefined,
+    TOVU_ADMIN_PASSWORD: "a-private-seed-password" };
+  t.after(() => { process.env = originalEnv; });
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+  const result = await dispatchJsonRequest(app, "POST", "/api/admin/v1/auth/login", {
+    username: "admin", password: DEFAULT_OWNER_PASSWORD,
+  });
+  assert.deepEqual(result, { status: 401, body: { error: "invalid username or password", code: "UNAUTHENTICATED" } });
 });

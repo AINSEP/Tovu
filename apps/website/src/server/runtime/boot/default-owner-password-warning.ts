@@ -4,7 +4,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 
 export type OwnerPasswordDeps = Pick<RouteDeps, "workspaceId" | "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher">;
 
-const WARNING = "[production-readiness-gate] WARNING PRODUCTION_BOOT_UNSAFE_DEFAULT (default-owner-password): The owner account still uses the public starter password. Change the owner password in Admin. Boot continues.";
+const WARNING = "[production-readiness-gate] WARNING PRODUCTION_BOOT_UNSAFE_DEFAULT (default-owner-password): The owner account still uses the public starter password. Set TOVU_ADMIN_RESET_PASSWORD to a private password and restart to restore password sign-in. Boot continues.";
 
 /**
  * Judged from the stored hash, after the site is open: `TOVU_ADMIN_PASSWORD` only seeds a first
