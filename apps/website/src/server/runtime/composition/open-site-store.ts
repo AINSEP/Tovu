@@ -16,6 +16,7 @@ import type { ContentDbSeedData } from "#src/platform/db/sqlite/content-db";
 import { openSiteChatDb } from "#src/platform/db/sqlite/chat-db";
 import { PGLITE_DATA_DIR_NAME } from "#src/platform/site-dir/layout";
 import type { SiteStorage } from "#src/platform/site-dir/types";
+import { resolveSiteStorage } from "#src/platform/site-dir/site-storage";
 import { seededPosts, seededPresentation, seededWorkspace } from "../configuration/seed.js";
 import { openSiteContentDb } from "./open-site-content-db.js";
 import { runBootDataRepairs } from "./boot-data-repairs.js";
@@ -130,6 +131,11 @@ async function openPgliteSiteStore(
   };
   try {
     if (owner === undefined) await waitForPgliteSocket({ socketPath }, { waitMs: optional.pgliteClientWaitMs });
+    // Storage can switch after the caller reads the metadata and before the owner acquires its lock.
+    // Recheck before either role connects to the socket and starts normal database work.
+    if (resolveSiteStorage({ siteDir: dirname(dataDir) }).kind === "postgres") {
+      throw new StorageNotAvailableError({ message: "Site storage moved to Postgres during startup. Restart to load the current storage settings." });
+    }
   } catch (err) {
     await stopOwner();
     throw err;
