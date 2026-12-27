@@ -232,6 +232,14 @@ function localPublishedMatches({ entries, query, indexed }: {
     || (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)));
 }
 
+function visibleIndexedEntries<T extends { id: string }>({ entries, indexed }: { entries: readonly T[]; indexed: readonly string[] | null }): T[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  return (indexed ?? []).flatMap(id => {
+    const entry = byId.get(id);
+    return entry ? [entry] : [];
+  });
+}
+
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
   const limit = deps.maxResults ?? DEFAULT_MAX_RESULTS;
 
@@ -254,11 +262,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
         readAnonymousPublishedPosts({ deps }),
         query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
       ]);
-      const byId = new Map(entries.map(entry => [entry.id, entry]));
-      const indexedEntries = (indexed ?? []).flatMap(id => {
-        const entry = byId.get(id);
-        return entry ? [entry] : [];
-      });
+      const indexedEntries = visibleIndexedEntries({ entries, indexed });
       const localMatches = localPublishedMatches({ entries, query, indexed });
       // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
       const matched = [...new Set([...indexedEntries, ...localMatches])];

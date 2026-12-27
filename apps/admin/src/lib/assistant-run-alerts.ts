@@ -39,17 +39,20 @@ export async function alertRunFinished({ status }: { status: RunOutcome }, {
   try {
     const preferences = await load();
     if (preferences.soundEnabled) play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
-    if (!preferences.desktopEnabled || inView()) return;
-    const locale = document.documentElement.lang || "en";
-    await notify({
-      status,
-      title: t({ locale, key: COPY[status].title }),
-      body: t({ locale, key: COPY[status].body }),
-      tagPrefix: "tovu-assistant",
-    });
+    if (preferences.desktopEnabled && !inView()) await notifyRunFinished({ status, notify });
   } catch (error) {
     warnAlertFailure({ error, logger });
   }
+}
+
+async function notifyRunFinished({ status, notify }: { status: RunOutcome; notify: typeof showCompletionNotification }) {
+  const locale = document.documentElement.lang || "en";
+  await notify({
+    status,
+    title: t({ locale, key: COPY[status].title }),
+    body: t({ locale, key: COPY[status].body }),
+    tagPrefix: "tovu-assistant",
+  });
 }
 
 function warnAlertFailure({ error, logger }: { error: unknown; logger: Pick<typeof adminLogger, "warn"> }) {

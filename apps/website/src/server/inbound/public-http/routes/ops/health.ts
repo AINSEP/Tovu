@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 import { readBuildCommit } from "#src/server/runtime/composition/build-release";
 
@@ -32,7 +33,7 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoo
 export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot = resolveProductRoot({}), databaseReadable } = {}) => {
   // Read the packaged commit at registration so both readiness outcomes identify the same build.
   const buildCommit = readBuildCommit({ productRoot });
-  app.get("/readyz", async (_req, res) => {
+  app.get("/readyz", asyncRoute({ handler: async (_req, res) => {
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
@@ -57,5 +58,5 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
       )
       .map((m) => ({ name: m.name, reasonCode: m.lifecycle.reasonCode }));
     res.status(503).json({ ready: false, failures, ...daemonField });
-  });
+  } }));
 };

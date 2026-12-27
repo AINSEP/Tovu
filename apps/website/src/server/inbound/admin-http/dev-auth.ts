@@ -1,3 +1,5 @@
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { identityReposFrom } from "./routes/users/deps.js";
 import { registerOwnerPasskeyRoutes } from '#src/server/runtime/composition/admin-http/owner-passkeys';
 import { ownerMfaDepsFrom } from "#src/server/runtime/composition/modules/owner-auth";
@@ -154,7 +156,12 @@ export function registerMcpConnectionRoute(
         res.status(403).json({ code: "FORBIDDEN", error: "Open this site as the owner in Tovu Desktop." });
         return;
       }
-      const connection = await orFallback({ work: () => localAccess.connection(), fallback: undefined, step: "Read the local MCP connection" });
+      const connection = await orFallback({
+        work: () => localAccess.connection(), fallback: undefined, step: "Read the local MCP connection",
+      }, {
+        observe: ({ error }) => console.warn("[admin-auth] local access connection details are unavailable:",
+          formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
+      });
       if (!connection || !locked()) {
         res.status(503).json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });
         return;

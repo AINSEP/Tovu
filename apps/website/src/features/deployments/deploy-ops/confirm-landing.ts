@@ -38,6 +38,10 @@ function matchesLanding({ row, platform, target }: { row: PublishHistoryEntry; p
   return row.kind === "deploy" && row.target === platform && row.projectName === target;
 }
 
+function confirmedUrl({ recordedUrl, providerUrl }: { recordedUrl: string; providerUrl: string | undefined }): string {
+  return recordedUrl || (providerUrl?.startsWith("https://") ? providerUrl : "");
+}
+
 /** O(destinations), and only on a healthy read. */
 async function confirm({ store, workspaceId }: Ledger, { platform, target, runId, status }: Read): Promise<void> {
   if (status.state !== "healthy") return;
@@ -45,7 +49,7 @@ async function confirm({ store, workspaceId }: Ledger, { platform, target, runId
   const row = rows.find(row => matchesLanding({ row, platform, target }));
   // Without a requested run, some platforms name the deployment they read as the first item.
   if (row?.status !== "started" || !row.deploymentId || row.deploymentId !== (runId ?? status.items[0]?.id)) return;
-  const url = row.url || (status.url?.startsWith("https://") ? status.url : "");
+  const url = confirmedUrl({ recordedUrl: row.url, providerUrl: status.url });
   await store.recordSuccess({ workspaceId, entry: { ...row, url, reachable: true, status: "confirmed" } });
 }
 

@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 /**
  * ADR-059 canary for the daemon-backed assistant. The official HttpAgent owns HTTP and wire
  * validation, Jini owns delivery and approvals, and Tovu binds the canonical run and public copy.
@@ -111,11 +112,15 @@ export function createAdminAgUiRunClient(
  * @complexity O(1). */
 async function stopRefusal({ response }: { response: Response }, _optional: Record<string, never> = {}): Promise<Error> {
   const fallbackMessage = `Stopping the assistant failed (HTTP ${response.status}).`;
-  let body: unknown;
-  try {
-    const { text } = await readFetchResponseText({ response, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
-    body = JSON.parse(text);
-  } catch { body = undefined; /* No readable reason: the status sentence stands. */ }
+  // With no readable server reason, the HTTP status sentence still stands.
+  const body = await orFallback<unknown>({
+    work: async () => {
+      const { text } = await readFetchResponseText({ response, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+      return JSON.parse(text);
+    },
+    fallback: undefined,
+    step: "Read the assistant stop response",
+  });
   return new Error(redactSecretShapes({ text: decodeApiError({ body }, { fallbackMessage }).message }).text);
 }
 
