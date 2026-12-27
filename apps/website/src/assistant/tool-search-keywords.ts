@@ -68,6 +68,17 @@ function bundledToolKeywords(_required: Record<string, never>, _optional: Record
  * these as a bag of terms). Include plurals AND singulars explicitly: the index uses FTS5's default
  * `unicode61` tokenizer, which does not stem, so "image" and "images" are different tokens.
  */
+/** Host actions share vocabulary with catalog tools for different jobs: opening a screen versus
+ * returning its URL, copying one entry versus a site, and reviewing a publish plan versus sending
+ * changes live. Index these phrases alongside the portable descriptions and keyword declarations. */
+const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
+  "admin.publish_content": "list pending publish items preview unpublished changes waiting to go live review changes that would be published show what is queued without publishing",
+  content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",
+  credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token",
+  "page.navigate": "open page open screen open settings open editor open menu open plugin open dashboard show admin show screen show page show editor bring up an admin panel go to section switch tabs no link needed",
+  plugins_set_enabled: "turn off comments plugin toggle installed plugin turn on extension enable plugin disable plugin switch off plugin",
+  publish_content_status: "live site not updating after publish check publish status site update stuck sync health last published troubleshoot publishing",
+};
 let searchKeywords: Readonly<Record<string, string>> | undefined;
 
 /** Merge search-only declarations on first use. Optional manifest failures contribute no words.
@@ -80,7 +91,7 @@ export function toolSearchKeywords(_required: Record<string, never>, optional: {
   }
   if (searchKeywords) return searchKeywords;
   const bundled = bundledToolKeywords({});
-  searchKeywords = mergeKeywordMaps({ maps: [nativeToolMetadata.keywords, bundled] });
+  searchKeywords = mergeKeywordMaps({ maps: [nativeToolMetadata.keywords, HOST_ACTION_KEYWORDS, bundled] });
   return searchKeywords;
 }
 
@@ -130,7 +141,7 @@ export function indexedDescriptionFor(
     // replaced by them.
     ...(options.metadata ? { metadata: { ...options.metadata, search: {
       ...options.metadata.search,
-      keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
+      keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], HOST_ACTION_KEYWORDS[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
     } } } : {}),
   }, { includeDoc2query: options.includeDoc2query ?? true });
 }
