@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isNonArrayRecord } from "@jini-ai/core/registration-kit";
 import { writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 
 interface TermsRelease {
@@ -23,12 +24,12 @@ async function readOptionalJson({ filePath }: { filePath: string }, _optional = 
   }
 }
 
-function parseTermsRelease({ value }: { value: unknown }, _optional = {}): TermsRelease {
+function parseTermsRelease(required: { value: unknown }, _optional = {}): TermsRelease {
   // Release configuration is optional, but a supplied document must have a reviewable version and address.
-  if (typeof value !== "object" || value === null || !("version" in value) || !("url" in value)) {
+  if (!isNonArrayRecord(required)) {
     throw new Error("The desktop terms configuration is invalid.");
   }
-  const { version, url } = value;
+  const { version, url } = required.value;
   if (typeof version !== "string" || version.trim() === "" || typeof url !== "string") {
     throw new Error("The desktop terms configuration needs a version and an HTTPS address.");
   }
