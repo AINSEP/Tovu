@@ -1,5 +1,5 @@
 /**
- * Export (site share) must never write into the source site's storage (Codex check 2026-10-26): the
+ * Export must never write the snapshot into the source site's storage (Codex check 2026-10-26): the
  * database snapshot used to be created and deleted beside the live `content.db`. These tests use the
  * real SQLite `DbOpsPort` adapter on a file database inside the site folder. Each removes its folder.
  */
@@ -13,6 +13,7 @@ import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
 import { openPreparedContentDb } from "../../../platform/db/sqlite/__tests__/helpers/open-prepared-content-db.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { prepareShareContent } from "../share-preparation.js";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { captureDatabaseSnapshot } from "../sources.js";
 import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
@@ -44,11 +45,11 @@ async function sourceSite(t: TestContext) {
   return { root, siteDir, snapshotRoot, dbOps, captured };
 }
 
-test("export snapshots the database into the injected private folder, never the source site, and leaves nothing behind", async t => {
+test("export uses the injected private snapshot folder and retains only the copy identity at the source", async t => {
   const h = await sourceSite(t);
   const before = listTree(h.siteDir);
   const snapshots: number[] = [];
-  await prepareShareContent({
+  const plan = await prepareShareContent({
     dbOps: h.dbOps, snapshotRoot: h.snapshotRoot,
     sources: { siteDir: h.siteDir, themesDir: path.join(h.siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(h.siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: h.siteDir }, { env: {} }), tovuVersion: "test" },
     sanitize: async ({ snapshot }) => { snapshots.push(snapshot.length); return { bytes: Buffer.from("projected"), media: [] }; },
@@ -60,7 +61,10 @@ test("export snapshots the database into the injected private folder, never the 
   assert.ok(artifact.startsWith(h.snapshotRoot + path.sep), `snapshot ${artifact} must be inside ${h.snapshotRoot}`);
   assert.ok(!artifact.startsWith(h.siteDir + path.sep), `snapshot ${artifact} must not be inside the source site`);
   assert.ok(snapshots[0]! > 0, "the sanitizer still receives the real snapshot bytes");
-  assert.deepEqual(listTree(h.siteDir), before, "the source site folder is unchanged");
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(plan.site, { name: "site", folderName: "site", copyId });
+  assert.deepEqual(listTree(h.siteDir), [...before, ".site-copy-id"].sort(), "only the copy identity remains at the source");
   assert.deepEqual(fs.readdirSync(h.snapshotRoot), [], "the private snapshot folder is removed after the read");
 });
 
