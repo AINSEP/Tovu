@@ -685,15 +685,27 @@ for (const toolId of ['settings_set_value', 'settings_clear_value']) test(`${too
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: 'setting-1' }), []);
 });
 
-test('mail test mode is set and cleared without a card, and an unrecognised shape is refused', async () => {
+test('mail redirect asks on every address; capture, off and clearing do not', async () => {
   const f = fixture('core.mail', 'testMode', { type: 'json' });
   const input = { namespace: 'core.mail', key: 'testMode' };
+  let cards = 0;
+  const answer = (decision: 'confirm' | 'cancel') => ({ emitSurface: async () => {
+    cards++;
+    f.surfaceExchanges.deliver({ exchangeId: 'exchange-1', principalId: 'caller', params: { decision } }, { toolId: 'settings_set_value' });
+  } });
+  const redirect = (to: string) => ({ ...input, value: { mode: 'redirect', to } });
   for (const value of ['capture', { mode: 'redirect' }, { mode: 'captured' }]) await assert.rejects(f.call('settings_set_value', { ...input, value }), /Mail test mode is/);
+  await assert.rejects(f.call('settings_set_value', redirect('qa@example.test')), /NO_CONFIRMATION_CHANNEL/);
+  await assert.rejects(f.call('settings_set_value', redirect('qa@example.test'), answer('cancel')), /human did not confirm/);
   assert.equal(await f.settingsRepo.maxRevisionSeq(), 0);
-  await f.call('settings_set_value', { ...input, value: { mode: 'redirect', to: 'qa@example.test' } });
+  await f.call('settings_set_value', redirect('qa@example.test'), answer('confirm'));
+  await f.call('settings_set_value', redirect('other@example.test'), answer('confirm'));
+  assert.equal(cards, 3);
+  await f.call('settings_set_value', { ...input, value: { mode: 'capture' } });
+  await f.call('settings_set_value', { ...input, value: { mode: 'off' } });
   await f.call('settings_clear_value', input);
-  assert.equal(await f.settingsRepo.maxRevisionSeq(), 2);
-  assert.equal(f.surfaceExchanges.size(), 0);
+  assert.equal(cards, 3);
+  assert.equal(await f.settingsRepo.maxRevisionSeq(), 5);
 });
 
 test("a host's extra denied namespace is refused, and with no injected writer the host settings chokepoint stores the value", async () => {
