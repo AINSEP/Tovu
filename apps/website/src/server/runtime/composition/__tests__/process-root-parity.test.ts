@@ -234,7 +234,7 @@ async function buildByokRole(routeDeps: ReturnType<typeof createRouteDeps>, aske
  *  the owner-only local access controls, so both roles must be asked the same way to be comparable. */
 interface OwnerDesktopView {
   readonly principalId: string;
-  readonly localAccess: NonNullable<Parameters<typeof createAssistantByokModule>[1]>["localAccess"];
+  readonly localAccess: NonNullable<NonNullable<Parameters<typeof createAssistantByokModule>[1]>["localAccess"]>;
 }
 
 async function ownerDesktopView(routeDeps: ReturnType<typeof createRouteDeps>): Promise<OwnerDesktopView> {
