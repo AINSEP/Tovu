@@ -10,16 +10,18 @@ import { createPostsDictionary } from "@jini-ai/admin/posts/posts-i18n/create-po
 import { t as translateEmail } from "@jini-ai/admin/screens/email/email-i18n";
 import { EDITOR_FAILURE_DICT } from "@jini-ai/admin/shell/lib/editor-failure-i18n";
 
-// The shared Email dictionary already translates this exact prompt in every admin locale.
-const LEAVE_PROMPT = "You have unsaved changes. Leave without saving?";
-const editorCommonDictionary = Object.fromEntries(
-  Object.entries(COMMON_I18N).map(([locale, entries]) => [
-    locale,
-    { ...entries, [LEAVE_PROMPT]: translateEmail({ locale, key: LEAVE_PROMPT }) },
-  ]),
-);
-
-export const { dictionary: POSTS_DICT, t } = createPostsDictionary({
-  commonDictionary: editorCommonDictionary,
+const { dictionary: POSTS_DICT, t: translatePosts } = createPostsDictionary({
+  commonDictionary: COMMON_I18N,
   editorFailureDictionary: EDITOR_FAILURE_DICT,
 });
+
+export { POSTS_DICT };
+
+export const t = Object.assign(
+  (input: Parameters<typeof translatePosts>[0]) => {
+    // The shared Email translator already covers this exact prompt in every admin locale.
+    if (input.key === "You have unsaved changes. Leave without saving?") return translateEmail(input);
+    return translatePosts(input);
+  },
+  { dictionary: translatePosts.dictionary },
+);
