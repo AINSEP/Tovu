@@ -4,8 +4,9 @@ import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metada
 import { nativeToolMetadata, type HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
 
 /** Owner rule (2026-09-24, restated 2026-10-08 after a site import asked once per page): no
- * per-item confirmation for anything the owner can undo. Permanent deletes, overwrites of current
- * data, secret replacement, permission escalation and actions that leave this site still ask. */
+ * per-item confirmation for anything the owner can undo. Spending money, posting, sending and
+ * deleting ask, as do overwrites of current data, secret replacement and permission escalation.
+ * A call that spends money is classed 'publish'. */
 const DIRECT_APPROVAL_CLASSES: ReadonlySet<string> = new Set<ToolApprovalClass>(['read', 'edit', 'trash']);
 
 /** Whether an action of this class must wait for a human click. Fails closed: a class this table
@@ -42,8 +43,8 @@ export function toolApprovalPolicyFor({ registration }: { registration: ToolRegi
 }
 
 /** Tools supplied by a dependency (a newer Jini) can arrive before this table classifies them; one
- * missing line once stopped the whole assistant (BUG-1, 2026-12-10). Owner rule: only permanent
- * deletes ask. So an unclassified tool gets the default: it runs without asking, unless its
+ * missing line once stopped the whole assistant (BUG-1, 2026-12-10). Only deletes can be told
+ * from a descriptor. So an unclassified tool gets the default: it runs without asking, unless its
  * descriptor declares it deletes stored data, which asks as a delete. @complexity O(n). */
 export function withDefaultApprovalForUnclassified(
   { registrations }: { registrations: readonly ToolRegistration[] },

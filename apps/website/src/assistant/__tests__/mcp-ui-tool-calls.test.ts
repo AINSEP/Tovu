@@ -264,6 +264,8 @@ const EXPECTED_ALLOWLIST = [
   "observability_clear_trace",
   // Jini's card before the CLI deletes files on this computer (`agent-daemon-cli-approvals.ts`).
   "native__delete",
+  // Image generation spends money, so its card asks before the provider is called.
+  "media_generate_asset",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {
@@ -271,7 +273,7 @@ test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it canno
 });
 
 test("the confirmation cards added with their tools can only answer a parked exchange, never run a fresh callback", () => {
-  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace"]) {
+  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace", "media_generate_asset"]) {
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
   }

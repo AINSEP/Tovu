@@ -219,7 +219,12 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'image-transform', tools: image_transform },
   { domain: 'mail-status', tools: mail_status },
   { domain: 'media', tools: { ...media, ...mediaUsageMetadata, ...mediaCaptionsMetadata } },
-  { domain: 'media-generation', tools: media_generation },
+  { domain: 'media-generation', tools: {
+    // It spends money, and this site cards that as 'publish'. Jini's 'edit' would leave only its
+    // executor gate, which draws no card here, so the call would wait until it timed out.
+    media_generate_asset: { ...media_generation.media_generate_asset, approval: { class: 'publish', confirmation: 'policy' } },
+    media_list_providers: media_generation.media_list_providers,
+  } },
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
   { domain: 'members', tools: members },

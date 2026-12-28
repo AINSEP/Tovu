@@ -62,6 +62,8 @@ export interface ComposePluginRuntimeRequired {
    * `createDeclaredContentTypePorts` over their content-type repo. Omitted ⇒ a plugin that declares
    * content types is refused at enable (see `declarative-enable.ts`). */
   readonly declaredContentTypes?: DeclaredContentTypePorts;
+  /** `false` keeps a first install off until someone turns it on. Omitted ⇒ the core enables it. */
+  readonly enableInstalledPlugins?: boolean;
 }
 
 /** The product-typed view composition roots consume; member names and docs are the core's. */

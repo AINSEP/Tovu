@@ -10,6 +10,7 @@ import { installSitePlugin, previewSitePluginInstall } from "@jini-ai/plugins/ho
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
 import { discoverPlugins } from "@jini-ai/plugins/host/node";
 import { composePluginRuntime } from "#src/server/runtime/composition/plugin-runtime";
+import { composeSitePluginRuntime } from "#src/server/runtime/composition/site-deps/plugin-runtime";
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "plugin-install-"));
@@ -129,4 +130,27 @@ test("same-version replacement refreshes nested dynamic ESM and CommonJS helpers
   runtime.onPluginDisabled("local-test");
   await update(2); assert.equal(globals[marker], 2);
   await runtime.onPluginEnabled("local-test"); assert.equal(globals[marker], 4);
+});
+
+test("a first install through the site's composition stays off and runs no plugin code", async (t) => {
+  const f = await fixture(); t.after(() => rm(f.root, { recursive: true, force: true }));
+  const marker = `pluginFirstInstall_${path.basename(f.root).replaceAll("-", "_")}`;
+  const globals = globalThis as unknown as Record<string, unknown>; t.after(() => { delete globals[marker]; });
+  // A loadable entry: one that throws would be left off by the failed load, whatever the setting.
+  const code = `globalThis[${JSON.stringify(marker)}] = true; export default { definition: { setup() {} } };`;
+  await writeFile(path.join(f.sourceDir, "server/index.mjs"), code);
+  f.manifest.integrity["server/index.mjs"] = `sha256-${createHash("sha256").update(code).digest("hex")}`;
+  await f.save();
+  const { pluginRuntime } = composeSitePluginRuntime({
+    lifecycleTracker: () => ({ capture: () => undefined }), routeDepsBuiltForPluginHost: () => undefined, workspaceId: "workspace-local",
+    clock: { nowMs: () => 0, nowIso: () => "1970-01-01T00:00:00.000Z" }, pluginActivationRepo: f.repo,
+    resolvedSiteBinding: { dir: f.root }, contentTypeRepo: () => { throw new Error("unused"); },
+    idGen: { newId: () => "id" }, outbox: () => { throw new Error("unused"); }, overrides: {},
+  } as unknown as Parameters<typeof composeSitePluginRuntime>[0]);
+  assert.ok(pluginRuntime.pluginInstaller);
+  const preview = await pluginRuntime.pluginInstaller.preview({ sourceDir: f.sourceDir });
+  const installed = await pluginRuntime.pluginInstaller.install({ sourceDir: f.sourceDir, expectedDigest: preview.digest });
+  assert.equal(installed.enabled, false);
+  assert.deepEqual(await f.repo.listAll(), []);
+  assert.equal(globals[marker], undefined);
 });

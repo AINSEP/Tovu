@@ -3398,8 +3398,8 @@
       "confirmation": "direct"
     },
     "media_generate_asset": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "policy"
     },
     "media_import_from_url": {
       "class": "edit",
@@ -4618,6 +4618,7 @@
     "mail_send_test",
     "mail_set_provider",
     "media_delete_provider_credential",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "members_delete",
@@ -4714,6 +4715,7 @@
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "newsletter_resume_campaign",
@@ -4803,6 +4805,7 @@
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "newsletter_resume_campaign",

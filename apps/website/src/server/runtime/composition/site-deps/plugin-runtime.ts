@@ -45,6 +45,8 @@ export function composeSitePluginRuntime(required: ComposeSitePluginRuntimeRequi
     // invisible to every real boot of this composition root, no matter how it got there.
     installDir: pluginsInstallDir({ siteDir: resolvedSiteBinding.dir }),
     coreClaims: TOVU_CORE_EXTENSION_CLAIMS,
+    // Install has no approval card, so it must not also run the package's code.
+    enableInstalledPlugins: false,
     // AW-7 Tier 1: plugins' declared content types go through core's own `registerContentType`.
     // Deferred: `contentTypeRepo`/`outbox` are declared further down, and enable never runs during
     // composition.
