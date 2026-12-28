@@ -10,6 +10,7 @@
  *  - not live, starting or in maintenance (unknown keeps it).
  * Only `trashItem` (Electron `shell.trashItem`) removes it — there is no `rm` fallback.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import path from "node:path";
 import type { TrashFolderResult } from "./storage-sheet-ipc.ts";
 
@@ -37,7 +38,10 @@ async function plainDirectory(fs: TrashFolderFs, dir: string): Promise<boolean> 
   try {
     const stat = await fs.lstat(dir);
     return stat.isDirectory() && !stat.isSymbolicLink() && await fs.realpath(dir) === dir;
-  } catch { return false; }
+  } catch (error) {
+    console.debug("Could not verify the dismissed folder before moving it to Trash", describeErrorForLog({ err: error }));
+    return false;
+  }
 }
 
 async function eligible(deps: TrashDismissedRequired, dir: string): Promise<TrashFolderResult | undefined> {
@@ -59,6 +63,10 @@ export function bindTrashDismissedFolder(deps: TrashDismissedRequired, _optional
   return ({ dir }) => deps.withAddOpenFence(async () => {
     const refused = await eligible(deps, dir);
     if (refused) return refused;
-    try { await deps.trashItem(dir); return { state: "trashed" as const }; } catch { return { state: "kept" as const, reason: "unknown" as const }; }
+    try { await deps.trashItem(dir); return { state: "trashed" as const }; }
+    catch (error) {
+      console.warn("Could not move the dismissed folder to Trash", describeErrorForLog({ err: error }));
+      return { state: "kept" as const, reason: "unknown" as const };
+    }
   });
 }

@@ -85,11 +85,6 @@
     "value": 1
   },
   {
-    "file": "apps/desktop/src/renderer/workspace-chat-transport.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/desktop/src/site-archive-import.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -413,16 +408,6 @@
     "file": "apps/website/src/server/runtime/composition/domain-dns-adapters.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/modules/assistant-chats.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/composition/modules/assistant.ts",

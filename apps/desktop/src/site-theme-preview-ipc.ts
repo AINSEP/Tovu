@@ -1,4 +1,5 @@
 /** One sender owns its own claims. Closing a tab or destroying its window releases the stream. */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { DesktopIpcFailure } from './contracts/desktop-ipc-failure.ts';
 import { recordDesktopIpcFailure } from './desktop-ipc-failure.ts';
@@ -37,7 +38,11 @@ function getPreviewOwner(
     sender.removeListener('destroyed', owner.destroy);
     // A lost renderer cannot use a teardown notification; each remaining claim still releases.
     for (const off of owner.claims.values()) {
-      try { off(); } catch { /* The claim was removed before its underlying stream closed. */ }
+      try { off(); }
+      catch (error) {
+        // A failed release must not prevent the remaining claims from being released.
+        console.debug("Could not release a disconnected theme preview", describeErrorForLog({ err: error }));
+      }
     }
     owner.claims.clear();
   } };

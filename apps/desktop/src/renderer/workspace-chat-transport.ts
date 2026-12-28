@@ -13,6 +13,7 @@
  * that package's own contract, so `translateRunEvent` below is the only place the two vocabularies
  * meet. The agent-payload projection is shared with main so detached replies hash the same way.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { desktopIpcFailureError, readDesktopIpcFailure, unwrapDesktopIpcReply } from "../contracts/desktop-ipc-failure.js";
 import { buildTranscript, latestUserPromptFromHistory } from '@jini-ai/chat/core';
 import type { ChatRunStatus, ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
@@ -192,7 +193,11 @@ function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptio
  */
 function wireCancelSignal({ stopRun, cancelSignal, runId }: { stopRun: (runId: string) => Promise<void>; cancelSignal: AbortSignal | undefined; runId: string }, _options = {}): () => void {
   // The awaited stop path already projects the refusal; this abort listener cannot await it.
-  const stop = (): void => { void stopRun(runId).catch(() => {}); };
+  const stop = (): void => {
+    void stopRun(runId).catch((error: unknown) => {
+      console.debug("Could not stop the canceled chat run", describeErrorForLog({ err: error }));
+    });
+  };
   if (cancelSignal?.aborted === true) stop();
   else cancelSignal?.addEventListener('abort', stop, { once: true });
   return () => cancelSignal?.removeEventListener('abort', stop);
@@ -310,8 +315,17 @@ function runIdFromStartReply(
   }
   const { runId } = unwrapDesktopIpcReply({ value: result });
   // Main attached even though the pane was already gone, so release the claim without notifying it.
-  if (alreadyDetached) void bridge.chatDetach({ subscriptionId }).catch(() => {});
+  if (alreadyDetached) releaseChatSubscription({ bridge, subscriptionId });
   return runId;
+}
+
+/** Teardown can race shutdown after the renderer has already released the subscription. */
+function releaseChatSubscription(
+  { bridge, subscriptionId }: { bridge: RunnerInventoryBridge; subscriptionId: string }, _optional = {},
+): void {
+  void bridge.chatDetach({ subscriptionId }).catch((error: unknown) => {
+    console.debug("Could not release the chat subscription", describeErrorForLog({ err: error }));
+  });
 }
 
 function createSubscriptionDetacher(records: Map<string, SubscriptionRecord>, bridge: RunnerInventoryBridge) {
@@ -320,10 +334,7 @@ function createSubscriptionDetacher(records: Map<string, SubscriptionRecord>, br
     if (!record) return;
     records.delete(subscriptionId);
     record.finish?.();
-    void bridge.chatDetach({ subscriptionId }).catch(() => {
-      // The renderer is already done with this subscription; a failed teardown invoke (window
-      // closing, main already torn down) has no remedy and nothing left to report to.
-    });
+    releaseChatSubscription({ bridge, subscriptionId });
   };
 }
 

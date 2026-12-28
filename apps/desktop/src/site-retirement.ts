@@ -8,6 +8,7 @@
  * and inferring "deleted" from absence is exactly how a live website's logins would be wiped.
  * Anything uncertain therefore yields no candidate and no record: the partition stays, and is listed.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import path from "node:path";
 import type { Stats } from "node:fs";
 import {
@@ -51,7 +52,10 @@ function capture(req: SiteRetirementRequired, { siteDir, siteId }: { siteDir: st
     return { basis: "erased", profile: req.ledger.profile, sessionRoot, partition: name.slice(PERSIST.length), subjectId: siteId, subjectDir,
       dirIdentity: { dev: dir.dev, ino: dir.ino, birthtimeMs: dir.birthtimeMs }, parentDir, parentDev, eraseVersion: req.eraseVersion,
       erasedAt: new Date(req.clock.now()).toISOString() };
-  } catch { return null; }
+  } catch (error) {
+    console.warn("Could not establish the identity of the retiring site", describeErrorForLog({ err: error }));
+    return null;
+  }
 }
 
 /** An unmounted volume also reads as ENOENT, so the parent must still be the captured device. @complexity O(1). */
@@ -59,7 +63,10 @@ function absence(fs: RetirementFs, { candidate }: { candidate: ErasedRetirementC
   try {
     const parent = fs.lstatSync(candidate.parentDir);
     if (!parent.isDirectory() || parent.dev !== candidate.parentDev) return "unknown";
-  } catch { return "unknown"; }
+  } catch (error) {
+    console.debug("Could not verify the volume of the retiring site", describeErrorForLog({ err: error }));
+    return "unknown";
+  }
   try { fs.lstatSync(candidate.subjectDir); return "present"; }
   catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unknown"; }
 }

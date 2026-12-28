@@ -1,4 +1,5 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
 import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
@@ -141,7 +142,9 @@ async function rejectSiteToolRequest({ response, signal }: { response: Response;
 async function readApprovalReply({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<unknown> {
   if (response.ok) return response.json();
   if (response.status === 401 || response.status === 403) {
-    void response.body?.cancel().catch(() => {});
+    void response.body?.cancel().catch((error: unknown) => {
+      console.debug("Could not cancel the denied approval response", describeErrorForLog({ err: error }));
+    });
     throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
   }
   const body = await readSiteFailure({ response, signal });
@@ -167,7 +170,9 @@ async function executionStream({ response, emitSurface, onTerminal, signal }: { 
   const releaseReader = (): void => {
     if (released) return;
     released = true;
-    void reader.cancel().catch(() => {});
+    void reader.cancel().catch((error: unknown) => {
+      console.debug("Could not cancel the site tool event stream", describeErrorForLog({ err: error }));
+    });
     reader.releaseLock();
   };
   signal.addEventListener("abort", releaseReader, { once: true });
@@ -294,7 +299,9 @@ async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, 
     for (const controller of active.values()) controller.abort();
     const current = ports.resolveSite({ siteDir: scope.siteDir });
     if (current?.generation !== target.generation || current.origin !== target.origin || current.workspaceId !== target.workspaceId) return;
-    await siteRequest({ ...base, path: `${root}?${query}`, method: "DELETE", read: async () => undefined, timeoutMs: Math.min(timeoutMs, 2000) }).catch(() => {});
+    await siteRequest({ ...base, path: `${root}?${query}`, method: "DELETE", read: async () => undefined, timeoutMs: Math.min(timeoutMs, 2000) }).catch((error: unknown) => {
+      console.debug("Could not release the site tool connection", describeErrorForLog({ err: error }));
+    });
   };
   try {
     validateGrant({ grant, target, runId });

@@ -25,7 +25,7 @@ const reportStorageError = createStorageReporter({
   deps: {
     log: (message, error) => console.error(message, error),
     describeErrorForLog, describeApiError,
-    failureLog: "Storage request failed",
+    failureLog: "Could not read or update site storage",
     failureCopy: "The storage request could not finish. Try again.",
   },
 });

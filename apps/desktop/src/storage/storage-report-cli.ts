@@ -7,6 +7,7 @@
  * the report's paths never leave this module. Anything unexpected is `unknown`, never a guess:
  * a missing capability hides its button, it never defaults to shown.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { ChildProcess } from "node:child_process";
 
 type CliRead = { readonly state: "exited"; readonly code: number; readonly stdout: string } | { readonly state: "failed" };
@@ -38,7 +39,12 @@ export function bindRunCli(
 ): RunCli {
   return ({ cliArgs }, { timeoutMs = 20_000 } = {}) => new Promise<CliRead>((resolve) => {
     let child: ChildProcess;
-    try { child = spawn(planFor({ cliArgs })); } catch { resolve({ state: "failed" }); return; }
+    try { child = spawn(planFor({ cliArgs })); }
+    catch (error) {
+      console.warn("Could not start the storage report process", describeErrorForLog({ err: error }));
+      resolve({ state: "failed" });
+      return;
+    }
     const chunks: Buffer[] = [];
     let size = 0;
     let settled = false;
