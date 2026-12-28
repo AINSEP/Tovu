@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 import { renderStaticPage } from "#src/features/theme/static-render";
+import { injectStaticSiteTitle, SITE_TITLE_ATTRIBUTE } from "#src/features/theme/static-render-content";
 import { type StaticFeaturedImage } from "#src/features/theme/index";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { expandPartials, scanEmbedMarkers } from "@jini-ai/cms/widgets/markers";
@@ -42,7 +43,7 @@ const COLLECTION_LIST_COLLABORATORS: CollectionListsCollaborators = {
 export async function prepareStaticThemeMarkup({ deps, theme, html }: {
   deps: TemplateRenderDeps; theme: DiscoveredTheme; html: string;
 }): Promise<string> {
-  const expanded = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme });
+  const expanded = await bindStaticSiteTitle({ deps, html: expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme }) });
   const declared = theme.manifest.regions;
   if (!declared?.length) return expanded;
 
@@ -56,6 +57,15 @@ export async function prepareStaticThemeMarkup({ deps, theme, html }: {
   }) : undefined;
 
   return renderStaticRegions({ html: expanded, regions: widgets?.regions ?? {}, scan });
+}
+
+/** Only opted-in theme markup needs a title read. Older preview bindings can keep the authored text. */
+async function bindStaticSiteTitle({ deps, html }: { deps: TemplateRenderDeps; html: string }, _optional = {}): Promise<string> {
+  if (!html.includes(SITE_TITLE_ATTRIBUTE)) return html;
+  const { workspaceId, settingsRepo, siteTitlePreservationStore, workspaceRepo, siteDisplayName } = deps;
+  if (!settingsRepo || !siteTitlePreservationStore || !workspaceRepo || !siteDisplayName) return html;
+  const title = await resolveSiteTitleForRender({ workspaceId, settingsRepo, siteTitlePreservationStore, workspaceRepo, siteDisplayName });
+  return injectStaticSiteTitle({ html, title });
 }
 
 export const finishStaticTierDocument = async (
