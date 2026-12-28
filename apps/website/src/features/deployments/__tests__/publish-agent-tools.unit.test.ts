@@ -1021,6 +1021,30 @@ test("execute: exported bytes reach publishStaticSite and the same call reports 
   assert.ok(captured.value.every((file) => !file.file.startsWith("/") && !file.file.includes(publishOutputDir)));
 });
 
+test("a publish result names links that will not work on the static host, and leaves form warnings to the forms check", async () => {
+  const captured: { value: DeployFile[] | null } = { value: null };
+  const { deps } = fakeDeps({
+    credentialSource: {
+      async resolve() { return { ok: true, basis: { kind: "env" as const }, token: "fake-token-never-real" }; },
+      async isConfigured() { return { configured: true, basis: { kind: "env" as const } }; },
+    },
+    buildTarget: () => fakeDeployTarget(captured),
+  });
+  deps.exportSiteBound = async ({ outputDir }) => ({ outputDir, routes: { succeeded: [{ path: "/", kind: "home", outputFile: "index.html", data: "<html>export fixture</html>" }], failed: [] },
+    assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [
+      { page: "/", url: "/signin", attribute: "href", reason: "not-exported" },
+      { page: "/contact", url: "/forms/contact", attribute: "action", reason: "needs-server" },
+    ] });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const executeTool = tool(buildRegistrations(deps, surfaceExchanges), "deployment_execute_static_publish");
+
+  const { pending } = await beginCall(executeTool, { target: "vercel", projectName: "demo-site" });
+  const result = (await pending) as { published: boolean; consentWarning?: string };
+
+  assert.equal(result.published, true);
+  assert.equal(result.consentWarning, "These links will not work on the published static site: /signin (on /).");
+});
+
 test("provider rejection: an actionable message is returned, never a raw response body or the credential", async () => {
   const { deps } = fakeDeps({
     credentialSource: {

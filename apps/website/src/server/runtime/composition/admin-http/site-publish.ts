@@ -10,6 +10,7 @@ import type { Express } from "express";
 import { inspectStaticPublish } from "@jini-ai/devops/deploy/site/static-publish/inspection";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
 import { getPublishRunSnapshot } from "#src/features/deployments/static-publish/publish-run";
+import { exportForPublish } from "#src/features/deployments/static-publish/host-warnings";
 import { createAdminPublishStart, startPublishRun } from "@jini-ai/devops/deploy/site/static-publish/publish-run";
 import { listPublishDestinations } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { missingRequiredFieldMessage, planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from "@jini-ai/devops/deploy/site/static-publish/adapter";
@@ -116,7 +117,7 @@ function startAdminPublish({ context, principal, parsed, config }: { context: Pu
   return createAdminPublishStart({
     start: startPublishRun,
     deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, publicPageSecurityHeaders: deps.publicPageSecurityHeaders, pluginExportHosts: deps.pluginExportHosts, ...staticPublishPorts },
-    input: { workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound },
+    input: { workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: exportForPublish({ exportSiteBound: deps.exportSiteBound }) },
     clock: deps.clock,
     historyStore: deps.publishHistoryStore,
   })({ principal, parsed, config });
