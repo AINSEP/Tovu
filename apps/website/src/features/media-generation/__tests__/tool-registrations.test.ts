@@ -361,6 +361,31 @@ test("generation asks on the site's own card before anything reaches the provide
   assert.deepEqual(result, { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
 });
 
+test("through the real executor, one card: a yes calls the provider once and a no never does", async () => {
+  for (const [decision, calls] of [["cancel", 0], ["confirm", 1]] as const) {
+    const fixture = fakeRouteDeps();
+    await seedOpenAiCredential(fixture);
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const registry = createToolRegistry({});
+    registry.register(mediaGenerationRegistrations(fixture.deps, { surfaceExchanges }).get("media_generate_asset")!);
+    let cards = 0;
+    const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async (emission) => {
+      const html = (emission.payload as { resource?: { resource?: { text?: string } } }).resource?.resource?.text ?? "";
+      const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+      if (!exchangeId) return;
+      cards += 1;
+      setImmediate(() => surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "media_generate_asset" }));
+    };
+
+    const result = await createToolExecutor({ registry }).execute(
+      { toolId: "media_generate_asset", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input: { prompt: "a logo" } }, { emitSurface });
+
+    assert.equal(result.status, "completed", String(result.error));
+    assert.equal(cards, 1, decision);
+    assert.equal(fixture.generateCalls.length, calls, decision);
+  }
+});
+
 test("a run nobody is watching is told to use a chat, before anything reaches the provider", async () => {
   const fixture = fakeRouteDeps();
   await seedOpenAiCredential(fixture);

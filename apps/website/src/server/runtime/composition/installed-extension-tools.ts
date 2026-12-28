@@ -96,12 +96,17 @@ async function registerCapabilityTools({ deps, registry, reporter }: Pick<Extens
       pluginActivationRepo: deps.pluginActivationRepo,
       pluginContributions: deps.pluginContributions,
       executablePluginToolRegistry: deps.executablePluginToolRegistry,
+      ...(deps.surfaces ? { withApprovalCard: cardWrapper({ surfaces: deps.surfaces }) } : {}),
       // AW-7 Tier 2: a tier-2 plugin's tool computes a fresh result through this process's registry.
       ...(deps.previewPluginBeforeSave ? { previewPluginBeforeSave: deps.previewPluginBeforeSave } : {}),
     } });
   } catch (error) {
     reporter?.record({ operation: "assistant.extensions.plugin-capabilities", step: "Register plugin capabilities", error });
   }
+}
+
+function cardWrapper({ surfaces }: { surfaces: NonNullable<ExtensionRegistration["deps"]["surfaces"]> }, _optional = {}) {
+  return ({ registration }: { registration: ToolRegistration }) => applyToolApprovalPolicy({ registration, surfaces });
 }
 
 /** Registers executable Agent Plugin tools when the composition bound their host ports and a
