@@ -8,8 +8,10 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 
 /** Any of these in the string means its author already chose; nothing is added. */
 const CHOSEN = ["ssl", "sslmode", "sslcert", "sslkey", "sslrootcert", "sslnegotiation", "uselibpqcompat"];
-/** `uselibpqcompat` makes `require` mean what it does in libpq: encrypt, without verifying the certificate, so a self-signed server keeps working. */
-const ADDED = "uselibpqcompat=true&sslmode=require";
+/** Tried first: the server's certificate chain and host name are checked, so it is kept whenever the server accepts it. */
+const CHECKED = "sslmode=verify-full";
+/** Tried next: `uselibpqcompat` makes `require` mean what it does in libpq: encrypt, without verifying the certificate, so a self-signed server keeps working. */
+const ENCRYPTED = "uselibpqcompat=true&sslmode=require";
 const TRY_TIMEOUT_MS = 5000;
 
 export interface PreferredConnectionStringOptional {
@@ -30,26 +32,29 @@ async function canConnect({ connectionString }: { connectionString: string }): P
   }, fallback: false, step: "Try a Postgres connection with the added settings" });
 }
 
-/** `connectionString` with the settings appended (never re-serialized), or `undefined` when it must stay as it is. */
-function withAdded({ connectionString, env }: { connectionString: string; env: NodeJS.ProcessEnv }): string | undefined {
+/** `connectionString` with each set of settings appended (never re-serialized), strictest first; empty when it must stay as it is. */
+function withAdded({ connectionString, env }: { connectionString: string; env: NodeJS.ProcessEnv }): string[] {
   const raw = connectionString.trim();
   const url = URL.canParse(raw) ? new URL(raw) : undefined;
-  if (url === undefined || !["postgres:", "postgresql:"].includes(url.protocol)) return undefined;
-  if (env.PGSSLMODE || raw.includes("#") || CHOSEN.some((name) => url.searchParams.has(name))) return undefined;
-  return `${raw}${raw.includes("?") ? "&" : "?"}${ADDED}`;
+  if (url === undefined || !["postgres:", "postgresql:"].includes(url.protocol)) return [];
+  if (env.PGSSLMODE || raw.includes("#") || CHOSEN.some((name) => url.searchParams.has(name))) return [];
+  const joined = `${raw}${raw.includes("?") ? "&" : "?"}`;
+  return [CHECKED, ENCRYPTED].map((settings) => `${joined}${settings}`);
 }
 
 /**
- * The form of a new connection string to save: with the settings when a connection using them works,
+ * The form of a new connection string to save: with the strictest settings a real connection accepts,
  * otherwise exactly as given. Never throws, so it cannot block a save.
  *
- * @complexity At most one connection attempt, bounded by a timeout.
+ * @complexity At most one connection attempt per set of settings, each bounded by a timeout.
  */
 export async function preferredConnectionString(
   { connectionString }: { connectionString: string },
   { connects = canConnect, env = process.env }: PreferredConnectionStringOptional = {}
 ): Promise<string> {
-  const candidate = withAdded({ connectionString, env });
-  if (candidate === undefined) return connectionString;
-  return (await connects({ connectionString: candidate })) ? candidate : connectionString;
+  // In order, never in parallel: a looser form is only worth a login when the stricter one was refused.
+  for (const candidate of withAdded({ connectionString, env })) {
+    if (await connects({ connectionString: candidate })) return candidate;
+  }
+  return connectionString;
 }

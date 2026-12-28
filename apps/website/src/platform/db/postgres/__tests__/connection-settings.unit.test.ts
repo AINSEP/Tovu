@@ -2,32 +2,55 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import { test } from "node:test";
 
+import pg from "pg";
+
 import { preferredConnectionString } from "../connection-settings.js";
 
 /**
  * @file Connection settings added when a new Postgres connection string is first saved.
  *
  * Outcome Matrix:
- *   Given a server that accepts the settings           -> they are appended, the rest of the string untouched
- *   Given a server that does not, or cannot be reached -> the string is returned as given
+ *   Given a server that accepts the stricter settings  -> they are appended, the rest of the string untouched
+ *   Given a server that accepts only the looser ones   -> those are appended, after the stricter ones were tried
+ *   Given a server that accepts neither, or is gone    -> the string is returned as given
  *   Given a string that already chooses them           -> returned as given, the server is never tried
  */
 
 const BASE = "postgresql://owner:p%40ss@db.example.test:5432/site";
+const STRICT = "sslmode=verify-full";
 const ADDED = "uselibpqcompat=true&sslmode=require";
 const env = {};
 
-test("settings the server accepts are appended without rewriting the rest", async () => {
+test("the stricter settings are appended when the server accepts them, and nothing looser is tried", async () => {
   const tried: string[] = [];
   const connects = async ({ connectionString }: { connectionString: string }) => { tried.push(connectionString); return true; };
+  assert.equal(await preferredConnectionString({ connectionString: BASE }, { connects, env }), `${BASE}?${STRICT}`);
+  assert.equal(await preferredConnectionString({ connectionString: `${BASE}?application_name=x` }, { connects, env }),
+    `${BASE}?application_name=x&${STRICT}`);
+  assert.deepEqual(tried, [`${BASE}?${STRICT}`, `${BASE}?application_name=x&${STRICT}`]);
+});
+
+test("settings the server accepts are appended without rewriting the rest, after the stricter ones were refused", async () => {
+  const tried: string[] = [];
+  const connects = async ({ connectionString }: { connectionString: string }) => { tried.push(connectionString); return connectionString.includes("uselibpqcompat"); };
   assert.equal(await preferredConnectionString({ connectionString: BASE }, { connects, env }), `${BASE}?${ADDED}`);
   assert.equal(await preferredConnectionString({ connectionString: `${BASE}?application_name=x` }, { connects, env }),
     `${BASE}?application_name=x&${ADDED}`);
-  assert.deepEqual(tried, [`${BASE}?${ADDED}`, `${BASE}?application_name=x&${ADDED}`]);
+  assert.deepEqual(tried, [`${BASE}?${STRICT}`, `${BASE}?${ADDED}`, `${BASE}?application_name=x&${STRICT}`, `${BASE}?application_name=x&${ADDED}`]);
 });
 
-test("a server that does not accept them leaves the string as given", async () => {
-  assert.equal(await preferredConnectionString({ connectionString: BASE }, { connects: async () => false, env }), BASE);
+test("the stricter settings check the server's certificate in the installed driver, the looser ones do not", () => {
+  // The parsed options are the driver's own answer; its typings do not declare them.
+  const options = (query: string) => (new pg.Client({ connectionString: `${BASE}?${query}` }) as unknown as { connectionParameters: { ssl: unknown } }).connectionParameters.ssl;
+  assert.deepEqual(options(STRICT), {}, "no option relaxes the default check");
+  assert.deepEqual(options(ADDED), { rejectUnauthorized: false }, "the looser settings are the only ones that relax it");
+});
+
+test("a server that accepts neither leaves the string as given", async () => {
+  const tried: string[] = [];
+  const connects = async ({ connectionString }: { connectionString: string }) => { tried.push(connectionString); return false; };
+  assert.equal(await preferredConnectionString({ connectionString: BASE }, { connects, env }), BASE);
+  assert.equal(tried.length, 2, "both forms are tried, one after the other");
 });
 
 test("a string or environment that already chooses is never changed or tried", async () => {
