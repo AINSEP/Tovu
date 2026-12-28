@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 import { loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
@@ -39,9 +40,6 @@ const require = createRequire(import.meta.url);
  * planted local shadow — to a marker file next to it. Whether the route call ultimately reports
  * success is irrelevant to this test; what matters is which `@tovu/sdk` module actually executed.
  */
-
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-const TSX_LOADER = require.resolve("tsx");
 
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-sdk-resolver-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
@@ -84,9 +82,9 @@ function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
  * generous unscaled — DO NOT flatten this back to a bare number, it reintroduces that false failure.
  */
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stderr: string } {
-  const result = require("node:child_process").spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = require("node:child_process").spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
     timeout: Math.ceil(timeoutMs),
   });
@@ -94,8 +92,8 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}): ChildProcessWithoutNullStreams {
-  return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], {
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+  return spawn(process.execPath, [...cliLaunchArgs(), "serve", ...args], {
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
   }) as ChildProcessWithoutNullStreams;
 }
 

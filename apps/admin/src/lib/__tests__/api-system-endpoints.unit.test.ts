@@ -46,11 +46,9 @@ test("site configuration reads and writes keep their paths and payloads", async 
   const { calls, body } = stubFetchCapturing();
   await sitesApi.getSitesConfig();
   await sitesApi.setSitesConfig({});
-  await sitesApi.listTokenSignInPlugins();
   expect(calls.map(({ url, init }) => [url, init?.method ?? "GET"])).toEqual([
     ["/api/admin/v1/workspaces/workspace-local/system/sites/config", "GET"],
     ["/api/admin/v1/workspaces/workspace-local/system/sites/config", "PUT"],
-    ["/api/admin/v1/workspaces/workspace-local/system/sites/token-sign-in-plugins", "GET"],
   ]);
   expect(body(1)).toEqual({});
 });

@@ -69,6 +69,7 @@ import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
 import { exportSite } from "#src/features/site-export/site-exporter";
+import { rewriteExportPhotoResponse } from "#src/features/media/index";
 import { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 
 interface AssembleRouteDepsPhaseRequired {
@@ -246,6 +247,8 @@ export function assembleRouteDepsPhase(
     // `apps/website/src/server/runtime/composition/app.ts`'s matching field for the identical closure-ordering reasoning (`routeDeps`
     // spread LAST, so it always wins over anything a caller's `opts` might also carry).
     exportSiteBound: (opts) => exportSite({ ...opts, routeDeps }, reporter ? { reporter } : {}),
+    // The media feature's photo URL rewrite, set beside the export engine it serves (`routes/types.ts`).
+    rewriteExportPhotoResponse,
     staticSitePackager: createStaticSitePackager(),
     ...bindCredentialsHostPorts({ readDeps: () => routeDeps }),
     staticSiteContext: bindStaticSiteContext({ readDeps: () => routeDeps, siteName: resolvedSiteBinding.name }),

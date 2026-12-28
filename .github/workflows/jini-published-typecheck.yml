@@ -189,3 +189,7 @@ jobs:
             *) export TOVU_DEBT_BASE_REF="$TOVU_DEBT_DEFAULT_REF" ;;
           esac
           npm run check:route-tool-parity -- --strict
+
+      - name: Check registered tool names in shipped guides
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
+        run: npm run check:tool-guides -- --lint

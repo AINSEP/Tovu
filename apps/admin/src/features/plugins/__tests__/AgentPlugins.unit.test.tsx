@@ -1,3 +1,4 @@
+import { publishAgentScreenRoute, readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
 import { AgentPlugins as HostAgentPlugins } from "../AgentPlugins";
 import { HOST_AGENT_PLUGIN_SCREEN } from "./plugin-host-deps";
 import { useWiredAgentPluginDetailsModal } from "@/features/plugins/hooks/use-agent-plugin-details-modal.hooks";
@@ -689,8 +690,15 @@ describe("AgentPlugins inspector (stateful)", () => {
     const dialog = await screen.findByRole("dialog", { name: /Site Compliance package files preview/i });
     expect(await within(dialog).findByRole("treeitem", { name: "plugin.json" })).toBeInTheDocument();
     expect(within(dialog).getByRole("heading", { name: "plugin.json" })).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const releaseRoute = publishAgentScreenRoute({ path: "/addons/agent-plugins", section: "agent-plugins", view: null });
+    try {
+      expect(readAgentScreenContext()?.entry).toMatchObject({ kind: "agent-plugin", id: "site-compliance" });
+      await user.click(within(dialog).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(readAgentScreenContext()?.entry).toBeUndefined();
+    } finally {
+      releaseRoute();
+    }
   });
 
   it("closes the package inspector with Escape", async () => {

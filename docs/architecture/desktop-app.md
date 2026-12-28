@@ -12,6 +12,23 @@ Electron runs the sites window, supervises local website processes and opens sit
 
 **ADR difference.** Repository file [`ADS-memory/reports/architecture/ADR-052-tovu-runner-is-its-own-desktop-product.md`](../../ADS-memory/reports/architecture/ADR-052-tovu-runner-is-its-own-desktop-product.md) places Runner in a separate repository. The root [`package.json`](../../package.json) includes `apps/desktop` as a workspace. Its preload still exposes Runner names in [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts).
 
+## Desktop automation and failure recording
+
+The desktop app opens the DevTools protocol at `http://127.0.0.1:47623` by default. Agents can
+read `/json/list` there and attach to the live window. If the port is busy, the app still opens.
+Use `--remote-debugging-port=<port>` on the executable, or
+`npm run desktop -- --remote-debugging-port=<port>` in a checkout, to override the port for that
+launch. The endpoint listens on loopback.
+
+Settings → **Desktop automation (next launch)** controls the default. The explicit flag takes
+precedence for that launch. Assistants can read or change `desktopAutomation` with
+`get_desktop_setting` and `set_desktop_setting`.
+
+Installed copies keep masked failure records in local SQLite files for up to 60 days with a
+32 MiB budget per file. Settings → **Keep local failure records (next launch)** controls collection,
+and the same assistant tools accept `localFailureRecords`. The developer's explicit
+`TOVU_AI_TRACE_PATH` still selects the development trace in local development.
+
 ## Trace Start Site
 
 1. [`renderer/runner-api.ts`](../../apps/desktop/src/renderer/runner-api.ts) types `startSite` as a request with an ID returning a site record. [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) extracts that ID and invokes `SITE_IPC_CHANNELS.start`. The wire name is `runner:sites:start` in [`contracts/project.ts`](../../apps/desktop/src/contracts/project.ts).

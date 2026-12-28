@@ -18,6 +18,7 @@ import { ownerContext } from "@jini-ai/platform/secrets/legacy-owner";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { runOwnerStoreCommand, type OwnerStoreAction, type OwnerStoreEntry } from "../../commands/owner-store.js";
 import { openProjectStore } from '#src/server/runtime/composition/project-store';
@@ -128,9 +129,15 @@ test('desktop project saves and inventory share project_keys_list without openin
         siteId: 'first', siteName: 'First', providerUsage: async () => assert.fail("custom keys have no provider usage"), reapply: async () => 'now' });
       assert.deepEqual(await keys.list({}), [{ keyId: metadata.id, name: 'Deployment key', kind: 'vendor', usedByThisSite: false, usedBy: [] }]);
       assert.deepEqual(await project.attachments.usersOf({ keyId: metadata.id }), []);
+      const hint = async () => {
+        const row = await project.vault.repo.find({ workspaceId: project.vault.workspaceId, id: metadata.id });
+        return { last4: row?.last4, tokenLength: row?.tokenLength };
+      };
+      assert.deepEqual(await hint(), { last4: value.slice(-4), tokenLength: value.length });
       await keys.use({ keyId: metadata.id, use: true });
       const replacement = await f.invoke({ action: 'put', request: { store: 'project', entry: entry({ value: `${value}-replacement`, id: metadata.id, expectedRevision: metadata.revision }) } });
       assert.equal(replacement.ok, true);
+      assert.deepEqual(await hint(), { last4: "ment", tokenLength: `${value}-replacement`.length });
       assert.deepEqual(await project.attachments.usersOf({ keyId: metadata.id }), [{ siteId: 'first', siteName: 'First' }]);
     } finally { project.close({}); }
     assert.equal(f.output.join('').includes(value), false);
@@ -189,6 +196,14 @@ test("a legacy store imports only on apply, non-default, reports site copies, an
     const entries = listed.data.entries as OwnerStoreEntry[];
     assert.deepEqual(entries.map(row => row.id).sort(), store.saved.map(row => row.id).sort(), "imported rows keep their ids");
     assert.ok(entries.every(row => row.isDefault === false), "an import never makes or moves a default");
+    const workspace = createSitesWorkspace({}, { homeDir: f.home, cwd: f.home, env: {}, sourceRoots: [], appDataDir: f.userDataDir });
+    const project = await openProjectStore({ sitesHome: workspace.home({}), home: f.home, appDataDir: f.userDataDir });
+    try {
+      for (const [index, value] of values.entries()) {
+        const row = await project.vault.repo.find({ workspaceId: project.vault.workspaceId, id: store.saved[index]!.id });
+        assert.deepEqual({ last4: row?.last4, tokenLength: row?.tokenLength }, { last4: value.slice(-4), tokenLength: value.length });
+      }
+    } finally { project.close({}); }
     const again = await f.invoke({ action: "import", request: { source: "owner-store", apply: false } });
     assert.ok(again.ok);
     assert.deepEqual(byId(again.data.items), byId([item(0, "already-imported"), item(1, "already-imported")]));
@@ -365,10 +380,10 @@ test("a backup import never moves or rewrites the file; empty imports nothing an
 /** The registered `tovu owner-store <action> --json` in a child process, killed (SIGKILL) after 30 s. */
 function ownerStoreInChild(required: { home: string; action: OwnerStoreAction; input?: string; request?: Record<string, unknown> }) {
   const { home } = required;
-  const args = ["--import", "tsx", path.resolve(import.meta.dirname, "../../main.ts"), "owner-store", required.action, "--json"];
+  const args = [...cliLaunchArgs(), "owner-store", required.action, "--json"];
   const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL",
     input: required.input ?? JSON.stringify(required.request),
-    env: { ...childProcessCoverageEnv(path.join(home, "child-coverage")), HOME: home, USERPROFILE: home, TOVU_DESKTOP_USER_DATA_DIR: home,
+    env: { ...childProcessCoverageEnv(path.join(home, "child-coverage"), { onlyWhenParentCollects: true }), HOME: home, USERPROFILE: home, TOVU_DESKTOP_USER_DATA_DIR: home,
       APPDATA: path.join(home, "Roaming"), XDG_CONFIG_HOME: home, XDG_DATA_HOME: home } });
   return { ...result, args };
 }

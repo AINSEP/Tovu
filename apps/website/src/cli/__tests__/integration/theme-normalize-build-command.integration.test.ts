@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
 /**
@@ -16,17 +17,15 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
  * precondition violation surfaces through the real `cli/errors.ts` mapping rather than a silent no-op.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-
 /** See `export-command.integration.test.ts`'s identical constant for why this exists and why one
  * shared directory for the whole file is safe. */
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-theme-normalize-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
 function runCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", "tsx", CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

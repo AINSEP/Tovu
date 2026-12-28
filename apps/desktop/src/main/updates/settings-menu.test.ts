@@ -58,7 +58,8 @@ test("Settings carries Automatic updates, checked from the persisted choice", ()
     const { menu, calls } = menuHarness({ launch: null, automatic });
     const copy = desktopCopy({ locale: "en-US" });
     assert.equal(menu.label, copy.settings);
-    assert.deepEqual(menu.submenu.map(item => [item.label, item.checked]), [[copy.automaticUpdates, automatic], ['Loaded sites', undefined]]);
+    assert.deepEqual(menu.submenu.map(item => [item.label, item.checked]), [[copy.automaticUpdates, automatic], ['Loaded sites', undefined],
+      ["Desktop automation (next launch)", true], ["Keep local failure records (next launch)", true]]);
     assert.deepEqual(calls, ["readAutomatic:/ud/desktop-preferences.json"]);
   }
 });
@@ -86,7 +87,7 @@ test("a failed update-preference save shows the localized error with the failure
 });
 
 test("with no product launch config the sharing checkboxes are absent", () => {
-  assert.equal(menuHarness({ launch: null }).menu.submenu.length, 2);
+  assert.equal(menuHarness({ launch: null }).menu.submenu.length, 4);
 });
 
 test("a booted product adds both sharing checkboxes, checked from the stored consent", () => {
@@ -95,6 +96,8 @@ test("a booted product adds both sharing checkboxes, checked from the stored con
     ["Send crash reports to Tovu", true],
     ["Send usage statistics to Tovu", false],
     ['Loaded sites', undefined],
+    ["Desktop automation (next launch)", true],
+    ["Keep local failure records (next launch)", true],
   ]);
 });
 
@@ -244,4 +247,19 @@ test("Loaded sites writes the chosen capacity in the right profile and reports e
   }
   assert.deepEqual(writes, [{ maximumLiveSiteViews: 5 }, { maximumLiveSiteViews: 5 }]);
   assert.deepEqual(errors, [{ title: "Tovu", content: "locked profile" }, { title: "Tovu", content: "quota exceeded" }]);
+});
+
+test("both next-launch menu switches persist independently in the profile", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "next-launch-settings-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const preferencePath = desktopPreferencesPath({ userData: dir });
+  const build = () => desktopSettingsMenu({
+    locale: "en", preferencePath, product: { launch: undefined, consentChanged() {} },
+    setAutomaticUpdates() {}, setMaximumLiveSiteViews() {}, showErrorBox: ({ content }) => assert.fail(content),
+  });
+  const [automation, recording] = build().submenu.slice(-2) as Clickable[];
+  automation!.click({ checked: false });
+  assert.deepEqual(build().submenu.slice(-2).map(item => item.checked), [false, true]);
+  recording!.click({ checked: false });
+  assert.deepEqual(build().submenu.slice(-2).map(item => item.checked), [false, false]);
 });

@@ -38,7 +38,6 @@ describe("Sites port contracts", () => {
   it.each([
     { name: "listSites", run: () => defaultSitesPort.listSites(), path: "", method: "GET", body: undefined, response: snapshotFixture() },
     { name: "createSite", run: () => defaultSitesPort.createSite({ name: "gamma", adminPassword: "fixture-password" }), path: "", method: "POST", body: { name: "gamma", adminPassword: "fixture-password" }, response: { site: { name: "gamma", dir: "/sites/gamma", siteId: "gamma-id" } } },
-    { name: "listTokenSignInPlugins", run: () => defaultSitesPort.listTokenSignInPlugins(), path: "/token-sign-in-plugins", method: "GET", body: undefined, response: { plugins: [{ pluginId: "example", displayName: "Example", helpUrl: "https://example.com/token" }] } },
     { name: "activateSite", run: () => defaultSitesPort.activateSite({ name: "beta" }), path: "/beta/activate", method: "POST", body: undefined, response: { ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart the server." } },
     { name: "manageLocalSite", run: () => defaultSitesPort.manageLocalSite!({ name: "alpha", action: "trash", confirmed: true, checked: true }), path: "/alpha/trash", method: "POST", body: { confirmed: true, checked: true }, response: { trashed: true } },
   ])("the live $name binding preserves the API request and response contract", async ({ run, path, method, body, response }) => {
@@ -110,7 +109,6 @@ it("the SQLite-only screen never requests optional token fields or sends a stop-
   try {
     const { result } = renderHook(() => useWiredSites(), { wrapper });
     await waitFor(() => expect(result.current.listStatus).toBe("success"));
-    expect(result.current.pluginTokens.fields).toEqual([]);
     await expect(defaultSitesPort.manageLocalSite!({ name: "alpha", action: "stop-serving" })).rejects.toThrow("unavailable");
     expect(routes).toEqual([sitesPath]);
   } finally { vi.unstubAllGlobals(); }
@@ -532,7 +530,6 @@ it("the wired sites hook releases Create after a malformed success and accepts t
     const url = String(input);
     if (url.includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
     if (url === request && (init?.method ?? "GET") === "GET") return Response.json(snapshotFixture());
-    if (url === `${request}/token-sign-in-plugins`) return Response.json({ plugins: [] });
     if (url === request && init?.method === "POST") {
       const body = JSON.parse(String(init.body));
       creates.push(body);

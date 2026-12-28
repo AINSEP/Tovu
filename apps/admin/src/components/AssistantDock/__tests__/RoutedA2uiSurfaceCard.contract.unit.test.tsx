@@ -1,4 +1,4 @@
-import { act, cleanup, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
 import type { Clock } from "@jini-ai/core/primitives";
 import { afterEach, expect, it, vi } from "vitest";
@@ -30,6 +30,34 @@ afterEach(() => {
   cleanup();
   resetPlaygroundRenderTargetBus();
 });
+
+function renderImageCard(url: string) {
+  return render(<RoutedA2uiSurfaceCard
+    name="a2ui" clock={testClock} runId="run-image" runStreaming={false} runSucceeded={true}
+    events={[{
+      version: "v1.0",
+      createSurface: {
+        surfaceId: "surface-image", catalogId: createLabCatalog({}).catalogId,
+        components: [{ id: "root", component: "Image", url, description: "Generated image" }],
+      },
+    }]}
+  />);
+}
+
+it("shows a site media image from a valid assistant surface in the transcript", async () => {
+  const url = "/m/generated-image/public.v1/image.webp";
+  renderImageCard(url);
+  expect(await screen.findByRole("img", { name: "Generated image" })).toHaveAttribute("src", url);
+});
+
+it.each(["https://other.example/m/image/public.v1/image.webp", "/api/admin/v1/settings"])(
+  "keeps %s outside the site media binding",
+  async (url) => {
+    const { container } = renderImageCard(url);
+    await waitFor(() => expect(container.querySelector('[data-a2ui-status="image-refused"]')).toBeInTheDocument());
+    expect(screen.queryByRole("img", { name: "Generated image" })).not.toBeInTheDocument();
+  },
+);
 
 it.each(["shadcn", "native"])("renders the real %s table with its styling frame on canvas and inline", async (provider) => {
   const target = document.createElement("div");

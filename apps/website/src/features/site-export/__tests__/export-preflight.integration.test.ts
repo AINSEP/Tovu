@@ -7,6 +7,7 @@ import test from "node:test";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { DiscoveredTheme } from "../../theme/theme.js";
 import { exportSite, type ExportSiteRouteDeps } from "../site-exporter.js";
+import { rewriteExportPhotoResponse } from "#src/features/media/index";
 
 /**
  * @file A421 + A400 export/publish pre-flight, through the real `exportSite` (publish runs this same
@@ -31,6 +32,7 @@ async function runExport(t: test.TestContext, { pageHtml, consentAssets }: { pag
     resolveActiveThemeId: async () => theme.manifest.id, listPublishedPosts: async () => ({ posts: [] }),
     resolveStorefrontProducts: async () => [], redirectRepo: { list: async () => [] },
     clock: { nowIso: () => "2026-11-24T00:00:00Z" }, observability: createNoopObservabilityPort({}),
+    rewriteExportPhotoResponse,
     originRegistry: { canonicalOrigin: async () => { throw new Error("No public identity"); } },
   } as unknown as ExportSiteRouteDeps;
   return exportSite({ routeDeps: deps, outputDir });

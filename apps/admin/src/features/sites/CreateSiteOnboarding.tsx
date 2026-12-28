@@ -5,15 +5,21 @@ import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import {
   resolveCreateInputDisabled,
   resolveCreateSubmitDisabled,
-  useCreateSiteDatabase,
-  type SiteDatabaseDisclosure,
+  resolveSiteDatabaseCards,
 } from "./Sites.hooks";
-import type { CreateSitePluginTokenField, CreateSitePluginTokensController } from "./hooks/use-create-site-plugin-tokens.hooks";
 import type { useWiredSites } from "./hooks/use-sites.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
 /**
  * @file The create-a-site form — the body of the **"New site" tab**, not a page of its own.
+ *
+ * The create-a-site form lives in the New site tab so the surrounding tabs stay available
+ * during creation. Cancel and success return to All sites. The confirmation belongs where the
+ * new card is, since a notice on this form would only be visible on a later visit.
+ *
+ * The create request provisions the built-in database and takes no database dialect. The
+ * guarantee is structural because no enabled control can select one. Connecting services
+ * happens after setup.
  *
  * Its CONTENT was ported from Tovu Runner's `CreateWebsiteOnboarding.tsx` and the owner kept it.
  * Its PLACEMENT was not hers and is now corrected: the port also moved creation onto a full-page
@@ -26,14 +32,14 @@ import { type Translate } from '@jini-ai/core/text';
  *
  * PORTED — the shape and the words: one sectioned card running "Site details" -> "Database" ->
  * actions, with Cancel beside the submit. The three database options keep Runner's own titles and
- * hint wording ("Default · …", "Hosted · requires a project URL and API key", "Any vendor · add its
- * endpoint and credential") so the two products read as one family. Vendor fields now disclose
- * only under their selected radio (owner, 2026-10-08), rather than advertising inputs on every card.
+ * hint wording ("Default · …", "Hosted · …", "Any vendor · add its
+ * endpoint and credential") so the two products read as one family. No vendor fields are
+ * disclosed now (they once disclosed only under their selected radio, owner, 2026-10-08).
  *
  * REBUILT — everything below the markup. Runner's version is backed by `useCreateWebsiteForm`, with
  * `database` state, `supabaseUrl`/`customProvider`/`customConnection` state, two credential refs,
  * and a `computeCanCreate` that varies by branch. None of that is ported, because Tovu's create
- * call takes a name and optional agent-plugin tokens, and this feature already owns its controller
+ * call takes a name and an optional admin password, and this feature already owns its controller
  * (`use-sites.hooks.ts`). Runner's CSS is not ported either — the classes here are Tovu admin's own
  * tokens, per the dispatch.
  *
@@ -56,19 +62,19 @@ import { type Translate } from '@jini-ai/core/text';
  * really does create a site. So the same principle Runner states there is applied one step earlier
  * here: the affordance is shown, and it is not live.
  *
- * The guarantee is structural rather than cosmetic. The disclosure hook starts on SQLite and
- * refuses unavailable selections, including a disabled radio forced on in the DOM. The submit
+ * The guarantee is structural rather than cosmetic. Every radio renders disabled with SQLite
+ * checked, so no selection can be made, DOM-forced or otherwise, that reaches the submit. The submit
  * handler still calls `createSite()` — a zero-argument function with nowhere to put a dialect.
  * "Chose Supabase, silently received SQLite" has no production code path to travel down, which
  * is the standard the rest of this screen is already held to — see `Sites.tsx`'s header.
  *
- * ## Optional service tokens (2026-09-29; inline disclosure 2026-10-08)
+ * ## Optional service tokens (2026-09-29; inline disclosure 2026-10-08; since removed)
  *
  * Supabase still cannot be the site's CONTENT database, and its database card still says so. What
  * works is connecting the Supabase Agent Plugin, so the assistant can make and manage a Supabase
- * database for the site's app data. The existing token controller (`use-create-site-plugin-tokens
- * .hooks.ts`) remains the owner; its Supabase field appears only under a selected Supabase radio.
- * Empty means skip; the site is created as before and the assistant can connect it later from chat.
+ * database for the site's app data. This form once offered that token under a selected Supabase
+ * radio; it no longer does, so connecting happens after setup, from chat.
+ * Empty meant skip; the site was created as before and the assistant could connect it later from chat.
  * There is no standalone section. Production's unavailable hosted radios keep their fields hidden,
  * matching desktop's availability policy without inventing a hosted content provisioner.
  *
@@ -94,57 +100,42 @@ import { type Translate } from '@jini-ai/core/text';
  * created there"*), so a confirmation rendered in this footer could only ever be seen in the state
  * where it is STALE — an operator coming back to this tab after a create, with the field already
  * cleared. The confirmation belongs where the new card is.
+ *
+ * ## Removed controls, and why they were built the way they were
+ *
+ * The removed `useDatabase` prop: Hook injection follows desktop's form seam; production retains its
+ * SQLite-only capabilities. The vendor fields Runner shows under its "Custom" option were rendered with every
+ * control `readOnly`, so the shape of the eventual flow is visible when selected without collecting
+ * a credential this product has nowhere to put. (Supabase's inert URL/key fields were removed on
+ * 2026-09-29: the working way to bring Supabase was the token field under its selected radio.)
+ * Read-only inputs can receive disclosure focus without collecting a credential this backend
+ * cannot use. One optional service's token field: the token is typed into a password input and
+ * sent only with the create request. Its input used `new-password`, not `off` — see
+ * `security/AccessTokensTab.tsx`'s token input.
  */
-
 export interface CreateSiteOnboardingProps {
   controller: Pick<
     ReturnType<typeof useWiredSites>,
-    "createName" | "setCreateName" | "createNameError" | "createSite" | "creating" | "switchingEnabled" | "pluginTokens" | "t" | "adminPassword" | "setAdminPassword" | "shownStarterPassword"
+    "createName" | "setCreateName" | "createNameError" | "createSite" | "creating" | "switchingEnabled" | "t" | "adminPassword" | "setAdminPassword" | "shownStarterPassword"
   >;
   /** Back to the "All sites" tab, creating nothing. Supplied by `Sites.tsx` so this form owns no
    *  routing of its own — same seam Runner's own `onBack` is. */
   onCancel: () => void;
-  /** Hook injection follows desktop's form seam; production retains its SQLite-only capabilities. */
-  useDatabase?: typeof useCreateSiteDatabase;
-}
-
-/** The vendor fields Runner shows under its "Custom" option, every control `readOnly`, so the shape
- *  of the eventual flow is visible when selected without collecting a credential this product has
- *  nowhere to put. (Supabase's inert URL/key fields were removed on 2026-09-29: the working way to
- *  bring Supabase is the token field under its selected radio.) Read-only inputs can receive
- *  disclosure focus without collecting a credential this backend cannot use. */
-function CustomVendorFields({ t, id }: { t: Translate; id: string }, _optional = {}) {
-  return (
-    <span className="site-db-vendor" id={id}>
-      <span className="field">
-        <label className="field-label" htmlFor="site-db-custom-provider">
-          {t("Provider name")}
-        </label>
-        <input id="site-db-custom-provider" readOnly autoFocus placeholder={t("e.g. Neon, PlanetScale, Turso")} />
-      </span>
-      <span className="field">
-        <label className="field-label" htmlFor="site-db-custom-connection">
-          {t("Connection string or API endpoint")}
-        </label>
-        <input id="site-db-custom-connection" readOnly placeholder="https://… or postgres://…" autoComplete="off" />
-        <span className="field-hint">{t("Shown for what's coming. It isn't stored anywhere yet.")}</span>
-      </span>
-    </span>
-  );
 }
 
 /**
- * One database option.
+ * One database option. A sibling label ties the database name to the radio and leaves the status
+ * and help text separate.
  *
  * A `<div>` with sibling `<label htmlFor>`s rather than Runner's wrapping `<label>`: the two vendor
- * options each carry their own labelled controls, and a `<label>` nested inside another `<label>`
+ * options each carried their own labelled controls, and a `<label>` nested inside another `<label>`
  * is invalid HTML whose accessible-name resolution is genuinely ambiguous. SQLite is built the same
  * way for symmetry.
  *
- * `available` decides both the radio's `disabled` and the status pill, from one source — so a card
- * cannot render as choosable while being refused, or vice versa.
+ * `available` decides both the radio's checked state and the status pill, from one source — so a
+ * card cannot render as choosable while being refused, or vice versa.
  */
-function DatabaseOption({ option, pluginTokens, t }: { option: SiteDatabaseDisclosure; pluginTokens: CreateSitePluginTokensController; t: Translate }, _optional = {}) {
+function DatabaseOption({ option }: { option: ReturnType<typeof resolveSiteDatabaseCards>[number] }) {
   return (
     <div className={option.className}>
       <input
@@ -153,11 +144,7 @@ function DatabaseOption({ option, pluginTokens, t }: { option: SiteDatabaseDiscl
         name="site-db"
         value={option.id}
         checked={option.selected}
-        disabled={option.disabled}
-        aria-disabled={option.ariaDisabled}
-        aria-expanded={option.ariaExpanded}
-        aria-controls={option.ariaControls}
-        onChange={option.onSelect}
+        disabled
       />
       <span className="site-db-option-text">
         <span className="site-db-option-head">
@@ -169,16 +156,15 @@ function DatabaseOption({ option, pluginTokens, t }: { option: SiteDatabaseDiscl
           </span>
         </span>
         <span className="site-db-option-note">{option.hint}</span>
-        {option.showCustomFields && <CustomVendorFields t={t} id={option.disclosureId} />}
-        {option.tokenField && <PluginTokenField field={option.tokenField} id={option.disclosureId} onChange={pluginTokens.setToken} t={t} />}
       </span>
     </div>
   );
 }
 
 /** The "Database" section. Runner's own section blurb, plus the one sentence Runner has no need for
- *  — the reason two of its three options are inert here. */
-function DatabaseSection({ t, database, pluginTokens }: { t: Translate; database: ReturnType<typeof useCreateSiteDatabase>; pluginTokens: CreateSitePluginTokensController }, _optional = {}) {
+ *  — the reason two of its three options are inert here. The status and help text explain why the
+ *  two hosted options cannot be chosen. */
+function DatabaseSection({ t }: { t: Translate }) {
   return (
     <fieldset className="onboarding-section site-db-fieldset">
       <legend className="onboarding-section-title">{t("Database")}</legend>
@@ -189,51 +175,15 @@ function DatabaseSection({ t, database, pluginTokens }: { t: Translate; database
         className="site-db-options"
         {...agentHandle({ handle: "sites-create-database" }, {
           role: "region",
-          label: "Which database backs the new site — SQLite is the only one Tovu can create today",
+          label: "Which database backs the new site — SQLite is the available database",
         })}
       >
-        {database.options.map((option) => (
-          <DatabaseOption key={option.id} option={option} pluginTokens={pluginTokens} t={t} />
+        {resolveSiteDatabaseCards({ t }).map((option) => (
+          <DatabaseOption key={option.id} option={option} />
         ))}
       </div>
       <p className="field-hint">{t("Tovu creates every site's content database as SQLite today, so the other two can't be chosen yet. Chats always use SQLite, in a separate chat.db — restoring content never touches conversation history.")}</p>
     </fieldset>
-  );
-}
-
-/** One optional service's token field. The token is typed into a password input and sent only with
- *  the create request. */
-function PluginTokenField({ field, id, onChange, t }: { field: CreateSitePluginTokenField; id: string; onChange: CreateSitePluginTokensController["setToken"]; t: Translate }, _optional = {}) {
-  return (
-    <span className="site-db-vendor" id={id}>
-      <span className="site-db-option-text">
-        <span className="site-db-option-head">
-          <label className="field-label" htmlFor="site-key-supabase">
-            {t("Paste an access token")}
-          </label>
-          <span className="status status-neutral">{t("Optional")}</span>
-        </span>
-        <span className="field">
-          {/* `new-password`, not `off` — see `security/AccessTokensTab.tsx`'s token input. */}
-          <SecretInput
-            label={t("Paste an access token")}
-            id="site-key-supabase"
-            value={field.token}
-            placeholder={t("Paste an access token")}
-            autoComplete="new-password"
-            autoFocus
-            onChange={(e) => onChange({ pluginId: field.pluginId, value: e.target.value })}
-            {...agentHandle({ handle: `sites-create-token-${field.pluginId}` }, { role: "field", label: `Optional ${field.displayName} access token for the new site` })}
-          />
-          <span className="field-hint">
-            <a href={field.helpUrl} target="_blank" rel="noopener noreferrer">
-              {t("Create a token")}
-            </a>{" "}
-            {t("No token? Leave it empty. You can ask the assistant to connect it later.")}
-          </span>
-        </span>
-      </span>
-    </span>
   );
 }
 
@@ -335,8 +285,7 @@ function AdminLoginSection({ controller }: Pick<CreateSiteOnboardingProps, "cont
   );
 }
 
-export function CreateSiteOnboarding({ controller, onCancel, useDatabase = useCreateSiteDatabase }: CreateSiteOnboardingProps, _optional = {}) {
-  const database = useDatabase({ t: controller.t, pluginTokens: controller.pluginTokens });
+export function CreateSiteOnboarding({ controller, onCancel }: CreateSiteOnboardingProps, _optional = {}) {
   return (
     <form
       className="onboarding"
@@ -349,7 +298,7 @@ export function CreateSiteOnboarding({ controller, onCancel, useDatabase = useCr
       <div className="onboarding-card">
         <DetailsSection controller={controller} />
         <AdminLoginSection controller={controller} />
-        <DatabaseSection t={controller.t} database={database} pluginTokens={controller.pluginTokens} />
+        <DatabaseSection t={controller.t} />
         <OnboardingActions controller={controller} onCancel={onCancel} />
       </div>
     </form>

@@ -111,3 +111,47 @@ it("shows the consent review choices on a refused publish and clears them on ret
   fireEvent.click(publish());
   await waitFor(() => expect(screen.queryByRole("link", { name: "Fix now" })).toBeNull());
 });
+
+it("sends the current project name for a custom-domain preview and invalidates it when the name changes", async () => {
+  api.getPublishPreview.mockClear();
+  api.getPublishTargets.mockResolvedValue([{ ...NETLIFY_TARGET, configFields: [{ name: "customDomain", label: "Custom domain", required: false }] }]);
+  const { result } = renderHook(() => STATIC_SITE_TAB_PROPS.hooks.useStaticPublishHook(), { wrapper: FetchQueryProvider });
+  await waitFor(() => expect(result.current.selectedTarget?.id).toBe(NETLIFY_TARGET.id));
+  act(() => result.current.setConfigField({ name: "customDomain", value: "www.example.com" }));
+  expect(result.current.canPreview).toBe(false);
+  act(() => result.current.setProjectName("fixture"));
+  expect(result.current.canPreview).toBe(true);
+  await act(async () => { await result.current.checkPreview(); });
+  expect(api.getPublishPreview).toHaveBeenCalledWith({
+    target: NETLIFY_TARGET.id, fields: { customDomain: "www.example.com", projectName: "fixture" },
+  });
+  expect(result.current.preview).toEqual(PREVIEW);
+  act(() => result.current.setProjectName("another-fixture"));
+  expect(result.current.preview).toBeUndefined();
+});
+
+it("uses the mounted publish form to show registrar instructions for the entered project", async () => {
+  api.getPublishPreview.mockClear();
+  api.getPublishTargets.mockResolvedValue([{ ...NETLIFY_TARGET, configFields: [{ name: "customDomain", label: "Custom domain", required: false }] }]);
+  api.getPublishPreview.mockResolvedValue({
+    ...PREVIEW, providerInspection: { domains: {
+      inventoryStatus: "unknown",
+      registrarInstructions: { delegation: { domain: "example.com", nameservers: ["ns1.dns.example"] }, records: [] },
+    } },
+  });
+  const { container } = render(<StaticSiteTab />, { wrapper: FetchQueryProvider });
+  const project = () => container.querySelector('[data-agent-element="deployment-static-site-publish-project-name"]') as HTMLInputElement;
+  const preview = () => container.querySelector('[data-agent-element="deployment-static-site-publish-preview"]') as HTMLButtonElement;
+  const domain = () => container.querySelector("#deployment-static-site-publish-custom-domain") as HTMLInputElement;
+  await waitFor(() => expect(domain()).toBeInTheDocument());
+  expect(project()).toBeInTheDocument();
+  fireEvent.change(project(), { target: { value: "fixture" } });
+  fireEvent.change(domain(), { target: { value: "www.example.com" } });
+  expect(preview()).toBeEnabled();
+  fireEvent.click(preview());
+
+  expect(await screen.findByText("ns1.dns.example")).toBeInTheDocument();
+  expect(api.getPublishPreview).toHaveBeenCalledWith({
+    target: NETLIFY_TARGET.id, fields: { customDomain: "www.example.com", projectName: "fixture" },
+  });
+});

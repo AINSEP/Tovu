@@ -38,6 +38,8 @@ const NOT_FOUND_PROBE_BASE = "tovu-export-404-check";
  * @complexity One pass over published posts, entries, theme pages, products and active redirect rules.
  */
 export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Record<string, never> = {}): Promise<RouteManifest> {
+  const [activeThemeId, { posts: rows }] = await Promise.all([deps.resolveActiveThemeId(), deps.listPublishedPosts()]);
+  const theme = resolveActiveTheme({ deps, activeThemeId });
   const routes: ManifestRoute[] = [
     { path: "/", kind: "home", label: "home" },
     // Crawlers request these always-mounted convention routes without following a page link.
@@ -46,6 +48,9 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
     { path: "/llms.txt", kind: "well-known", label: "llms.txt" },
     { path: "/feed.xml", kind: "well-known", label: "feed.xml" },
   ];
+  // Tovu can serve published content with the theme off. Give those paths to Jini up front so
+  // its 404 probe can avoid them, while retaining the deliberately-off state for asset handling.
+  if (theme === NO_THEME_ID) addThemelessPosts({ routes, posts: rows });
   const skipped: ManifestSkip[] = [
     // No route backs these convention addresses; retain an explicit gap in the report.
     {
@@ -53,18 +58,14 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
       detail: "Tovu has no /favicon.ico or web-app-manifest route today — nothing to export for either convention",
     },
   ];
-  let theme: DiscoveredTheme;
   const manifest = await buildWithSources({
     sources: {
       readThemeAndPosts: async () => {
-        const [activeThemeId, { posts: rows }] = await Promise.all([deps.resolveActiveThemeId(), deps.listPublishedPosts()]);
+        // Preserve absent/off states. The host already supplied renderable paths for the off case.
+        if (theme === NO_THEME_ID) return { theme: { kind: "deliberately-off" }, posts: [] };
+        if (theme === null) return { theme: { kind: "absent" }, posts: [] };
         // A stored NULL `overridesThemePage` means "not set", the same as an absent value (post wins).
         const posts = rows.map(({ overridesThemePage, ...row }) => ({ ...row, ...(overridesThemePage == null ? {} : { overridesThemePage }) }));
-        const selected = resolveActiveTheme({ deps, activeThemeId });
-        // Preserve absent/off states. Jini excludes template shells through the host predicate below.
-        if (selected === NO_THEME_ID) return { theme: { kind: "deliberately-off" }, posts };
-        if (selected === null) return { theme: { kind: "absent" }, posts };
-        theme = selected;
         return { theme: { kind: "selected", identity: { id: theme.manifest.id, dir: theme.dir, apiVersion: theme.manifest.apiVersion }, tier: theme.manifest.tier, pages: Object.keys(theme.pages) }, posts };
       },
       listProducts: () => deps.resolveStorefrontProducts(),
@@ -78,23 +79,34 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
       postPath: postPublicPath,
       productPaths: { list: "/products", detail: ({ slug }) => `/products/${slug}` },
       // Template shells share the pages directory but cannot render as independent pages.
-      isStandaloneThemePage: ({ pageId }) => isStandaloneThemePage({ theme, pageId }),
+      isStandaloneThemePage: ({ pageId }) => theme !== null && theme !== NO_THEME_ID && isStandaloneThemePage({ theme, pageId }),
       skipCopy: {
         absent: "no valid theme discovered for this workspace — only '/' and the 404 probe could be enumerated",
-        deliberatelyOff: "this site has its theme turned off deliberately — only '/' and the 404 probe could be enumerated; reactivating a theme restores every theme-owned route",
+        deliberatelyOff: "This site has its theme turned off deliberately. Published content is exported without a theme. Reactivating a theme restores theme-owned routes.",
         nonExactRedirect: ({ matchType, fromPattern, toTarget }) => `${matchType} rule '${fromPattern}' -> '${toTarget}' matches a family of paths, not one enumerable path`,
       },
     },
   });
-  return addEntryRoutes({ manifest, entries: await deps.listPublishedEntryPages?.() ?? [] });
+  return addEntryRoutes({ manifest, entries: await deps.listPublishedEntryPages?.() ?? [], rendersContent: theme !== null });
+}
+
+/** The generic renderer serves the same post and page paths with the theme off. */
+function addThemelessPosts({ routes, posts }: { routes: ManifestRoute[]; posts: readonly PostRecord[] }): void {
+  for (const post of posts) {
+    const path = postPublicPath({ slug: post.slug });
+    const route: ManifestRoute = { path, kind: post.kind === "page" ? "page" : "post", label: post.title };
+    // A published page can own the homepage just as it can with a selected theme.
+    if (path === "/") routes[0] = route;
+    else routes.push(route);
+  }
 }
 
 /**
- * Jini has no entry source, so entry pages join its manifest here. Like posts they are listed only
- * under a selected theme, and an address a redirect already claims stays the redirect's.
+ * Jini has no entry source, so Tovu adds routes it can render for published collection entries.
+ * An address a redirect already claims stays the redirect's.
  */
-function addEntryRoutes({ manifest, entries }: { manifest: RouteManifest; entries: { path: string; title: string }[] }): RouteManifest {
-  if (manifest.activeTheme === undefined) return manifest;
+function addEntryRoutes({ manifest, entries, rendersContent }: { manifest: RouteManifest; entries: { path: string; title: string }[]; rendersContent: boolean }): RouteManifest {
+  if (!rendersContent) return manifest;
   const claimed = new Set(manifest.routes.map((route) => route.path));
   const added: ManifestRoute[] = entries.filter(({ path }) => !claimed.has(path)).map(({ path, title }) => ({ path, kind: "post", label: title }));
   return { ...manifest, routes: [...manifest.routes, ...added] };

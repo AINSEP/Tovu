@@ -1,6 +1,6 @@
 import { createSearchEnricher } from "@jini-ai/core/tool-catalog-memory";
 import { readAgentPluginMetadata } from "@jini-ai/agent-plugins/manifest";
-import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
+import { nativeToolIndexQueries, nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 import type { ToolMetadata } from '@jini-ai/core';
 import { collectDeclaredToolKeywords, mergeKeywordMaps } from '@jini-ai/registry/tool-catalog-builder';
 import { readFileSync } from 'node:fs';
@@ -113,8 +113,20 @@ let enricher: ReturnType<typeof createSearchEnricher> | undefined;
 
 /** Defer vocabulary I/O until search first uses the shared fold/strip implementation. */
 function searchEnricher(_required: Record<string, never>, _optional: Record<string, never> = {}): ReturnType<typeof createSearchEnricher> {
-  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: nativeToolMetadata.queries });
+  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: { ...nativeToolMetadata.queries, ...nativeToolIndexQueries } });
   return enricher;
+}
+
+/** Preserve the host's complete search phrasing for its reviewed native entries.
+ * Descriptors that supply their own queries keep them, including entries from other tool sources. */
+export function toolSearchQueries({ toolId, metadata }: { toolId: string; metadata?: ToolMetadata }, _optional = {}): readonly string[] | undefined {
+  const registered = metadata?.search?.queries;
+  const reviewed = nativeToolMetadata.queries[toolId];
+  if (!Object.hasOwn(nativeToolIndexQueries, toolId)) return registered ?? reviewed;
+  if (!registered || (registered.length === reviewed?.length && registered.every((query, index) => query === reviewed[index]))) {
+    return nativeToolIndexQueries[toolId];
+  }
+  return registered;
 }
 
 /**
@@ -147,6 +159,7 @@ export function indexedDescriptionFor(
     ...(options.metadata ? { metadata: { ...options.metadata, search: {
       ...options.metadata.search,
       keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], HOST_ACTION_KEYWORDS[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
+      queries: toolSearchQueries({ toolId, metadata: options.metadata }),
     } } } : {}),
   }, { includeDoc2query: options.includeDoc2query ?? true });
 }

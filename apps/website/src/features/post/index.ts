@@ -6,4 +6,4 @@ export { createPublicPostReader, getAdminPostByIdOrSlug, listAdminPages, listAdm
 export { InMemoryPostRepo } from "./repo.memory.js";
 export { SqlitePostRepo } from "./repo.sqlite.js";
 
-export { publicPostRepo } from "./public-reads.js";
+export { publicPostRepo } from "./post-read.js";

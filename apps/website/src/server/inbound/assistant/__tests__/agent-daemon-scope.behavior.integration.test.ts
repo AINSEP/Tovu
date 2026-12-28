@@ -222,8 +222,8 @@ function fixtureActivity(_required = {}, _optional = {}) {
 }
 
 
-async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter }: {
-  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory;
+async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter, durableSiteDir }: {
+  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory; durableSiteDir?: string;
 } = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
@@ -232,7 +232,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   controls.rehydrateError = rehydrateError;
   controls.retainedAttempt = retainedAttempt;
   controls.runDeps = undefined; controls.recordMessages = false; controls.messages = [];
-  const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
+  const dir = durableSiteDir ?? await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
   host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
   host.get("/internal/component-catalog", (_req, res, next) => { if (controls.componentCatalog === undefined) next(); else res.json(controls.componentCatalog); });
@@ -245,7 +245,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   const sessions = new Map<string, string>();
   const audit = createInMemoryToolAttemptAuditSink({});
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
-    PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
+    PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: durableSiteDir === undefined ? "memory" : "sqlite", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
     const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string; conversationId?: string; agentId?: string; sessionId?: string } };
@@ -291,10 +291,51 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
       }
       await scope.dispose({}, {}); server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      await rm(dir, { recursive: true, force: true });
+      if (durableSiteDir === undefined) await rm(dir, { recursive: true, force: true });
     },
   };
 }
+
+void test("an owned last-event cursor replays the remaining assistant events after the site restarts", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "scope-replay-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const before = await harness({ durableSiteDir: dir });
+  let runId: string;
+  let cursor: string;
+  try {
+    controls.execution = gate();
+    runId = await before.start("reconnect");
+    await until(() => controls.launches.length === 1);
+    await before.scope.lifecycle.emit({ runId, input: { event: "stdout", data: { chunk: "already seen" } } });
+    await before.scope.lifecycle.emit({ runId, input: { event: "stdout", data: { chunk: "still unseen" } } });
+    await before.scope.lifecycle.finish({ runId, status: "succeeded", code: 0, signal: null, resumable: false });
+    const stream = await fetch(`${before.url}/api/runs/${runId}/events`, {
+      headers: { authorization: `Bearer ${before.token}`, "x-tovu-principal-id": "owner" },
+    });
+    assert.equal(stream.status, 200);
+    const seen = (await stream.text()).match(/^id: (\d+)\nevent: stdout\ndata: .*already seen/m);
+    assert.ok(seen?.[1], "the first connection supplies a real SSE cursor");
+    cursor = seen[1];
+  } finally { await before.close(); }
+
+  const after = await harness({ durableSiteDir: dir });
+  try {
+    const url = `${after.url}/api/runs/${runId}/events`;
+    const headers = { authorization: `Bearer ${after.token}`, "Last-Event-ID": cursor };
+    const stranger = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "stranger" } });
+    assert.doesNotMatch(await stranger.text(), /still unseen/);
+    const resumed = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "owner" } });
+    assert.equal(resumed.status, 200);
+    const remaining = await resumed.text();
+    assert.match(remaining, /still unseen/);
+    assert.match(remaining, /event: end/);
+    assert.doesNotMatch(remaining, /already seen/);
+    assert.equal(controls.launches.length, 0, "replaying events never launches an agent");
+
+    const malformed = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "owner", "Last-Event-ID": "invalid" } });
+    assert.equal(malformed.status, 400);
+  } finally { await after.close(); }
+});
 
 test("scope stays available after run rehydration fails and records the bootstrap fault", async t => {
   const fault = new Error("retained attempts could not be loaded");

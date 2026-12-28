@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { type SitesWorkspace } from "./shared-sites.ts";
 import { formatErrorForLog } from "@jini-ai/core";
@@ -282,7 +283,10 @@ function captureRetirement(
 ): ErasedRetirementCandidate | null {
   if (siteId === undefined) return null;
   try { return retirement.capture({ siteDir, siteId }); }
-  catch { return null; }
+  catch (error) {
+    console.warn("Could not capture the site retirement proof", describeErrorForLog({ err: error }));
+    return null;
+  }
 }
 
 /**

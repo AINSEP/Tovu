@@ -17,24 +17,19 @@ function props(overrides: Partial<AllSitesTabProps> = {}): AllSitesTabProps {
   };
 }
 
+// Scope the notice to the created site so stale confirmation cannot appear on a later visit.
 // Author Checklist / F1.3/F4.1/F6.2: literal names and note, scoped notice,
 // real render; sibling Sites tests cover card activation and empty states.
-it("renders created token names and server note verbatim in the created-site notice", () => {
-  // Mutation: omit CreatedTokensLine or run token names/note through t.
-  render(<AllSitesTab {...props({ createdName: "atlas", createdTokens: { names: ["Supabase", "Atlas Cloud"], note: "will connect after boot" } })} />);
-  const notice = screen.getByText("atlas").closest("p")!;
-  expect(notice.textContent).toBe("atlas translated:was created. Start it to open its admin. Supabase, Atlas Cloud will connect after boot");
-  expect(within(notice).getByText("Supabase, Atlas Cloud").tagName).toBe("STRONG");
-});
-
-it("hides the entire notice without a created site and omits token text when tokens are absent", () => {
-  // Mutation: render tokens outside the createdName guard; stale token confirmation leaks.
-  const { rerender } = render(<AllSitesTab {...props({ createdTokens: { names: ["Supabase"], note: "will connect after boot" } })} />);
+// The created-token line left with the create form's token fields. If it returns, its test must
+// pin both mutations again:
+//   Mutation: omit CreatedTokensLine or run token names/note through t.
+//   Mutation: render tokens outside the createdName guard; stale token confirmation leaks.
+it("shows a creation notice only after a site is created", () => {
+  const { rerender } = render(<AllSitesTab {...props()} />);
   expect(screen.getByRole("link", { name: "translated:New site" })).toHaveAttribute("href", "/admin/sites?tab=new");
-  expect(screen.queryByText("Supabase")).not.toBeInTheDocument();
+  expect(screen.queryByText(/was created/)).not.toBeInTheDocument();
   rerender(<AllSitesTab {...props({ createdName: "atlas" })} />);
   expect(screen.getByText("atlas").closest("p")!.textContent).toBe("atlas translated:was created. Start it to open its admin.");
-  expect(screen.queryByText("Supabase")).not.toBeInTheDocument();
 });
 
 it("shows Saving… on the activating card, hides Make default everywhere meanwhile, then restores it", async () => {

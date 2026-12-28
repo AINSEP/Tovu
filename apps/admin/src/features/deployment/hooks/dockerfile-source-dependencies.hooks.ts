@@ -72,7 +72,7 @@ export function useDockerfileSource({ port, t, locale }: { port: DockerfileSourc
     readSaveConflict: ({ error }) => error instanceof ApiError && error.status === 412 ? readSaveConflictPayload(error) : null,
     describeFailure: ({ error, locale, operation }) => {
       const formatError = operation === "load" ? dockerfileLoadErrorMessage : dockerfileSaveErrorMessage;
-      return formatError({ locale, error: describeApiError({ e: error, fallback: "unknown error" }) });
+      return formatError({ locale, error: describeApiError({ e: error, fallback: t("Try again") }) });
     },
     writeClipboard: ({ contents }) => navigator.clipboard.writeText(contents),
   });

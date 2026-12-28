@@ -27,9 +27,9 @@ async function harness() {
   const [registration] = buildMediaCaptionsRegistrations({ authorize: async () => ({ allowed: true, reason: "" }), workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse("2026-12-22T00:00:00.000Z") }, mediaRepo, mediaContentTypeStore });
   assert.ok(registration, "the captions tool is registered");
-  const call = async (input: Record<string, unknown>) => registration.handler({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "run-1" }, signal: new AbortController().signal, input });
+  const call = async (input: Record<string, unknown>, signal = new AbortController().signal) => registration.handler({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "run-1" }, signal, input });
   const stored = async (id = "video") => mediaRepo.findById({ workspaceId: WORKSPACE_ID, id });
-  return { call, stored };
+  return { call, stored, mediaContentTypeStore };
 }
 
 test("captions are set, relabelled and removed", async () => {
@@ -59,4 +59,25 @@ test("captions cannot be set on a photo, but a stray track on one can be removed
   assert.equal((await stored("still"))?.version, 1);
   await call({ mediaId: "still", captionsAssetId: "" });
   assert.equal((await stored("still"))?.captions, null);
+});
+
+test("cancelling while the captions file is checked leaves the media record unchanged", async (t) => {
+  const { call, stored, mediaContentTypeStore } = await harness();
+  const before = await stored();
+  const controller = new AbortController();
+  const cancelled = new Error("Stopped by the user");
+  const getMany = mediaContentTypeStore.getMany.bind(mediaContentTypeStore);
+  t.mock.method(mediaContentTypeStore, "getMany", async (input: Parameters<typeof getMany>[0]) => {
+    const types = await getMany(input);
+    // The first read verifies the video. Cancel during the final read of the captions file.
+    if (input.sha256s.includes(SHA.vtt)) controller.abort(cancelled);
+    return types;
+  });
+
+  await assert.rejects(
+    call({ mediaId: "video", captionsAssetId: "subs", srclang: "en" }, controller.signal),
+    (error) => error === cancelled,
+    "the caller receives its original cancellation reason",
+  );
+  assert.deepEqual(await stored(), before, "cancellation leaves captions, version, and timestamps unchanged");
 });

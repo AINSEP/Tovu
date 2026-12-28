@@ -112,14 +112,21 @@ async function approvals() {
   const run = (toolId: string, principal = 'owner') => fixture.executor.execute({ toolId, principal: { id: principal }, run: { id: 'run' }, input }, {
     emitSurface: async () => { throw new Error(`${toolId} must not prompt`); } });
   const read = await run('p_acme_office__read_rows');
-  const write = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  // Appending is an ordinary edit. Publishing keeps the approval path this golden is meant to pin.
+  const append = await run('p_acme_office__append_rows');
+  assert.equal(append.status, 'completed');
+  const write = await startConfirmingCall(fixture, 'p_acme_office__publish_rows', input);
+  assert.ok(write.html, 'publication opens the approval card before it calls the provider');
   write.answer('cancel');
   const writeCancelled = await write.pending;
-  const confirmed = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  assert.equal(fixture.calls.length, 2, 'declining publication leaves only the read and append calls');
+  const confirmed = await startConfirmingCall(fixture, 'p_acme_office__publish_rows', input);
+  assert.ok(confirmed.html, 'publication still asks after the first card is declined');
   confirmed.answer('confirm');
   const writeConfirmed = await confirmed.pending;
+  assert.equal(fixture.calls.length, 3, 'confirming publication calls the provider once');
   // Plugin tools look up no permission per tool: sign-in (enforced by the routes) is the only requirement, so a
-  // principal the evaluator would refuse still reads, and a write stops at its confirmation card.
+  // principal the evaluator would refuse still reads, and publication stops at its confirmation card.
   const ungrantedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
   const ungranted = async (toolId: string) => outcome(await ungrantedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
     emitSurface: async () => { throw new Error(`${toolId} raised its confirmation card`); } }) as never);
@@ -127,10 +134,10 @@ async function approvals() {
     familyByEffect: APPROVAL_FAMILY_BY_EFFECT,
     families: Object.fromEntries(Object.values(APPROVAL_FAMILY_BY_EFFECT).concat(['installed-guidance', 'plugin-memory-read', 'plugin-memory-write'] as never)
       .map(family => [family, EXTENSION_TOOL_APPROVAL_POLICY[family as keyof typeof EXTENSION_TOOL_APPROVAL_POLICY]])),
-    read: { prompted: false, result: outcome(read as never) },
-    write: { prompted: true, rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
+    read: { prompted: false, result: outcome(read as never) }, append: { prompted: false, result: outcome(append as never) },
+    write: { prompted: Boolean(write.html), rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
       cancelled: outcome(writeCancelled as never), confirmed: outcome(writeConfirmed as never), pluginCalls: fixture.calls.length },
-    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__append_rows'), pluginCalls: ungrantedFixture.calls.length },
+    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__publish_rows'), pluginCalls: ungrantedFixture.calls.length },
   };
 }
 

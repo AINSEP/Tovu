@@ -231,6 +231,7 @@ test("Stop reaches an AG-UI run before headers, during subscribe, streaming and 
     assert.equal(launches.length, 0, "a Stop that beat acceptance launches nothing");
     assert.equal(events.filter((e) => e.type === "RUN_ERROR").length, 0, "an intentional Stop is not an error banner");
     assert.equal(events.at(-1)?.type, "RUN_FINISHED");
+    assert.deepEqual(events.at(-1)?.result, { reason: "cancelled" }, "the terminal event identifies the Stop");
     assert.equal((await ledger.load({ messageId: "msg-stop-1" }, {}))?.message.runStatus, "canceled");
   });
 

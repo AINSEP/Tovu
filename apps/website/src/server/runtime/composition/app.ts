@@ -43,7 +43,6 @@ import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { redirectTrashPorts } from "./site-deps/redirects.js";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import { THEME_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/theme";
-import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { memoryPublishContentApplyPort, memoryPublishContentPorts } from "./memory-deps/slices/publish-apply.js";
 import { createInMemoryChatHistory } from "../../../assistant/index.js";
@@ -55,7 +54,7 @@ import { createInMemoryChatHistory } from "../../../assistant/index.js";
 // (`.dependency-cruiser.mjs`'s `COMPOSITION_ROOTS`), exempt from `no-deep-imports:assistant` for
 // exactly this reason — the same exemption `express.static`'s `/agent-icons` mount below relies on.
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
-import { InMemorySettingsRepo, set } from "#src/features/settings/index";
+import { InMemorySettingsRepo } from "#src/features/settings/index";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { bindThemeTrashAdapter } from "#src/features/theme/theme-trash-binding";
 import { InMemoryWorkspaceRepo } from "@jini-ai/cms/workspace";
@@ -77,7 +76,7 @@ import { redirectMatcher, RedirectSlugChangeCapture, registerRedirectHitOutboxHa
 import { registerRedirectsPhaseHandlers } from "@jini-ai/cms/redirects/site/phase-handler";
 import { registerResolvePhase, registerSlugChangeCapture } from "#src/platform/routing/adapter";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
-import { RECHARTS_RUNTIME_SOURCE, RECHARTS_BROWSER_APPROVAL } from "./charts-recharts-source.js";
+import { RECHARTS_RUNTIME_SOURCE, RECHARTS_BROWSER_APPROVAL } from "#plugin-adapters/default-chart";
 import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/settings";
 import { createDeclaredContentTypePorts } from "./declared-content-types.js";
 import { deferDeclaredContentTypePorts } from "@jini-ai/plugins/host";

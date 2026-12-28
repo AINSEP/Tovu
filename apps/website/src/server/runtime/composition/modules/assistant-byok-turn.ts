@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { abortIfAlreadyClosed, beginStream, writeStreamEvent } from "../stream-response.js";
@@ -157,8 +158,9 @@ function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
           type: "error", message: `The assistant could not finish this reply. Reference ${errorId}.`,
           action: "Try sending your message again.", errorId,
         } });
-      } catch {
+      } catch (error) {
         // The incident already owns this terminal failure even if the transport cannot carry it.
+        console.debug("Could not send the terminal assistant error", describeErrorForLog({ err: error }));
         res.destroy();
       }
     },
@@ -189,7 +191,10 @@ async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeD
         const resolved = await resolveAgentPluginRefs({ pluginRefIds: [pluginId], workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
         if (resolved.ok) prefix += `\n\n${resolved.promptPrefix}`;
         else skippedPinned = true;
-      } catch { skippedPinned = true; }
+      } catch (error) {
+        console.warn("Could not prepare a pinned plugin", describeErrorForLog({ err: error }));
+        skippedPinned = true;
+      }
     }
     return { prefix, skippedPinned };
   }

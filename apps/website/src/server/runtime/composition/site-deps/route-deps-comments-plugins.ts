@@ -18,7 +18,7 @@ import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/new
 import { AlwaysUnavailableWatermarkSource } from "@jini-ai/db/recovery/lookup-adapters";
 import { DOMAIN_DNS_EGRESS_POLICY } from "../domain-dns-adapters.js";
 import { InMemorySiteStatusRepo } from "@jini-ai/db/site/repo.memory";
-import { RECHARTS_DEFAULT_PROVIDER } from "../charts-recharts-source.js";
+import { RECHARTS_DEFAULT_PROVIDER } from "#plugin-adapters/default-chart";
 import { RestorePointDeepLinkLookup } from "@jini-ai/db/recovery/lookup-adapters";
 import { SITE_ASSISTANT_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import { createSqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";

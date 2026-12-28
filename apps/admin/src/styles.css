@@ -1434,11 +1434,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    removed once already (commit `09923d75`, reverting a DIFFERENT feature that also depended on it)
    and had to be restored for this one. */
 .admin-main-col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
-/* `ScrollJumpButtons` (@jini-ai/ui) sits in a row just left of the assistant FAB's resting spot,
-   vertically centred on it. Stacked ABOVE the FAB (the first cut) it reached 158px up, past the
-   88px `--assistant-clearance` the page reserves, and covered the last card's controls at max
-   scroll on phones and tablets (2026-10-21); beside it, the pair stays inside the FAB's band, so
-   that one clearance keeps every row reachable. */
+/* On wider screens the scroll buttons float beside the assistant button, inside the
+   clearance reserved at the end of the page. The topbar is outside the scroll container,
+   so it can hold the buttons in its own row on phones. */
 .admin-main-col {
   --jini-scroll-jump-direction: row;
   --jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + 10px);
@@ -1767,7 +1765,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   .admin-topbar {
     justify-content: flex-start; min-height: 52px;
     border-bottom: 1px solid var(--border); background: var(--surface);
-    position: sticky; top: 0; z-index: 20;
+    z-index: 20;
   }
 
   .admin-topbar .admin-topbar-menu { display: grid; }
@@ -6841,8 +6839,8 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
   .jini-admin-content a.link-button { display: inline-block; padding-block: 15px; margin-block: -15px; }
   .site-db-option-name { position: relative; }
   .site-db-option-name::after { content: ""; position: absolute; inset: -13px 0 -13px -32px; }
-  /* The pair's resting spot above assumes 32px buttons; at this floor it keeps them centred on the FAB. */
-  .admin-main-col { --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px)); }
+  /* Keep the jump buttons outside the scroll viewport, where they cannot cover row actions. */
+  .admin-topbar .jini-scroll-jump { position: static; flex-shrink: 0; }
 
   /* OB-1 (also Settings Privacy): a touch-synthesized hover must not leave an inactive tab
      looking pressed. The active underline and keyboard focus outline still convey state. */

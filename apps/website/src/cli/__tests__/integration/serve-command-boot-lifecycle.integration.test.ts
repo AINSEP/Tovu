@@ -12,6 +12,7 @@ import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
@@ -39,7 +40,6 @@ const require = createRequire(import.meta.url);
  *    `settings`/`seo`'s CRITICAL classification exists to catch.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
 const TSX_LOADER = require.resolve("tsx");
 
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-boot-lifecycle-worker-coverage-"));
@@ -83,9 +83,9 @@ function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
  * generous unscaled — DO NOT flatten this back to a bare number, it reintroduces that false failure.
  */
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
     timeout: Math.ceil(timeoutMs),
   });
@@ -93,8 +93,8 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, imports: string[] = []): ChildProcessWithoutNullStreams {
-  return spawn(process.execPath, ["--import", TSX_LOADER, ...imports.flatMap(file => ["--import", file]), CLI_MAIN, "serve", ...args], {
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+  return spawn(process.execPath, [...cliLaunchArgs({ imports }), "serve", ...args], {
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
   }) as ChildProcessWithoutNullStreams;
 }
 
@@ -326,7 +326,7 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
     const child = boot === 'desktop-serve'
       ? spawnServe([dir, '--host', '127.0.0.1', '--port', String(port)], env, [preloadPath])
       : spawn(process.execPath, ['--import', TSX_LOADER, '--import', preloadPath, path.resolve(import.meta.dirname, '../../../index.ts')], {
-        env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+        env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
       }) as ChildProcessWithoutNullStreams;
     let stderr = '';
     let stdout = '';

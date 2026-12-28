@@ -1,5 +1,5 @@
 // Both from the site-dir BARREL, never the file directly: `no-deep-imports:platform/site-dir` is
-// `error`-severity (`.dependency-cruiser.mjs`'s `PROMOTED_NO_DEEP_IMPORTS`), and `resolveProductRoot`
+// `error`-severity (the generated rules in `.dependency-cruiser.mjs`), and `resolveProductRoot`
 // was added to the barrel (`platform/site-dir/index.ts`) alongside this file for exactly this import.
 import { resolveProductRoot } from "../../platform/site-dir/index.js";
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";

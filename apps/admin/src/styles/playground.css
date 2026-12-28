@@ -43,8 +43,55 @@
 /* One drawn surface, plus its dismiss button — see `@jini-ai/chat`'s `RoutedA2uiSurfaceCard` for why the button
  * lives here and not on `A2uiSurfaceCard` itself. Sized/positioned after `styles.css`'s
  * `.jini-toast-close`, the codebase's existing small icon-only dismiss control. */
+/* Each drawn surface is framed so two replies never read as one, with a top strip kept free for
+ * the dismiss button so it cannot sit on the content. */
 .playground-drawn-surface {
   position: relative;
+  padding: 44px var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+/*
+ * `@jini-ai/chat`'s basic A2UI primitives ship class names without styles; the host supplies the
+ * spacing. Unstyled, side-by-side cards run their words together. Scoped to the canvas so the chat
+ * transcript is unaffected.
+ */
+.playground-drawn-surface .a2ui-column,
+.playground-drawn-surface .a2ui-row {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Rows wrap on a narrow canvas instead of pushing content past its edge. */
+.playground-drawn-surface .a2ui-row {
+  flex-wrap: wrap;
+}
+
+.playground-drawn-surface .a2ui-row > .a2ui-card {
+  flex: 1 1 160px;
+}
+
+.playground-drawn-surface .a2ui-card {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+
+.playground-drawn-surface .a2ui-text-body {
+  overflow-wrap: anywhere;
+}
+
+.playground-drawn-surface .a2ui-text-caption {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* A column stretches its children by default; a button should stay the size of its label. */
+.playground-drawn-surface .a2ui-button {
+  align-self: flex-start;
 }
 
 .playground-drawn-surface-dismiss {

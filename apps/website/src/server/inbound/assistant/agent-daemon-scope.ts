@@ -17,6 +17,7 @@ import { TOOL_EXEC_TOKEN_ENV_VAR, AGENT_DAEMON_TOKEN_ENV_VAR } from "#src/assist
 import express from "express";
 import { type Principal } from "@jini-ai/core";
 import { traceRunLifecycle } from "./run-lifecycle-tracing.js";
+import { openScopeRunReplay, restoreReplayOwners, withScopeRunReplay, type ScopeRunReplay } from "./agent-daemon-run-replay.js";
 import { createToolResultMediaStore } from "./tool-result-media-store.js";
 import type { ObjectStore } from "@jini-ai/core/object-store";
 
@@ -181,9 +182,15 @@ const routeDeps = await createAgentDaemonCoreDeps({ env, token: siteToolToken },
 const ATTACHMENT_UPLOAD_DIRECTORY = routeDeps.siteStoragePaths.chatAttachmentsDir;
 const { logger, reporter } = scopeDiagnostics({ siteId, tracker: routeDeps.tracker, diagnostics: siteLog.diagnostics, createErrorReporter: optional.createErrorReporter });
 
-const { tracing, lifecycle, delegatedResultCorrelation, toolResultMediaStore } = createScopeTraceServices({ routeDeps, chatAttachmentsDir: ATTACHMENT_UPLOAD_DIRECTORY });
+// The same fact as `principalByRunId` with the opposite lifetime — a finished run is still readable, so its owner must
+// stay known. See `Jini packages/daemon/src/run-credentials.ts` for why the two maps are not redundant.
+// Replay restores this registry without restoring the live principal maps used by the run-scoped credentials.
+const runOwners = createRunOwnerRegistry({}, {});
+const replay = openScopeRunReplay({ env, contentDbPath: routeDeps.siteStoragePaths.contentDbPath, owners: runOwners });
+if (replay) daemonStore = withScopeRunReplay({ replay, store: daemonStore });
+const { tracing, lifecycle, delegatedResultCorrelation, toolResultMediaStore } = createScopeTraceServices({ routeDeps, chatAttachmentsDir: ATTACHMENT_UPLOAD_DIRECTORY, replay });
 disposeAiTracing = tracing.dispose;
-await rehydrateScopeLifecycle({ lifecycle, console: siteLog.console });
+await rehydrateScopeLifecycle({ lifecycle, console: siteLog.console, replay, runOwners });
 
 /**
  * The parked-call store backing the single-call MCP-UI return path (ADR-055 Decision 1).
@@ -244,8 +251,8 @@ const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor(
  * `undefined` here should still fail the one run it affects, not crash the process.
  */
 let attachmentStore: AttachmentStore | undefined;
-const state = createScopeRunState({ isDisposed: lifetime.isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers });
-const { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, liveRunTracker } = state;
+const state = createScopeRunState({ isDisposed: lifetime.isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers, runOwners });
+const { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, stagedAttachmentCleanupByRunId, runActiveContexts, liveRunTracker } = state;
 
 const resolveAttachmentRunFields = createAttachmentRunFieldsResolver({ getAttachmentStore: () => attachmentStore, routeDeps, stagedAttachmentCleanupByRunId, defaultAgentId: DEFAULT_AGENT_ID, getAgentDef, console: siteLog.console });
 
@@ -281,11 +288,15 @@ function scopeDiagnostics({ siteId, tracker, diagnostics, createErrorReporter }:
   return { logger, reporter };
 }
 
-function rehydrateScopeLifecycle({ lifecycle, console }: {
+function rehydrateScopeLifecycle({ lifecycle, console, replay, runOwners }: {
   lifecycle: ReturnType<typeof createScopeTracing>["lifecycle"];
   console: ReturnType<typeof createSiteLog>["console"];
+  replay: ScopeRunReplay | undefined;
+  runOwners: ScopeRunState["runOwners"];
 }) {
-  return lifecycle.rehydrate({}).catch((error: unknown) => {
+  return lifecycle.rehydrate({}).then(async () => {
+    if (replay) await restoreReplayOwners({ lifecycle, replay, owners: runOwners });
+  }).catch((error: unknown) => {
     console.error("[agent-daemon] lifecycle.rehydrate() failed", error);
   });
 }
@@ -300,9 +311,10 @@ function createToolRunState() {
   };
 }
 
-function createScopeTraceServices({ routeDeps, chatAttachmentsDir }: {
+function createScopeTraceServices({ routeDeps, chatAttachmentsDir, replay }: {
   routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">;
   chatAttachmentsDir: string;
+  replay: ScopeRunReplay | undefined;
 }) {
   // One correlation shared by the lifecycle, the executor and the delegated routes: a result the bridge marks
   // is matched to its run only when all three see the same instance. Journal byte budgets stay off because
@@ -310,13 +322,13 @@ function createScopeTraceServices({ routeDeps, chatAttachmentsDir }: {
   const delegatedResultCorrelation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) }, {});
   // One store for the lifecycle that offloads images and the route that serves them back.
   const toolResultMediaStore = createToolResultMediaStore({ chatAttachmentsDir });
-  const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore });
+  const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore, replay });
   return { delegatedResultCorrelation, toolResultMediaStore, tracing, lifecycle: tracing.lifecycle };
 }
 
-function createScopeRunState({ isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers }: {
+function createScopeRunState({ isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers, runOwners }: {
   isDisposed: () => boolean;
-} & Pick<ScopeRunState, 'revokedToolRuns' | 'chatSettingsByRunId' | 'toolAccessRuns' | 'noToolsNotices' | 'cleanupFailures' | 'ownerRetentionTimers'>, _optional = {}): ScopeRunState {
+} & Pick<ScopeRunState, 'revokedToolRuns' | 'chatSettingsByRunId' | 'toolAccessRuns' | 'noToolsNotices' | 'cleanupFailures' | 'ownerRetentionTimers' | 'runOwners'>, _optional = {}): ScopeRunState {
 /** Populated by `onStarted`, read by `resolveDelegatedPrincipal` — see module doc. Deleted on
  * terminal transition on purpose: the exempt `/api/delegated-tool-calls` route's remaining defence
  * is that a `runId` only resolves while its run is in flight (`Jini packages/daemon/src/run-credentials.ts`). */
@@ -337,9 +349,6 @@ const stagedAttachmentCleanupByRunId = new Map<string, () => Promise<void>>();
 
 
 
-/** The same fact with the opposite lifetime — a finished run is still readable, so its owner must
- * stay known. See `Jini packages/daemon/src/run-credentials.ts` for why the two maps are not redundant. */
-const runOwners = createRunOwnerRegistry({}, {});
 /** Each live run's admin screen, recorded at run start and forgotten at run end — what `GET /api/active`
  * (`@jini-ai/mcp`'s `get_active_context`) answers from. See `run-active-context.ts`. */
 const runActiveContexts = createRunActiveContextStore();
@@ -357,11 +366,20 @@ const conversationStartLock = createConversationStartLock({}, {});
     revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers };
 }
 
-function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore }, _optional = {}) {
-// The in-memory log bounds itself (a run's payloads are compacted 15 min after its `end`; at most
-// 1000 runs are held), and the durable transcript is `ai_chat_messages.events_json`. Dropping a run's
-// events when the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
-const eventLog = createInMemoryEventLog({});
+function scopeEventLog({ replay }: { replay: ScopeRunReplay | undefined }, _optional = {}) {
+  if (replay) return replay;
+  // The in-memory log bounds itself (a run's payloads are compacted 15 min after its `end`; at most
+  // 1000 runs are held), and the durable transcript is `ai_chat_messages.events_json`. Dropping a run's
+  // events when the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
+  // With replay on, the replay log takes its place and is dropped on the same eviction.
+  const eventLog = createInMemoryEventLog({});
+  return eventLog;
+}
+
+function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore, replay }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore; replay: ScopeRunReplay | undefined }, _optional = {}) {
+const eventLog = scopeEventLog({ replay });
+// The durable transcript is `ai_chat_messages.events_json`. Dropping a run's replay events when
+// the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
 // Assistant runs → AI trace when a trace provider or analytics AI capability is configured.
 const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink });
   return tracing;

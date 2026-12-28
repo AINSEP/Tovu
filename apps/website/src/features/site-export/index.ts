@@ -3,4 +3,4 @@
  * `src/redirects`/`src/seo`'s own barrel shape.
  */
 export { buildRouteManifest, type RouteManifestDeps } from "./route-manifest.js";
-export { exportSite, type ExportSiteOptions } from "./site-exporter.js";
+export { exportSite, type ExportPhotoResponseRewrite, type ExportSiteOptions } from "./site-exporter.js";

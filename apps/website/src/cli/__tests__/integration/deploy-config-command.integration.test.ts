@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
 /**
@@ -19,8 +20,6 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
  * `Dockerfile`/`package.json` from `process.cwd()`.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-deploy-config-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
@@ -28,9 +27,9 @@ after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 const FIXTURE_PLUGINS_ENV = { TOVU_BUNDLED_AGENT_PLUGINS_DIR: path.resolve(import.meta.dirname, "../fixtures/deploy-config-plugins") };
 
 function runCli(args: string[], extraEnv: Record<string, string> = {}): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", "tsx", CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...extraEnv },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...extraEnv },
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

@@ -135,7 +135,7 @@ jobs:
     # each other's fixture database and this section needs revisiting.
     services:
       postgres:
-        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        # The client setup below uses this major version for both pg_dump and pg_restore.
         image: postgres:18
         env:
           POSTGRES_USER: postgres
@@ -194,6 +194,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
 
+      - name: Match PostgreSQL archive tools to the test service
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./.github/actions/postgres18-client
       - name: Create commerce test database
         id: db
         if: ${{ !cancelled() }}
@@ -248,6 +251,9 @@ jobs:
             command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
+          # Build once per job and reuse the packaged entry across CLI child processes.
+          npm run build:server
+          export TEST_CLI_COMPILED=1
           npm --script-shell=bash run test:ci
 
       - uses: actions/upload-artifact@v4

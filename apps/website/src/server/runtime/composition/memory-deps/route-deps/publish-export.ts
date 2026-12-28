@@ -6,6 +6,7 @@ import type { RouteDeps } from "../../../../routes/types.js";
 // 2026-09-05 (fix-cycle) — used to be a lazy `require()` here; see `runExportSite`'s doc below for
 // why a plain static import is now correct.
 import { exportSite, exportSiteFolder } from "#src/features/site-export/site-exporter";
+import { rewriteExportPhotoResponse } from "#src/features/media/index";
 import { createStaticSitePackager } from "#src/features/site-backup/static-site-packager";
 import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
@@ -126,6 +127,7 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     // any more; see {@link runExportSite} (the local const below, shadowing this field's own name)
     // for why a plain static import replaced the `require()` this used to carry.
     runExportSite,
+    rewriteExportPhotoResponse,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `apps/website/src/server/runtime/composition/deps.ts`'s `resolveExportOutputRootDir` doc and `routes/types.ts`'s
     // `exportOutputRootDir` doc. Rooted at the same `describeMemorySiteBinding()` this root reports as

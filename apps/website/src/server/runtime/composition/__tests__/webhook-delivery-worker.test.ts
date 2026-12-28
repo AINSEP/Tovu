@@ -7,6 +7,7 @@ import { InMemoryEventBus } from "@jini-ai/infra/events/memory-bus";
 import { RecordingHttpClient } from "@jini-ai/integrations/webhooks/site/http.memory";
 import { createFixedSecretSigner } from "@jini-ai/integrations/webhooks/site/signing";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { createIntegrationsModule, webhookEnvelopeStoreFor } from "../modules/integrations.js";
 import {
   describeWebhookTickError,
@@ -268,9 +269,10 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
       analyticsProvenance: { granted: true, subjectId: "visitor:local", consentProof: { receiptId: "private-consent-receipt", policyVersion: "1" } } },
   });
 
+  const { exporter, port } = createInMemoryOtel();
   const clock = fakeScheduler();
   const httpClient = new RecordingHttpClient({ responses: [{ status: 200, headers: {}, bodyText: "ok" }] });
-  const worker = startServingWebhookDeliveryWorker({ deps }, { httpClient, scheduler: clock.scheduler, intervalMs: 1_000 });
+  const worker = startServingWebhookDeliveryWorker({ deps: { ...deps, observability: port } }, { httpClient, scheduler: clock.scheduler, intervalMs: 1_000 });
   assert.deepEqual(clock.intervals.map((timer) => timer.ms), [1_000]);
   clock.fire();
   await worker.tick();
@@ -283,6 +285,30 @@ test("end to end: a delivery the integrations module enqueued is signed and POST
   assert.match(httpClient.calls[0].request.headers["tovu-signature"], /^t=\d+,v1=[0-9a-f]{64}$/);
   const [row] = await deps.webhookDeliveryRepo.listBySubscription({ workspaceId: "workspace-1", subscriptionId: "sub-1", limit: 10 });
   assert.equal(row.status, "delivered");
+  const spans = exporter.getFinishedSpans().filter(span => span.name === "webhook.delivery.batch");
+  assert.equal(spans.length, 1);
+  assert.equal(spans[0].attributes["operation.outcome"], "completed");
+  assertSpanOmits(spans[0], ["example.com", "shared-secret", "private-consent-receipt"]);
+  await worker.stop();
+});
+
+test("a batch with an exhausted delivery exports a failed operation", async () => {
+  const { deps, nowIso } = await servingRig();
+  await deps.webhookDeliveryRepo.enqueue({ record: {
+    id: "delivery-1", workspaceId: "workspace-1", subscriptionId: "sub-1",
+    eventId: "evt-1", topic: "form.submission.received", status: "delivering",
+    attempts: 100, nextAttemptAt: nowIso, createdAt: nowIso,
+    lastResponseStatus: null, lastError: null, signedWithVersion: null, deliveredAt: null, deadAt: null,
+  } });
+  // The envelope is missing. The worker records the failed attempt and exhausts its retry budget.
+  const { exporter, port } = createInMemoryOtel();
+  const worker = startServingWebhookDeliveryWorker({ deps: { ...deps, observability: port } }, { scheduler: fakeScheduler().scheduler });
+  await worker.tick();
+
+  const row = await deps.webhookDeliveryRepo.findById({ workspaceId: "workspace-1", id: "delivery-1" });
+  assert.equal(row?.status, "dead");
+  const spans = exporter.getFinishedSpans().filter(span => span.name === "webhook.delivery.batch");
+  assert.deepEqual(spans.map(span => span.attributes["operation.outcome"]), ["delivery_failed"]);
   await worker.stop();
 });
 

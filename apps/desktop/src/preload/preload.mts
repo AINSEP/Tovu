@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readDesktopIpcFailure, unwrapDesktopIpcReply, type DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/storage-sheet.js';
 /**
@@ -116,7 +117,10 @@ async function requestChatStop({ runId }: { runId: string }, _optional = {}): Pr
   if (failure?.code === "CHAT_STOP_FAILED") {
     // Stop's promise still rejects at the transport, while the shell notice can outlive the pane.
     for (const listener of chatStopListeners) {
-      try { listener(failure); } catch { /* The subscriber no longer has a live view. */ }
+      try { listener(failure); }
+      catch (error) {
+        console.debug("Could not notify a subscriber that the chat stop failed", describeErrorForLog({ err: error }));
+      }
     }
   }
   return reply;

@@ -42,3 +42,23 @@ TEST_CONTENT_POSTGRES=1 npm test
 ```
 
 The setting adds PostgreSQL wherever the content matrix is used. Engine-specific and chat suites use their own fixtures.
+
+## Moving a site to Postgres
+
+The storage move command supports a stopped PGlite site. Stop the site and
+its workers before starting the move. The mover holds the PGlite owner lock
+through the copy, verification and metadata switch, then retains the source
+directory for inspection. Restart the site and verify it is using Postgres
+before removing the old data.
+
+The database transfer tools copy snapshots for use in a separate destination.
+The running site continues to use its current database, and changes after the
+snapshot stay at the source.
+
+Live cutover requires an engine-level write barrier covering every process that
+writes to the source, including the web server, agent, jobs, and plugin
+workers. The barrier must reject new writes, drain in-flight transactions,
+and remain held through the final verified copy and connection switch.
+Recovery must leave exactly one writable source and must be tested with a
+process that restarts during the cutover. An operation lock or an unchanged
+revision watermark alone cannot establish that guarantee.

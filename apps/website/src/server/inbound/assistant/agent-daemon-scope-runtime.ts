@@ -100,6 +100,18 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
+/** Put theme file tools first within the bounded startup publication (64 tools / 256 KiB of
+ * schemas). Late contributor registration must not hide them while native file tools are visible.
+ * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
+ * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
+export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] }, _optional = {}): string[] {
+  const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
+  return [
+    ...themeFileTools.filter(id => toolIds.includes(id)),
+    ...toolIds.filter(id => !themeFileTools.includes(id)),
+  ];
+}
+
 export function createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential }: {
   daemonUrl: string; env: NodeJS.ProcessEnv; registry: ReturnType<typeof createToolRegistry>; visibleRegistry: ReturnType<typeof createDaemonSiteTools>['registry'];
   mintRunCredential: (runId: string) => string;
@@ -114,18 +126,8 @@ const bridgeInjection = {
   diagnosticToolIds: () => registry.list({}).map(tool => tool.id),
   // Resolve at launch inside the live site scope: concurrent runs must not share a delete grant,
   // and diagnostic IDs must never publish schemas for tools this run cannot discover.
-  /** Put theme file tools first within Jini's bounded startup publication (64 tools / 256 KiB of
-   * schemas): late contributor registration must not hide them while native file tools are visible.
-   * Only reorder admitted IDs; the catalog and executor still own visibility and authorization.
-   * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
-  startupToolIds: (_required: { readonly runId: string }, _optional = {}) => {
-    const toolIds = visibleRegistry.list({}).map(tool => tool.id);
-    const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
-    return [
-      ...themeFileTools.filter(id => toolIds.includes(id)),
-      ...toolIds.filter(id => !themeFileTools.includes(id)),
-    ];
-  },
+  startupToolIds: (_required: { readonly runId: string }, _optional = {}) =>
+    orderStartupToolIds({ toolIds: visibleRegistry.list({}).map(tool => tool.id) }),
 };
   return bridgeInjection;
 }
