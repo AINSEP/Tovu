@@ -18,7 +18,7 @@ import { createA2uiActionPoster } from "../../../lib/shell-collaborators";
 import { routeApprovalToolCall, type AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import { AgentFailureCard } from "@jini-ai/admin/shell/components/AssistantDock/AgentFailureCard";
 import { hasAgentFailureNotice, useAgentFailureCard } from "@jini-ai/admin/shell/components/AssistantDock/AgentFailureCard.hooks";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { AGENT_FAILURE_EVENT } from "@jini-ai/admin/shell/components/AssistantDock/agent-failure";
 import { OverflowAwareMcpUiSurfaceCard } from "@jini-ai/admin/shell/components/AssistantDock/OverflowAwareMcpUiSurfaceCard";
 import { RoutedA2uiSurfaceCard } from "@jini-ai/chat/react/components/RoutedA2uiSurfaceCard";
@@ -219,7 +219,7 @@ function registerDockRenderers({ registry, agUiApprovals }: { registry: ExtEvent
     // watchdog) — see `SlowRunNoticeCard.tsx`'s own doc for the full "why `ext` instead of the
     // existing (unrendered) `'status'` kind" reasoning.
     registry.register({ name: "slow_running", renderer: (props) => createElement(SlowRunNoticeCard, { ...props, useTHook: useT }) }),
-    registry.register({ name: AGENT_FAILURE_EVENT, renderer: (props) => createElement(AgentFailureCard, { ...props, useTHook: useT, useAgentFailureCardHook: useAgentFailureCard, formatUserFacingError, redactionOptions: TOVU_ERROR_REDACTION_OPTIONS }) }, { terminalNotice: hasAgentFailureNotice }),
+    registry.register({ name: AGENT_FAILURE_EVENT, renderer: (props) => createElement(AgentFailureCard, { ...props, useTHook: useT, useAgentFailureCardHook: useAgentFailureCard, formatUserFacingError, redactionOptions: TOVU_ADMIN_ERROR_OPTIONS }) }, { terminalNotice: hasAgentFailureNotice }),
     // What the operator sent mid-run, drawn as their own transcript row where the agent
     // got it. Jini's `registerMidRunUserMessageRenderer` only targets the global registry, so this
     // repeats its two lines (component + slot key) against the owned one.

@@ -24,7 +24,7 @@ function reloadPage(): void {
 function ReportedFailure({ headline, detail, reported, t }: { headline: string; detail: string; reported: UserFacingError; t: (key: string) => string }) {
   const failure = formatUserFacingError(
     { message: headline, action: t("Try again, or copy the details and report this problem."), step: reported.step, cause: `${detail}\n${reported.cause}` },
-    { ...TOVU_ERROR_REDACTION_OPTIONS, errorId: reported.errorId, appVersion: reported.appVersion, jiniVersion: reported.jiniVersion },
+    { ...TOVU_ERROR_REDACTION_OPTIONS, errorId: reported.errorId, appVersion: reported.appVersion, jiniVersion: reported.jiniVersion, time: reported.time },
   );
   return <ErrorNotice failure={failure} t={t} />;
 }
