@@ -9,11 +9,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ToolInputError } from "@jini-ai/core";
+import type { ProvisionAgentPluginMcpServersResult } from "@jini-ai/agent-plugins/connect";
 import { createPluginHost, type PluginHostDeps } from "@jini-ai/agent-plugins/connect/plugin-host";
 
 type Call = { readonly step: string; readonly detail?: unknown };
 
-function hostWith({ calls, failed }: { calls: Call[]; failed: readonly { serverKey: string; reason: string }[] }) {
+type Unprovisioned = readonly { serverKey: string; reason: string }[];
+function hostWith({ calls, failed }: { calls: Call[]; failed: Unprovisioned }, { skipped = [] }: { skipped?: Unprovisioned } = {}) {
   const projections = {} as PluginHostDeps<never>["mcpPorts"]["projections"];
   const mcpPorts = { projections, classifyError: () => "other" as const };
   const mcp = { repo: { tag: "repo" }, applyAccess: async () => {}, notifyRosterChanged: async () => {} } as unknown as PluginHostDeps<never>["mcp"];
@@ -33,7 +35,7 @@ function hostWith({ calls, failed }: { calls: Call[]; failed: readonly { serverK
   const servers = { a: { type: "http", url: "https://a.example" }, b: { type: "http", url: "https://b.example" } };
   const host = createPluginHost({ deps }, {
     resolveMcpServers: async () => { calls.push({ step: "resolve" }); return servers as never; },
-    provisionMcpServers: async (port) => { calls.push({ step: "provision", detail: port }); return { provisioned: [], alreadyProvisioned: [], adopted: [], failed } as never; },
+    provisionMcpServers: async (port) => { calls.push({ step: "provision", detail: port }); const result: ProvisionAgentPluginMcpServersResult = { provisioned: [], alreadyProvisioned: [], adopted: [], failed, skipped }; return result; },
   });
   return { capability: host.getHostCapability({ capability: "agent-plugin-lifecycle" })!, deps, servers, mcpPorts };
 }
@@ -60,6 +62,14 @@ test("grant port runs after provisioning and its failure warnings, skipping exac
   assert.equal(required.deps.repo, deps.mcp.repo);
   assert.equal(required.deps.projections, mcpPorts.projections, "the host's one resolved projection pair");
   assert.equal(required.deps.agentPluginLayout, deps.agentPluginLayout);
+});
+
+test("a server provisioning skipped gets no grant", async () => {
+  const calls: Call[] = [];
+  const { capability } = hostWith({ calls, failed: [] }, { skipped: [{ serverKey: "a", reason: "unsupported" }] });
+  await capability.provisionMcp({ pluginId: "p", principalId: "u" });
+  const grant = calls.find(call => call.step === "grant")!.detail as { optional: Record<string, unknown> };
+  assert.deepEqual(grant.optional, { skipServerKeys: ["a"] });
 });
 
 test("approved enable passes principal and approved snapshot key to the grant port", async () => {
