@@ -23,10 +23,10 @@ export const tovuInstalledMcpReads: AgentPluginInstalledMcpReads = {
   readInstalledMcpServers,
 };
 
-/** Tovu's skip-reason copy (names Tovu's store). Bytes unchanged from the pre-move body. */
+/** Jini's message type requires both; it provisions sse and headers, so neither is shown today. */
 export const tovuFederationMessages: AgentPluginMcpFederationMessages = {
-  sseTransportUnsupported: () => "declares the legacy 'sse' transport, which this Tovu version's external-MCP store does not support (only stdio/streamable_http)",
-  headersUnsupported: () => "declares HTTP headers, which this Tovu version's external-MCP store does not persist — refusing to provision a row that silently drops them",
+  sseTransportUnsupported: () => "declares the legacy 'sse' transport, which could not be set up",
+  headersUnsupported: () => "declares HTTP headers, which could not be saved",
 };
 
 type ProvisionAgentPluginMcpServersInput = Omit<PortableProvisionInput, "classifyTrust" | "messages"> & { readonly classifyTrust?: AgentPluginMcpTrustClassifier };

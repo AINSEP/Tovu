@@ -17,7 +17,7 @@ import { resolveAgentPluginLayout } from "../../layout.js";
 import { recordBundledAgentPluginDigests } from "../../lifecycle.js";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
-import { listExternalMcpServerViews, saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
+import { listExternalMcpServerViews, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
 import type { ExternalMcpServerRepoPort, ExternalMcpStoreDeps } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
@@ -158,22 +158,19 @@ test("planAgentPluginMcpFederation: authMode: 'oauth' on the server carries thro
   assert.equal(plan.toUpsert[0]?.authMode, "oauth");
 });
 
-test("planAgentPluginMcpFederation: an sse server is skipped as an unsupported transport, not silently dropped", () => {
+test("planAgentPluginMcpFederation: an sse server is planned with its own transport", () => {
   const plan = planAgentPluginMcpFederation({ servers: { legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.match(plan.skipped[0]?.reason ?? "", /sse/);
+  assert.deepEqual(plan.toUpsert.map((p) => [p.serverKey, p.transport]), [["legacy", "sse"]]);
+  assert.deepEqual(plan.skipped, []);
 });
 
-test("planAgentPluginMcpFederation: a remote server declaring headers is skipped as unsupported, never planned with its headers dropped", () => {
+test("planAgentPluginMcpFederation: a remote server declaring headers is planned with them, never without", () => {
   const plan = planAgentPluginMcpFederation({ servers: { tenant: HEADERED_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.equal(plan.skipped[0]?.serverKey, "tenant");
-  assert.match(plan.skipped[0]?.reason ?? "", /headers/);
+  assert.deepEqual(plan.toUpsert.map((p) => [p.serverKey, p.headers]), [["tenant", { "X-Tenant": "acme" }]]);
+  assert.deepEqual(plan.skipped, []);
 });
 
-test("provisionAgentPluginMcpServers: a remote server declaring headers produces no row rather than one silently missing them", async () => {
+test("provisionAgentPluginMcpServers: declared headers are sealed into the row and reach the connection", async () => {
   const deps = makeDeps();
   const result = await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -182,19 +179,24 @@ test("provisionAgentPluginMcpServers: a remote server declaring headers produces
     principalId: "principal-1",
   });
 
-  assert.deepEqual(result.provisioned, []);
-  assert.equal(result.skipped.length, 1);
-  assert.equal(result.skipped[0]?.serverKey, "tenant");
+  assert.deepEqual(result.provisioned, ["tenant"]);
+  assert.deepEqual(result.skipped, []);
 
-  const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views, []);
+  const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "tenant" });
+  assert.ok(row);
+  assert.doesNotMatch(JSON.stringify(row), /acme/, "header values are not stored in the clear");
+  const { configs, failures } = await readEnabledExternalMcpConfigs({ deps, workspaceId: "ws-1" });
+  assert.deepEqual(failures, []);
+  const target = configs[0]?.target;
+  assert.ok(target && "headers" in target);
+  assert.deepEqual({ ...target.headers }, { "x-tenant": "acme" });
 });
 
 test("planAgentPluginMcpFederation: a mixed set resolves each server independently", () => {
   const plan = planAgentPluginMcpFederation({
     servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote"]);
-  assert.deepEqual(plan.skipped.map((s) => s.serverKey), ["legacy"]);
+  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote", "legacy"]);
+  assert.deepEqual(plan.skipped, []);
 });
 
 test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, enabled row with every tool granted", async () => {
@@ -242,7 +244,7 @@ test("provisionAgentPluginMcpServers: an oauth-mode server is saved with authMod
   assert.equal(views[0]?.oauth.clientId, null);
 });
 
-test("provisionAgentPluginMcpServers: a stdio server gets a row running its command, an sse server gets none", async () => {
+test("provisionAgentPluginMcpServers: a stdio server gets a row running its command beside an sse server's row", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -252,7 +254,7 @@ test("provisionAgentPluginMcpServers: a stdio server gets a row running its comm
   });
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]), [["local", "stdio", true]]);
+  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]).sort(), [["legacy", "sse", true], ["local", "stdio", true]]);
   const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "local" });
   assert.equal(row?.command, "./server/index.js");
 });

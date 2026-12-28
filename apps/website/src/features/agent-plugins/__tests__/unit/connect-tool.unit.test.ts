@@ -347,7 +347,7 @@ test("token-only declarations refuse ambiguous or invalid targets and provide a 
   }
 });
 
-test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is refused before any sign-in starts", async () => {
+test("agent_plugin_connect: an OAuth server provisioning skipped (no usable connection id) is refused before any sign-in starts", async () => {
   const store = makeStoreDeps();
   let beginCalls = 0;
   const oauth = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
@@ -355,7 +355,7 @@ test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is
   const emissions: SurfaceEmission[] = [];
   const deps = baseDeps(store, {
     externalMcpOAuth: counting,
-    resolveInstalledPlugin: async () => ({ servers: { widget: { type: "sse", url: "https://mcp.example.com/sse", authMode: "oauth" } } }),
+    resolveInstalledPlugin: async () => ({ servers: { "!!!": OAUTH_SERVER } }),
   });
 
   await assert.rejects(
@@ -364,6 +364,23 @@ test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is
   );
   assert.equal(beginCalls, 0, "no sign-in is started for a connection that was never provisioned");
   assert.equal(emissions.length, 0);
+});
+
+test("agent_plugin_connect: a legacy sse OAuth server is provisioned as sse and starts the sign-in", async () => {
+  const store = makeStoreDeps();
+  const starts: string[] = [];
+  const oauth = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
+  const emissions: SurfaceEmission[] = [];
+  const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
+  const deps = baseDeps(store, {
+    externalMcpOAuth: { ...oauth, beginConnect: async input => { starts.push(input.serverId); return oauth.beginConnect(input); } },
+    waitTimeoutMs: 0,
+    resolveInstalledPlugin: async () => ({ servers: { widget: { type: "sse", url: "https://mcp.example.com/sse", authMode: "oauth" } } }),
+  });
+  assert.deepEqual(await runAgentPluginConnect(deps, surfaces, fakeCtx(emissions), "widget-store"), { status: "waiting-for-sign-in" });
+  assert.deepEqual(starts, ["widget"]);
+  assert.equal(emissions.length, 1);
+  assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))?.transport, "sse");
 });
 
 test("agent_plugin_connect: a stdio helper is provisioned beside its OAuth server and does not block the sign-in", async () => {
