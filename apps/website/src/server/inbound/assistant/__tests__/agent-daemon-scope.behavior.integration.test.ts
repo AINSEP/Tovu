@@ -72,6 +72,8 @@ const controls = {
   storeCloseError: undefined as Error | undefined,
   /** The site's settings read may fail at run start (custom instructions fail open). */
   getEffectiveError: undefined as Error | undefined,
+  /** The site's `/internal/tool-catalog` may fail at run start. */
+  catalogFails: false,
   retainedAttempt: false,
 };
 
@@ -228,13 +230,13 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
-  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined;
+  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined; controls.catalogFails = false;
   controls.rehydrateError = rehydrateError;
   controls.retainedAttempt = retainedAttempt;
   controls.runDeps = undefined; controls.recordMessages = false; controls.messages = [];
   const dir = durableSiteDir ?? await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
-  host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
+  host.get("/internal/tool-catalog", (_req, res) => { if (controls.catalogFails) res.status(500).json({}); else res.json({ tools: [] }); });
   host.get("/internal/component-catalog", (_req, res, next) => { if (controls.componentCatalog === undefined) next(); else res.json(controls.componentCatalog); });
   host.post("/internal/agent-plugin-preflight", (_req, res) => res.json({ prefix: "", refusalPrefix: "", pluginIds: [] }));
   const server = host.listen(0, "127.0.0.1");
@@ -580,6 +582,18 @@ test("dispatch failure retains its error object and CLI execution stage", async 
     assert.equal(incidents.forwarded[0]?.context?.attributes?.stage, "cli-execution");
     assert.equal(controls.failures.length, 1);
     assert.equal(controls.failures[0]?.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+  } finally { await h.close(); }
+});
+
+test("a failed tool catalog read reports its own startup stage, not the plugin preflight's", async () => {
+  const incidents = createComposedIncidentReporter({ clock: createSystemClock() });
+  const h = await harness({ createErrorReporter: () => incidents.reporter });
+  try {
+    controls.catalogFails = true;
+    const runId = await h.start("catalog-error");
+    await h.scope.lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(2_000) });
+    const report = incidents.reports.find(entry => entry.context.operation === "assistant.run.prepare");
+    assert.equal(report?.context.attributes?.stage, "site-tool-catalog");
   } finally { await h.close(); }
 });
 
