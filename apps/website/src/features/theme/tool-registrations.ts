@@ -1,6 +1,7 @@
 import { refuseUnexpectedKeys, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, buildDomainRegistrations, indexCatalogById, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type ToolContributor } from "@jini-ai/core";
 import { humanConfirmedToolHandler } from "../../contracts/core/human-confirm.js";
 import { HELD_BACK_READ_PERMISSION, HELD_BACK_RESTORE_PERMISSION, type HeldBackOperations } from "./held-back-gated-hooks.js";
+import { HeldBackThemeError } from "./held-back-choice.js";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 /**
@@ -169,6 +170,21 @@ function authorizeHeldBack({ deps, ctx, permission }: { deps: HeldBackToolDeps; 
     principalId: ctx.principal.id, permission }, { entityType: "theme" });
 }
 
+/**
+ * The check both held-back tools start from. A name that is not a held-back theme, or one that is no
+ * longer there, is the caller's wrong id: a refusal it fixes by listing again, not a server fault, so
+ * it leaves here as a `ToolInputError` (the original rides along as the cause). The refusals after a
+ * human approves keep their own class and `code`; the checks below only ever look the theme up.
+ */
+function checkHeldBack({ deps, themeId }: { deps: HeldBackToolDeps; themeId: string }, _optional = {}): ReturnType<HeldBackOperations["check"]> {
+  try {
+    return deps.operations.check({ themeId });
+  } catch (error) {
+    if (!(error instanceof HeldBackThemeError)) throw error;
+    throw new ToolInputError({ message: error.message }, { cause: error });
+  }
+}
+
 function heldBackRestoreHandler({ deps, surfaces }: { deps: HeldBackToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): ToolHandler {
   return humanConfirmedToolHandler(surfaces, {
     flag: "restored",
@@ -179,7 +195,7 @@ function heldBackRestoreHandler({ deps, surfaces }: { deps: HeldBackToolDeps; su
       const digest = requireString({ input, key: "digest" });
       await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_RESTORE_PERMISSION });
       await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
-      const checked = deps.operations.check({ themeId });
+      const checked = checkHeldBack({ deps, themeId });
       if (!checked.passes || checked.digest !== digest) {
         throw new ToolInputError({ message: "The theme no longer matches the passing check. Check the held-back theme again." });
       }
@@ -218,7 +234,7 @@ export function buildHeldBackRegistrations(
         refuseUnexpectedKeys({ input, allowed: ["themeId"] });
         await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
         // No approval plan here: theme_restore_held_back takes the digest and opens its own.
-        return deps.operations.check({ themeId: requireString({ input, key: "themeId" }) });
+        return checkHeldBack({ deps, themeId: requireString({ input, key: "themeId" }) });
       },
       [HELD_BACK_RESTORE_ID]: heldBackRestoreHandler({ deps, surfaces }),
     },
