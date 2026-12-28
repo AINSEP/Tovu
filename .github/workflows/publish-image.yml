@@ -28,7 +28,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # On a push, the image waits for the tests of this exact commit. A manual run skips that wait.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 5
+      - name: Wait for this commit's tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: node development/scripts/wait-for-tests.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   publish:
+    needs: tests
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10

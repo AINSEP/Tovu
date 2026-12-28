@@ -84,8 +84,9 @@ jobs:
           FORCED: ${{ github.event.forced }}
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
         run: |
-          # An empty base means a full run, including every release and first push.
-          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
+          # An empty base means a full run, including every release and first push. Main pushes are
+          # full too: deploys wait for them, so they must not skip what an earlier commit broke.
+          if [[ ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) || "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
                 "$FORCED" == true || "$BASE_REF" == 0000000000000000000000000000000000000000 ]]; then
             export BASE_REF=''
           fi

@@ -36,8 +36,9 @@
 name: Deploy to Fly.io
 
 # Deploy-only workflow — deliberately separate from `ci.yml` (which is currently disabled; this
-# workflow does not touch it, enable it, or run any tests). It only builds and deploys whatever
-# is already on the triggering branch/commit via Fly's remote builder.
+# workflow does not touch it, enable it, or run any tests). It builds and deploys the triggering
+# commit via Fly's remote builder, and on a push only after that commit's tests have passed
+# (the `wait-for-tests` job below; a manual dispatch does not check them).
 #
 # One exception, added after deploy run 34506663942 (see the `jini-published-typecheck` job
 # below): `deploy` now `needs` that one narrow, ENABLED gate — install + typecheck against the
@@ -194,9 +195,25 @@ jobs:
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
+  # `deploy` also waits for the tests of this exact commit, from the push runs it already has.
+  # A manual dispatch skips that wait and says so.
+  wait-for-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 5
+      - name: Wait for this commit's tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: node development/scripts/wait-for-tests.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     defaults: { run: { shell: bash } }
-    needs: jini-published-typecheck
+    needs: [jini-published-typecheck, wait-for-tests]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:

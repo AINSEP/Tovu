@@ -1,6 +1,7 @@
 # Deploy-only workflow — deliberately separate from `ci.yml` (which is currently disabled; this
-# workflow does not touch it, enable it, or run any tests). It only builds and deploys whatever
-# is already on the triggering branch/commit via Fly's remote builder.
+# workflow does not touch it, enable it, or run any tests). It builds and deploys the triggering
+# commit via Fly's remote builder, and on a push only after that commit's tests have passed
+# (the `wait-for-tests` job below; a manual dispatch does not check them).
 #
 # One exception, added after deploy run 34506663942 (see the `jini-published-typecheck` job
 # below): `deploy` now `needs` that one narrow, ENABLED gate — install + typecheck against the
