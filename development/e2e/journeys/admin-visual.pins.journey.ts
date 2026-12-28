@@ -7,7 +7,7 @@ import { composedBundledPluginDirs } from "../../../apps/website/src/features/ag
 import path from "node:path";
 import ts from "typescript";
 import { ADDONS_PANEL_PATHS } from "../support/addons-route-fixture.js";
-import { readPanelDeclarations, type PanelDeclaration } from "../support/admin-panel-declarations.js";
+import { readShippedPanelDeclarations, type PanelDeclaration } from "../support/admin-panel-declarations.js";
 import { topLevelConstString } from "../support/top-level-const-string.js";
 import { test as base } from "../support/bug-pin-fixtures.js";
 import { expect } from "../support/bug-pin-fixtures.js";
@@ -42,17 +42,7 @@ function property(object: ts.ObjectLiteralExpression, name: string): ts.Expressi
 function createPanelInventoryReader({ REPO_ROOT }: { REPO_ROOT: ReturnType<typeof path.resolve> }) {
 
 function readPanelCaptures(): PanelDeclaration[] {
-  const parse = (file: string) => {
-    const filename = path.join(REPO_ROOT, file);
-    return ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, filename.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  };
-  const captures = readPanelDeclarations({ sources: {
-    panels: parse("apps/admin/src/panels.tsx"), commerce: parse("apps/admin/src/panels-commerce.tsx"), routines: parse("packages/contracts/src/routines.ts"),
-  } });
-  if (captures.length === 0 || new Set(captures.map(p => p.id)).size !== captures.length) {
-    throw new Error("Empty/duplicate admin capture manifest.");
-  }
-  return captures;
+  return readShippedPanelDeclarations({ repoRoot: REPO_ROOT });
 }
   return readPanelCaptures;
 }

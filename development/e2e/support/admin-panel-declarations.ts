@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import ts from "typescript";
 
 import { adminPanelsLiteral, unwrap } from "./admin-panels-literal.js";
@@ -83,4 +85,17 @@ function spreadPanels(spread: ts.Expression, sources: PanelSources): PanelDeclar
 export function readPanelDeclarations({ sources }: { sources: PanelSources }, _optional: Record<string, never> = {}): PanelDeclaration[] {
   return adminPanelsLiteral(sources.panels).elements.flatMap((element) =>
     ts.isSpreadElement(element) ? spreadPanels(element.expression, sources) : [fromObject(element)]);
+}
+
+/** The panels this checkout ships: the one list of source files every admin journey reads. */
+export function readShippedPanelDeclarations({ repoRoot }: { repoRoot: string }, _optional: Record<string, never> = {}): PanelDeclaration[] {
+  const parse = (file: string) => {
+    const filename = path.join(repoRoot, file);
+    return ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, filename.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  };
+  const panels = readPanelDeclarations({ sources: {
+    panels: parse("apps/admin/src/panels.tsx"), commerce: parse("apps/admin/src/panels-commerce.tsx"), routines: parse("packages/contracts/src/routines.ts"),
+  } });
+  if (panels.length === 0 || new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Empty/duplicate admin panel manifest.");
+  return panels;
 }

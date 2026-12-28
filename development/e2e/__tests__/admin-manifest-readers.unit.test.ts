@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 
-import { readPanelDeclarations } from "../support/admin-panel-declarations.js";
+import { readPanelDeclarations, readShippedPanelDeclarations } from "../support/admin-panel-declarations.js";
 import { adminPanelsLiteral } from "../support/admin-panels-literal.js";
 import { topLevelConstString } from "../support/top-level-const-string.js";
 
@@ -105,4 +106,9 @@ test("readPanelDeclarations rejects any other spread, factory body or flag value
   assert.throws(() => panelIdsWith({ extra: "...ROWS.map((row) => ({ id: row }))," }), /Unrecognized panel spread/);
   assert.throws(() => panelIdsWith({ gate: "if (hidden) return [];" }), /changed shape/);
   assert.throws(() => panelIdsWith({ enabled: "Boolean(1)" }), /literal boolean/);
+});
+
+test("the shipped manifest holds the panels its spreads add", () => {
+  const ids = readShippedPanelDeclarations({ repoRoot: path.resolve(import.meta.dirname, "../../..") }).map((panel) => panel.id);
+  for (const id of ["orders", "billing", "admin-themes", "design-system"]) assert.ok(ids.includes(id), id);
 });
