@@ -48,6 +48,8 @@ function keepsTracker({ url, choices }: { url: string; choices?: HostChoices }) 
  * original markup bytes except for the removed elements to preserve templates and inline sources.
  */
 function externalResources({ html, origin, choices }: { html: string; origin: string | undefined; choices?: HostChoices }) {
+  // A page with only images or links has no remaining script or frame policy to evaluate.
+  if (!/<(?:script|iframe)\b/i.test(html)) return [];
   const elements = documentElements({ html });
   const baseElement = elements.find(element => element.tagName === "base" && attr({ element, name: "href" }) !== undefined);
   const base = assetReference({ raw: baseElement && attr({ element: baseElement, name: "href" }), base: origin }) ?? origin;
@@ -95,10 +97,7 @@ export async function gateRawExternalResources({ html, origin, readPolicy, readC
   // Pages without resource tags need neither an HTML parse nor a settings read.
   if (!/<(?:script|iframe|img|embed|object|link|noscript)\b/i.test(html)) return { html, varies: false };
   const held = await holdKnownTrackers({ html, readHostChoices });
-  // A page with only images or links has no remaining script or frame policy to evaluate.
-  const ranges = /<(?:script|iframe)\b/i.test(held.html)
-    ? externalResources({ html: held.html, origin: URL.parse(origin() ?? "")?.origin, choices: held.choices })
-    : [];
+  const ranges = externalResources({ html: held.html, origin: URL.parse(origin() ?? "")?.origin, choices: held.choices });
   if (!ranges.length) return { html: held.html, varies: held.hasTrackers };
   if (!await readPolicy()) return { html: held.html, varies: true };
   const consent = await readConsent();
