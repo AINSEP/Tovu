@@ -125,7 +125,8 @@ test("the process-wide approval cap is shared across owners and Stop frees a slo
   assert.deepEqual(f.answers, []);
 });
 
-test("a failed exchange answer consumes the claim and returns the plain expiry refusal", async () => {
+test("a failed exchange answer consumes the claim and returns the plain expiry refusal", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const f = fixture({ failure: new Error("private daemon detail") });
   const interruptId = f.parkAdminApproval({ ...RUN, card: CARD });
   assert.ok(interruptId);
@@ -133,4 +134,5 @@ test("a failed exchange answer consumes the claim and returns the plain expiry r
   assert.equal(await f.redeem({ ...RESUME, interruptId }), "expired");
   assert.equal(f.answers.length, 1);
   assert.deepEqual(f.deadlines(), []);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["Could not deliver the approval answer", "Error"]]);
 });

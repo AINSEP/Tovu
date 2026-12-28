@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useEffect, useState } from 'react';
 import { GUEST_RECOVERY_CHANNELS, readGuestRenderFailure, type GuestRenderFailure } from '../contracts/guest-recovery.js';
 
@@ -7,6 +8,16 @@ type ReceiveGuestRecovery = (failure?: GuestRenderFailure) => void;
 function readScopedGuestFailure({ value, navigation }: { value: unknown; navigation: string }, _optional = {}): GuestRenderFailure | undefined {
   if (!value || typeof value !== 'object' || !('navigation' in value) || value.navigation !== navigation) return;
   return readGuestRenderFailure({ value });
+}
+
+async function publishRecoveryScope(
+  { guest, navigation }: { guest: RecoveryGuest; navigation: string }, _optional = {},
+): Promise<void> {
+  try { await guest.send?.(GUEST_RECOVERY_CHANNELS.scope, navigation); }
+  catch (error) {
+    // The guest was detached before the scope could be sent.
+    console.debug("Could not send the guest recovery scope", describeErrorForLog({ err: error }));
+  }
 }
 
 function observeGuestRecovery(
@@ -24,8 +35,7 @@ function observeGuestRecovery(
     navigation = newKey();
     // Only the current guest's isolated preload receives this key. A queued message from the
     // previous load, even on the same guest element and origin, cannot alter the new view.
-    try { void guest.send(GUEST_RECOVERY_CHANNELS.scope, navigation).catch(() => {}); }
-    catch { /* The guest was detached before the scope could be sent. */ }
+    void publishRecoveryScope({ guest, navigation });
   };
   const onInPage = (event: WebviewDidNavigateInPageEvent): void => {
     if (event.isMainFrame !== true) return;

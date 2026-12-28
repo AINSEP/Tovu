@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { redactUserText } from "@jini-ai/chat/core";
 import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import type { RoutineRun, RoutineRunCompletion, RoutineRunHandler, RoutineRunHandlerStart } from "@jini-ai/daemon";
@@ -177,5 +178,9 @@ async function watchToCompletion({ required, actor, assistantMessageId, signal, 
 }
 
 async function deleteQuietly({ required, actor, conversationId }: { required: RoutineRunHandlerRequired; actor: RoutineActor; conversationId: string }): Promise<void> {
-  try { await required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId }).delete({ id: conversationId }, {}); } catch { /* best effort: a stray empty chat is harmless */ }
+  try { await required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId }).delete({ id: conversationId }, {}); }
+  catch (error) {
+    // Best effort: a stray empty chat is harmless
+    console.warn("Could not clean up the empty routine conversation", describeErrorForLog({ err: error }));
+  }
 }

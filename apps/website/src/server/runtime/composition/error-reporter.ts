@@ -8,6 +8,7 @@
  * secret shapes (`tovu_ak_…`). So `trackerReportPort` is the last point before data leaves the
  * process: it consumes the exact secrets, redacts, and forwards a clean, bounded view only.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { admittedDiagnosticAttributes, admittedOperation } from "#src/server/inbound/shared/diagnostic-metadata";
 import { currentRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { randomBytes } from "node:crypto";
@@ -96,8 +97,9 @@ function forwardReport({ tracker, report }: { tracker: Pick<Tracker, "error">; r
     };
     tracker.error({ error }, { context: forwarded });
     return true;
-  } catch {
+  } catch (error) {
     // The reporter already wrote the host record; a provider failure must not replace the incident.
+    console.debug("Could not forward the incident to the tracker", describeErrorForLog({ err: error }));
     return false;
   }
 }

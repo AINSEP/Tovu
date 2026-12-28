@@ -1,4 +1,4 @@
-import { describeErrorParts } from "@jini-ai/core/model-facing-tool-errors";
+import { describeErrorForLog, describeErrorParts } from "@jini-ai/core/model-facing-tool-errors";
 import { redactLocalText } from "@jini-ai/observability/local-text";
 import { redactedError } from "@jini-ai/observability/node";
 
@@ -78,8 +78,9 @@ export function independentIncidentError({ error }: { error: unknown }, _optiona
       return copy;
     }
     return structuredClone(error);
-  } catch {
+  } catch (copyError) {
     // An uncloneable thrown value still needs to settle this execution with its own incident.
+    console.debug("Could not copy the thrown value for diagnostics", describeErrorForLog({ err: copyError }));
     return new Error("The thrown value could not be copied.", { cause: error });
   }
 }

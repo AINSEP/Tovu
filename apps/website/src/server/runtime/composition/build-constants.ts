@@ -10,6 +10,7 @@
  * Pure functions take the environment and a file reader; only `processBuildConstants` touches
  * `process.env`, the filesystem and module resolution.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -53,8 +54,12 @@ function manifestAt({ file, read }: { file: string; read: ReadText }): { name?: 
   try {
     const value: unknown = JSON.parse(read(file, "utf8"));
     return value !== null && typeof value === "object" ? value as { name?: unknown; version?: unknown } : undefined;
-  } catch {
+  } catch (error) {
     // A missing or unreadable package.json at one level is normal (dist/ folders); keep walking up.
+    // Only a missing package manifest is expected, so keep a diagnostic for other read failures.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.debug("Could not read a version manifest", describeErrorForLog({ err: error }));
+    }
     return undefined;
   }
 }

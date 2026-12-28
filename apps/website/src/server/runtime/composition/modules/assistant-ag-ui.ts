@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import type { TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -246,7 +247,7 @@ async function followDaemonRun(
   if (res.destroyed) return;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let detached = false;
-  res.on("close", () => { detached = true; reader?.cancel().catch(() => undefined); });
+  res.on("close", () => { detached = true; void cancelDaemonResponse({ stream: reader }); });
   const subscribed = await subscribeToDaemonEvents(req, res, daemonRunId, { observability, cursorOverride });
   if (!subscribed) return;
   if (detached) { await releaseUndrainedReader({ reader: subscribed }); return; }
@@ -268,11 +269,20 @@ async function followDaemonRun(
   if (!detached) res.end();
 }
 
-/** The response closed before the reader could be handed to Jini's drain. */
+/** Cancellation is cleanup. A broken upstream stream must not replace the response outcome. */
+async function cancelDaemonResponse(
+  { stream }: { stream: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array> | null | undefined }, _optional = {},
+): Promise<void> {
+  await stream?.cancel().catch((error: unknown) => {
+    console.debug("Could not cancel the daemon response stream", describeErrorForLog({ err: error }));
+  });
+}
+
+/** The response closed before the reader could be handed to the stream drain. */
 async function releaseUndrainedReader(
   { reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }, _optional = {},
 ): Promise<void> {
-  await reader.cancel().catch(() => undefined);
+  await cancelDaemonResponse({ stream: reader });
   reader.releaseLock();
 }
 
@@ -295,9 +305,12 @@ export function createDaemonApprovalAnswer(
         headers: { "content-type": "application/json", ...identityHeaders({ principalId: owner }) },
         body: JSON.stringify({ toolName: toolId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" } }) } });
       // Only delivery is acknowledged here; execution remains the held ToolExecutor call's job.
-      await response.body?.cancel().catch(() => undefined);
+      await cancelDaemonResponse({ stream: response.body });
       return response.ok;
-    } catch { return false; }
+    } catch (error) {
+      console.warn("Could not send the approval answer to the daemon", describeErrorForLog({ err: error }));
+      return false;
+    }
   };
 }
 
@@ -413,10 +426,11 @@ async function readDaemonRefusal({ response }: { response: globalThis.Response }
     if (text === undefined) return undefined;
     const { code } = decodeApiError({ body: JSON.parse(text) });
     return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
-  } catch {
+  } catch (error) {
+    console.debug("Could not read the daemon start refusal", describeErrorForLog({ err: error }));
     return undefined;
   } finally {
-    await reader.cancel().catch(() => undefined);
+    await cancelDaemonResponse({ stream: reader });
     reader.releaseLock();
   }
 }
@@ -450,7 +464,7 @@ async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId:
   const eventsUpstream = await fetchAgentDaemonEventStream({ req, res, path: `/api/runs/${encodeURIComponent(daemonRunId)}/events` }, daemon);
   if (!eventsUpstream) return null; // fetchAgentDaemonEventStream already wrote a 503/502.
   if (eventsUpstream.statusCode < 200 || eventsUpstream.statusCode >= 300) {
-    await eventsUpstream.body.cancel().catch(() => undefined);
+    await cancelDaemonResponse({ stream: eventsUpstream.body });
     respondToApiError({ res, code: "BAD_GATEWAY", message: DAEMON_NOT_RESPONDING }, { status: 502 });
     return null;
   }
@@ -543,7 +557,7 @@ function armLegacyCancelOnClose(
   res.on("close", () => {
     if (state.runFinished) return;
     state.closedEarly = true;
-    state.reader?.cancel().catch(() => undefined);
+    void cancelDaemonResponse({ stream: state.reader });
     if (state.daemonRunId) {
       state.runTracker.setOutcome({ status: "canceled" });
       cancelDaemonRunBestEffort({ req, res, daemonRunId: state.daemonRunId }, daemon);
@@ -646,8 +660,9 @@ function answerAgUiStreamFailure({ res, reporter, error }: {
   try {
     createAdminWire({ res }).writeEvent({ event: { type: EventType.RUN_ERROR, code: errorId, message: `${AG_UI_FAILURE_MESSAGE} Reference ${errorId}.` } });
     res.end();
-  } catch {
+  } catch (error) {
     // Once reporting is committed, a broken socket can only be closed.
+    console.debug("Could not send the recorded run error", describeErrorForLog({ err: error }));
     res.destroy();
   }
 }

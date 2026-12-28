@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readDesktopIpcFailure, type DesktopIpcFailure } from "./desktop-ipc-failure.js";
 /** Preload's narrow DI adapter: Electron events and credentials never reach the listener. */
 import { SITE_THEME_PREVIEW_CHANNELS as channels, type SiteThemePreviewRefresh } from './project.js';
@@ -30,14 +31,21 @@ export function createSiteThemePreviewBridge(
       if (!failure || closed) return;
       releaseListener();
       onFailure?.(failure);
-    }, releaseListener).catch(() => {});
+    }, (error: unknown) => {
+      console.debug("Could not watch the theme preview", describeErrorForLog({ err: error }));
+      releaseListener();
+    }).catch((error: unknown) => {
+      console.debug("Could not notify the theme preview watcher", describeErrorForLog({ err: error }));
+    });
     return () => {
       if (closed) return;
       releaseListener();
       void invoke({ channel: channels.unwatch, input: { subscriptionId } }).then(value => {
         const failure = readDesktopIpcFailure({ value });
         if (failure) onFailure?.(failure);
-      }, () => {}).catch(() => {});
+      }).catch((error: unknown) => {
+        console.debug("Could not release the theme preview watch", describeErrorForLog({ err: error }));
+      });
     };
   };
 }
