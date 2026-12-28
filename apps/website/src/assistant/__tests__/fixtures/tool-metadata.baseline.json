@@ -2507,7 +2507,8 @@
     "trash_list_items": [
       "What is in the Trash right now?",
       "List the pages I recently deleted.",
-      "When will this deleted item be removed from the recycle bin?"
+      "When will this deleted item be removed from the recycle bin?",
+      "Whats in the trash?"
     ],
     "trash_restore_item": [
       "Bring back the page I accidentally deleted.",
