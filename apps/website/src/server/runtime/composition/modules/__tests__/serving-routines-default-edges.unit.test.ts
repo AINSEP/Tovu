@@ -1,4 +1,4 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,8 +38,10 @@ function start(t: TestContext, composeOverrides: NonNullable<Parameters<typeof s
 test("a routine store that cannot be opened is logged as a [routines] console warning naming the failure", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const broken = new Error("routine db unavailable");
-  const serving = start(t, { openSqlite: () => { throw broken; } });
+  const incidents = createRouteIncidentReporter();
+  const serving = start(t, { openSqlite: () => { throw broken; }, reporter: incidents.reporter });
   await serving.ready;
+  assertIncidentDiagnostics({ incidents, step: "routines:store-open", diagnostics: [/routine db unavailable/] });
   const calls = warn.mock.calls.map((call) => call.arguments);
   assert.ok(calls.some(([message, error]) => message === "[routines] routine-sidecar-open-failed" && error === broken),
     `expected the open failure, got ${calls.map(([message]) => String(message)).join(" | ")}`);
