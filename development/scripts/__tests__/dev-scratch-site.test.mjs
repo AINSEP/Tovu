@@ -97,3 +97,31 @@ test("a scratch stack drops the inherited site and public URL, so dev selects it
   applyScratchStackEnv({ env });
   assert.deepEqual(env, { PORT: "3200", TOVU_ADMIN_DEV_PORT: "5373", JINI_AGENT_DAEMON_PORT: "4419" });
 });
+
+const SHELL_SITE_VALUES = {
+  TOVU_SITE_KEY: "real-key", TOVU_SITE_ID: "real-id", TOVU_MEDIA_UPLOADS_DIR: "/owner/uploads",
+  TOVU_CHAT_ATTACHMENTS_DIR: "/owner/attachments", TOVU_THEMES_DIR: "/owner/themes", TOVU_EXPORT_DIR: "/owner/export",
+  TOVU_PUBLISH_DIR: "/owner/publish", TOVU_SOURCE_CONTROL_EXPORT_DIR: "/owner/source",
+};
+
+test("a scratch stack takes no site key, folder or secret from the shell, and keeps how-to-run settings", () => {
+  const settings = { TOVU_HOST: "127.0.0.1", TOVU_DISABLE_DEV_TLS: "1", TOVU_DEV_OWNER_SIGNIN: "1", PATH: "/bin" };
+  const env = { ...SHELL_SITE_VALUES, ...settings, TOVU_ADMIN_PASSWORD: "real", ANALYTICS_ROOT_KEY_SEED: "real", TOVU_SOME_NEW_SITE_DIR: "/owner" };
+  applyScratchStackEnv({ env });
+  assert.deepEqual(env, { ...settings, PORT: "3100", TOVU_ADMIN_DEV_PORT: "5373", JINI_AGENT_DAEMON_PORT: "4419" });
+});
+
+test("the implicit scratch site masks the shell's site key and data folders", async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dev-scratch-values-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const initializations = [];
+  const selected = await prepareDevSitesHome({ repoRoot: root }, { env: { ...SHELL_SITE_VALUES }, homeDir: root,
+    scratchRoot: path.join(root, "scratch"), log: () => {},
+    initialize: async ({ dir, env }) => { initializations.push(env); initialized(dir, "scratch-id"); },
+  });
+  const child = buildDevChildEnv({ parent: SHELL_SITE_VALUES, env: selected.env });
+  for (const name of Object.keys(SHELL_SITE_VALUES)) {
+    assert.equal(child[name], undefined, name);
+    assert.equal(initializations[0][name], undefined, name);
+  }
+});

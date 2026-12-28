@@ -6,6 +6,11 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createNodeDirectoryWorkspace, selectWorkspaceDirectory } from "@jini-ai/platform/fs";
 
+/** Settings that hold one site's key or point at its data: a scratch site must never take another's. */
+const ONE_SITE_ENV = ["TOVU_SITE_KEY", "TOVU_SITE_ID", "TOVU_CONTENT_DB", "TOVU_CHAT_DB", "TOVU_DATABASE_JOURNAL_DB",
+  "TOVU_MEDIA_UPLOADS_DIR", "TOVU_CHAT_ATTACHMENTS_DIR", "TOVU_THEMES_DIR", "TOVU_EXPORT_DIR", "TOVU_PUBLISH_DIR",
+  "TOVU_SOURCE_CONTROL_EXPORT_DIR"];
+
 export function isInitializedDevSite({ path: dir }) {
   return fs.existsSync(path.join(dir, "config.json")) && fs.existsSync(path.join(dir, ".site-meta.json"));
 }
@@ -111,7 +116,7 @@ export async function prepareDevSitesHome({ repoRoot }, {
       TOVU_SITE_SELECTION_PINNED: "1", TOVU_SITES_HOME: sitesHome, TOVU_SITE_ROOTS: sitesHome,
       TOVU_DESKTOP_USER_DATA_DIR: path.join(root, "profile"),
       // Explicit undefined entries also mask these inherited overrides when a launcher layers env.
-      TOVU_CONTENT_DB: undefined, TOVU_CHAT_DB: undefined, TOVU_DATABASE_JOURNAL_DB: undefined,
+      ...Object.fromEntries(ONE_SITE_ENV.map((name) => [name, undefined])),
     });
     log(`tovu dev: no explicit site selected; using isolated scratch site ${dir}; database to migrate: ${path.join(dir, "content.db")}. Set TOVU_SITE or TOVU_SITE_DIR explicitly to use an existing site.`);
     if (!await prepareScratchSite({ repoRoot, env: selectedEnv }, { initialize, log })) {
