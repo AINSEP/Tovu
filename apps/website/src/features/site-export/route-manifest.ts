@@ -61,7 +61,8 @@ export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Rec
   const manifest = await buildWithSources({
     sources: {
       readThemeAndPosts: async () => {
-        // Preserve absent/off states. The host already supplied renderable paths for the off case.
+        // Preserve absent/off states. Jini excludes template shells through the host predicate below.
+        // The host already supplied renderable paths for the off case.
         if (theme === NO_THEME_ID) return { theme: { kind: "deliberately-off" }, posts: [] };
         if (theme === null) return { theme: { kind: "absent" }, posts: [] };
         // A stored NULL `overridesThemePage` means "not set", the same as an absent value (post wins).
@@ -102,8 +103,11 @@ function addThemelessPosts({ routes, posts }: { routes: ManifestRoute[]; posts: 
 }
 
 /**
- * Jini has no entry source, so Tovu adds routes it can render for published collection entries.
- * An address a redirect already claims stays the redirect's.
+ * Jini has no entry source, so entry pages join its manifest here. Like posts they are listed only
+ * under a selected theme, and an address a redirect already claims stays the redirect's.
+ *
+ * Since themeless export, "like posts" also covers a theme turned off on purpose (`rendersContent`):
+ * only a site with no resolvable theme lists neither.
  */
 function addEntryRoutes({ manifest, entries, rendersContent }: { manifest: RouteManifest; entries: { path: string; title: string }[]; rendersContent: boolean }): RouteManifest {
   if (!rendersContent) return manifest;
