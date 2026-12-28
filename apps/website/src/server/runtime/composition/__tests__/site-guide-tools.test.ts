@@ -73,6 +73,27 @@ test("site_guide modes have exact corrective input errors", () => {
   assert.throws(() => readSiteGuideInput({ input: { operation: "explain", topic: "../secret" } }), ToolInputError);
 });
 
+test("explaining content shows a writer how to edit posts, and a reader no write tool", async () => {
+  const { executeRegisteredTool } = await import("../../../../assistant/__tests__/fixtures/execute-registered-tool.js");
+  const writeTools = ["content_post_create", "content_post_update"];
+  const toolsFor = async (authorize: TovuSiteGuideDeps["authorize"]) => {
+    const d = deps(); d.authorize = authorize;
+    const registration = buildSiteGuideRegistrations({ deps: d })[0]!;
+    const result = await executeRegisteredTool({ registration, input: { operation: "explain", topic: "content" } });
+    const output = result.output as { topics: { pointers: { tool?: string }[] }[] };
+    return output.topics[0]!.pointers.map(pointer => pointer.tool);
+  };
+  const owner = await toolsFor(async () => ({ allowed: true, reason: "test" }));
+  const reader = await toolsFor(async ({ permission }) => ({ allowed: permission !== "content.write", reason: "test" }));
+  const { registry } = await realToolCatalog();
+  const known = new Set(registry.list({}).map(tool => tool.id));
+  for (const id of writeTools) {
+    assert.ok(owner.includes(id), id);
+    assert.ok(!reader.includes(id), id);
+    assert.ok(known.has(id), `${id} is not a registered tool`);
+  }
+});
+
 test("site_guide searches visible topic text with query alias, without reading hidden facts", async () => {
   const { executeRegisteredTool } = await import("../../../../assistant/__tests__/fixtures/execute-registered-tool.js");
   const d = deps();
