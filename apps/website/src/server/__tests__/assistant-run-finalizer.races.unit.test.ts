@@ -16,8 +16,9 @@ import {
  * Several guards overlap on the common schedules, so each test drives a schedule whose outcome
  * only ONE guard protects: the `expectedRunId` check (G1), the engine's terminal checks (G2),
  * recovery's reload after a probe (C13a-c) and the cancel check in the CAS window (C13d).
- * C16 and C17 record suspected defect F4 (a continuation launched for, or running under, a
- * terminal row) exactly as it behaves today. C11-G3 (the ledger rejects a checkpoint that
+ * C16 and C17 cover the two recovery launch races: a terminal row never starts a continuation,
+ * and a newly advanced attempt gets its launch grace before recovery can spend its budget.
+ * C11-G3 (the ledger rejects a checkpoint that
  * finishes after settle) is already pinned on the real database by
  * `assistant-run-finalizer.restart.test.ts`, "a buffered completed run settles despite a
  * pending checkpoint".
@@ -142,34 +143,35 @@ test("C13e two recoveries of one dead attempt launch one continuation (integrati
   await h.finishAttempts();
 });
 
-test("C16 (pins F4, window 1) a row settled between the CAS and the reload is still launched, with no watch", async (t) => {
+test("C16 a row settled between the CAS and the reload starts neither a continuation nor a watch", async (t) => {
   const h = raceHarness(t);
   h.hold.loadAfterAdvance = deferred();
   const result = h.recover();
   await until(() => h.seen.loadHeld, "the post-CAS reload is held");
   assert.equal(await h.ledger.settle(settlement(h.message.runId!, "failed")), true);
   h.hold.loadAfterAdvance.resolve();
-  // A terminal check before launch would change exactly these three assertions.
-  assert.equal(await result, "continued");
-  assert.equal(h.seen.launches.length, 1);
+  assert.equal(await result, "terminal");
+  assert.equal(h.seen.launches.length, 0);
   assert.equal(h.finalizer.activeCount(), 0);
+  assert.equal(h.message.runStatus, "failed");
 });
 
-test("C17 (pins F4, window 2) the third continuation is finalized failed while its launch is in flight, then runs unsaved", async (t) => {
+test("C17 a third continuation in its launch grace can still settle the answer", async (t) => {
   const h = raceHarness(t, { recoveryCount: 2 });
   h.hold.launch = deferred();
   const launching = h.recover();
   await until(() => h.seen.launches.length === 1, "the third continuation's launch is in flight");
   const attempt = h.message.runId!;
-  assert.equal(await h.recover(), "finalized");
-  assert.equal(h.message.runStatus, "failed");
-  assert.equal(h.message.events?.some((event) => event.kind === "status" && event.label === EXHAUSTED_NOTICE), true);
+  assert.equal(await h.recover(), "waiting");
+  assert.equal(h.message.runStatus, "queued");
+  assert.equal(h.message.events?.some((event) => event.kind === "status" && event.label === EXHAUSTED_NOTICE), false);
+  assert.equal(h.seen.launches.length, 1);
   h.hold.launch.resolve();
   assert.equal(await launching, "continued");
   assert.equal(h.finalizer.activeCount(), 1);
   await h.finishAttempts();
-  assert.deepEqual(h.seen.settles.at(-1), { runId: attempt, status: "succeeded", written: false });
-  assert.equal(h.message.runStatus, "failed");
+  assert.deepEqual(h.seen.settles.at(-1), { runId: attempt, status: "succeeded", written: true });
+  assert.equal(h.message.runStatus, "succeeded");
 });
 
 // ---- C11-G2: the engine itself stops checkpointing once the outcome is known -------------------
