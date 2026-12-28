@@ -142,11 +142,11 @@ it("uses the mounted publish form to show registrar instructions for the entered
   const { container } = render(<StaticSiteTab />, { wrapper: FetchQueryProvider });
   const project = () => container.querySelector('[data-agent-element="deployment-static-site-publish-project-name"]') as HTMLInputElement;
   const preview = () => container.querySelector('[data-agent-element="deployment-static-site-publish-preview"]') as HTMLButtonElement;
-  await waitFor(() => expect(project()).toBeInTheDocument());
+  const domain = () => container.querySelector("#deployment-static-site-publish-custom-domain") as HTMLInputElement;
+  await waitFor(() => expect(domain()).toBeInTheDocument());
+  expect(project()).toBeInTheDocument();
   fireEvent.change(project(), { target: { value: "fixture" } });
-  const domain = container.querySelector("#deployment-static-site-publish-custom-domain") as HTMLInputElement;
-  expect(domain).toBeInTheDocument();
-  fireEvent.change(domain, { target: { value: "www.example.com" } });
+  fireEvent.change(domain(), { target: { value: "www.example.com" } });
   expect(preview()).toBeEnabled();
   fireEvent.click(preview());
 
