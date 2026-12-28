@@ -54,8 +54,8 @@ function cachedCliSkills({ homeDir, source }: { homeDir: string; source: LocalCl
   return found;
 }
 
-/** Every skill on this computer. The cache's scan comes first, so later same-ID entries win as before.
- * @complexity O(directories read). */
+/** Every skill on this computer, first of two same-id skills winning its place in the list and the
+ * later one its value. The cache's scan comes first. @complexity O(directories read). */
 function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
   const found = localCliSkillSources.flatMap(source => cachedCliSkills({ homeDir, source }));
   found.push(...localCliSkillSources.flatMap(source => source.userSkillsDirectory
