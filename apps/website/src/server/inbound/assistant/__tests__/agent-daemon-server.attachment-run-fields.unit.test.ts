@@ -128,7 +128,7 @@ test("a staged attachment read failure closes the file and fails the run without
   const handle = await open(path, "r");
   t.after(() => handle.close());
   const opens: unknown[] = [], preparations: unknown[] = [], closed: string[] = [];
-  const { resolve, calls } = resolver({
+  const { resolve } = resolver({
     claim: async () => ({ batchDirectory: directory, attachments: [{ path, name: "document.bin", kind: "file" }] }),
     prepare: async ({ refs, read }, options) => {
       preparations.push({ refs, options });
