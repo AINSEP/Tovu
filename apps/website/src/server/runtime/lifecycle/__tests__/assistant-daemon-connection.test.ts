@@ -140,7 +140,10 @@ test("a latched failure retains its code while exposing the current readiness re
       ensureReady: async () => { throw Object.assign(new Error(reason), { refusalReason: reason }); },
     });
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, action: "Retry your message. If it keeps failing, restart the site.", errorId: "ERR-0000-0000-0000-0000" });
+    assert.deepEqual(capture.jsonBody, {
+      error: "The assistant stopped unexpectedly.", code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode,
+      action: "Copy the error ID and report the problem.", errorId: "ERR-0000-0000-0000-0000",
+    });
   } finally { clearAssistantDaemonFailure(); }
 });
 
