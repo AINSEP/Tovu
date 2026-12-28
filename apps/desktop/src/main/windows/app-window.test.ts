@@ -124,7 +124,8 @@ test("the boundary is the loaded URL's parsed origin, not a string prefix", () =
   assert.equal(fake.navigate("http://127.0.0.1:4568/admin"), true, "another port is another origin");
   assert.deepEqual(fake.popup("https://example.com/"), { action: "deny" });
   assert.ok(opened.includes("https://example.com/"), "a foreign http(s) popup goes to the OS browser");
-  assert.ok(opened.includes(`${APP}@evil.example/admin`), "a foreign navigation goes to the OS browser");
+  assert.ok(opened.includes("http://127.0.0.1:4568/admin"), "a foreign navigation goes to the OS browser");
+  assert.equal(opened.includes(`${APP}@evil.example/admin`), false, "a URL carrying credentials goes nowhere");
 });
 
 test("same-origin hosted sign-ins leave the app window through the dedicated browser handoff", () => {
