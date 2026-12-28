@@ -11,8 +11,8 @@ import { pageBodyT } from "./page-body-i18n";
  * themselves (`PAGE_EDITOR_DICT`, `SCRIPT_BLOCK_DICT`, markup and control copy) live in that module.
  */
 
-/** Copy for a page whose text is read-only here, and for converting it. It describes this app's host
- *  screen, so it is not in the package's page editor dictionary. */
+/** Copy for this app's notices above the page editor: a read-only page, converting it, and theme
+ *  styles that did not load. It describes the host screen, so it is not in the package's page editor dictionary. */
 export const PAGE_BODY_MESSAGES = {
   readOnly: "This page was saved in the older document format, so its text can't be edited here. Convert it to an HTML page to edit it. Until then, Save changes only the title, URL and status.",
   convert: "Convert to HTML to edit",
@@ -22,6 +22,7 @@ export const PAGE_BODY_MESSAGES = {
   saveFirst: "Save your other changes before converting.",
   changedElsewhere: "This page was changed somewhere else, so it was not converted. The latest version is shown now.",
   failed: "Converting this page failed. Check the preview before saving.",
+  stylesFailed: "The theme's styles could not be loaded, so this editor may not look like the published page. Reload to try again.",
 } as const;
 
 const PAGE_BODY_KEYS = new Set<string>(Object.values(PAGE_BODY_MESSAGES));

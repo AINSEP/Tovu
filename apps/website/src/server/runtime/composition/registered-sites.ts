@@ -1,6 +1,8 @@
 /** Shared local-host policy and registered source discovery; never boot or repair another site. */
 import fs from "node:fs";
 import path from "node:path";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import type { SitesWorkspace } from "#src/platform/site-dir/sites-home";
 import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
@@ -48,8 +50,13 @@ function readRegisteredEntries({ workspace }: { workspace: SitesWorkspace }, _op
       const dir = fs.realpathSync(entry.path);
       if (!fs.statSync(dir).isDirectory() || dir.split(path.sep).includes("site-trash")) continue;
       const meta = readSiteMetaJson({ siteDir: dir });
+      // The shared reader answers nothing for a broken file; parse it again only to name why.
+      if (!meta) JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8"));
       if (typeof meta?.siteId === "string" && meta.siteId) entries.push({ siteId: meta.siteId, name: entry.name, dir, registeredId: entry.id });
-    } catch { /* Missing/unreadable folders are unavailable choices, never repaired here. */ }
+    } catch (error) {
+      // Left out, never repaired here. Without an id it cannot be listed as a source.
+      reportSkipped({ name: entry.name, error });
+    }
   }
   return entries;
 }
@@ -63,5 +70,12 @@ function hasSeparateDatabase({ source, workspace, targetFile }: {
     // Folder identities alone cannot detect a symlink/hardlink to the live target database.
     const a = fs.statSync(sourceFile), b = fs.statSync(targetFile);
     return a.dev !== b.dev || a.ino !== b.ino;
-  } catch { return false; }
+  } catch (error) {
+    reportSkipped({ name: source.name, error });
+    return false;
+  }
+}
+
+function reportSkipped({ name, error }: { name: string; error: unknown }, _options = {}): void {
+  console.warn(`[registered-sites] Site '${name}' was left out: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
 }

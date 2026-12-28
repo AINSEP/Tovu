@@ -96,3 +96,17 @@ test('L058b a missing target folder still propagates its canonicalization error'
   fs.rmSync(f.targetSiteDir, { recursive: true });
   assert.throws(() => f.list(), { code: 'ENOENT' });
 });
+
+test('a site left out because it cannot be read is logged with the cause', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const f = fixture({ t });
+  const corrupt = f.add({ id: 'corrupt' });
+  fs.writeFileSync(path.join(corrupt, '.site-meta.json'), '{');
+  const missing = f.add({ id: 'missing' });
+  fs.rmSync(missing, { recursive: true });
+  assert.deepEqual(f.list(), []);
+  const lines = warn.mock.calls.map(call => String(call.arguments[0]));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /'corrupt'.*JSON/s);
+  assert.match(lines[1]!, /'missing'.*ENOENT/s);
+});
