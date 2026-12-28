@@ -27,7 +27,8 @@ import {
 
 export interface RunInitCommandInput {
   dir: string;
-  /** Explicit password; defaults to the starter password for local sites. */
+  // The default described below applies to local initialization only.
+  /** Explicit password; defaults to tovu-dev. Never read from the parent environment. */
   adminPassword?: string;
   /** Desktop's private stdin envelope: { adminPassword, agentPluginTokens? }. */
   createInputStdin?: boolean;
