@@ -17,6 +17,7 @@ import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { RedirectRecord } from "@jini-ai/cms/redirects";
 import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { startTestServer } from "../../../server/__tests__/helpers/http-test-server.js";
 import { createCommerceSiteTestApp } from "#src/server/inbound/public-http/routes/site/__tests__/commerce-site-app";
 import { useSiteChatBuild } from "#src/server/inbound/public-http/http/site/__tests__/site-chat.fixture";
@@ -1236,6 +1237,21 @@ test("exportSite: --base-path does not double-prefix a redirect target that alre
   if (!succeeded) throw new Error("expected /already-prefixed-redirect in routes.succeeded");
   assert.match(succeeded.data, /content="0; url=\/my-repo\/welcome"/, "a target already carrying the base path must be left as-is");
   assert.equal(succeeded.data.includes("/my-repo/my-repo/"), false, "must never double-prefix a value that already starts with the base path");
+});
+
+test("exportSite: published posts still export when the site has turned its theme off", async (t) => {
+  const outputDir = makeTmpOutputDir();
+  t.after(() => rmSync(outputDir, { recursive: true, force: true }));
+  const routeDeps = createRouteDeps();
+  await routeDeps.presentationRepo.save({
+    workspaceId: routeDeps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: routeDeps.clock.nowIso(),
+  });
+
+  const report = await exportSite({ routeDeps, outputDir, publicUrl: PUBLIC_URL });
+
+  assert.ok(report.routes.succeeded.some((route) => route.path === "/welcome" && route.kind === "post"));
+  assert.match(readFileSync(path.join(outputDir, "welcome", "index.html"), "utf8"), /Welcome to Tovu/);
+  assert.deepEqual(report.unreferencedThemeFiles, []);
 });
 
 test("exportSite: unreferencedThemeFiles is empty when no active theme was resolved", async (t) => {
