@@ -3,6 +3,7 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { resolveBatchableTools } from "../../batch-tool-inputs.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../../features/media/large-upload-routing-copy.js";
+import { withMediaDescriptionGuidance } from "../../media-description-guidance.js";
 import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../../content-read-tool.js";
 
 // In the full assembly each read card is collapsed, so the production rewrite points every retired
@@ -10,7 +11,8 @@ import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../.
 export const pointRetiredReadsAtCards = createRetiredReadToolIdRewriter({ retiredIds: new Set(RETIRED_READ_TOOL_TO_CARD.keys()) });
 
 /** What the assembly publishes for a catalog entry: the entry itself, plus `items` when the tool is
- *  batchable by default. Media upload also gets the host routing notice before batching.
+ *  batchable by default. Before batching, media upload gets the host routing notice and then the
+ *  image tools get the description guidance, the order the assembly applies them.
  * The descriptor is derived with the real `resolveBatchableTools`/`batchDescriptorFor`.
  *  The entry's `{{read:<entity>}}` references are resolved with the host's `contentReadVocabulary`, as every
  *  Tovu registration passes it (Jini catalogs name no host tool, guard R5), and retired read ids are
@@ -25,6 +27,7 @@ export function publishedCatalogDescriptor(
   const source = { ...registration, descriptor: catalog };
   const rewritten = readsCollapsed ? pointRetiredReadsAtCards(source) : source;
   const routed = withLargeUploadRouting({ registration: rewritten, routingText: LARGE_UPLOAD_ROUTING });
-  const [tool] = resolveBatchableTools({ registrations: [routed] });
-  return tool ? batchDescriptorFor({ descriptor: routed.descriptor, tool }) : routed.descriptor;
+  const documented = withMediaDescriptionGuidance({ registration: routed });
+  const [tool] = resolveBatchableTools({ registrations: [documented] });
+  return tool ? batchDescriptorFor({ descriptor: documented.descriptor, tool }) : documented.descriptor;
 }
