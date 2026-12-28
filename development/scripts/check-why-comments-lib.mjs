@@ -5,75 +5,13 @@
  * file of this repo or the configured sibling repos. Every collaborator (git, file reads) is
  * injected so the unit tests need no real repository.
  */
-import { createHash } from 'node:crypto';
-import { extractComments } from './check-why-comments-lexer.mjs';
+import { classifyBlock, extractComments, normalizeText } from '@jini-ai/devops/host-checks';
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
-const DIRECTIVE_LINE = /^(eslint(-[a-z]+)*\b|@ts-(ignore|expect-error|nocheck|check)\b|istanbul\s|c8\s|v8\s|prettier-ignore\b|@?vitest-environment\b|@jest-environment\b|biome-ignore\b|#(end)?region\b|\/\s*<reference\b|#?\s?sourceMappingURL=|@preserve\b|@vite-ignore\b|webpack[A-Z]\w*:|jscpd:|knip:)/i;
-const LICENSE_TEXT = /\b(copyright|spdx-license-identifier|licensed under|all rights reserved|permission is hereby granted)\b/i;
-const CODE_LINE = [
-  /^(const|let|var)\s+[\w${[]+\s*(=|:|;)/,
-  /^import\s.+\sfrom\s|^import\s*['"{]/,
-  /^export\s+(const|let|function|async|default|class|type|interface|enum|\{|\*)/,
-  /^(if|for|while|switch|catch)\s*\(/,
-  /^return\b.*;$|^return\s*[([{<]/,
-  /^(await|throw new)\s/,
-  /^[})\]]+[;,)]*$/,
-  /^[\w$.[\]]+\(.*\)[;,]?$/,
-  /[;{]$|=>\s*\{?$|^\}\)?;$/,
-];
-const MIN_WORDS = 4;
 const PREFIX_KEY = 12;
 const SHINGLE_WORDS = 3;
 // A comment edited in place keeps most of its words; one that lost a sentence does not.
 const EDIT_CONTAINMENT = 0.75;
-
-/** Strips comment markers per line and returns the readable lines of a raw comment block. */
-export function commentLines(raw) {
-  return raw
-    .split('\n')
-    .map(line => line.replace(/^\s*(\/\*+|\*+\/|\/\/+|\*+(?!\/))/, '').replace(/\*+\/\s*$/, '').trim());
-}
-
-/** Lowercase, marker-free, whitespace-collapsed text: rewrapping or re-indenting a comment never changes it. */
-export function normalizeText(text) {
-  return text
-    .replace(/^[ \t]*\*+(?!\/)/gm, ' ')
-    .replace(/\/\*+|\*+\/|\/\/+/g, ' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function blockId(normalized) {
-  return createHash('sha1').update(normalized).digest('hex').slice(0, 12);
-}
-
-function looksLikeCode(lines) {
-  const filled = lines.filter(Boolean);
-  if (filled.length === 0) return false;
-  const code = filled.filter(line => CODE_LINE.some(pattern => pattern.test(line))).length;
-  return code / filled.length >= 0.5;
-}
-
-function wordCount(normalized) {
-  return normalized.split(' ').filter(token => /[a-z0-9]/.test(token)).length;
-}
-
-/**
- * Returns the block's identity, or the reason it is exempt from the rule.
- * @returns {{skip: string} | {normalized: string, id: string}}
- */
-export function classifyBlock(raw) {
-  const lines = commentLines(raw);
-  const kept = lines.filter(line => !DIRECTIVE_LINE.test(line));
-  if (kept.join(' ').trim() === '') return { skip: 'directive' };
-  if (LICENSE_TEXT.test(kept.join(' '))) return { skip: 'license' };
-  const normalized = normalizeText(kept.join('\n'));
-  if (wordCount(normalized) < MIN_WORDS) return { skip: 'label' };
-  if (looksLikeCode(kept)) return { skip: 'commented-out code' };
-  return { normalized, id: blockId(normalized) };
-}
 
 function startFile(files) {
   const file = { oldPath: undefined, ranges: [], added: [], inHunk: false };
