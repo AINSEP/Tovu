@@ -57,6 +57,15 @@ function parseSlots({ value }: { value: JsonValue | undefined }, _optional = {})
   return Object.keys(slots).length > 0 ? slots : undefined;
 }
 
+/** Accept one catalog id so a manifest cannot select a source outside the catalog. */
+function parseTemplateParent({ value }: { value: JsonValue | undefined }): Pick<ThemeManifest, "templateParent"> {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_-]+$/.test(value)) {
+    throw new Error("theme.json templateParent must be a bundled theme id");
+  }
+  return { templateParent: value };
+}
+
 /**
  * Build a {@link ThemeManifest} from `theme.json`'s already-parsed, already-object-checked
  * contents — pure field-by-field shaping, no validation (see {@link validateManifestCrossFields}
@@ -88,6 +97,7 @@ function parseRawManifestFields({ raw, id, scripts }: { raw: Readonly<JsonObject
     // retired spelling simply loads with no templates, same as one that never declared any —
     // `check:embed-marker-drift` is what catches a manifest that needed converting, not this parse.
     templates,
+    ...parseTemplateParent({ value: raw.templateParent }),
     templateFor: parseTemplateFor({ onInvalid: rejectTemplateFor, value: raw.templateFor, templates }),
     publishedPages: parseOptionalStringArray({ value: raw.publishedPages }),
     modes: parseOptionalStringArray({ value: raw.modes }),

@@ -359,3 +359,23 @@ test("the agent daemon's composition (client) never starts the sweep", async () 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a PGlite startup with stale storage settings refuses the retained source after a move", async (t) => {
+  const dir = mkSiteDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dataDir = path.join(dir, PGLITE_DATA_DIR_NAME);
+  fs.mkdirSync(dataDir);
+  fs.writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify({ storage: { kind: "postgres", secretRef: "site" } }));
+
+  await assert.rejects(openSiteStore({
+    storage: { kind: "pglite" },
+    dbPath: path.join(dir, "content.db"),
+    chatDbPath: path.join(dir, "chat.db"),
+    role: "owner",
+  }), {
+    name: "StorageNotAvailableError",
+    message: "Site storage moved to Postgres during startup. Restart to load the current storage settings.",
+  });
+  assert.equal(fs.existsSync(path.join(dataDir, "tovu-owner.pid")), false);
+  assert.equal(fs.existsSync(path.join(defaultPgliteSocketDir({ dataDir }), PGLITE_SOCKET_FILE)), false);
+});
