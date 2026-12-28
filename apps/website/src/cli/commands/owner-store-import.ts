@@ -95,13 +95,22 @@ function reserveEntry({ row, ids, labels }: { row: PlannedEntry; ids: Set<string
   }
 }
 
+/** The vault keeps a masked last-four and length only when it is handed the token itself. Without
+ * them a saved key never matches the same key saved from another site, which then stores a duplicate.
+ */
+export function tokenHint({ payload }: { payload: unknown }, _optional = {}): { hintToken?: string } {
+  const token = (payload as { token?: unknown } | null | undefined)?.token;
+  // Provider-state payloads nest their secrets and have no single token to mask.
+  return typeof token === "string" ? { hintToken: token } : {};
+}
+
 async function applyEntry({ row, target }: { row: PlannedEntry; target: ProjectTarget }): Promise<void> {
   const { entry, item } = row;
   try {
     // These are insert-only, non-default writes. A rejected row has no other rows to undo.
     await target.vault.put({ id: entry.id, kind: entry.kind, ownerKey: entry.ownerKey, binding: entry.binding,
       provider: entry.provider, label: entry.label, meta: entry.meta, payload: entry.payload, isDefault: false,
-      expectedRevision: null, workspaceId: target.workspaceId, principalId: null });
+      expectedRevision: null, workspaceId: target.workspaceId, principalId: null, ...tokenHint({ payload: entry.payload }) });
     row.item = { ...item, status: "imported" };
   } catch (error) {
     if (!(error instanceof VaultError)) throw error;
