@@ -91,7 +91,7 @@ test("export: dropped references are printed as warnings without failing a compl
   assert.equal(closed, true);
   assert.deepEqual(warnings, [
     "tovu export: warning: dropped href on /: /missing (not-exported)\n",
-    "tovu export: warning: dropped action on /contact: /api/contact (needs-server)\n",
+    "tovu export: warning: dropped action on /contact: /api/contact (needs-server). This route will not work on a static host.\n",
   ]);
 });
 
