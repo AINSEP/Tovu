@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { agentPluginActivations, isAgentPluginEnabled } from "../../activation-effects.js";
+import { agentPluginActivations } from "../../activation-effects.js";
+import { isAgentPluginEnabled } from "../../lifecycle.js";
 
 test("the token and tool entry gate follows saved activation changes and fails closed on an unreadable ledger", async t => {
   const workspaceRoot = await mkdtemp(path.join(tmpdir(), "agent-plugin-activation-effects-"));

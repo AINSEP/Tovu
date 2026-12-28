@@ -88,7 +88,7 @@ Transport decision: **in-process projection**. The serving site hosts both the h
 leave the process; a relay through the federated emitter and durable run events would add a transport
 extension and no authority. `routine-approval-observer.ts` tracks runs the run handler accepted
 (`track`/`untrack`), and human-confirm's optional `approvalReceiptsFor` port hands the exchange its
-`onApprovalReceipt` plus `restorable: false` for those runs only. `classify-routine-approval.ts` binds
+`onApprovalReceipt` plus `restorable: false` for those runs only. Jini's `classifyApprovalEvent` binds
 each receipt to the workspace, principal, accepted message/attempt and exchange id. The observer only
 calls `setApproval`: it never answers a card, calls a tool or restores an invocation. `approved` means
 "owner said yes", not that the effect ran. A closed routine invocation is not restarted by a late

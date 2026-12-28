@@ -1,6 +1,5 @@
 import type { ApprovalReceiptObserver, ToolExecutionContext } from "@jini-ai/core";
-import type { RoutineRun } from "@jini-ai/daemon";
-import { classifyApprovalEvent, type ApprovalEvent, type ApprovalProjection, type TrackedRoutineRun } from "./classify-routine-approval.js";
+import { classifyApprovalEvent, type ApprovalEvent, type ApprovalProjection, type RoutineRun, type TrackedRoutineRun } from "@jini-ai/daemon";
 
 /**
  * @file Observe-only projection of federated approval onto the routine run row (P3-T3.T).

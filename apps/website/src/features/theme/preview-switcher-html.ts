@@ -1,11 +1,10 @@
-import { escapeRegExpLiteral } from "./literal-regexp.js";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterMap } from "parse5";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml, escapeRegExp } from "@jini-ai/core/text";
 import type { PreviewSwitcher } from "./preview-switcher.js";
 
 // Navigation keeps its case-sensitive asset exclusions; refresh uses a separate case-folded policy.
-const PREVIEW_NAVIGATION_EXCLUSIONS = new RegExp(`^/(?:_themes|theme-assets|m|${[...RESERVED_SEGMENTS].map((text) => escapeRegExpLiteral({ text })).join("|")}|agent-icons)(?:/|$)`);
+const PREVIEW_NAVIGATION_EXCLUSIONS = new RegExp(`^/(?:_themes|theme-assets|m|${[...RESERVED_SEGMENTS].map((text) => escapeRegExp({ text })).join("|")}|agent-icons)(?:/|$)`);
 
 interface PreviewPage {
   html: string; config: PreviewSwitcher; activeThemeId: string; currentThemeId: string;

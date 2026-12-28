@@ -2,6 +2,7 @@ import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-po
 import type { getEffective, SettingsRepoPort } from "@jini-ai/core/settings";
 import { readPickedFolders } from "./run-page-context.js";
 import { redactUserText } from "@jini-ai/chat/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
 function redactChatText({ text }: { text: string }, _optional = {}) {
@@ -28,8 +29,9 @@ function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unkn
 function parseAdminRunEnvelope({ contextRef }: { contextRef: string }, _options = {}): Record<string, unknown> {
   let envelope: unknown;
   try { envelope = JSON.parse(contextRef); } catch { throw new Error("The run context must be a JSON object."); }
-  if (typeof envelope !== "object" || envelope === null || Array.isArray(envelope)) throw new Error("The run context must be a JSON object.");
-  return { ...envelope } as Record<string, unknown>;
+  const candidate = { value: envelope };
+  if (!isNonArrayRecord(candidate)) throw new Error("The run context must be a JSON object.");
+  return { ...candidate.value };
 }
 
 /** Tovu's prompt envelope is durable before daemon parsing; sanitize it before lifecycle acceptance.

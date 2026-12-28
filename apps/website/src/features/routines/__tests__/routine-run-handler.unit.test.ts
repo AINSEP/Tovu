@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { RoutineRun } from "@jini-ai/daemon";
-import { CODEX_ROUTINE_REFUSAL, chooseRoutineAgent, collapseSummary, createRoutineRunHandler, type RoutineRunHandlerRequired } from "../routine-run-handler.js";
+import { CODEX_ROUTINE_REFUSAL, chooseRoutineAgent, createRoutineRunHandler, type RoutineRunHandlerRequired } from "../routine-run-handler.js";
+import { collapseSummary } from "@jini-ai/daemon";
 
 /**
  * @file The routine run handler against fakes: the acceptance seam, chat history, the agent list and

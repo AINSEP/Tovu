@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemorySettingsRepo } from "@jini-ai/core/settings";
 import { approvalText } from "#src/contracts/core/approval-i18n";
-import {
-  contributeRoutineTools, ROUTINE_CREATE_TOOL_ID, ROUTINE_DELETE_TOOL_ID, ROUTINE_LIST_TOOL_ID, ROUTINE_SET_ENABLED_TOOL_ID,
-} from "#src/features/routines/routine-tool-registrations";
+import { ROUTINE_CREATE_TOOL_ID, ROUTINE_DELETE_TOOL_ID, ROUTINE_LIST_TOOL_ID, ROUTINE_SET_ENABLED_TOOL_ID } from "@jini-ai/daemon";
+import { contributeRoutineTools } from "#src/features/routines/routine-tool-registrations";
 import { surfacesWithReceipts } from "#src/assistant/admin-command-surface";
 import type { AssistantRoutinesHandle } from "../assistant-routines.js";
 import { servingRoutineToolOptions, settingsLocaleFor } from "../serving-routine-tools.js";

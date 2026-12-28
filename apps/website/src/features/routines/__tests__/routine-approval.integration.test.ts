@@ -6,7 +6,7 @@ import { createInMemoryRoutineStore } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
 import { type HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { classifyApprovalEvent } from "../classify-routine-approval.js";
+import { classifyApprovalEvent } from "@jini-ai/daemon";
 import { createRoutineApprovalObserver } from "../routine-approval-observer.js";
 
 /**

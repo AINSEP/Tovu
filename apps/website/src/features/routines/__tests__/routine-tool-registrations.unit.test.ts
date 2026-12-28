@@ -10,7 +10,8 @@ import { nativeToolMetadata } from "../../../contracts/core/tool-metadata/index.
 import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { installFirstPartyToolContributors } from "../../../server/runtime/composition/tool-catalog-manifest.js";
-import { contributeRoutineTools, createRoutineToolDiscovery, ROUTINE_TOOL_COPY } from "../routine-tool-registrations.js";
+import { createRoutineToolDiscovery } from "@jini-ai/daemon";
+import { contributeRoutineTools, ROUTINE_TOOL_COPY } from "../routine-tool-registrations.js";
 
 /**
  * @file Routine tools over the serving-site federation (P3-T4.T). The tools are thin: the site's

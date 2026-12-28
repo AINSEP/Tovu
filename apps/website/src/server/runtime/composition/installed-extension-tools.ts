@@ -27,7 +27,7 @@ import { RETIRED_PLUGIN_REPLACEMENTS, toAgentPluginToolId } from "#src/features/
 import { registerEnabledPluginCapabilityTools } from "#src/features/plugin-runtime/capability-tool-registrations";
 import { registerInstalledSkillTools } from "@jini-ai/agentic/skills/site/tool-registrations";
 import { registerAgentPluginExecutableTools } from "#src/features/agent-plugins/executable-tools/register";
-import { isAgentPluginEnabled } from "#src/features/agent-plugins/activation-effects";
+import { isAgentPluginEnabled } from "#src/features/agent-plugins/lifecycle";
 import { agentPluginToolApproval } from "#src/features/agent-plugins/update-approval";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
