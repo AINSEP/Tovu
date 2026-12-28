@@ -89,7 +89,7 @@ test("installs with no confirmation card, through the same installer with the pr
     installed: true, enabled: false,
     plugin: { id: "faq-blocks", name: "FAQ Blocks", version: "1.2.0", tier: "tier-3" },
     warning: "This plugin runs code with full access to this computer and every site on it.",
-    note: "Installed FAQ Blocks 1.2.0. It is OFF in every workspace; turn it on with plugins_set_enabled (family 'site-runtime') if the user wants it on.",
+    note: "Installed FAQ Blocks 1.2.0. It is OFF in this workspace.",
   });
 });
 
