@@ -244,6 +244,7 @@ test('useCreateSitePluginTokens: hidden services are never requested and never s
 });
 
 test('useCreateSitePluginTokens: no bridge method, a rejecting bridge, or a late reply all offer nothing', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
   const empty = {};
   const rejecting = { listTokenSignInPlugins: async (): Promise<readonly TokenSignInPlugin[]> => { throw new Error('IPC down'); } };
   const none = renderHook(t, () => useCreateSitePluginTokens({}, { getBridge: reader(empty) }));
@@ -259,6 +260,8 @@ test('useCreateSitePluginTokens: no bridge method, a rejecting bridge, or a late
   await act(async () => { reply([supabase]); });
   await settle();
   for (const hook of [none, offline, failing, late]) assert.deepEqual(hook.current().plugins, []);
+  assert.equal(errors.mock.callCount(), 1, 'the rejecting bridge logs once');
+  assert.match(String(errors.mock.calls[0]?.arguments[1]), /IPC down/, 'the log retains the bridge failure reason');
 });
 
 test('useCreateSitePluginTokens: services shown later are requested then, and hiding them again asks nothing more', async (t) => {

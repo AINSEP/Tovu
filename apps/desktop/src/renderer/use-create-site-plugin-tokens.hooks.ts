@@ -1,5 +1,6 @@
 import { tokensForCreate, titleCaseFromPluginId, type TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CreateSiteInput, CreatedSiteRecord } from '../contracts/project.js';
 import { runnerInventoryBridge, type RunnerInventoryBridge } from './runner-api.js';
@@ -66,7 +67,7 @@ export function useCreateSitePluginTokens(
         if (live) setPlugins(found);
       })
       // Main already turns a failure into `[]`; this covers a bridge that rejects anyway.
-      .catch((error: unknown) => console.error("[create-site] Could not load sign-in services", describeErrorForLog({ err: error })));
+      .catch((error: unknown) => console.error("[create-site] Could not load sign-in services", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)));
     return () => {
       live = false;
     };

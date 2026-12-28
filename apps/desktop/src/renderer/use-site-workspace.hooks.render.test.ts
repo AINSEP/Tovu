@@ -232,8 +232,7 @@ test('a parked route applies its saved scroll and reports an unexpected guest fa
   assert.match(scripts[0]!, /inner\.scrollTop = 59/);
   assert.equal(logs.length, 1);
   assert.equal(logs[0]![0], '[live-views] Could not restore scroll position');
-  // The log line names only the error class: guest error text is never copied into logs.
-  assert.deepEqual(logs[0], ['[live-views] Could not restore scroll position', 'Error']);
+  assert.match(String(logs[0]![1]), /Error: Scroll evaluation refused/, 'the diagnostic retains the failure reason');
   act(() => { guest.dispatchEvent(new window.Event('did-finish-load')); });
   await settle();
   assert.equal(scripts.length, 1);
