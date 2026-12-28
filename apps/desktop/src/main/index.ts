@@ -828,6 +828,11 @@ function hideAppWhileQuitting(): void {
   }
 }
 
+function trackFailureRecordShutdown(): void {
+  if (!desktopFailureRecords) return;
+  observed({ promise: pendingTeardowns.track({ promise: desktopFailureRecords.close() }) });
+}
+
 function forceExitAfterQuitDeadline(): void {
   console.error(`[tovu-desktop] Quit cleanup did not finish within ${QUIT_DEADLINE_MS / 1000} seconds. Tovu is closing without waiting for the remaining shutdown tasks.`);
   app.exit(1);
@@ -858,7 +863,7 @@ app.on("before-quit", (event) => {
   if (quitPhase === "idle") {
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
-    if (desktopFailureRecords) observed({ promise: pendingTeardowns.track({ promise: desktopFailureRecords.close() }) });
+    trackFailureRecordShutdown();
     pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
     pendingTeardowns.track({ promise: desktopMcpHttp.close({}) });
     // An import in progress would otherwise finish creating its site after the app is gone.
