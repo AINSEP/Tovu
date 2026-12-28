@@ -1,4 +1,4 @@
-import { escapeRegExpLiteral } from "./literal-regexp.js";
+import { escapeRegExp } from "@jini-ai/core/text";
 import { formatTokenCss, injectColorMode } from "./static-asset-contract.js";
 import { STATIC_PORTABILITY_INDEX_FILENAME } from "./theme-file-policy.js";
 import { writeFileSync } from "node:fs";
@@ -108,7 +108,7 @@ function injectTokenStyleBlock({ html, theme }: { html: string; theme: Discovere
   /** Escapes a string for literal use inside a `RegExp` — `resolveThemeLayout`'s two possible
    *  `stylesheetPath` values (`css/theme.css`, `css/styles.css`) both contain a `.`, which is
    *  otherwise a "match any character" wildcard rather than a literal dot. */
-  const linkPattern = new RegExp(`<link rel="stylesheet" href="${escapeRegExpLiteral({ text: stylesheetPath })}" />`);
+  const linkPattern = new RegExp(`<link rel="stylesheet" href="${escapeRegExp({ text: stylesheetPath })}" />`);
   return html.replace(linkPattern, (match) => `<style>\n${formatTokenCss({ darkEntries: Object.entries(theme.tokens), lightEntries: Object.entries(theme.tokensLight) })}\n</style>\n${match}`);
 }
 
