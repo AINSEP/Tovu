@@ -17,6 +17,7 @@ import { resolveAdminDevProxyUrl } from "../../admin-dev-proxy.ts";
 import { attachRunningSite, rememberSharedSiteOpen, type createSitesWorkspace } from "../../shared-sites.ts";
 import { siteChildRegistry, registryDirPath, agentServiceRegistryPath } from "../../site-child-registry.ts";
 import { armDesktopOwnerSignIn, redeemBootSession, sitePartition, ensureSiteSession } from "../../desktop-auth.ts";
+import type { LocalPreference } from "../../desktop-local-preferences.ts";
 import { createDesktopLocalAccess } from "../../local-access.ts";
 import { DESKTOP_MCP_URL_ENV, DESKTOP_MCP_TOKEN_ENV } from "../../sites-mcp-identity.ts";
 import { createDesktopAgentService } from "../../desktop-agent-service.ts";
@@ -36,9 +37,10 @@ type SiteLifecycle = ReturnType<typeof registerSiteIpcHandlers>;
  * republished when this instance attaches to another main's server.
  */
 export function createDesktopCapability(
-  { desktopReporter, desktopOperations, projectsPath, preferencePath, desktopSiteUi, siteLifecycle, desktopPartitions }: {
+  { desktopReporter, desktopOperations, projectsPath, preferencePath, preferenceChanged, desktopSiteUi, siteLifecycle, desktopPartitions }: {
     desktopReporter: ErrorReporter; desktopOperations: Pick<ObservabilityPort, "trackOperation">;
     projectsPath: string; preferencePath: string; desktopSiteUi: ReturnType<typeof createDesktopSiteUi>;
+    preferenceChanged: (required: { key: LocalPreference; enabled: boolean }) => void;
     siteLifecycle: () => SiteLifecycle | undefined; desktopPartitions: Pick<DesktopPartitions, "beforeAddedRows">;
   },
   _optional = {},
@@ -46,7 +48,7 @@ export function createDesktopCapability(
   const localAccess = createDesktopLocalAccess({ preferencePath });
   const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
     reporter: desktopReporter, identityOperations: desktopOperations,
-    projectsPath,
+    projectsPath, preferencePath, preferenceChanged,
     siteRef: desktopSiteUi.siteRef,
     readSiteState: ({ row }) => siteLifecycle()?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
     readScreen: desktopSiteUi.readScreen,
@@ -72,6 +74,7 @@ interface SiteServingPorts {
   sharedSites: ReturnType<typeof createSitesWorkspace>;
   capturePool: ReturnType<typeof createElectronUrlCapturePool>;
   productState: DesktopProductState;
+  localFailureRecords: boolean;
   baseToolchainEnv: Record<string, string> | undefined;
   openSites: OpenSites;
   siteThemePreviews: ReturnType<typeof createSiteThemePreviewSubscriptions>;
@@ -107,7 +110,7 @@ export function createDesktopSiteServing(ports: SiteServingPorts, _optional = {}
     desktopMcpEnv: () => desktopMcpHttp.environment({}),
     connectDesktopMcp: ({ server }) => desktopMcpHttp.connectSite({ adminUrl: server.adminUrl, onExit: ({ listener }) => server.onExit({ listener }) }),
     startServer: (input) => startTovuServer({ ...input, mirror: desktopLog.mirror({ source: "site" }),
-      isPackaged: app.isPackaged, productTelemetry: productState.product.launch, repoRoot: payloadRoot }),
+      isPackaged: app.isPackaged, localFailureRecords: ports.localFailureRecords, productTelemetry: productState.product.launch, repoRoot: payloadRoot }),
     baseToolchainEnv: ports.baseToolchainEnv,
     recordSiteOpened: ({ registryPath, row }) => siteChildRegistry.recordOpened({ registryDir: registryPath, row }),
     now: Date.now,

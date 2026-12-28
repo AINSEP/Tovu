@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
+import sharp from "sharp";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
+import { rewriteExportPhotoUrls } from "../photo-url-rewrite.js";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
-import { uploadMedia } from "@jini-ai/cms/media";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { exportSite } from "../site-exporter.js";
 import { rewriteMediaOriginalUrls as rewriteWithDeps, rewriteExportMediaResponse as rewriteResponseWithDeps } from "@jini-ai/devops/static-export/site/media-original-urls";
 import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "../media-url-bindings.js";
@@ -142,4 +145,46 @@ test('export never rewrites media URLs in article text, code, scripts or non-URL
   assert.equal(await rewriteMediaOriginalUrls({ body, deps }), inert + `<img src="${canonical}"><style>.x{background:url(${canonical})}</style><meta property="og:image" content="${canonical}">`);
   const response = new Response(old, { headers: { 'content-type': 'text/plain' } });
   assert.equal(await rewriteExportMediaResponse({ response, deps }), response);
+});
+
+test("export publishes photo renditions for legacy theme, CSS and social URLs", async t => {
+  const { deps } = await fixture();
+  deps.imageTransformer = new SharpImageTransformer();
+  await registerTransform({ deps: { transformRepo: deps.transformDefinitionRepo, clock: deps.clock, idGen: deps.idGen },
+    input: { workspaceId: deps.workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  const source = await sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } })
+    .jpeg().withExif({ IFD0: { Make: "Private camera" } }).toBuffer();
+  const { media } = await uploadMedia({
+    deps: { createHash, clock: deps.clock, idGen: deps.idGen, mediaRepo: deps.mediaRepo, blobRepo: deps.assetBlobRepo,
+      renditionRepo: deps.assetRenditionRepo, blobStore: deps.blobStore },
+    input: { workspaceId: deps.workspaceId, bytes: source, filename: "photo.jpg", contentType: "image/jpeg", createdByPrincipal: "test" },
+  });
+  const bare = `/m/${media.slug}/original`;
+  const version = media.source.sha256.slice(0, 12);
+  const canonical = `/m/${media.slug}/public.v1/image.webp?v=${version}`;
+  const app = express();
+  app.get("/", (_req, res) => res.type("html").send(`<html><head><meta property="og:image" content="${bare}.jpg"><link rel="stylesheet" href="/theme-assets/test/main.css"></head><body><img src="${bare}"></body></html>`));
+  app.get("/theme-assets/test/main.css", (_req, res) => res.type("css").send(`body{background:url(${bare}.v1/photo.jpg)}`));
+  app.use(createApp(deps));
+  const outputDir = mkdtempSync(path.join(tmpdir(), "tovu-photo-export-"));
+  t.after(() => rmSync(outputDir, { recursive: true, force: true }));
+  const report = await exportSite({ routeDeps: { ...deps, themes: [], listPublishedPosts: async () => ({ posts: [] }),
+    resolveStorefrontProducts: async () => [], createSiteApp: () => app }, outputDir, publicUrl: "https://export.example.test" });
+  assert.deepEqual(report.assets.failed, []);
+  for (const file of ["index.html", "theme-assets/test/main.css"]) {
+    const body = readFileSync(path.join(outputDir, file), "utf8");
+    assert.ok(body.includes(canonical), file);
+    assert.ok(!body.includes(bare), file);
+  }
+  const asset = report.assets.succeeded.find(({ outputFile }) => outputFile === canonical.slice(1).split("?")[0]);
+  assert.ok(asset);
+  const served = readFileSync(path.join(outputDir, asset.outputFile));
+  assert.notDeepEqual(served, source);
+  const metadata = await sharp(served).metadata();
+  assert.equal(metadata.format, "webp");
+  assert.equal(metadata.exif, undefined);
+  assert.equal(report.assets.succeeded.some(({ url }) => url.includes(bare)), false);
+  const sitemap = `<urlset><image:loc>https://example.test${bare}.jpg</image:loc><image:loc>https://other.test${bare}.jpg</image:loc></urlset>`;
+  assert.equal(await rewriteExportPhotoUrls({ body: sitemap, contentType: "application/xml", deps, origin: "https://example.test" }),
+    sitemap.replace(`https://example.test${bare}.jpg`, `https://example.test${canonical}`));
 });

@@ -72,6 +72,7 @@ const TOVU_ENV_GROUPS = {
     TOVU_CHAT_DB: optionalText({ description: "is the legacy chat database path." }),
     TOVU_CONTENT_DB: optionalText({ description: "is the content database path." }),
     TOVU_PLUGINS_DIR: optionalText({ description: "is the plugin install directory for an in-memory store." }),
+    TOVU_DESKTOP_FAILURE_RECORDS: optionalText({ description: "is the installed failure-recording preference for this launch." }),
     TOVU_RUNNING_APP: optionalText({ description: "names the app that launched this server." }),
     // The Postgres client's own TLS-mode input; when the host sets it, a saved connection string is
     // kept exactly as given instead of gaining Tovu's preferred connection settings.

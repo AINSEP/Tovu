@@ -15,7 +15,7 @@ export interface DesktopCopy {
   lastWindowQuit: { quitOne: string; quitMany: string; keepsOne: string; keepsMany: string; quit: string; keepInBackground: string; cancel: string };
   tabClose: { stopToo: string; keepRunning: string };
 }
-const COPY: Record<string, readonly [string, string, string, string, string]> & { en: readonly [string, string, string, string, string] } = {
+const COPY = {
   en: ['Settings', 'Automatically update Tovu', 'Could not save update preference', 'Restart', 'Restarting…'],
   es: ['Ajustes', 'Actualizar Tovu automáticamente', 'No se pudo guardar la preferencia de actualización', 'Reiniciar', 'Reiniciando…'],
   de: ['Einstellungen', 'Tovu automatisch aktualisieren', 'Update-Einstellung konnte nicht gespeichert werden', 'Neu starten', 'Neustart…'],
@@ -38,7 +38,10 @@ const COPY: Record<string, readonly [string, string, string, string, string]> & 
   hi: ['सेटिंग', 'Tovu को अपने आप अपडेट करें', 'अपडेट की प्राथमिकता सहेजी नहीं जा सकी', 'फिर से शुरू करें', 'फिर से शुरू हो रहा है…'],
   ur: ['ترتیبات', 'Tovu کو خودکار طور پر اپ ڈیٹ کریں', 'اپ ڈیٹ کی ترجیح محفوظ نہیں ہو سکی', 'دوبارہ شروع کریں', 'دوبارہ شروع ہو رہا ہے…'],
   bn: ['সেটিংস', 'Tovu স্বয়ংক্রিয়ভাবে আপডেট করুন', 'আপডেটের পছন্দ সংরক্ষণ করা যায়নি', 'পুনরায় চালু করুন', 'পুনরায় চালু হচ্ছে…'],
-};
+} satisfies Record<string, readonly [string, string, string, string, string]>;
+
+type DesktopLocale = keyof typeof COPY;
+const DESKTOP_LOCALES = Object.keys(COPY) as DesktopLocale[];
 
 const SITE_ERROR_COPY: Record<string, readonly [string, string, string, string, string, string]> & { en: readonly [string, string, string, string, string, string] } = {
   en: ['This folder is not a Tovu website. Choose the folder containing your website.', 'No Tovu website was found in this folder. Choose an existing website or use Create website.', 'This Tovu website is incomplete. Choose a complete website folder.', 'Cannot read this website folder. Check that it is available and that Tovu has permission to read it.', 'Could not add this website. Check the folder and try again.', 'Could not start this website. Try again or check its logs.'],
@@ -157,21 +160,21 @@ export function runtimeLocale(
   return nav == null ? 'en' : nav.language;
 }
 
-/** Preserve regional matching and Chinese-script fallback for this desktop's copy tables. */
 /** Exact (case-insensitive, `_` or `-`) row first, then the Chinese script/region mapping; any other
  *  tag goes through the shared resolver, whose base-language match sends a region with no row of its own
  *  to that language's row (`pt-PT` -> `pt-BR`) instead of a bare `pt` key that has none. */
-function desktopLocaleKey({ locale }: { locale: string }): string {
+function desktopLocaleKey({ locale }: { locale: string }): DesktopLocale {
   const normalized = locale.replace(/_/g, '-');
-  const exact = Object.keys(COPY).find(key => key.toLowerCase() === normalized.toLowerCase());
+  const exact = DESKTOP_LOCALES.find(key => key.toLowerCase() === normalized.toLowerCase());
   if (exact !== undefined) return exact;
   if (normalized.toLowerCase().startsWith('zh')) return /tw|hk|hant/i.test(normalized) ? 'zh-TW' : 'zh-CN';
-  return resolveSystemLocale({ languages: [normalized], supportedLocales: Object.keys(COPY) }, {}) ?? 'en';
+  const resolved = resolveSystemLocale({ languages: [normalized], supportedLocales: DESKTOP_LOCALES }, {});
+  return (resolved as DesktopLocale | null) ?? 'en';
 }
 
 export function desktopCopy({ locale }: { locale: string }, _optionalArgs = {}): DesktopCopy {
   const key = desktopLocaleKey({ locale });
-  const row = COPY[key] ?? COPY.en;
+  const row = COPY[key];
   const [settings, automaticUpdates, saveUpdateError, restart, restarting] = row;
   const [invalid, empty, incomplete, unreadable, add, start] = SITE_ERROR_COPY[key] ?? SITE_ERROR_COPY.en;
   const [title, devBody, otherBody, confirm, confirming] = STOP_CONFIRM_COPY[key] ?? STOP_CONFIRM_COPY.en;
@@ -181,4 +184,34 @@ export function desktopCopy({ locale }: { locale: string }, _optionalArgs = {}):
     stopConfirm: { title, devBody, otherBody, confirm, confirming },
     lastWindowQuit: { quitOne, quitMany, keepsOne, keepsMany, quit, keepInBackground, cancel },
     tabClose: { stopToo, keepRunning } };
+}
+
+const LOCAL_PREFERENCES_COPY: Record<DesktopLocale, readonly [string, string, string, string]> = {
+  en: ["Desktop automation (next launch)", "Keep local failure records (next launch)", "Could not save desktop setting", "Try changing the setting again after checking that Tovu can write its preferences."],
+  es: ["Automatización del escritorio (próximo inicio)", "Guardar errores localmente (próximo inicio)", "No se pudo guardar el ajuste", "Comprueba que Tovu pueda guardar sus preferencias y vuelve a intentarlo."],
+  de: ["Desktop-Automatisierung (ab dem nächsten Start)", "Fehlerprotokolle lokal speichern (ab dem nächsten Start)", "Desktop-Einstellung konnte nicht gespeichert werden", "Prüfe, ob Tovu seine Einstellungen speichern kann, und versuche dann erneut, die Einstellung zu ändern."],
+  it: ["Automazione del desktop (dal prossimo avvio)", "Conserva i registri degli errori in locale (dal prossimo avvio)", "Impossibile salvare l’impostazione del desktop", "Verifica che Tovu possa salvare le sue preferenze, poi riprova a modificare l’impostazione."],
+  "zh-CN": ["桌面自动化（下次启动生效）", "保留本地故障记录（下次启动生效）", "无法保存桌面设置", "请确认 Tovu 能够写入偏好设置，然后重试。"],
+  "zh-TW": ["桌面自動化（下次啟動生效）", "保留本機錯誤記錄（下次啟動生效）", "無法儲存桌面設定", "請確認 Tovu 可以寫入偏好設定，再試著變更設定。"],
+  ar: ["أتمتة سطح المكتب (عند التشغيل التالي)", "الاحتفاظ بسجلات الأعطال محليًا (عند التشغيل التالي)", "تعذّر حفظ إعداد سطح المكتب", "تحقّق من إمكانية حفظ Tovu لتفضيلاته، ثم حاول تغيير الإعداد مرة أخرى."],
+  fa: ["خودکارسازی دسکتاپ (از اجرای بعدی)", "نگهداری گزارش‌های خطا به‌صورت محلی (از اجرای بعدی)", "ذخیرهٔ تنظیم دسکتاپ ممکن نشد", "مطمئن شوید Tovu می‌تواند تنظیمات خود را ذخیره کند، سپس دوباره برای تغییر این گزینه تلاش کنید."],
+  ru: ["Автоматизация рабочего стола (со следующего запуска)", "Хранить журналы ошибок локально (со следующего запуска)", "Не удалось сохранить настройку настольного приложения", "Проверьте, может ли Tovu сохранять настройки, и попробуйте изменить эту настройку ещё раз."],
+  ja: ["デスクトップの自動操作（次回起動時から）", "エラー記録をローカルに保存（次回起動時から）", "デスクトップ設定を保存できませんでした", "Tovu が設定を書き込めることを確認してから、もう一度設定を変更してください。"],
+  id: ["Otomatisasi desktop (mulai saat aplikasi dibuka lagi)", "Simpan catatan kegagalan secara lokal (mulai saat aplikasi dibuka lagi)", "Pengaturan desktop tidak dapat disimpan", "Pastikan Tovu dapat menyimpan preferensinya, lalu coba ubah pengaturannya lagi."],
+  "pt-BR": ["Automação do desktop (a partir da próxima inicialização)", "Manter registros de falhas localmente (a partir da próxima inicialização)", "Não foi possível salvar a configuração do desktop", "Verifique se o Tovu pode salvar suas preferências e tente alterar a configuração novamente."],
+  ko: ["데스크톱 자동화 (다음 실행부터 적용)", "오류 기록을 로컬에 보관 (다음 실행부터 적용)", "데스크톱 설정을 저장할 수 없습니다", "Tovu가 환경설정을 저장할 수 있는지 확인한 후 설정을 다시 변경해 보세요."],
+  pl: ["Automatyzacja aplikacji desktopowej (od następnego uruchomienia)", "Zapisuj dzienniki błędów lokalnie (od następnego uruchomienia)", "Nie udało się zapisać ustawienia aplikacji desktopowej", "Sprawdź, czy Tovu może zapisywać swoje preferencje, a następnie spróbuj ponownie zmienić ustawienie."],
+  hu: ["Asztali automatizálás (a következő indítástól)", "Hibanaplók helyi mentése (a következő indítástól)", "Az asztali beállítást nem sikerült menteni", "Ellenőrizd, hogy a Tovu tudja-e menteni a beállításait, majd próbáld újra módosítani ezt a beállítást."],
+  fr: ["Automatisation du bureau (prochain lancement)", "Conserver les erreurs localement (prochain lancement)", "Impossible d’enregistrer le réglage", "Vérifiez que Tovu peut enregistrer ses préférences, puis réessayez."],
+  uk: ["Автоматизація робочого столу (з наступного запуску)", "Зберігати журнали помилок локально (з наступного запуску)", "Не вдалося зберегти налаштування настільного застосунку", "Перевірте, чи може Tovu зберігати свої налаштування, а потім спробуйте змінити це налаштування ще раз."],
+  tr: ["Masaüstü otomasyonu (sonraki açılıştan itibaren)", "Hata kayıtlarını yerel olarak sakla (sonraki açılıştan itibaren)", "Masaüstü ayarı kaydedilemedi", "Tovu’nun tercihlerini kaydedebildiğini kontrol edin, ardından ayarı değiştirmeyi tekrar deneyin."],
+  th: ["การทำงานอัตโนมัติบนเดสก์ท็อป (มีผลเมื่อเปิดแอปครั้งถัดไป)", "เก็บบันทึกข้อผิดพลาดไว้ในเครื่อง (มีผลเมื่อเปิดแอปครั้งถัดไป)", "บันทึกการตั้งค่าเดสก์ท็อปไม่ได้", "ตรวจสอบว่า Tovu บันทึกการตั้งค่าได้ แล้วลองเปลี่ยนการตั้งค่าอีกครั้ง"],
+  hi: ["डेस्कटॉप ऑटोमेशन (अगली बार ऐप खोलने से)", "त्रुटियों के रिकॉर्ड इस डिवाइस पर रखें (अगली बार ऐप खोलने से)", "डेस्कटॉप सेटिंग सहेजी नहीं जा सकी", "जाँचें कि Tovu अपनी प्राथमिकताएँ सहेज सकता है, फिर सेटिंग बदलने की दोबारा कोशिश करें।"],
+  ur: ["ڈیسک ٹاپ آٹومیشن (ایپ اگلی بار کھولنے پر)", "خرابیوں کے ریکارڈ اسی آلے پر رکھیں (ایپ اگلی بار کھولنے پر)", "ڈیسک ٹاپ کی سیٹنگ محفوظ نہیں ہو سکی", "چیک کریں کہ Tovu اپنی ترجیحات محفوظ کر سکتا ہے، پھر سیٹنگ دوبارہ بدلنے کی کوشش کریں۔"],
+  bn: ["ডেস্কটপ অটোমেশন (পরের বার অ্যাপ চালু করলে)", "এই ডিভাইসে ত্রুটির রেকর্ড রাখুন (পরের বার অ্যাপ চালু করলে)", "ডেস্কটপ সেটিংস সংরক্ষণ করা যায়নি", "Tovu তার পছন্দগুলো সংরক্ষণ করতে পারে কি না দেখুন, তারপর আবার সেটিংস বদলানোর চেষ্টা করুন।"],
+};
+
+export function localPreferencesCopy({ locale }: { locale: string }, _optional = {}) {
+  const [desktopAutomation, localFailureRecords, saveError, retry] = LOCAL_PREFERENCES_COPY[desktopLocaleKey({ locale })];
+  return { desktopAutomation, localFailureRecords, saveError, retry };
 }

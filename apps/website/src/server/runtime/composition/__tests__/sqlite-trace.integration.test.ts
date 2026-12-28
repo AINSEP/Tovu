@@ -16,10 +16,10 @@ function fixture(t: TestContext) {
   const path = join(dir, "trace.sqlite");
   const warnings: string[] = [];
   const clock = { nowMs: Date.now };
-  async function boot(env: NodeJS.ProcessEnv) {
+  async function boot(env: NodeJS.ProcessEnv, localFailureDataDir?: string) {
     const runtime = composePluginRuntime({ workspaceId: "ws", clock, activationRepo: new InMemoryPluginActivationRepo(), sources: [] });
     const ports = await bootProviderPlugins({
-      runtime, serviceName: "tovu", consent: () => false, consentRevision: () => 0,
+      runtime, localFailureDataDir, serviceName: "tovu", consent: () => false, consentRevision: () => 0,
       site: { siteId: "ws", siteSlug: "site", environment: "local", projectId: "ws" },
       config: { scope: "site", usage: async () => ({ store: "site", usedByThisSite: false, usedBy: [] }),
         read: async () => null, readSettings: async () => null, write: async () => {} },
@@ -90,4 +90,46 @@ test("SQLite trace refuses app database names and existing application tables be
   assert.deepEqual(readdirSync(dir), ["custom.sqlite"]);
   const db = openSqliteDatabase(custom, { readonly: true });
   try { assert.equal(db.pragma("user_version", { simple: true }), 0); } finally { db.close(); }
+});
+
+test("packaged site recording keeps masked errors only, independently of the development trace", async t => {
+  const { dir, path, boot } = fixture(t);
+  const secret = "fixture-private-access-value";
+  const { ports, reporter } = await boot({ TOVU_PACKAGED_DESKTOP: "1", TOVU_ADMIN_PASSWORD: secret, TOVU_AI_TRACE_PATH: path }, dir);
+  assert.equal(ports.aiTraceSink, undefined);
+  ports.observability.trackOperation({ name: "site.success" }).end({ outcome: "success" });
+  await ports.observability.reportError({ error: new Error("fixture warning"), context: { operation: "site.warning", level: "warning" } });
+  reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" });
+  await ports.dispose({});
+  assert.equal(existsSync(path), false);
+  const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try {
+    const rows = file.prepare("SELECT operation, message FROM errors").all();
+    assert.equal(rows.length, 1);
+    assert.match(JSON.stringify(rows), /Could not read the site/);
+    assert.doesNotMatch(JSON.stringify(rows), /fixture-private-access-value|fixture warning/);
+    for (const table of ["spans", "runs", "turns", "tool_calls"]) {
+      assert.deepEqual(file.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(), { count: 0 });
+    }
+  } finally { file.close(); }
+});
+
+test("switching installed recording off prevents new rows and still expires old rows on the next launch", async t => {
+  const { dir, boot } = fixture(t);
+  const first = await boot({ TOVU_PACKAGED_DESKTOP: "1" }, dir);
+  for (const message of ["expired fixture", "current fixture"]) {
+    first.reporter.record({ error: new Error(message), operation: "site.failure", step: "Read" });
+  }
+  await first.ports.dispose({});
+  const path = join(dir, "failure-records", "errors.sqlite");
+  const file = openSqliteDatabase(path);
+  try {
+    file.prepare("UPDATE errors SET occurred_at = ? WHERE message = ?").run(Date.now() - 61 * 86400000, "expired fixture");
+  } finally { file.close(); }
+  const next = await boot({ TOVU_PACKAGED_DESKTOP: "1", TOVU_DESKTOP_FAILURE_RECORDS: "0" }, dir);
+  next.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
+  await next.ports.dispose({});
+  const read = openSqliteDatabase(path, { readonly: true });
+  try { assert.deepEqual(read.prepare("SELECT message FROM errors").all(), [{ message: "current fixture" }]); }
+  finally { read.close(); }
 });

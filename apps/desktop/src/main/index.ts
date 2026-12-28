@@ -83,6 +83,9 @@ import { attachMenuTemplate } from "./windows/page-window-menu.ts";
  * `TOVU_DESKTOP_SELFTEST=1` makes the shell prove itself and exit instead of staying open: it
  * reports every opened window's URL and title, then quits 0 once all have loaded (1 on any failure).
  *
+ * `--remote-debugging-port=<port>` overrides the loopback automation port for this launch.
+ * Settings controls the default for the next launch.
+ *
  * Environment:
  * - `TOVU_DESKTOP_UI`        — `"runner"` opens the ported sites home renderer explicitly (redundant
  *   with the default now, kept for anyone who has it set); any other non-empty value forces the
@@ -184,6 +187,9 @@ import { buildProjectDeps, readSiteName, startSitesHomeDiscovery, type ProjectDe
 import { desktopStorageSheetDeps } from "./boot/storage-sheet-wiring.ts";
 import { armRoutinesOnReady } from "./boot/routine-wiring.ts";
 import { openSitesHomeWindow as openSitesHomeWindowFor, openSiteWindow as openSiteWindowFor } from "./windows/app-windows-wiring.ts";
+import { bootInstalledDesktopFailureRecords } from "../desktop-failure-records.ts";
+import { configureDesktopAutomation, readLocalPreference, type LocalPreference } from "../desktop-local-preferences.ts";
+import { refreshLocalPreference } from "./updates/settings-menu.ts";
 import { createDesktopIncidents, initializeDesktopProductTelemetry } from "./updates/product-telemetry-wiring.ts";
 import { promptAndOpenNewSite, refreshAppMenu, type OwnServerMenuWiring } from "./windows/own-server-menu-wiring.ts";
 import { registerAppWideIpc as registerAppWideIpcWith } from "./boot/app-wide-ipc-wiring.ts";
@@ -193,7 +199,7 @@ import type { OpenSite, SiteOpenCtx, SiteOpenOptions } from "./boot/open-site-ty
  *  `src/main/`; every bundled path below — preloads, renderer, icon, MCP bridge — is resolved from here. */
 // Consume operator-supplied capabilities before runtime probes, git helpers or site children
 // can inherit them. Per-site serve/render capabilities are delivered privately at each launch.
-await initializeStartupSecrets({}, {});
+const startupSecrets = initializeStartupSecrets({}, {});
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 
@@ -254,6 +260,12 @@ const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop" })
 // Must run before `app.whenReady()`; see `applyUserDataDir`'s doc (src/main/boot/boot-steps.ts) for why.
 const userDataProfile = applyUserDataDir({ env: process.env, defaultUserDataDir: DESKTOP_ROOTS.userDataDir, resolvePath: ({ dir }) => path.resolve(dir),
   setUserDataDir: ({ dir }) => app.setPath("userData", dir), getUserDataDir: () => app.getPath("userData") });
+const localPreferencesPath = desktopPreferencesPath();
+configureDesktopAutomation({ commandLine: app.commandLine,
+  enabled: readLocalPreference({ preferencePath: localPreferencesPath, key: "desktopAutomation" }) });
+const localFailureRecords = readLocalPreference({ preferencePath: localPreferencesPath, key: "localFailureRecords" });
+// Set the debugging switch before yielding to the main process event loop.
+await startupSecrets;
 // Installed once the profile folder is settled, so every later line has somewhere durable to go.
 const desktopLog = installDesktopLogFile({ filePath: path.join(app.getPath("userData"), "logs", "main.log") });
 desktopLog.watchWindows({ app });
@@ -313,7 +325,10 @@ const siteDiscovery = createSiteDiscoveryLanes({ discover: ({ scanRoots, signal 
 
 /** The product telemetry handle (a no-op until boot), the versions, and the one incident owner kept before
  *  readiness and across the switch to consent-aware destinations — see `product-telemetry-wiring.ts`. */
-const { productState, desktopVersions, desktopReporter, desktopOperations } = createDesktopIncidents();
+const desktopFailureRecords = app.isPackaged ? await bootInstalledDesktopFailureRecords({
+  payloadRoot: PAYLOAD_ROOT, dataDir: app.getPath("userData"), enabled: localFailureRecords,
+}) : undefined;
+const { productState, desktopVersions, desktopReporter, desktopOperations } = createDesktopIncidents({ localFailurePort: desktopFailureRecords?.port });
 
 /** The shared-keys controller and the start-up settle of a legacy owner store — see `owner-store-wiring.ts`. */
 const { ownerStore, settleLegacyOwnerStoreOnStart } = createDesktopOwnerStore({ repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode,
@@ -509,11 +524,12 @@ const desktopSiteUi = createDesktopSiteUi({
 
 /** Local access and the desktop MCP listener — one per main, never republished — see `site-serving-wiring.ts`. */
 const desktopCapability = createDesktopCapability({ desktopReporter, desktopOperations, projectsPath: desktopProjectsPath(),
-  preferencePath: desktopPreferencesPath(), desktopSiteUi, siteLifecycle: () => siteLifecycle, desktopPartitions });
+  preferencePath: localPreferencesPath, preferenceChanged: refreshLocalPreferenceMenu, desktopSiteUi,
+  siteLifecycle: () => siteLifecycle, desktopPartitions });
 const { desktopMcpHttp } = desktopCapability;
 /** The agent service and the site backend that spawns or attaches each site's `tovu serve`. */
 const { desktopAgentService, siteBackend } = createDesktopSiteServing({ payloadRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(),
-  desktopReporter, capability: desktopCapability, desktopLog, desktopPartitions, sharedSites, capturePool, productState,
+  desktopReporter, capability: desktopCapability, desktopLog, desktopPartitions, sharedSites, capturePool, productState, localFailureRecords,
   baseToolchainEnv: NODE_TOOLCHAIN_ENV,
   openSites, siteThemePreviews });
 
@@ -753,6 +769,10 @@ function startSitesHomeChat(
 }
 
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
+function refreshLocalPreferenceMenu({ key, enabled }: { key: LocalPreference; enabled: boolean }): void {
+  refreshLocalPreference({ menu: Menu, locale: app.getLocale(), key, enabled });
+}
+
 async function bootSitesHomeMode(): Promise<void> {
   let chat: typeof import("../desktop-chat-main.ts") | undefined;
   if (DESKTOP_BOOT_ENV.TOVU_DESKTOP_EMBEDDED_CHAT === "1") chat = await import("../desktop-chat-main.ts");
@@ -761,7 +781,7 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools });
+    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu });
   });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,
@@ -860,6 +880,7 @@ app.on("before-quit", (event) => {
   if (quitPhase === "idle") {
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
+    if (desktopFailureRecords) pendingTeardowns.track({ promise: desktopFailureRecords.close() });
     pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
     pendingTeardowns.track({ promise: desktopMcpHttp.close({}) });
     // An import in progress would otherwise finish creating its site after the app is gone.

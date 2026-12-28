@@ -1,3 +1,5 @@
+import { useLayoutEffect, useState } from "react";
+import { bindStaticPublish } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import type { StaticSiteTabBinding } from "@jini-ai/devops/deploy/react/StaticSiteTab";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { translateCredentialMessage } from "@tovu/contracts/credential-copy";
@@ -49,3 +51,41 @@ export const STATIC_SITE_CONTROLLER_BINDINGS = {
   },
 } satisfies Pick<StaticSiteTabBinding, "staticExport" | "staticPublish" | "publishCredentials">;
 
+
+type PreviewConnection = (target: string) => { id?: string };
+
+function bindProjectPreview({ currentConnection }: { currentConnection?: PreviewConnection }, _optional = {}) {
+  // Updated after the form commits, read only by its Preview click.
+  let projectName = "";
+  const binding = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
+  const usePublish = bindStaticPublish({ ...binding, deps: { ...binding.deps,
+    port: { ...binding.deps.port, getPublishPreview: config => binding.deps.port.getPublishPreview(
+      config.fields.customDomain
+        ? { ...config, fields: { ...config.fields, projectName, ...credentialField({ id: currentConnection?.(config.target).id }) } }
+        : config,
+    ) },
+  } });
+  return { usePublish, setProjectForPreview: (value: string) => { projectName = value; } };
+}
+
+/** Jini's readiness preview passes descriptor fields only. Bind the same project label the form
+ * publishes with so the existing preview action can do the authenticated custom-domain read. */
+export function useProjectAwareStaticPublish(_required?: Record<string, never>, { currentConnection }: { currentConnection?: PreviewConnection } = {}) {
+  const [{ usePublish, setProjectForPreview }] = useState(() => bindProjectPreview({ currentConnection }));
+  const controller = usePublish();
+  const { configValues, projectName, selectedTarget } = controller;
+  const customDomain = configValues.customDomain ?? "";
+  useLayoutEffect(() => setProjectForPreview(selectedTarget?.projectName === undefined ? selectedTarget?.id ?? "" : projectName),
+    [projectName, selectedTarget, setProjectForPreview]);
+  function setProjectName(value: string) {
+    controller.setProjectName(value);
+    // The shared controller already fences in-flight replies whenever a config field is edited.
+    if (customDomain.trim()) controller.setConfigField({ name: "customDomain", value: customDomain });
+  }
+  const needsProject = Boolean(customDomain.trim() && selectedTarget?.projectName && !projectName.trim());
+  return { ...controller, canPreview: controller.canPreview && !needsProject, setProjectName };
+}
+
+function credentialField({ id }: { id?: string }, _optional = {}): Record<string, string> {
+  return id === undefined ? {} : { credentialId: id };
+}
