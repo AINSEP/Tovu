@@ -11,6 +11,12 @@ import {
   SITES_TAB_IDS,
 } from "../Sites.hooks";
 
+/**
+ * The component suite exercises these derivations through rendered output. The direct test for
+ * {@link resolveDatabaseOptionClassName} also checks that an unavailable backend never renders
+ * as selected. Creation passes the same value for selection and availability, so rendered tests
+ * would miss a regression when a different caller passes selected for an unavailable option.
+ */
 const fakeT = (key: string): string => key;
 
 function entry(name: string): AdminSiteListEntry {

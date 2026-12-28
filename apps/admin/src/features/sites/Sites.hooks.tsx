@@ -232,8 +232,9 @@ function resolveDatabaseAvailability({ available, t }: { available: boolean; t: 
   };
 }
 
-/** The picker markup consumes these decisions directly; availability and selection are distinct.
- * Only the provisioned backend is selected. Other options explain their availability. */
+/** Everything one database option renders comes from the list of backends creation can provision.
+ * Only the provisioned backend is selected. Other options explain their availability.
+ * @complexity O(1) for the fixed list of three database backends. */
 export function resolveSiteDatabaseCards({ t }: { t: Translate }) {
   return resolveSiteDatabaseOptions({ t }).map((option) => ({
     ...option,
@@ -316,14 +317,18 @@ export function resolveSiteCardView(
     lifecycle: resolveCardLifecycleButton({ local, lifecycle }),
     openUrl: lifecycle || local.external ? local.openUrl : null,
     menu: resolveSiteCardMenu({ site, snapshot, local, lifecycle, switchingEnabled, activatingName }),
+    // The serving card's one sentence explains why it has no Stop. Spread it into the view so
+    // a card with nothing to say carries no key at all.
     ...(local.serving ? { disabledMenuTitleKey: "Stop or remove isn't available for the site you're using." } : {}),
   };
 }
 
 type LocalSiteCard = ReturnType<typeof resolveLocalSiteCard>;
 
+/** The one visible lifecycle button, or `null` for an external process, a card without local
+ * management, or the site supplying the current listener. A live process gets a secondary Stop.
+ * @complexity O(1). */
 function resolveCardLifecycleButton({ local, lifecycle }: { local: LocalSiteCard; lifecycle: boolean }) {
-  // The current listener and externally managed processes have no local lifecycle route.
   if (!lifecycle || local.serving || local.external) return null;
   return { action: local.action, labelKey: local.actionLabel, className: local.action === "stop" ? "btn-secondary" : "btn-primary", disabled: local.disabled };
 }

@@ -17,6 +17,7 @@ function props(overrides: Partial<AllSitesTabProps> = {}): AllSitesTabProps {
   };
 }
 
+// Scope the notice to the created site so stale confirmation cannot appear on a later visit.
 it("shows a creation notice only after a site is created", () => {
   const { rerender } = render(<AllSitesTab {...props()} />);
   expect(screen.getByRole("link", { name: "translated:New site" })).toHaveAttribute("href", "/admin/sites?tab=new");

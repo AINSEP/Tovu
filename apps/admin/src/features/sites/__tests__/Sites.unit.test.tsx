@@ -455,6 +455,7 @@ describe("Sites — the ported database picker tells the truth about what it can
     for (const label of ["Provider name", "Connection string or API endpoint"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
+    // A URL, key or token input here would imply that creation can configure a hosted database.
     for (const label of ["Supabase project URL", "Supabase API key", "Paste an access token"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }

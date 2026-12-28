@@ -100,8 +100,10 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
-/** Theme file tools lead the startup catalog because its 64-tool and 256 KiB limits can hide
- * late registrations. Reordering admitted IDs keeps visibility and execution checks in place. */
+/** Put theme file tools first within the bounded startup publication of 64 tools and 256 KiB of
+ * schemas. Late contributor registration must not hide them while native file tools are visible.
+ * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
+ * @complexity O(n) time and space for n visible tools and four fixed priority IDs. No I/O. */
 export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] }, _optional = {}): string[] {
   const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
   return [

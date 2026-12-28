@@ -845,6 +845,9 @@ function noDeepImportRules(mod) {
   const reviewedPairs = REVIEWED_IMPORT_PAIRS.filter(([, to]) => to.startsWith(`^apps/website/src/${mod}/`));
   const reviewedCallers = [...new Set(reviewedPairs.map(([from]) => from))];
 
+  // The primary deep-import checks were promoted after each violation was resolved through a
+  // public entry or a reviewed exception. Companion rules use separate enforcement because their
+  // callers have different boundary requirements.
   const moduleRule = {
     name: `no-deep-imports:${mod}`,
     severity: "error",

@@ -23,8 +23,9 @@ import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo
  * Proves the two properties this route exists for: (1) a video asset serves byte-identical to how
  * it was uploaded, with a sniffed (not client-declared) `Content-Type` and `Range` support for
  * seeking — the SAME machinery `routes/admin/media/original.ts`'s authenticated route already
- * proved, reused rather than reimplemented; (2) legacy photo links serve the same processed
- * copy as the public transform, with the raw upload confined to the authorized admin API.
+ * proved, reused rather than reimplemented. Legacy photo links serve the same processed copy
+ * as the public transform. Other non-video assets stay unavailable through this route, so a
+ * photo's only public response remains the sanitizing transform and the raw upload stays private.
  */
 async function withServer(run: (baseUrl: string, deps: ReturnType<typeof createRouteDeps>) => Promise<void>) {
   const deps = createRouteDeps();
