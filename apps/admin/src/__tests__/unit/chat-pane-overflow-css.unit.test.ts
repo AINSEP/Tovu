@@ -161,3 +161,19 @@ describe("chat pane horizontal-overflow fix", () => {
     expect(lastDeclaration(rule, "max-width")).toBe("100%");
   });
 });
+
+/** Declaration guards only; jsdom cannot measure where the ellipsis lands. */
+describe("chat titles stay on one line", () => {
+  it("ends a long title, even one with no spaces, in an ellipsis", () => {
+    const button = ruleFor(".jini-conv-title-button");
+    expect(lastDeclaration(button, "overflow")).toBe("hidden");
+    expect(lastDeclaration(button, "text-overflow")).toBe("ellipsis");
+    expect(lastDeclaration(button, "white-space")).toBe("nowrap");
+    expect(lastDeclaration(button, "max-width")).toBe("100%");
+    const title = ruleFor(".admin-chat-dock .jini-chat-pane .jini-chat-pane__title");
+    expect(lastDeclaration(title, "-webkit-line-clamp")).toBe("1");
+    expect(lastDeclaration(title, "text-overflow")).toBe("ellipsis");
+    // Without this the flex item grows to the title's width and nothing is ever cut off.
+    expect(lastDeclaration(ruleFor(".jini-chat-pane .jini-chat-pane__heading"), "min-width")).toBe("0");
+  });
+});

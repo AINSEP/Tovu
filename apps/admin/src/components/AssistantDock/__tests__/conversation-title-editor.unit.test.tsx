@@ -92,3 +92,10 @@ it("disables title rename until a conversation exists", () => {
   mountDock(null, null);
   expect(screen.getByRole("button", { name: "Rename chat" })).toBeDisabled();
 });
+
+it("offers the whole of a long title as the dock title's tooltip", () => {
+  // 80 characters, the longest title Jini stores or shows.
+  const long = "Plan the spring menu launch with new photos and prices then email our whole team";
+  mountDock(long);
+  expect(screen.getByRole("button", { name: "Rename chat" })).toHaveAttribute("title", long);
+});

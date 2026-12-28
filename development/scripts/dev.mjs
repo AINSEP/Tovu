@@ -48,7 +48,8 @@ import { createNodeAtomicFilesystem, createNodeDirectoryWorkspace, upsertEnvLine
 import { createCommandInvocation } from "@jini-ai/platform/command";
 import { launchChild, listProcessSnapshots, stopAll, stopLaunchedChild, stopProcesses } from "@jini-ai/platform/process";
 
-import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
+import { devSitesHome, prepareDevSitesHome, scratchSiteRoot } from "./dev-sites-home.mjs";
+import { reportScratchStackStartup } from "./dev-scratch-stack.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
 import { composeDevBundledAgentPlugins } from "./compose-bundled-agent-plugins.mjs";
 import { pruneTsxCache } from "./prune-tsx-cache.mjs";
@@ -936,7 +937,12 @@ async function main() {
   await pruneTsxCache({});
   // Moved agent plugins ship in @jini-ai/agent-plugins: compose them with Tovu's own into the one
   // bundled root the API seeds from. Children inherit it (buildDevChildEnv spreads process.env).
-  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot: REPO_ROOT, env: process.env });
+  // The scratch stack composes beside its own site: it runs next to `npm run dev`, which must not
+  // have its plugin folder replaced under it.
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({
+    repoRoot: REPO_ROOT, env: process.env,
+    scratchRoot: SCRATCH ? scratchSiteRoot({ repoRoot: REPO_ROOT }) : undefined,
+  });
 
   const { scheme, certificate, extraCaCerts } = prepareDevTransport();
 
@@ -967,7 +973,10 @@ async function main() {
    * seconds before the daemon binds :4319. That one is handled where it belongs, in
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
-  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
+  const ready = await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
+  if (ready && SCRATCH) {
+    reportScratchStackStartup({ selectedSite, scheme, apiPort: API_PORT, ownerSignin: apiEnv.TOVU_DEV_OWNER_SIGNIN === "1" });
+  }
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {

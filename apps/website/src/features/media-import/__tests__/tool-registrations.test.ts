@@ -1,7 +1,7 @@
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
-import { createContributionRegistry, batchDescriptorFor, DEFAULT_MAX_BATCH_ITEMS, type BatchResult } from "@jini-ai/core";
+import { createContributionRegistry, DEFAULT_MAX_BATCH_ITEMS, type BatchResult } from "@jini-ai/core";
 import type { ToolContributions } from "@jini-ai/core";
 import assert from "node:assert/strict";
 import { createNoopTracker } from "@jini-ai/observability";
@@ -33,6 +33,7 @@ import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/a
 import { contributeMediaImportTools, mediaImportAgentToolCatalog, withCallerSafeEgressRefusal } from "../tool-registrations.js";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
+import { publishedCatalogDescriptor } from "#src/assistant/__tests__/fixtures/published-catalog-descriptor";
 
 const contributions: ToolContributions<Parameters<typeof buildAssistantToolRegistrations>[0], NonNullable<NonNullable<Parameters<typeof buildAssistantToolRegistrations>[1]>["surfaces"]>> = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }) => contribution.domain }),
@@ -306,8 +307,8 @@ test("media_import_from_url publishes its catalog entry's inputSchema and descri
   const { deps } = fakeRouteDeps();
   const registration = wired("media_import_from_url", deps);
   const entry = catalogEntry("media_import_from_url");
-  // beed509d4 adds the shared batch contract after domain registration.
-  const expected = batchDescriptorFor({ descriptor: { id: entry.name, inputSchema: entry.inputSchema, description: entry.description }, tool: { toolId: entry.name } });
+  // The assembly adds the image description guidance, then the shared batch contract, after domain registration.
+  const expected = publishedCatalogDescriptor({ registration, entry });
   assert.ok(registration.descriptor.inputSchema);
   assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema);
   assert.equal(registration.descriptor.description, expected.description);
