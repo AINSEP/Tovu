@@ -1,5 +1,6 @@
 import type { SiteChatSelection } from "../../../http/site/site-chat-markup.js";
 import type { Request, Response } from "express";
+import type { RouteDeps } from "#src/server/routes/types";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 import { renderStaticPage } from "#src/features/theme/static-render";
@@ -24,7 +25,7 @@ import { resolvePostPreviewsForRender } from "./render-context/post-previews.js"
 import { resolveCollectionListsForRender, type CollectionListsCollaborators } from "@jini-ai/cms/public-http/routes/site/pages/render-context/collection-lists";
 import { warnCollectionLists } from "#src/server/runtime/composition/collection-list-warnings";
 import { ENTRY_LIST_ATTRIBUTE } from "#src/features/theme/entry-list-markup";
-import { resolvePerVisitorResponse, sendPublicPage } from "./response.js";
+import { readPageResourceConsent, resolvePerVisitorResponse, sendPublicPage } from "./response.js";
 import { finishStaticTierDocument as finishStaticDocument, serveStaticThemeIndex as serveIndex, staticThemeScripts } from "@jini-ai/cms/public-http/routes/site/pages/static-tier";
 
 /** The CMS domain functions collection-marker resolution is injected with, bound once from their public subpaths. */
@@ -76,6 +77,17 @@ export const finishStaticTierDocument = async (
     staticThemeScripts: () => staticThemeScripts({ theme }),
     get documentAssets() { return deps.documentAssets; },
   }, input: { pageId, html: await prepareStaticThemeMarkup({ deps, theme, html }), currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } });
+
+/** Render the theme's error document with the same raw-resource policy as ordinary pages. */
+export async function finishThemedNotFound({ req, res, deps, input }: {
+  req: Request; res: Response; deps: RouteDeps; input: StaticTierDocumentInput;
+}, _options = {}): Promise<string> {
+  const html = await finishStaticTierDocument({ deps, input });
+  const page = await readPageResourceConsent({ req, deps, html });
+  // A shared cache could replay the visitor's consent-dependent 404 to another visitor.
+  if (page.varies) res.set("Cache-Control", "private, no-store");
+  return page.html;
+}
 
 /** What {@link finishStaticTierDocument} finishes: one static-tier page of `theme`, and who is asking. */
 interface StaticTierDocumentInput {
