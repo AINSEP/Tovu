@@ -1,6 +1,9 @@
+import { SHARED_SCREEN_DIRECT_CONTROLS } from './admin-shared-screen-control-handles.js';
+
 // Review the event handler and any shared dialog's final action when adding a handle.
 // Unknown handles keep the card. Row patterns enumerate the reviewed actions explicitly.
 const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
+  ...SHARED_SCREEN_DIRECT_CONTROLS,
   /* Behavior-reviewed plugin-add controls: input/disclosure/cancel or installation that stays off.
    * Do not add destructive or publish controls here, including their final confirmation buttons. */
   // Plugin pickers and previews change local form state. The skills installer refuses collisions.

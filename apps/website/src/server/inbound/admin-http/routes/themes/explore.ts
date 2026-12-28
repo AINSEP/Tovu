@@ -13,7 +13,7 @@ import {
   isGeneratedThemePath,
   isPublishableThemePageCandidate,
   isStandaloneThemePage,
-  listThemeFiles,
+  listThemeFilesWithStatus,
   MAX_THEME_FILE_BYTES,
   resolveThemeFileWriteScope,
   themeOriginalFilePorts,
@@ -407,8 +407,8 @@ export async function describeThemeDetailFiles({ deps, theme }: { deps: ContentR
   // `isTrashedThemePath` (2026-08-30, soft-delete): a file an agent moved into `.trash/` via
   // `theme_trash_file` must not surface as a file-list entry here either — trash is trash for a
   // human operator too, not only for the agent that put it there.
-  const files = listThemeFiles({ themeDir: theme.dir, themesRoot: deps.themesDir })
-    .filter((path) => !isGeneratedThemePath({ relativePath: path }) && !isTrashedThemePath({ relativePath: path }))
+  const files = listThemeFilesWithStatus({ themeDir: theme.dir, themesRoot: deps.themesDir },
+    { keep: (path) => !isGeneratedThemePath({ relativePath: path }) && !isTrashedThemePath({ relativePath: path }) }).files
     .map((path) =>
       describeThemeFile({ relativePath: path, options: {
         originalSource,

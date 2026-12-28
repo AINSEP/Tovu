@@ -9,7 +9,8 @@ import { membersApi } from "@/features/members/api/members-api";
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */
 export const defaultMembersPort: MembersPort = {
-  listMembers: (_required = {}) => membersApi.listMembers(),
+  // The second argument carries the page cursor; without it "Load more" fetches page one again.
+  listMembers: (required = {}, optional) => membersApi.listMembers(required, optional),
   getMember: ({ id }) => membersApi.getMember({ id }),
   disableMember: ({ id }) => membersApi.disableMember({ id }),
   requestMemberMagicLink: (input) => membersApi.requestMemberMagicLink(input),
