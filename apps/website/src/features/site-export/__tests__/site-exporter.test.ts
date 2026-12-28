@@ -1249,7 +1249,8 @@ test("exportSite: published posts still export when the site has turned its them
 
   const report = await exportSite({ routeDeps, outputDir, publicUrl: PUBLIC_URL });
 
-  assert.ok(report.routes.succeeded.some((route) => route.path === "/welcome" && route.kind === "post"));
+  assert.ok(report.routes.succeeded.some((route) => route.path === "/welcome" && route.kind === "post"),
+    "a themeless export still renders the published post");
   assert.match(readFileSync(path.join(outputDir, "welcome", "index.html"), "utf8"), /Welcome to Tovu/);
   assert.deepEqual(report.unreferencedThemeFiles, []);
 });

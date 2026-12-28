@@ -10,6 +10,6 @@ test("the email-template catalog initializer is checked without a type assertion
     .flatMap((statement) => [...statement.declarationList.declarations])
     .find((declaration) => declaration.name.getText(source) === "existingCatalog");
 
-  assert.ok(catalog?.initializer);
+  assert.ok(catalog?.initializer, "the catalog source declares an initialized catalog constant");
   assert.equal(ts.isAsExpression(catalog.initializer) || ts.isTypeAssertionExpression(catalog.initializer), false);
 });
