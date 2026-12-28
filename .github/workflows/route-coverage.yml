@@ -97,7 +97,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - name: Commerce test database
         if: ${{ !cancelled() }}
         id: database

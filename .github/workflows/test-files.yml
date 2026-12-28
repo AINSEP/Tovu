@@ -92,7 +92,7 @@ jobs:
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - name: Match PostgreSQL archive tools to the test service
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         uses: ./.github/actions/postgres18-client
@@ -220,7 +220,7 @@ jobs:
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.sdk.outcome == 'success' }}
         run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media

@@ -98,7 +98,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
         timeout-minutes: 10
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       # The whole workflow, in one command. `check-gates.mjs` runs every enabled gate even after an
       # earlier one fails, so a red run reports EVERY problem rather than the first; prints every

@@ -251,7 +251,7 @@ jobs:
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - name: Match PostgreSQL archive tools to the test service
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         uses: ./.github/actions/postgres18-client
@@ -366,7 +366,7 @@ jobs:
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - name: Test desktop
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.browser.outcome == 'success' }}
         env:
@@ -420,7 +420,7 @@ jobs:
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: npx --no-install playwright install --only-shell chromium
       - if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
       # Each browser step reports on its own, including missing frontend artifacts after a failed build.
