@@ -16,6 +16,7 @@ import { presenceDirPath } from "@jini-ai/desktop-host/shell/instance-presence";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./desktop-updater.ts";
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./native-notices.ts";
 import { createUpdateHistory, type UpdateRetryOffer } from "./update-history.ts";
+import { installInProgress, quitForRunningInstall } from "./install-in-progress.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu } from "./settings-menu.ts";
 import type { DesktopProductState } from "./product-telemetry-boot.ts";
 
@@ -30,8 +31,18 @@ export function showDesktopNotice(notice: DesktopNotice): void { showNativeNotic
 /** The updater's lifecycle, its local history and the on-demand check, bound once per launch. */
 export function createDesktopUpdates({ selftest, quitIdle }: { selftest: boolean; quitIdle: () => boolean }, _optional = {}) {
   /** The local record of each update attempt (`src/main/updates/update-history.ts`). */
-  const updateHistory = createUpdateHistory({ filePath: () => path.join(app.getPath("userData"), "update-history.json"),
-    currentVersion: () => app.getVersion() });
+  const historyFile = (): string => path.join(app.getPath("userData"), "update-history.json");
+  const updateHistory = createUpdateHistory({ filePath: historyFile, currentVersion: () => app.getVersion() });
+  /** Asked before anything else starts. `true` once this launch has quit to let a running install finish. */
+  const leftForRunningInstall = async (): Promise<boolean> => {
+    // Only the Mac installer replaces the app behind a closed window; packaged builds are the only ones it updates.
+    if (selftest || process.platform !== "darwin" || !app.isPackaged) return false;
+    const version = installInProgress({ filePath: historyFile(), currentVersion: app.getVersion(), argv: process.argv });
+    if (version === null || !await quitForRunningInstall({ dialog, version })) return false;
+    // `exit`, not `quit`: nothing has started yet, and a quit would run the updater's install-on-quit.
+    app.exit(0);
+    return true;
+  };
   const currentUpdaterSkipReason = (): string | null =>
     desktopUpdaterSkipReason({ isPackaged: app.isPackaged, windowsStore: process.windowsStore, platform: process.platform, env: process.env, selftest });
   /** The auto-updater's lifecycle (`src/main/updates/desktop-updater.ts`). `before-quit` asks it whether
@@ -75,7 +86,7 @@ export function createDesktopUpdates({ selftest, quitIdle }: { selftest: boolean
       .then(async (retry) => { if (retry) await updateCheck.checkNow(); })
       .catch((error: unknown) => console.error("Could not retry the update.", describeUpdateErrorForLog({ error })));
   };
-  return { updateHistory, desktopUpdater, updateCheck, offerFailedUpdateAgain };
+  return { updateHistory, desktopUpdater, updateCheck, offerFailedUpdateAgain, leftForRunningInstall };
 }
 
 /** The Settings menu and the loaded-sites preference it shares with every sites home window. */

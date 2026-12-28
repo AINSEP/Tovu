@@ -197,3 +197,24 @@ test("a loaded-sites choice is saved clamped, pushed to every sites home window 
   (menu.showErrorBox as (input: { title: string; content: string }) => void)({ title: "Could not save", content: "disk full" });
   assert.deepEqual(errorBoxes.at(-1), ["Could not save", "disk full"]);
 });
+
+test("a packaged Mac launch during an install quits without settling or starting anything, unless opened anyway", async (t) => {
+  const historyPath = path.join(userData, "update-history.json");
+  fs.writeFileSync(historyPath, JSON.stringify({ attempts: [{ from: "0.1.46", to: "0.1.47", outcome: null, handedOffAt: new Date().toISOString() }] }));
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+  const exits: number[] = [];
+  let response = 0;
+  Object.assign(electron.app, { isPackaged: true, exit: (code: number) => exits.push(code) });
+  Object.assign(electron.dialog, { showMessageBox: async () => ({ response }) });
+  t.after(() => {
+    Object.defineProperty(process, "platform", platform);
+    Object.assign(electron.app, { isPackaged: false });
+    fs.rmSync(historyPath, { force: true });
+  });
+  assert.equal(await updates.leftForRunningInstall(), true);
+  assert.deepEqual(exits, [0]);
+  response = 1;
+  assert.equal(await updates.leftForRunningInstall(), false);
+  assert.deepEqual(exits, [0]);
+});

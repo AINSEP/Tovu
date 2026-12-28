@@ -426,7 +426,7 @@ let quitPhase: QuitPhase = "idle";
 
 /** The updater, its local history and Settings › Check for updates… — see `updater-wiring.ts`.
  *  `before-quit` asks `desktopUpdater` whether the final quit installs an update. */
-const { updateHistory, desktopUpdater, updateCheck, offerFailedUpdateAgain } = createDesktopUpdates({ selftest: SELFTEST, quitIdle: () => quitPhase === "idle" });
+const { updateHistory, desktopUpdater, updateCheck, offerFailedUpdateAgain, leftForRunningInstall } = createDesktopUpdates({ selftest: SELFTEST, quitIdle: () => quitPhase === "idle" });
 /** Settings, and the loaded-sites preference it shares with every sites home window. */
 const { saveMaximumLiveSiteViews, desktopUpdateSettingsMenu } = createDesktopSettings({ productState,
   setAutomaticUpdates: desktopUpdater.setAutomaticUpdates, openSitesHomeWindows });
@@ -795,6 +795,8 @@ function bootAttachMode({ url }: { url: string }): void {
 
 /** The launch, in order — see `boot-sequence.ts`'s `runDesktopBoot` for why each step sits where it does. */
 async function bootDesktop(): Promise<void> {
+  // First: a launch during an install must not start services or settle the update as failed.
+  if (await leftForRunningInstall()) return;
   // Native terms must settle before starting background services or showing project windows.
   if (!await confirmDesktopTerms({ app, dialog, shell })) return;
   await runDesktopBoot({ ports: {
