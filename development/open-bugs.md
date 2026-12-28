@@ -305,7 +305,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 
 ## 2026-12-10 — No test-stack start command; `.env` mixes the owner site into test stacks
 - Discovery: stress run 1 BUG-7. `node development/scripts/dev.mjs` fails ("Run agent asset staging through npm…"); `.env` pins TOVU_PUBLIC_URL :3000 and TOVU_SITE evolve-mkd. Seed script now exists: development/scripts/seed-stress-ashgrove.mjs.
-- Status: OPEN.
+- Status: FIXED-PENDING-CI. `npm run dev:scratch` is the test stack: its own ports (3100/5373/4419) and scratch site, no repo `.env`, and its own composed plugin folder. Dev composition resolves npm from the Node installation when `npm_execpath` is absent (npm-cli-entrypoint.mjs), so bare `node development/scripts/dev.mjs` works. The seed CLI confirms the scratch site before signing in through local-boot-session (needs `TOVU_DEV_OWNER_SIGNIN=1`) when no seed cookie/API key is set.
 
 ## 2026-12-10 — 193-prompt capability inventory marks shipped tools as gaps
 - Discovery: found by the Opus scenario drafter for tovu-d6.

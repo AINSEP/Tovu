@@ -9,6 +9,12 @@ interface SelectedDevSite {
 }
 interface DevSiteOptions { env?: NodeJS.ProcessEnv; homeDir?: string }
 
+/** Whether a folder holds an initialized site. */
+export function isInitializedDevSite(required: { path: string }): boolean;
+
+/** The checkout's disposable site root, without creating it. */
+export function scratchSiteRoot(required: { repoRoot: string }, optional?: { scratchRoot?: string }): string;
+
 /** Resolve an initialized development site through the shared workspace owner. */
 export function devSitesHome(required: { repoRoot: string }, optional?: DevSiteOptions): SelectedDevSite;
 

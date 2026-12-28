@@ -116,6 +116,9 @@ test('T4 asks npm for an offline dry-run file list with lifecycle scripts disabl
   assert.equal(fs.readFileSync(path.join(staged.sourceRoot, 'ui-ux-design/skills/design/SKILL.md'), 'utf8'), '# Portable design');
   assert.throws(() => listAgentPluginPackageFiles({ packageRoot: f.packageRoot }, { npmCli: '' }),
     { message: 'Start this through npm: `npm run dev`, or `npm run dev:scratch` for a test stack on a scratch site.' });
+  assert.throws(() => listAgentPluginPackageFiles({ packageRoot: f.packageRoot }, {
+    npmCli: 'pnpm.exe', runNode: () => assert.fail('a native launcher must not run as JavaScript'),
+  }), { code: 'NPM_CLI_UNAVAILABLE' });
   const failure = new Error('npm listing failed');
   assert.throws(() => listAgentPluginPackageFiles({ packageRoot: f.packageRoot }, {
     npmCli, runNode: () => { throw failure; },
