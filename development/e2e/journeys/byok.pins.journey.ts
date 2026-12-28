@@ -19,6 +19,7 @@ import { chooseByokModelFromPicker } from "../byok-model-field.js";
 import { openByokModelMenu } from "../byok-model-field.js";
 import { readByokModelOptions } from "../byok-model-field.js";
 import { validateBaseUrlResolved } from "@jini-ai/agent-runtime";
+import { LOGIN_CARD_SELECTOR, submitLoginForm } from "../support/login-screen.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -92,11 +93,9 @@ registerAzureConnectionTests({ login, TEST_CONN_PATH });
 
 async function login_ui(page: Page): Promise<void> {
   await page.goto("/admin/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 
 async function gotoByok(page: Page): Promise<void> {
@@ -294,11 +293,9 @@ const CREDENTIALS_KEY = "tovu:execution-credentials:v1";
 
 async function login(page: Page): Promise<void> {
   await page.goto(ADMIN_ORIGIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 
 async function gotoByok(page: Page): Promise<void> {
@@ -1057,11 +1054,9 @@ async function login(request: APIRequestContext): Promise<Record<string, string>
 }
 async function loginPage(page: Page): Promise<void> {
   await page.goto("/admin/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 async function gotoByok(page: Page): Promise<void> {
   await page.goto("/admin/settings", { waitUntil: "domcontentloaded" });
@@ -1564,7 +1559,7 @@ const ADMIN_ORIGIN_PATH = "/admin/";
  *
  * Fixing those three on 2026-08-05 dropped the run from 2.2 min to ~55s. All 11 logins then landed
  * inside one window and the 11th got a **429**, which surfaced as test 11 timing out in `pageLogin`
- * waiting for `.login-card` to detach — a symptom that looks nothing like a rate limit, and exactly
+ * waiting for the sign-in card to detach — a symptom that looks nothing like a rate limit, and exactly
  * the kind this suite has historically written off as infra flake. Observed directly rather than
  * inferred: a probe on every login response printed `200` for logins 1-10 and `429` for the 11th.
  *
@@ -1578,11 +1573,9 @@ const ADMIN_ORIGIN_PATH = "/admin/";
  */
 async function pageLogin(page: Page): Promise<void> {
   await page.goto(ADMIN_ORIGIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
   const loginResponse = page.waitForResponse((r) => r.url().includes("/auth/login"));
-  await page.click('.login-card button:has-text("Sign in")');
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
   // Asserted explicitly so a rate-limited login can never again present as a mystery selector
   // timeout 15 seconds later.
   const status = (await loginResponse).status();
@@ -1591,7 +1584,7 @@ async function pageLogin(page: Page): Promise<void> {
     `login returned ${status}; 429 means this file has exceeded LOGIN_STRICT (10 logins / 60s) — `
       + `see the login-budget note above.`,
   ).toBe(200);
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 
 const MODELS_PATH = "/api/admin/v1/workspaces/workspace-local/assistant/execution/models";
@@ -2339,11 +2332,9 @@ const ADMIN_ORIGIN_PATH = "/admin/";
 
 async function login(page: Page): Promise<void> {
   await page.goto(ADMIN_ORIGIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 
 async function gotoByok(page: Page): Promise<void> {
@@ -2710,11 +2701,9 @@ const ADMIN_ORIGIN_PATH = "/admin/";
 
 async function login(page: Page): Promise<void> {
   await page.goto(ADMIN_ORIGIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
 }
 
 async function gotoByok(page: Page): Promise<void> {
@@ -3451,18 +3440,16 @@ async function verifyEmptyVisitorKey({ page, FAKE_KEY, openVisitorPanel, keyFiel
 
 async function prepareBlankKeyPanel({ page, testInfo, ADMIN_ORIGIN_PATH, FAKE_KEY, openAdminPanel, keyField, saveButton, keySaveLine }: { page: Page; testInfo: { title: string }; ADMIN_ORIGIN_PATH: string; FAKE_KEY: string; openAdminPanel: ReturnType<typeof createBlankKeyPanelAccess>["openAdminPanel"]; keyField: ReturnType<typeof createBlankKeyPanelAccess>["keyField"]; saveButton: ReturnType<typeof createBlankKeyPanelAccess>["saveButton"]; keySaveLine: ReturnType<typeof createBlankKeyPanelAccess>["keySaveLine"] }) {
   await page.goto(ADMIN_ORIGIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 15_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 15_000 });
   const loginResponse = page.waitForResponse((r) => r.url().includes("/auth/login"));
-  await page.click('.login-card button:has-text("Sign in")');
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
   const status = (await loginResponse).status();
   expect(
     status,
     `login returned ${status}; 429 means the byok suite exceeded LOGIN_STRICT (10 logins / 60s) — `
       + `see this file's one-login-per-file note.`,
   ).toBe(200);
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 15_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 15_000 });
   // These pins formerly depended on a previous test's saved key. Seed the same state per test.
   if (testInfo.title.includes("key already stored")) {
     await openAdminPanel(page);

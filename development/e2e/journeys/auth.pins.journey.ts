@@ -9,6 +9,7 @@ import { attemptLoginAsAdmin } from "../support/bug-pin-auth.js";
 import { DEFAULT_ADMIN_PASSWORD } from "../support/bug-pin-auth.js";
 import { DEFAULT_ADMIN_USERNAME } from "../support/bug-pin-auth.js";
 import { logoutAsAdmin } from "../support/bug-pin-auth.js";
+import { LOGIN_CARD_SELECTOR, LOGIN_ERROR_SELECTOR } from "../support/login-screen.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -165,7 +166,7 @@ test("logout initially focuses Cancel and real Escape keeps the session authenti
   await expect(dialog).toBeHidden();
   await expect(logout).toBeFocused();
   await expect(page.locator(".jini-admin-layout")).toBeVisible();
-  await expect(page.locator(".login-card")).toHaveCount(0);
+  await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
   // Reload checks the surviving server session as well as the current SPA's UI state.
   await page.reload();
   await expect(page.locator(".jini-admin-layout")).toBeVisible();
@@ -242,7 +243,7 @@ test.describe("admin session-expiry login kickback", () => {
 
     await postsNavLink(page).click();
 
-    await expect(page.locator(".login-card")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
     expect(loadEvents, "the kickback must be client-side state, not a page reload/navigation").toBe(0);
   });
@@ -270,7 +271,7 @@ test.describe("admin session-expiry login kickback", () => {
     // Wait for the screen to consume the rejected request before asserting shell state.
     await expect(page.locator(".notice.error")).toHaveText("forbidden");
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
-    await expect(page.locator(".login-card")).toHaveCount(0);
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
   });
 });
 });
@@ -373,11 +374,11 @@ function registerLoginCredentialPins() {
     await attemptLoginAsAdmin(page, { username: DEFAULT_ADMIN_USERNAME, password: "definitely-not-the-password" });
     expect((await response).status()).toBe(401);
     expect(await (await response).json()).toEqual({ error: "invalid username or password", code: "UNAUTHENTICATED" });
-    await expect(page.locator(".login-error")).toBeVisible();
-    await expect(page.locator(".login-error")).toHaveText("invalid username or password");
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("invalid username or password");
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
     // Still on the login form, not silently redirected anywhere.
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
   });
 
   test("unknown username shows an error rather than a different failure mode", async ({ page }) => {
@@ -385,8 +386,8 @@ function registerLoginCredentialPins() {
     await attemptLoginAsAdmin(page, { username: "not-a-real-user", password: DEFAULT_ADMIN_PASSWORD });
     expect((await response).status()).toBe(401);
     expect(await (await response).json()).toEqual({ error: "invalid username or password", code: "UNAUTHENTICATED" });
-    await expect(page.locator(".login-error")).toBeVisible();
-    await expect(page.locator(".login-error")).toHaveText("invalid username or password");
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("invalid username or password");
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
   });
 
@@ -408,7 +409,7 @@ function registerLogoutAndSessionPins() {
     const headers = { Cookie: `tovu_session=${session!.value}` };
     expect((await page.request.get("/api/admin/v1/auth/me", { headers })).status()).toBe(200);
     await logoutAsAdmin(page);
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
 
     const replay = await page.request.get("/api/admin/v1/auth/me", { headers });
     expect(replay.status()).toBe(401);
@@ -416,7 +417,7 @@ function registerLogoutAndSessionPins() {
 
     // Reload also checks that App.tsx's next boot check keeps the browser signed out.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator(".login-card")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
   });
 
