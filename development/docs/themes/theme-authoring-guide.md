@@ -351,7 +351,7 @@ A theme can declare region keys it supports for widget placement (ADR-047 §2a):
 ### Post author bylines and `{{author}}` (2026-10-10)
 
 The core header of a static post's `{"type":"content"}` marker shows the title, date, and
-`<p class="post-author">By Annie Lee</p>` when **Show post author** is on and the saved author
+`<span class="post-author">By Annie Lee</span>` when **Show post author** is on and the saved author
 is non-empty. No template edit is required. The author is trimmed and HTML-escaped; hidden
 credits are omitted from the HTML.
 
@@ -369,9 +369,11 @@ inside the current content placeholder (as the Tovu Starter templates do):
 </div>
 ```
 
-The core content renderer carries that authored marker into the header, preserving its tag and
-attributes. When hidden or empty, the entire marker element is removed. `"header":false` still
-omits the whole content header.
+The core content renderer moves that marker into the header as a `span`, keeping its attributes,
+so the byline prints once. A `{{author}}` token does the same when it is the only thing inside the
+content placeholder; inside other text it prints where you wrote it. Everything else you put inside
+the placeholder stays, ahead of the post body. When hidden or empty, the entire marker element is
+removed. `"header":false` omits the whole content header, so the byline stays where you wrote it.
 
 ### 6.6 Page authoring regions (`data-agent-element` / `data-agent-role`) — a different concept entirely
 

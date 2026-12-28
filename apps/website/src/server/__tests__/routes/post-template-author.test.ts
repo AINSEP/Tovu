@@ -79,19 +79,23 @@ test("author: a pending post preview uses the same header credit and hidden-cred
 });
 
 
-test("author: both Starter post templates and reset originals place exactly one byline under the date", async () => {
+test("author: shipped post templates and reset originals print exactly one byline, and none when hidden", async () => {
   const root = path.resolve(import.meta.dirname, "../../../../../..");
-  for (const directory of ["static", "__original-themes__/static"]) {
-    const theme = loadTheme({ themeDir: path.join(root, "content/themes", directory, "tovu-starter"), id: "tovu-starter", source: "built-in" });
+  const shipped = ["static", "__original-themes__/static"].flatMap(directory => ["tovu-starter", "tovu-theme"].map(id => ({ directory, id })));
+  for (const { directory, id } of shipped) {
+    const theme = loadTheme({ themeDir: path.join(root, "content/themes", directory, id), id, source: "built-in" });
     assert.equal(theme.status, "valid", JSON.stringify(theme.errors));
     for (const templateChoice of ["posts-default.html", "posts-sidebar.html"]) {
       const deps = createRouteDeps();
       const post = buildPostRecord({ workspaceId: deps.workspaceId, templateChoice, author: "Annie Lee", showAuthor: true });
       deps.postRepo = new InMemoryPostRepo({}, { initialRows: [post] });
       const shown = await renderViaTemplate({ deps, theme, post, staticMenus: undefined });
-      assert.equal(shown.split("By Annie Lee").length - 1, 1, `${directory}/${templateChoice}`);
-      assert.match(shown, /<div class="post-detail-header">[\s\S]*?<div class="post-meta"><time [^>]*>[^<]*<\/time><span data-post-author-separator="" class="post-author"> · By Annie Lee<\/span><\/div>[\s\S]*?<div class="post-detail-body">/);
-      assert.doesNotMatch(shown, /<p class="post-author"/);
+      assert.equal(shown.split("By Annie Lee").length - 1, 1, `${directory}/${id}/${templateChoice}`);
+      // Only Starter nests its marker in the content marker, which moves the byline under the date.
+      if (id === "tovu-starter") {
+        assert.match(shown, /<div class="post-detail-header">[\s\S]*?<div class="post-meta"><time [^>]*>[^<]*<\/time><span data-post-author-separator="" class="post-author"> · By Annie Lee<\/span><\/div>[\s\S]*?<div class="post-detail-body">/);
+        assert.doesNotMatch(shown, /<p class="post-author"/);
+      }
       const hidden = { ...post, author: "Secret Annie", showAuthor: false };
       await deps.postRepo.save(hidden);
       const hiddenHtml = await renderViaTemplate({ deps, theme, post: hidden, staticMenus: undefined });
@@ -128,4 +132,19 @@ test("author: other content beside the header byline is kept, and the byline sti
   assert.equal(shown.split("By Annie Lee").length - 1, 1, shown);
   assert.match(shown, /<p>Kept note<\/p>[\s\S]*?Post body/);
   assert.doesNotMatch(shown, /<p class="post-author"/);
+});
+
+test("author: a header-less content marker keeps its byline where it was written", async () => {
+  const body = `<div data-embed-config='{"type":"content","header":false}'>${marker}</div>`;
+  const shown = await render({ body });
+  assert.equal(shown.split("By Annie Lee").length - 1, 1, shown);
+  assert.doesNotMatch(shown, /post-detail-header|fallback credit/);
+  const hidden = await render({ body, showAuthor: false });
+  assert.doesNotMatch(hidden, /By |fallback credit/, hidden);
+});
+
+test("author: a token inside authored prose stays in that prose and is the only byline", async () => {
+  const shown = await render({ body: `<div data-embed-config='{"type":"content"}'><p>Credit: {{author}}</p></div>` });
+  assert.equal(shown.split("By Annie Lee").length - 1, 1, shown);
+  assert.match(shown, /<p>Credit: By Annie Lee<\/p>/);
 });
