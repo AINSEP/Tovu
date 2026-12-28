@@ -52,7 +52,7 @@
   {
     "file": "apps/desktop/src/owner-store-cli.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 2
   },
   {
     "file": "apps/desktop/src/project-ipc.server.ts",
@@ -92,7 +92,7 @@
   {
     "file": "apps/desktop/src/site-archive-import.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "apps/desktop/src/site-config.ts",
@@ -107,7 +107,7 @@
   {
     "file": "apps/desktop/src/site-preview-store.ts",
     "rule": "catch-reads-error",
-    "value": 7
+    "value": 6
   },
   {
     "file": "apps/desktop/src/site-theme-preview.ts",
@@ -152,7 +152,7 @@
   {
     "file": "apps/website/src/cli/commands/agent-plugin-tokens.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/cli/commands/agent-plugin-tokens.ts",
@@ -166,11 +166,6 @@
   },
   {
     "file": "apps/website/src/cli/commands/reset-owner.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/features/fs-files/site-file-request.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
@@ -217,7 +212,7 @@
   {
     "file": "apps/website/src/features/theme/publish-content.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "apps/website/src/features/theme/set-active-theme-tool.ts",
@@ -233,11 +228,6 @@
     "file": "apps/website/src/platform/db/key-dependent-data.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "apps/website/src/platform/db/sqlite/database-introspection-adapter.sqlite.ts",
-    "rule": "catch-reads-error",
-    "value": 8
   },
   {
     "file": "apps/website/src/platform/db/vault-credential-inventory.ts",
@@ -306,11 +296,6 @@
   },
   {
     "file": "apps/website/src/platform/site-dir/read-site-dir.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/platform/site-dir/read-site-dir.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
@@ -337,7 +322,7 @@
   {
     "file": "apps/website/src/platform/site-dir/site-registry.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "apps/website/src/platform/site-dir/site-trash.ts",
@@ -347,11 +332,6 @@
   {
     "file": "apps/website/src/server/inbound/admin-http/routes/sites/warm-site-control.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/admin-http/routes/sites/warm-site-control.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -365,23 +345,8 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/inbound/assistant/durable-run-routes.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/http/site/form-feedback-policy.ts",
-    "rule": "no-generic-failure-text",
     "value": 1
   },
   {
@@ -391,16 +356,6 @@
   },
   {
     "file": "apps/website/src/server/inbound/public-http/middleware/theme-static-assets.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/public-http/routes/oauth/callback-page.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/boot/boot-readiness-warnings.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -470,11 +425,6 @@
     "value": 2
   },
   {
-    "file": "apps/website/src/server/runtime/composition/modules/assistant-tool-access-lowering.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/runtime/composition/modules/assistant.ts",
     "rule": "catch-reads-error",
     "value": 3
@@ -483,11 +433,6 @@
     "file": "apps/website/src/server/runtime/composition/modules/core.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/modules/run-daemon-http-client.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/composition/modules/run-finalizer/bounded-follow.ts",
@@ -608,11 +553,6 @@
     "file": "apps/website/src/server/runtime/composition/vault-boot.ts",
     "rule": "failure-text-from-catalog",
     "value": 7
-  },
-  {
-    "file": "apps/website/src/server/runtime/lifecycle/boot-lifecycle.ts",
-    "rule": "catch-reads-error",
-    "value": 1
   },
   {
     "file": "apps/website/src/server/runtime/lifecycle/local-site-process.ts",
