@@ -247,8 +247,9 @@ const askChoiceMessages: AskChoiceMessages = {
  * @complexity O(k) time/space in one option's keys; no I/O or caller mutation.
  */
 function normalizeAskChoiceOption({ option }: { option: unknown }, _options = {}): unknown {
-  if (typeof option !== "object" || option === null || Array.isArray(option)) return option;
-  const record = option as Record<string, unknown>;
+  const candidate = { value: option };
+  if (!isNonArrayRecord(candidate)) return option;
+  const record = candidate.value;
   if (Object.hasOwn(record, "id") && Object.hasOwn(record, "value")) {
     throw new ToolInputError({ message: "Conflicting option inputs 'id' and 'value'. Send only 'value'." });
   }
@@ -278,8 +279,9 @@ function visibleOptionLabel({ label, description }: { label: unknown; descriptio
  * @complexity O(n) time/space in the select's option data; no effects.
  */
 function normalizeAskChoiceSelect({ select }: { select: unknown }, _options = {}): unknown {
-  if (typeof select !== "object" || select === null || Array.isArray(select)) return select;
-  const record = select as Record<string, unknown>;
+  const candidate = { value: select };
+  if (!isNonArrayRecord(candidate)) return select;
+  const record = candidate.value;
   if (!Array.isArray(record.options)) return select;
   const options = record.options.map(option => normalizeAskChoiceOption({ option }));
   if (options.every((option, index) => option === (record.options as unknown[])[index])) return select;
