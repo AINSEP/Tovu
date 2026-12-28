@@ -2921,6 +2921,14 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.query": {
+      "toolId": "page.query",
+      "input": {
+        "text": "Save"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.read_text": {
       "toolId": "page.read_text",
       "input": {
