@@ -62,6 +62,8 @@ import { readTrackedSites, type BeforeAddedRows, type TrackedSiteRow } from "./t
 import type { DesktopSiteOpen, SiteLifecycleStatus, SitePowerInput, SitePowerReceipt } from "./contracts/project.ts";
 import { SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
+import { readSiteName } from "./site-name.ts";
+import { siteDisplayName } from "./project-ipc.records.ts";
 import type { PageHistoryDirection } from "./main/windows/page-window-menu.ts";
 
 /** One `tools/call` arguments bag, as received off the wire — untrusted until a handler validates
@@ -171,15 +173,22 @@ const SITE_DIR_SCHEMA = Object.freeze({
  * @complexity O(n) in the tracked-row count, with no effects on tracked site state.
  */
 function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
-  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => ({
-    siteDir: row.siteDir,
-    ...(context.siteRef ? { id: context.siteRef(row) } : {}),
-    ...(context.readSiteState ? { lifecycle: context.readSiteState({ row }) } : {}),
-    name: path.basename(row.siteDir),
-    origin: row.origin,
-    addedAt: row.createdAt,
-    present: (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site",
-  }));
+  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => {
+    const present = (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site";
+    const name = path.basename(row.siteDir);
+    const displayName = siteDisplayName({ row, validSite: present, readSiteName });
+    return {
+      siteDir: row.siteDir,
+      ...(context.siteRef ? { id: context.siteRef(row) } : {}),
+      ...(context.readSiteState ? { lifecycle: context.readSiteState({ row }) } : {}),
+      name,
+      // Keep the folder name for existing callers and use the same display label as the Sites cards.
+      ...(displayName !== name ? { displayName } : {}),
+      origin: row.origin,
+      addedAt: row.createdAt,
+      present,
+    };
+  });
   return {
     structured: { sites, count: sites.length },
     text:
@@ -189,9 +198,9 @@ function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
   };
 }
 
-function describeListedSite({ site }: { site: { name: string; siteDir: string; id?: string; lifecycle?: string; present: boolean } }, _optional = {}): string {
+function describeListedSite({ site }: { site: { name: string; displayName?: string; siteDir: string; id?: string; lifecycle?: string; present: boolean } }, _optional = {}): string {
   const details = [site.id && "id " + site.id, site.lifecycle, !site.present && "folder missing"].filter(Boolean);
-  return `${site.name} — ${site.siteDir}${details.length ? " (" + details.join(", ") + ")" : ""}`;
+  return `${site.displayName ?? site.name} — ${site.siteDir}${details.length ? " (" + details.join(", ") + ")" : ""}`;
 }
 
 /**
