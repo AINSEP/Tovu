@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPlan, planChanges } from "../affected-tests.js";
+import { buildPlan, partitionBranchTests, planChanges } from "../affected-tests.js";
 
 const feature = "apps/website/src/features/foo";
 const source = feature + "/model.ts";
@@ -88,4 +88,29 @@ test("larger affected admin plans shard without dropping test files", () => {
   const result = plan(Object.keys(tree), tree);
   assert.equal(result.admin.length, 130);
   assert.deepEqual(result.adminShards, ["1/3", "2/3", "3/3"]);
+});
+
+test("branch CI sends server tests to coverage and keeps the remaining root selection", () => {
+  const mixed = partitionBranchTests(plan([source]));
+  assert.equal(mixed.routeCoverage, true);
+  assert.deepEqual(mixed.root, [local]);
+  assert.deepEqual(mixed.rootShards, ["1/1"]);
+  assert.deepEqual(mixed.admin, [admin]);
+
+  const routeOnly = partitionBranchTests(plan([remote]));
+  assert.equal(routeOnly.routeCoverage, true);
+  assert.deepEqual(routeOnly.rootShards, []);
+
+  assert.equal(partitionBranchTests(plan([admin])).routeCoverage, false);
+  const gateTest = "development/scripts/check-route-coverage.test.ts";
+  const gateChange = partitionBranchTests(plan([gateTest], { [gateTest]: "" }));
+  assert.equal(gateChange.routeCoverage, true);
+  assert.deepEqual(gateChange.root, [gateTest]);
+  const full = partitionBranchTests(planChanges(""));
+  assert.equal(full.routeCoverage, true);
+  assert.equal(full.rootShards.length, 32);
+  assert.equal(full.compiledCli, true);
+  assert.equal(mixed.compiledCli, false);
+  const cliTest = "apps/website/src/cli/__tests__/integration/serve.test.ts";
+  assert.equal(partitionBranchTests(plan([cliTest], { [cliTest]: "" })).compiledCli, true);
 });

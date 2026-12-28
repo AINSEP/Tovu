@@ -38,19 +38,30 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+# under 1 kB/s for a minute, and actions/checkout retries the fetch.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   desktop-gates:
     if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 5
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       # ONE install for the root and apps/desktop: apps/desktop is a root npm workspace (2026-11-29),
       # so its dependencies live in the root package-lock.json. The complexity gate also needs the
@@ -60,6 +71,7 @@ jobs:
       # refuses rather than reading as a pass.
       - name: Install root and desktop dependencies
         id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
 
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
@@ -84,6 +96,7 @@ jobs:
       - name: Install headless Chromium for the layout tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
+        timeout-minutes: 10
         run: npx playwright install --with-deps --only-shell chromium
 
       # The whole workflow, in one command. `check-gates.mjs` runs every enabled gate even after an

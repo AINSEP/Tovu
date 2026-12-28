@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
  * `exportSite()` boots the same `createApp()`-equivalent internally, but never called
  * `registerPluginSdkResolver()` either.
  *
- * Unlike `serve-command-plugin-sdk-resolver.integration.test.ts` (which drives the full attacker
+ * Unlike the plugin SDK resolver case in `serve-command.integration.test.ts` (which drives the full attacker
  * path — plant a shadow `node_modules/@tovu/sdk`, enable the plugin over the real admin route,
  * observe which SDK a real `import()` resolved to), this file proves the narrower WIRING claim
  * directly: `registerPluginSdkResolver()` throws `PluginSdkResolverAlreadyRegisteredError` on any

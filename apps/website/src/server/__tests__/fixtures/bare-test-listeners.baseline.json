@@ -15,16 +15,6 @@
     "call": "srv.listen(0, () => {\n      const address = srv.address();\n      if (address && typeof address === \"object\") {\n        const port = address.port;\n        srv.close(() => resolve(port));\n      } else {\n        srv.close(() => reject(new Error(\"could not determine a free port\")));\n      }\n    })"
   },
   {
-    "file": "apps/website/src/cli/__tests__/integration/serve-command-plugin-sdk-resolver.integration.test.ts",
-    "line": 55,
-    "call": "srv.listen(0, () => {\n      const address = srv.address();\n      if (address && typeof address === \"object\") {\n        const port = address.port;\n        srv.close(() => resolve(port));\n      } else {\n        srv.close(() => reject(new Error(\"could not determine a free port\")));\n      }\n    })"
-  },
-  {
-    "file": "apps/website/src/cli/__tests__/integration/serve-command-site-key.integration.test.ts",
-    "line": 56,
-    "call": "srv.listen(0, () => {\n      const address = srv.address();\n      if (address && typeof address === \"object\") {\n        const port = address.port;\n        srv.close(() => resolve(port));\n      } else {\n        srv.close(() => reject(new Error(\"could not determine a free port\")));\n      }\n    })"
-  },
-  {
     "file": "apps/website/src/cli/__tests__/integration/serve-command.integration.test.ts",
     "line": 75,
     "call": "srv.listen(0, () => {\n      const address = srv.address();\n      if (address && typeof address === \"object\") {\n        const port = address.port;\n        srv.close(() => resolve(port));\n      } else {\n        srv.close(() => reject(new Error(\"could not determine a free port\")));\n      }\n    })"

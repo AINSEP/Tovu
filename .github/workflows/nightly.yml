@@ -10,6 +10,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+# under 1 kB/s for a minute, and actions/checkout retries the fetch.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   full-suites:
     if: github.event.pull_request.draft != true && github.ref == 'refs/heads/main'
@@ -18,6 +24,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           fetch-depth: 0
@@ -32,6 +39,8 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -153,6 +162,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           fetch-depth: 0
@@ -167,6 +177,8 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -192,6 +204,7 @@ jobs:
       - name: Install headless Chromium for the layout tests
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
         run: npx --no-install playwright install --with-deps --only-shell chromium
 
       - name: Match PostgreSQL archive tools to the test service
@@ -207,9 +220,7 @@ jobs:
         if: ${{ !cancelled() }}
         # A stalled download once held a shard until the job limit, so its tests never ran.
         timeout-minutes: 10
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
+        uses: ./.github/actions/video-binaries
 
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.chat.outcome == 'success' && steps.admin.outcome == 'success' && steps.browser.outcome == 'success' }}
@@ -274,6 +285,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           fetch-depth: 0
@@ -288,6 +300,8 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -316,10 +330,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

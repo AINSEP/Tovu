@@ -1,30 +1,22 @@
 name: Route coverage
 
+# Test a branch calls this workflow whenever its root selection includes server tests.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/website/src/server/**"
-      - "development/scripts/**"
-      - "package.json"
-      - "package-lock.json"
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, general-work]
-    paths:
-      - "apps/website/src/server/**"
-      - "development/scripts/**"
-      - "package.json"
-      - "package-lock.json"
+  workflow_call:
+    inputs:
+      diff-base:
+        description: Optional comparison ref for a manual branch run
+        type: string
+        default: ''
 
 permissions: { contents: read }
 
 env:
+  # A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+  # under 1 kB/s for a minute, and actions/checkout retries the fetch.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   ROUTE_COVERAGE_SHARDS: 16
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Unit and integration partition the server suite. The gates reuse both tiers' reports.
@@ -53,13 +45,9 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
-        with:
-          # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
-          # `git merge-base` against the PR's base branch to know which route files changed. A
-          # shallow clone would make that resolution fail outright (the gate exits non-zero rather
-          # than silently passing -- see check-route-coverage-diff.ts's own error message).
-          fetch-depth: 0
+        # The gate job fetches history for merge-base. Test shards use the checked-out tree.
 
       - uses: actions/setup-node@v4
         id: node
@@ -71,6 +59,8 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -83,20 +73,30 @@ jobs:
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
       # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
-      - name: Build packages/sdk
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Restore the SDK build
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         id: sdk
-        run: npm run build --workspace=packages/sdk
+        uses: actions/download-artifact@v4
+        with:
+          name: test-branch-sdk
+          path: packages/sdk/dist
       - id: admin
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/admin
       - id: site-chat
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/site-chat
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Always install OS libraries. Playwright reuses the cached browser if present.
       # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
       - name: Headless Chromium
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
+        timeout-minutes: 10
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
         if: ${{ !cancelled() }}
@@ -124,12 +124,15 @@ jobs:
             command node --no-wasm-code-gc --test-timeout=900000 "$@"
           }
           export -f node
+          # Some tests use an isolated HOME; retain access to the installed browser.
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
           TEST_SHARD="$SHARD/$ROUTE_COVERAGE_SHARDS" npm --script-shell=bash run "$SCRIPT"
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: route-coverage-${{ matrix.part }}-${{ matrix.shard }}
+          overwrite: true
           path: |
             development/coverage/raw
             development/coverage/test-results.${{ matrix.part }}.tap
@@ -143,6 +146,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
@@ -150,6 +154,8 @@ jobs:
           # shallow clone would make that resolution fail outright (the gate exits non-zero rather
           # than silently passing -- see check-route-coverage-diff.ts's own error message).
           fetch-depth: 0
+          # merge-base needs the commit history, not every old file.
+          filter: blob:none
 
       - uses: actions/setup-node@v4
         id: node
@@ -158,6 +164,8 @@ jobs:
           check-latest: true
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -216,6 +224,7 @@ jobs:
         # "changed", not this push's own diff. See the script's own header for the full incident.
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          ROUTE_COVERAGE_DIFF_BASE: ${{ inputs.diff-base }}
         id: gate-coverage-diff
         continue-on-error: true
         run: npm run check:route-coverage-diff

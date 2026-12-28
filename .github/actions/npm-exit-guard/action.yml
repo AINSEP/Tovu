@@ -1,0 +1,7 @@
+name: npm exit guard
+description: Make npm and npx in later steps safe from the Node 24 exit hang, and limit npm ci.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "$GITHUB_ACTION_PATH/bin" >> "$GITHUB_PATH"
