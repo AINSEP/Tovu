@@ -112,7 +112,7 @@ it("shows probe loading, an error rather than an empty list, then an empty list 
 });
 
 it("renders destructive and undeclared warnings on their own rows and saves the edited grants", async () => {
-  // Reject: permit destructive writes, drop warnings, swap per-row handles, or save old props.
+  // Reject: pre-tick a destructive grant, drop warnings, swap per-row handles, or save old props.
   const entries = [tool("read"), tool("write", { writeDeclared: true }), tool("erase", { destructiveDeclared: true, writeDeclared: true }), tool("silent", { hintsAbsent: true })];
   stubProbe(async () => Response.json({ tools: entries }));
   const user = userEvent.setup();
@@ -122,9 +122,11 @@ it("renders destructive and undeclared warnings on their own rows and saves the 
   const row = (name: string) => screen.getByRole("checkbox", { name }).closest("li")!;
   expect(within(row("erase")).getByText("Destructive")).toBeInTheDocument();
   expect(within(row("erase")).getByText("Writes")).toBeInTheDocument();
-  expect(within(row("erase")).getByText("The server marks this tool as destructive. Tovu does not enable destructive external tools.")).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: "erase" })).toBeDisabled();
-  expect(within(row("erase")).queryByRole("checkbox", { name: "Allow changes" })).not.toBeInTheDocument();
+  expect(within(row("erase")).getByText("Destructive calls require approval.")).toBeInTheDocument();
+  // Grantable since destructive calls ask for approval, but never granted without a choice.
+  expect(screen.getByRole("checkbox", { name: "erase" })).toBeEnabled();
+  expect(screen.getByRole("checkbox", { name: "erase" })).not.toBeChecked();
+  expect(within(row("erase")).getByRole("checkbox", { name: "Allow changes" })).not.toBeChecked();
   expect(within(row("silent")).getByText("The server does not say what this tool does.")).toBeInTheDocument();
   expect(within(row("legacy")).getByText("This server does not offer a tool by that name.")).toBeInTheDocument();
   expect(within(row("read")).queryByRole("checkbox", { name: "Allow changes" })).not.toBeInTheDocument();
@@ -189,9 +191,9 @@ it("closes the Tools modal from the footer Cancel", async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it("locks a newly destructive tool on refresh while preserving an unrelated unsaved write grant", async () => {
+it("warns about a newly destructive tool on refresh while preserving an unrelated unsaved write grant", async () => {
   // BUG: the draft signature tracks names but ignores refreshed annotations, so
-  // an already listed tool stays selectable after the server declares it destructive.
+  // an already listed tool shows no warning after the server declares it destructive.
   // Author Checklist F2.4/F6.2/F7.1: real picker, real refresh gesture, strict
   // transport, settled refresh signal, exact saved grants and per-tool DOM queries.
   // Reject keeping stale destructive flags or re-seeding unrelated draft edits.
@@ -213,11 +215,11 @@ it("locks a newly destructive tool on refresh while preserving an unrelated unsa
   await user.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(probes).toBe(2));
   await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
-  expect(writer).toBeDisabled();
-  await user.click(writer);
+  expect(writer).toBeEnabled();
   expect(writer).not.toBeChecked();
   expect(within(writer.closest("li")!).getByText("Destructive")).toBeInTheDocument();
-  expect(within(writer.closest("li")!).queryByRole("checkbox", { name: "Allow changes" })).not.toBeInTheDocument();
+  expect(within(writer.closest("li")!).getByText("Destructive calls require approval.")).toBeInTheDocument();
+  expect(within(writer.closest("li")!).getByRole("checkbox", { name: "Allow changes" })).not.toBeChecked();
   expect(reader).toBeChecked();
   expect(within(reader.closest("li")!).getByRole("checkbox", { name: "Allow changes" })).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Save" }));
