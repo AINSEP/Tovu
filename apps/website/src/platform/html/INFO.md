@@ -17,5 +17,5 @@ download rewriter, shared by folder export (`features/site-export`) and the site
 - Do not add a forwarding file here. `__tests__/html-owner-imports.boundary.test.ts` fails if
   either file returns, or if any source reaches them through `#src/…`, a relative path (with or
   without `.js`), or Admin's cross-app path.
-- `__tests__/escape.test.ts` and `__tests__/slug.test.ts` remain as parity runs against the
-  linked Jini functions. The slug test keeps the old ASCII rule as its oracle.
+- `__tests__/escape.test.ts` remains as a parity run against the linked Jini functions. The slug
+  parity test is Jini's own `slug.test.ts`, which keeps the old ASCII rule as its oracle.

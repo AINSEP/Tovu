@@ -24,7 +24,7 @@ import { createRespawnPolicy } from "#src/assistant/daemon-respawn-policy";
  * @file Proves the automatic-respawn wiring in `daemon-supervisor.ts` against a fake daemon
  * process — no real OS process is ever spawned here (`createFakeDaemonProcess` below is a plain
  * `EventEmitter`). Backoff/crash-loop DECISIONS are proven exhaustively in
- * `daemon-respawn-policy.test.ts`; this file only proves the wiring: an unexpected exit reaches
+ * Jini's `daemon-respawn-policy.test.ts`; this file only proves the wiring: an unexpected exit reaches
  * the policy and gets acted on, a deliberate shutdown does not, and the manual restart seam works.
  * Real (tiny) `setTimeout` delays are used rather than a fake clock — every backoff override here
  * is single-digit milliseconds, so this stays fast without needing timer-mocking machinery.
