@@ -122,3 +122,10 @@ test("author: token-shaped saved credit stays literal through the whole template
     assert.doesNotMatch(shown, /By Annie By Annie/);
   }
 });
+
+test("author: other content beside the header byline is kept, and the byline still appears once", async () => {
+  const shown = await render({ body: `<div data-embed-config='{"type":"content"}'><p>Kept note</p>${marker}</div>` });
+  assert.equal(shown.split("By Annie Lee").length - 1, 1, shown);
+  assert.match(shown, /<p>Kept note<\/p>[\s\S]*?Post body/);
+  assert.doesNotMatch(shown, /<p class="post-author"/);
+});
