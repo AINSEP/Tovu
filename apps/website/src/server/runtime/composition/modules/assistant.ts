@@ -210,10 +210,10 @@ async function readActivationRefusal({ response }: { response: globalThis.Respon
     if (truncated) return { message: "The daemon response was too large." };
     return JSON.parse(text);
   } catch (error) {
-    // A parse error quotes the body, so it is named only as invalid JSON; a read failure keeps its class and cause code.
+    // A parse error quotes the body, so only its class reaches the log. The caller gets approved copy.
     const detail = describeErrorForLog({ err: error });
     console.warn("[assistant] the daemon's activation refusal body could not be decoded", detail);
-    return { message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : `The daemon response could not be read (${detail}).` };
+    return { message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read." };
   }
 }
 

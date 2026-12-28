@@ -279,7 +279,7 @@ test("activation keeps why an upstream refusal body could not be read, and logs 
   assert.deepEqual(result.body(), {
     error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
     code: 'FRONTEND_ACTIVATION_FAILED',
-    detail: 'GET /api/active: HTTP 502; {"message":"The daemon response could not be read (TypeError cause=Error(ECONNRESET))."}',
+    detail: 'GET /api/active: HTTP 502; {"message":"The daemon response could not be read."}',
   });
   assert.ok(warnings.some(line => line.includes('TypeError cause=Error(ECONNRESET)')), 'the read failure is logged with its class and cause code');
 });
