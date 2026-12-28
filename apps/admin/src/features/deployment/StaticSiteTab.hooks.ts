@@ -76,7 +76,7 @@ function bindProjectPreview({ currentConnection, triggerPublish }: ProjectPrevie
  * publishes with so the existing preview action can do the authenticated custom-domain read. */
 export function useProjectAwareStaticPublish(_required?: Record<string, never>, options: ProjectPreviewOptions = {}) {
   const [{ usePublish, setProjectForPreview }] = useState(() => bindProjectPreview(options));
-  const controller = usePublish();
+  const controller = usePublish({});
   const { configValues, projectName, selectedTarget } = controller;
   const customDomain = configValues.customDomain ?? "";
   useLayoutEffect(() => setProjectForPreview(selectedTarget?.projectName === undefined ? selectedTarget?.id ?? "" : projectName),

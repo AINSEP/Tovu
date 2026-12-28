@@ -74,7 +74,7 @@ test("boot: an already-held port exits cleanly and names the port, instead of th
     encoding: "utf8",
     timeout: 90_000,
     env: {
-      ...childProcessCoverageEnv(workerCoverageDir),
+      ...childProcessCoverageEnv(workerCoverageDir, { onlyWhenParentCollects: true }),
       PORT: String(port),
       // In-memory store so this never touches the developer's real content.db, and so a boot that
       // gets far enough to listen does not migrate anything on the way.
