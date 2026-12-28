@@ -163,6 +163,7 @@ export function runtimeLocale(
 /** Exact (case-insensitive, `_` or `-`) row first, then the Chinese script/region mapping; any other
  *  tag goes through the shared resolver, whose base-language match sends a region with no row of its own
  *  to that language's row (`pt-PT` -> `pt-BR`) instead of a bare `pt` key that has none. */
+// Preserve regional matching and Chinese-script fallback for this desktop's copy tables.
 function desktopLocaleKey({ locale }: { locale: string }): DesktopLocale {
   const normalized = locale.replace(/_/g, '-');
   const exact = DESKTOP_LOCALES.find(key => key.toLowerCase() === normalized.toLowerCase());

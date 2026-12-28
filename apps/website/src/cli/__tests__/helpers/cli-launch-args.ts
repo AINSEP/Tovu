@@ -4,7 +4,8 @@ import path from "node:path";
 
 const sourceEntry = path.resolve(import.meta.dirname, "../../main.ts");
 const compiledEntry = path.resolve(import.meta.dirname, "../../../../../../dist/src/cli/main.js");
-// An absolute loader path also works when a child starts outside the checkout.
+// Node resolves a bare loader specifier from the child working directory, which may be outside
+// the checkout. Source-mode tests need this loader. The packaged CLI runs compiled JavaScript.
 const tsxLoader = createRequire(import.meta.url).resolve("tsx");
 
 export function cliLaunchArgs({ imports = [] }: { imports?: readonly string[] } = {}): string[] {

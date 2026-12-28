@@ -100,7 +100,8 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
-/** Theme file tools lead the bounded startup list; visibility still comes from the run registry. */
+/** Theme file tools lead the startup catalog because its 64-tool and 256 KiB limits can hide
+ * late registrations. Reordering admitted IDs keeps visibility and execution checks in place. */
 export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] }, _optional = {}): string[] {
   const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
   return [

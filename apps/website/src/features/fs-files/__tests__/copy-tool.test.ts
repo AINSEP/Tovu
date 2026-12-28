@@ -151,11 +151,11 @@ test("site destinations share fs_write_files batch approval; picked destinations
 test("media destination preserves the upload and a theme destination receives a processed copy", async t => {
   const h = await harness(t);
   const original = await sharp(h.png).withExif({ IFD0: { Make: "Private camera" } }).png().toBuffer();
-  assert.ok((await sharp(original).metadata()).exif);
+  assert.ok((await sharp(original).metadata()).exif, "the original must contain metadata before copying");
   fs.writeFileSync(path.join(h.picked, "logo.png"), original);
   const imported = await h.call({ sources: [source], destination: { kind: "media" } }) as Result;
   const [photo] = imported.media;
-  assert.ok(photo);
+  assert.ok(photo, "the uploaded photo must be available to the copy tool");
   assert.equal(photo.slug, "logo");
   const copied = await h.call({ sources: [{ root: "media", path: photo.id }], destination: theme }) as Result;
   assert.deepEqual(copied.written, ["assets/logo.png"]);
@@ -164,9 +164,9 @@ test("media destination preserves the upload and a theme destination receives a 
   const { width, height, exif } = await sharp(processed).metadata();
   assert.deepEqual({ width, height, exif }, { width: 200, height: 100, exif: undefined });
   const asset = await h.deps.mediaRepo.findById({ workspaceId: h.deps.workspaceId, id: photo.id });
-  assert.ok(asset);
+  assert.ok(asset, "the library retains the copied asset");
   const blob = await h.deps.assetBlobRepo.findByHash({ workspaceId: h.deps.workspaceId, sha256: asset.source.sha256 });
-  assert.ok(blob);
+  assert.ok(blob, "the original library blob remains available");
   assert.deepEqual(Buffer.from(await h.deps.blobStore.get({ storageKey: blob.storageKey })), original);
   assert.ok(h.permissions.includes("media.upload")); assert.ok(h.permissions.includes("media.read"));
   await assert.rejects(() => h.call({ sources: [source], destination: { kind: "media", path: "nested" } }), /do not have folders/);

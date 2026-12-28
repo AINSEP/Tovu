@@ -452,7 +452,8 @@ function telemetryLeases(state: ProviderPluginState): Map<ProviderContract, unkn
   return leases;
 }
 
-/** Bind the site's local trace and failure records to the provider ports and teardown. */
+/** Start the site's own SQLite trace, when it has a path, ahead of the provider leases.
+ * Failure records share the teardown. */
 async function addLocalTrace(
   state: ProviderPluginState,
   { leases, env, registry }: { leases: Map<ProviderContract, unknown[]>; env: NodeJS.ProcessEnv; registry: BootProviderPluginsRequired["runtime"]["providerContributions"] },

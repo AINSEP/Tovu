@@ -201,7 +201,7 @@ test("legacy photo URLs return a decodable copy without the upload or its EXIF",
   await withServer(async (baseUrl, deps) => {
     const source = await sharp({ create: { width: 12, height: 8, channels: 3, background: "red" } })
       .jpeg().withExif({ IFD0: { Make: "Private camera" } }).toBuffer();
-    assert.ok((await sharp(source).metadata()).exif);
+    assert.ok((await sharp(source).metadata()).exif, "the source fixture must have metadata for the route to remove");
     const { media } = await uploadOne(deps, source, "hero.jpg", "image/jpeg");
     const transformDeps = { transformRepo: deps.transformDefinitionRepo, clock: deps.clock, idGen: deps.idGen };
     await registerTransform({ deps: transformDeps, input: { workspaceId: deps.workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });

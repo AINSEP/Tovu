@@ -695,6 +695,7 @@ function uiProblems({ file, ui, tools }: { file: unknown; ui: UiInventory; tools
 }
 
 // Count legacy gaps by audit row on surfaces outside the admin.
+// JSX edits change control fingerprints without necessarily adding an uncovered action.
 function uiGapCounts(gaps: Record<string, unknown>): Map<string, number> {
   const counts = new Map<string, number>();
   for (const [id, ref] of Object.entries(gaps)) {

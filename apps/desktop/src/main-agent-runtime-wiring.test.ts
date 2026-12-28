@@ -18,7 +18,7 @@ import { sourceFunction } from "./renderer/source.test-support.ts";
 import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { registerWorkspaceChatIpc, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
-import { readMainSources } from "./test-support/main-source.test-support.ts";
+import { readMainSources, readMainWiring } from "./test-support/main-source.test-support.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
 
@@ -55,16 +55,16 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   const desktopVersions = { app: "desktop-fixture", jini: "shell-fixture" };
   let captured: DesktopChatMainDeps | undefined;
   let capturedOptions: unknown;
-  const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
-    SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native,
+  const bind = sourceFunction({ source: readMainWiring("main/boot/site-transport-wiring.ts"), name: "startSitesHomeChat" }, { bindings: {
+    isSitesHomeMainFrame,
     ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => {
       assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);
     } },
-    app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
-    quitPhase: "idle", shell: {}, dialog: {}, desktopReporter: {}, desktopOperations: {}, desktopVersions,
+    app: { getPath: () => "/profile" }, shell: {}, dialog: {},
   } });
-  bind({ projectsPath: "/profile/projects.json", readSender: () => current,
-    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools });
+  bind({ projectsPath: "/profile/projects.json", readSender: () => current, shellUrl, isQuitting: () => false,
+    agentRuntime: native, beforeAddedRows: () => {}, readSiteName: () => "site",
+    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools, versions: desktopVersions });
   assert.ok(captured);
   assert.equal((capturedOptions as { siteTools: unknown }).siteTools, siteTools);
   assert.equal((capturedOptions as { versions?: unknown }).versions, desktopVersions);
@@ -209,6 +209,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     productState: { disposers: [() => { shutdownOrder.push("product-listeners"); }, () => { shutdownOrder.push("product-memory"); }],
       product: { dispose: () => { shutdownOrder.push("product"); return productDisposal; } } },
     desktopAgentRuntime: { dispose: () => { shutdownOrder.push("runtime"); disposals++; return disposal; } },
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: () => { shutdownOrder.push("mcp"); mcpCloses++; return mcpClose; } },
     stopRunningImports: async () => { shutdownOrder.push("imports"); importStops++; },
     desktopAgentService: { shutdown: () => { shutdownOrder.push("agent-service"); agentShutdowns++; return agentShutdown; } },

@@ -149,7 +149,6 @@ import { registerOwnerStoreIpc } from "../owner-store-ipc.ts";
 import { listProcessUsage } from "@jini-ai/platform/process";
 import { totalmem } from "node:os";
 import { randomBytes } from "node:crypto";
-import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
 import { createDesktopSiteUi } from "./desktop-site-ui.ts";
 import { registerHostUpdateCheckIpc } from "../update-check-now.ts";
 import { sitePartition } from "../desktop-auth.ts";
@@ -180,7 +179,7 @@ import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runD
 import { bindProfileStorage } from "./boot/profile-storage.ts";
 import { createDesktopOwnerStore } from "./boot/owner-store-wiring.ts";
 import { createDesktopUpdates, createDesktopSettings, desktopPreferencesPath, showDesktopNotice } from "./updates/updater-wiring.ts";
-import { createSiteTransports } from "./boot/site-transport-wiring.ts";
+import { createSiteTransports, startSitesHomeChat } from "./boot/site-transport-wiring.ts";
 import { createDesktopCapability, createDesktopSiteServing } from "./boot/site-serving-wiring.ts";
 import { createSitePreviews } from "./boot/site-preview-wiring.ts";
 import { buildProjectDeps, readSiteName, startSitesHomeDiscovery, type ProjectDeps, type ProjectWiring, type SitesHomeCtx } from "./boot/project-deps-wiring.ts";
@@ -741,38 +740,11 @@ function stopSiteLifecycle(): void {
   recoveringSiteWindows.clear();
 }
 
-/** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
-function startSitesHomeChat(
-  { start, projectsPath, readSender }: { start: typeof startDesktopChat; projectsPath: string; readSender: () => WebContents | undefined },
-  options: Parameters<typeof startDesktopChat>[1] = {},
-): ReturnType<typeof startDesktopChat> {
-  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  return start({
-    agentRuntime: desktopAgentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"),
-    beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
-    allowedSender: ({ sender, frameUrl }) => {
-      const current = readSender();
-      if (quitPhase !== "idle" || !current || current !== sender) return false;
-      return frameUrl === shellUrl && isSitesHomeMainFrame({ sender: current, shellUrl });
-    },
-    broadcast: ({ channel, payload }) => {
-      const sender = readSender();
-      if (quitPhase === "idle" && sender && isSitesHomeMainFrame({ sender, shellUrl })) sender.send(channel, payload);
-    },
-    revealPath: async ({ target }) => { shell.showItemInFolder(target); },
-    pickDirectory: async (_required, { currentDirectory } = {}) => {
-      const selection = await dialog.showOpenDialog({ properties: ["openDirectory"],
-        ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
-      return selection.canceled ? null : selection.filePaths[0] ?? null;
-    },
-  }, { ...options, reporter: desktopReporter, versions: desktopVersions, identityOperations: desktopOperations });
-}
-
-/** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
 function refreshLocalPreferenceMenu({ key, enabled }: { key: LocalPreference; enabled: boolean }): void {
   refreshLocalPreference({ menu: Menu, locale: app.getLocale(), key, enabled });
 }
 
+/** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
 async function bootSitesHomeMode(): Promise<void> {
   let chat: typeof import("../desktop-chat-main.ts") | undefined;
   if (DESKTOP_BOOT_ENV.TOVU_DESKTOP_EMBEDDED_CHAT === "1") chat = await import("../desktop-chat-main.ts");
@@ -781,7 +753,12 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu });
+    desktopChatHost = startSitesHomeChat({
+      start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender,
+      shellUrl: pathToFileURL(SITES_RENDERER_PATH).href, isQuitting: () => quitPhase !== "idle",
+      agentRuntime: desktopAgentRuntime, beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
+    }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu,
+      reporter: desktopReporter, versions: desktopVersions, identityOperations: desktopOperations });
   });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,

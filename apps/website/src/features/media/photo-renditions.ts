@@ -1,10 +1,9 @@
-import { findMediaByIdOrSlug, getLatestTransformDefinition } from "@jini-ai/cms/media";
+import { findMediaByIdOrSlug, getLatestTransformDefinition, type TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { resolveContentTypes, type ContentTypeDeps } from "@jini-ai/cms/media/site/content-type-resolution";
 import { EXT_BY_TRANSFORM_FORMAT, mediaPublicPath } from "@jini-ai/cms/media/site/public-path";
-import type { MediaDeps } from "#src/server/routes/types";
 
-type PhotoDeps = ContentTypeDeps & Parameters<typeof findMediaByIdOrSlug>[0]["deps"] & Pick<MediaDeps, "transformDefinitionRepo">;
+type PhotoDeps = ContentTypeDeps & Parameters<typeof findMediaByIdOrSlug>[0]["deps"] & { transformDefinitionRepo: TransformDefinitionRepoPort };
 
 export async function findPhoto({ deps, key }: { deps: PhotoDeps; key: string }, _optional = {}) {
   const { workspaceId } = deps;

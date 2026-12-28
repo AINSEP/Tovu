@@ -81,6 +81,7 @@ const TOVU_ENV_GROUPS = {
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
   desktop: defineEnvSchema({ vars: {
+    TOVU_DESKTOP_FAILURE_RECORDS: optionalText({ description: "passes the installed failure-recording preference to a site child." }),
     TOVU_DESKTOP_SELFTEST: optionalText({ description: "turns on the desktop self-test when '1'." }),
     TOVU_DESKTOP_EMBEDDED_CHAT: optionalText({ description: "opts sites home into the embedded chat host when '1'." }),
     TOVU_DESKTOP_USER_DATA_DIR: optionalText({ description: "is the desktop profile directory override." }),

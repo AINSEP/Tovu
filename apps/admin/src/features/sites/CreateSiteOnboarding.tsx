@@ -10,6 +10,12 @@ import {
 import type { useWiredSites } from "./hooks/use-sites.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
+/**
+ * The form lives in the New site tab so the surrounding tabs stay available during creation.
+ * Cancel and success return to All sites, where the new card and confirmation can be seen.
+ * The create request provisions the built-in database. Connecting services happens after setup.
+ * Chat history uses a separate database so content restore and duplication cannot carry or erase it.
+ */
 export interface CreateSiteOnboardingProps {
   controller: Pick<
     ReturnType<typeof useWiredSites>,

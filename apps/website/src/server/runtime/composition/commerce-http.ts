@@ -33,6 +33,7 @@ async function renderCheckoutPage(
       resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }),
       resolveSiteTitleForRender(deps),
     ]);
+    // Payment status remains readable even when no theme is installed.
     const theme = resolveActiveTheme({ deps, activeThemeId: themeId });
     return pageShell({ title: `${title} | ${siteTitle}`, theme: theme === NO_THEME_ID ? null : theme, body });
   } catch (error) {

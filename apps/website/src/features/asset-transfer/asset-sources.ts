@@ -8,7 +8,6 @@ import { refuseUnexpectedKeys } from "@jini-ai/core";
 import { findMediaByIdOrSlug, sniffContentType } from "@jini-ai/cms/media";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import type { MediaDeps } from "#src/server/routes/types";
 import { readStoredBytes } from "@jini-ai/cms/media/site/original-bytes";
 import { FS_FILES_READ_PERMISSION } from "@jini-ai/cms/fs-files/agent-tools";
 import { inspectWriteTarget } from "@jini-ai/cms/fs-files/write-files";
@@ -16,7 +15,7 @@ import { openFsFileForRead, resolveFsFilePath } from "../fs-files/fs-files.js";
 import { resolvePickedFolder } from "../fs-files/tool-registrations.js";
 
 import type { AssetTheme } from '@jini-ai/core/contracts/site/asset-transfer-tool-ports';
-import type { DocumentArchiveReaderPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
+import type { DocumentArchiveReaderPort, ImageTransformerPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
 import type { FsFilesToolDeps } from '../fs-files/tool-registrations.js';
 import type { bindMediaImportTools, MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
 import type { ImageImportPolicy } from '@jini-ai/cms/media/import';
@@ -39,7 +38,7 @@ export interface AssetHostPort<T extends AssetTheme = AssetTheme> {
   saveLibraryDocument(required: { bytes: Uint8Array; name: string; principalId: string }, optional: { archiveReader?: DocumentArchiveReaderPort }): Promise<{ document: unknown }>;
 }
 /** The media tools edit metadata compare-and-set, so the shared repo also carries `saveIfVersion`. */
-export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & Pick<MediaDeps, "imageTransformer"> & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<ReturnType<typeof bindMediaImportTools>["persistImportedMedia"]>[0]["resolvePublicUrls"] };
+export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { imageTransformer: ImageTransformerPort; mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<ReturnType<typeof bindMediaImportTools>["persistImportedMedia"]>[0]["resolvePublicUrls"] };
 
 export const ASSET_SOURCE_SCHEMA = { type: "object", additionalProperties: false, required: ["root", "path"], properties: {
   root: { type: "string", enum: ["site", "picked", "theme", "media"] },
@@ -75,7 +74,7 @@ export async function readLocalFile({ rootPath, relativePath, maxBytes }: { root
 
 /** A theme asset can be served directly, so its copy must already have been re-encoded. */
 async function mediaFileForTheme({ bytes, transformer, maxBytes }: {
-  bytes: Buffer; transformer: MediaDeps["imageTransformer"]; maxBytes: number;
+  bytes: Buffer; transformer: ImageTransformerPort; maxBytes: number;
 }, _optional = {}) {
   const format = THEME_PHOTO_FORMAT.get(sniffContentType({ bytes }));
   if (!format) return { bytes };

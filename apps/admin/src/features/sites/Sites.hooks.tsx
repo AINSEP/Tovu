@@ -234,7 +234,8 @@ function resolveDatabaseAvailability({ available, t }: { available: boolean; t: 
   };
 }
 
-/** Only the provisioned backend is selected. Other options explain their availability. */
+/** The picker markup consumes these decisions directly; availability and selection are distinct.
+ * Only the provisioned backend is selected. Other options explain their availability. */
 export function resolveSiteDatabaseCards({ t }: { t: Translate }) {
   return resolveSiteDatabaseOptions({ t }).map((option) => ({
     ...option,

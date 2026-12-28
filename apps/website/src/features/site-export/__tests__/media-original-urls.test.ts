@@ -177,7 +177,7 @@ test("export publishes photo renditions for legacy theme, CSS and social URLs", 
     assert.ok(!body.includes(bare), file);
   }
   const asset = report.assets.succeeded.find(({ outputFile }) => outputFile === canonical.slice(1).split("?")[0]);
-  assert.ok(asset);
+  assert.ok(asset, "the export fixture must have a photo in the library");
   const served = readFileSync(path.join(outputDir, asset.outputFile));
   assert.notDeepEqual(served, source);
   const metadata = await sharp(served).metadata();

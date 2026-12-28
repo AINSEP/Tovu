@@ -22,14 +22,17 @@ import { isApiError, pluginRules } from "./rules";
 import { agentPluginsScreenPort } from "./agent-plugin-uninstall-port";
 
 /** The shared inspector supplies the selected installed row and unmounts when it closes. */
-function PluginDetailsWithScreenEntry(props: ComponentProps<typeof AgentPluginDetailsModal>) {
+function PluginDetailsWithScreenEntry({ useAgentScreenEntryHook, ...props }: ComponentProps<typeof AgentPluginDetailsModal> & {
+  useAgentScreenEntryHook: typeof useAgentScreenEntry;
+}) {
   const { plugin } = props;
-  useAgentScreenEntry({ entry: { id: plugin.id, kind: "agent-plugin", title: plugin.displayName } });
+  useAgentScreenEntryHook({ entry: { id: plugin.id, kind: "agent-plugin", title: plugin.displayName } });
   return <AgentPluginDetailsModal {...props} />;
 }
 
 export const AgentPlugins = bindAgentPlugins(createAgentPluginsBinding({
-  DetailsModal: PluginDetailsWithScreenEntry, useHostAdminSurfaceFrame,
+  DetailsModal: (props) => <PluginDetailsWithScreenEntry {...props} useAgentScreenEntryHook={useAgentScreenEntry} />,
+  useHostAdminSurfaceFrame,
   kit: { AgentPluginMemoryPanel },
   hooks: { useAgentPluginConfirmationHook: useAgentPluginConfirmation, useAgentPluginTabHook: useAgentPluginTab,
     useAdminThemeBoundaryHook: useAdminThemeBoundary, useAgentPluginsHook: useWiredAgentPlugins,
