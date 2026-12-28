@@ -117,6 +117,18 @@ function searchEnricher(_required: Record<string, never>, _optional: Record<stri
   return enricher;
 }
 
+/** Preserve the host's complete search phrasing for its reviewed native entries.
+ * Descriptors that supply their own queries keep them, including entries from other tool sources. */
+export function toolSearchQueries({ toolId, metadata }: { toolId: string; metadata?: ToolMetadata }, _optional = {}): readonly string[] | undefined {
+  const registered = metadata?.search?.queries;
+  const reviewed = nativeToolMetadata.queries[toolId];
+  if (!Object.hasOwn(nativeToolIndexQueries, toolId)) return registered ?? reviewed;
+  if (!registered || (registered.length === reviewed?.length && registered.every((query, index) => query === reviewed[index]))) {
+    return nativeToolIndexQueries[toolId];
+  }
+  return registered;
+}
+
 /**
  * Folds a tool's keywords into the text that gets INDEXED.
  *
@@ -147,7 +159,7 @@ export function indexedDescriptionFor(
     ...(options.metadata ? { metadata: { ...options.metadata, search: {
       ...options.metadata.search,
       keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], HOST_ACTION_KEYWORDS[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
-      queries: nativeToolIndexQueries[toolId] ?? options.metadata.search?.queries,
+      queries: toolSearchQueries({ toolId, metadata: options.metadata }),
     } } } : {}),
   }, { includeDoc2query: options.includeDoc2query ?? true });
 }

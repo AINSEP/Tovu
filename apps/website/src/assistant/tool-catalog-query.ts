@@ -5,9 +5,8 @@ import type { ToolCatalogEntry as DescribedEntry, ToolCatalogQuery } from "@jini
 import { buildToolCatalogQuery as buildCatalogSnapshot, createRefreshingToolCatalogQuery, listToolCatalogEntries as listCatalogEntries, type SearchEnricher } from "@jini-ai/registry/tool-catalog-builder";
 import { createSqliteCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-builder/sqlite";
 
-import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords } from "./tool-search-keywords.js";
+import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords, toolSearchQueries } from "./tool-search-keywords.js";
 import { PAGE_HTML_CONTRACT } from "../contracts/core/page-html.js";
-import { nativeToolMetadata } from "../contracts/core/tool-metadata/index.js";
 import { currentToolIdFor } from "./content-read-tool.js";
 
 /**
@@ -55,7 +54,7 @@ const enricher: SearchEnricher = {
 function indexableDescription({ id, description }: { id: string; description: string }, _optional = {}): string {
   const authored = withoutBatchGuidance({ description });
   const actionParagraphOnly = id === "sites_create_site" || id === "pages_read_html" || id === "deployment_execute_static_publish" || id === "page.navigate" || authored.includes(PAGE_HTML_CONTRACT);
-  return actionParagraphOnly ? authored.split("\n\n", 1)[0]! : authored;
+  return actionParagraphOnly ? (authored.split("\n\n", 1)[0] ?? "") : authored;
 }
 /** Preserve folded vocabulary and pass the tool's declared queries to Jini's phrase index.
  * Some frontend registrations omit metadata, so use the same native fallback as the keyword index. */
@@ -66,7 +65,7 @@ function withSearchVocabulary(descriptor: ToolDescriptor, options: { readonly in
   const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...options, ...(metadata ? { metadata } : {}) });
   const vocabulary = [keywords, folded, declared].filter(Boolean).join(" ");
   const search = metadata?.search;
-  const queries = search?.queries ?? nativeToolMetadata.queries[id];
+  const queries = toolSearchQueries({ toolId: id, metadata });
   return { ...descriptor,
     ...(vocabulary ? { description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : {}),
     ...(queries?.length ? { metadata: { ...metadata, search: { ...search, queries } } } : {}),
