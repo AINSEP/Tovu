@@ -23,7 +23,8 @@ test('only matching public site guests reload once; local tool paths use the cur
   receive({ siteDir: '/a', revision: 'late' }); assert.equal(calls.length, 2);
 });
 
-test('admin, stopped and foreign-origin guests do not subscribe, and every guest failure is contained', async () => {
+test('admin, stopped and foreign-origin guests do not subscribe, and every guest failure is contained', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
   for (const url of ['http://127.0.0.1:4300/admin/', 'https://other.test/about', 'http://127.0.0.1:4200/']) {
     const off = subscribeWorkspaceThemePreview({ bridge: { watchSitePreview: () => assert.fail('wrong guest') }, siteDir: '/a', port: 4300, running: true, url, guest: { reloadIgnoringCache: () => assert.fail('wrong guest reload'), loadURL: async () => { assert.fail('wrong guest load'); } }, dispatch: () => {} });
     assert.equal(off, undefined);
@@ -38,8 +39,10 @@ test('admin, stopped and foreign-origin guests do not subscribe, and every guest
     assert.doesNotThrow(() => receive({ siteDir: '/a', revision: 'one', path })); off?.();
   }
   let receive!: (frame: SiteThemePreviewRefresh) => void;
-  const off = subscribeWorkspaceThemePreview({ bridge: { watchSitePreview: ({ listener }) => { receive = listener; return () => {}; } }, siteDir: '/a', port: 4300, running: true, url: 'http://127.0.0.1:4300/', guest: { reloadIgnoringCache: () => {}, loadURL: () => Promise.reject(new Error('aborted')) }, dispatch: () => {} });
+  const off = subscribeWorkspaceThemePreview({ bridge: { watchSitePreview: ({ listener }) => { receive = listener; return () => {}; } }, siteDir: '/a', port: 4300, running: true, url: 'http://127.0.0.1:4300/', guest: { reloadIgnoringCache: () => {}, loadURL: () => Promise.reject(new Error('Preview connection closed')) }, dispatch: () => {} });
   receive({ siteDir: '/a', revision: 'reject', path: '/about' }); await Promise.resolve(); off?.();
+  assert.equal(errors.mock.callCount(), 1, 'the rejected load logs once');
+  assert.match(String(errors.mock.calls[0]?.arguments[1]), /Preview connection closed/, 'the log retains the load failure reason');
 });
 
 
