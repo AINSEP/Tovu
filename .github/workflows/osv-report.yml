@@ -1,0 +1,28 @@
+name: Dependency vulnerability report
+
+# Called by CI when dependency maintenance is enabled.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        id: checkout
+        with:
+          persist-credentials: false
+      - name: Scan checked-in npm lockfiles
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        # Findings are reported in the job log and leave the caller's checks passing.
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |
+            --lockfile=package-lock.json
+            --lockfile=apps/admin/package-lock.json
+            --lockfile=apps/site-chat/package-lock.json

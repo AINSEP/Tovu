@@ -6,6 +6,7 @@ import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
+import type { PluginProviderFactory } from "@jini-ai/core/contracts/plugin-sdk";
 import { definePlugin } from "@tovu/sdk";
 import { WORD_COUNT_MANIFEST } from "#src/features/plugin-runtime/built-ins/word-count/index";
 
@@ -35,10 +36,11 @@ function fixture({ enabled = true, setupThrows = false, setupGate, reporter }: {
       markSetupStarted();
       if (setupThrows) throw new Error("setup failed");
       if (setupGate) await setupGate;
-      sdk.providers.register({ contract: "observability", id: "fake", contractVersion: 1, factory: (required: Readonly<Record<string, unknown>>) => {
+      const factory: PluginProviderFactory = (required) => {
         events.push(`factory:${String(required.endpoint)}`);
         return { port: { ...createNoopObservabilityPort({}) }, dispose: () => { events.push("dispose"); } };
-      } });
+      };
+      sdk.providers.register({ contract: "observability", id: "fake", contractVersion: 1, factory });
     } }) }) };
   const runtime = composePluginRuntime({ workspaceId: "ws", clock, activationRepo: repo, sources: [source], ...(reporter ? { reporter } : {}) });
   const ready = repo.save({ workspaceId: "ws", pluginId: "obs-fake", version: PROVIDER_MANIFEST.version, enabled, updatedAt: "2026-10-25" });

@@ -1,4 +1,4 @@
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import path from "node:path";
 
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
@@ -19,7 +19,7 @@ import { startPluginActivationPolling } from "@jini-ai/plugins/host";
 import type { NewsletterRouteDeps } from "../../inbound/admin-http/routes/newsletter/deps.js";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.bootstrap" });
 
 /**
  * @file ADR-046 Phase 3 (SPEC-031) — composes the boot modules `index.ts` runs through

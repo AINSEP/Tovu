@@ -232,7 +232,9 @@ export function createAssistantDetectionCache(
 function projectDetectedAgent({ agent, discoveryPending, defs }: { agent: DetectedAgent; discoveryPending: boolean; defs: AssistantAgentDefs }): AssistantAgentSummary {
   const registered = defs.find(candidate => candidate.id === agent.id)!;
   const def = { ...registered, ...(agent.reasoningOptions ? { reasoningOptions: agent.reasoningOptions } : {}) };
-  return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined }, modelResult: {
+  // Keep the detector's repair reason for a broken executable.
+  const diagnostic = agent.diagnostics?.find(issue => issue.severity === "error")?.message;
+  return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined, diagnostic }, modelResult: {
     models: agent.models, source: agent.modelsSource,
     ...(agent.modelCatalog ? { catalog: agent.modelCatalog } : {}),
     ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),

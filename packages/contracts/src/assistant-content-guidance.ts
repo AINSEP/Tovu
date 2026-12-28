@@ -10,3 +10,10 @@ export const ASSISTANT_CONTENT_EDIT_GUIDANCE =
   "Omitted consent runs automatically; several categories must all be allowed. Use window.jiniConsent.allows({consent:[...]}) for permission checks. " +
   "Keep ordinary stored comments visible and gate only their optional scripts. Existing raw scripts need explicit author review; adding a declaration does not disable the old tag. " +
   "Full-document themes need a supported document asset slot before consent can load; report that gap and never rewrite stored pages or promise blanket protection. ";
+
+/** Owner-facing policy belongs in the built-in prompts, even when plugin guidance is unavailable. */
+export const ASSISTANT_HOUSE_RULES =
+  "Reuse existing content, themes, widgets, plugins and credentials. Use secure cards for secrets. " +
+  "Use a visible approval card before deleting anything. " +
+  "Preview before publishing. Check desktop and mobile when possible. Report the verified address or blocker. " +
+  "Ask about choices that need the owner's judgment. Lead with the result and preserve actionable error details. ";

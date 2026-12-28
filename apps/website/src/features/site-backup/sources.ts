@@ -65,7 +65,7 @@ const sourceDeps = ({ excluded }: { excluded: typeof excludedSharePath }): SiteB
   reporter: processIncidentReporter,
   /** The one media note a backup can carry, and why: the bytes are not on this machine. */
   mediaInObjectStorageNote:
-    "Media is stored in object storage (TOVU_MEDIA_BLOB_STORE=s3 or the site's media storage setting), not in a folder on this server, so media files are not in this backup. The database still lists every media item.",
+    "This backup includes the media records. The files stay in object storage. To bring the files into a new site, use the portable site export under Import & Export.",
 });
 
 /** Reading a planned file back never walks a folder, so it never consults the share exclusions. */

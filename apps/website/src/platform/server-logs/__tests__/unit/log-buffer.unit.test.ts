@@ -55,7 +55,7 @@ test("entries carry time, level and source; entries() is a copy", () => {
   buffer.append({ level: "warn", source: "daemon", message: "careful" });
   const copy = buffer.entries() as unknown[];
   copy.length = 0;
-  assert.deepEqual(buffer.entries(), [{ seq: 1, at: "2026-10-05T12:00:00.000Z", level: "warn", source: "daemon", message: "careful" }]);
+  assert.deepEqual(buffer.entries(), [{ seq: 1, at: "2026-10-05T12:00:00.000Z", level: "warn", source: "daemon", event: "console", errorCode: null, message: "careful" }]);
 });
 
 test("many evictions compact without losing order", () => {
@@ -75,7 +75,7 @@ test("omitting options uses the current clock and the default retention and mess
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-05T12:00:00.000Z") });
   const buffer = createLogBuffer({ redact: identity });
   assert.deepEqual(buffer.append({ level: "info", source: "server", message: "x".repeat(8_001) }), {
-    seq: 1, at: "2026-10-05T12:00:00.000Z", level: "info", source: "server",
+    seq: 1, at: "2026-10-05T12:00:00.000Z", level: "info", source: "server", event: "console", errorCode: null,
     message: `${"x".repeat(8_000)}… [truncated 1 chars]`,
   });
   for (let i = 0; i < 2_000; i += 1) buffer.append({ level: "info", source: "server", message: String(i) });

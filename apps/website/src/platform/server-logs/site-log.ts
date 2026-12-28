@@ -6,8 +6,8 @@
 import { format } from "node:util";
 
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { describeLogMeta, type LogDiagnosticsSink } from "@jini-ai/core/primitives";
+import type { LogDiagnosticsSink } from "@jini-ai/core/primitives";
+import { formatServerLogRecord } from "#src/platform/observability/server-logger";
 import type { ServerLogLevel } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
@@ -45,9 +45,6 @@ export function createSiteLog(required: { siteDir: string }, optional: { console
   };
   return {
     console: { error: print("error", "error"), warn: print("warn", "warn"), info: print("info", "info"), log: print("log", "info") },
-    diagnostics: ({ level, message, meta, error }) => {
-      const details = [meta && describeLogMeta({ meta }), error !== undefined && describeErrorForLog({ err: error })];
-      file(level, [message, ...details.filter(Boolean)]);
-    },
+    diagnostics: record => file(record.level, [formatServerLogRecord({ ...record, event: "assistant.scope" })]),
   };
 }

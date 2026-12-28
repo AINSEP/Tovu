@@ -51,8 +51,10 @@ async function uploadMedia(site: IsolatedJourneySite): Promise<void> {
     const page = await browser.newPage({ storageState: site.storageState, baseURL: site.adminURL });
     await page.goto("/admin/media");
     // Upload lives in the "Upload image" dialog (2026-10-13).
-    await page.getByRole("button", { name: "Upload image", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Upload image" });
+    // The general library now uses the same image-or-video label for the trigger and dialog.
+    const uploadLabel = "Upload image or video";
+    await page.getByRole("button", { name: uploadLabel, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: uploadLabel, exact: true });
     await dialog.getByLabel("File to upload").setInputFiles({ name: `${MEDIA_TITLE}.png`, mimeType: "image/png", buffer: TINY_PNG });
     await dialog.getByRole("button", { name: "Upload", exact: true }).click();
     await expect(page.getByRole("button", { name: `Edit "${MEDIA_TITLE}"` })).toBeVisible({ timeout: 30_000 });

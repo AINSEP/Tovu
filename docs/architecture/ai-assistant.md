@@ -69,3 +69,56 @@ Attribute usage at the provider call boundary where the caller knows the feature
 Count each billed provider attempt once using its stable invocation identity. A retry that spends money is a separate attempt. Where a provider supplies cumulative stream usage, persist the terminal total once. Record missing cost as unknown and report coverage alongside spend. Use provider-reported cost where possible. Label any estimate and retain its pricing version when an approved rate table is available.
 
 Let operators configure a monetary budget per workspace and feature for a defined period. Alert once per configured threshold and period, with the feature, spend, period, budget, and cost coverage. Reconcile late entries before closing the period. Keep alerts informational until an explicit enforcement policy is configured.
+
+## Task and capability contract
+
+**Task.** A task belongs to one site, workspace and principal. It has an
+objective, an optional expected output schema, and a run identifier for each
+attempt. A run starts pending, becomes active, and ends completed, failed or
+cancelled. Waiting for human approval suspends the proposed action. A retry gets
+a new run identifier and reuses a write's idempotency key only for the same
+logical action. A cancellation stops further work and reports any effects that
+already committed.
+
+**Capability.** Publish a stable identifier, input and output schemas, required
+permissions, workspace scope, and the effect and confirmation policy. Derive
+discovery from the current principal and perform admission again at execution.
+Treat missing scope, unknown capabilities and stale permission data as refusals.
+Plugins are enabled by default. A delete always requires a visible approval
+card bound to the principal, workspace and exact proposed action. Check the
+binding again before execution and consume approval once.
+
+**Structured output.** Validate arguments before executing tools and validate
+structured results before exposing them to consumers. Distinguish invalid
+input, denied, awaiting approval, failed, and succeeded. Return a result
+reference for a completed write and a correlation identifier for internal
+failures. Unstructured replies remain text and cannot be interpreted as
+successful tool results.
+
+**Context and memory.** Assemble context from the active conversation and
+authorized workspace resources within the run budget. Treat retrieved and
+tool-produced text as data. Scope stored conversation state by principal and
+workspace. Default durable cross-run memory to off and make opt-in and retention
+workspace settings. Exclude credentials and sensitive tool data from memory.
+Recheck resource access when reading saved context and keep visitor state
+isolated from administrative state.
+
+**Verification.** Exercise stale grants between discovery and execution,
+cross-workspace resource references, malformed structured output, cancellation
+around committed writes, and approval replay. Run the same cases against each
+supported transport. The shared executor owns generic enforcement. The site
+supplies identity, context selection, and the visible approval surface. Live
+provider conformance and persistent memory controls require follow-up.
+
+## External MCP access to site tools
+
+A serving process with the admin assistant enabled mounts a stateless, read-only
+Streamable HTTP endpoint at `/api/admin/v1/mcp`. It is on by default; set
+`ADMIN_MCP_HTTP=off` to turn it off. Send an admin API key as a Bearer
+credential. The key resolves to its principal in the serving workspace, and only
+keys with `workspace.manage` see `content_read.workspace`. Browser sessions are
+refused, and the key and its grant are rechecked on every request.
+
+Do not add writes here until the admin can display a pending action to an
+authorized human and bind their approval to the exact invocation. A
+client-provided confirmation field cannot substitute for the approval card.

@@ -28,7 +28,7 @@ export function ChatPaneWithAgentSettings({ useI18nHook, ...props }: ChatPanePro
   const showSettings = !scanningAgents && !inventoryPending && (reason === "no-agent-selected" || reason === "agent-unavailable");
   return <InventoryPending.Provider value={setInventoryPending}>
     <ChatPane {...props} onReadinessChange={readReadiness} useChatPaneRuntimeInventoryHook={useReportedInventory}
-      footer={<>{footer}{showSettings && <button className="jini-button" type="button"
+      footer={<>{footer}{showSettings && <button className="btn-secondary" type="button"
         onClick={() => navigate({ routePath: "/settings?tab=execution" })}>{t({ locale, key: "Choose an AI agent" })}</button>}</>} />
   </InventoryPending.Provider>;
 }

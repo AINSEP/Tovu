@@ -57,3 +57,13 @@ Tests authored but NEVER EXECUTED. One line per file: path | covers | why unrun 
 - development/e2e/journeys/site-import.journey.ts | 0.1.13 A1: one local reference prompt -> real BYOK gateway/tool batches -> root drafts, rebuilt inactive theme, editable header/footer menus, changed rendered width/font; separate @live model-choice variant (2 tests); asserted resource/site cleanup | e2 write-only dispatch; coordinator queue owns execution; live fixture-origin daemon wiring pending | 2026-10-09
 - development/e2e/journeys/release-0113-ui.journey.ts | 0.1.13 A8: markdown/tool-card new tabs, mid-run Send/Stop, menu HTML persistence, theme original/reset, distinct own-render thumbnails, Recent errors, expandable tool rows (7 tests); asserted resource/site cleanup | e2 write-only dispatch; coordinator queue owns execution | 2026-10-09
 - development/e2e/__tests__/site-import-script.unit.test.ts | reference driver discovery/source handling, items batching + named theme owner + inactive rebuilt preview, partial batch failure/result identity (4 tests; DI fake tool port, no module mocks) | e2 write-only dispatch; coordinator queue owns execution | 2026-10-09
+
+## Linux desktop journey verification
+
+All 28 desktop journeys ran in Cloud. The first full run passed 18. Each of its 10 failures passed on a focused rerun after the corresponding product, journey, or environment correction.
+
+- Adopting a folder and the home smoke check use the current Import control. The Linux screenshot also passed a comparison against the committed baseline.
+- The guest draft journey saves the new post before reading its routed slug, then chooses Keep running when closing the tab. Reopening preserves the draft and session.
+- The restart journey visits the new public guest and verifies that it produces a preview. The desktop waits for both successful navigation and the end of loading before scheduling the capture.
+- Process cleanup assertions passed with a child reaper. Both window geometry cases passed on a private X11 display after the Cloud window manager's placement override was reproduced in a minimal Electron window.
+- The final desktop package run passed 3,319 tests with eight skips. Desktop and journey typechecks, local pre-push gates, and the complexity check passed.

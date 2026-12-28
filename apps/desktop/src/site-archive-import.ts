@@ -4,6 +4,7 @@
  * archive's bytes (the verifier buffers up to 300 MiB) and the code it runs is the same code the
  * packaged app already ships for `tovu serve`.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import type { CliMode } from "./tovu-server.ts";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -141,6 +142,11 @@ export async function importSiteArchive(
   throw new Error(failureMessage({ stderr, code, cliError }));
 }
 
+/** Legacy and current registries use the same suffixes for disposable import payloads. */
+function isImportPayload(name: string): boolean {
+  return /\.(stage|upload\.(zip|json))$/.test(name);
+}
+
 /**
  * At launch: stages, uploads and database temp folders are checked for cleanup.
  * Starts one child only when leftovers exist; saved history alone needs no child. Never fails the launch: leftovers it could not remove are tried again next time.
@@ -152,14 +158,23 @@ export async function tidyInterruptedImports(
   { readDir = (dir: string) => fs.readdirSync(dir), ...optional }: ChildOptions & { readDir?: (dir: string) => readonly string[] } = {},
 ): Promise<void> {
   let leftovers = false;
-  try { leftovers = readDir(path.join(appData, "site-imports", "local")).some((name) => /\.(stage|upload\.zip)$/.test(name)); }
+  try {
+    const directory = path.join(appData, "site-imports", "local");
+    const names = readDir(directory);
+    leftovers = names.some(isImportPayload);
+    // The current registry keeps disposable payloads apart from import history.
+    if (!leftovers && names.includes("payloads")) {
+      leftovers = readDir(path.join(directory, "payloads")).some(isImportPayload);
+    }
+  }
   catch { /* Database temp folders may remain even when the registry folder is missing. */ }
   try {
     leftovers ||= readDir(tmpdir()).some(name => name.startsWith("tovu-import-db-"));
     if (leftovers) await runImportChild({ request: { tidy: true }, repoRoot, cliMode }, optional);
   } catch (error) {
     // Nothing for the owner to do at launch, but the log must say why leftovers are still there.
-    console.warn(`[site-import] leftovers from an interrupted import were not removed: ${error instanceof Error ? error.message : String(error)}`);
+    // The cause may be a folder that does not exist yet, or a child that could not start.
+    console.warn(`[site-import] leftovers from an interrupted import were not removed: ${describeErrorForLog({ err: error })}`);
   }
 }
 

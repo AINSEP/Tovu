@@ -14,6 +14,7 @@ import { DEFAULT_TERMINAL_RETENTION_MS, admittedToolSources, type ToolAccessRun,
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
+import { createTimedRunState } from "./run-startup-timing.js";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
@@ -148,7 +149,8 @@ function onStarted(ports: RunStartPorts, { request, run: startedRun, lifecycle: 
   // H1 fix: set once `storedSessionId` is resolved below, read by the stream subscription's
   // `shouldClearSessionOnFailedResume` check — `null` (unchanged) means this run never attempted a
   // resume in the first place, so a failed/no-sessionRef end event has nothing stale to clear.
-  const runState: RunStartState = { agentId: resolveAssistantAgentId({ agentId: request.agentId }), prompt: decoded.prompt, attemptedResumeSessionId: null, startupStage: "custom instructions" };
+  const runState = createTimedRunState<RunStartState>({ runId: run.id, console: ports.console,
+    initial: { agentId: resolveAssistantAgentId({ agentId: request.agentId }), prompt: decoded.prompt, attemptedResumeSessionId: null, startupStage: "custom instructions" } });
   const pluginAbort = new AbortController();
   const unsubscribePluginCancel = runLifecycle.onCancelRequested({ runId: run.id, listener: () => pluginAbort.abort() });
   const runPorts = { ...ports, ...decoded, request, run, runLifecycle, pluginAbort, unsubscribePluginCancel, runState };

@@ -156,3 +156,38 @@ test("caller abort takes precedence over network and rebind wrapping", async () 
     rebind: async () => { attachmentStop.abort(reason); throw new Error("attachment failure"); }, bindToken: () => undefined,
   } }, { activate: async () => {} }), error => error === reason);
 });
+
+test("a service still starting is asked again instead of failing the first message", async () => {
+  const replies = [
+    async () => Response.json({ error: "The assistant is unavailable.", code: "AGENT_DAEMON_UNAVAILABLE" }, { status: 503 }),
+    async () => { throw new DOMException("deadline", "TimeoutError"); },
+    async () => new Response(null, { status: 204 }),
+  ];
+  let calls = 0;
+  const delays: number[] = [];
+  await activateAssistantDaemon({}, {
+    request: (async () => replies[calls++]!()) as typeof fetch,
+    wait: async ({ delayMs }) => { delays.push(delayMs); },
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(delays, [1_000, 1_000]);
+});
+
+test("the retry is bounded, skips other refusals and honors a stop during the pause", async () => {
+  let calls = 0;
+  const refuse = (code: string) => (async () => { calls++; return Response.json({ error: "No.", code }, { status: 503 }); }) as typeof fetch;
+  await assert.rejects(activateAssistantDaemon({}, { request: refuse("AGENT_DAEMON_UNAVAILABLE"), wait: async () => {} }), /AGENT_DAEMON_UNAVAILABLE/);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(activateAssistantDaemon({}, { request: refuse("AGENT_DAEMON_KNOWN_FAILED"), wait: async () => {} }), /AGENT_DAEMON_KNOWN_FAILED/);
+  assert.equal(calls, 1);
+  calls = 0;
+  const stop = new AbortController();
+  const reason = new DOMException("stopped", "AbortError");
+  const waiting = activateAssistantDaemon({ signal: stop.signal }, { request: refuse("AGENT_DAEMON_UNAVAILABLE") });
+  const rejected = assert.rejects(waiting, (error) => error === reason);
+  await vi.waitFor(() => assert.equal(calls, 1));
+  stop.abort(reason);
+  await rejected;
+  assert.equal(calls, 1);
+});

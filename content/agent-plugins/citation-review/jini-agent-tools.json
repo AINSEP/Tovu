@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "score_claims",
+      "description": "Calculate a page's evidence coverage from distinct claims already assessed by the citation review skill. Returns the counts and score; it does not verify sources.",
+      "effect": "read",
+      "module": "tools/score-claims.mjs",
+      "inputSchema": {
+        "type": "object",
+        "required": ["claims", "reviewScope"],
+        "additionalProperties": false,
+        "properties": {
+          "reviewScope": { "enum": ["page", "excerpt"] },
+          "claims": {
+            "type": "array",
+            "items": { "enum": ["supported", "partial", "unverified", "missing"] }
+          }
+        }
+      }
+    }
+  ]
+}

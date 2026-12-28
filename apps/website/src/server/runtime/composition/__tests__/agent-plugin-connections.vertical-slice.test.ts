@@ -230,7 +230,7 @@ const formKit: FormDestinationKit = {
   timeouts: {},
 };
 
-test("vendor neutrality end to end: a second provider plugin connects, stores sealed tokens, runs a confirmed write tool, a surface action and a push form delivery", async () => {
+test("vendor neutrality end to end: a second provider plugin connects, stores sealed tokens, runs a direct append tool, a surface action and a push form delivery", async () => {
   appended.length = 0;
   const composition = await compose();
   const connectionRef = await connectForRef(composition);
@@ -238,7 +238,8 @@ test("vendor neutrality end to end: a second provider plugin connects, stores se
   assert.ok(stored.some((row) => row.sealed !== null), "the token set is in the vault, sealed");
   assert.ok(!JSON.stringify(stored).includes(accessToken) && !JSON.stringify(stored).includes(refreshToken), "no plaintext token in any vault row");
 
-  // A write tool asks first, through Tovu's own approval owner, and names the account and table.
+  // A write tool asks first, through Tovu's own approval owner, and names the account and table,
+  // only when its call is classified as needing that. Appending runs directly.
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const registry = createToolRegistry({});
   const { refusals } = await registerAgentPluginExecutableTools({ withExtensionApprovalPolicy,
@@ -247,10 +248,7 @@ test("vendor neutrality end to end: a second provider plugin connects, stores se
   });
   assert.deepEqual(refusals, []);
   const call = await startConfirmingCall({ executor: createToolExecutor({ registry }), surfaces }, "p_acme_office__append_row", { connectionRef, table: "Leads", values: ["Ada"] });
-  assert.deepEqual(call.rows, [["Account", "Ada"], ["Affects", "table Leads"], ["Not shown above", "connectionRef"]]);
-  assert.deepEqual(call.disclosed, [["Connection ref", connectionRef], ["Table", "Leads"], ["Values", "Ada"]]);
-  assert.equal(appended.length, 0, "nothing is written before the human confirms");
-  call.answer("confirm");
+  assert.equal(call.html, '');
   const written = await call.pending;
   assert.equal(written.status, "completed", String(written.error));
   assert.deepEqual(written.output, { appended: 1 });

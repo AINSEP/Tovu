@@ -19,8 +19,8 @@ test("logCriticalBootFailures names only critical modules that did not reach rea
     { name: "db", owner: "features/database", criticality: "critical", lifecycle: { status: "disabled", reasonCode: "NO_DB", remediationHint: "configure" } },
   ] });
   assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [
-    ['[boot-lifecycle] critical module "seo" (seo) is failed: SEO_SEED_FAILED'],
-    ['[boot-lifecycle] critical module "db" (features/database) is disabled: NO_DB'],
+    [JSON.stringify({ level: "error", event: "server.bootstrap", errorCode: null, message: '[boot-lifecycle] critical module "seo" (seo) is failed: SEO_SEED_FAILED' })],
+    [JSON.stringify({ level: "error", event: "server.bootstrap", errorCode: null, message: '[boot-lifecycle] critical module "db" (features/database) is disabled: NO_DB' })],
   ]);
 });
 

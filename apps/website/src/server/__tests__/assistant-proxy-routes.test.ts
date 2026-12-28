@@ -678,12 +678,14 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
   );
 });
 
-test("known-failed availability fails from the API without contacting the daemon", async (t) => {
+// The API owns the agent inventory, so the picker still lists agents after the run daemon gives up.
+test("known-failed availability still serves the API-owned inventory without contacting the daemon", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
   recordAssistantDaemonFailure({ reasonCode: "controlled crash cap" });
   t.after(() => clearAssistantDaemonFailure());
   const response = await fetch(`${baseUrl}/api/agents`, { headers: { cookie } });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
+  assert.ok(Array.isArray(((await response.json()) as { agents?: unknown }).agents), "the inventory is served");
   assert.equal(recorded.length, 0);
 });
 

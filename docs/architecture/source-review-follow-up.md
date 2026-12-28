@@ -1,0 +1,31 @@
+# Source review follow-up
+
+Reviewed current source at `ffd9a13abf` against the omitted areas in the September reviews. The September 4–5 review's original cutoff and Pacific time window reproduce its 521-commit inventory. A content-based Git filter identified 22 changes to agent handles or agent attributes under application and content directories in that window. The earlier estimate covered a broader set of tagging work. These counts identify review candidates. The checks below follow selected changes to their current callers.
+
+| Surface | Evidence and disposition |
+| --- | --- |
+| Agent handles | The admin's screen registry derives page ids and entity templates from panel declarations. The shared driver resolves those templates through the app's authenticated lookup. The four handle suites exercise stable item ids, omitted optional handles, and nested dialog handles. Registry tests exercise entity lookup and routing. Coverage is strongest for widgets, form controls, media pickers and the shared screen map. A full control-by-control inventory remains open. |
+| Settlement and refactors | The post save checks request ownership before applying success, failure and cleanup. Theme activation also serializes writes. Roles and taxonomy now bind shared controllers. The taxonomy switch tests exercise stale failure settlement, and admin tests cover post, theme and collection changes. Page conversion state belongs to an editor keyed by route slug, which remounts when the selected page changes. |
+| Admin screens | Sites, SEO and collections tests exercise route state, request bindings and editor controls. The collection editor tests assert accessible names and required fields. The phone-width screenshot suite discovers 69 cases. The test matrix still needs a rendered keyboard and focus pass. |
+| Desktop shell | The boot tests verify startup ordering, that termination handling is armed before site startup, and that errors stop subsequent steps. Cache maintenance selects evidence by exact platform and Electron version. The evidence table is empty, so it records unknown verdicts. A packaged probe remains necessary before enabling maintenance. |
+| Desktop speech | The packaged helper location is injected into the shared speech host. The admin voice port reads the preload bridge and reports unavailability in a regular browser. The rebuilt preload and desktop tests exercise bridge forwarding and input validation. A packaged macOS run is needed to verify recognition permissions, native startup and termination. |
+| Content, design and theme CSS | The seed drift check matches generated content to its source. Both installed static themes passed the containment guard. A Chromium palette check sampled 32 text and background pairs across both themes and both modes. All reached 4.5:1, with a minimum of 4.78:1. The sample covers palette tokens and leaves keyboard order, focus visibility on actual pages, overlays and the document corpus for further review. |
+| Outbound request defenses | Existing unit tests exercised destination validation and redirect handling against injected transports for the HTTP client and screenshot resource adapter. The review covered defensive behavior of those bindings. |
+| Source control and deployment | The credential setup tests check the response projection and current-run binding. The static publishing adapter tests assert that returned provider errors redact the resolved credential fields. Live publishing and provider calls were outside this validation. |
+| Developer tooling | Dead-path tests cover relative imports, repository-relative references and stale exceptions. Coverage tests distinguish failing execution from usable evidence and preserve zero-hit included files. The path scanner explicitly excludes regex-literal parsing. |
+| Evals | Search fixture tests check when changes in ordering should pass or fail, and site guide tests exercise deterministic planning. Search quality on real databases and assistant behavior against live models remain separate runs. |
+
+## Finding corrected
+
+The static theme containment check counted a bare tag rule under a feature condition, container query or scoped group as evidence that every instance of the element was bounded. The scanner now excludes those limited groups while accepting an unconditional cascade layer. Added a regression for both cases and ran the check against both installed static themes.
+
+## Verification
+
+- 607 admin tests across 29 files.
+- 115 desktop boot, preview, cache, preload and speech tests after rebuilding the preload.
+- 115 HTTP, tooling and deterministic eval tests.
+- 40 publishing, identity and theme tests, followed by 10 theme guard tests after the fix.
+- 51 earlier dead-path and coverage-integrity tests.
+- Seed content drift and static theme guard checks.
+
+The commit inventory is a sampling frame. A complete review of the skipped historical commits, including prose, content and design changes, remains open.

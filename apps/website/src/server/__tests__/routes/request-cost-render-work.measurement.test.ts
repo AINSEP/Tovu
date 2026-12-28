@@ -39,6 +39,8 @@ interface CallLog {
 function instrumentDeps(deps: RouteDeps): CallLog {
   const log: CallLog = { counts: {}, total: 0 };
   for (const key of Object.keys(deps) as (keyof RouteDeps)[]) {
+    // Telemetry, not a repo/port call. It is frozen, so a Proxy may not replace its methods.
+    if (key === "tracker") continue;
     const value = (deps as unknown as Record<string, unknown>)[key as string];
     if (value === null || typeof value !== "object") continue;
     if (value instanceof Promise) continue;

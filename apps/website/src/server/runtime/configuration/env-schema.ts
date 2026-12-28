@@ -64,6 +64,7 @@ const TOVU_ENV_GROUPS = {
     TOVU_UPDATE_FEED_URL: optionalText({ description: "is the configured update feed endpoint." }),
     TOVU_VERSION: optionalText({ description: "is the runtime version supplied by the build." }),
     TOVU_VISITOR_TOOLS_POLICY: optionalText({ description: "selects the existing visitor tool policy." }),
+    ADMIN_MCP_HTTP: optionalText({ description: "turns the read-only admin MCP endpoint off when set to off; it is on otherwise." }),
     PORT: optionalPort({ description: "must be a whole number from 1 to 65535 when set (the website listener port).", allowZero: false }),
     TOVU_START_AUTO_PORT: optionalText({ description: "is the launcher's explicit auto-port request; '1' turns it on." }),
     TOVU_HOST: optionalText({ description: "is the address the website listener binds to." }),

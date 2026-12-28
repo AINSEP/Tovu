@@ -222,6 +222,7 @@ function SiteWorkspace({
         <span className="workspace__spacer" />
         {/* Where the guest actually is, so it follows Back and Forward rather than only the toggle. */}
         <span className="workspace__url">{workspace.displayUrl}</span>
+        <OpenError message={workspace.openError} />
         <button
           type="button"
           className="workspace__act"
@@ -247,6 +248,11 @@ function SiteWorkspace({
       ) : <WorkspaceStartPanel project={project} hidden={hidden} workspace={workspace} onSiteUpdated={onSiteUpdated} />}
     </section>
   );
+}
+
+/** The toolbar's line for a failed Open in browser; nothing otherwise. */
+function OpenError({ message }: { message: string | null }) {
+  return message ? <p className="workspace__error" role="alert">{message}</p> : null;
 }
 
 /** The running guest and the overlays laid over it. Its own component so `SiteWorkspace` stays

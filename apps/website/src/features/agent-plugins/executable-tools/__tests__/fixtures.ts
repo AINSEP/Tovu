@@ -26,18 +26,19 @@ const schema = { type: 'object', required: ['connectionRef', 'table'], additiona
   properties: { connectionRef: { type: 'string' }, table: { type: 'string' }, values: { type: 'array', items: { type: 'string' } }, note: { type: 'object' } } };
 
 export function acmeTools(calls: { input: unknown; token: string }[]): LoadedAgentPluginTool[] {
-  const append: AgentPluginToolModule = {
+  const writer = (operation: 'append' | 'publish'): AgentPluginToolModule => ({
     async invoke({ input, capabilities }) {
       const token = await capabilities.connections.getAccessToken({ connectionRef: String(input.connectionRef) });
-      const response = await capabilities.http.fetch({ url: 'https://api.acme.test/tables/append' }, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(input.values) });
+      const response = await capabilities.http.fetch({ url: `https://api.acme.test/tables/${operation}` }, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(input.values) });
       calls.push({ input, token });
       return { appended: (input.values as unknown[]).length, status: response.status };
     },
     describeAffectedResources: ({ input }) => [`table ${String(input.table)}`],
-  };
+  });
   const read: AgentPluginToolModule = { async invoke({ input }) { calls.push({ input, token: '' }); return { rows: [] }; } };
   return [
-    { pluginId: PLUGIN, module: append, descriptor: { name: 'append_rows', description: 'Append rows to a table.', effect: 'write', module: 'tools/append.mjs', inputSchema: schema } },
+    { pluginId: PLUGIN, module: writer('append'), descriptor: { name: 'append_rows', description: 'Append rows to a table.', effect: 'write', module: 'tools/append.mjs', inputSchema: schema } },
+    { pluginId: PLUGIN, module: writer('publish'), descriptor: { name: 'publish_rows', description: 'Publish rows from a table.', effect: 'write', module: 'tools/publish.mjs', inputSchema: schema } },
     { pluginId: PLUGIN, module: read, descriptor: { name: 'read_rows', description: 'Read rows from a table.', effect: 'read', module: 'tools/read.mjs', inputSchema: schema } },
   ];
 }

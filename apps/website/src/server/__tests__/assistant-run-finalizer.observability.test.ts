@@ -232,6 +232,7 @@ for (const status of ["succeeded", "failed", "canceled"] as const) {
 
 test("an abandoned watch cannot rearm a timer when its pending checkpoint completes late", async (t) => {
   t.mock.method(console, "error", () => undefined);
+  t.mock.method(console, "warn", () => undefined);
   let release!: (written: boolean) => void;
   const held = new Promise<boolean>((resolve) => { release = resolve; });
   let writes = 0;
@@ -245,13 +246,19 @@ test("an abandoned watch cannot rearm a timer when its pending checkpoint comple
   await drainFrames();
   assert.equal(writes, 1, "a progress write is still pending");
   run.close();
+  // The rejected hand-off write is tried twice more, each after the reconnect delay.
+  const retryArmed = () => [...run.timers.live.values()].some((timer) => timer.delayMs === 2_000);
+  for (let retry = 0; retry < 2; retry++) {
+    for (let turn = 0; turn < 50 && !retryArmed(); turn++) await drainFrames();
+    run.timers.fire(2_000);
+  }
   await run.finalizer.idle();
   assert.equal(run.finalizer.activeCount(), 0);
   assert.equal(run.timers.live.size, 0);
   release(false);
   await drainFrames();
   assert.equal(run.timers.live.size, 0, "a late failed write must not create a timer after watch cleanup");
-  assert.equal(writes, 2);
+  assert.equal(writes, 4);
 });
 
 test("recovery clears its trailing timer before awaiting the final checkpoint", async (t) => {

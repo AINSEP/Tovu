@@ -221,6 +221,8 @@ jobs:
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
+          # The service is disposable, so each content contract worker can create its own database.
+          TEST_CONTENT_POSTGRES: "1"
         # TEST_CONCURRENCY (2026-08-19): caps node's test-runner worker fan-out on this
         # runner. Default is os.availableParallelism()-1; each worker is a full process, and
         # liquid-sandbox.test.ts additionally spawns its OWN heap-limited Worker on purpose (it

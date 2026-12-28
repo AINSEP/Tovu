@@ -82,6 +82,14 @@ describe("admin literal copy detector", () => {
     expect(isCopySource({ file: "components/AssistantDock/Example.tsx" })).toBe(true);
   });
 
+  it("keeps the marked shell wordmark outside copy while checking surrounding text", () => {
+    const wordmark = '<span className="admin-topbar-title" translate="no">Tovu</span>';
+    const prose = '<span className="admin-topbar-title" translate="no">New interface copy</span>';
+    expect(findLiteralCopy({ file: "App.chrome.tsx", source: wordmark })).toEqual([]);
+    expect(findLiteralCopy({ file: "App.chrome.tsx", source: prose }).map(({ text }) => text)).toEqual(["New interface copy"]);
+    expect(findLiteralCopy({ file: FILE, source: wordmark }).map(({ text }) => text)).toEqual(["Tovu"]);
+  });
+
   it("walks nested production sources while excluding fixtures and dictionaries", () => {
     const root = mkdtempSync(path.join(tmpdir(), "admin-copy-guard-"));
     try {
@@ -112,10 +120,10 @@ describe("admin literal copy detector", () => {
   });
 });
 
-it("production admin features and shared components add no untranslated JSX copy", () => {
+it("production admin sources add no untranslated JSX copy", () => {
   const baseline = JSON.parse(readFileSync(path.join(__dirname, "fixtures/admin-literal-copy.baseline.json"), "utf8")) as { sites: LiteralCopy[] };
   expect(Array.isArray(baseline.sites)).toBe(true);
-  const actual = ["features", "components"].flatMap((directory) => scanCopySources({ root: SRC, directory: path.join(SRC, directory) }));
+  const actual = scanCopySources({ root: SRC, directory: SRC });
   const additions = newLiteralCopy({ actual, baseline: baseline.sites });
   expect(additions, `Translate new copy through its owner:\n${additions.map(({ file, line, kind, text }) => `${file}:${line} ${kind} ${JSON.stringify(text)}`).join("\n")}`).toEqual([]);
   // The ratchet only shrinks: a resolved site left in the baseline would silently re-admit that literal.

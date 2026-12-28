@@ -411,6 +411,36 @@ function postScreenEntry({ post }: { post: AdminPost | null }) {
   return { kind, id, title, slug, status };
 }
 
+/** An empty identity keeps autosave, refresh, and persisted-only panels off until Save. */
+function createDraftPost(): AdminPost {
+  return {
+    id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled",
+    bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+    bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
+  };
+}
+
+/**
+ * An explicit overwrite refreshes only the basis version. Applying the returned
+ * content would discard the working copy, and the caller preserves the attempted status.
+ */
+async function overwritePostVersion({ recovery, read, save, unavailable }: {
+  recovery: ReturnType<typeof useSettlementGeneration>;
+  read: () => Promise<{ post: AdminPost }>;
+  save: (expectedVersion: number) => Promise<void>;
+  unavailable: () => void;
+}): Promise<void> {
+  const generation = recovery.next();
+  const fresh = await read().then(({ post }) => post, () => null);
+  // Navigation or a newer Save owns the editor once this recovery is obsolete.
+  if (!recovery.isCurrent({ generation })) return;
+  if (!fresh) {
+    unavailable();
+    return;
+  }
+  await save(fresh.version);
+}
+
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
   const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
@@ -502,6 +532,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // `PostEditor.tsx`), so an operator can click Save then Publish (or double-click either) before
   // the first request settles.
   const settlement = useSettlementGeneration();
+  // Recovery reads cannot claim a Save generation: a failed read would orphan its pending flag.
+  const recoverySettlement = useSettlementGeneration();
 
   // Standing-draft autosave (2026-09-06) — see `use-standing-draft-autosave.hooks.ts`'s own header
   // for the ordering guarantee `clearStandingDraft` relies on. Keyed on the loaded row's real id, not
@@ -629,25 +661,32 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   const loadInputs = useRef({ port, navigate, t, takeLoadedRow, clearLoadedRow });
   loadInputs.current = { port, navigate, t, takeLoadedRow, clearLoadedRow };
-  useEffect(() => {
-    if (postId === savedRouteSlug.current) return;
-    let cancelled = false;
-    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+  function resetForRouteLoad({ clearLoadedRow }: { clearLoadedRow: () => void }, _optional = {}): void {
+    // A response for the previous post must never replace this route's draft or recovery choices.
+    settlement.next();
+    recoverySettlement.next();
+    savedRouteSlug.current = null;
     firstSaveRequest.current = null;
+    setSaving(false);
+    setOriginal(null);
+    setSaveConflict(null);
+    setMessage(null);
     setPost(null); clearLoadedRow(); // the new route has nothing in the editor yet
     setError(null);
+  }
+  useEffect(() => {
+    // Consume only the immediate rename navigation; a later visit must fetch the row again.
+    if (postId === savedRouteSlug.current) { savedRouteSlug.current = null; return; }
+    let cancelled = false;
+    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+    resetForRouteLoad({ clearLoadedRow });
     // Loaded together (not two independent effects) so the template default below never races: the
     // owner's own ordering request ("default to the template... I don't want it to be no template
     // chosen") needs `activeThemeTemplates` in hand at the exact moment `post.templateChoice` is
     // read, or a fast post-load racing a slow presentation-settings load could default to "" before
     // the real list arrives. Costs one extra GET per post switch (presentation settings re-fetched
     // even though it rarely changes) — an acceptable trade for a local admin panel.
-    // An empty route identity is a local working copy. Its empty id keeps autosave,
-    // external refresh and persisted-only panels off until the first explicit Save.
-    const row: Promise<{ post: AdminPost }> = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: {
-      id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled", bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
-      bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
-    } satisfies AdminPost });
+    const row = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: createDraftPost() });
     Promise.all([row, port.getPresentation()])
       .then(([{ post }, presentation]) => {
         if (cancelled) return;
@@ -706,7 +745,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       current: { title, slug, status, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
       original,
     },
-    { host: window, translate: (key) => key },
+    { host: window, translate: t },
   );
 
   // Inlined rather than a second `useDirtyGuard` call so this doesn't register its own redundant
@@ -821,6 +860,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // doc for why a synchronous ref bump, not `useState`, is what makes two same-tick calls (a
     // double-click, or Save then Publish before either disables) each see the other's claim.
     const generation = settlement.next();
+    recoverySettlement.next();
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -945,15 +985,11 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
    * disappeared" outcome this whole path exists to avoid. `attemptedStatus` replays the ORIGINAL
    * intent, so a rejected Publish retries as a publish rather than quietly downgrading to a draft.
    */
-  async function saveOverwritingConflict(): Promise<void> {
-    const attemptedStatus = saveConflict?.attemptedStatus;
-    const fresh = await port.getPost({ id: entryId }).then(({ post: p }) => p, () => null);
-    if (!fresh) {
-      setError(t("could not re-read the current version — your changes are still here, try again"));
-      return;
-    }
-    await runSave({ statusOverride: attemptedStatus, expectedVersion: fresh.version });
-  }
+  const saveOverwritingConflict = () => overwritePostVersion({
+    recovery: recoverySettlement, read: () => port.getPost({ id: entryId }),
+    save: expectedVersion => runSave({ statusOverride: saveConflict?.attemptedStatus, expectedVersion }),
+    unavailable: () => setError(t("could not re-read the current version — your changes are still here, try again")),
+  });
 
   /** Hides the conflict banner without saving — see {@link PostEditorController.dismissSaveConflict}. */
   function dismissSaveConflict(): void { setSaveConflict(null); }

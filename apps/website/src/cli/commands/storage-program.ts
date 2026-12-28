@@ -1,10 +1,5 @@
 import type { Command } from "commander";
-import { runStorageMoveCommand } from "./storage-move.js";
-import { runStorageReportCli } from "./storage-report.js";
-import {
-  runStorageCapabilitiesCommand, runStorageCleanCli, runStorageCompactCommand,
-  type StorageCompactOptions, type StorageCompactionBinding,
-} from "./storage-maintenance.js";
+import type { StorageCompactOptions, StorageCompactionBinding } from "./storage-maintenance.js";
 
 /**
  * @file The `tovu storage` command group: `report`, `move`, `clean`, `capabilities`, and — only when the
@@ -47,6 +42,8 @@ export function registerStorageCommands(
     .argument("<dir>", "site directory")
     .option("--json", "print one JSON document")
     .action(async (dir: string, options: { json?: boolean }) => {
+      // A report reads storage adapters only when invoked.
+      const { runStorageReportCli } = await import("./storage-report.js");
       await runStorageReportCli({ dir, stdout, env }, { json: options.json === true });
     });
   storage
@@ -56,6 +53,8 @@ export function registerStorageCommands(
     .requiredOption("--to <kind>", "the new storage: postgres")
     .option("--storage-env <name>", "read the connection string from this environment variable, and keep reading it there (default: asked for once and sealed in the site folder)")
     .action(async (dir: string, options: { to?: string; storageEnv?: string }) => {
+      // Moving storage needs the site store and initializer, which are unnecessary for other commands.
+      const { runStorageMoveCommand } = await import("./storage-move.js");
       await runStorageMoveCommand({ dir, to: options.to, storageEnv: options.storageEnv });
     });
   storage
@@ -67,6 +66,8 @@ export function registerStorageCommands(
     .option("--json", "print one JSON document")
     .action(async (dir: string, options: { dryRun?: boolean; apply?: boolean; json?: boolean }) => {
       // Preview unless the owner explicitly opts in; `--dry-run` always wins over `--apply`.
+      // Load the retention policies when the operator requests a cleanup.
+      const { runStorageCleanCli } = await import("./storage-maintenance.js");
       const result = await runStorageCleanCli({ dir, stdout }, { dryRun: options.apply !== true || options.dryRun === true, json: options.json === true });
       setExitCode(result.exitCode);
     });
@@ -74,8 +75,10 @@ export function registerStorageCommands(
     .command("capabilities")
     .description("list the storage operations this build can run")
     .option("--json", "print one JSON document")
-    .action((options: { json?: boolean }) => {
+    .action(async (options: { json?: boolean }) => {
       // The same binding that registers `compact` below decides whether it is advertised.
+      // The capability query can load its own maintenance module on demand.
+      const { runStorageCapabilitiesCommand } = await import("./storage-maintenance.js");
       runStorageCapabilitiesCommand({ stdout, compactStoppedSite: compaction?.compact }, { json: options.json === true });
     });
   if (compaction) registerCompactCommand({ storage, stdout, setExitCode, compaction });
@@ -95,6 +98,8 @@ function registerCompactCommand(
     .option("--confirm <json>", "with --resolve: the marker the storage panel showed ({markerAt, recoveryCopyPath, mainIdentity})")
     .option("--json", "print one JSON document")
     .action(async (dir: string, options: StorageCompactOptions) => {
+      // Load the compactor only from an actual compact invocation.
+      const { runStorageCompactCommand } = await import("./storage-maintenance.js");
       setExitCode(await runStorageCompactCommand({ dir, binding: compaction, stdout }, options));
     });
 }

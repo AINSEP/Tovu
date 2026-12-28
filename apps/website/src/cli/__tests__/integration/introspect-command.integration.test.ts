@@ -55,7 +55,7 @@ test("tovu introspect: exits 0 and prints valid JSON describing init/serve/expor
     // "owner-store status|list|put|import" (980a5fcbc, 788ba37b8; secrets only on stdin) and
     // "site rename" (9e6fca547) are registered ahead of it.
     // Owner recovery also registers delete/disconnect and reset-owner; keep both inventories exact.
-    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "serve", "export", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
+    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "hooks list", "permissions list", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "serve", "export", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
     "introspect must list the real registered commands (nested subcommands flattened to their full invocation path), and exclude itself/help"
   );
 
@@ -69,7 +69,7 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
   const tools = JSON.parse(result.stdout);
-  assert.ok(Array.isArray(tools));
+  assert.ok(Array.isArray(tools), 'the tools list is an array');
   const names = tools.map((t: { name: string }) => t.name);
   assert.deepEqual(names, [
     "tovu_owner-store_status",
@@ -85,6 +85,7 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
     "tovu_sites_move-home",
     "tovu_plugin_install",
     "tovu_plugin_integrity",
+    ...["hooks_list", "permissions_list"].map(name => `${names[0].split("_")[0]}_${name}`),
     "tovu_init",
     "tovu_agent-plugins_token-sign-in",
     "tovu_storage_report",
@@ -104,12 +105,35 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
 
   const serveTool = tools.find((t: { name: string }) => t.name === "tovu_serve");
   assert.equal(serveTool.inputSchema.type, "object");
-  assert.ok(serveTool.inputSchema.required.includes("dir"));
-  assert.ok("workspace" in serveTool.inputSchema.properties);
+  assert.ok(serveTool.inputSchema.required.includes("dir"), 'the serve tool requires dir');
+  assert.ok("workspace" in serveTool.inputSchema.properties, 'the serve tool accepts a workspace');
 });
 
 test("tovu introspect --format <bad>: rejected as VALIDATION (exit 2), not a silent fallback", () => {
   const result = runCli(["introspect", "--format", "yaml"]);
   assert.equal(result.status, 2, `stderr: ${result.stderr}`);
   assert.match(result.stderr, /^tovu: VALIDATION:/m);
+});
+
+test("hooks list reports the public hook's owner and callable signature", () => {
+  const result = runCli(["hooks", "list"]);
+  assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+  const hooks = JSON.parse(result.stdout) as Array<{ name: string; owner: string; signature: string }>;
+  const hook = hooks.find(({ name }) => name === "content.entry.beforeSave");
+  assert.ok(hook, 'the hook is listed');
+  assert.equal(hook.owner, "content");
+  assert.match(hook.signature, /Readonly<ContentEntryDraft>.*HookContext.*ExtPatch/);
+});
+
+test("permissions list includes shared and host permissions with their registered descriptions", () => {
+  const result = runCli(["permissions", "list"]);
+  assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+  const permissions = JSON.parse(result.stdout) as Array<{ id: string; owner: string; description: string }>;
+  for (const id of ["content.read", "admin.assistant.use"]) {
+    const permission = permissions.find(row => row.id === id);
+    assert.ok(permission, id);
+    assert.ok(permission.owner, id);
+    assert.ok(permission.description, id);
+  }
+  assert.equal(new Set(permissions.map(({ id }) => id)).size, permissions.length);
 });

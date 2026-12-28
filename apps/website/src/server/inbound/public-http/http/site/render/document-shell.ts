@@ -20,7 +20,9 @@ function baseTokensToCss(tokens: DiscoveredTheme["tokens"]): string {
   const decls = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens })]
     .map(([name, value]) => `${name}: ${value};`)
     .join(" ");
-  return `:root { ${decls} }`;
+  // The block sits inside <style>, which the HTML parser ends at the first "</style" anywhere in it.
+  // `\/` is a CSS escape for "/", so a token value still reads the same to CSS.
+  return `:root { ${decls} }`.replace(/<\/(?=style)/gi, "<\\/");
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { bindProcessIncidents } from "../error-reporter.js";
 import { processBuildConstants } from "../build-constants.js";
 import type { SiteStorage } from "#src/platform/site-dir/types";
@@ -149,7 +149,7 @@ function startOwnerSweeps(
   const incidents = overrides.sweepReporter
     ? { reporter: overrides.sweepReporter, admit: () => {} }
     : bindProcessIncidents({
-      logger: createConsoleLogger({ prefix: "" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
+      logger: createServerLogger({ event: "store.lifecycle" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
     });
   const { reporter } = incidents;
   const stops: Array<() => Promise<void>> = [];

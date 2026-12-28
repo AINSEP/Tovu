@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "page-freshness",
+  "version": "1.0.0",
+  "description": "Review published pages for stale information and report pages due for editorial review.",
+  "license": "Apache-2.0",
+  "keywords": ["freshness", "stale pages", "outdated content", "editorial review"],
+  "extensions": {
+    "jini": {
+      "id": "tovu/page-freshness",
+      "displayName": "Page freshness",
+      "summary": "Flags published pages due for review and shows the dates behind each finding.",
+      "provides": ["page-freshness"]
+    }
+  }
+}

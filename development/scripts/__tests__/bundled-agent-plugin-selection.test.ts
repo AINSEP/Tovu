@@ -22,9 +22,10 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
  * plugins wave (11-02) only how-tovu-works and tovu-theme stay in content; every other id, the
  * charts-recharts face and slide-design included, comes from `@jini-ai/agent-plugins/<id>`.
  */
+// The inventory also includes site-specific additions made after that package split.
 const EXPECTED_BUNDLED_AGENT_PLUGIN_IDS = [
-  'calendly', 'charts-recharts', 'cloudflare', 'commerce', 'composio', 'fly', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
-  'higgsfield-media', 'how-tovu-works', 'jev', 'kuinetic', 'meilisearch', 'netlify', 'opentelemetry', 'posthog',
+  'calendly', 'charts-recharts', 'citation-review', 'cloudflare', 'commerce', 'composio', 'crawler-review', 'fly', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
+  'higgsfield-media', 'how-tovu-works', 'indexnow', 'jev', 'kuinetic', 'meilisearch', 'netlify', 'opentelemetry', 'page-freshness', 'posthog',
   'railway', 'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'site-compliance', 'site-import', 'slide-design', 'software-engineering', 'stripe', 'supabase',
   'tovu-theme', 'ui-ux-design', 'vercel', 'wordpress',
 ];
@@ -64,7 +65,7 @@ test('the source helper reads a selected plugin from its package payload and any
 });
 
 test('the selection file yields the same enabled, soon and retired sets and package names', () => {
-  assert.deepEqual([...BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED].sort(), ['github', 'how-tovu-works', 'kuinetic', 'site-import', 'tovu-theme', 'ui-ux-design']);
+  assert.deepEqual([...BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED].sort(), ['citation-review', 'crawler-review', 'github', 'how-tovu-works', 'indexnow', 'kuinetic', 'page-freshness', 'site-import', 'tovu-theme', 'ui-ux-design']);
   assert.deepEqual([...HOST_SOON_AGENT_PLUGINS].sort(), ['google-forms', 'opentelemetry', 'posthog', 'sentry', 'stripe']);
   assert.deepEqual(Object.fromEntries(RETIRED_BUNDLED_AGENT_PLUGINS), {
     'tovu-deploy-fly': 'fly',

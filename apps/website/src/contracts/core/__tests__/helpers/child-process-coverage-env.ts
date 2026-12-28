@@ -36,10 +36,14 @@ import { isolatedCatalogEnv } from "../../../../platform/site-dir/__tests__/help
  *
  * @param coverageDir - Directory the child's V8 coverage profile should be written to. Does not
  *   need to exist yet.
+ * @param optional.onlyWhenParentCollects - Avoid enabling coverage on normal, uninstrumented runs.
  * @returns A `NODE_V8_COVERAGE`-redirected copy of `process.env`, suitable for `spawn`/`spawnSync`'s
  *   `env` option.
  * @complexity O(n) in the number of env vars on the current process — a single shallow copy.
  */
-export function childProcessCoverageEnv(coverageDir: string): NodeJS.ProcessEnv {
-  return { ...process.env, ...isolatedCatalogEnv, NODE_V8_COVERAGE: coverageDir };
+export function childProcessCoverageEnv(coverageDir: string, { onlyWhenParentCollects = false } = {}): NodeJS.ProcessEnv {
+  const env = { ...process.env, ...isolatedCatalogEnv };
+  // In a plain test run the child should boot like the normal CLI, without V8 instrumentation.
+  if (onlyWhenParentCollects && !env.NODE_V8_COVERAGE) return env;
+  return { ...env, NODE_V8_COVERAGE: coverageDir };
 }

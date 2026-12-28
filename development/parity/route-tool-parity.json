@@ -1509,8 +1509,10 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
+      "tools": [
+        "system_read_server_logs"
+      ],
+      "note": "Reads the same captured buffer with the same filters and permission."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
       "tools": [
@@ -1546,8 +1548,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITES"
+      "tools": [
+        "sites_create_site"
+      ],
+      "note": "Use the site name. Enter a custom password or plugin tokens in the site creation form."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
       "tools": [
@@ -1555,8 +1559,11 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITES-TOKEN-SIGN-IN-PLUGINS"
+      "chatless": "human-act",
+      "reason": "This list populates the token fields in the site creation form, where the operator enters tokens directly.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
@@ -3858,9 +3865,6 @@
     "apps/admin/src/features/auth/auth-host-binding.tsx#OwnerRecoverySignInScreen:54e249d335fb": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/auth-host-binding.tsx#PasskeySignIn:6d4fafefb05a": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/index.tsx#LoginScreen.onLogin:ff2e6aadcfa5": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39.2": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:95132a1e3632": "chatless:credential entry must remain private to the operator.",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#EditorContent:e7e549634c60": "tool:page.fill",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#TermPicker:d7b715fdca54": "tool:taxonomy_assign_terms",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3": "tool:admin.publish_content",
@@ -4141,7 +4145,7 @@
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
     "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value",
     "apps/admin/src/App.chrome.tsx#AdminThemeSchemeToggle:18636801a729": "tool:page.click",
-    "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#button:32f3ed114865": "tool:page.navigate",
+    "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#button:f6132dd20364": "tool:page.navigate",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:634727552525": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:5c927ab2540b": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#div:bad745f4ce86": "tool:page.press_key",
@@ -4195,9 +4199,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
     "apps/admin/src/components/HostExecutionTab.tsx#ExecutionTab:5097f4411a7a": "A12",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674": "A120",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674.2": "A120",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:b632e012951e": "A120",
+    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:680a04001a8e": "A120",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#WidgetEmbedInsertControl:9fdad6f5e684": "A42",
     "apps/admin/src/features/deployment/deployment-panel.tsx#DeploymentScreen.onTabChange:803863a470e6": "A135",
     "apps/admin/src/features/pages/ThemePagesTab.tsx#InfoTip:67dee9134489": "A30",

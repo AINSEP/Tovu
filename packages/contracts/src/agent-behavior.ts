@@ -4,7 +4,7 @@ export const AGENT_BEHAVIOR_NAMESPACE = "core.agentBehavior";
 export const AGENT_BEHAVIOR_SWITCHES = [
   { key: "askBeforeSwitchingTheme", label: "Ask before switching the site theme", defaultValue: true, confirm: true },
   { key: "holdUnknownScripts", label: "Hold back unknown scripts until visitors consent", defaultValue: true, confirm: true },
-  { key: "blockSecretLookingExports", label: "Block exports that look like they contain secrets", defaultValue: true, confirm: true },
+  { key: "blockSecretLookingExports", label: "Leave files that seem to hold a password or key out of exports", defaultValue: true, confirm: true },
   { key: "secureNewDatabaseConnections", label: "Use secure settings for new database connections when the server supports them", defaultValue: true, confirm: false },
 ] as const;
 

@@ -15,6 +15,11 @@ const catalog = await import("#src/features/agent-plugins/bundled-catalog");
 const grants = await import("#src/features/agent-plugins/grant-signed-in-defaults");
 const soonLock = await import("@jini-ai/agent-plugins/site/soon-lock");
 const calls: string[] = [];
+// Server logs are JSON records; the expected lines are compared whole, so a changed field fails.
+const logLine = (level: "info" | "warn", message: string) =>
+  `${level}:${JSON.stringify({ level, event: "server.bootstrap", errorCode: null, message })}`;
+const warnRecord = (message: string) => logLine("warn", message);
+const infoRecord = (message: string) => logLine("info", message);
 let report: TovuSeedBundledAgentPluginsResult = { sourceRoot: "bundled", outcomes: [], retirements: [] };
 // Boot-warning inputs (plugins plan v2 §3.4): mutated per case, read by bootstrap at call time.
 const selection = new Map<string, string>();
@@ -99,13 +104,13 @@ test("TW2: bundled preparation reports failures and retirements in order before 
   await bundled.prepare();
   assert.deepEqual(calls, [
     "seed",
-    "warn:[bundled-agent-plugins] 'broken' could not be installed from this build (bad package); the copy already installed, if any, stays in use. Restart Tovu to try again; if it keeps failing, reinstall 'broken' from Agent Plugins.",
-    "warn:[bundled-agent-plugins] the bundled-digest ledger could not be written: ledger unavailable",
-    "warn:[bundled-agent-plugins] retired 'failed' could not be removed: busy",
-    "info:[bundled-agent-plugins] retired 'old' (moved into 'new'; successor: not-needed)",
-    "info:[bundled-agent-plugins] retired 'disabled' (moved into 'new'; successor: left-disabled-by-operator)",
-    "warn:[bundled-agent-plugins] 'disabled' was enabled but its successor 'new' is turned off by an operator and was left off — turn it on in Agent Plugins to keep that capability",
-    "info:[bundled-agent-plugins] retired 'parked' (no successor)",
+    warnRecord("[bundled-agent-plugins] 'broken' could not be installed from this build (bad package); the copy already installed, if any, stays in use. Restart Tovu to try again; if it keeps failing, reinstall 'broken' from Agent Plugins."),
+    warnRecord("[bundled-agent-plugins] the bundled-digest ledger could not be written: ledger unavailable"),
+    warnRecord("[bundled-agent-plugins] retired 'failed' could not be removed: busy"),
+    infoRecord("[bundled-agent-plugins] retired 'old' (moved into 'new'; successor: not-needed)"),
+    infoRecord("[bundled-agent-plugins] retired 'disabled' (moved into 'new'; successor: left-disabled-by-operator)"),
+    warnRecord("[bundled-agent-plugins] 'disabled' was enabled but its successor 'new' is turned off by an operator and was left off — turn it on in Agent Plugins to keep that capability"),
+    infoRecord("[bundled-agent-plugins] retired 'parked' (no successor)"),
     "faces", "tokens", "renames", "grants",
   ]);
   calls.length = 0;
@@ -133,14 +138,14 @@ test("publisher-ID upgrades are reported in plain words, and an explained plugin
   await bundled.prepare();
   assert.deepEqual(calls, [
     "seed",
-    "info:[bundled-agent-plugins] 'cloudflare' moved to its new publisher ID 'jini/cloudflare'; its on/off switch, settings, data and memory are kept. The previous copy is saved in /ws/.bundled-id-upgrade/cloudflare/a",
-    "warn:[bundled-agent-plugins] 'github' stays on its current version because its installed files were changed after install, so Tovu will not replace it with 'jini/github'. Some features from this copy may be unavailable. To get the new version, uninstall 'github' and install it again from Agent Plugins; if another publisher made it, ask them for an update.",
-    "warn:[bundled-agent-plugins] 'fly' could not move to 'jini/fly' because the new version did not install; the previous version was put back and stays in use. Restart Tovu to try again.",
+    infoRecord("[bundled-agent-plugins] 'cloudflare' moved to its new publisher ID 'jini/cloudflare'; its on/off switch, settings, data and memory are kept. The previous copy is saved in /ws/.bundled-id-upgrade/cloudflare/a"),
+    warnRecord("[bundled-agent-plugins] 'github' stays on its current version because its installed files were changed after install, so Tovu will not replace it with 'jini/github'. Some features from this copy may be unavailable. To get the new version, uninstall 'github' and install it again from Agent Plugins; if another publisher made it, ask them for an update."),
+    warnRecord("[bundled-agent-plugins] 'fly' could not move to 'jini/fly' because the new version did not install; the previous version was put back and stays in use. Restart Tovu to try again."),
     "faces", "tokens", "renames", "grants",
   ]);
 });
 
-const SEEDED_NOTHING = "warn:[bundled-agent-plugins] this build selects 2 plugin packages (jev, site-import) but no bundled plugin was found in bundled; rebuild Tovu (in development: npm run agent-plugins:compose, then restart)";
+const SEEDED_NOTHING = warnRecord("[bundled-agent-plugins] this build selects 2 plugin packages (jev, site-import) but no bundled plugin was found in bundled; rebuild Tovu (in development: npm run agent-plugins:compose, then restart)");
 
 test("D0a: boot warns, never refuses, when the bundled folder seeded nothing although packages are selected", async (t) => {
   calls.length = 0;
@@ -169,8 +174,8 @@ test("D0a: an enabled plugin with neither a bundled source nor an installed pack
   await bundled.prepare();
   assert.deepEqual(calls, [
     "seed",
-    "warn:[bundled-agent-plugins] 'broken' could not be installed from this build (bad package); the copy already installed, if any, stays in use. Restart Tovu to try again; if it keeps failing, reinstall 'broken' from Agent Plugins.",
-    "warn:[bundled-agent-plugins] 'gone' is turned on, but this build does not ship it and it is not installed; add its package to the build, or turn it off in Agent Plugins",
+    warnRecord("[bundled-agent-plugins] 'broken' could not be installed from this build (bad package); the copy already installed, if any, stays in use. Restart Tovu to try again; if it keeps failing, reinstall 'broken' from Agent Plugins."),
+    warnRecord("[bundled-agent-plugins] 'gone' is turned on, but this build does not ship it and it is not installed; add its package to the build, or turn it off in Agent Plugins"),
     "faces", "tokens", "renames", "grants",
   ]);
 });
@@ -187,7 +192,7 @@ test("D0a: an unreadable activations file costs only the enabled-plugin check; t
   await bundled.prepare();
   assert.deepEqual(calls, [
     "seed",
-    "warn:[bundled-agent-plugins] could not compare enabled plugins with this build: activations.json is unreadable",
+    warnRecord("[bundled-agent-plugins] could not compare enabled plugins with this build: activations.json is unreadable"),
     SEEDED_NOTHING,
     "faces", "tokens", "renames", "grants",
   ]);
@@ -212,7 +217,7 @@ test("a provider-face error warns and cannot prevent token import", async (t) =>
   await module.prepare();
   assert.deepEqual(calls, [
     "seed", "faces",
-    "warn:[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider state is unavailable",
+    warnRecord("[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider state is unavailable"),
     "tokens", "renames", "grants",
   ]);
 });
@@ -247,9 +252,9 @@ test("non-Error throws from the activations read and face sync are logged by the
   await module.prepare();
   assert.deepEqual(calls, [
     "seed",
-    "warn:[bundled-agent-plugins] could not compare enabled plugins with this build: activations file is locked",
+    warnRecord("[bundled-agent-plugins] could not compare enabled plugins with this build: activations file is locked"),
     "faces",
-    "warn:[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider store is busy",
+    warnRecord("[bundled-agent-plugins] provider plugin faces could not be synced; the next start retries: provider store is busy"),
     "tokens", "renames", "grants",
   ]);
 });

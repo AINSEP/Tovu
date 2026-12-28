@@ -1,4 +1,6 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { parsePort } from "../../commands/serve-port.js";
+import { ValidationError } from "../../../platform/site-dir/index.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -63,6 +65,16 @@ const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
  */
 const TSX_LOADER = require.resolve("tsx");
 
+/** A fresh server build lets Cloud runs exercise the packaged entry without compiling TS on every spawn. */
+function cliLaunchArgs(): string[] {
+  // The normal source suite remains independent of generated output, which may be absent or stale.
+  if (process.env.TEST_SERVE_COMPILED !== "1") return ["--import", TSX_LOADER, CLI_MAIN];
+  const entry = path.resolve(import.meta.dirname, "../../../../../../dist/src/cli/main.js");
+  // An explicitly requested artifact must be exercised, even if a build step was missed.
+  if (!fs.existsSync(entry)) throw new Error("Build the server before running the compiled CLI integration tests.");
+  return [entry];
+}
+
 function mkTempParent(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-"));
 }
@@ -106,9 +118,9 @@ async function getFreePort(): Promise<number> {
  * than the scaled default at rest and needs a stable ceiling more than proportional headroom.
  */
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
     timeout: Math.ceil(timeoutMs),
   });
@@ -116,11 +128,11 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string): ChildProcessWithoutNullStreams {
-  const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env };
+  const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env };
   // npm test supplies a relative TSX_TSCONFIG_PATH. Like the loader path above, it must resolve
   // in the parent's cwd before a foreign-cwd child starts; otherwise tsx fails before CLI boot.
   if (serveEnv.TSX_TSCONFIG_PATH) serveEnv.TSX_TSCONFIG_PATH = path.resolve(serveEnv.TSX_TSCONFIG_PATH);
-  return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: serveEnv, cwd }) as ChildProcessWithoutNullStreams;
+  return spawn(process.execPath, [...cliLaunchArgs(), "serve", ...args], { env: serveEnv, cwd }) as ChildProcessWithoutNullStreams;
 }
 
 /**
@@ -163,57 +175,61 @@ async function initFixture(name = "Serve Fixture"): Promise<{ parent: string; di
 }
 
 test("behavior.spec.md §4: --port outside 1..65535, or non-integer, is rejected as VALIDATION (exit 2) rather than falling through to a default — boundary-value coverage of the documented range", async () => {
+  for (const badPort of ["0", "-1", "65536", "999999", "not-a-number", "3.14"]) {
+    assert.throws(() => parsePort({ raw: badPort }), ValidationError, `--port ${badPort} must be rejected`);
+  }
+  // One real start proves the command uses that check. "-1" also proves it is read as a value, not as a flag.
   const { parent, dir } = await initFixture();
   try {
-    for (const badPort of ["0", "-1", "65536", "999999", "not-a-number", "3.14"]) {
-      const result = runCliSync(["serve", dir, "--port", badPort]);
-      assert.equal(result.status, 2, `--port ${badPort} must be rejected as VALIDATION (got status ${result.status}, stderr: ${result.stderr})`);
-      assert.match(result.stderr, /^tovu: VALIDATION:/m, `--port ${badPort}`);
-    }
+    const result = runCliSync(["serve", dir, "--port", "-1"]);
+    assert.equal(result.status, 2, `--port -1 must be rejected as VALIDATION (got status ${result.status}, stderr: ${result.stderr})`);
+    assert.match(result.stderr, /^tovu: VALIDATION:/m);
   } finally {
     removeFixtureTree(parent);
   }
 });
 
 test("behavior.spec.md §4: --port at the exact boundary values 1 and 65535 is ACCEPTED (not a validation error) — proves the range check is inclusive, not off-by-one", async () => {
+  assert.equal(parsePort({ raw: "1" }), 1);
+  assert.equal(parsePort({ raw: "65535" }), 65535);
   const { parent, dir } = await initFixture();
   try {
-    for (const boundaryPort of [1, 65535]) {
-      // Hold the boundary port from THIS process first, so the assertion never depends on booting
-      // a real, long-running server (a successful bind on port 1 does not terminate on its own,
-      // and squatting a system port poisons later runs). Holding it makes the child fail fast with
-      // PORT_IN_USE — which is itself the stronger proof, since reaching a bind at all means the
-      // value already cleared the 1..65535 range check. Where the OS refuses this process the port
-      // (port 1 is privileged on most POSIX hosts), require the matching bind error from the child.
-      // Match the child's IPv4 loopback bind: an implicit IPv6 listener may neither block IPv4
-      // nor encounter the same privileged-port restriction on this host.
-      const blocker = net.createServer();
-      let bindError: NodeJS.ErrnoException | undefined;
-      const held = await new Promise<boolean>((resolve) => {
-        blocker.once("error", (error: NodeJS.ErrnoException) => { bindError = error; resolve(false); });
-        blocker.listen(boundaryPort, "127.0.0.1", () => resolve(true));
-      });
-      try {
-        const result = runCliSync(["serve", dir, "--port", String(boundaryPort), "--host", "127.0.0.1"], {}, 60_000);
-        assert.notEqual(result.status, 2, `--port ${boundaryPort} is IN the valid 1..65535 range and must not be rejected as VALIDATION (stderr: ${result.stderr})`);
-        assert.doesNotMatch(result.stderr, /^tovu: VALIDATION:/m, `--port ${boundaryPort} must not produce a VALIDATION line`);
-        if (held) {
-          assert.equal(result.status, 1, `--port ${boundaryPort}: with the port already held, the child must get past the range check all the way to the bind and report PORT_IN_USE (stderr: ${result.stderr})`);
-          assert.match(result.stderr, /^tovu: PORT_IN_USE:/m, `--port ${boundaryPort}`);
+    // Port 1 gets the real start: it is the one that can be refused by the OS (EACCES), which nothing else covers.
+    const boundaryPort = 1;
+    // Hold the boundary port from THIS process first, so the assertion never depends on booting
+    // a real, long-running server (a successful bind on port 1 does not terminate on its own,
+    // and squatting a system port poisons later runs). Holding it makes the child fail fast with
+    // PORT_IN_USE — which is itself the stronger proof, since reaching a bind at all means the
+    // value already cleared the 1..65535 range check. Where the OS refuses this process the port
+    // (port 1 is privileged on most POSIX hosts), require the matching bind error from the child.
+    // Match the child's IPv4 loopback bind: an implicit IPv6 listener may neither block IPv4
+    // nor encounter the same privileged-port restriction on this host.
+    const blocker = net.createServer();
+    let bindError: NodeJS.ErrnoException | undefined;
+    const held = await new Promise<boolean>((resolve) => {
+      blocker.once("error", (error: NodeJS.ErrnoException) => { bindError = error; resolve(false); });
+      blocker.listen(boundaryPort, "127.0.0.1", () => resolve(true));
+    });
+    try {
+      const result = runCliSync(["serve", dir, "--port", String(boundaryPort), "--host", "127.0.0.1"], {}, 60_000);
+      assert.notEqual(result.status, 2, `--port ${boundaryPort} is IN the valid 1..65535 range and must not be rejected as VALIDATION (stderr: ${result.stderr})`);
+      assert.doesNotMatch(result.stderr, /^tovu: VALIDATION:/m, `--port ${boundaryPort} must not produce a VALIDATION line`);
+      if (held) {
+        assert.equal(result.status, 1, `--port ${boundaryPort}: with the port already held, the child must get past the range check all the way to the bind and report PORT_IN_USE (stderr: ${result.stderr})`);
+        assert.match(result.stderr, /^tovu: PORT_IN_USE:/m, `--port ${boundaryPort}`);
+      } else {
+        assert.ok(bindError?.code === "EADDRINUSE" || bindError?.code === "EACCES", `unexpected blocker error: ${bindError}`);
+        if (bindError.code === "EADDRINUSE") {
+          assert.equal(result.status, 1, result.stderr);
+          assert.match(result.stderr, /^tovu: PORT_IN_USE:/m);
         } else {
-          assert.ok(bindError?.code === "EADDRINUSE" || bindError?.code === "EACCES", `unexpected blocker error: ${bindError}`);
-          if (bindError.code === "EADDRINUSE") {
-            assert.equal(result.status, 1, result.stderr);
-            assert.match(result.stderr, /^tovu: PORT_IN_USE:/m);
-          } else {
-            assert.equal(result.status, 1, result.stderr);
-            assert.match(result.stderr, /listen EACCES/);
-          }
+          assert.equal(result.status, 1, result.stderr);
+          assert.match(result.stderr, /listen EACCES/);
         }
-        assert.match(result.stderr, new RegExp(String(boundaryPort)), "the bind error must identify the requested port");
-      } finally {
-        if (held) await new Promise<void>((resolve) => blocker.close(() => resolve()));
       }
+      assert.match(result.stderr, new RegExp(String(boundaryPort)), "the bind error must identify the requested port");
+    } finally {
+      if (held) await new Promise<void>((resolve) => blocker.close(() => resolve()));
     }
   } finally {
     removeFixtureTree(parent);

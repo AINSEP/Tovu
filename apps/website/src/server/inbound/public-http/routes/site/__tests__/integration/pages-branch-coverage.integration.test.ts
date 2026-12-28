@@ -4,6 +4,10 @@ import test from "node:test";
 
 import { ROOT_SLUG, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
+import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
+import { createTracker } from "@jini-ai/observability/node";
+import { createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { InMemoryMenuRepo, NAV_DOC_TYPE, type NavMenuEntry } from "@jini-ai/cms/navigation";
@@ -251,6 +255,32 @@ test("integration: GET / 500s with 'No themes installed' when resolveActiveTheme
   const res = await fetch(baseUrl);
   assert.equal(res.status, 500);
   assert.match(await res.text(), /No themes installed/);
+});
+
+test("integration: the unstyled home attributes its default render and honors a listing offset", async (t) => {
+  const { exporter, port } = createInMemoryOtel();
+  const posts = Array.from({ length: 14 }, (_, index) => publishedPost({
+    id: `home-entry-${index}`, slug: `home-entry-${index}`, title: `Home Entry ${index}`,
+    publishAt: new Date(Date.UTC(2026, 0, 30 - index)).toISOString(),
+  }));
+  const deps = testDeps({
+    tracker: createTracker({ observability: port }),
+    postRepo: new InMemoryPostRepo({}, { initialRows: posts }),
+    presentationRepo: new InMemoryPresentationSettingsRepo({}, { initialRows: [{
+      workspaceId: WORKSPACE_ID, activeThemeId: NO_THEME_ID, updatedAt: "2026-08-17T00:00:00.000Z",
+    }] }),
+  });
+  const baseUrl = await startTestServer(createApp(deps), t);
+
+  const firstPage = await fetch(baseUrl);
+  assert.equal(firstPage.status, 200);
+  assert.match(await firstPage.text(), />Home Entry 0</);
+  const batch = await fetch(`${baseUrl}/_more/1/12`);
+  assert.equal(batch.status, 200);
+  const html = await batch.text();
+  assert.match(html, />Home Entry 12</);
+  assert.doesNotMatch(html, />Home Entry 11</);
+  assert.equal(exporter.getFinishedSpans().filter(({ name }) => name === "public.home.default").length, 2);
 });
 
 test("integration: GET /:slug 500s with 'No themes installed' when resolveActiveTheme finds none", async (t) => {

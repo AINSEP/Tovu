@@ -27,13 +27,13 @@ const OLD = "run-x";
 const watchInput = { principalId: "owner", conversationId: "chat", message: runningMessage("run-1") };
 
 /** A dead attempt past its launch grace, over the generation-fenced ledger fake. */
-function deadAttempt(t: TestContext, ports: { launch?: () => Promise<void>; cancel?: () => Promise<void>; checkpoint?: () => Promise<never> }) {
+function deadAttempt(t: TestContext, ports: { launch?: () => Promise<void>; cancel?: () => Promise<void>; checkpoint?: () => Promise<void> }) {
   t.mock.method(console, "info", () => undefined);
   const message = runningMessage(OLD, { content: "Saved", events: [{ kind: "text", text: "Saved" }] });
   const fixture = recoveryLedgerFixture({ message, now: () => 20_000 }, {});
   const seen = { opens: [] as string[], launches: 0, statuses: 0, diagnostics: [] as string[] };
   const ledger: ChatRunLedger = { ...fixture.ledger, checkpoint: async (input, optional) => {
-    if (ports.checkpoint) return ports.checkpoint();
+    await ports.checkpoint?.();
     seen.diagnostics.push(...input.events.flatMap((event) => event.kind === "status" && event.code ? [event.code] : []));
     return fixture.ledger.checkpoint(input, optional);
   } };
@@ -44,7 +44,8 @@ function deadAttempt(t: TestContext, ports: { launch?: () => Promise<void>; canc
     launch: async () => { seen.launches += 1; await ports.launch?.(); },
     cancel: async () => { await ports.cancel?.(); },
   };
-  const finalizer = createAssistantRunFinalizer({ ledger, daemon, now: () => 20_000, reconnectDelayMs: 0, scheduler: manualScheduler().scheduler, checkpointIntervalMs: 0 });
+  const finalizer = createAssistantRunFinalizer({ ledger, daemon, now: () => 20_000, reconnectDelayMs: 0, checkpointIntervalMs: 0,
+    scheduler: manualScheduler({ auto: (entry) => ports.checkpoint !== undefined && entry.delayMs === 0 }).scheduler });
   const finish = async () => { stream.push(end(message.runId!)); await until(() => finalizer.activeCount() === 0, "the attempt's watch ends"); };
   return { message, seen, finalizer, finish };
 }
@@ -69,11 +70,25 @@ for (const [style, fail] of failures) {
   });
 }
 
-test("C11-R a rejected hand-off checkpoint abandons the watch: the row stays running and recovery never runs", async (t) => {
+test("C11-R a hand-off checkpoint rejected once is tried again, and recovery runs", async (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  let writes = 0;
+  const h = deadAttempt(t, { checkpoint: async () => { if (++writes === 1) await failures[0][1](); } });
+  h.finalizer.watch({ principalId: "owner", conversationId: "chat", message: { ...h.message } });
+  await until(() => h.seen.opens.length === 2, "the continuation is watched");
+  assert.notEqual(h.message.runId, OLD);
+  assert.equal(h.seen.launches, 1);
+  await h.finish();
+});
+
+test("C11-R a hand-off checkpoint that keeps rejecting abandons the watch after three tries", async (t) => {
   const error = t.mock.method(console, "error", () => undefined);
-  const h = deadAttempt(t, { checkpoint: failures[0][1] });
+  t.mock.method(console, "warn", () => undefined);
+  let writes = 0;
+  const h = deadAttempt(t, { checkpoint: async () => { writes += 1; await failures[0][1](); } });
   h.finalizer.watch({ principalId: "owner", conversationId: "chat", message: { ...h.message } });
   await until(() => h.finalizer.activeCount() === 0, "the watch ends");
+  assert.equal(writes, 3);
   assert.equal(h.message.runStatus, "running");
   assert.equal(h.message.runId, OLD);
   assert.equal(h.seen.launches, 0);

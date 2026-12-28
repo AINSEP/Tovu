@@ -48,11 +48,27 @@ function withBoundedPostRead(registration: ToolRegistration, _optional = {}): To
       },
     },
     async handler(ctx, options) {
-      const result = await handler(ctx, options);
+      const result = hintAtSavedPageHtml({ result: await handler(ctx, options) });
       const input = { value: ctx.input };
       if (isRecord(input) && input.value.includeBody === true) return result;
       return boundPostRead({ result });
     },
+  };
+}
+
+/** The shared post view exposes the rich-text document, which is empty for saved HTML pages. */
+function hintAtSavedPageHtml({ result }: { result: unknown }, _optional = {}): unknown {
+  const output = { value: result };
+  if (!isRecord(output)) return result;
+  const post = { value: output.value.post };
+  // Articles use the rich-text reader. Pages may keep their editable body in a different format.
+  if (!isRecord(post) || post.value.kind !== "page" || typeof post.value.id !== "string") return result;
+  const doc = { value: post.value.bodyJson };
+  // A non-empty rich-text document already supplies the saved content.
+  if (!isRecord(doc) || !Array.isArray(doc.value.content) || doc.value.content.length !== 0) return result;
+  return {
+    ...output.value,
+    bodyReadHint: `For saved HTML, call pages_read_html with id ${JSON.stringify(post.value.id)}. An empty rich-text body does not tell you whether the page has saved HTML.`,
   };
 }
 

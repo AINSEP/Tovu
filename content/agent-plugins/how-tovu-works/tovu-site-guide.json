@@ -254,12 +254,19 @@
     {
       "id": "how-tovu-works-deploy",
       "title": "Deploy",
-      "summary": "Choose between content publishing, static hosting and server deployment.",
+      "summary": "Choose between private static downloads, content publishing, static hosting and server deployment.",
       "explanation": "Publishing a draft makes it visible on this Tovu instance. Sending content to another Tovu site, publishing a static export, and deploying the Tovu server use different tools and native host configuration. Discover enabled target capabilities; a turned-on hosting plugin is not proof a host account is connected. Preview before publishing, keep credentials in their existing secure owner, and verify the target live URL after the operation.",
       "permissions": [
         "system.read"
       ],
       "pointers": [
+        {
+          "label": "Download a private static ZIP",
+          "tool": "site_export_static",
+          "permissions": [
+            "site-backup.push"
+          ]
+        },
         {
           "label": "Inspect export status",
           "tool": "deployment_get_export_status",

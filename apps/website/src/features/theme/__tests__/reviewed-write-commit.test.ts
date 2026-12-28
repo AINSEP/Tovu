@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -48,4 +49,39 @@ test('a write outside any reviewed scope behaves as before', t => {
   const { file } = themeFolder(t);
   writeThemeFile({ ...file, content: 'plain' });
   assert.equal(fs.readFileSync(path.join(file.themeDir, 'p.css'), 'utf8'), 'plain');
+});
+
+test('a retention cleanup failure reports the error and preserves the saved replacement', t => {
+  const { file, themeDir } = themeFolder(t);
+  const revisionRoot = path.join(fs.realpathSync(themeDir), '.trash', 'revisions');
+  for (let revision = 1; revision <= 20; revision++) {
+    const directory = path.join(revisionRoot, String(revision));
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, file.relativePath), 'retained');
+  }
+
+  const oldest = path.join(revisionRoot, '1', file.relativePath);
+  const failure = new Error('revision cleanup temporarily unavailable');
+  const originalRm = fs.rmSync;
+  const remove = t.mock.method(fs, 'rmSync', (target: fs.PathLike, options?: fs.RmOptions) => {
+    // Fail only the first retention deletion, after the replacement was committed.
+    if (target === oldest) throw failure;
+    originalRm(target, options);
+  });
+  const warn = t.mock.method(console, 'warn', () => {});
+  syncBuiltinESMExports();
+  try {
+    assert.equal(writeThemeFile({ ...file, content: 'saved' }, { now: () => 21 }), path.join(fs.realpathSync(themeDir), file.relativePath));
+    assert.equal(fs.readFileSync(path.join(themeDir, file.relativePath), 'utf8'), 'saved');
+    assert.equal(fs.readFileSync(path.join(revisionRoot, '21', file.relativePath), 'utf8'), 'old');
+    assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+      ['[theme-files] File saved; revision cleanup failed and will retry on the next replacement.', failure],
+    ]);
+  } finally {
+    remove.mock.restore();
+    syncBuiltinESMExports();
+  }
+  writeThemeFile({ ...file, content: 'next' }, { now: () => 22 });
+  assert.equal(fs.existsSync(oldest), false);
+  assert.equal(fs.readFileSync(path.join(revisionRoot, '22', file.relativePath), 'utf8'), 'saved');
 });

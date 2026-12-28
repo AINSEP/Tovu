@@ -6,9 +6,9 @@ import { type AgentDaemonResource } from "../../runtime/composition/agent-daemon
 import { createAssistantAgentInventory } from "#src/assistant/agents";
 import { createRunScopedCredentials } from "#src/assistant/daemon-access";
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "assistant.shutdown" });
 
 type ScopeLifetime = {
   disposed: boolean; closing: Promise<void> | undefined; responses: Set<express.Response>;

@@ -54,7 +54,7 @@ test('write defaults to the existing confirmation card and returns the screen ha
   const f = await fixture();
   try {
     const descriptor = f.registry.list({}).find(row => row.id === SIGN_IN)!;
-    assert.deepEqual(descriptor.metadata?.approval, { class: 'publish', confirmation: 'policy' });
+    assert.deepEqual(descriptor.metadata?.approval, { class: 'publish', confirmation: 'policy', rule: 'agent-plugin-write' });
     assert.equal(descriptor.readOnly, false); assert.equal(descriptor.sideEffects, 'mutates-durable-state');
     const call = await startConfirmingCall(f, SIGN_IN, { payload: {} });
     assert.match(call.html, /Account: sign-in/); assert.equal(f.calls(), 0);

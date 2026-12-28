@@ -4,7 +4,7 @@ import express from "express";
 import type { SiteScopeKey } from "@tovu/contracts/site-scope-key";
 import { createSupervisorRegistry, createNodeIpcChannel } from "@jini-ai/sidecar/supervisor/node";
 import { createAtomicWriterPort } from "@jini-ai/node-adapters/fs";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { afterSettled } from "@jini-ai/core/errors/idioms";
 import { backupOriginalOnce, writeFileAtomicAsync, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 import { createSiteScope } from "./agent-daemon-scope.js";
@@ -29,7 +29,7 @@ import { readTovuBootEnv } from "../../runtime/configuration/env-schema.js";
 /** Platform's file functions under core's port names; node-adapters takes them injected (it imports no platform implementation). */
 const nodeAtomicWriter = createAtomicWriterPort({ writeFileAtomicAsync, writeJsonFileAtomicAsync, backupOriginalOnce });
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "assistant.daemon" });
 
 const scopes = new Map<SiteScopeKey, Promise<Awaited<ReturnType<typeof createSiteScope>>>>();
 const scopeEnvironments = new Map<SiteScopeKey, string>();

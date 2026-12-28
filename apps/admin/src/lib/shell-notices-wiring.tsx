@@ -5,6 +5,7 @@ import { AdminFailureNotice, type AdminFailureNoticeProps } from "@jini-ai/admin
 import { ServerRestartingBanner, type ServerRestartingBannerProps } from "@jini-ai/admin/shell/components/ServerRestartingBanner/ServerRestartingBanner";
 import { useServerConnectionBanner } from "@jini-ai/admin/shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks";
 import { t } from "@jini-ai/admin/shell/components/shared-components-i18n";
+import { tRecovery } from "./admin-recovery-i18n";
 import { adminFailureChannel } from "./admin-failure-channel";
 import { serverReconnect } from "./server-reconnect";
 import type { ServerReconnect } from "@jini-ai/admin/browser/server-reconnect";
@@ -16,10 +17,23 @@ import type { ServerReconnect } from "@jini-ai/admin/browser/server-reconnect";
  */
 
 /** What the banner shows for each status; `null` = nothing (the server is answering). */
-const SERVER_BANNER_TEXT: ServerRestartingBannerProps["text"] = {
+const SERVER_BANNER_TEXT = {
   online: null,
   reconnecting: "Server restarting… reconnecting. Nothing you typed is lost.",
-  unreachable: "Can't reach the Tovu server. It will retry when you try again.",
+  unreachable: "Can't reach the server. Try again to reconnect.",
+} as const satisfies ServerRestartingBannerProps["text"];
+
+/** Read the document locale on connection changes, including before sign-in. */
+const useLocalizedConnectionBanner: ServerRestartingBannerProps["useServerConnectionBannerHook"] = ({ reconnect }) => {
+  const locale = typeof document === "undefined" ? "en" : document.documentElement.lang || "en";
+  return useServerConnectionBanner({
+    reconnect,
+    text: {
+      online: null,
+      reconnecting: tRecovery({ locale, key: SERVER_BANNER_TEXT.reconnecting }),
+      unreachable: tRecovery({ locale, key: SERVER_BANNER_TEXT.unreachable }),
+    },
+  });
 };
 
 /**
@@ -29,7 +43,7 @@ const SERVER_BANNER_TEXT: ServerRestartingBannerProps["text"] = {
  * binds the reconnect store and the banner copy into it.
  */
 export function TovuServerRestartingBanner({ reconnect = serverReconnect }: { reconnect?: ServerReconnect } = {}) {
-  return <ServerRestartingBanner reconnect={reconnect} text={SERVER_BANNER_TEXT} useServerConnectionBannerHook={useServerConnectionBanner} />;
+  return <ServerRestartingBanner reconnect={reconnect} text={SERVER_BANNER_TEXT} useServerConnectionBannerHook={useLocalizedConnectionBanner} />;
 }
 
 /** The page-wide failure notice over `adminFailureChannel`; remaining props pass to the kit ErrorNotice. */

@@ -119,13 +119,25 @@ test("failed update preparation does not expose upstream details", async () => {
   deps.reportStatusFailure = ({ error }) => { reported.push(error); };
   const { emitted, pending } = await raiseCard(tool);
   await assert.rejects(pending, (error: unknown) => {
-    assert.ok(error instanceof ToolInputError);
+    assert.ok(error instanceof ToolInputError, 'the refusal is a tool input error');
     assert.equal(error.message, "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.");
     return true;
   });
   assert.deepEqual(emitted, []);
   assert.deepEqual(fake.calls, []);
   assert.equal(reported.length, 1);
+});
+
+test("a host with a supervisor reports install support without starting an update", async () => {
+  const { deps, fake, surfaceExchanges, finished } = setup();
+  const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find(
+    (registration) => registration.descriptor.id === "site_update_check",
+  );
+  assert.ok(check, 'the check tool is registered');
+  const result = (await invoke(check, {})) as { canInstall: boolean };
+  assert.equal(result.canInstall, true);
+  assert.deepEqual(fake.calls, []);
+  assert.deepEqual(finished, []);
 });
 
 test("confirm: the approved version is handed to the durable supervisor, which applies it with a plain-words step log", async () => {
@@ -151,9 +163,9 @@ test("the approval is for the version on the card: a feed that moves on while th
   const { ui, pending } = await raiseCard(tool);
   fake.feed.latestRelease = async () => ({ version: "1.4.0", notes: "Surprise." });
   const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((registration) => registration.descriptor.id === "site_update_check");
-  assert.ok(check);
+  assert.ok(check, 'the check tool is registered');
   assert.deepEqual(await invoke(check, {}), {
-    checked: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
+    checked: true, canInstall: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
     message: "Version 1.4.0 is available: Surprise.",
     availability: { kind: "available", runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise." },
   });
@@ -173,7 +185,7 @@ test("a partially landed deployment is rolled back by the supervisor without cla
     throw new Error("swap failed after replacing the app");
   };
   const { ui, pending } = await raiseCard(tool);
-  assert.ok(ui);
+  assert.ok(ui, 'the tool returns a UI surface');
   answer(surfaceExchanges, ui, "confirm");
   assert.deepEqual(await pending, {
     applied: false, outcome: "updating", operationId: "op-1",

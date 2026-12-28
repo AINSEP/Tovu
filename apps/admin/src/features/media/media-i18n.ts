@@ -79,7 +79,33 @@ export const UPLOAD_SIZE_PRODUCT_ENTRIES: Record<string, Record<string, string>>
 );
 
 // Keep every host locale in the base table: the shared merge only overlays those locales.
+export const VIDEO_ELEMENT_UNAVAILABLE = "Your browser does not support the video tag.";
+
+const VIDEO_ELEMENT_UNAVAILABLE_I18N = {
+  "es": { [VIDEO_ELEMENT_UNAVAILABLE]: "Tu navegador no admite la reproducción de video." },
+  "id": { [VIDEO_ELEMENT_UNAVAILABLE]: "Peramban Anda tidak mendukung pemutaran video." },
+  "de": { [VIDEO_ELEMENT_UNAVAILABLE]: "Ihr Browser unterstützt die Videowiedergabe nicht." },
+  "zh-CN": { [VIDEO_ELEMENT_UNAVAILABLE]: "你的浏览器不支持播放视频。" },
+  "zh-TW": { [VIDEO_ELEMENT_UNAVAILABLE]: "你的瀏覽器不支援播放影片。" },
+  "pt-BR": { [VIDEO_ELEMENT_UNAVAILABLE]: "Seu navegador não oferece suporte à reprodução de vídeo." },
+  "ru": { [VIDEO_ELEMENT_UNAVAILABLE]: "Ваш браузер не поддерживает воспроизведение видео." },
+  "fa": { [VIDEO_ELEMENT_UNAVAILABLE]: "مرورگر شما از پخش ویدیو پشتیبانی نمی‌کند." },
+  "ar": { [VIDEO_ELEMENT_UNAVAILABLE]: "متصفحك لا يدعم تشغيل الفيديو." },
+  "ja": { [VIDEO_ELEMENT_UNAVAILABLE]: "お使いのブラウザーは動画再生に対応していません。" },
+  "ko": { [VIDEO_ELEMENT_UNAVAILABLE]: "브라우저가 동영상 재생을 지원하지 않습니다." },
+  "pl": { [VIDEO_ELEMENT_UNAVAILABLE]: "Twoja przeglądarka nie obsługuje odtwarzania wideo." },
+  "hu": { [VIDEO_ELEMENT_UNAVAILABLE]: "A böngészője nem támogatja a videólejátszást." },
+  "fr": { [VIDEO_ELEMENT_UNAVAILABLE]: "Votre navigateur ne prend pas en charge la lecture vidéo." },
+  "uk": { [VIDEO_ELEMENT_UNAVAILABLE]: "Ваш браузер не підтримує відтворення відео." },
+  "tr": { [VIDEO_ELEMENT_UNAVAILABLE]: "Tarayıcınız video oynatmayı desteklemiyor." },
+  "th": { [VIDEO_ELEMENT_UNAVAILABLE]: "เบราว์เซอร์ของคุณไม่รองรับการเล่นวิดีโอ" },
+  "it": { [VIDEO_ELEMENT_UNAVAILABLE]: "Il browser non supporta la riproduzione video." },
+  "hi": { [VIDEO_ELEMENT_UNAVAILABLE]: "आपका ब्राउज़र वीडियो चलाने का समर्थन नहीं करता।" },
+  "ur": { [VIDEO_ELEMENT_UNAVAILABLE]: "آپ کا براؤزر ویڈیو چلانے کی سہولت نہیں دیتا۔" },
+  "bn": { [VIDEO_ELEMENT_UNAVAILABLE]: "আপনার ব্রাউজার ভিডিও চালানো সমর্থন করে না।" },
+};
+
 export const { dictionary: MEDIA_DICT, t } = createMediaDictionary({
   commonDictionary: COMMON_I18N,
-  productEntries: mergeLocaleOverlays({ base: MEDIA_PRODUCT_ENTRIES }, { overlays: [MEDIA_GRID_ENTRIES, VIDEO_CONVERSION_NOTICE_I18N] }),
+  productEntries: mergeLocaleOverlays({ base: MEDIA_PRODUCT_ENTRIES }, { overlays: [MEDIA_GRID_ENTRIES, VIDEO_CONVERSION_NOTICE_I18N, VIDEO_ELEMENT_UNAVAILABLE_I18N] }),
 });
